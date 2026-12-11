@@ -78,7 +78,23 @@ const (
 	MaxSearchResults = 500
 	// MaxReplaceMatches is the most matches a replace preview lists.
 	MaxReplaceMatches = 1000
-	TermReplaySize    = 512 << 10
+	// MaxNewFileContent bounds what a new file starts with.
+	MaxNewFileContent = 64 << 10
+	// MaxCopyFiles and MaxCopySize bound one copy: how many files and folders,
+	// and their bytes all told.
+	MaxCopyFiles   = 10000
+	MaxCopySize    = 200 << 20
+	TermReplaySize = 512 << 10
+	// MaxCompareFiles bounds the files of each folder of a folder comparison,
+	// and MaxCompareRead the bytes read to tell files of one size apart.
+	MaxCompareFiles = 10000
+	MaxCompareRead  = 256 << 20
+	// MaxLineLogCommits is the most commits a line history lists.
+	MaxLineLogCommits = 100
+	// MaxIgnoredWalk bounds the files counted of a working tree about to be
+	// removed, and MaxIgnoredPaths the names of them given.
+	MaxIgnoredWalk  = 20000
+	MaxIgnoredPaths = 5
 )
 
 // Empty is the params or result of a method that has none.

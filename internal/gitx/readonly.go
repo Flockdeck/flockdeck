@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"strings"
 )
 
 // ReadOnly runs a git command that only reads the repository, with the same
@@ -40,8 +42,17 @@ func (c *cappedBuffer) String() string { return c.buf.String() }
 // arbitrarily large (a diff, a listing of files): it is never held past max
 // bytes, and ErrTooLarge is returned when it would be.
 func ReadOnlyCapped(ctx context.Context, dir string, max int, args ...string) (string, error) {
+	return ReadOnlyInput(ctx, dir, "", max, args...)
+}
+
+// ReadOnlyInput is ReadOnlyCapped with input on the command's stdin.
+func ReadOnlyInput(ctx context.Context, dir, input string, max int, args ...string) (string, error) {
 	out := &cappedBuffer{max: max}
-	_, err := runTo(ctx, commandTimeout, dir, nil, out, args...)
+	var in io.Reader
+	if input != "" {
+		in = strings.NewReader(input)
+	}
+	_, err := runTo(ctx, commandTimeout, dir, in, out, args...)
 	if out.over {
 		return "", ErrTooLarge
 	}

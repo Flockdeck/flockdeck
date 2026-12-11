@@ -17,6 +17,11 @@ import { baseOf } from "../files/ops.ts";
 import { gitLogItem } from "../gitlog/model.ts";
 import { operate, operationText, underWay } from "../gitlog/ops.ts";
 import { committedWhole } from "./git.ts";
+import { PullModeNote } from "./PullModeNote.tsx";
+import { undoLastCommit } from "../gitlog/branchops.ts";
+import { ignore } from "../files/ignore.ts";
+import { BisectCard } from "../gitlog/Bisect.tsx";
+import { applyClipboardPatch, copyPatch } from "./patch.ts";
 import type { Operation } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 
@@ -97,6 +102,8 @@ export function ChangesTool() {
   const op = underWay(status);
   const position = aheadBehind(status.checkout);
 
+  // The tracked files a stash from c's menu takes: the checked ones, when c is one.
+  const toStash = (c: Change) => (checked.length > 1 && !off.has(c.path) ? checked : [c]).filter((x) => x.index !== "?").map((x) => x.path);
   const items = (c: Change): MenuItem[] => [
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
@@ -105,6 +112,20 @@ export function ChangesTool() {
     { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert([c]) },
     // The checked files, when this is one of several.
     ...(checked.length > 1 && !off.has(c.path) ? [{ label: `Revert ${checked.length} checked files...`, disabled: !!why, danger: true, run: () => revert(checked) }] : []),
+    // Only tracked changes are stashed, so an untracked file is not offered.
+    ...(c.index !== "?"
+      ? [
+          {
+            label: toStash(c).length > 1 ? `Stash ${toStash(c).length} checked files...` : "Stash this file...",
+            disabled: !!why || !!op,
+            run: () => stash(app, base, toStash(c)),
+          },
+        ]
+      : []),
+    ...(c.index === "?"
+      ? [{ label: "Add to .gitignore", disabled: !!why, run: () => void app.attempt(() => ignore(app, { projectId: projectId!, checkout }, c.path, c.path.endsWith("/"))) }]
+      : []),
+    ...(c.index !== "?" ? [{ label: toStash(c).length > 1 ? `Copy ${toStash(c).length} checked files as a patch` : "Copy as patch", run: () => void app.attempt(() => copyPatch(app, base, toStash(c))) }] : []),
     copyItem("Copy path", c.path, (t) => app.say(t)),
   ];
 
@@ -142,7 +163,7 @@ export function ChangesTool() {
             </Button>
           </Card>
         )}
-        {op && <OperationCard op={op} branch={branch} base={base} />}
+        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
         {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
         {changes.map((c) => (
           <div class="change" key={c.path} onContextMenu={(e) => menu.open(e, items(c))}>
@@ -232,6 +253,20 @@ export function ChangesTool() {
           >
             Recent messages
           </button>
+          <Button
+            small
+            variant="link"
+            disabledReason={app.whyReadOnly ?? (op ? "Finish or abort the operation in progress first" : !status.head ? "Nothing is committed yet" : undefined)}
+            onClick={() => void undoLastCommit(app, { projectId: projectId!, checkout }, setMessage).catch((e) => app.store.set({ gitError: (e as Error).message }))}
+          >
+            Undo last commit...
+          </Button>
+          <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareTree", checkout })}>
+            Compare with branch...
+          </Button>
+          <Button small variant="link" disabledReason={why ?? (op ? "Finish or abort the operation in progress first" : undefined)} onClick={() => void app.attempt(() => applyClipboardPatch(app, base))}>
+            Apply patch from clipboard...
+          </Button>
         </div>
         {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}
         <Announce text={amending ? amendText(amending) : ""} />
@@ -289,6 +324,7 @@ export function ChangesTool() {
           <Button disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
             Pull
           </Button>
+          <PullModeNote />
           <Button disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
             Push...
           </Button>
@@ -300,18 +336,19 @@ export function ChangesTool() {
 
 type Base = { projectId: string; checkout: string };
 
-/** Asks for a message and puts the checkout's tracked changes aside. */
-function stash(app: Controller, base: Base): void {
+/** Asks for a message and puts the checkout's tracked changes aside: all of them, or only those of paths. */
+function stash(app: Controller, base: Base, paths?: string[]): void {
+  const some = paths ? `${paths.length} checked ${paths.length === 1 ? "file" : "files"}` : "";
   app.store.set({
     dialog: {
       kind: "rename",
-      title: "Stash the changes",
+      title: paths ? `Stash the changes to ${some}` : "Stash the changes",
       value: "",
       label: "Message",
       action: "Stash",
       run: async (message) => {
-        await app.transport.call("vcs.stash", { ...base, message });
-        app.say("Stashed the changes.");
+        await app.transport.call("vcs.stash", { ...base, message, ...(paths ? { paths } : {}) });
+        app.say(paths ? `Stashed the changes to ${some}.` : "Stashed the changes.");
         await app.refreshStatus();
       },
     },

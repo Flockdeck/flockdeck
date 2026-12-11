@@ -3,7 +3,9 @@
 // else this layer opens a menu that fits what was clicked or long-pressed, or
 // none. The one exception is a long press on text that is not selected: the
 // browser selects the word under the finger and shows its handles, and a
-// second long press on the selection opens this menu.
+// second long press on the selection opens this menu. Safari on an iPhone or
+// iPad sends no contextmenu for a long press, so one held still is made into
+// one here, unless the browser sends its own first.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { copyOrSay, menuPlace, pasteOrSay, useMenu, type MenuItem } from "./bits.tsx";
 import { fieldOf, insertText, isField, type Field } from "./fields.ts";
@@ -74,6 +76,10 @@ const selectsWord = (target: EventTarget | null) =>
  * Takes over right click, the ContextMenu key and Shift+F10 for the whole
  * page. say shows a short message; without it the layer shows its own.
  */
+/** How long a finger is held still for a menu, and how far it may drift. */
+export const holdMs = 600;
+const holdDrift = 10;
+
 export function ContextMenus(p: { say?: (text: string) => void }) {
   const menu = useMenu();
   const show = useRef(menu.show);
@@ -84,6 +90,15 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
   useEffect(() => {
     let keyed = 0;
     let touched = 0;
+    // A long press the page made into a menu, and the one being held.
+    let held = 0;
+    // The click of the finger that opened it, whenever it is lifted.
+    let liftPending = false;
+    let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
+    const letGo = () => {
+      if (hold) clearTimeout(hold.timer);
+      hold = undefined;
+    };
     const say = (text: string) => (latest.current ? latest.current(text) : setNote(text));
     const onKey = (e: KeyboardEvent) => {
       if (!opensMenu(e)) return;
@@ -98,11 +113,46 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
       el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true }));
     };
     const onPointer = (e: PointerEvent) => {
-      if (e.pointerType === "touch") touched = Date.now();
+      if (e.pointerType !== "touch") return;
+      touched = Date.now();
+      liftPending = false;
+      letGo();
+      const target = e.target;
+      const at = { clientX: e.clientX, clientY: e.clientY };
+      hold = {
+        x: e.clientX,
+        y: e.clientY,
+        timer: setTimeout(() => {
+          hold = undefined;
+          held = Date.now();
+          liftPending = true;
+          if (target instanceof Element && target.isConnected) target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, ...at }));
+        }, holdMs),
+      };
     };
-    // The browser's own event for a key already handled above.
+    const onMove = (e: PointerEvent) => {
+      if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > holdDrift) letGo();
+    };
+    // The lift after a long press that opened a menu is not also a tap.
+    const onClick = (e: MouseEvent) => {
+      if (liftPending) {
+        liftPending = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     const onFirst = (e: MouseEvent) => {
-      if (e.isTrusted && Date.now() - keyed < 1000 && e.button !== 2) {
+      // A menu is opening: a finger still held makes no second one.
+      letGo();
+      if (!e.isTrusted) return;
+      // The browser's own long press after the page made one.
+      if (Date.now() - held < 1000) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      // The browser's own event for a key already handled above.
+      if (Date.now() - keyed < 1000 && e.button !== 2) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
@@ -117,11 +167,20 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
     };
     addEventListener("keydown", onKey, true);
     addEventListener("pointerdown", onPointer, true);
+    addEventListener("pointermove", onMove, true);
+    addEventListener("pointerup", letGo, true);
+    addEventListener("pointercancel", letGo, true);
+    addEventListener("click", onClick, true);
     addEventListener("contextmenu", onFirst, true);
     addEventListener("contextmenu", onLast);
     return () => {
       removeEventListener("keydown", onKey, true);
       removeEventListener("pointerdown", onPointer, true);
+      removeEventListener("pointermove", onMove, true);
+      removeEventListener("pointerup", letGo, true);
+      removeEventListener("pointercancel", letGo, true);
+      removeEventListener("click", onClick, true);
+      letGo();
       removeEventListener("contextmenu", onFirst, true);
       removeEventListener("contextmenu", onLast);
     };

@@ -16,6 +16,14 @@ export const MaxLSPText = 393216;
 export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
 export const MaxReplaceMatches = 1000;
+export const MaxNewFileContent = 65536;
+export const MaxCopyFiles = 10000;
+export const MaxCopySize = 209715200;
+export const MaxCompareFiles = 10000;
+export const MaxCompareRead = 268435456;
+export const MaxLineLogCommits = 100;
+export const MaxIgnoredWalk = 20000;
+export const MaxIgnoredPaths = 5;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -34,8 +42,11 @@ export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
-export type Operation = "merge" | "cherry-pick" | "revert" | "rebase";
+export type FolderState = "added" | "removed" | "changed" | "unchecked";
+export type Operation = "merge" | "cherry-pick" | "revert" | "rebase" | "bisect";
+export type BisectMark = "good" | "bad" | "skip";
 export type ResetMode = "soft" | "mixed";
+export type PullMode = "merge" | "rebase";
 export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
 
@@ -53,6 +64,15 @@ export interface AgentRole {
   model?: string;
   maySpawn: boolean;
   briefing: string;
+}
+
+export interface ApplyPatchParams extends CheckoutParams {
+  patch: string;
+  check?: boolean;
+}
+
+export interface ApplyPatchResult {
+  files: string[];
 }
 
 export interface ApproveSpawnParams {
@@ -101,6 +121,26 @@ export interface BillingLinkParams {
   open: boolean;
 }
 
+export interface BisectMarkParams extends CheckoutParams {
+  mark: BisectMark;
+}
+
+export interface BisectStartParams extends CheckoutParams {
+  bad?: string;
+  good: string;
+}
+
+export interface BisectState {
+  active: boolean;
+  current?: string;
+  bad?: string;
+  good: string[];
+  skipped: string[];
+  remaining: number;
+  firstBad?: string;
+  terms?: string[];
+}
+
 export interface BlameRange {
   line: number;
   count: number;
@@ -122,6 +162,11 @@ export interface BranchCreateParams extends CheckoutParams {
 export interface BranchDeleteParams extends CheckoutParams {
   name: string;
   force?: boolean;
+}
+
+export interface BranchDeleted {
+  commit: string;
+  short: string;
 }
 
 export interface BranchList {
@@ -245,8 +290,21 @@ export interface ConflictList {
   files: ConflictFile[];
 }
 
+export interface CoverSpan {
+  from: number;
+  to: number;
+  state: string;
+}
+
+export interface Coverage {
+  files: FileCoverage[];
+  unread?: string;
+  cut?: boolean;
+}
+
 export interface CreateParams extends PathParams {
   kind: EntryKind;
+  content?: string;
 }
 
 export interface DebugBreakpoint {
@@ -512,8 +570,32 @@ export interface FileAtResult {
   size: number;
 }
 
+export interface FileCoverage {
+  path: string;
+  package: string;
+  covered: number;
+  total: number;
+  spans: CoverSpan[];
+}
+
 export interface FilesChanged extends CheckoutParams {
   paths: string[];
+}
+
+export interface FolderDiff {
+  entries: FolderEntry[];
+  skipped?: number;
+  truncated?: boolean;
+}
+
+export interface FolderEntry {
+  path: string;
+  state: FolderState;
+}
+
+export interface FormatOnSaveParams {
+  projectId: string;
+  on: boolean;
 }
 
 export interface GitOutput {
@@ -623,6 +705,13 @@ export interface IDParams {
   id: string;
 }
 
+export interface IgnoredFiles {
+  count: number;
+  bytes: number;
+  paths: string[];
+  more?: boolean;
+}
+
 export interface InstallParams {
   version?: string;
   whenIdle?: boolean;
@@ -661,6 +750,7 @@ export interface KeySetParams {
 
 export interface LSPAction {
   title: string;
+  kind?: string;
   files: LSPFileEdit[];
 }
 
@@ -807,6 +897,10 @@ export interface LSPRestartParams extends CheckoutParams {
   language: string;
 }
 
+export interface LSPSelectionRanges {
+  ranges: LSPRange[];
+}
+
 export interface LSPServer extends CheckoutParams {
   language: string;
   state: LSPState;
@@ -871,6 +965,24 @@ export interface LastCommit extends CommitInfo {
   pushed: string[];
 }
 
+export interface LineChange extends CommitInfo {
+  diff: string;
+}
+
+export interface LineLogParams extends PathParams {
+  start: number;
+  end: number;
+}
+
+export interface LineLogResult {
+  start?: number;
+  end?: number;
+  uncommitted?: number;
+  renamedFrom?: string;
+  commits: LineChange[];
+  truncated?: boolean;
+}
+
 export interface LineRange {
   path: string;
   side: DiffSide;
@@ -903,6 +1015,8 @@ export interface LogParams extends CheckoutParams {
   path?: string;
   limit?: number;
   cursor?: string;
+  author?: string;
+  text?: string;
 }
 
 export interface LogResult {
@@ -1002,6 +1116,8 @@ export interface Project {
   openedAt: string;
   model?: string;
   spawnUnasked?: boolean;
+  pullMode?: PullMode;
+  formatOnSave?: boolean;
 }
 
 export interface ProjectList {
@@ -1018,6 +1134,20 @@ export interface ProjectParams {
 
 export interface PruneResult {
   pruned: number;
+}
+
+export interface PullModeParams {
+  projectId: string;
+  mode?: PullMode;
+}
+
+export interface PullParams extends CheckoutParams {
+  mode?: PullMode;
+}
+
+export interface PullResult {
+  output: string;
+  conflicts?: ConflictFile[];
 }
 
 export interface PushDevice {
@@ -1093,6 +1223,8 @@ export interface RefList {
   current: string;
   local: LocalBranch[];
   remote: string[];
+  tags: Tag[];
+  moreTags?: boolean;
 }
 
 export interface RefusedFile {
@@ -1445,6 +1577,11 @@ export interface Stash {
   date: string;
 }
 
+export interface StashBranchParams extends CheckoutParams {
+  id: string;
+  name: string;
+}
+
 export interface StashIDParams extends CheckoutParams {
   id: string;
   keep?: boolean;
@@ -1457,6 +1594,7 @@ export interface StashList {
 export interface StashParams extends CheckoutParams {
   message?: string;
   untracked?: boolean;
+  paths?: string[];
 }
 
 export interface StatusResult {
@@ -1475,6 +1613,28 @@ export interface StreamResult {
 export interface SwitchParams extends CheckoutParams {
   branch: string;
   remote?: boolean;
+}
+
+export interface Tag {
+  name: string;
+  commit: string;
+  annotated?: boolean;
+  subject?: string;
+}
+
+export interface TagCreateParams extends CheckoutParams {
+  name: string;
+  commit: string;
+  message?: string;
+}
+
+export interface TagDeleteParams extends CheckoutParams {
+  name: string;
+  remote?: boolean;
+}
+
+export interface TagParams extends CheckoutParams {
+  name: string;
 }
 
 export interface TeamState {
@@ -1544,6 +1704,7 @@ export interface TestNode {
   parent?: number;
   package: string;
   test?: string;
+  name: string;
   state: string;
   elapsed?: number;
 }
@@ -1578,6 +1739,7 @@ export interface TestStartParams extends CheckoutParams {
   id: string;
   command: string;
   only?: TestPick[];
+  coverage?: boolean;
 }
 
 export interface TestStarted {
@@ -1591,6 +1753,7 @@ export interface TestSummary {
   counts: TestCounts;
   title?: string;
   checkout?: string;
+  kind?: string;
   exitCode?: number;
 }
 
@@ -1602,6 +1765,7 @@ export interface TestTree {
   nodes: TestNode[];
   dirs?: Record<string, string>;
   cut?: boolean;
+  coverage?: boolean;
 }
 
 export interface TreeResult {
@@ -1660,6 +1824,16 @@ export interface WorktreeCreateParams {
   branch: string;
 }
 
+export interface WorktreeDiff {
+  commit: string;
+  files: CommitFile[];
+  truncated?: boolean;
+}
+
+export interface WorktreeDiffParams extends CheckoutParams {
+  ref: string;
+}
+
 export interface WorktreeList {
   worktrees: Worktree[];
   overlaps: Overlap[];
@@ -1682,6 +1856,8 @@ export interface Methods {
   "projects.rename": { params: RenameParams; result: Project };
   "projects.close": { params: IDParams; result: Empty };
   "projects.closed": { params: Empty; result: ProjectList };
+  "projects.setPullMode": { params: PullModeParams; result: Project };
+  "projects.setFormatOnSave": { params: FormatOnSaveParams; result: Project };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
@@ -1691,6 +1867,8 @@ export interface Methods {
   "files.watch": { params: CheckoutParams; result: Empty };
   "files.create": { params: CreateParams; result: Empty };
   "files.rename": { params: MoveParams; result: Empty };
+  "files.copy": { params: MoveParams; result: Empty };
+  "files.compareFolders": { params: MoveParams; result: FolderDiff };
   "files.delete": { params: PathParams; result: Empty };
   "files.download": { params: PathParams; result: ReadResult };
   "files.reveal": { params: PathParams; result: Empty };
@@ -1727,6 +1905,7 @@ export interface Methods {
   "tests.stop": { params: TestRunParams; result: Empty };
   "tests.status": { params: ProjectParams; result: TestTree };
   "tests.output": { params: TestOutputParams; result: TestOutput };
+  "tests.coverage": { params: TestRunParams; result: Coverage };
   "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
   "debug.stack": { params: DebugThreadParams; result: DebugStack };
   "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
@@ -1750,7 +1929,11 @@ export interface Methods {
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
+  "vcs.worktreeDiff": { params: WorktreeDiffParams; result: WorktreeDiff };
+  "vcs.patch": { params: PathsParams; result: DiffResult };
+  "vcs.applyPatch": { params: ApplyPatchParams; result: ApplyPatchResult };
   "vcs.blame": { params: PathParams; result: BlameResult };
+  "vcs.lineLog": { params: LineLogParams; result: LineLogResult };
   "vcs.fileAt": { params: FileAtParams; result: FileAtResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
@@ -1759,13 +1942,14 @@ export interface Methods {
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
-  "vcs.pull": { params: CheckoutParams; result: GitOutput };
+  "vcs.pull": { params: PullParams; result: PullResult };
   "vcs.pushPlan": { params: CheckoutParams; result: PushPlan };
   "vcs.push": { params: PushParams; result: GitOutput };
   "vcs.branches": { params: ProjectParams; result: BranchList };
   "vcs.worktrees.list": { params: ProjectParams; result: WorktreeList };
   "vcs.worktrees.create": { params: WorktreeCreateParams; result: Worktree };
   "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
+  "vcs.worktrees.ignored": { params: WorktreeRemoveParams; result: IgnoredFiles };
   "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
   "vcs.mergePreview": { params: CheckoutParams; result: MergeState };
   "vcs.merge": { params: MergeParams; result: MergeResult };
@@ -1777,15 +1961,22 @@ export interface Methods {
   "vcs.switch": { params: SwitchParams; result: Empty };
   "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
   "vcs.branchRename": { params: BranchRenameParams; result: Empty };
-  "vcs.branchDelete": { params: BranchDeleteParams; result: Empty };
+  "vcs.branchDelete": { params: BranchDeleteParams; result: BranchDeleted };
   "vcs.cherryPick": { params: ShowParams; result: OperationResult };
   "vcs.revertCommit": { params: ShowParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
   "vcs.rebase": { params: RebaseParams; result: OperationResult };
+  "vcs.tagCreate": { params: TagCreateParams; result: Empty };
+  "vcs.tagPush": { params: TagParams; result: GitOutput };
+  "vcs.tagDelete": { params: TagDeleteParams; result: GitOutput };
   "vcs.stashes": { params: CheckoutParams; result: StashList };
   "vcs.stash": { params: StashParams; result: Empty };
   "vcs.unstash": { params: StashIDParams; result: OperationResult };
+  "vcs.stashBranch": { params: StashBranchParams; result: OperationResult };
+  "vcs.bisect": { params: CheckoutParams; result: BisectState };
+  "vcs.bisectStart": { params: BisectStartParams; result: BisectState };
+  "vcs.bisectMark": { params: BisectMarkParams; result: BisectState };
   "vcs.stashDrop": { params: StashIDParams; result: Empty };
   "review.comments": { params: CheckoutParams; result: ReviewCommentList };
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
@@ -1803,11 +1994,14 @@ export interface Methods {
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
   "lsp.prepareRename": { params: LSPPositionParams; result: LSPPrepareRename };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
+  "lsp.willMove": { params: MoveParams; result: LSPAction };
+  "lsp.moved": { params: MoveParams; result: Empty };
   "lsp.signatureHelp": { params: LSPPositionParams; result: LSPSignatureHelp };
   "lsp.inlayHints": { params: LSPRangeParams; result: LSPInlayHints };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
+  "lsp.selectionRanges": { params: LSPPositionParams; result: LSPSelectionRanges };
   "lsp.symbols": { params: PathParams; result: LSPDocumentSymbols };
   "lsp.workspaceSymbols": { params: LSPWorkspaceSymbolsParams; result: LSPWorkspaceSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
@@ -1899,6 +2093,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.rename": "owner",
   "projects.close": "owner",
   "projects.closed": "owner",
+  "projects.setPullMode": "owner",
+  "projects.setFormatOnSave": "owner",
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",
@@ -1908,6 +2104,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.watch": "owner",
   "files.create": "owner",
   "files.rename": "owner",
+  "files.copy": "owner",
+  "files.compareFolders": "owner",
   "files.delete": "owner",
   "files.download": "owner",
   "files.reveal": "owner",
@@ -1944,6 +2142,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "tests.stop": "owner",
   "tests.status": "owner",
   "tests.output": "owner",
+  "tests.coverage": "owner",
   "debug.evaluate": "owner",
   "debug.stack": "owner",
   "debug.scopes": "owner",
@@ -1967,7 +2166,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.diff": "watch",
   "vcs.log": "watch",
   "vcs.show": "watch",
+  "vcs.worktreeDiff": "watch",
+  "vcs.patch": "watch",
+  "vcs.applyPatch": "owner",
   "vcs.blame": "watch",
+  "vcs.lineLog": "watch",
   "vcs.fileAt": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
@@ -1983,6 +2186,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.worktrees.list": "owner",
   "vcs.worktrees.create": "owner",
   "vcs.worktrees.remove": "owner",
+  "vcs.worktrees.ignored": "owner",
   "vcs.worktrees.prune": "owner",
   "vcs.mergePreview": "owner",
   "vcs.merge": "owner",
@@ -2000,9 +2204,16 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.reset": "owner",
   "vcs.integrate": "owner",
   "vcs.rebase": "owner",
+  "vcs.tagCreate": "owner",
+  "vcs.tagPush": "owner",
+  "vcs.tagDelete": "owner",
   "vcs.stashes": "owner",
   "vcs.stash": "owner",
   "vcs.unstash": "owner",
+  "vcs.stashBranch": "owner",
+  "vcs.bisect": "owner",
+  "vcs.bisectStart": "owner",
+  "vcs.bisectMark": "owner",
   "vcs.stashDrop": "owner",
   "review.comments": "owner",
   "review.addComment": "owner",
@@ -2020,11 +2231,14 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.codeActions": "owner",
   "lsp.prepareRename": "owner",
   "lsp.rename": "owner",
+  "lsp.willMove": "owner",
+  "lsp.moved": "owner",
   "lsp.signatureHelp": "owner",
   "lsp.inlayHints": "owner",
   "lsp.completion": "owner",
   "lsp.format": "owner",
   "lsp.folds": "owner",
+  "lsp.selectionRanges": "owner",
   "lsp.symbols": "owner",
   "lsp.workspaceSymbols": "owner",
   "lsp.restart": "owner",

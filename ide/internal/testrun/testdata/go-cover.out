@@ -1,0 +1,12 @@
+mode: set
+example.com/m/a/parse.go:7.2,8.16 2 1
+example.com/m/a/parse.go:9.3,10.1 1 0
+example.com/m/a/parse.go:11.2,11.10 1 1
+example.com/m/a/parse.go:14.25,14.39 1 1
+example.com/m/a/parse.go:17.2,17.11 1 0
+example.com/m/a/parse.go:18.3,19.1 1 0
+example.com/m/a/parse.go:20.2,20.11 1 0
+example.com/m/a/parse.go:23.23,23.32 1 1
+example.com/m/a/parse.go:23.34,23.45 1 0
+example.com/m/a/parse.go:23.47,23.55 1 1
+example.com/elsewhere/x.go:1.1,2.2 1 1

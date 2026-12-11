@@ -5,7 +5,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
@@ -16,7 +16,9 @@ import { intelligence, lspCommands, problemCommands, refreshHints, setDiagnostic
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
-import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
+import { coverageGutter, setCoverage } from "./coverage.ts";
+import type { CoverSpan } from "../../../proto/ts/proto.ts";
+import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarkNames, setBookmarks } from "./bookmarks.ts";
 import { liveTemplates } from "../templates/expand.ts";
 import type { LiveTemplate } from "../../../proto/ts/proto.ts";
 import { debugTestAtCaret, runTestAtCaret, testMarks } from "./testmarks.ts";
@@ -28,7 +30,8 @@ import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
 import { extendSelection, growing, shrinkSelection } from "./grow.ts";
-import { duplicate } from "./lines.ts";
+import { duplicate, selectedLines } from "./lines.ts";
+import { bufferText, syncText } from "./buffertext.ts";
 import { stickyLines } from "./sticky.ts";
 import { formatCode } from "./lsp/format.ts";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
@@ -53,6 +56,13 @@ const theme = EditorView.theme(
     ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
     ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
     ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
+    ".cm-coverage .cm-gutterElement": { padding: "0 2px 0 0" },
+    ".cm-cover": { display: "inline-block", width: "4px", height: "100%" },
+    ".cm-cover-covered": { backgroundColor: "var(--ok)" },
+    // Half each, as yellow is kept for waiting and decisions.
+    ".cm-cover-partial": { background: "linear-gradient(var(--ok) 50%, var(--bad) 50%)" },
+    // Dashed, so that it is told from covered by its shape as well as its colour.
+    ".cm-cover-missed": { background: "repeating-linear-gradient(var(--bad) 0 3px, transparent 3px 6px)" },
     ".cm-breakpoints .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
     ".cm-breakpoint": { color: "var(--bad)", fontSize: "0.8em" },
     // A breakpoint the debugger did not take, such as on a line with no code.
@@ -76,6 +86,8 @@ interface Box {
   current: CodeEditorProps;
   /** Shows a menu of the component that shows the editor now. */
   showMenu?: (at: { x: number; y: number }, items: MenuItem[]) => void;
+  /** The text this editor last gave the buffer: one that differs came from another view. */
+  sent?: string;
 }
 interface Kept {
   state: EditorState;
@@ -95,8 +107,8 @@ interface CodeEditorProps {
   onJumped?: () => void;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
-  /** The bookmarked lines, counted from 1. */
-  bookmarks?: readonly number[] | undefined;
+  /** The bookmarked lines, counted from 1, each with its mnemonic if it has one. */
+  bookmarks?: readonly { line: number; mnemonic?: string | undefined }[] | undefined;
   /** Called with the bookmarked lines when edits here move them. */
   onBookmarks?: (lines: number[]) => void;
   /** The lines with a breakpoint, counted from 1; none given, no breakpoint gutter. */
@@ -115,9 +127,12 @@ interface CodeEditorProps {
   stopped?: number | undefined;
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
+  /** The lines the latest coverage run measured, while coverage is shown. */
+  coverage?: readonly CoverSpan[] | undefined;
   intelligence?: Intelligence | undefined;
   /** What the context menu offers for the file, after the editing items. */
-  fileItems?: (() => MenuItem[]) | undefined;
+  /** The menu's items for the file, given the lines the selection covers. */
+  fileItems?: ((lines: { start: number; end: number }) => MenuItem[]) | undefined;
   /** The annotate gutter, shown while this is set. */
   annotate?: Annotate | undefined;
   /** The functions and types the cursor is in, outermost first. */
@@ -161,6 +176,7 @@ const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editabl
 const gutter = new Compartment();
 const debugMarks = new Compartment();
 const testRuns = new Compartment();
+const coverMarks = new Compartment();
 const testsIn = (box: Box) =>
   testMarks({
     run: (test, how) => box.current.tests?.run(test, how),
@@ -170,19 +186,15 @@ const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
 const sticky = new Compartment();
 const stickyOn = (on: boolean) => (on ? stickyLines : []);
 
-/** The line ending a text is written with, which the editor keeps. */
-export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
-
-/** Whether text from outside needs a new editor state: one line separator is set per state. */
-export const newEndings = (state: EditorState, text: string) => state.facet(EditorState.lineSeparator) !== eolOf(text);
-
 function create(box: Box, markers: boolean, stuck: boolean): EditorState {
   const p = box.current;
   return EditorState.create({
     doc: p.text,
     extensions: [
-      // Keep the file's line endings.
-      EditorState.lineSeparator.of(eolOf(p.text)),
+      bufferText(p.text, (text) => {
+        box.sent = text;
+        box.current.onChange(text);
+      }),
       // Breakpoints left of the line numbers, as in JetBrains editors.
       debugMarks.of(p.breakpoints ? breakpointGutter((line) => box.current.onBreakpointMenu?.(line)) : []),
       stoppedField,
@@ -192,6 +204,8 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       codeFolding(),
       // The gutters, in this order after the line numbers: folding, then blame.
       gutter.of(foldMarkers(markers)),
+      // Coverage last, next to the text, as in JetBrains editors.
+      coverMarks.of(p.coverage ? coverageGutter : []),
       sticky.of(stickyOn(stuck)),
       annotations.of([]),
       changedField,
@@ -205,7 +219,7 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       indentOnInput(),
       bracketMatching(),
       search({ top: true }),
-      indentUnit.of(indentOf(p.text)),
+      indentUnit.of(indentOf(p.text, p.path)),
       EditorState.tabSize.of(4),
       editorKeys(
         {
@@ -228,7 +242,6 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       EditorView.contentAttributes.of({ "aria-label": p.path }),
       writable.of(locked(p.readOnly)),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) box.current.onChange(u.state.sliceDoc());
         if (u.docChanged) {
           const was = bookmarkLines(u.startState);
           const now = bookmarkLines(u.state);
@@ -283,14 +296,16 @@ export function CodeEditor(props: CodeEditorProps) {
     };
   }, [props.id]);
 
+  // A new revision is text from disk or a change made for the editor; other
+  // text it did not send is an edit in another view of the file, such as a
+  // comparison beside it, and is shown here before it can be typed over.
   useEffect(() => {
     const v = view.current!;
-    if (v.state.sliceDoc() === props.text) return;
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
-    if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers, stuck));
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) }, annotations: fromOutside.of(true) });
-  }, [props.revision]);
+    if (!syncText(v, props.text, fromOutside.of(true))) v.setState(create(latest.current, markers, stuck));
+    latest.current.sent = props.text;
+  }, [props.revision, props.text === latest.current.sent ? undefined : props.text]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: setDiagnostics.of(props.diagnostics ?? []) });
@@ -301,10 +316,19 @@ export function CodeEditor(props: CodeEditorProps) {
   }, [props.id, props.changed, props.revision]);
 
   useEffect(() => {
+    const spans = props.coverage;
+    view.current!.dispatch({ effects: spans ? [coverMarks.reconfigure(coverageGutter), setCoverage.of(spans)] : coverMarks.reconfigure([]) });
+  }, [props.id, props.coverage]);
+
+  useEffect(() => {
     const v = view.current!;
-    const lines = props.bookmarks ?? [];
-    if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: setBookmarks.of(lines) });
-  }, [props.id, (props.bookmarks ?? []).join()]);
+    const marks = props.bookmarks ?? [];
+    const lines = marks.map((m) => m.line);
+    const names = new Map(marks.flatMap((m) => (m.mnemonic ? [[m.line, m.mnemonic] as const] : [])));
+    const effects: StateEffect<unknown>[] = [setBookmarkNames.of(names)];
+    if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) effects.push(setBookmarks.of(lines));
+    v.dispatch({ effects });
+  }, [props.id, (props.bookmarks ?? []).map((m) => `${m.line}${m.mnemonic ?? ""}`).join()]);
 
   useEffect(() => {
     const v = view.current!;
@@ -382,7 +406,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const c = pointed ? undefined : v.coordsAtPos(pos);
     const p = latest.current.current;
     const blamed = p.annotate && commitAt(v.state.field(blameField), v.state.doc.lineAt(pos).number);
-    const file = [...(p.fileItems?.() ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
+    const file = [...(p.fileItems?.(selectedLines(v.state)) ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
     menu.open(e, editorItems(v, pos, p.intelligence, (t) => app.say(t), file), c ? { x: c.left, y: c.bottom } : undefined);
   };
   return (

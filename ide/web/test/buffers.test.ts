@@ -180,3 +180,51 @@ test("a file that became binary is not shown as deleted", async () => {
   assert.notEqual(x.app.buffers.get(key)!.disk?.version, "");
   x.done();
 });
+
+test("a read that ends short of the size the host gave is not opened, so it cannot be saved over the file", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "the whole file\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  // The stream carries less than the answer said, as a cut-short read would.
+  const short = Object.create(t) as typeof t;
+  short.call = (async (method: string, params: never) => {
+    const r = (await t.call(method as never, params)) as { size?: number };
+    return method === "files.read" ? { ...r, size: r.size! + 4 } : r;
+  }) as typeof t.call;
+  const buffers = new Buffers(short);
+  const ref = { projectId: p.id, checkout: "", path: "a.txt" };
+  await buffers.open(ref);
+  const b = buffers.get(fileKey(ref))!;
+  assert.equal(b.status, "error");
+  assert.match(b.error!, /cut short/);
+  assert.equal(await buffers.save(fileKey(ref)), false);
+  assert.equal(host.files.get(p.id)!.get("a.txt")!.text, "the whole file\n");
+  t.close();
+});
+
+test("a project that formats on save reformats a changed file before it is written; otherwise it is written as typed", async () => {
+  const x = await fakeDesk();
+  x.host.touch(x.p.id, "b.ts", "let a = 1;\n");
+  const key = fileKey({ projectId: x.p.id, checkout: "", path: "b.ts" });
+  await x.app.buffers.open({ projectId: x.p.id, checkout: "", path: "b.ts" });
+  const disk = () => x.host.files.get(x.p.id)!.get("b.ts")!.text;
+
+  x.app.buffers.edit(key, "let a = 2;   \n");
+  assert.ok(await x.app.save(key));
+  assert.equal(disk(), "let a = 2;   \n", "formatted with the setting off");
+
+  x.app.replaceProject(await x.app.transport.call("projects.setFormatOnSave", { projectId: x.p.id, on: true }));
+  x.app.buffers.edit(key, "let a = 3;   \n");
+  assert.ok(await x.app.save(key));
+  assert.equal(disk(), "let a = 3;\n");
+  assert.equal(x.app.buffers.get(key)!.text, "let a = 3;\n", "the editor shows what was written");
+
+  // The server may hold an older text: its edits are not made, and the file is saved as typed.
+  x.host.failing.add("lsp.sync");
+  x.app.buffers.edit(key, "let a = 4;   \n");
+  assert.ok(await x.app.save(key));
+  assert.equal(disk(), "let a = 4;   \n");
+  assert.match(x.app.state.toast!.text, /Not formatted: the language server has not caught up with the file/);
+  x.done();
+});

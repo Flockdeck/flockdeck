@@ -240,8 +240,8 @@ func (p *Projects) Rename(id, name string) (proto.Project, error) {
 	return list[i], p.save(list, nil)
 }
 
-// SetModel keeps the model a project's sessions start with.
-func (p *Projects) SetModel(id, model string) (proto.Project, error) {
+// update changes one project and keeps the list.
+func (p *Projects) update(id string, change func(*proto.Project)) (proto.Project, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	i, err := p.index(id)
@@ -249,21 +249,44 @@ func (p *Projects) SetModel(id, model string) (proto.Project, error) {
 		return proto.Project{}, err
 	}
 	list := slices.Clone(p.list)
-	list[i].Model = model
+	change(&list[i])
 	return list[i], p.save(list, nil)
+}
+
+// SetModel keeps the model a project's sessions start with.
+func (p *Projects) SetModel(id, model string) (proto.Project, error) {
+	return p.update(id, func(x *proto.Project) { x.Model = model })
 }
 
 // SetSpawnAsk keeps whether a project's spawns ask the user.
 func (p *Projects) SetSpawnAsk(id string, ask bool) (proto.Project, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	i, err := p.index(id)
-	if err != nil {
-		return proto.Project{}, err
+	return p.update(id, func(x *proto.Project) { x.SpawnUnasked = !ask })
+}
+
+// SetPullMode keeps how a project's pulls bring in a branch that has moved on
+// as well as fallen behind; none means each such pull asks. It is kept with
+// the host's list of projects, never in the repository, so every device uses
+// the same one and the repository cannot choose it.
+func (p *Projects) SetPullMode(id string, mode proto.PullMode) (proto.Project, error) {
+	if mode != "" && mode != proto.PullMerge && mode != proto.PullRebase {
+		return proto.Project{}, api.Errorf(proto.CodeInvalid, "a pull mode is merge or rebase, or none to ask")
 	}
-	list := slices.Clone(p.list)
-	list[i].SpawnUnasked = !ask
-	return list[i], p.save(list, nil)
+	return p.update(id, func(x *proto.Project) { x.PullMode = mode })
+}
+
+// SetFormatOnSave keeps whether the window reformats a project's files as
+// they are saved.
+func (p *Projects) SetFormatOnSave(id string, on bool) (proto.Project, error) {
+	return p.update(id, func(x *proto.Project) { x.FormatOnSave = on })
+}
+
+// PullMode is the project's kept pull mode, or none for an unknown project.
+func (p *Projects) PullMode(id string) proto.PullMode {
+	project, err := p.Get(id)
+	if err != nil {
+		return ""
+	}
+	return project.PullMode
 }
 
 // Close takes a project off the list. Nothing on disk or running changes.

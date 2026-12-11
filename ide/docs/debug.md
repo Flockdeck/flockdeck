@@ -43,8 +43,7 @@ syntax (pipes, `&&`, variables, redirects) is refused rather than guessed at.
 
 Delve has no stdio mode, and `--client-addr` (Delve 1.7.3 or later) makes it
 connect to the host instead of listening. On Linux and macOS the host
-listens on a Unix socket in its own state directory, which only this user
-can open, and starts `dlv dap --client-addr=unix:<path>`. The folder is new
+listens on a Unix socket in a folder only this user can open, and starts `dlv dap --client-addr=unix:<path>`. The folder is new
 for each session, made 0700 under the system's temporary folder (a socket's
 path is limited to about 100 bytes), and removed once Delve connects. On
 Windows it listens on a random loopback port and starts
@@ -89,15 +88,18 @@ first, as a rerun replaces a run's terminal.
 | Method | What it does |
 | --- | --- |
 | `debug.start` | Starts a configuration under the adapter, with the project's breakpoints |
+| `debug.startTest` | Debugs one test function of a package folder, as `dlv test` with `-test.run '^Name$'` |
 | `debug.stop` | Ends the session and the program |
 | `debug.continue`, `debug.next`, `debug.stepIn`, `debug.stepOut`, `debug.pause` | The step bar, for one thread |
+| `debug.runTo` | Runs a stopped thread to a line of a file in the checkout |
+| `debug.threads` | The stopped program's threads, at most 1000 |
 | `debug.stack` | A thread's frames, at most 200 |
 | `debug.scopes` | A frame's scopes (locals, arguments, globals) |
 | `debug.variables` | One variable's children, a page at a time |
-| `debug.evaluate` | A watch expression in a frame |
+| `debug.evaluate` | A watch expression in a frame, at most 1000 bytes |
 | `debug.status` | The project's latest session in full |
 | `debug.breakpoints` | The project's breakpoints |
-| `debug.setBreakpoints` | The breakpoints of one file, by line |
+| `debug.setBreakpoints` | The breakpoints of one file, by line, each with an optional condition, hit count or log message |
 
 Events: `debug.state` (starting, running, stopped, ended) and
 `debug.breakpointsChanged`, each naming only the session or project. The
@@ -106,7 +108,10 @@ window then asks `debug.status` or `debug.breakpoints`.
 ### Breakpoints
 
 The host keeps them in `breakpoints.json`, by project, then by path
-relative to the checkout, as line numbers: at most 500 in a project. A path
+relative to the checkout, as lines: at most 500 in a project. A condition
+and each `{expression}` of a log message follow the rule for watches below,
+and a hit count is a number, or one after `==`, `!=`, `>`, `>=`, `<`, `<=`
+or `%`. A path
 outside the checkout or into `.git` is refused.
 They outlast sessions and restarts, as bookmarks do. They are sent to the
 adapter on start and on each change while a session runs. A line the
@@ -114,8 +119,15 @@ adapter moves, say to the next statement, is moved in the store too.
 
 ### Limits
 
-- A DAP message from the adapter is read up to 4 MiB. A larger one ends the
-  session with "The debugger sent more than Flockdeck reads."
+- A DAP message from the adapter is read up to 4 MiB, with headers of at
+  most 8 KiB and at most 100,000 objects and arrays, checked before it is
+  decoded. A larger one ends the session with "the debugger sent more than
+  Flockdeck reads".
+- What goes to the window is cut: a value to 4 KiB, a name or type to 512
+  bytes, and a frame's scopes to 16.
+- A logpoint's output, from the adapter's `stdout` and `stderr` output
+  events, is cut to 4 KiB, loses every control character but newline and
+  tab, and is written to the session's terminal as output, never as input.
 - A message to the window is at most 1 MiB, within the channel's own limit
   (4.9 of channel.md).
 - `debug.variables` returns at most 100 children a call. An array or slice
@@ -154,8 +166,7 @@ runs. A Watch window shows no breakpoints and offers no Debug.
 
 ### Starting
 
-The run configurations list gets Debug beside Run, and Shift+F9 debugs the
-last configuration again. A configuration that cannot be debugged has Debug
+The run configurations list gets Debug beside Run. A configuration that cannot be debugged has Debug
 greyed out with the reason on hover.
 
 ### The Debug view
@@ -178,10 +189,10 @@ A view of the dock, beside Terminal and TODO, opens when a session starts:
 ```
 
 - The step bar: Continue (F9), Step over (F8), Step into (F7), Step out
-  (Shift+F8), Pause, Stop (Ctrl+F2). Buttons that do nothing in the current
+  (Shift+F8), Run to cursor (Alt+F9), Pause and Stop. Buttons that do nothing in the current
   state are greyed out with the reason.
-- Frames lists the stopped thread's call stack, and a picker switches
-  thread. Choosing a frame opens its file at its line and shows its
+- Frames lists the stopped thread's call stack, and when the program has
+  more than one thread a picker switches between them. Choosing a frame opens its file at its line and shows its
   variables.
 - Variables is a tree of the frame's scopes. A row expands only when
   clicked.

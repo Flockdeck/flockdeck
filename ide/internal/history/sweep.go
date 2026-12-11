@@ -110,6 +110,12 @@ func (b *Book) sweepDue(open []string) {
 			delete(b.shells, dir)
 		}
 	}
+	// A checkout's last git run matters only for gitFor after it.
+	for dir, till := range b.gitTill {
+		if !b.o.Now().Before(till) {
+			delete(b.gitTill, dir)
+		}
+	}
 	b.mu.Unlock()
 }
 

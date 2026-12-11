@@ -1,6 +1,17 @@
 // Small pieces of wording that several views share.
 import type { Checkout } from "../../../proto/ts/proto.ts";
 
+/** The line ending a text is written with: CRLF if it has any, else LF. The editors split and join lines with it. */
+export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
+
+/** A size in bytes, as people read one: 15 bytes, 2 KB, 3.0 MB. */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return plural(bytes, "byte");
+  if (bytes < 1 << 20) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < 1 << 30) return `${(bytes / (1 << 20)).toFixed(1)} MB`;
+  return `${(bytes / (1 << 30)).toFixed(1)} GB`;
+}
+
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export const aheadBehind = ({ ahead, behind }: Pick<Checkout, "ahead" | "behind">) =>
@@ -22,7 +33,10 @@ export const withDetail = (e: unknown) => {
 export const versionName = (tag: string) => tag.replace(/^(ide-)?v(?=\d)/, "");
 
 /** The host's reason, which starts in lower case with no full stop, made a sentence. */
-export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replace(/\.?$/, ".");
+export const sentence = (text: string) => capital(text).replace(/\.?$/, ".");
+
+/** The text with its first letter a capital. */
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Control and bidirectional characters, shown so that text cannot hide or reorder itself. */
 export const visible = (s: string): string =>

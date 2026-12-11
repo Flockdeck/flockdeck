@@ -98,7 +98,7 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
             variant="primary"
             busyLabel={buffer.saving ? "Saving..." : undefined}
             disabledReason={app.whyReadOnly ?? (buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed")}
-            onClick={() => void app.buffers.save(key)}
+            onClick={() => void app.save(key)}
           >
             Save
           </Button>

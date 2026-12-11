@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { useState } from "preact/hooks";
 import { pasteHint } from "../src/app/bits.tsx";
-import { ContextMenus } from "../src/app/contextmenu.tsx";
+import { ContextMenus, holdMs } from "../src/app/contextmenu.tsx";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -237,6 +237,39 @@ test("a long press on a phone opens the app's menu, except on text it lets the b
   assert.equal(press(view.root.querySelector("#b")!).defaultPrevented, true, "a callout showed over a button");
 });
 
+test("a finger held still opens the menu where the browser sends none, as Safari on an iPhone does, and the lift is not a tap", async (t) => {
+  let tapped = 0;
+  const view = await mount([h("input", { id: "f", value: "apple" }), h("button", { id: "b", onClick: () => tapped++ }, "Push"), h(ContextMenus, null)]);
+  t.after(() => view.unmount());
+  const finger = (el: Element, type: string, x = 5, y = 5) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch", clientX: x, clientY: y }));
+  const wait = () => new Promise((r) => setTimeout(r, holdMs + 100));
+  const field = view.root.querySelector<HTMLInputElement>("#f")!;
+  field.focus();
+  finger(field, "pointerdown");
+  await wait();
+  await settled();
+  assert.deepEqual(labels(view.root), ["Cut", "Copy", "Paste", "Select all"]);
+  // Held two seconds, well past the menu opening, before it is lifted.
+  await new Promise((r) => setTimeout(r, 2000));
+  finger(field, "pointerup");
+  const b = view.root.querySelector<HTMLButtonElement>("#b")!;
+  b.click();
+  assert.equal(tapped, 0, "the lift was taken as a tap");
+  b.click();
+  assert.equal(tapped, 1);
+  await settled(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+
+  // A finger that moves is scrolling, and one lifted early is a tap.
+  finger(field, "pointerdown");
+  finger(field, "pointermove", 5, 40);
+  await wait();
+  finger(field, "pointerdown");
+  finger(field, "pointerup");
+  await wait();
+  await settled();
+  assert.equal(menuOf(view.root), null);
+});
+
 test("a touch screen is told to paste from its keyboard when the browser refuses", async (t) => {
   const was = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
   Object.defineProperty(globalThis, "matchMedia", { configurable: true, value: (q: string) => ({ matches: q === "(pointer: coarse)" }) });
@@ -277,22 +310,30 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
     hierarchy: (at: LSPPosition, kind: string) => void asked.push([kind, at, ""]),
     usages: (at: LSPPosition, word: string) => void asked.push(["usages", at, word]),
     rename: (at: LSPPosition, word: string) => void asked.push(["rename", at, word]),
+    organizeImports: (end: LSPPosition) => void asked.push(["imports", end, ""]),
   };
   const served = editorItems(editor(), 5, on, say);
-  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Go to type definition", "Go to implementations", "Find usages", "Call hierarchy", "Type hierarchy", "Rename...", "Reformat code"]);
+  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Go to type definition", "Go to implementations", "Find usages", "Call hierarchy", "Type hierarchy", "Rename...", "Reformat code", "Optimize imports"]);
   const blank = new EditorView({ state: EditorState.create({ doc: "  " }), parent: document.body });
   t.after(() => blank.destroy());
-  assert.deepEqual(editorItems(blank, 1, on, say).slice(4).map((i) => i.label), ["Reformat code"], "no word at the place");
+  assert.deepEqual(editorItems(blank, 1, on, say).slice(4).map((i) => i.label), ["Reformat code", "Optimize imports"], "no word at the place");
   one(served, "Go to definition").run();
   one(served, "Go to implementations").run();
   one(served, "Call hierarchy").run();
-  assert.deepEqual(asked, [["definitions", { line: 1, character: 1 }, "two"], ["implementations", { line: 1, character: 1 }, "two"], ["calls", { line: 1, character: 1 }, ""]]);
+  one(served, "Optimize imports").run();
+  assert.deepEqual(asked, [
+    ["definitions", { line: 1, character: 1 }, "two"],
+    ["implementations", { line: 1, character: 1 }, "two"],
+    ["calls", { line: 1, character: 1 }, ""],
+    ["imports", { line: 1, character: 3 }, ""],
+  ]);
 
   const locked = editorItems(editor(true), 5, on, say);
   assert.equal(one(locked, "Cut").disabled, true, "a read-only editor can cut");
   assert.equal(one(locked, "Paste").disabled, true, "a read-only editor can paste");
   assert.equal(one(locked, "Rename...").disabled, true, "a read-only editor can rename");
   assert.equal(one(locked, "Reformat code").disabled, true, "a read-only editor can reformat");
+  assert.equal(one(locked, "Optimize imports").disabled, true, "a read-only editor can tidy its imports");
   assert.equal(one(locked, "Copy").disabled, false);
   assert.deepEqual(said, []);
 

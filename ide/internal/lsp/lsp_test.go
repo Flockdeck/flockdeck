@@ -220,7 +220,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 		t.Fatal(refs, err)
 	}
 	actions, err := r.m.CodeActions(ctx, proto.LSPRangeParams{PathParams: in("main.go")})
-	if err != nil || len(actions.Actions) != 3 || actions.Actions[0].Title != "Fix it" || actions.Actions[1].Title != "Carried" || actions.Actions[2].Title != "Extract" {
+	if err != nil || len(actions.Actions) != 3 || actions.Actions[0].Title != "Fix it" || actions.Actions[0].Kind != "quickfix" || actions.Actions[1].Kind != "" || actions.Actions[1].Title != "Carried" || actions.Actions[2].Title != "Extract" {
 		t.Fatalf("actions: %+v %v", actions, err)
 	}
 
@@ -659,6 +659,27 @@ func TestAServerThatCannotFormatSaysSo(t *testing.T) {
 	}
 }
 
+func TestSelectionRangesGrowFromThePlace(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a\nbcdef\n")
+	q := at("main.go")
+	q.LSPPosition = proto.LSPPosition{Line: 1, Character: 2}
+	got, err := r.m.SelectionRanges(context.Background(), q)
+	span := func(a, b, c, d int) proto.LSPRange {
+		return proto.LSPRange{Start: proto.LSPPosition{Line: a, Character: b}, End: proto.LSPPosition{Line: c, Character: d}}
+	}
+	want := []proto.LSPRange{span(1, 2, 1, 3), span(1, 0, 1, 4), span(0, 0, 2, 0)}
+	if err != nil || fmt.Sprint(got.Ranges) != fmt.Sprint(want) {
+		t.Fatalf("ranges %v %v, want %v", got.Ranges, err, want)
+	}
+
+	plain := plainRig(t)
+	plain.sync("main.go", "a\n")
+	if got, err := plain.m.SelectionRanges(context.Background(), at("main.go")); err != nil || len(got.Ranges) != 0 {
+		t.Fatalf("a server that offers none: %v %v", got, err)
+	}
+}
+
 func TestFoldsAreTheServersStretchesOfLines(t *testing.T) {
 	r := newRig(t, Options{})
 	r.sync("main.go", "a\nb\nc\nd\n")
@@ -1078,4 +1099,36 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 	if got, err := r.m.Symbols(context.Background(), in("main.go")); err != nil || len(got.Symbols) == 0 {
 		t.Errorf("after: %+v %v", got, err)
 	}
+}
+
+// A move asks the running servers for their edits to the files as they are
+// before it, refused whole as a rename's are, and tells them of it after.
+func TestAMoveAsksForTheImportEditsAndIsToldAfter(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	move := func(to string) proto.MoveParams { return proto.MoveParams{PathParams: in("main.go"), To: to} }
+	// No server runs yet: nothing to ask, and none is started for it.
+	if a, err := r.m.WillMove(ctx, move("lib/main.go")); err != nil || len(a.Files) != 0 || r.starts.Load() != 0 {
+		t.Fatalf("no server: %+v %v, %d started", a, err, r.starts.Load())
+	}
+	r.sync("main.go", "one")
+	until(t, "the server to run", func() bool { return r.state() == proto.LSPRunning })
+	a, err := r.m.WillMove(ctx, move("lib/main.go"))
+	if err != nil || a.Title != "Move main.go to lib/main.go" || len(a.Files) != 2 || a.Files[0].Path != "main.go" || a.Files[1].Path != "other.go" {
+		t.Fatalf("move: %+v %v", a, err)
+	}
+	if a, err := r.m.WillMove(ctx, move("none.go")); err != nil || len(a.Files) != 0 {
+		t.Errorf("no edits: %+v %v", a, err)
+	}
+	for _, to := range []string{"far.go", "new.go", ".git/main.go"} {
+		if _, err := r.m.WillMove(ctx, move(to)); apitest.CodeOf(err) != proto.CodeInvalid {
+			t.Errorf("%s: %v, want invalid", to, err)
+		}
+	}
+	if err := r.m.Moved(ctx, move("lib/main.go")); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the server to hear of the move", func() bool {
+		return strings.Contains(r.hover("main.go"), "main.go>"+toURI(filepath.Join(r.dir, "lib", "main.go")))
+	})
 }

@@ -7,11 +7,12 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { Controller } from "../src/app/controller.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
+import { BookmarksView } from "../src/nav/BookmarksView.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { jumped, maxPlaces, parsePlaces, step, toggled, emptyTrail, type Place } from "../src/nav/places.ts";
+import { jumped, markNamed, maxPlaces, movedTo, parsePlaces, step, toggled, withMnemonic, emptyTrail, type Place } from "../src/nav/places.ts";
 import { refused } from "../src/settings/model.ts";
 import { settle } from "./fakedesk.ts";
 import { mount, settled, window } from "./dom.ts";
@@ -46,6 +47,25 @@ test("a bookmark goes on a line and comes off it, and damaged storage gives noth
   assert.deepEqual(parsePlaces('[{"checkout":"","path":"a","line":0,"col":1},{"checkout":"","path":"b","line":2,"col":1},{"path":3},null]', true, maxPlaces), [at("b", 2)]);
 });
 
+test("a mnemonic belongs to one bookmark, moves with its line, and is read back only when sane", () => {
+  const named = (p: Place, mnemonic: string): Place => ({ ...p, mnemonic });
+  let marks = withMnemonic([at("a", 3)], at("b", 5, 4), "1");
+  assert.deepEqual(marks, [at("a", 3), named(at("b", 5), "1")], "a line without a bookmark gets one");
+  marks = withMnemonic(marks, at("a", 3), "1");
+  assert.deepEqual(marks, [named(at("a", 3), "1"), at("b", 5)], "another bookmark gives it up");
+  assert.deepEqual(withMnemonic(marks, at("a", 3), undefined), [at("a", 3), at("b", 5)]);
+  assert.equal(markNamed(marks, "1"), marks[0]);
+  assert.equal(markNamed([named(at("a", 1), "K")], "k")?.path, "a", "either case");
+  assert.equal(markNamed(marks, "1a"), undefined);
+
+  const two = [named(at("a", 2), "A"), at("a", 6), named(at("b", 1), "B")];
+  assert.deepEqual(movedTo(two, at("a", 0), [3, 7]), [named(at("b", 1), "B"), named(at("a", 3), "A"), at("a", 7)], "each keeps its own when all move");
+  assert.deepEqual(movedTo(two, at("a", 0), [6]), [named(at("b", 1), "B"), at("a", 6)], "the line with the mnemonic went");
+
+  const stored = JSON.stringify([named(at("a", 1), "7"), named(at("b", 1), "7"), named(at("c", 1), "ab"), named(at("d", 1), "q")]);
+  assert.deepEqual(parsePlaces(stored, true, maxPlaces), [named(at("a", 1), "7"), at("b", 1), at("c", 1), at("d", 1)]);
+});
+
 test("a stored list keeps at most its size, only a place's fields, and sane lines and paths", () => {
   const many = JSON.stringify(Array.from({ length: 100_000 }, (_, i) => ({ checkout: "", path: `f${i}`, line: 1, col: 1, extra: "x".repeat(10) })));
   const got = parsePlaces(many, true, maxPlaces);
@@ -69,6 +89,9 @@ test("the keys are Alt and Ctrl ones the browser does not keep, and they can be 
   assert.deepEqual(key("Equal", { alt: true }), { type: "go", step: 1 });
   assert.deepEqual(key("KeyE", { ctrl: true }), { type: "commandBox", chip: "Recent files" });
   assert.deepEqual(key("F2", { ctrl: true }), { type: "toggleBookmark" });
+  assert.deepEqual(key("F2", { alt: true, shift: true }), { type: "mnemonicBookmark" });
+  assert.equal(refused("mnemonicBookmark", "Alt+Shift+F2", undefined, false), undefined);
+  assert.equal(refused("mnemonicBookmark", "Mod+Alt+F2", undefined, true), undefined);
   // Browser zoom stays the browser's.
   assert.equal(refused("back", "Mod+Minus"), "The browser uses that one.");
   assert.equal(refused("back", "Alt+Shift+Minus"), undefined);
@@ -152,4 +175,40 @@ test("Recent files lists the files before the one on screen, and Bookmarks the l
   view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
   t.after(() => view.unmount());
   assert.deepEqual(rows(), ["Lineb.txt:3tres"]);
+
+  // A mnemonic is asked for on the caret's line and shown before the place.
+  app.store.set({ cursor: { line: 1, col: 1 } });
+  app.askBookmarkMnemonic();
+  const d = app.state.dialog;
+  assert.ok(d?.kind === "rename" && d.value === "");
+  await assert.rejects(d.run("%"), /one digit or letter/);
+  await d.run("q");
+  assert.equal(app.nav.store.get().said, "Bookmarked line 1 as Q.");
+  await settled();
+  assert.deepEqual(rows(), ["Lineb.txt:3tres", "LineQ  a.txt:1"]);
+});
+
+test("the Bookmarks view lists the bookmarks by file and line, goes to one, and removes one", { timeout: 20000 }, async (t) => {
+  const { app, done } = await desk();
+  t.after(done);
+  await app.buffers.open({ projectId: app.state.projectId!, checkout: "", path: "b.txt" });
+  app.nav.setMnemonic(at("b.txt", 3), "2");
+  app.nav.moveBookmarks({ checkout: "", path: "a.txt" }, [2]);
+  app.nav.setMnemonic(at("b.txt", 1), undefined);
+  const view = await mount(h(App.Provider, { value: app }, h(BookmarksView, {})));
+  t.after(() => view.unmount());
+  const groups = () => [...view.root.querySelectorAll<HTMLElement>("[role=group]")].map((g) => [g.getAttribute("aria-label"), [...g.querySelectorAll(".lsp-row")].map((r) => r.textContent)]);
+  assert.deepEqual(groups(), [["a.txt", ["line 2"]], ["b.txt", ["line 1uno", "2 line 3tres"]]]);
+  await settled(() => (view.root.querySelectorAll<HTMLButtonElement>(".lsp-row")[2]!).click());
+  assert.deepEqual(app.activeTab(), { kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Remove the bookmark on line 2 of a.txt"]')!.click());
+  assert.deepEqual(groups(), [["b.txt", ["line 1uno", "2 line 3tres"]]]);
+  // One Tab stop; Down moves and Delete removes from the keyboard.
+  const rows = () => [...view.root.querySelectorAll<HTMLButtonElement>(".bookmark-item")];
+  assert.deepEqual(rows().map((r) => r.tabIndex), [0, -1]);
+  rows()[0]!.focus();
+  await settled(() => rows()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+  assert.equal(document.activeElement, rows()[1]);
+  await settled(() => rows()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
+  assert.deepEqual(groups(), [["b.txt", ["line 1uno"]]]);
 });

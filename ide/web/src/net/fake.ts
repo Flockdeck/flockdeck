@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -54,6 +54,8 @@ export class FakeHost {
   /** Files by project id and then path. A path ending in / is an empty folder. */
   files = new Map<string, Map<string, FakeFile>>();
   sessions: Session[] = [];
+  /** What vcs.worktrees.ignored answers. */
+  ignored: IgnoredFiles = { count: 0, bytes: 0, paths: [] };
   worktrees: Worktree[] = [{ path: "/work/orchard", branch: "main", main: true, kept: "the project folder" }];
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
@@ -78,6 +80,11 @@ export class FakeHost {
   commitFiles = new Map<string, CommitFile[]>();
   /** What vcs.blame answers, by path. */
   blames = new Map<string, BlameResult>();
+  /** The parents vcs.lastCommit gives HEAD: none, as for a first commit, by default. */
+  headParents: string[] = [];
+  /** What vcs.lineLog answers for a path, and the lines last asked for. */
+  lineLogs = new Map<string, LineLogResult>();
+  lineLogAsked: { start: number; end: number } | undefined;
   /** The person's live templates. */
   templates: LiveTemplate[] = [];
   /** Run configurations, by project. */
@@ -118,9 +125,14 @@ export class FakeHost {
   /** The message of a merge under way, if there is one. */
   merging: string | undefined;
   /** An operation under way other than a merge, told to an Owner only. */
-  operation: "cherry-pick" | "revert" | "rebase" | undefined;
+  operation: "cherry-pick" | "revert" | "rebase" | "bisect" | undefined;
+  /** What vcs.bisect answers while operation is "bisect". */
+  bisect: BisectState = { active: false, good: [], skipped: [], remaining: 0 };
   /** Where vcs.reset last moved the branch, and how. */
   resetTo: { commit: string; mode: string } | undefined;
+  tags: Tag[] = [];
+  /** The branch has moved on as well: a pull without a mode is refused. */
+  diverged = false;
   /** Whole commit messages by id, for vcs.show; the subject otherwise. */
   bodies = new Map<string, string>();
   pushPlan: PushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
@@ -130,6 +142,8 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** What vcs.worktreeDiff lists. */
+  worktreeFiles: { path: string; from?: string; status: string }[] = [];
   /** Files an operation stops on, as conflicts. */
   stopOn: string[] = [];
   ahead = 0;
@@ -158,6 +172,8 @@ export class FakeHost {
   /** What sessions.preview says a start would be refused for, if anything. */
   previewNote: string | undefined;
   lspState: LSPServer["state"] = "running";
+  /** What lsp.willMove answers, or a refusal it throws; none by default. */
+  moveEdits: LSPAction | Error | undefined;
   /** How many times inlay hints were asked for. */
   hintsAsked = 0;
 
@@ -545,7 +561,17 @@ export class FakeHost {
       }
       case "lsp.codeActions": {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
-        return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };
+        const actions: LSPAction[] = [{ title: "Replace with ok", kind: "quickfix", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }];
+        // Tidying the imports sorts the file's first lines that are imports.
+        const lines = (this.synced.get(p.path) ?? this.#project(p.projectId).get(p.path)?.text ?? "").split("\n");
+        const n = lines.findIndex((l) => !l.startsWith("import "));
+        const imports = lines.slice(0, n < 0 ? lines.length : n);
+        const sorted = [...imports].sort();
+        if (sorted.some((l, i) => l !== imports[i])) {
+          const whole = { start: { line: 0, character: 0 }, end: { line: imports.length, character: 0 } };
+          actions.push({ title: "Organize imports", kind: "source.organizeImports", files: [{ path: p.path, edits: [{ range: whole, newText: sorted.map((l) => l + "\n").join("") }] }] });
+        }
+        return { actions };
       }
       case "lsp.completion":
         return {
@@ -658,9 +684,36 @@ export class FakeHost {
       case "files.create": {
         const files = this.#project(p.projectId);
         if (files.has(p.path) || files.has(p.path + "/")) throw new HostError("invalid", "That name exists");
-        files.set(p.kind === "dir" ? p.path + "/" : p.path, { text: "", version: 1 });
+        files.set(p.kind === "dir" ? p.path + "/" : p.path, { text: p.content ?? "", version: 1 });
         return {};
       }
+      case "files.copy": {
+        const files = this.#project(p.projectId);
+        const under = [...files.keys()].filter((k) => k === p.path || k.startsWith(p.path + "/"));
+        if (under.length === 0) throw new HostError("not_found", `${p.path} is gone`);
+        if (files.has(p.to) || files.has(p.to + "/")) throw new HostError("conflict", "something with that name already exists");
+        for (const k of under) files.set(p.to + k.slice(p.path.length), { ...files.get(k)!, version: 1 });
+        return {};
+      }
+      case "files.compareFolders": {
+        const files = this.#project(p.projectId);
+        const under = (dir: string) =>
+          new Map([...files].filter(([k]) => !k.endsWith("/") && (dir === "" || k.startsWith(dir + "/"))).map(([k, f]) => [dir === "" ? k : k.slice(dir.length + 1), f.text]));
+        const [left, right] = [under(p.path), under(p.to)];
+        const entries: FolderEntry[] = [];
+        for (const [k, text] of left) {
+          if (!right.has(k)) entries.push({ path: k, state: "removed" });
+          else if (right.get(k) !== text) entries.push({ path: k, state: "changed" });
+        }
+        for (const k of right.keys()) if (!left.has(k)) entries.push({ path: k, state: "added" });
+        return { entries: entries.sort((a, b) => (a.path < b.path ? -1 : 1)) };
+      }
+      case "lsp.willMove": {
+        if (this.moveEdits instanceof Error) throw this.moveEdits;
+        return this.moveEdits ?? { title: "", files: [] };
+      }
+      case "lsp.moved":
+        return {};
       case "files.rename":
       case "files.delete": {
         const files = this.#project(p.projectId);
@@ -863,6 +916,18 @@ export class FakeHost {
         this.team = { ...this.team, pending: this.team.pending.filter((a) => a.id !== p.id) };
         after.push(() => this.emit("team.changed", this.team));
         return {};
+      case "projects.setFormatOnSave": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        if (p.on) x.formatOnSave = true;
+        else delete x.formatOnSave;
+        return { ...x };
+      }
+      case "projects.setPullMode": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        if (p.mode) x.pullMode = p.mode;
+        else delete x.pullMode;
+        return { ...x };
+      }
       case "team.setSpawnAsk": {
         const x = this.projects.find((q) => q.id === p.projectId)!;
         x.spawnUnasked = !p.ask;
@@ -939,6 +1004,9 @@ export class FakeHost {
         return {};
       case "vcs.blame":
         return this.blames.get(p.path) ?? { commits: [], ranges: [] };
+      case "vcs.lineLog":
+        this.lineLogAsked = { start: p.start, end: p.end };
+        return this.lineLogs.get(p.path) ?? { commits: [] };
       case "vcs.fileAt": {
         const files = this.atRef.get(p.ref);
         if (!files) throw new HostError("not_found", `no commit called ${p.ref}`);
@@ -971,7 +1039,7 @@ export class FakeHost {
       case "vcs.lastCommit":
         return {
           id: this.head,
-          parents: [],
+          parents: this.headParents,
           author: "Ada",
           email: "ada@example.com",
           date: "2026-03-01T10:00:00Z",
@@ -981,10 +1049,21 @@ export class FakeHost {
           pushed: this.ahead === 0 ? ["origin/" + this.branch] : [],
         };
       case "vcs.fetch":
-      case "vcs.pull":
+      case "vcs.pull": {
+        // As the host does: no mode named is the project's kept one.
+        const mode = method === "vcs.pull" ? (p.mode ?? this.projects.find((q) => q.id === p.projectId)?.pullMode) : undefined;
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
+        if (method === "vcs.pull" && this.diverged && !mode) throw new HostError("conflict", "this branch and origin/main have both moved on", "diverged");
+        if (method === "vcs.pull" && mode && this.stopOn.length > 0) {
+          if (mode === "rebase") this.operation = "rebase";
+          else this.merging = "Merge branch 'main' of origin";
+          const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
+          this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
+          return { output: "", conflicts: files };
+        }
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
+      }
       case "vcs.pushPlan":
         return this.pushPlan;
       case "vcs.push":
@@ -1028,6 +1107,7 @@ export class FakeHost {
           current: this.branch,
           local: this.branches.map((name) => ({ name, merged: !this.unmerged.has(name) })),
           remote: this.remoteBranches,
+          tags: this.tags,
         };
       case "vcs.switch": {
         const name = p.remote ? p.branch.slice(p.branch.indexOf("/") + 1) : p.branch;
@@ -1045,10 +1125,19 @@ export class FakeHost {
         this.branches = this.branches.map((b) => (b === p.name ? p.to : b));
         if (this.branch === p.name) this.branch = p.to;
         return {};
+      case "vcs.tagCreate":
+        if (this.tags.some((t) => t.name === p.name)) throw new HostError("invalid", "a tag with this name already exists");
+        this.tags = [{ name: p.name, commit: p.commit, ...(p.message ? { annotated: true, subject: p.message.split("\n")[0] } : {}) }, ...this.tags];
+        return {};
+      case "vcs.tagPush":
+        return { output: "" };
+      case "vcs.tagDelete":
+        this.tags = this.tags.filter((t) => t.name !== p.name);
+        return { output: "" };
       case "vcs.branchDelete":
         if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
         this.branches = this.branches.filter((b) => b !== p.name);
-        return {};
+        return { commit: "abc1234" + "0".repeat(33), short: "abc1234" };
       case "vcs.reset":
         this.resetTo = { commit: p.commit, mode: p.mode };
         return {};
@@ -1067,11 +1156,31 @@ export class FakeHost {
         this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
         return { conflicts: files };
       }
+      case "vcs.patch":
+        return { diff: "diff --git a/" + p.paths.join(" ") + "\n", binary: false, truncated: false };
+      case "vcs.applyPatch":
+        return { files: ["a.txt"] };
+      case "vcs.bisect":
+        return this.bisect;
+      case "vcs.bisectStart":
+        this.operation = "bisect";
+        this.bisect = { active: true, current: "d".repeat(40), bad: this.head, good: [p.good], skipped: [], remaining: 4 };
+        return this.bisect;
+      case "vcs.bisectMark":
+        this.bisect = { ...this.bisect, remaining: Math.max(0, this.bisect.remaining - 2) };
+        if (this.bisect.remaining === 0) this.bisect.firstBad = this.bisect.current;
+        return this.bisect;
+      case "vcs.worktreeDiff":
+        return { commit: "c".repeat(40), files: this.worktreeFiles };
       case "vcs.stashes":
         return { stashes: this.stashList };
       case "vcs.stash":
         this.stashList.unshift({ id: "s" + this.#nextId++, message: "On " + this.branch + ": " + (p.message || "WIP"), date: "2026-03-01T10:00:00Z" });
-        this.changes.set(p.projectId, []);
+        this.changes.set(p.projectId, p.paths ? (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths!.includes(c.path)) : []);
+        return {};
+      case "vcs.stashBranch":
+        this.stashList = this.stashList.filter((s) => s.id !== p.id);
+        this.branch = p.name;
         return {};
       case "vcs.stashDrop":
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
@@ -1091,6 +1200,8 @@ export class FakeHost {
         this.worktrees.push(w);
         return w;
       }
+      case "vcs.worktrees.ignored":
+        return this.ignored;
       case "vcs.worktrees.remove":
         this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
         return {};

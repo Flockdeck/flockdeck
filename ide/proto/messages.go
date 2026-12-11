@@ -115,16 +115,51 @@ type StreamResult struct {
 	Stream uint32 `json:"stream"`
 }
 
-// CreateParams makes a file or folder.
+// CreateParams makes a file or folder. A file starts with Content, at most
+// MaxNewFileContent bytes.
 type CreateParams struct {
 	PathParams
-	Kind EntryKind `json:"kind"`
+	Kind    EntryKind `json:"kind"`
+	Content string    `json:"content,omitempty"`
 }
 
-// MoveParams renames or moves a path within one checkout.
+// MoveParams renames, moves or copies a path within one checkout.
 type MoveParams struct {
 	PathParams
 	To string `json:"to"`
+}
+
+// FolderState is how a file of one compared folder stands in the other.
+type FolderState string
+
+// Folder states. Unchecked is a file of the same size in both that was not
+// read, the comparison having read its limit.
+const (
+	FolderAdded     FolderState = "added"
+	FolderRemoved   FolderState = "removed"
+	FolderChanged   FolderState = "changed"
+	FolderUnchecked FolderState = "unchecked"
+)
+
+// FolderDiff is how the folder at To differs from the one at Path, by the
+// files under them, sorted by path. A file only under Path is removed, one
+// only under To is added. Files the same in both are not listed.
+type FolderDiff struct {
+	Entries []FolderEntry `json:"entries"`
+	// Skipped counts the links and special files left out.
+	Skipped int `json:"skipped,omitempty"`
+	// Truncated is set when more files differ than are listed: at most
+	// MaxFolderDiffEntries, and fewer for long paths.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// MaxFolderDiffEntries is the most files a folder comparison lists.
+const MaxFolderDiffEntries = 5000
+
+// FolderEntry is a file that differs, by its path under each folder.
+type FolderEntry struct {
+	Path  string      `json:"path"`
+	State FolderState `json:"state"`
 }
 
 // SearchParams searches file contents. Results arrive on the returned stream as
@@ -375,7 +410,8 @@ type StatusResult struct {
 	// MergeMessage is the message git prepared for the merge under way.
 	MergeMessage string `json:"mergeMessage,omitempty"`
 	// Operation is the git operation under way that stopped part way: a
-	// merge, a cherry-pick, a revert or a rebase. Only an Owner is told.
+	// merge, a cherry-pick, a revert or a rebase, or a bisect. Only an
+	// Owner is told.
 	Operation Operation `json:"operation,omitempty"`
 }
 
@@ -387,7 +423,48 @@ const (
 	OperationCherryPick Operation = "cherry-pick"
 	OperationRevert     Operation = "revert"
 	OperationRebase     Operation = "rebase"
+	// OperationBisect goes on by marking commits, never by vcs.continue;
+	// vcs.abort ends it.
+	OperationBisect Operation = "bisect"
 )
+
+// BisectStartParams starts a bisect between Bad, a commit with the fault
+// (HEAD when empty), and Good, one without it.
+type BisectStartParams struct {
+	CheckoutParams
+	Bad  string `json:"bad,omitempty"`
+	Good string `json:"good"`
+}
+
+// BisectMark is what the commit checked out by a bisect is marked.
+type BisectMark string
+
+const (
+	BisectGood BisectMark = "good"
+	BisectBad  BisectMark = "bad"
+	BisectSkip BisectMark = "skip"
+)
+
+// BisectMarkParams marks the commit the bisect checked out.
+type BisectMarkParams struct {
+	CheckoutParams
+	Mark BisectMark `json:"mark"`
+}
+
+// BisectState is the bisect under way: the commit checked out to test, the
+// commits marked, how many are left to look at, and, once found, the first
+// bad one. Terms are the words for bad and good, when not those; such a
+// bisect is shown but not marked here.
+type BisectState struct {
+	Active    bool     `json:"active"`
+	Current   string   `json:"current,omitempty"`
+	Bad       string   `json:"bad,omitempty"`
+	Good      []string `json:"good"`
+	Skipped   []string `json:"skipped"`
+	Remaining int      `json:"remaining"`
+	FirstBad  string   `json:"firstBad,omitempty"`
+	Terms     []string `json:"terms,omitempty"`
+}
 
 // ResetMode is what a reset leaves of the commits it takes off the branch:
 // their changes staged (soft) or in the working tree only (mixed). The
@@ -429,7 +506,14 @@ type LogParams struct {
 	Path   string `json:"path,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
 	Cursor string `json:"cursor,omitempty"`
+	// Author and Text keep only the commits whose author, or whose message,
+	// holds them, in any case, as plain text. Each is at most MaxLogFilter.
+	Author string `json:"author,omitempty"`
+	Text   string `json:"text,omitempty"`
 }
+
+// MaxLogFilter is the longest a log's author or text filter may be.
+const MaxLogFilter = 200
 
 // Log page sizes.
 const (
@@ -462,6 +546,40 @@ type ShowParams struct {
 	Commit string `json:"commit"`
 }
 
+// WorktreeDiffParams asks which tracked files of the working tree differ from
+// Ref, a branch, tag or commit of at most MaxRefName bytes.
+type WorktreeDiffParams struct {
+	CheckoutParams
+	Ref string `json:"ref"`
+}
+
+// ApplyPatchParams applies Patch, at most MaxPatch bytes, to the working
+// tree. With Check it is only checked, and nothing is written.
+type ApplyPatchParams struct {
+	CheckoutParams
+	Patch string `json:"patch"`
+	Check bool   `json:"check,omitempty"`
+}
+
+// MaxPatch is the largest patch applied.
+const MaxPatch = 512 << 10
+
+// ApplyPatchResult is the files the patch changes, under the checkout.
+type ApplyPatchResult struct {
+	Files []string `json:"files"`
+}
+
+// MaxRefName is the longest ref name taken.
+const MaxRefName = 255
+
+// WorktreeDiff is the files that differ, with Commit the id Ref named. Each
+// is compared with vcs.fileAt at Commit and the file on disk.
+type WorktreeDiff struct {
+	Commit    string       `json:"commit"`
+	Files     []CommitFile `json:"files"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
 // FileAtParams reads a file as a branch or commit has it. Path is the file's
 // name in the checkout now.
 type FileAtParams struct {
@@ -487,6 +605,37 @@ type CommitFile struct {
 	Path   string `json:"path"`
 	From   string `json:"from,omitempty"`
 	Status string `json:"status"`
+}
+
+// LineLogParams asks for the history of lines Start to End of a file, counted
+// from 1 in the file as it is on disk.
+type LineLogParams struct {
+	PathParams
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
+// LineLogResult is the commits that changed the lines, newest first, each
+// with its diff of just those lines. The lines are followed from where the
+// last commit has them, Start to End; Uncommitted counts the lines asked for
+// that are not committed, which have no history. With every line uncommitted,
+// Start and End are 0 and there are no commits.
+type LineLogResult struct {
+	Start       int `json:"start,omitempty"`
+	End         int `json:"end,omitempty"`
+	Uncommitted int `json:"uncommitted,omitempty"`
+	// RenamedFrom is the file's name in the last commit, when it was
+	// renamed since and the rename is not committed.
+	RenamedFrom string       `json:"renamedFrom,omitempty"`
+	Commits     []LineChange `json:"commits"`
+	// Truncated is set when there were more commits, or more text, than sent.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// LineChange is a commit and what it did to the lines.
+type LineChange struct {
+	CommitInfo
+	Diff string `json:"diff"`
 }
 
 // BlameResult says which commit last changed each line of a file as it is on
@@ -676,6 +825,30 @@ type CommitResult struct {
 	Commit string `json:"commit"`
 }
 
+// PullMode is how a pull brings in commits when the branch has moved on too.
+type PullMode string
+
+const (
+	PullMerge  PullMode = "merge"
+	PullRebase PullMode = "rebase"
+)
+
+// PullParams pulls the checkout's branch. With no Mode it uses the project's
+// PullMode; with neither it only fast-forwards, and a branch that has moved
+// on as well is refused with a conflict whose Detail is "diverged", to be
+// asked again with a Mode.
+type PullParams struct {
+	CheckoutParams
+	Mode PullMode `json:"mode,omitempty"`
+}
+
+// PullResult is what git said, or the conflicts a merge or rebase stopped
+// with, left under way.
+type PullResult struct {
+	Output    string         `json:"output"`
+	Conflicts []ConflictFile `json:"conflicts,omitempty"`
+}
+
 // GitOutput is what git printed for a fetch, pull or push.
 type GitOutput struct {
 	Output string `json:"output"`
@@ -855,6 +1028,17 @@ type Worktree struct {
 	Kept     string `json:"kept,omitempty"`
 }
 
+// IgnoredFiles is what removing a working tree deletes that git does not
+// keep: its ignored files, how many and their size in bytes, and the first
+// of git's names for them, a fully ignored folder as one name ending in "/".
+// More is true when the count stopped at proto.MaxIgnoredWalk.
+type IgnoredFiles struct {
+	Count int      `json:"count"`
+	Bytes int64    `json:"bytes"`
+	Paths []string `json:"paths"`
+	More  bool     `json:"more,omitempty"`
+}
+
 // Overlap is two working trees whose work touches the same files. Conflicts are
 // those of Files git could not merge.
 type Overlap struct {
@@ -968,6 +1152,18 @@ type ApproveSpawnParams struct {
 	Allow bool   `json:"allow"`
 }
 
+// PullModeParams sets a project's PullMode, or with none forgets it.
+type PullModeParams struct {
+	ProjectID string   `json:"projectId"`
+	Mode      PullMode `json:"mode,omitempty"`
+}
+
+// FormatOnSaveParams sets a project's FormatOnSave.
+type FormatOnSaveParams struct {
+	ProjectID string `json:"projectId"`
+	On        bool   `json:"on"`
+}
+
 // SpawnAskParams sets whether a project's spawns ask the user.
 type SpawnAskParams struct {
 	ProjectID string `json:"projectId"`
@@ -1077,6 +1273,44 @@ type RefList struct {
 	Current string        `json:"current"` // empty when detached
 	Local   []LocalBranch `json:"local"`
 	Remote  []string      `json:"remote"`
+	// Tags are the newest MaxTags tags first; MoreTags says there are more.
+	Tags     []Tag `json:"tags"`
+	MoreTags bool  `json:"moreTags,omitempty"`
+}
+
+// Tag is a local tag and the commit it names. An annotated tag has Subject,
+// the first line of its message.
+type Tag struct {
+	Name      string `json:"name"`
+	Commit    string `json:"commit"`
+	Annotated bool   `json:"annotated,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+}
+
+// MaxTags is the most tags RefList lists.
+const MaxTags = 1000
+
+// TagCreateParams tags Commit as Name: an annotated tag with Message when it
+// has one, a lightweight one otherwise.
+type TagCreateParams struct {
+	CheckoutParams
+	Name    string `json:"name"`
+	Commit  string `json:"commit"`
+	Message string `json:"message,omitempty"`
+}
+
+// TagParams names a local tag, to push.
+type TagParams struct {
+	CheckoutParams
+	Name string `json:"name"`
+}
+
+// TagDeleteParams deletes local tag Name, and with Remote deletes it on the
+// remote first.
+type TagDeleteParams struct {
+	CheckoutParams
+	Name   string `json:"name"`
+	Remote bool   `json:"remote,omitempty"`
 }
 
 // LocalBranch is one local branch. Merged says HEAD holds all its commits.
@@ -1118,6 +1352,13 @@ type BranchDeleteParams struct {
 	CheckoutParams
 	Name  string `json:"name"`
 	Force bool   `json:"force,omitempty"`
+}
+
+// BranchDeleted is the commit a deleted branch was at, in full and as git
+// shortens it, so that the branch can be made again there.
+type BranchDeleted struct {
+	Commit string `json:"commit"`
+	Short  string `json:"short"`
 }
 
 // RebaseAction is what an interactive rebase does with one commit.
@@ -1189,6 +1430,19 @@ type StashParams struct {
 	CheckoutParams
 	Message   string `json:"message,omitempty"`
 	Untracked bool   `json:"untracked,omitempty"`
+	// Paths stashes only these files, at most MaxStashPaths; none is every change.
+	Paths []string `json:"paths,omitempty"`
+}
+
+// MaxStashPaths is the most files one stash names.
+const MaxStashPaths = 1000
+
+// StashBranchParams makes branch Name at the commit stash ID was made on,
+// checks it out and applies the stash there, dropping it if it applies.
+type StashBranchParams struct {
+	CheckoutParams
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // StashIDParams names a stash. Keep applies it and keeps it in the list;

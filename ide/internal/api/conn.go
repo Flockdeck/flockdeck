@@ -41,6 +41,8 @@ type Conn struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	greeted atomic.Bool
+	// dropping is set once drop has started closing the socket.
+	dropping atomic.Bool
 
 	mu         sync.Mutex
 	control    [][]byte // encoded frames, sent before any data
@@ -205,9 +207,14 @@ func (c *Conn) write() {
 	}
 }
 
+// drop ends the connection without waiting for its socket to close: a
+// broadcast can be made under its caller's lock, and closing can wait on a
+// slow peer.
 func (c *Conn) drop() {
 	c.cancel()
-	_ = c.t.Close()
+	if c.dropping.CompareAndSwap(false, true) {
+		go func() { _ = c.t.Close() }()
+	}
 }
 
 func (c *Conn) queue(msg []byte, control bool, n int) {
@@ -423,8 +430,16 @@ func (c *Conn) coded(what string, err error) *proto.Error {
 	if errors.As(err, &coded) {
 		return coded
 	}
+	if diskFull(err) {
+		c.srv.opts.Log.Printf("api: %s: %v", what, err)
+		return &proto.Error{Code: proto.CodeUnavailable, Message: diskFullMessage}
+	}
 	return c.internal(what, err)
 }
+
+// diskFullMessage is what a write the disk had no room for says. What was
+// being written is still in the window, or still the old file on disk.
+const diskFullMessage = "the disk is full; free some space, then try again"
 
 // internal logs what went wrong and returns an error holding only the id to
 // find it by.

@@ -50,6 +50,18 @@ test("Reformat code makes the server's edits in the buffer and leaves it unsaved
   assert.equal(b.saved, "let a = 1;   \nlet b = 2;\n", "the format was saved");
 });
 
+test("an edit to the file in another view, such as a comparison beside it, shows in its tab", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.txt": "one\ntwo\n" }, "a.txt");
+  const k = fileKey(app.fileRef({ path: "a.txt", checkout: "" }));
+  await until(() => app.buffers.get(k)?.status === "ready");
+  await settled(() => app.buffers.edit(k, "one\nTWO\n"));
+  const cm = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  assert.equal(cm.state.sliceDoc(), "one\nTWO\n");
+  // Typing here then keeps the other view's edit.
+  await settled(() => cm.dispatch({ changes: { from: 0, insert: "> " } }));
+  assert.equal(app.buffers.get(k)!.text, "> one\nTWO\n");
+});
+
 const key = (init: KeyboardEventInit) => {
   const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
   Object.defineProperty(e, "getModifierState", { value: () => false });

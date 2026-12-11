@@ -284,7 +284,7 @@ func TestPushRejectedThenPull(t *testing.T) {
 	if st := status(t, work); st.Checkout.Behind != 1 || st.Checkout.Ahead != 0 {
 		t.Errorf("after fetch %+v", st.Checkout)
 	}
-	if _, err := Pull(ctx, work); err != nil {
+	if _, err := Pull(ctx, work, ""); err != nil {
 		t.Fatal(err)
 	}
 	write(t, other, "theirs.txt", "again\n")
@@ -298,8 +298,10 @@ func TestPushRejectedThenPull(t *testing.T) {
 	if pe := code(t, err, proto.CodeGit); !strings.Contains(pe.Message, "rejected") || pe.Detail == "" {
 		t.Errorf("rejected push: %+v", pe)
 	}
-	_, err = Pull(ctx, work)
-	code(t, err, proto.CodeGit)
+	_, err = Pull(ctx, work, "")
+	if e := code(t, err, proto.CodeConflict); e == nil || e.Detail != "diverged" {
+		t.Fatalf("pull of diverged branches: %v", err)
+	}
 
 	b, err := Branches(ctx, work)
 	if err != nil || b.Current != "main" || !slices.Contains(b.Branches, "main") {

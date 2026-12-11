@@ -175,7 +175,7 @@ func TestPathsCannotLeaveTheCheckout(t *testing.T) {
 	}
 	for _, p := range []string{"", ".", ".git", ".git/config", ".GIT/config", ".git./config", "sub/.git"} {
 		wantCode(t, Delete(dir, p), proto.CodeInvalid)
-		wantCode(t, Create(dir, p, proto.KindFile), proto.CodeInvalid)
+		wantCode(t, Create(dir, p, proto.KindFile, nil), proto.CodeInvalid)
 	}
 	if get(t, base, "secret.txt") != "s" || get(t, dir, ".git/config") != "c" {
 		t.Error("something outside was changed")
@@ -268,14 +268,14 @@ func TestATreeOfTenThousandFiles(t *testing.T) {
 
 func TestCreateRenameDelete(t *testing.T) {
 	dir := t.TempDir()
-	if err := Create(dir, "d", proto.KindDir); err != nil {
+	if err := Create(dir, "d", proto.KindDir, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := Create(dir, "d/a.txt", proto.KindFile); err != nil {
+	if err := Create(dir, "d/a.txt", proto.KindFile, nil); err != nil {
 		t.Fatal(err)
 	}
-	wantCode(t, Create(dir, "d/a.txt", proto.KindFile), proto.CodeConflict)
-	wantCode(t, Create(dir, "no/a.txt", proto.KindFile), proto.CodeNotFound)
+	wantCode(t, Create(dir, "d/a.txt", proto.KindFile, nil), proto.CodeConflict)
+	wantCode(t, Create(dir, "no/a.txt", proto.KindFile, nil), proto.CodeNotFound)
 	put(t, dir, "d/b.txt", "b")
 	wantCode(t, Rename(dir, "d/a.txt", "d/b.txt"), proto.CodeConflict)
 	wantCode(t, Rename(dir, "d/none", "d/c"), proto.CodeNotFound)
@@ -310,12 +310,23 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 	if _, err := p.Rename(a.ID, " shop "); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := p.SetPullMode(a.ID, proto.PullRebase); err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.SetPullMode(a.ID, "ff")
+	wantCode(t, err, proto.CodeInvalid)
+	if _, err := p.SetFormatOnSave(a.ID, true); err != nil {
+		t.Fatal(err)
+	}
 	p, err = OpenProjects(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID {
+	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID || p.PullMode(a.ID) != proto.PullRebase || !l[0].FormatOnSave {
 		t.Fatalf("after restart: %+v", l)
+	}
+	if _, err := p.SetPullMode(a.ID, ""); err != nil || p.PullMode(a.ID) != "" {
+		t.Errorf("forgetting the pull mode: %v", err)
 	}
 	if !strings.Contains(get(t, state, "config.json"), `"theme": "dark"`) {
 		t.Error("another setting was lost")
@@ -566,6 +577,37 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 	w.Poll()
 	if len(got) != 0 {
 		t.Errorf("after closing: %v", got)
+	}
+}
+
+// A folder of more entries than a listing shows, such as node_modules or a
+// cache, is not read and every entry looked at once a second: it is watched
+// by its own time, and a file added or removed there reports the folder.
+func TestAHugeFolderIsWatchedByItsOwnTime(t *testing.T) {
+	defer func(n int) { maxWatchedEntries = n }(maxWatchedEntries)
+	maxWatchedEntries = 10
+	dir := t.TempDir()
+	for i := range 20 {
+		put(t, dir, fmt.Sprintf("big/%02d.txt", i), "x")
+	}
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Seen(c, "big")
+	if n := len(w.trees[c].folders["big"]); n > 1 {
+		t.Fatalf("a folder of 20 entries is kept as %d", n)
+	}
+	w.Poll()
+	if len(got) != 0 {
+		t.Fatalf("nothing changed, got %v", got)
+	}
+	// The folder's time moves on most systems within its own resolution.
+	time.Sleep(20 * time.Millisecond)
+	put(t, dir, "big/new.txt", "n")
+	w.Poll()
+	if !slices.Equal(got, []string{"big"}) {
+		t.Errorf("a file added to the big folder reported %v", got)
 	}
 }
 

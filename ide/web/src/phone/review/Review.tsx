@@ -18,6 +18,7 @@ import { aheadBehind } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
+import { PullModeNote } from "../../changes/PullModeNote.tsx";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
@@ -227,13 +228,17 @@ function Changes(p: { onOpen: (path: string) => void }) {
             >
               Commit
             </Button>
-            <Button busyLabel={busy("push", "Pushing...")} disabledReason={other("push")} onClick={() => void app.git("push")}>
-              Push
+            {/* The desktop's Push dialog: what goes, and only force with lease after an amend or rebase. */}
+            <Button busyLabel={busy("push", "Pushing...")} disabledReason={other("push")} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
+              Push...
             </Button>
             <Button busyLabel={busy("pull", "Pulling...")} disabledReason={other("pull")} onClick={() => void app.git("pull")}>
               Pull
             </Button>
+            {/* The desk's Branches: switch, and the tags, to push or delete. */}
+            <Button onClick={() => app.store.set({ dialog: { kind: "branches" } })}>Branches...</Button>
           </div>
+          <PullModeNote class="muted phone-link-line" />
         </>
       )}
     </CommentsProvider>

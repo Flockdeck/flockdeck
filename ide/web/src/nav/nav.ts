@@ -3,7 +3,7 @@
 // trail Back follows lasts as long as the page.
 import { createStore, type Store } from "../app/store.ts";
 import type { Storage } from "../app/storage.ts";
-import { emptyTrail, jumped, maxBookmarks, maxPlaces, movedTo, parsePlaces, putFirst, sameFile, sameLine, step, toggled, type FilePlace, type Place, type Trail } from "./places.ts";
+import { emptyTrail, isMnemonic, jumped, maxBookmarks, maxPlaces, movedTo, parsePlaces, putFirst, sameFile, sameLine, step, toggled, withMnemonic, type FilePlace, type Place, type Trail } from "./places.ts";
 
 export interface NavState {
   trail: Trail;
@@ -101,6 +101,26 @@ export class Nav {
     const was = this.store.get().bookmarks;
     const bookmarks = toggled(was, here);
     this.#set({ bookmarks, said: bookmarks.length > was.length ? `Bookmarked line ${here.line}.` : `Took the bookmark off line ${here.line}.` });
+  }
+
+  /** The caret's line and the mnemonic of its bookmark, if it has one; undefined off a file. */
+  mnemonicHere(): { place: Place; mnemonic: string | undefined } | undefined {
+    const here = this.#w.here();
+    return here && { place: here, mnemonic: this.store.get().bookmarks.find((m) => sameLine(m, here))?.mnemonic };
+  }
+
+  /**
+   * Bookmarks a line with a mnemonic, a digit or letter, which another
+   * bookmark that had it gives up; with none, its bookmark keeps none.
+   */
+  setMnemonic(p: Place, mnemonic: string | undefined): void {
+    const m = mnemonic?.toUpperCase();
+    if (m !== undefined && !isMnemonic(m)) throw new Error("A mnemonic is one digit or letter");
+    this.#set({ bookmarks: withMnemonic(this.store.get().bookmarks, p, m), said: m ? `Bookmarked line ${p.line} as ${m}.` : `Bookmarked line ${p.line}.` });
+  }
+
+  removeBookmark(p: Place): void {
+    this.#set({ bookmarks: this.store.get().bookmarks.filter((m) => !sameLine(m, p)) });
   }
 
   /** Edits moved a file's bookmarks to these lines. */

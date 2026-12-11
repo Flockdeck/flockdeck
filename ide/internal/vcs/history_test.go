@@ -41,7 +41,7 @@ func TestARevertIsKeptInTheHistory(t *testing.T) {
 	write(t, work, "a.txt", "mine\n")
 	srv := api.New(api.Options{})
 	h := &gitHistory{before: map[string]string{}}
-	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, h)
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, h, nil, nil)
 	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
 	if e := c.Call("vcs.revert", proto.PathsParams{Paths: []string{"a.txt"}}, nil); e != nil {
 		t.Fatal(e)
@@ -72,7 +72,7 @@ func TestCommitsNameTheSessionThatMadeThem(t *testing.T) {
 	write(t, work, "b.txt", "b\n")
 	mine := commitAll(t, work, "by a session")
 	srv := api.New(api.Options{})
-	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{made: map[string]string{mine: "Figs"}})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{made: map[string]string{mine: "Figs"}}, nil, nil)
 	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
 	var log proto.LogResult
 	if e := c.Call("vcs.log", proto.LogParams{}, &log); e != nil {

@@ -72,3 +72,7 @@
 .phone-diff .is-removed {
   background: var(--del);
 }
+/* The desk's Branches dialog on the phone: each branch and tag 44 px to the finger. */
+.phone .branch-list .change-path {
+  min-height: var(--target-phone);
+}

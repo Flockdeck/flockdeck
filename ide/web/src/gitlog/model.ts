@@ -1,10 +1,10 @@
 // The git log: commits as the views show them.
-import type { BranchList, CommitInfo } from "../../../proto/ts/proto.ts";
+import type { BranchList, CommitInfo, LineLogResult } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Tab } from "../app/layout.ts";
 import { day } from "../app/time.ts";
 import { baseOf } from "../files/ops.ts";
-import { visible } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 
 /** A commit id as people read it. */
 export const shortId = (id: string) => id.slice(0, 8);
@@ -44,6 +44,30 @@ export const fileHistoryItems = (open: (t: Tab) => void, checkout: string, path:
   gitLogItem(open, checkout, path),
   { label: "Compare with branch...", run: () => open({ kind: "compareRef", checkout, path }) },
 ];
+
+/** Lines of a file as a title says them: "line 3" or "lines 3-7". */
+export const linesLabel = (start: number, end: number): string => (start === end ? `line ${start}` : `lines ${start}-${end}`);
+
+/**
+ * The item that shows the history of the lines picked in a file. The host
+ * counts them in the file as saved, so with unsaved changes it waits for a save.
+ */
+export const lineHistoryItem = (open: (t: Tab) => void, checkout: string, path: string, start: number, end: number, unsaved = false): MenuItem => ({
+  label: `Show history for ${linesLabel(start, end)}`,
+  run: () => open({ kind: "lineHistory", checkout, path, start, end }),
+  ...(unsaved && { disabled: true, hint: "Save first" }),
+});
+
+/** What a line history says of the lines it followed. */
+export function lineHistoryNote(asked: { path: string; start: number; end: number }, res: Pick<LineLogResult, "start" | "end" | "uncommitted" | "renamedFrom" | "commits">): string {
+  const what = `${linesLabel(asked.start, asked.end)} of ${baseOf(asked.path)}`;
+  const notes = [`The commits that changed ${what}, newest first: ${plural(res.commits.length, "commit")}.`];
+  if (res.renamedFrom) notes.push(`The last commit has the file as ${visible(res.renamedFrom)}; the rename is not committed.`);
+  if (res.start && (res.start !== asked.start || res.end !== asked.end)) notes.push(`The last commit has them as ${linesLabel(res.start, res.end ?? res.start)}.`);
+  const n = res.uncommitted ?? 0;
+  if (n) notes.push(`${n} of the lines ${n === 1 ? "is" : "are"} not committed, and ${n === 1 ? "has" : "have"} no history.`);
+  return notes.join(" ");
+}
 
 /** The "Show git history" item, for a file or a checkout's change. */
 export const gitLogItem = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem => ({

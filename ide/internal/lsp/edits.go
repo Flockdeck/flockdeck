@@ -51,6 +51,7 @@ type command struct {
 
 type codeAction struct {
 	Title   string          `json:"title"`
+	Kind    string          `json:"kind"`
 	Edit    *workspaceEdit  `json:"edit"`
 	Command json.RawMessage `json:"command"` // a name, or a command
 	Data    json.RawMessage `json:"data"`
@@ -127,7 +128,7 @@ func (m *Manager) CodeActions(ctx context.Context, q proto.LSPRangeParams) (prot
 			if !ok {
 				continue
 			}
-			action := proto.LSPAction{Title: cut(a.Title, 200), Files: list}
+			action := proto.LSPAction{Title: cut(a.Title, 200), Kind: cut(a.Kind, 100), Files: list}
 			b, err := json.Marshal(action)
 			if err != nil || size+len(b) > maxResult {
 				continue

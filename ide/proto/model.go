@@ -10,6 +10,12 @@ type Project struct {
 	Model string `json:"model,omitempty"`
 	// SpawnUnasked lets this project's sessions start helpers without asking.
 	SpawnUnasked bool `json:"spawnUnasked,omitempty"`
+	// PullMode is how a pull brings in a branch that has moved on as well as
+	// fallen behind, once chosen; none asks.
+	PullMode PullMode `json:"pullMode,omitempty"`
+	// FormatOnSave has the window reformat a changed file through its
+	// language server before saving it.
+	FormatOnSave bool `json:"formatOnSave,omitempty"`
 }
 
 // Checkout is a working tree of a project. It is read from git, never stored.

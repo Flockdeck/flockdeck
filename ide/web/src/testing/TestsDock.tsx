@@ -4,7 +4,8 @@
 // from the tests, so control and bidirectional characters in them are shown,
 // not obeyed.
 import type { ComponentChildren } from "preact";
-import { useRef } from "preact/hooks";
+import { memo } from "../app/memo.ts";
+import { useCallback, useMemo, useRef } from "preact/hooks";
 import type { TestTree } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
 import { DockHead } from "../app/DockHead.tsx";
@@ -12,15 +13,16 @@ import { useStore } from "../app/store.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
+import { baseOf } from "../files/ops.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { countsText, elapsedText, listed, nodeName, pickOf, places } from "./tests.ts";
+import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, listed, nodeName, percentText, pickOf, places } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
 const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "skipped", running: "running", stopped: "stopped" };
 
 export function TestsDock(p: { children?: ComponentChildren }) {
   const app = useApp();
-  const { summary, tree, chosen, passedShown } = useStore(app.tests.store);
+  const { summary, tree, chosen, passedShown, coverage, coverageShown } = useStore(app.tests.store);
   const running = summary?.state === "running";
   const ran = tree?.summary.run ? tree : undefined;
   const failed = !!summary?.counts.failed || !!ran?.nodes.some((n) => n.state === "fail");
@@ -42,15 +44,21 @@ export function TestsDock(p: { children?: ComponentChildren }) {
           <label class="tests-passed">
             <input type="checkbox" checked={passedShown} onChange={(e) => app.tests.showPassed(e.currentTarget.checked)} /> Show passed
           </label>
+          {coverage && (
+            <label class="tests-passed">
+              <input type="checkbox" checked={coverageShown} onChange={(e) => app.tests.showCoverage(e.currentTarget.checked)} /> Show coverage in the editor
+            </label>
+          )}
         </div>
         <span class="debug-state muted" role="status">
           {countsText(summary)}
+          {coverageSaid(summary, coverage) && `. ${coverageSaid(summary, coverage)}`}
         </span>
       </DockHead>
       {ran ? (
         <div class="debug-body">
           <TestList tree={ran} />
-          <Output tree={ran} />
+          {chosen === coverageNode ? <CoverageList /> : <Output tree={ran} />}
         </div>
       ) : (
         <Placeholder>{countsText(summary)}</Placeholder>
@@ -61,11 +69,15 @@ export function TestsDock(p: { children?: ComponentChildren }) {
 
 function TestList({ tree }: { tree: TestTree }) {
   const app = useApp();
-  const { chosen, passedShown } = useStore(app.tests.store);
+  const { chosen, passedShown, coverage } = useStore(app.tests.store);
+  const total = coverage && coverageTotal(coverage.data.files);
   // One Tab stop; Up and Down move through the tests.
   const box = useRef<HTMLUListElement>(null);
   useRoving(box, ".tests-node");
-  const keyDown = (e: KeyboardEvent) => listKeyDown(e, box.current, ".tests-node");
+  const keyDown = useCallback((e: KeyboardEvent) => listKeyDown(e, box.current, ".tests-node"), []);
+  // A run's tree is read again whole as each test ends: the rows are worked
+  // out again only then, and a row redraws only if what it shows changed.
+  const rows = useMemo(() => listed(tree.nodes, passedShown), [tree.nodes, passedShown]);
   return (
     <div class="debug-frames tests-list">
       <ul aria-label="Tests" ref={box}>
@@ -74,30 +86,98 @@ function TestList({ tree }: { tree: TestTree }) {
             <span class="muted">All output</span>
           </button>
         </li>
-        {listed(tree.nodes, passedShown).map(({ node: n, depth }) => (
-          <li key={n.id}>
+        {total && (
+          <li>
             <button
               type="button"
-              class={n.id === chosen ? "tests-node on" : "tests-node"}
-              data-key={String(n.id)}
+              class={chosen === coverageNode ? "tests-node on" : "tests-node"}
+              data-key={String(coverageNode)}
+              aria-current={chosen === coverageNode ? "true" : undefined}
               onKeyDown={keyDown}
-              aria-current={n.id === chosen ? "true" : undefined}
-              style={{ paddingLeft: `calc(var(--s-8) + ${depth * 1.5}em)` }}
-              onClick={() => void app.tests.choose(n.id)}
+              onClick={() => void app.tests.choose(coverageNode)}
             >
-              <span>
-                <span class={`tests-mark tests-${n.state}`} aria-hidden="true">
-                  {marks[n.state] ?? "?"}
-                </span>
-                <span class="sr">{said[n.state] ?? n.state}: </span>{" "}
-                {visible(nodeName(n))}
-              </span>
-              {n.elapsed !== undefined && n.state !== "running" && <span class="muted">{elapsedText(n.elapsed)}</span>}
+              <span class="muted">Coverage</span>
+              <span class="muted">{coverage.data.unread ? "None" : percentText(total.covered, total.total)}</span>
             </button>
           </li>
+        )}
+        {rows.map(({ node: n, depth }) => (
+          <TestRow key={n.id} id={n.id} state={n.state} name={nodeName(n)} elapsed={n.elapsed} depth={depth} chosen={n.id === chosen} keyDown={keyDown} />
         ))}
       </ul>
       {tree.cut && <p class="muted tests-cut">The run had more tests than are listed.</p>}
+    </div>
+  );
+}
+
+/** One row of the tree, by the values it shows, so that it redraws only when one changes. */
+const TestRow = memo(function TestRow(p: { id: number; state: string; name: string; elapsed: number | undefined; depth: number; chosen: boolean; keyDown: (e: KeyboardEvent) => void }) {
+  const app = useApp();
+  return (
+    <li>
+      <button
+        type="button"
+        class={p.chosen ? "tests-node on" : "tests-node"}
+        data-key={String(p.id)}
+        onKeyDown={p.keyDown}
+        aria-current={p.chosen ? "true" : undefined}
+        style={{ paddingLeft: `calc(var(--s-8) + ${p.depth * 1.5}em)` }}
+        onClick={() => void app.tests.choose(p.id)}
+      >
+        <span>
+          <span class={`tests-mark tests-${p.state}`} aria-hidden="true">
+            {marks[p.state] ?? "?"}
+          </span>
+          <span class="sr">{said[p.state] ?? p.state}: </span> {visible(p.name)}
+        </span>
+        {p.elapsed !== undefined && p.state !== "running" && <span class="muted">{elapsedText(p.elapsed)}</span>}
+      </button>
+    </li>
+  );
+});
+
+/**
+ * The latest coverage run's share of statements covered, by package and
+ * then by file. A file opens in the editor, with its lines marked.
+ */
+function CoverageList() {
+  const app = useApp();
+  const { coverage } = useStore(app.tests.store);
+  if (!coverage) return <Placeholder>No run with coverage has finished yet.</Placeholder>;
+  const { data, checkout } = coverage;
+  if (data.unread) return <Placeholder>No coverage: {visible(data.unread)}</Placeholder>;
+  if (!data.files.length) return <Placeholder>The tests covered no files of the checkout.</Placeholder>;
+  return (
+    <div class="debug-vars tests-output">
+      {data.cut && <p class="muted">Only part of the report is listed.</p>}
+      <table class="table tests-coverage">
+        <thead>
+          <tr>
+            <th>Package or file</th>
+            <th>Statements covered</th>
+          </tr>
+        </thead>
+        <tbody>
+          {byPackage(data.files).map((p) => [
+            <tr key={`p ${p.pkg}`}>
+              <th scope="row">{visible(p.pkg)}</th>
+              <td>{percentText(p.covered, p.total)}</td>
+            </tr>,
+            ...p.files.map((f) => (
+              <tr key={`f ${f.path}`}>
+                <td class="tests-coverage-file">
+                  <a href="#" onClick={(e) => (e.preventDefault(), app.open({ kind: "file", path: f.path, checkout }))}>
+                    {visible(baseOf(f.path))}
+                  </a>
+                </td>
+                <td>
+                  {percentText(f.covered, f.total)} <span class="muted">({f.covered} of {f.total})</span>
+                </td>
+              </tr>
+            )),
+          ])}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { indentUnit } from "@codemirror/language";
 import { undo, history } from "@codemirror/commands";
 import { serverFolding } from "../src/editor/lsp/folds.ts";
 import { intelligence, type Intelligence } from "../src/editor/lsp/extension.ts";
-import type { LSPFold, LSPRange, LSPTextEdit } from "../../proto/ts/proto.ts";
+import type { LSPFold, LSPPosition, LSPRange, LSPTextEdit } from "../../proto/ts/proto.ts";
 import { EditorView } from "@codemirror/view";
 import { addsCaret, carets, selectsColumn } from "../src/editor/carets.ts";
 import { editorCommands } from "../src/editor/CodeEditor.tsx";
@@ -203,6 +203,29 @@ test("extend selection takes the word, what the brackets hold, then the brackets
   assert.equal(text(), "alpha");
   view.dispatch({ selection: { anchor: 10 } });
   assert.ok(!press(view, "ArrowLeft", { altKey: true, shiftKey: true }).defaultPrevented, "moving the caret forgets the steps");
+});
+
+test("with a language server, extend selection takes the server's pieces, and the syntax tree's when it has none", async (t) => {
+  const asked: LSPPosition[] = [];
+  let pieces: LSPRange[] | undefined = [
+    { start: at(0, 2), end: at(0, 7) }, // alpha
+    { start: at(0, 2), end: at(0, 7) }, // the same: passed over
+    { start: at(0, 0), end: at(0, 14) }, // f(alpha, beta)
+  ];
+  const on = { selectionRanges: async (p: LSPPosition) => (asked.push(p), pieces), folds: async () => undefined, hints: async () => undefined };
+  const view = editor(t, "f(alpha, beta);", 4, [javascript(), intelligence(() => on as Pick<Intelligence, "selectionRanges" | "folds" | "hints"> as Intelligence)]);
+  const grow = async () => (press(view, "ArrowRight", { altKey: true, shiftKey: true }), await settled());
+  const text = () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
+  await grow();
+  assert.equal(text(), "alpha");
+  await grow();
+  assert.equal(text(), "f(alpha, beta)", "not the syntax tree's \"alpha, beta\"");
+  assert.deepEqual(asked, [at(0, 4), at(0, 2)], "asked about the selection's start");
+  press(view, "ArrowLeft", { altKey: true, shiftKey: true });
+  assert.equal(text(), "alpha", "shrink goes back");
+  pieces = undefined;
+  await grow();
+  assert.equal(text(), "alpha, beta", "without the server's, the syntax tree's");
 });
 
 test("the sticky lines are the first lines of the blocks still open at the top, innermost kept", () => {

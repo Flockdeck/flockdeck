@@ -4,7 +4,7 @@ import { readAll, type Transport } from "../net/transport.ts";
 
 export async function download(transport: Transport, ref: { projectId: string; checkout: string; path: string }) {
   const r = await transport.call("files.download", ref);
-  return readAll(transport.stream(r.stream));
+  return readAll(transport.stream(r.stream), r.size);
 }
 
 export function saveToBrowser(name: string, bytes: Uint8Array<ArrayBuffer>): void {

@@ -40,6 +40,12 @@ func (h *fakeHistory) Record(_, rel string, by proto.HistoryAuthor) {
 	}
 }
 
+func (h *fakeHistory) RecordAll(dir string, rels []string, by proto.HistoryAuthor) {
+	for _, rel := range rels {
+		h.Record(dir, rel, by)
+	}
+}
+
 func (h *fakeHistory) Changed(_ string, rels []string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

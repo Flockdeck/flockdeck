@@ -32,6 +32,16 @@ const (
 	recheckEvery = time.Minute
 )
 
+// maxWatchedEntries is the most entries of one folder watched one by one,
+// as many as a listing shows. A bigger folder, such as node_modules, would
+// have every entry looked at once a second: it is watched by its own time
+// instead, which moves when an entry is added, removed or renamed, and is
+// reported as itself. A test lowers it.
+var maxWatchedEntries = maxEntries
+
+// bigFolder is the one key of a folder watched by its own time.
+const bigFolder = ""
+
 // isProtected is Protected; a test counts the calls.
 var isProtected = Protected
 
@@ -166,6 +176,14 @@ func snapshot(dir, folder string, before map[string]stamp) (map[string]stamp, bo
 		return nil, false
 	}
 	defer f.Close()
+	self, err := f.Stat()
+	if err != nil {
+		return nil, false
+	}
+	own := stamp{mode: self.Mode(), mod: self.ModTime()}
+	if old, big := before[bigFolder]; big && len(before) == 1 && old.mode == own.mode && old.mod.Equal(own.mod) {
+		return before, true
+	}
 	all, err := f.ReadDir(-1)
 	if err != nil {
 		return nil, false
@@ -173,6 +191,9 @@ func snapshot(dir, folder string, before map[string]stamp) (map[string]stamp, bo
 	at := filepath.Join(dir, filepath.FromSlash(folder))
 	if before == nil && isProtected(at) {
 		return nil, false
+	}
+	if len(all) > maxWatchedEntries {
+		return map[string]stamp{bigFolder: own}, true
 	}
 	out := make(map[string]stamp, len(all))
 	for _, d := range all {

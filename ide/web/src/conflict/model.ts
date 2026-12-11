@@ -1,6 +1,6 @@
 // The conflicts git marked in a file's text.
 
-import { visible } from "../app/text.ts";
+import { eolOf, visible } from "../app/text.ts";
 
 export interface Hunk {
   /** Offsets of the whole marked block in the text, end exclusive. */
@@ -98,9 +98,31 @@ export interface Panes {
   left: string;
   right: string;
   segments: Segment[];
+  /** The line ending all three panes split on, the result's. */
+  eol: string;
 }
 
-const lineCount = (s: string) => (s.match(/\n/g)?.length ?? 0) + (s !== "" && !s.endsWith("\n") ? 1 : 0);
+/** How many times sep is in s. */
+const seps = (s: string, sep: string) => s.split(sep).length - 1;
+
+/**
+ * Lines of a pane's text as its editor splits them, on sep only, read one
+ * run after another: where each run starts and how many lines it touches. A
+ * run that starts after a line ending other than sep starts on the line the
+ * last one ended on.
+ */
+function lineRuns(sep: string) {
+  let at = 0;
+  let line = 1;
+  return (text: string, end: number): Lines => {
+    const start = line;
+    const last = end > at ? line + seps(text.slice(at, end - 1), sep) : start;
+    line += seps(text.slice(at, end), sep);
+    const count = end > at ? last - start + 1 : 0;
+    at = end;
+    return { start, count };
+  };
+}
 
 /**
  * The result text as yours and theirs: each block taken as one side. Outside
@@ -108,23 +130,22 @@ const lineCount = (s: string) => (s.match(/\n/g)?.length ?? 0) + (s !== "" && !s
  * be told apart is shown as it is in all three.
  */
 export function panes(text: string): Panes {
-  const at = { left: 1, mid: 1, right: 1 };
+  const eol = eolOf(text);
+  const runs = { left: lineRuns(eol), mid: lineRuns(eol), right: lineRuns(eol) };
   let left = "";
   let right = "";
+  let mid = 0;
   const segments: Segment[] = [];
-  const add = (mid: string, l: string, r: string, block?: number) => {
-    const s: Segment = {
-      left: { start: at.left, count: lineCount(l) },
-      mid: { start: at.mid, count: lineCount(mid) },
-      right: { start: at.right, count: lineCount(r) },
-      ...(block === undefined ? {} : { block }),
-    };
-    at.left += s.left.count;
-    at.mid += s.mid.count;
-    at.right += s.right.count;
+  const add = (m: string, l: string, r: string, block?: number) => {
     left += l;
     right += r;
-    segments.push(s);
+    mid += m.length;
+    segments.push({
+      left: runs.left(left, left.length),
+      mid: runs.mid(text, mid),
+      right: runs.right(right, right.length),
+      ...(block === undefined ? {} : { block }),
+    });
   };
   let from = 0;
   hunks(text).forEach((h, i) => {
@@ -137,7 +158,7 @@ export function panes(text: string): Panes {
   });
   const rest = text.slice(from);
   if (rest) add(rest, rest, rest);
-  return { left, right, segments };
+  return { left, right, segments, eol };
 }
 
 /** The line of pane to that sits beside line of pane from: the same line of its segment, or the segment's last. */

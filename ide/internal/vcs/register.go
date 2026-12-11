@@ -89,35 +89,41 @@ func watchRead(c *api.Conn, dir string, p any) (release func(), err error) {
 	if c.Role() == proto.RoleOwner {
 		return release, nil
 	}
-	path, read := readOf(p)
+	paths, read := readOf(p)
 	if read > 0 {
 		if release, err = c.Reserve(int64(read)); err != nil {
 			return nil, err
 		}
 	}
-	if files.InGit(dir, path) {
-		release()
-		return nil, api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+	for _, path := range paths {
+		if files.InGit(dir, path) {
+			release()
+			return nil, api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+		}
 	}
 	return release, nil
 }
 
-// readOf is the path a read names, and the most it holds in memory, which a
+// readOf is the paths a read names, and the most it holds in memory, which a
 // Watch device has to have room for.
-func readOf(p any) (path string, read int) {
+func readOf(p any) (paths []string, read int) {
 	switch p := p.(type) {
 	case proto.DiffParams:
-		return p.Path, maxDiffRead
+		return []string{p.Path}, maxDiffRead
 	case proto.LogParams:
-		return p.Path, maxLogRead
-	case proto.ShowParams:
-		return "", maxLogRead
+		return []string{p.Path}, maxLogRead
+	case proto.ShowParams, proto.WorktreeDiffParams:
+		return nil, maxLogRead
 	case proto.PathParams:
-		return p.Path, maxBlameRead
+		return []string{p.Path}, maxBlameRead
+	case proto.PathsParams:
+		return p.Paths, maxDiffRead
+	case proto.LineLogParams:
+		return []string{p.Path}, maxLineLogRead
 	case proto.FileAtParams:
-		return p.Path, proto.MaxFileSize
+		return []string{p.Path}, proto.MaxFileSize
 	}
-	return "", 0
+	return nil, 0
 }
 
 // target is the checkout of a request whose params embed CheckoutParams.
@@ -144,11 +150,31 @@ func output(f func(context.Context, string) (proto.GitOutput, error)) func(conte
 	}
 }
 
+// PullModes gives the pull mode a project keeps, for a pull that names none.
+type PullModes interface {
+	PullMode(projectID string) proto.PullMode
+}
+
+type noPullModes struct{}
+
+func (noPullModes) PullMode(string) proto.PullMode { return "" }
+
+// Audit writes an action to the host's audit log.
+type Audit func(ctx context.Context, action, target string)
+
 // Register serves the vcs methods. resolve gives the folder of a project's
-// checkout, and refuses one that is not the project's. h may be nil.
-func Register(srv *api.Server, resolve resolver, h History) {
+// checkout, and refuses one that is not the project's. record writes to the
+// audit log what cannot be undone from the window. h, modes and record may be
+// nil.
+func Register(srv *api.Server, resolve resolver, h History, modes PullModes, record Audit) {
+	if record == nil {
+		record = func(context.Context, string, string) {}
+	}
 	if h == nil {
 		h = noHistory{}
+	}
+	if modes == nil {
+		modes = noPullModes{}
 	}
 	handle(srv, resolve, h, "vcs.status", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, p proto.CheckoutParams) (proto.StatusResult, error) {
@@ -169,6 +195,27 @@ func Register(srv *api.Server, resolve resolver, h History) {
 			}
 			return Diff(ctx, dir, p.Path, SinceCommit)
 		})
+	handle(srv, resolve, h, "vcs.worktreeDiff", nil, target[proto.WorktreeDiffParams],
+		func(ctx context.Context, dir string, p proto.WorktreeDiffParams) (proto.WorktreeDiff, error) {
+			return WorktreeDiff(ctx, dir, p.Ref)
+		})
+	handle(srv, resolve, h, "vcs.patch", nil, target[proto.PathsParams],
+		func(ctx context.Context, dir string, p proto.PathsParams) (proto.DiffResult, error) {
+			return Patch(ctx, dir, p.Paths)
+		})
+	handle(srv, resolve, h, "vcs.applyPatch",
+		// Only paths that passed every check are read into local history.
+		func(ctx context.Context, dir string, p proto.ApplyPatchParams) []string {
+			paths, err := patchFiles(ctx, dir, p.Patch)
+			if err != nil || p.Check {
+				return nil
+			}
+			return paths
+		},
+		target[proto.ApplyPatchParams],
+		func(ctx context.Context, dir string, p proto.ApplyPatchParams) (proto.ApplyPatchResult, error) {
+			return ApplyPatch(ctx, dir, p.Patch, p.Check)
+		})
 	handle(srv, resolve, h, "vcs.log", nil, target[proto.LogParams],
 		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
 			res, err := Log(ctx, dir, p)
@@ -180,6 +227,10 @@ func Register(srv *api.Server, resolve resolver, h History) {
 	handle(srv, resolve, h, "vcs.blame", nil, target[proto.PathParams],
 		func(ctx context.Context, dir string, p proto.PathParams) (proto.BlameResult, error) {
 			return Blame(ctx, dir, p.Path)
+		})
+	handle(srv, resolve, h, "vcs.lineLog", nil, target[proto.LineLogParams],
+		func(ctx context.Context, dir string, p proto.LineLogParams) (proto.LineLogResult, error) {
+			return LineLog(ctx, dir, p)
 		})
 	handle(srv, resolve, h, "vcs.show", nil, target[proto.ShowParams],
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {
@@ -236,7 +287,14 @@ func Register(srv *api.Server, resolve resolver, h History) {
 			return PlanPush(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Fetch))
-	handle(srv, resolve, h, "vcs.pull", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Pull))
+	handle(srv, resolve, h, "vcs.pull", byName[proto.PullParams], target[proto.PullParams],
+		func(ctx context.Context, dir string, p proto.PullParams) (proto.PullResult, error) {
+			mode := p.Mode
+			if mode == "" {
+				mode = modes.PullMode(p.ProjectID)
+			}
+			return Pull(ctx, dir, mode)
+		})
 	handle(srv, resolve, h, "vcs.push", byName[proto.PushParams], target[proto.PushParams],
 		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
 			return Push(ctx, dir, p)
@@ -249,7 +307,7 @@ func Register(srv *api.Server, resolve resolver, h History) {
 		func(ctx context.Context, dir string, p proto.ResolveParams) (proto.Empty, error) {
 			return proto.Empty{}, Resolve(ctx, dir, p.Path, p.Take)
 		})
-	registerBranches(srv, resolve, h)
+	registerBranches(srv, resolve, h, record)
 	handle(srv, resolve, h, "vcs.branches", nil,
 		func(p proto.ProjectParams) proto.CheckoutParams { return proto.CheckoutParams{ProjectID: p.ProjectID} },
 		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {
@@ -279,7 +337,7 @@ func noFiles[P any](context.Context, string, P) []string { return nil }
 
 // registerBranches serves the branch, stash and operation methods. Each that
 // moves the checkout keeps first the files it may write over.
-func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
+func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit) {
 	empty := func(err error) (proto.Empty, error) { return proto.Empty{}, err }
 	handle(srv, resolve, h, "vcs.refs", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.RefList, error) {
@@ -315,8 +373,24 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 		})
 	handle(srv, resolve, h, "vcs.branchDelete", noFiles[proto.BranchDeleteParams],
 		target[proto.BranchDeleteParams],
-		func(ctx context.Context, dir string, p proto.BranchDeleteParams) (proto.Empty, error) {
-			return empty(DeleteBranch(ctx, dir, p.Name, p.Force))
+		func(ctx context.Context, dir string, p proto.BranchDeleteParams) (proto.BranchDeleted, error) {
+			gone, err := DeleteBranch(ctx, dir, p.Name, p.Force)
+			if err == nil {
+				record(ctx, "delete branch", p.Name+" at "+gone.Commit+" in "+dir)
+			}
+			return gone, err
+		})
+	handle(srv, resolve, h, "vcs.tagCreate", noFiles[proto.TagCreateParams], target[proto.TagCreateParams],
+		func(ctx context.Context, dir string, p proto.TagCreateParams) (proto.Empty, error) {
+			return empty(CreateTag(ctx, dir, p))
+		})
+	handle(srv, resolve, h, "vcs.tagPush", noFiles[proto.TagParams], target[proto.TagParams],
+		func(ctx context.Context, dir string, p proto.TagParams) (proto.GitOutput, error) {
+			return PushTag(ctx, dir, p.Name)
+		})
+	handle(srv, resolve, h, "vcs.tagDelete", noFiles[proto.TagDeleteParams], target[proto.TagDeleteParams],
+		func(ctx context.Context, dir string, p proto.TagDeleteParams) (proto.GitOutput, error) {
+			return DeleteTag(ctx, dir, p.Name, p.Remote)
 		})
 	handle(srv, resolve, h, "vcs.cherryPick",
 		func(ctx context.Context, dir string, p proto.ShowParams) []string {
@@ -373,7 +447,29 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 	handle(srv, resolve, h, "vcs.stash", changed[proto.StashParams],
 		target[proto.StashParams],
 		func(ctx context.Context, dir string, p proto.StashParams) (proto.Empty, error) {
-			return empty(Stash(ctx, dir, p.Message, p.Untracked))
+			return empty(Stash(ctx, dir, p.Message, p.Untracked, p.Paths))
+		})
+	handle(srv, resolve, h, "vcs.bisect", nil, target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.BisectState, error) {
+			return BisectStateOf(ctx, dir)
+		})
+	// Each step checks out another commit, over the files changed since HEAD.
+	handle(srv, resolve, h, "vcs.bisectStart", changed[proto.BisectStartParams], target[proto.BisectStartParams],
+		func(ctx context.Context, dir string, p proto.BisectStartParams) (proto.BisectState, error) {
+			return BisectStart(ctx, dir, p.Bad, p.Good)
+		})
+	handle(srv, resolve, h, "vcs.bisectMark", changed[proto.BisectMarkParams], target[proto.BisectMarkParams],
+		func(ctx context.Context, dir string, p proto.BisectMarkParams) (proto.BisectState, error) {
+			return BisectMarkCurrent(ctx, dir, p.Mark)
+		})
+	handle(srv, resolve, h, "vcs.stashBranch",
+		// The checkout moves to the stash's own commit, then the stash applies.
+		func(ctx context.Context, dir string, p proto.StashBranchParams) []string {
+			return append(Touched(ctx, dir, "HEAD", p.ID+"^1"), Touched(ctx, dir, p.ID+"^1", p.ID)...)
+		},
+		target[proto.StashBranchParams],
+		func(ctx context.Context, dir string, p proto.StashBranchParams) (proto.OperationResult, error) {
+			return StashBranch(ctx, dir, p.ID, p.Name)
 		})
 	handle(srv, resolve, h, "vcs.unstash",
 		func(ctx context.Context, dir string, p proto.StashIDParams) []string {

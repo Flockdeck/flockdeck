@@ -1,6 +1,6 @@
 // Resolve a merge conflict in the merge editor: yours, the result and theirs
 // side by side, with the block's original above when git wrote it.
-import { useState } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
 import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
 import { plural } from "../app/text.ts";
 import { useAction } from "../app/action.ts";
@@ -8,7 +8,7 @@ import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
-import { useStore } from "../app/store.ts";
+import { useSelect } from "../app/store.ts";
 import { MergeEditor } from "../editor/views.ts";
 import { fileKey } from "../files/buffers.ts";
 import { hasMarkers, hunks, keep, sideName, type Kept } from "./model.ts";
@@ -24,7 +24,8 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const { projectId, status } = useAppPick("projectId", "status", "conn", "layout");
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
-  const buffer = useStore(app.buffers.store).all[key];
+  // This file's buffer alone: the store changes with every edit to any file.
+  const buffer = useSelect(app.buffers.store, (s) => s.all[key]);
   const [at, setAt] = useState(0);
   // Counts the asks to put the caret on block at.
   const [go, setGo] = useState(0);
@@ -89,6 +90,10 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       },
     });
 
+  const text = buffer?.status === "ready" ? buffer.text : undefined;
+  // Read once a text, not once a render: a large file can hold many blocks.
+  const found = useMemo(() => (text === undefined ? [] : hunks(text)), [text]);
+
   const failed = error && (
     <Banner tone="error" title="Not resolved">
       {error}
@@ -99,8 +104,6 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   if (!file) return failed || <Loading text="Opening..." />;
   if (file === "none") return <Placeholder>{tab.path} has no merge conflict.</Placeholder>;
 
-  const text = buffer?.status === "ready" ? buffer.text : undefined;
-  const found = text === undefined ? [] : hunks(text);
   const n = Math.min(at, Math.max(0, found.length - 1));
   const hunk = found[n];
   const whole = !file.ours || !file.theirs || buffer?.status === "binary" || buffer?.status === "tooLarge";

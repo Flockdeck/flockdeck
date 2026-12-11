@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -197,7 +198,7 @@ func TestAWatchDeviceListsTheBranches(t *testing.T) {
 	work, _ := repos(t)
 	git(t, work, "branch", "side")
 	srv := api.New(api.Options{})
-	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}}, nil, nil)
 	c := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
 	var b proto.BranchList
 	if e := c.Call("vcs.branches", proto.ProjectParams{ProjectID: "p"}, &b); e != nil {
@@ -208,5 +209,118 @@ func TestAWatchDeviceListsTheBranches(t *testing.T) {
 	}
 	if e := c.Call("vcs.revert", proto.PathsParams{Paths: []string{"a.txt"}}, nil); e == nil || e.Code != proto.CodeForbidden {
 		t.Errorf("a watch device reverted a file: %v", e)
+	}
+}
+
+func TestLogFiltersByAuthorAndText(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "b.txt", "b\n")
+	git(t, work, "add", "-A")
+	git(t, work, "commit", "-m", "Fix the [parser]", "--author=Grace Hopper <grace@example.com>")
+	write(t, work, "c.txt", "c\n")
+	commitAll(t, work, "fix the lexer")
+	subjects := func(p proto.LogParams) []string {
+		t.Helper()
+		res, err := Log(ctx, work, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range res.Commits {
+			out = append(out, c.Subject)
+		}
+		return out
+	}
+	if got := subjects(proto.LogParams{Author: "grace"}); !slices.Equal(got, []string{"Fix the [parser]"}) {
+		t.Errorf("by author: %q", got)
+	}
+	// Plain text, not a pattern: [parser] matches only itself.
+	if got := subjects(proto.LogParams{Text: "[parser]"}); !slices.Equal(got, []string{"Fix the [parser]"}) {
+		t.Errorf("by text: %q", got)
+	}
+	if got := subjects(proto.LogParams{Text: "FIX THE"}); len(got) != 2 {
+		t.Errorf("any case: %q", got)
+	}
+}
+
+func TestLogFilterRefuses(t *testing.T) {
+	work, _ := repos(t)
+	for _, p := range []proto.LogParams{
+		{Author: "a\nb"},
+		{Text: "a\x00"},
+		{Text: "a\rb"},
+		{Author: strings.Repeat("x", proto.MaxLogFilter+1)},
+	} {
+		_, err := Log(ctx, work, p)
+		code(t, err, proto.CodeInvalid)
+	}
+	// An option-like value is a value: no commit has this author.
+	res, err := Log(ctx, work, proto.LogParams{Author: "--all"})
+	if err != nil || len(res.Commits) != 0 {
+		t.Errorf("an option as a value: %+v, %v", res, err)
+	}
+}
+
+func TestLogOfAFolderListsTheCommitsUnderIt(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "lib/x.txt", "x\n")
+	commitAll(t, work, "add lib")
+	write(t, work, "other.txt", "o\n")
+	commitAll(t, work, "add other")
+	write(t, work, "lib/y.txt", "y\n")
+	commitAll(t, work, "add to lib")
+	res, err := Log(ctx, work, proto.LogParams{Path: "lib"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Commits) != 2 || res.Commits[0].Subject != "add to lib" || res.Commits[1].Subject != "add lib" {
+		t.Errorf("folder log: %+v", res.Commits)
+	}
+}
+
+// The working tree against a branch lists the tracked files that differ,
+// renames as renames, and not untracked files; a ref that cannot be one is
+// refused before git sees it.
+func TestWorktreeAgainstABranch(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "branch", "old")
+	write(t, work, "b.txt", "b\n")
+	commitAll(t, work, "b")
+	git(t, work, "mv", "a.txt", "moved.txt")
+	write(t, work, "loose.txt", "untracked\n")
+	res, err := WorktreeDiff(ctx, work, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range res.Files {
+		got[f.Path] = f.Status + f.From
+	}
+	if len(got) != 2 || got["b.txt"] != "A" || got["moved.txt"] != "Ra.txt" || res.Commit != git(t, work, "rev-parse", "old") {
+		t.Fatalf("%+v", res)
+	}
+	for _, ref := range []string{"", "a\nb", strings.Repeat("x", proto.MaxRefName+1)} {
+		_, err := WorktreeDiff(ctx, work, ref)
+		code(t, err, proto.CodeInvalid)
+	}
+	_, err = WorktreeDiff(ctx, work, "--output=x")
+	code(t, err, proto.CodeNotFound)
+}
+
+// The working tree is not compared in a repository whose own config names a
+// clean filter, which git would run on a changed file.
+func TestWorktreeDiffRunsNoCleanFilter(t *testing.T) {
+	work, _ := repos(t)
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	write(t, work, ".gitattributes", "*.txt filter=x\n")
+	commitAll(t, work, "filter")
+	git(t, work, "config", "filter.x.clean", "echo ran >> '"+marker+"'; cat")
+	write(t, work, "a.txt", "changed\n")
+	_, err := WorktreeDiff(ctx, work, "HEAD")
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("the comparison ran the repository's clean filter")
+	}
+	if err == nil {
+		t.Error("the comparison answered for a repository whose config runs a clean filter")
 	}
 }

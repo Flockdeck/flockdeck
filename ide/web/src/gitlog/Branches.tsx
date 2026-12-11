@@ -2,7 +2,7 @@
 // be done with one. A branch is picked from the list, and its actions show
 // under it.
 import { useState } from "preact/hooks";
-import type { LocalBranch, RefList } from "../../../proto/ts/proto.ts";
+import type { LocalBranch, RefList, Tag } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
@@ -11,6 +11,8 @@ import { useLoad } from "../app/load.ts";
 import { baseOf } from "../files/ops.ts";
 import { branchActions, type Picked } from "./branchops.ts";
 import { visible } from "../app/text.ts";
+import { shortId } from "./model.ts";
+import { tagActions } from "./tagops.ts";
 
 export function BranchesDialog({ close }: { close: () => void }) {
   const app = useApp();
@@ -21,7 +23,9 @@ export function BranchesDialog({ close }: { close: () => void }) {
   const action = useAction();
 
   const list = refs.value;
-  const actions = list && picked ? branchActions(app, { projectId: projectId!, checkout }, list, picked, close) : [];
+  const base = { projectId: projectId!, checkout };
+  const tag = picked?.tag ? list?.tags.find((t) => t.name === picked.name) : undefined;
+  const actions = !list || !picked ? [] : tag ? tagActions(app, base, tag) : picked.tag ? [] : branchActions(app, base, list, picked, close);
   return (
     <Dialog title="Branches" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       {refs.error && <ErrorText>{refs.error}</ErrorText>}
@@ -50,10 +54,11 @@ function BranchRows(p: { list: RefList; filter: string; picked: Picked | undefin
   const wanted = (name: string) => name.toLowerCase().includes(p.filter.trim().toLowerCase());
   const local = p.list.local.filter((b) => wanted(b.name));
   const remote = p.list.remote.filter(wanted);
+  const tags = p.list.tags.filter((t) => wanted(t.name));
   const row = (b: Picked, label: string, note: string) => {
-    const on = p.picked?.name === b.name && p.picked.remote === b.remote;
+    const on = p.picked?.name === b.name && p.picked.remote === b.remote && !!p.picked.tag === !!b.tag;
     return (
-      <div class="change" key={(b.remote ? "r:" : "l:") + b.name}>
+      <div class="change" key={(b.tag ? "t:" : b.remote ? "r:" : "l:") + b.name}>
         <div class="grow change-names">
           <button type="button" class="change-path" aria-pressed={on} onClick={() => p.onPick(b)}>
             {label}
@@ -71,9 +76,16 @@ function BranchRows(p: { list: RefList; filter: string; picked: Picked | undefin
       <b>Remote</b>
       {remote.length === 0 && <Placeholder>No remote branch matches.</Placeholder>}
       {remote.map((name) => row({ name, remote: true }, visible(name), ""))}
+      <b>Tags</b>
+      {tags.length === 0 && <Placeholder>No tag matches.</Placeholder>}
+      {tags.map((t) => row({ name: t.name, remote: false, tag: true }, visible(t.name), tagNote(t)))}
+      {p.list.moreTags && <Placeholder>Only the newest {p.list.tags.length} tags are listed.</Placeholder>}
     </div>
   );
 }
+
+/** What a tag's row says under its name. */
+const tagNote = (t: Tag) => `on ${shortId(t.commit)}` + (t.annotated ? `, ${visible(t.subject ?? "")}` : "");
 
 /** What a local branch's row says under its name. */
 export function localNote(b: LocalBranch, current: string): string {

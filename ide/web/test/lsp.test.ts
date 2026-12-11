@@ -10,6 +10,7 @@ import { applyEdits, editMatches, errorCounts, languageName, Lsp } from "../src/
 import { plain, symbolsAt } from "../src/editor/lsp/extension.ts";
 import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
+import { MaxLSPText } from "../../proto/ts/proto.ts";
 
 const at = (line: number, character: number) => ({ line, character });
 const edit = (a: number, b: number, c: number, d: number, newText: string) => ({ range: { start: at(a, b), end: at(c, d) }, newText });
@@ -51,6 +52,33 @@ test("a Python file reaches its server, and its errors are counted under Python"
   lsp.dispose();
 });
 
+test("a file too large for its server is measured once, not again as other files are typed in", async () => {
+  const host = new FakeHost();
+  const big = "x".repeat(MaxLSPText + 1);
+  const p = host.addProject("orchard", "/o", { "big.ts": big, "a.ts": "let a = 1;\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  await buffers.open({ projectId: p.id, checkout: "", path: "big.ts" });
+  const small = { projectId: p.id, checkout: "", path: "a.ts" };
+  await buffers.open(small);
+  const encode = TextEncoder.prototype.encode;
+  let measured = 0;
+  TextEncoder.prototype.encode = function (this: TextEncoder, s?: string) {
+    if (s === big) measured++;
+    return encode.call(this, s);
+  };
+  try {
+    for (let i = 0; i < 5; i++) buffers.edit(fileKey(small), `let a = ${i};\n`);
+  } finally {
+    TextEncoder.prototype.encode = encode;
+  }
+  assert.equal(measured, 0);
+  lsp.dispose();
+});
+
 test("buffers reach the server, errors come back, and a quick fix is left unsaved", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "let x = oops;\n", "notes.txt": "oops" });
@@ -89,6 +117,31 @@ test("buffers reach the server, errors come back, and a quick fix is left unsave
   assert.equal(host.synced.size, 0);
   lsp.dispose();
   t.close();
+});
+
+test("Optimize imports is the server's tidying of the whole file, and there is none for a file already tidy", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "import b\nimport a\nlet x = 1;\n", "b.ts": "import a\nimport b\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = (path: string) => ({ projectId: p.id, checkout: "", path });
+  await buffers.open(ref("a.ts"));
+  await buffers.open(ref("b.ts"));
+  const action = await lsp.organizeImports(ref("a.ts"), at(3, 0));
+  assert.equal(action?.title, "Organize imports");
+  await lsp.apply(ref("a.ts"), action!);
+  assert.equal(buffers.store.get().all[fileKey(ref("a.ts"))]?.text, "import a\nimport b\nlet x = 1;\n");
+  assert.equal(await lsp.organizeImports(ref("b.ts"), at(2, 0)), undefined, "a quick fix is not taken for it");
+
+  // Typed in after it was offered: its edits would land in the wrong place.
+  const fix = (await lsp.actions(ref("b.ts"), at(0, 0), at(0, 1)))[0]!;
+  buffers.edit(fileKey(ref("b.ts")), "// new\nimport a\nimport b\n");
+  await assert.rejects(lsp.apply(ref("b.ts"), fix), /b.ts changed since this was offered/);
+  assert.equal(buffers.store.get().all[fileKey(ref("b.ts"))]?.text, "// new\nimport a\nimport b\n");
+  lsp.dispose();
 });
 
 test("a hover is shown without its markdown", () => {
@@ -185,6 +238,27 @@ test("a rename is previewed file by file, then saved where nothing else was unsa
   assert.equal(host.files.get(p.id)!.get("b.ts")!.text, "fine();\nfine;\n");
   const kept = host.history.get(p.id)!.filter((v) => v.entry.path === "b.ts").map((v) => v.text);
   assert.deepEqual(kept, ["oops();\noops;\n", "fine();\nfine;\n"]);
+  lsp.dispose();
+  t.close();
+});
+
+test("another open file's typing not yet sent reaches the server before a rename is asked, so its edits land in the right place", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "let oops = 1;\n", "b.ts": "oops();\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  // Typing waits a minute before it is sent on its own.
+  const lsp = new Lsp(t, buffers, () => true, 60_000);
+  await lsp.load(p.id, "");
+  const ref = (path: string) => ({ projectId: p.id, checkout: "", path });
+  await buffers.open(ref("a.ts"));
+  await buffers.open(ref("b.ts"));
+  await lsp.flush(fileKey(ref("b.ts")));
+  buffers.edit(fileKey(ref("b.ts")), "// first\noops();\n");
+  const action = await lsp.rename(ref("a.ts"), at(0, 4), "fine");
+  await lsp.apply(ref("a.ts"), action);
+  assert.equal(buffers.get(fileKey(ref("b.ts")))!.text, "// first\nfine();\n");
   lsp.dispose();
   t.close();
 });

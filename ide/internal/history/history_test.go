@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -416,5 +417,68 @@ func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
 	}
 	if err := (Checkouts{}).Write(repo, "gone/y.go", "", []byte("y")); err != nil {
 		t.Errorf("restoring beside a folder that is there: %v", err)
+	}
+}
+
+// One file saved again and again, a generated one say, must not push out the
+// only earlier version of another file changed minutes before, nor the last
+// version of one since deleted: its own older versions go first.
+func TestOneChurningFileGivesUpItsOwnOldVersionsFirst(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "before the change", you)
+	f.save("a.go", "after the change", you)
+	f.save("gone.go", "the last of a deleted file", you)
+	f.src.Put(dir, "gone.go", nil)
+	big := strings.Repeat("x", 1000)
+	for i := range 20 {
+		f.save("big.json", big+strconv.Itoa(i), you)
+	}
+	f.lim.Bytes = 8 << 10
+	if err := f.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if got := texts(t, f, "a.go"); len(got) != 2 {
+		t.Errorf("a.go keeps %q", got)
+	}
+	if got := texts(t, f, "gone.go"); len(got) != 1 {
+		t.Errorf("the deleted file keeps %q", got)
+	}
+	if n := len(f.File(dir, "big.json")); n < 2 || n >= 20 {
+		t.Errorf("big.json keeps %d versions", n)
+	}
+}
+
+// A write the disk had no room for leaves a line with no newline. The next
+// entry is its own line all the same, and is listed.
+func TestAnEntryAfterAWriteCutShortIsKept(t *testing.T) {
+	dir := t.TempDir()
+	s, err := OpenDisk(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add(Entry{ID: "1", Dir: "/w", Path: "a.txt", Hash: "aaa111"}, []byte("one")); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(s.logPath(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"op":"add","entry":{"id":"2","di`); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if err := s.Add(Entry{ID: "3", Dir: "/w", Path: "a.txt", Hash: "ccc333"}, []byte("three")); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.Entries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, e := range all {
+		ids = append(ids, e.ID)
+	}
+	if !slices.Equal(ids, []string{"1", "3"}) {
+		t.Errorf("listed %v, want [1 3]", ids)
 	}
 }

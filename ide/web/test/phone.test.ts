@@ -21,13 +21,15 @@ import { Controls, Latest } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { App } from "../src/app/ctx.ts";
+import { Dialogs } from "../src/app/Overlays.tsx";
+import { Review } from "../src/phone/review/Review.tsx";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
 
 after(() => window.happyDOM.close());
 
 /** A phone's controls under a fake terminal, on a host with one working session. */
-async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner") {
+async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner", send?: (d: string) => Promise<unknown>) {
   const host = new FakeHost();
   host.role = role;
   const p = host.addProject("orchard", "/work/orchard");
@@ -42,7 +44,7 @@ async function phoneControls(t: { after(f: () => unknown): void }, role: "owner"
       App.Provider,
       { value: app },
       h(Latest, { term: term.term }),
-      h(Controls, { t: term, session: s, asking: false, send: async (d: string) => void sent.push(d), onError: () => {} }),
+      h(Controls, { t: term, session: s, asking: false, send: send ?? (async (d: string) => void sent.push(d)), onError: () => {} }),
     ),
   );
   t.after(() => view.unmount());
@@ -108,6 +110,24 @@ test("Ctrl then a letter in the field sends the control key once, and the field 
   await typeInto(field, "lsc");
   assert.deepEqual(sent, ["\x03"]);
   assert.equal(field.value, "lsc");
+});
+
+test("what is typed while a prompt is being sent stays in the field once it has gone", { timeout: 20000 }, async (t) => {
+  const sent: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const { root } = await phoneControls(t, "owner", async (d) => {
+    sent.push(d);
+    await held;
+  });
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "fix the tests");
+  await settled(() => button(root, "Send").click());
+  await typeInto(field, "fix the tests and then");
+  await settled(release);
+  await until(() => sent.length === 2);
+  await settled();
+  assert.equal(field.value, " and then");
 });
 
 test("a key or a prompt sent goes to the newest output, and Latest shows only while scrolled up", { timeout: 20000 }, async (t) => {
@@ -276,6 +296,46 @@ test("the phone commits what is checked and keeps a rejected push", async () => 
   app.transport.close();
 });
 
+test("the phone's Push opens the push plan, and after an amend offers only force with lease", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }]);
+  const old = "c".repeat(40);
+  const info = (id: string, subject: string) => ({ id, parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject });
+  host.pushPlan = { branch: "main", remote: "origin", target: "main", commits: [info("d".repeat(40), "Fix, amended")], replaced: [info(old, "Fix")], lease: old };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Push...").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("As of the last fetch"));
+  const d = view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  assert.ok(d.textContent!.includes("This replaces commits on origin/main"));
+  assert.ok(![...d.querySelectorAll("button")].some((b) => b.textContent === "Push"), "a plain push is not offered");
+  await settled(() => button(d, "Force push with lease").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.push"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.push")!.params.lease, old);
+});
+
+test("the phone's Review shows how Pull goes here, with Ask again, and opens Branches, where the tags are", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  p.pullMode = "rebase";
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  assert.ok(view.root.textContent!.includes("Pull rebases here."));
+  await settled(() => button(view.root, "Ask again").click());
+  await until(() => !view.root.textContent!.includes("Pull rebases here."));
+  assert.deepEqual(host.calls.filter((c) => c.method === "projects.setPullMode").map((c) => c.params.mode), [undefined]);
+  await settled(() => button(view.root, "Branches...").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]'));
+  assert.match(ruleOf("src/phone/review/review.css", ".phone .branch-list .change-path"), /min-height: var\(--target-phone\)/);
+});
+
 test("a row's second line says what the spec says (p-list)", () => {
   const s = (over: object) => ({ id: "a", state: "waiting", background: 0, stateSince: "", ...over }) as unknown as Parameters<typeof reason>[0];
   const asked = [{ id: "r", sessionId: "a", outcome: "open", toolName: "Edit", toolInput: { file_path: "/home/me/x/submit.ts" } }] as unknown as Parameters<typeof reason>[2];
@@ -330,6 +390,25 @@ test("on the phone a menu's items and the rows of the history screens are 44 px 
   const tall = (path: string, selector: string) => assert.match(ruleOf(path, selector), /min-height: var\(--target-phone\)/, selector);
   tall("src/phone/app/phone.css", ".phone .menu-item");
   tall("src/phone/files/files.css", ".phone-histories .change-path");
+});
+
+test("on a touch screen the full IDE's targets are 44 px, and the bars that hold them grow to fit", () => {
+  // The rules for a finger, in each file: what the pointer: coarse block holds.
+  const coarse = (path: string) => {
+    const css = readWebFile(path).replace(/\/\*[\s\S]*?\*\//g, "");
+    const at = css.indexOf("@media (pointer: coarse)");
+    assert.ok(at >= 0, `${path} has no rules for a finger`);
+    return css.slice(at);
+  };
+  const tokens = coarse("src/styles/tokens.css");
+  assert.match(tokens, /--target: var\(--target-phone\)/);
+  for (const v of ["--h-tabs", "--h-status"]) assert.match(tokens, new RegExp(`${v}: var\\(--target-phone\\)`), v);
+  // Bars of a fixed height that hold buttons or tabs.
+  const shell = coarse("src/styles/shell.css");
+  for (const sel of [".tool-head", ".dock-head", ".dock-head .tabs", ".command-row", ".chip", ".search-field"]) assert.ok(shell.includes(sel), sel);
+  assert.match(shell, /\.stripe \{\s*width: var\(--target\);\s*height: var\(--target\);/);
+  assert.match(coarse("src/settings/settings.css"), /\.settings-nav button \{\s*min-height: var\(--target\);/);
+  assert.match(coarse("src/team/team.css"), /\.team-line \{\s*min-height: var\(--target\);/);
 });
 
 test("the start options say what is set, and offer the modes but not bypassPermissions", () => {

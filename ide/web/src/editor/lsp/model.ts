@@ -5,6 +5,7 @@ import { createStore, type Store } from "../../app/store.ts";
 import type { LineChange } from "../../search/picks.ts";
 import { fileKey, isDirty, type Buffers, type FileRef } from "../../files/buffers.ts";
 import type { Transport } from "../../net/transport.ts";
+import { indentOf } from "../indent.ts";
 
 interface FileProblems {
   ref: FileRef;
@@ -118,6 +119,9 @@ export class Lsp {
   /** The text the host was last given, by file key, and when it has it. */
   #sent = new Map<string, { ref: FileRef; text: string; done: Promise<void> }>();
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  // Texts found too large to send, so that they are not measured again on
+  // every change to any buffer.
+  #tooLarge = new Map<string, string>();
   #offs: (() => void)[];
 
   constructor(transport: Transport, buffers: Buffers, mayAsk: () => boolean, delay = 300) {
@@ -180,9 +184,10 @@ export class Lsp {
       this.#sent.delete(key);
       void this.#transport.call("lsp.close", ref).catch(() => {});
     }
+    for (const key of this.#tooLarge.keys()) if (all[key]?.status !== "ready") this.#tooLarge.delete(key);
     if (!this.#mayAsk()) return;
     for (const [key, b] of Object.entries(all)) {
-      if (b.status !== "ready" || !hasServer(b.ref.path) || this.#sent.get(key)?.text === b.text) continue;
+      if (b.status !== "ready" || !hasServer(b.ref.path) || this.#sent.get(key)?.text === b.text || this.#tooLarge.get(key) === b.text) continue;
       clearTimeout(this.#timers.get(key));
       // A file just opened is sent at once; typing waits for a pause.
       if (!this.#sent.has(key)) void this.flush(key);
@@ -190,17 +195,27 @@ export class Lsp {
     }
   }
 
-  /** Gives the host the buffer's text now, so an answer is about what is shown. */
-  async flush(key: string): Promise<void> {
+  /**
+   * Gives the host the buffer's text now, so an answer is about what is shown.
+   * True when the server then holds exactly that text: false for a file too
+   * large to send, a send that failed, or one forgotten on a reconnect, when
+   * the server may still hold an older text.
+   */
+  async flush(key: string): Promise<boolean> {
     clearTimeout(this.#timers.get(key));
     const b = this.#buffers.get(key);
-    if (!b || b.status !== "ready" || !hasServer(b.ref.path) || !this.#mayAsk()) return;
+    if (!b || b.status !== "ready" || !hasServer(b.ref.path) || !this.#mayAsk()) return false;
     // Sent already, maybe not yet taken: a question asked now must wait for it,
     // or the host could answer it about the text before.
     const sent = this.#sent.get(key);
-    if (sent?.text === b.text) return sent.done;
+    if (sent?.text === b.text) return sent.done.then(() => this.#sent.get(key) === sent);
     // A character is at most three bytes, so most files need no counting.
-    if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) return;
+    if (this.#tooLarge.get(key) === b.text) return false;
+    this.#tooLarge.delete(key);
+    if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) {
+      this.#tooLarge.set(key, b.text);
+      return false;
+    }
     const done = this.#transport.call("lsp.sync", { ...b.ref, text: b.text }).then(
       (r) => {
         if (r.server.language) this.#server(r.server);
@@ -209,8 +224,19 @@ export class Lsp {
         if (this.#sent.get(key)?.done === done) this.#sent.delete(key); // sent again with the next change
       },
     );
-    this.#sent.set(key, { ref: b.ref, text: b.text, done });
-    return done;
+    const entry = { ref: b.ref, text: b.text, done };
+    this.#sent.set(key, entry);
+    return done.then(() => this.#sent.get(key) === entry);
+  }
+
+  /**
+   * The text of a file as the server now holds it, which an answer's ranges
+   * are about. Refused when the server's copy may be older.
+   */
+  async #synced(key: string): Promise<string> {
+    const text = this.#buffers.get(key)?.text;
+    if (text === undefined || !(await this.flush(key))) throw new Error("the language server has not caught up with the file");
+    return text;
   }
 
   async #at(ref: FileRef, p: LSPPosition) {
@@ -255,9 +281,46 @@ export class Lsp {
     return usages;
   }
 
+  /**
+   * The quick fixes and refactorings for a range. Each is kept with the text
+   * of the files it edits as they were when it was asked about, so that one
+   * made after those changed is refused rather than put in the wrong place.
+   */
   async actions(ref: FileRef, from: LSPPosition, to: LSPPosition): Promise<LSPAction[]> {
-    await this.flush(fileKey(ref));
-    return (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
+    const texts = await this.#texts(ref);
+    const list = (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
+    for (const a of list) this.#asked.set(a, texts);
+    return list;
+  }
+
+  /**
+   * The texts the server holds now, before a question whose answer may edit
+   * them: the file asked about, which must be the one it holds, and every
+   * other open file of its checkout, each given to it first. null is a file
+   * the server may hold an older text of, which an answer must not edit.
+   */
+  async #texts(ref: FileRef): Promise<ReadonlyMap<string, string | null>> {
+    const others = Object.values(this.#buffers.store.get().all).filter(
+      (b) => b.status === "ready" && b.ref.projectId === ref.projectId && b.ref.checkout === ref.checkout && b.ref.path !== ref.path,
+    );
+    const [text, ...held] = await Promise.all([
+      this.#synced(fileKey(ref)),
+      ...others.map(async (b) => {
+        const text = b.text;
+        const held = !hasServer(b.ref.path) || (await this.flush(fileKey(b.ref)));
+        return [b.ref.path, held ? text : null] as const;
+      }),
+    ]);
+    return new Map([[ref.path, text as string], ...(held as (readonly [string, string | null])[])]);
+  }
+
+  /** Each action's texts as they were asked about, so one made after they changed is refused. */
+  #asked = new WeakMap<LSPAction, ReadonlyMap<string, string | null>>();
+
+  /** The server's tidying of a file's imports, or undefined when it has none to make. */
+  async organizeImports(ref: FileRef, end: LSPPosition): Promise<LSPAction | undefined> {
+    const list = await this.actions(ref, { line: 0, character: 0 }, end);
+    return list.find((a) => a.kind === "source.organizeImports" || a.kind?.startsWith("source.organizeImports."));
   }
 
   async completion(ref: FileRef, p: LSPPosition) {
@@ -268,6 +331,23 @@ export class Lsp {
   async format(ref: FileRef, options: { tabSize: number; insertSpaces: boolean }, range?: LSPRange): Promise<LSPTextEdit[]> {
     await this.flush(fileKey(ref));
     return (await this.#transport.call("lsp.format", { ...ref, ...options, ...(range ? { range } : {}) })).edits;
+  }
+
+  /**
+   * Reformats an open file's text as its server would, in the indent the
+   * file uses. Text typed while the server worked is left as it is.
+   */
+  async formatBuffer(ref: FileRef): Promise<void> {
+    const key = fileKey(ref);
+    const text = await this.#synced(key);
+    const indent = indentOf(text, ref.path);
+    const edits = await this.format(ref, indent === "\t" ? { tabSize: 4, insertSpaces: false } : { tabSize: indent.length, insertSpaces: true });
+    if (edits.length && this.#buffers.get(key)?.text === text) this.#buffers.replace(key, applyEdits(text, edits));
+  }
+
+  /** The pieces of code around a place, smallest first, as the file's server sees them. */
+  async selectionRanges(ref: FileRef, p: LSPPosition): Promise<LSPRange[]> {
+    return (await this.#transport.call("lsp.selectionRanges", await this.#at(ref, p))).ranges;
   }
 
   /** The lines the file's server says can be folded. */
@@ -294,7 +374,24 @@ export class Lsp {
 
   /** The edits that rename what is at a place, for apply. */
   async rename(ref: FileRef, p: LSPPosition, newName: string): Promise<LSPAction> {
-    return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });
+    const texts = await this.#texts(ref);
+    const action = await this.#transport.call("lsp.rename", { ...ref, line: p.line, character: p.character, newName });
+    this.#asked.set(action, texts);
+    return action;
+  }
+
+  /**
+   * The edits, such as imports, that the running servers make for moving
+   * from to to, to the files as they are before the move. None when no
+   * server offers them.
+   */
+  async willMove(place: Omit<FileRef, "path">, from: string, to: string): Promise<LSPAction> {
+    return this.#transport.call("lsp.willMove", { ...place, path: from, to });
+  }
+
+  /** Tells the running servers that from moved to to. */
+  async moved(place: Omit<FileRef, "path">, from: string, to: string): Promise<void> {
+    await this.#transport.call("lsp.moved", { ...place, path: from, to });
   }
 
   /** A file's structure: its symbols, by what holds what. */
@@ -333,6 +430,9 @@ export class Lsp {
       await this.#buffers.open(t.ref);
       const b = this.#buffers.get(fileKey(t.ref));
       if (b?.status !== "ready" || b.disk) throw new Error(`${t.ref.path} cannot be edited now`);
+      const was = this.#asked.get(action)?.get(t.ref.path);
+      if (was === null) throw new Error(`the language server had not caught up with ${t.ref.path}. Ask again`);
+      if (was !== undefined && b.text !== was) throw new Error(`${t.ref.path} changed since this was offered. Ask again`);
     }
     return targets;
   }
@@ -386,6 +486,20 @@ export const maxProblemsShown = 1000;
  * by place in each, at most maxProblemsShown; cut says some were left out.
  * The counts are of every severity, shown or not.
  */
+// Each file's problems of the severities shown, in order, kept while the
+// file's problems are the same object: diagnostics come a file at a time, so
+// the other files' lists stay the same and their rows need not redraw.
+const sortedLists = new WeakMap<FileProblems, { shown: string; list: LSPDiagnostic[] }>();
+
+function sortedList(f: FileProblems, shown: ReadonlySet<Severity>): LSPDiagnostic[] {
+  const key = [...shown].sort().join();
+  const kept = sortedLists.get(f);
+  if (kept?.shown === key) return kept.list;
+  const list = f.list.filter((d) => shown.has(severityOf(d))).sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
+  sortedLists.set(f, { shown: key, list });
+  return list;
+}
+
 export function problemGroups(problems: LspState["problems"], projectId: string, checkout: string, shown: ReadonlySet<Severity>) {
   const counts: Record<Severity, number> = { errors: 0, warnings: 0, info: 0 };
   const files = Object.values(problems)
@@ -396,7 +510,7 @@ export function problemGroups(problems: LspState["problems"], projectId: string,
   let cut = false;
   for (const f of files) {
     for (const d of f.list) counts[severityOf(d)]++;
-    const list = f.list.filter((d) => shown.has(severityOf(d))).sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
+    const list = sortedList(f, shown);
     if (!list.length) continue;
     const room = maxProblemsShown - listed;
     if (room <= 0) {
@@ -404,7 +518,7 @@ export function problemGroups(problems: LspState["problems"], projectId: string,
       continue;
     }
     if (list.length > room) cut = true;
-    groups.push({ ref: f.ref, list: list.slice(0, room) });
+    groups.push({ ref: f.ref, list: list.length > room ? list.slice(0, room) : list });
     listed += Math.min(list.length, room);
   }
   return { groups, counts, cut };

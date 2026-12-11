@@ -230,6 +230,11 @@ func (t *Term) ExitCode() int {
 func (t *Term) Info() proto.Terminal {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.info()
+}
+
+// info is Info for a caller that holds t.mu.
+func (t *Term) info() proto.Terminal {
 	return proto.Terminal{ID: t.id, Title: t.title, Cols: t.cols, Rows: t.rows, SizedBy: t.sizedBy}
 }
 
@@ -307,8 +312,11 @@ func (t *Term) drain() {
 var windowTag = regexp.MustCompile(`^[\w-]{0,64}$`)
 
 // Resize sets the terminal's size, and by, the window that set it. changed
-// says whether either is new. It does nothing once the process has ended.
-func (t *Term) Resize(cols, rows int, by string) (changed bool, err error) {
+// says whether either is new; then tell, if not nil, is given the terminal as
+// it now is before any other resize can change it, so that the windows are
+// told the sizes in the order they were set. It does nothing once the process
+// has ended.
+func (t *Term) Resize(cols, rows int, by string, tell func(proto.Terminal)) (changed bool, err error) {
 	if cols <= 0 || rows <= 0 {
 		return false, invalid("a terminal cannot be %d by %d", cols, rows)
 	}
@@ -328,6 +336,9 @@ func (t *Term) Resize(cols, rows int, by string) (changed bool, err error) {
 		t.cols, t.rows = cols, rows
 	}
 	t.sizedBy = by
+	if tell != nil {
+		tell(t.info())
+	}
 	return true, nil
 }
 

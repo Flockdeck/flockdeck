@@ -1,6 +1,6 @@
 // Claude and API keys.
 import { useId, useState } from "preact/hooks";
-import type { Key, Project } from "../../../../proto/ts/proto.ts";
+import type { Key } from "../../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Placeholder, Select, Switch, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -67,8 +67,7 @@ export function ClaudeSettings() {
 
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
 
-  const replace = (changed: Project) => app.store.set((s) => ({ projects: s.projects?.map((x) => (x.id === changed.id ? changed : x)) }));
-  const setModel = (model: string) => modelChange.run(async () => replace(await app.transport.call("settings.setModel", { projectId: projectId!, model })));
+  const setModel = (model: string) => modelChange.run(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: projectId!, model })));
 
   // The host's own terminal, where Claude asks for what it needs.
   const run = async (command: string) => {
@@ -109,7 +108,7 @@ export function ClaudeSettings() {
             label="Ask before a session starts a helper"
             checked={!project.spawnUnasked}
             disabled={app.readOnly}
-            onChange={(ask) => void app.attempt(async () => replace(await app.transport.call("team.setSpawnAsk", { projectId: project.id, ask })))}
+            onChange={(ask) => void app.attempt(async () => app.replaceProject(await app.transport.call("team.setSpawnAsk", { projectId: project.id, ask })))}
           />
         </>
       )}

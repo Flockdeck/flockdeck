@@ -37,6 +37,9 @@ export interface Buffer {
 }
 
 export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
+
+/** A line of a file the window holds, trimmed, to show beside its place; "" for a file it does not hold. */
+export const heldLine = (all: Record<string, Buffer>, ref: FileRef, line: number): string => all[fileKey(ref)]?.text.split("\n")[line - 1]?.trim() ?? "";
 export const isDirty = (b: Buffer) => b.status === "ready" && b.text !== b.saved;
 
 /** A checkout's files with unsaved edits, sorted, so that the same files make an equal list. */
@@ -88,7 +91,7 @@ export class Buffers {
   async #read(ref: FileRef): Promise<Read> {
     try {
       const r = await this.#transport.call("files.read", params(ref));
-      const text = asText(await readAll(this.#transport.stream(r.stream)));
+      const text = asText(await readAll(this.#transport.stream(r.stream), r.size));
       return text === undefined ? { kind: "binary", version: r.version } : { kind: "text", version: r.version, text };
     } catch (e) {
       if (e instanceof HostError && e.code === "not_found") return { kind: "gone" };

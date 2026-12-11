@@ -12,6 +12,8 @@ import { visible } from "../app/text.ts";
 export interface Picked {
   name: string;
   remote: boolean;
+  /** A tag rather than a branch. */
+  tag?: boolean;
 }
 
 /** What the branch actions need from the window. */
@@ -47,8 +49,9 @@ export function newBranch(w: BranchWindow, base: Base, from: string, fromLabel: 
 export function deleteBranch(w: BranchWindow, base: Base, name: string): void {
   const del = (force: boolean) => async () => {
     try {
-      await w.transport.call("vcs.branchDelete", { ...base, name, force });
-      w.say(`Deleted the branch ${visible(name)}.`);
+      const gone = await w.transport.call("vcs.branchDelete", { ...base, name, force });
+      // Its commits are kept by git for a while, found again by the commit it was at.
+      w.say(`Deleted ${visible(name)} at ${gone.short}. git branch ${visible(name)} ${gone.short} restores it.`);
     } catch (e) {
       if (force || !(e instanceof HostError) || e.code !== "conflict") throw e;
       w.store.set({
@@ -123,6 +126,34 @@ export function cherryPick(w: BranchWindow, base: Base, commit: string): Promise
 /** Adds a commit that undoes commit. */
 export function revertCommit(w: BranchWindow, base: Base, commit: string): Promise<void> {
   return operate(w, base.checkout, () => w.transport.call("vcs.revertCommit", { ...base, commit }), `Reverted ${shortId(commit)}.`);
+}
+
+/**
+ * Asks, then takes the last commit off the branch, keeping its changes staged
+ * in the files, as a soft reset to its parent does. back is given its message,
+ * to commit again with. A merge or the first commit is refused: there is no
+ * one commit to go back to.
+ */
+export async function undoLastCommit(w: BranchWindow, base: Base, back: (message: string) => void): Promise<void> {
+  const last = await w.transport.call("vcs.lastCommit", base);
+  if (last.parents.length !== 1) {
+    throw new Error(last.parents.length === 0 ? "The last commit is the first one, so there is nothing to go back to." : "The last commit is a merge. Reset the branch from the git log instead.");
+  }
+  const pushed = last.pushed.length > 0 ? ` It is already on ${last.pushed.map(visible).join(", ")}, so a plain push is then refused there; Push... offers to replace it with force with lease.` : "";
+  w.store.set({
+    dialog: {
+      kind: "confirm",
+      title: `Undo "${visible(last.subject)}"?`,
+      text: `The branch goes back one commit. Its changes stay in your files, staged, and its message goes back in the box.${pushed}`,
+      action: "Undo commit",
+      busy: "Undoing...",
+      danger: last.pushed.length > 0,
+      run: async () => {
+        await operate(w, base.checkout, () => w.transport.call("vcs.reset", { ...base, commit: last.parents[0]!, mode: "soft", expectedHead: last.id }), `Undid the commit "${visible(last.subject)}".`);
+        back(last.message);
+      },
+    },
+  });
 }
 
 /**

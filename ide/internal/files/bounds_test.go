@@ -19,7 +19,8 @@ func dial(t *testing.T, srv *api.Server, role proto.Role) func(method string, pa
 	return func(method string, params any) *proto.Error { return c.Call(method, params, nil) }
 }
 
-func served(t *testing.T, root string) (*api.Server, proto.CheckoutParams) {
+// served serves the checkout root; h, which may be nil, is its local history.
+func served(t *testing.T, root string, h History) (*api.Server, proto.CheckoutParams) {
 	t.Helper()
 	projects, err := OpenProjects(t.TempDir())
 	if err != nil {
@@ -30,7 +31,7 @@ func served(t *testing.T, root string) (*api.Server, proto.CheckoutParams) {
 		t.Fatal(err)
 	}
 	srv := api.New(api.Options{})
-	Register(srv, projects, nil)
+	Register(srv, projects, h)
 	return srv, proto.CheckoutParams{ProjectID: project.ID}
 }
 
@@ -39,7 +40,7 @@ func TestHeldFilesAreBoundedAndWatchLeavesTheOwnerRoom(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "big"), make([]byte, proto.MaxFileSize), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	srv, checkout := served(t, root)
+	srv, checkout := served(t, root, nil)
 	read := proto.PathParams{CheckoutParams: checkout, Path: "big"}
 	fill := func(role proto.Role) (n int) {
 		call := dial(t, srv, role)
@@ -82,7 +83,7 @@ func TestWatchReadsNothingInsideGit(t *testing.T) {
 		}
 	}
 	link := os.Symlink(".git", filepath.Join(root, "inner")) == nil
-	srv, checkout := served(t, root)
+	srv, checkout := served(t, root, nil)
 	at := func(p string) proto.PathParams { return proto.PathParams{CheckoutParams: checkout, Path: p} }
 	watch, owner := dial(t, srv, proto.RoleWatch), dial(t, srv, proto.RoleOwner)
 	reads := []string{".git/config", ".GIT/config", "sub/.git/config"}
@@ -107,7 +108,7 @@ func TestWatchReadsNothingInsideGit(t *testing.T) {
 		t.Error(e)
 	}
 	// A checkout that is itself inside .git.
-	inside, gitCheckout := served(t, filepath.Join(root, ".git"))
+	inside, gitCheckout := served(t, filepath.Join(root, ".git"), nil)
 	w := dial(t, inside, proto.RoleWatch)
 	if w("files.read", proto.PathParams{CheckoutParams: gitCheckout, Path: "config"}) == nil {
 		t.Error("watch read a file of a project rooted in .git")
@@ -137,7 +138,7 @@ func TestAFileThatGrewTooMuchIsRefusedPlainly(t *testing.T) {
 		return Read(dir, p)
 	}
 	defer func() { readFile = Read }()
-	srv, checkout := served(t, root)
+	srv, checkout := served(t, root, nil)
 	call := dial(t, srv, proto.RoleOwner)
 	read := proto.PathParams{CheckoutParams: checkout, Path: "a.txt"}
 	if e := call("files.read", read); e == nil || e.Code != proto.CodeUnavailable {

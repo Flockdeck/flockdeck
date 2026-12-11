@@ -16,7 +16,7 @@ import { inDesktopWindow, lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural } from "./text.ts";
-import { BranchesDialog, PushDialog, RebaseDialog } from "./views.ts";
+import { BranchesDialog, NewFromTemplateDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog } from "./views.ts";
 import { EditsPreview } from "../editor/lsp/Preview.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
@@ -117,7 +117,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
   const save = async () => {
     setBusy(true);
     for (const key of d.keys) {
-      if (!(await app.buffers.save(key))) {
+      if (!(await app.save(key))) {
         const b = app.buffers.get(key);
         setError(b?.disk ? `${b.ref.path} changed on disk. Open it and choose which version to keep.` : (b?.saveError ?? "Not saved"));
         setBusy(false);
@@ -178,6 +178,9 @@ export function Dialogs() {
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
   if (d.kind === "branches") return <BranchesDialog close={close} />;
   if (d.kind === "push") return <PushDialog close={close} />;
+  if (d.kind === "pullChoice") return <PullChoiceDialog text={d.text} close={close} />;
+  if (d.kind === "newTag") return <NewTagDialog spec={d} close={close} />;
+  if (d.kind === "newFromTemplate") return <NewFromTemplateDialog spec={d} close={close} />;
   if (d.kind === "rebase") return <RebaseDialog spec={d} close={close} />;
   if (d.kind === "edits") return <EditsPreview d={d} close={close} />;
   if (d.kind === "breakpoint") return <BreakpointDialog d={d} close={close} />;

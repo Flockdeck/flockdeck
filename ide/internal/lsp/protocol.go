@@ -52,7 +52,9 @@ type workspaceEdit struct {
 // clients need not assume.
 type capabilities struct {
 	formatting, rangeFormatting, folding, symbols, prepareRename, signatureHelp, inlayHints bool
+	selectionRange                                                                          bool
 	implementation, typeDefinition, callHierarchy, typeHierarchy                            bool
+	willRename, didRename                                                                   bool
 }
 
 func (c *capabilities) UnmarshalJSON(b []byte) error {
@@ -60,6 +62,7 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		Formatting      json.RawMessage `json:"documentFormattingProvider"`
 		RangeFormatting json.RawMessage `json:"documentRangeFormattingProvider"`
 		Folding         json.RawMessage `json:"foldingRangeProvider"`
+		SelectionRange  json.RawMessage `json:"selectionRangeProvider"`
 		Symbols         json.RawMessage `json:"documentSymbolProvider"`
 		Rename          json.RawMessage `json:"renameProvider"`
 		SignatureHelp   json.RawMessage `json:"signatureHelpProvider"`
@@ -68,6 +71,12 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		TypeDefinition  json.RawMessage `json:"typeDefinitionProvider"`
 		CallHierarchy   json.RawMessage `json:"callHierarchyProvider"`
 		TypeHierarchy   json.RawMessage `json:"typeHierarchyProvider"`
+		Workspace       struct {
+			FileOperations struct {
+				WillRename json.RawMessage `json:"willRename"`
+				DidRename  json.RawMessage `json:"didRename"`
+			} `json:"fileOperations"`
+		} `json:"workspace"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
@@ -83,10 +92,11 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 	}
 	_ = json.Unmarshal(raw.Rename, &rename)
 	*c = capabilities{
-		formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding), symbols: offered(raw.Symbols),
+		formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding), selectionRange: offered(raw.SelectionRange), symbols: offered(raw.Symbols),
 		prepareRename: rename.Prepare, signatureHelp: offered(raw.SignatureHelp), inlayHints: offered(raw.InlayHints),
 		implementation: offered(raw.Implementation), typeDefinition: offered(raw.TypeDefinition),
 		callHierarchy: offered(raw.CallHierarchy), typeHierarchy: offered(raw.TypeHierarchy),
+		willRename: offered(raw.Workspace.FileOperations.WillRename), didRename: offered(raw.Workspace.FileOperations.DidRename),
 	}
 	return nil
 }
@@ -136,7 +146,8 @@ func initParams(s *server, program string) any {
 				"formatting":      map[string]any{},
 				"rangeFormatting": map[string]any{},
 				// Whole lines, as the editor folds them.
-				"foldingRange": map[string]any{"lineFoldingOnly": true},
+				"foldingRange":   map[string]any{"lineFoldingOnly": true},
+				"selectionRange": map[string]any{},
 				// A tree, so a file's structure shows what holds what.
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				// Plain text only: no snippets, and edits beside the one at
@@ -153,7 +164,9 @@ func initParams(s *server, program string) any {
 				"workspaceFolders":      true,
 				"didChangeWatchedFiles": map[string]any{"dynamicRegistration": true},
 				"workspaceEdit":         map[string]any{"documentChanges": true},
-				"symbol":                map[string]any{},
+				// A move in the file tree asks for the import edits first.
+				"fileOperations": map[string]any{"willRename": true, "didRename": true},
+				"symbol":         map[string]any{},
 			},
 		},
 	}

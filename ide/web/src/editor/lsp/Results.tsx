@@ -1,4 +1,4 @@
-// The dock's Find usages, Problems and TODO views, and the status bar's language items.
+// The dock's Find usages, Problems, TODO and Bookmarks views, and the status bar's language items.
 import type { ComponentChildren } from "preact";
 import { Tab } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -6,6 +6,7 @@ import { useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
 import { plural } from "../../app/text.ts";
 import { TodoView } from "../../todo/TodoView.tsx";
+import { BookmarksView } from "../../nav/BookmarksView.tsx";
 import { HierarchyView } from "./Hierarchy.tsx";
 import { ProblemsView } from "./Problems.tsx";
 import { DockHead } from "../../app/DockHead.tsx";
@@ -50,7 +51,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
   return (
     <section class="dock" aria-label="Results">
       {p.children}
-      <DockHead title={dockView === "usages" ? (named ? named[1] : "Find usages") : dockView === "hierarchy" ? "Hierarchy" : dockView === "todo" ? "TODO" : "Problems"} hide="Hide results" terminal>
+      <DockHead title={dockView === "usages" ? (named ? named[1] : "Find usages") : dockView === "hierarchy" ? "Hierarchy" : dockView === "todo" ? "TODO" : dockView === "bookmarks" ? "Bookmarks" : "Problems"} hide="Hide results" terminal>
         <div class="tabs" role="tablist">
           {usages && (
             <Tab title={usages.query || (named ? named[1] : "Usages")} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
@@ -58,6 +59,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
           {hierarchy && <Tab title="Hierarchy" selected={dockView === "hierarchy"} focusedGroup onSelect={() => app.store.set({ dockView: "hierarchy" })} />}
           <Tab title={`Problems ${count}`} selected={dockView === "problems"} focusedGroup onSelect={() => app.store.set({ dockView: "problems" })} />
           <Tab title="TODO" selected={dockView === "todo"} focusedGroup onSelect={() => app.store.set({ dockView: "todo" })} />
+          <Tab title="Bookmarks" selected={dockView === "bookmarks"} focusedGroup onSelect={() => app.store.set({ dockView: "bookmarks" })} />
         </div>
       </DockHead>
       <div class="lsp-results">
@@ -74,6 +76,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
         )}
         {dockView === "hierarchy" && <HierarchyView />}
         {dockView === "todo" && <TodoView />}
+        {dockView === "bookmarks" && <BookmarksView />}
         {dockView === "problems" && <ProblemsView />}
       </div>
     </section>

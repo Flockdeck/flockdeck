@@ -2,9 +2,9 @@
 // since the blame was read shows as not committed.
 import { StateEffect, StateField, type ChangeDesc, type Text } from "@codemirror/state";
 import { EditorView, GutterMarker, gutter } from "@codemirror/view";
-import { diff } from "@codemirror/merge";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { whenText } from "../gitlog/model.ts";
+import { lineDiff } from "./linediff.ts";
 
 /** For each line, the index of its commit, or null when it is not committed. */
 type LineCommits = readonly (number | null)[];
@@ -46,27 +46,6 @@ function mapLines(lines: LineCommits, changes: ChangeDesc, before: Text, after: 
   });
   for (; next <= before.lines; next++) out.push(lines[next - 1] ?? null);
   return out;
-}
-
-/**
- * The changes from lines a to lines b, in whole lines: each distinct line is
- * one character, so that the diff cannot cut a line in two. Undefined past the
- * characters there are to use.
- */
-function lineDiff(a: readonly string[], b: readonly string[]) {
-  const ids = new Map<string, string>();
-  const code = (line: string) => {
-    let c = ids.get(line);
-    if (c === undefined) {
-      const n = 0x100 + ids.size;
-      // Past the surrogates, which come in pairs.
-      c = String.fromCharCode(n < 0xd800 ? n : n + 0x800);
-      ids.set(line, c);
-    }
-    return c;
-  };
-  if (new Set([...a, ...b]).size > 0xff00 - 0x900) return undefined;
-  return diff(a.map(code).join(""), b.map(code).join(""));
 }
 
 /** A blame of text, carried on to doc, which is text with unsaved edits. */

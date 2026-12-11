@@ -11,6 +11,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { look } from "./CodeEditor.tsx";
 import { editorKeys } from "./keys.ts";
 import { highlight, readOnlyText } from "./readonly.ts";
+import { syncText } from "./buffertext.ts";
 import { syntaxOf } from "./syntax.ts";
 import { isMac } from "../app/ctx.ts";
 import { alignedLine, panes, type Pane, type Panes } from "../conflict/model.ts";
@@ -70,16 +71,18 @@ const takes: Record<Pane, { side: Take; sign: string; verb: string }> = {
   right: { side: "theirs", sign: "«", verb: "Take theirs" },
 };
 
+const blockLine = Decoration.line({ class: "merge-block" });
+const currentLine = Decoration.line({ class: "is-current" });
+
 /** The block lines of a pane, marked, and the gutter that takes them. */
-function blockMarks(p: Panes, pane: Pane, doc: EditorState["doc"], current: number, take: ((block: number, side: Take) => void) | undefined): Extension {
+function blockMarks(p: Panes, pane: Pane, doc: EditorState["doc"], take: ((block: number, side: Take) => void) | undefined): Extension {
   const lines = new RangeSetBuilder<Decoration>();
   const buttons = new RangeSetBuilder<GutterMarker>();
   const t = takes[pane];
   for (const s of p.segments) {
     if (s.block === undefined) continue;
     const { start, count } = s[pane];
-    const cls = "merge-block" + (s.block === current ? " is-current" : "");
-    for (let l = start; l < start + count && l <= doc.lines; l++) lines.add(doc.line(l).from, doc.line(l).from, Decoration.line({ class: cls }));
+    for (let l = start; l < start + count && l <= doc.lines; l++) lines.add(doc.line(l).from, doc.line(l).from, blockLine);
     if (take && start <= doc.lines) {
       const block = s.block;
       buttons.add(doc.line(start).from, doc.line(start).from, new TakeMarker(`${t.verb} for conflict ${block + 1}`, t.sign, () => take(block, t.side)));
@@ -88,6 +91,18 @@ function blockMarks(p: Panes, pane: Pane, doc: EditorState["doc"], current: numb
   const markers = buttons.finish();
   return [EditorView.decorations.of(lines.finish()), take ? gutter({ class: "merge-gutter", markers: () => markers }) : []];
 }
+
+/** The current block's lines of a pane, apart from the others' so that moving between blocks marks only these. */
+function currentMarks(p: Panes, pane: Pane, doc: EditorState["doc"], current: number): Extension {
+  const s = p.segments.find((x) => x.block === current);
+  if (!s) return [];
+  const lines = new RangeSetBuilder<Decoration>();
+  const { start, count } = s[pane];
+  for (let l = start; l < start + count && l <= doc.lines; l++) lines.add(doc.line(l).from, doc.line(l).from, currentLine);
+  return EditorView.decorations.of(lines.finish());
+}
+
+const allPanes = ["left", "mid", "right"] as const;
 
 /** The block the line of pane is in, if any. */
 const blockAt = (p: Panes, pane: Pane, line: number) =>
@@ -102,7 +117,14 @@ export function MergeEditor(props: MergeEditorProps) {
   const laid = useRef(p);
   laid.current = p;
   const marks = useRef<Record<Pane, Compartment>>({ left: new Compartment(), mid: new Compartment(), right: new Compartment() });
+  const currents = useRef<Record<Pane, Compartment>>({ left: new Compartment(), mid: new Compartment(), right: new Compartment() });
   const writable = useRef(new Compartment());
+  // Each pane's text as last put in it or read from it, so that a render with
+  // the same text compares no documents.
+  const shown = useRef<Record<Pane, string>>({ left: "", mid: "", right: "" });
+  // The scroll position put in each pane, so that the scroll event it causes
+  // is not followed back.
+  const placed = useRef<Partial<Record<Pane, number>>>({});
   // Set while the panes are changed from here, so that their own updates and
   // scrolls are not taken as the user's.
   const quiet = useRef(false);
@@ -136,8 +158,11 @@ export function MergeEditor(props: MergeEditorProps) {
     const mac = isMac();
     const keys = editorKeys({ nextConflict: step(1), previousConflict: step(-1) }, mac);
     const first = latest.current;
+    // Every pane splits lines as the model does, on the result's own line
+    // ending, which typing in the result keeps.
     const make = (pane: Pane, doc: string, extensions: Extension[]) =>
-      new EditorView({ doc, extensions: [keys, marks.current[pane].of([]), ...extensions], parent: host.current!.querySelector(`[data-pane=${pane}]`)! });
+      new EditorView({ doc, extensions: [keys, EditorState.lineSeparator.of(laid.current.eol), marks.current[pane].of([]), currents.current[pane].of([]), ...extensions], parent: host.current!.querySelector(`[data-pane=${pane}]`)! });
+    shown.current = { left: laid.current.left, mid: first.text, right: laid.current.right };
     const v: Record<Pane, EditorView> = {
       left: make("left", laid.current.left, readOnlyText(first.path, `Yours, ${first.names[0]}`)),
       mid: make("mid", first.text, [
@@ -151,7 +176,7 @@ export function MergeEditor(props: MergeEditorProps) {
         EditorView.contentAttributes.of({ "aria-label": "Result" }),
         EditorView.updateListener.of((u) => {
           if (quiet.current) return;
-          if (u.docChanged) latest.current.onChange(u.state.doc.toString());
+          if (u.docChanged) latest.current.onChange((shown.current.mid = u.state.sliceDoc()));
           else if (u.selectionSet) {
             const block = blockAt(laid.current, "mid", u.state.doc.lineAt(u.state.selection.main.head).number);
             if (block !== undefined && block !== latest.current.current) latest.current.onCurrent(block);
@@ -163,20 +188,28 @@ export function MergeEditor(props: MergeEditorProps) {
     views.current = v;
     const stop = highlight(first.path, [v.left, v.mid, v.right]);
     // Scrolling one pane scrolls the others to the lines beside its top line.
+    // The scroll that causes in them comes as an event of their own, maybe a
+    // frame later: it is known by the position put there, and not followed.
     const follow = (from: Pane) => () => {
-      if (quiet.current) return;
       const src = v[from];
+      const was = placed.current[from];
+      delete placed.current[from];
+      // Within a pixel: the browser may round what was put to device pixels.
+      if (quiet.current || (was !== undefined && Math.abs(was - src.scrollDOM.scrollTop) < 1)) return;
       const top = src.state.doc.lineAt(src.lineBlockAtHeight(src.scrollDOM.scrollTop).from).number;
-      quiet.current = true;
-      for (const to of ["left", "mid", "right"] as const) {
+      for (const to of allPanes) {
         if (to === from) continue;
         const dst = v[to];
         const line = Math.min(alignedLine(laid.current, from, top, to), dst.state.doc.lines);
-        dst.scrollDOM.scrollTop = dst.lineBlockAt(dst.state.doc.line(line).from).top;
+        const at = dst.lineBlockAt(dst.state.doc.line(line).from).top;
+        const before = dst.scrollDOM.scrollTop;
+        dst.scrollDOM.scrollTop = at;
+        // What the browser kept, which near a short pane's end is less than
+        // was put; unmoved, it sends no event to wait for.
+        if (dst.scrollDOM.scrollTop !== before) placed.current[to] = dst.scrollDOM.scrollTop;
       }
-      requestAnimationFrame(() => (quiet.current = false));
     };
-    const listeners = (["left", "mid", "right"] as const).map((pane) => {
+    const listeners = allPanes.map((pane) => {
       const f = follow(pane);
       v[pane].scrollDOM.addEventListener("scroll", f);
       return () => v[pane].scrollDOM.removeEventListener("scroll", f);
@@ -189,21 +222,41 @@ export function MergeEditor(props: MergeEditorProps) {
     };
   }, [props.path]);
 
-  // The texts and the block marks, whenever the result or the current block changes.
+  // The texts, when the result changes: a pane whose text is the one shown,
+  // such as the result just typed in, is left alone.
   useEffect(() => {
     const v = views.current;
     if (!v) return;
     quiet.current = true;
     const texts: Record<Pane, string> = { left: p.left, mid: props.text, right: p.right };
-    const take = props.readOnly ? undefined : (block: number, side: Take) => latest.current.onTake(block, side);
-    for (const pane of ["left", "mid", "right"] as const) {
+    for (const pane of allPanes) {
+      if (texts[pane] === shown.current[pane]) continue;
       const view = v[pane];
-      if (view.state.doc.toString() !== texts[pane]) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: texts[pane] } });
-      view.dispatch({ effects: marks.current[pane].reconfigure(blockMarks(p, pane, view.state.doc, props.current, take)) });
+      if (!syncText(view, texts[pane])) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: view.state.toText(texts[pane]) } });
+      shown.current[pane] = texts[pane];
     }
+    quiet.current = false;
+  }, [p, props.text]);
+
+  // The blocks and their gutter, when they move or the result's being editable changes.
+  useEffect(() => {
+    const v = views.current;
+    if (!v) return;
+    const take = props.readOnly ? undefined : (block: number, side: Take) => latest.current.onTake(block, side);
+    quiet.current = true;
+    for (const pane of allPanes) v[pane].dispatch({ effects: marks.current[pane].reconfigure(blockMarks(p, pane, v[pane].state.doc, take)) });
     v.mid.dispatch({ effects: writable.current.reconfigure(EditorState.readOnly.of(props.readOnly)) });
     quiet.current = false;
-  }, [p, props.text, props.current, props.readOnly]);
+  }, [p, props.readOnly]);
+
+  // The current block, when the caret or a key moves to another.
+  useEffect(() => {
+    const v = views.current;
+    if (!v) return;
+    quiet.current = true;
+    for (const pane of allPanes) v[pane].dispatch({ effects: currents.current[pane].reconfigure(currentMarks(p, pane, v[pane].state.doc, props.current)) });
+    quiet.current = false;
+  }, [p, props.current]);
 
   // On opening too, so that the caret starts on the first block.
   useEffect(() => goTo(props.current), [props.go]);

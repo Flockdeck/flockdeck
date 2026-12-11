@@ -31,4 +31,7 @@ func Register(srv *api.Server, r *Runner) {
 	srv.Handle("tests.output", api.Func(func(_ context.Context, _ *api.Conn, p proto.TestOutputParams) (proto.TestOutput, error) {
 		return r.Output(p)
 	}))
+	srv.Handle("tests.coverage", api.Func(func(_ context.Context, _ *api.Conn, p proto.TestRunParams) (proto.Coverage, error) {
+		return r.Coverage(p)
+	}))
 }

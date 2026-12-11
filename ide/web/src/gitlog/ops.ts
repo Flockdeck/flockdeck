@@ -31,7 +31,7 @@ export async function operate(w: OperationWindow, checkout: string, call: () => 
   }
 }
 
-const names: Record<Operation, string> = { merge: "Merge", "cherry-pick": "Cherry-pick", revert: "Revert", rebase: "Rebase" };
+const names: Record<Operation, string> = { merge: "Merge", "cherry-pick": "Cherry-pick", revert: "Revert", rebase: "Rebase", bisect: "Bisect" };
 
 /** The operation under way. A Watch device is told only of a merge. */
 export function underWay(s: StatusResult): Operation | undefined {

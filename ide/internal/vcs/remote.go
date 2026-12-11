@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -28,8 +29,30 @@ func Fetch(ctx context.Context, dir string) (proto.GitOutput, error) {
 }
 
 // Pull fast-forwards the branch from its upstream.
-func Pull(ctx context.Context, dir string) (proto.GitOutput, error) {
-	return network(ctx, dir, gitx.Pull)
+func Pull(ctx context.Context, dir string, mode proto.PullMode) (proto.PullResult, error) {
+	var res proto.PullResult
+	// Every pull writes files git may run a filter on; a merge or rebase also
+	// starts an operation, so none may be under way.
+	check := writesFiles
+	if mode != "" {
+		check = startsOperation
+	}
+	if err := check(ctx, dir); err != nil {
+		return res, err
+	}
+	out, err := gitx.Pull(dir, gitx.PullMode(mode))
+	switch {
+	case err == nil:
+		res.Output = out
+		return res, nil
+	case errors.Is(err, gitx.ErrDiverged):
+		return res, &proto.Error{Code: proto.CodeConflict, Message: err.Error(), Detail: "diverged"}
+	case mode == "":
+		return res, gitFailed(err)
+	}
+	op, err := stopped(ctx, dir, err)
+	res.Conflicts = op.Conflicts
+	return res, err
 }
 
 // Push sends the branch to its remote, setting the upstream the first time.

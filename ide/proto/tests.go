@@ -1,7 +1,10 @@
 package proto
 
-// The test runner: a go test run configuration, or one test from the editor,
-// run with -json and read into a tree of packages, tests and subtests. Every
+// The test runner: a go test, node --test or vitest run configuration, or one
+// Go test from the editor, run with a machine-readable reporter and read into
+// a tree of packages, tests and subtests. For JavaScript a package is a test
+// file, relative to the checkout, and a test's name its suites' and its own,
+// joined by " > ". Every
 // method needs an Owner; the event, which Watch connections get too, carries
 // only the counts.
 
@@ -16,21 +19,23 @@ const (
 	MaxTestPicks = 200
 )
 
-// TestPick names a test to run again: a package's import path and a test
-// name as go test gives it, with subtests after a /. No name is the whole
-// package.
+// TestPick names a test to run again: a package, and a test's full name as
+// the run listed it. No name is the whole package.
 type TestPick struct {
 	Package string `json:"package"`
 	Test    string `json:"test,omitempty"`
 }
 
-// TestStartParams runs a go test run configuration as the person was shown
+// TestStartParams runs a test run configuration as the person was shown
 // it, all of it or only the tests picked.
 type TestStartParams struct {
 	CheckoutParams
 	ID      string     `json:"id"`
 	Command string     `json:"command"`
 	Only    []TestPick `json:"only,omitempty"`
+	// Coverage measures which lines the tests ran: for go test with a
+	// profile, for vitest with the project's own coverage provider.
+	Coverage bool `json:"coverage,omitempty"`
 }
 
 // TestStartOneParams runs one test of the package in Dir, a folder of the
@@ -82,18 +87,23 @@ type TestSummary struct {
 	Counts    TestCounts `json:"counts"`
 	Title     string     `json:"title,omitempty"`
 	Checkout  string     `json:"checkout,omitempty"`
-	// ExitCode is go test's, once it has ended.
+	// Kind is what ran the tests: go, node or vitest.
+	Kind string `json:"kind,omitempty"`
+	// ExitCode is the test command's, once it has ended.
 	ExitCode *int `json:"exitCode,omitempty"`
 }
 
 // TestNode is a package, a test or a subtest. Parent is 0 for a package.
-// Test is the full name as go test gives it, empty for a package. Elapsed is
+// Test is the full name, empty for a package: for Go as go test gives it,
+// with subtests after a /. Elapsed is
 // in milliseconds, once it has ended.
 type TestNode struct {
 	ID      int    `json:"id"`
 	Parent  int    `json:"parent,omitempty"`
 	Package string `json:"package"`
 	Test    string `json:"test,omitempty"`
+	// Name is the test's own name, the last part of Test, or the package's.
+	Name    string `json:"name"`
 	State   string `json:"state"`
 	Elapsed int    `json:"elapsed,omitempty"`
 }
@@ -112,6 +122,9 @@ type TestTree struct {
 	Dirs    map[string]string `json:"dirs,omitempty"`
 	// Cut says the run had more tests than MaxTestNodes, past which none are shown.
 	Cut bool `json:"cut,omitempty"`
+	// Coverage says the run measures coverage, which tests.coverage gives
+	// once it has ended.
+	Coverage bool `json:"coverage,omitempty"`
 }
 
 // TestOutputParams names a node of a run, or 0 for what go test wrote
@@ -126,4 +139,48 @@ type TestOutputParams struct {
 type TestOutput struct {
 	Text string `json:"text"`
 	Cut  bool   `json:"cut,omitempty"`
+}
+
+const (
+	// MaxCoverReport is the most of a coverage report read.
+	MaxCoverReport = 32 << 20
+	// MaxCoverFiles is the most files a run's coverage lists.
+	MaxCoverFiles = 5000
+	// MaxCoverSpans is the most spans of lines a run's coverage gives in all.
+	MaxCoverSpans = 200_000
+)
+
+// How much of a line the tests ran: all of its code, some, or none.
+const (
+	CoverCovered = "covered"
+	CoverPartial = "partial"
+	CoverMissed  = "missed"
+)
+
+// CoverSpan is lines From to To, counted from 1, in one State.
+type CoverSpan struct {
+	From  int    `json:"from"`
+	To    int    `json:"to"`
+	State string `json:"state"`
+}
+
+// FileCoverage is one file's coverage. Path is relative to the checkout;
+// Package is the Go package's import path, or for JavaScript the file's
+// folder. Covered and Total count statements. Spans are the lines with code.
+type FileCoverage struct {
+	Path    string      `json:"path"`
+	Package string      `json:"package"`
+	Covered int         `json:"covered"`
+	Total   int         `json:"total"`
+	Spans   []CoverSpan `json:"spans"`
+}
+
+// Coverage is a run's coverage, read when it ended. Unread says why there is
+// none, such as a package that did not build. Cut says files or spans past
+// MaxCoverFiles or MaxCoverSpans, or a report past MaxCoverReport, are left
+// out.
+type Coverage struct {
+	Files  []FileCoverage `json:"files"`
+	Unread string         `json:"unread,omitempty"`
+	Cut    bool           `json:"cut,omitempty"`
 }

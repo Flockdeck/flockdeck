@@ -1,21 +1,11 @@
 package testrun
 
 import (
-	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
-
-// event is a line of go test -json, as test2json writes it.
-type event struct {
-	Action     string  `json:"Action"`
-	Package    string  `json:"Package"`
-	ImportPath string  `json:"ImportPath"` // build-output and build-fail name the package so
-	Test       string  `json:"Test"`
-	Elapsed    float64 `json:"Elapsed"`
-	Output     string  `json:"Output"`
-}
 
 // tail is the end of some output, at most proto.MaxTestOutput.
 type tail struct {
@@ -32,10 +22,13 @@ func (t *tail) add(s string) {
 
 type node struct {
 	proto.TestNode
-	out tail
+	// parts is the test's name, a part for each level: one for a top-level test.
+	parts []string
+	out   tail
 }
 
-// tree is a run's packages, tests and subtests, built from go test's events.
+// tree is a run's packages, tests and subtests, built from a test command's
+// output by the reader of its kind. sep joins the parts of a test's name.
 type tree struct {
 	nodes []*node
 	byKey map[string]*node
@@ -44,41 +37,10 @@ type tree struct {
 	// read counts the output taken, which stops at proto.MaxTestRunOutput.
 	read int
 	full bool // nodes stopped at proto.MaxTestNodes
+	sep  string
 }
 
-func newTree() *tree { return &tree{byKey: map[string]*node{}} }
-
-// feed reads one line of go test's output: an event, or text it wrote itself.
-func (t *tree) feed(line string) {
-	var e event
-	if !strings.HasPrefix(line, "{") || json.Unmarshal([]byte(line), &e) != nil || e.Action == "" {
-		t.output(&t.loose, line+"\n")
-		return
-	}
-	if e.Package == "" {
-		e.Package = e.ImportPath
-	}
-	if e.Package == "" {
-		t.output(&t.loose, e.Output)
-		return
-	}
-	n := t.find(e.Package, e.Test)
-	if n == nil {
-		return
-	}
-	switch e.Action {
-	case "start", "run", "cont":
-		n.State = proto.TestRunning
-	case "pass":
-		n.State, n.Elapsed = proto.TestPassed, int(e.Elapsed*1000)
-	case "fail", "build-fail":
-		n.State, n.Elapsed = proto.TestFailed, int(e.Elapsed*1000)
-	case "skip":
-		n.State, n.Elapsed = proto.TestSkipped, int(e.Elapsed*1000)
-	case "output", "build-output":
-		t.output(&n.out, e.Output)
-	}
-}
+func newTree(sep string) *tree { return &tree{byKey: map[string]*node{}, sep: sep} }
 
 func (t *tree) output(to *tail, s string) {
 	if t.read+len(s) > proto.MaxTestRunOutput {
@@ -89,36 +51,69 @@ func (t *tree) output(to *tail, s string) {
 	to.add(s)
 }
 
-// find is a package's or test's node, made with its parents if new; nil when
-// the tree is full.
-func (t *tree) find(pkg, test string) *node {
-	key := pkg + "\x00" + test
+// find is a package's node, or with parts a test's, made with its parents
+// if new; nil when the tree is full.
+func (t *tree) find(pkg string, parts []string) *node {
+	key := pkg + "\x00" + strings.Join(parts, "\x00")
 	if n, ok := t.byKey[key]; ok {
 		return n
 	}
-	parent := 0
-	if test != "" {
-		up := ""
-		if i := strings.LastIndexByte(test, '/'); i > 0 {
-			up = test[:i]
-		}
-		p := t.find(pkg, up)
+	parent, name := 0, pkg
+	if len(parts) > 0 {
+		p := t.find(pkg, parts[:len(parts)-1])
 		if p == nil {
 			return nil
 		}
-		parent = p.ID
+		parent, name = p.ID, parts[len(parts)-1]
 	}
 	if len(t.nodes) >= proto.MaxTestNodes {
 		t.full = true
 		return nil
 	}
-	n := &node{TestNode: proto.TestNode{ID: len(t.nodes) + 1, Parent: parent, Package: pkg, Test: test, State: proto.TestRunning}}
+	n := &node{TestNode: proto.TestNode{ID: len(t.nodes) + 1, Parent: parent, Package: pkg, Test: strings.Join(parts, t.sep), Name: name, State: proto.TestRunning}, parts: slices.Clone(parts)}
 	t.nodes = append(t.nodes, n)
 	t.byKey[key] = n
 	return n
 }
 
-// end marks what never finished as stopped, once go test has ended.
+// lookup is the node of a package, or of a test by its full name, if listed.
+func (t *tree) lookup(pkg, test string) *node {
+	for _, n := range t.nodes {
+		if n.Package == pkg && n.Test == test {
+			return n
+		}
+	}
+	return nil
+}
+
+// rollUp gives a node still running whose children have all ended the
+// state they add up to: failed if one failed, else passed if one passed.
+// Readers whose output says how tests went but not their suites use it.
+func (t *tree) rollUp() {
+	for i := len(t.nodes) - 1; i >= 0; i-- {
+		n := t.nodes[i]
+		if n.State != proto.TestRunning {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, c := range t.nodes[i+1:] {
+			if c.Parent == n.ID {
+				seen[c.State] = true
+			}
+		}
+		switch {
+		case len(seen) == 0 || seen[proto.TestRunning]:
+		case seen[proto.TestFailed]:
+			n.State = proto.TestFailed
+		case seen[proto.TestPassed]:
+			n.State = proto.TestPassed
+		default:
+			n.State = proto.TestSkipped
+		}
+	}
+}
+
+// end marks what never finished as stopped, once the test command has ended.
 func (t *tree) end() {
 	for _, n := range t.nodes {
 		if n.State == proto.TestRunning {

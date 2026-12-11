@@ -4,6 +4,8 @@ import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, S
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
+import type { NewTagSpec } from "../gitlog/NewTag.tsx";
+import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
 import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
@@ -11,7 +13,7 @@ import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting, termSize } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
-import { Git, noCommit, type GitAction, type PushOptions } from "../changes/git.ts";
+import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
 import { Debug } from "../debug/debug.ts";
@@ -21,10 +23,11 @@ import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
+import { dropClipboard } from "../compare/model.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
@@ -44,6 +47,9 @@ export type DialogSpec =
   | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
   | { kind: "branches" }
   | { kind: "push" }
+  | { kind: "pullChoice"; text: string }
+  | ({ kind: "newTag" } & NewTagSpec)
+  | ({ kind: "newFromTemplate" } & NewFromTemplateSpec)
   | ({ kind: "rebase" } & RebaseSpec)
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
@@ -76,7 +82,7 @@ export interface State {
   toolWidth: number | undefined;
   dockOpen: boolean;
   /** What the dock shows. */
-  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "debug" | "tests";
+  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "bookmarks" | "debug" | "tests";
   dockHeight: number;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
@@ -178,7 +184,7 @@ export class Controller {
     const say = (text: string) => this.say(text);
     const attempt = (action: () => Promise<unknown>) => this.attempt(action);
     const failed = (what: string, e: unknown) => this.#failed(what, e);
-    this.#git = new Git({ store, transport, storage, readOnly, say, closeTab: (id) => this.#closeIfOpen(id) });
+    this.#git = new Git({ store, transport, storage, readOnly, say, closeTab: (id) => this.#closeIfOpen(id), open: (tab) => this.open(tab) });
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
@@ -289,6 +295,44 @@ export class Controller {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
   }
 
+  /**
+   * Saves a file the user asked to save. In a project that formats on save,
+   * a file with changes is reformatted first; one its server cannot format
+   * is saved as it is, and why is said.
+   */
+  async save(key: string): Promise<boolean> {
+    const b = this.buffers.get(key);
+    if (b && isDirty(b) && this.state.projects?.find((p) => p.id === b.ref.projectId)?.formatOnSave) {
+      try {
+        await this.lsp.formatBuffer(b.ref);
+      } catch (e) {
+        this.say(`Not formatted: ${errorText(e, this.machine)}`);
+      }
+    }
+    return this.buffers.save(key);
+  }
+
+  /** Asks for a mnemonic, a digit or letter, for a bookmark on the caret's line. */
+  askBookmarkMnemonic(): void {
+    const here = this.nav.mnemonicHere();
+    if (!here) return this.say("Put the caret on a line of a file to bookmark it.");
+    this.store.set({
+      dialog: {
+        kind: "rename",
+        title: `Bookmark line ${here.place.line} with a mnemonic`,
+        value: here.mnemonic ?? "",
+        label: "Digit or letter",
+        action: "Bookmark",
+        run: async (m) => this.nav.setMnemonic(here.place, m),
+      },
+    });
+  }
+
+  /** Puts a project the host changed in the list in place of its old self. */
+  replaceProject(changed: Project): void {
+    this.store.set((s) => ({ projects: s.projects?.map((x) => (x.id === changed.id ? changed : x)) }));
+  }
+
   #connection(conn: ConnectionState): void {
     this.store.set({ conn });
     if (conn.status !== "connected") return;
@@ -355,6 +399,8 @@ export class Controller {
   #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
     for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
+    // A notice about it would open a session that is no longer there.
+    this.store.set((st) => (st.toast?.sessionId === id ? { toast: undefined } : {}));
   }
 
   #session(s: Session): void {
@@ -470,8 +516,8 @@ export class Controller {
   /* Git */
 
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
-  git(what: GitAction, push?: PushOptions): Promise<boolean> {
-    return this.#git.run(what, push);
+  git(what: GitAction, opts?: GitOptions): Promise<boolean> {
+    return this.#git.run(what, opts);
   }
 
   /** Takes a change's staged part out of the index. The file is not touched. */
@@ -629,8 +675,10 @@ export class Controller {
     const at = find(this.state.layout, id);
     if (!at) return;
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
+    const held = this.#heldOnlyBy(tab);
     const shut = () => {
-      this.#forgetFile(tab);
+      if (held) this.buffers.forget(held);
+      dropClipboard(id);
       const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
       if (signinTerm) {
         this.store.set({ signinTerm: undefined });
@@ -639,17 +687,28 @@ export class Controller {
       }
       this.setLayout(closeTab(this.state.layout, id));
     };
-    if (tab.kind === "file" || tab.kind === "conflict") {
-      const key = fileKey(this.fileRef(tab));
-      const b = this.buffers.get(key);
-      if (b && isDirty(b)) return this.store.set({ dialog: { kind: "unsaved", keys: [key], then: shut } });
-    }
+    const b = held && this.buffers.get(held);
+    if (b && isDirty(b)) return this.store.set({ dialog: { kind: "unsaved", keys: [held!], then: shut } });
     shut();
   }
 
-  // The text of a file tab, saved or not, is let go with the tab.
+  /**
+   * The buffer of the file tab holds, if no other tab holds it too. The text
+   * of a file, saved or not, is let go with the last tab that shows it.
+   */
+  #heldOnlyBy(tab: Tab): string | undefined {
+    const file = heldFile(tab);
+    if (!file) return undefined;
+    const key = fileKey(this.fileRef(file));
+    const id = tabId(tab);
+    const others = this.state.layout.groups.some((g) => g.tabs.some((t) => tabId(t) !== id && heldFile(t) && fileKey(this.fileRef(heldFile(t)!)) === key));
+    return others ? undefined : key;
+  }
+
+  // The text of a file whose path is gone is let go with every tab of it.
   #forgetFile(tab: Tab): void {
-    if (tab.kind === "file" || tab.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(tab)));
+    const file = heldFile(tab);
+    if (file) this.buffers.forget(fileKey(this.fileRef(file)));
   }
 
   activeTab(): Tab | undefined {
@@ -705,6 +764,20 @@ export class Controller {
     const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
       // What a commit changed stays as it was.
+      // A comparison of what moved has nothing left to compare.
+      if ((t.kind === "compareFiles" || t.kind === "compareFolders") && t.checkout === checkout && (within(t.path, path) || (t.with !== "" && within(t.with, path)))) {
+        dropClipboard(tabId(t));
+        if (t.kind === "compareFiles" && within(t.path, path)) this.#forgetFile(t);
+        // The left file is still there, and its unsaved text stays in reach in its own tab.
+        const b = t.kind === "compareFiles" && !within(t.path, path) ? this.buffers.get(fileKey(this.fileRef(t))) : undefined;
+        const own: Tab = { kind: "file", path: t.path, checkout };
+        if (b && isDirty(b) && !open.has(tabId(own))) {
+          const id = tabId(t);
+          layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? own : x)) })) };
+          open.add(tabId(own));
+        } else layout = closeTab(layout, tabId(t));
+        continue;
+      }
       const live = t.kind === "file" || t.kind === "compare" || t.kind === "compareRef" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
       if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
       this.#forgetFile(t);
@@ -717,6 +790,10 @@ export class Controller {
       } else layout = closeTab(layout, tabId(t));
     }
     this.setLayout(layout);
+    // Files read for edits that no tab shows, such as a move's import edits.
+    for (const b of Object.values(this.buffers.store.get().all)) {
+      if (b.ref.projectId === this.state.projectId && b.ref.checkout === checkout && within(b.ref.path, path)) this.buffers.forget(fileKey(b.ref));
+    }
   }
 
   /**

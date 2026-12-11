@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,7 +88,7 @@ func TestOutputExitAndReplayAfterExit(t *testing.T) {
 	if _, err := tm.Write([]byte("x")); !errors.As(err, &pe) || pe.Code != proto.CodeNotFound {
 		t.Errorf("write after exit: %v", err)
 	}
-	if _, err := tm.Resize(100, 40, "w"); err != nil {
+	if _, err := tm.Resize(100, 40, "w", nil); err != nil {
 		t.Errorf("resize after exit: %v", err)
 	}
 }
@@ -100,7 +101,7 @@ func TestInputAndResize(t *testing.T) {
 	}
 	tm := startT(t, m, argv)
 	r := attach(tm)
-	if changed, err := tm.Resize(120, 33, "phone"); err != nil || !changed {
+	if changed, err := tm.Resize(120, 33, "phone", nil); err != nil || !changed {
 		t.Fatal(changed, err)
 	}
 	if info := tm.Info(); info.Cols != 120 || info.Rows != 33 || info.ID == "" || info.Title == "" || info.SizedBy != "phone" {
@@ -108,23 +109,48 @@ func TestInputAndResize(t *testing.T) {
 	}
 	// Another window that types takes the size over at the same size: the
 	// others are told, and nothing is told twice.
-	if changed, _ := tm.Resize(120, 33, "desk"); !changed || tm.Info().SizedBy != "desk" {
+	if changed, _ := tm.Resize(120, 33, "desk", nil); !changed || tm.Info().SizedBy != "desk" {
 		t.Errorf("the same size from another window: changed %v, info %+v", changed, tm.Info())
 	}
-	if changed, _ := tm.Resize(120, 33, "desk"); changed {
+	if changed, _ := tm.Resize(120, 33, "desk", nil); changed {
 		t.Error("the same size from the same window was a change")
 	}
-	if _, err := tm.Resize(0, 5, "desk"); err == nil {
+	if _, err := tm.Resize(0, 5, "desk", nil); err == nil {
 		t.Error("a width of 0 was accepted")
 	}
 	// What a window calls itself goes to every window, so it is short and plain.
 	for _, by := range []string{strings.Repeat("a", 65), "desk\u202e", "a b", "<b>"} {
-		if _, err := tm.Resize(120, 33, by); err == nil {
+		if _, err := tm.Resize(120, 33, by, nil); err == nil {
 			t.Errorf("a window called %q was accepted", by)
 		}
 	}
 	if tm.Info().SizedBy != "desk" {
 		t.Errorf("a refused name was kept: %+v", tm.Info())
+	}
+	// Two windows at once: each is told before the other can change it, so
+	// the last size told is the terminal's.
+	var told []string
+	inPhone, release := make(chan struct{}), make(chan struct{})
+	go tm.Resize(90, 30, "phone", func(info proto.Terminal) {
+		told = append(told, info.SizedBy)
+		close(inPhone)
+		<-release
+	})
+	<-inPhone
+	deskDone := make(chan struct{})
+	go func() {
+		defer close(deskDone)
+		tm.Resize(100, 30, "desk", func(info proto.Terminal) { told = append(told, info.SizedBy) })
+	}()
+	select {
+	case <-deskDone:
+		t.Error("a second window resized while the first was being told")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	<-deskDone
+	if !slices.Equal(told, []string{"phone", "desk"}) || tm.Info().SizedBy != "desk" {
+		t.Errorf("told %v, info %+v", told, tm.Info())
 	}
 	// The arithmetic makes the answer differ from the echo of what was typed.
 	line := "echo got-$((6*7))\r"

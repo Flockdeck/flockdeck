@@ -1,0 +1,52 @@
+trying junk
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="adds" time="0.000644" classname="test" file="{{dir}}/test/math.test.js"/>
+	<testsuite name="parse" time="0.001649" disabled="0" errors="0" tests="3" failures="1" skipped="1" timestamp="2026-12-11T10:00:00.000Z" hostname="host">
+		<testcase name="reads a number" time="0.000160" classname="test" file="{{dir}}/test/math.test.js"/>
+		<testcase name="refuses junk" time="0.001026" classname="test" file="{{dir}}/test/math.test.js" failure="Expected values to be strictly equal:&#10;&#10;NaN !== 0&#10;">
+			<failure type="testCodeFailure" message="Expected values to be strictly equal:&#10;&#10;NaN !== 0">
+Error [ERR_TEST_FAILURE]: Expected values to be strictly equal:
+
+NaN !== 0
+
+    at async Promise.all (index 0) {
+  code: 'ERR_TEST_FAILURE',
+  failureType: 'testCodeFailure',
+  cause: AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  NaN !== 0
+  
+      at TestContext.&lt;anonymous> ({{dir}}/test/math.test.js:6:67)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1397:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:969:18)
+      at Test.postRun (node:internal/test_runner/test:1537:19)
+      at Test.run (node:internal/test_runner/test:1462:12)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1889:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:969:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: NaN,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+}
+			</failure>
+		</testcase>
+		<testcase name="later" time="0.000097" classname="test" file="{{dir}}/test/math.test.js">
+			<skipped type="skipped" message="true"/>
+		</testcase>
+	</testsuite>
+	<testcase name="works" time="0.000630" classname="test" file="{{dir}}/test/other.test.js"/>
+	<!-- tests 5 -->
+	<!-- suites 1 -->
+	<!-- pass 3 -->
+	<!-- fail 1 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 1 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 84.1708 -->
+</testsuites>

@@ -29,11 +29,15 @@ export interface Intelligence {
    * when the server could not, which has been said.
    */
   format(range: LSPRange | undefined, options: { tabSize: number; insertSpaces: boolean }): Promise<LSPTextEdit[] | undefined>;
+  /** The pieces of code around a place, smallest first, or undefined when the server does not say. */
+  selectionRanges(at: LSPPosition): Promise<LSPRange[] | undefined>;
   /** The lines that can be folded, or undefined when the server does not say. */
   folds(): Promise<LSPFold[] | undefined>;
   /** What can be written at a place, or undefined for nothing. */
   complete(at: LSPPosition): Promise<LSPCompletion | undefined>;
   actions(from: LSPPosition, to: LSPPosition): Promise<LSPAction[]>;
+  /** Tidies the imports of the file, which ends at end, as its server would. */
+  organizeImports(end: LSPPosition): void;
   apply(action: LSPAction): void;
   /** The signatures of the call being typed at a place, or undefined for none. */
   signature(at: LSPPosition): Promise<LSPSignatureHelp | undefined>;
@@ -321,6 +325,10 @@ export const lspCommands = {
     });
   }),
   signatureHelp: asking((o, at, pos, view) => askSignature(view, o, at, pos)),
+  organizeImports: (view: EditorView) => {
+    if (view.state.readOnly) return false;
+    return asking((o) => o.organizeImports(posAt(view.state.doc, view.state.doc.length)))(view);
+  },
 };
 
 /* Quick documentation: the hover card at the caret, until it moves or Escape */

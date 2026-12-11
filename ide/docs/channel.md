@@ -234,6 +234,8 @@ Every method of `ide/proto` and the role it needs. An Owner connection may call 
 
 Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event.
 
+A `vcs` method that writes the working tree, or makes a commit or a tag, first reads the repository's own git configuration. It is refused with `git`, naming the setting, when that configuration names a clean, smudge or process filter, an `include`, an LFS setting, a merge driver or a signing program. The notes below call this the write check.
+
 | Method | Role | Notes |
 |---|---|---|
 | `hello` | Watch | First request on every connection; the answer names the connection's role |
@@ -242,6 +244,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `projects.rename` | Owner | |
 | `projects.close` | Owner | |
 | `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
+| `projects.setPullMode` | Owner | Keeps `merge` or `rebase` as how the project pulls a branch that has moved on as well as fallen behind, or with none forgets it. Kept in the host's project list, never in the repository; `vcs.pull` with no `mode` uses it |
+| `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
 | `files.tree` | Watch | |
 | `files.read` | Watch | |
 | `files.search` | Watch | |
@@ -249,9 +253,11 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
 | `files.write` | Owner | |
 | `files.watch` | Owner | |
-| `files.create` | Owner | |
-| `files.rename` | Owner | |
-| `files.delete` | Owner | |
+| `files.create` | Owner | A file may start with `content`, at most 64 KB; local history keeps it |
+| `files.rename` | Owner | Local history keeps each file moved, up to 2000 of a folder, before and after |
+| `files.copy` | Owner | Copies a file or folder to `to`, where nothing is. Git's own folders inside are left out, and a link or special file refuses the copy. At most 10000 files and folders and 200 MB; local history keeps each file copied |
+| `files.compareFolders` | Owner | The files that differ between the folders at `path` and `to`: added, removed, changed, or unchecked when the 256 MB read for files of one size is spent. Git's own folders are left out, links and special files are counted, and each folder holds at most 10000 files. A link on the way to either folder is refused if it leads into git's own folder or the state directory. At most 5000 files are listed, fewer for long paths, with `truncated` set |
+| `files.delete` | Owner | Local history keeps each file first, up to 2000 of a folder |
 | `files.download` | Owner | |
 | `files.reveal` | Owner | |
 | `files.upload` | Owner | |
@@ -260,7 +266,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `history.read` | Watch | One version, as a stream like `files.read`'s |
 | `history.restore` | Owner | Keeps the file as it is, then writes the version back |
 | `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
-| `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason |
+| `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason. Local history keeps each file picked before, and each file changed after |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
@@ -281,19 +287,20 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `debug.stepOut` | Owner | Steps out |
 | `debug.pause` | Owner | Stops the running program where it is; in Go every goroutine stops, and the thread named, if any, is the one shown |
 | `debug.runTo` | Owner | Runs a stopped thread to a line, through a breakpoint set until the next stop |
-| `debug.threads` | Owner | The stopped program's threads, or goroutines |
-| `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context; one that starts with `call` or `dlv` is refused |
+| `debug.threads` | Owner | The stopped program's threads, or goroutines, at most 1000 |
+| `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context, at most 1000 bytes; one that starts with `call` or `dlv` is refused with `invalid` |
 | `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
 | `debug.scopes` | Owner | A frame's scopes |
 | `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
 | `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
 | `debug.breakpoints` | Owner | The project's breakpoints, by file, with those a running session could not place |
-| `tests.start` | Owner | Runs a run configuration whose command is `go test`, as the window showed it, with `-json` (tests.md), all of it or only the tests picked (at most 200); one run a project, a new one ending the last. The `tests.changed` event, which Watch connections get too, carries only the counts and state |
+| `debug.setBreakpoints` | Owner | Sets one file's breakpoints, at most 500 a project, each with an optional condition, hit count or log message, and hands them to a running session; a condition or `{expression}` of a log message follows the rule for `debug.evaluate` |
+| `tests.start` | Owner | Runs a run configuration whose command is `go test`, `node --test` or `vitest`, as the window showed it, with a machine-readable reporter (tests.md), all of it or only the tests picked (at most 200, each of a package the project's latest run listed), and with coverage if asked (`go test` and `vitest` only); one run a project, a new one ending the last. The `tests.changed` event, which Watch connections get too, carries only the counts and state |
 | `tests.startOne` | Owner | Runs one test, or subtest, of the package in a folder of the checkout, as `go test -json` with a `-run` for it alone |
 | `tests.stop` | Owner | Ends a run and what it started |
 | `tests.status` | Owner | The project's latest run: at most 5000 packages, tests and subtests, and each package's folder in the checkout |
 | `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |
-| `debug.setBreakpoints` | Owner | Sets one file's breakpoints, at most 500 a project, each with an optional condition, hit count or log message, and hands them to a running session; a condition or `{expression}` of a log message follows the rule for `debug.evaluate` |
+| `tests.coverage` | Owner | The coverage of the project's latest run, once it has ended: for at most 5000 files their statement counts and lines as covered, partly covered or missed, at most 200,000 spans of lines in all, from a report of at most 32 MiB |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
@@ -308,10 +315,14 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `requests.answer` | Owner | |
 | `vcs.status` | Watch | |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
-| `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so |
+| `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so. `author` and `text` keep commits whose author or message holds them, as plain text in any case: one line of at most 200 bytes each. A `path` that is a folder is not followed through renames |
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
+| `vcs.worktreeDiff` | Watch | The tracked files under the checkout that differ between `ref` (a branch, tag or commit, at most 255 bytes, no control characters) and the working tree, with `commit` the id it named. Untracked files are not listed. At most 2000 files, with `truncated` past that |
+| `vcs.patch` | Watch | The diff of `paths` (1 to 1000) since the last commit, as `git apply` takes it, in a `DiffResult`. Untracked files are not in it |
+| `vcs.applyPatch` | Owner | Applies `patch` (at most 512 KB) to the working tree, all of it or none, and lists the files it changes; with `check` only checks. Refused with `invalid` before git writes when the patch makes or changes a link or submodule, names a path outside the checkout, in `.git` or in the state directory, or reaches a path through a link on disk; with `conflict` when it does not apply. Local history keeps each file first |
 | `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file |
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
+| `vcs.lineLog` | Watch | `git log -L` on lines `start` to `end` of the file on disk, placed in the last commit through the uncommitted diff (`start` and `end` in the answer; `uncommitted` counts the lines with no history, and with only those there are no commits; `renamedFrom` is the name in the last commit of a file whose rename is not committed, which -L follows): up to 100 commits, newest first, each with the diff of those lines. Refused, as blame is, when the repository's config names a program reading would run; no textconv or external diff runs; refused after 10 seconds or past 4 MB |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
 | `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed. With `lines`, only those added and removed lines of the hunk |
@@ -319,33 +330,41 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
 | `vcs.fetch` | Owner | |
-| `vcs.pull` | Owner | |
+| `vcs.pull` | Owner | Fast-forwards only, unless `mode`, or with none the project's kept pull mode, is `merge` or `rebase`. Every mode passes the write check; a branch that has moved on too is refused with `conflict` and detail `diverged`. A merge or rebase that stops returns `conflicts` and stays under way |
 | `vcs.pushPlan` | Owner | What a push would send and where, from the last fetch: `commits`, and `replaced` with `lease` when the remote branch has commits the branch no longer has |
 | `vcs.push` | Owner | `lease` from the plan replaces the remote branch with force-with-lease; there is no plain force. `noUpstream` skips setting a new branch's upstream |
 | `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
 | `vcs.worktrees.list` | Owner | |
 | `vcs.worktrees.create` | Owner | |
 | `vcs.worktrees.remove` | Owner | |
+| `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
 | `vcs.worktrees.prune` | Owner | |
 | `vcs.mergePreview` | Owner | |
 | `vcs.merge` | Owner | |
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
-| `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told) |
-| `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts` |
-| `vcs.refs` | Owner | Local branches, with `merged` (HEAD holds all its commits), `upstream` and the `worktree` of another checkout that has it, and remote-tracking branches |
+| `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told), or ends a bisect, going back to where it started. That start point is read from git's file and must be a branch that exists or a commit; otherwise the end is refused with `conflict` |
+| `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts`. Refused with `conflict` when git's saved todo list has an `exec` line the host did not write, or the saved merge strategy is not one of git's own, and always for a bisect, which goes on by marking commits |
+| `vcs.bisect` | Owner | The bisect under way: the commit checked out (`current`), `bad`, `good` and `skipped`, how many commits are `remaining`, and once found `firstBad`. `terms` holds the words for bad and good when the bisect uses others; it is read from git's own files, shown and never replayed |
+| `vcs.bisectStart` | Owner | Starts a bisect between `bad` (HEAD when empty) and `good`, each resolved to a commit first, `good` before `bad`, and checks out the first commit to test. Refused while another operation is under way |
+| `vcs.bisectMark` | Owner | Marks the commit checked out `good`, `bad` or `skip`, and git checks out the next. Refused when no bisect is under way, when it has found the first bad commit, or when it uses its own terms. A command is never run to mark commits (no `bisect run`) |
+| `vcs.refs` | Owner | Local branches, with `merged` (HEAD holds all its commits), `upstream` and the `worktree` of another checkout that has it, remote-tracking branches, and `tags`, newest first, with the commit each names |
 | `vcs.switch` | Owner | Checks out a local branch, or with `remote` a remote-tracking one as a new local branch that tracks it. Changes in the working tree are carried across; git refuses when one would be written over |
 | `vcs.branchCreate` | Owner | At `from` (a commit or branch) or HEAD; with `switch` it is checked out |
 | `vcs.branchRename` | Owner | |
-| `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused |
+| `vcs.tagCreate` | Owner | A lightweight tag on `commit`, or an annotated one when `message` is set, after the write check. Names are checked as branch names are, and one already taken is refused with `invalid` |
+| `vcs.tagPush` | Owner | Sends a local tag to the remote a push of the branch goes to, named in full so a branch of the same name is not touched |
+| `vcs.tagDelete` | Owner | Deletes the local tag; with `remote`, deletes it on the remote first |
+| `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused. Answers with the commit it was at, in full and short, which also goes in the audit log |
 | `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
 | `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |
 | `vcs.rebase` | Owner | Interactive: every commit after `onto`, reordered, reworded, squashed, fixed up or dropped. Stops with `conflicts` as `vcs.integrate` does. Refused with `conflict` and detail `rewrite` for commits on the upstream until `rewrite` is set |
 | `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
 | `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. Stops with `conflicts` |
 | `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
-| `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too. Refused with `conflict` when there is nothing to stash |
+| `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too, or with `paths` (at most 1000, each inside the checkout) only those files' changes. Refused with `conflict` when there is nothing to stash |
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
+| `vcs.stashBranch` | Owner | Makes branch `name` at the commit stash `id` was made on, checks it out and applies the stash there, dropping it if it applied. Local history keeps the files it may write over |
 | `vcs.stashDrop` | Owner | |
 | `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
@@ -363,11 +382,14 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.codeActions` | Owner | |
 | `lsp.prepareRename` | Owner | |
 | `lsp.rename` | Owner | |
+| `lsp.willMove` | Owner | The edits, such as imports, that the checkout's running servers make for moving `path` to `to`, to the files as they are before the move. No files when no running server offers them. Refused as `lsp.rename` is when an edit would change a file outside the checkout or make, move or delete one |
+| `lsp.moved` | Owner | Tells the running servers that `path` moved to `to` |
 | `lsp.signatureHelp` | Owner | |
 | `lsp.inlayHints` | Owner | |
 | `lsp.completion` | Owner | |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
+| `lsp.selectionRanges` | Owner | The pieces of code around a place, the smallest first, each holding the one before: what Extend selection steps through |
 | `lsp.symbols` | Owner | A file's structure: its symbols as a tree (`textDocument/documentSymbol`). A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.workspaceSymbols` | Owner | The checkout's symbols matching a query (`workspace/symbol`), at most `limit`, within 10 seconds. A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.restart` | Owner | |

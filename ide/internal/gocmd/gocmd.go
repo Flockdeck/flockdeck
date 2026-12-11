@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/jmwri/flockdeck/ide/internal/cmdline"
 )
 
 // Command is a go run or go test command, its words sorted by what they are.
@@ -39,12 +41,9 @@ var testFlags = []string{
 // Test flags that take no value.
 var testSwitches = []string{"v", "short", "failfast", "benchmem", "fullpath", "json"}
 
-// Characters that would make a command more than one plain program for a shell.
-const shellSyntax = "|&;<>$`(){}*?[]~\\"
-
 // Parse reads a command as go run or go test. Anything else is refused.
 func Parse(command string) (Command, error) {
-	words, err := splitWords(command)
+	words, err := cmdline.Words(command)
 	if err != nil {
 		return Command{}, err
 	}
@@ -105,44 +104,4 @@ func Parse(command string) (Command, error) {
 		c.Args, rest = append(c.Args, rest[0]), rest[1:]
 	}
 	return c, nil
-}
-
-// splitWords splits a command as a shell would split plain words, with ' and
-// " quotes, and refuses anything else a shell would act on.
-func splitWords(command string) ([]string, error) {
-	var words []string
-	var word strings.Builder
-	inWord := false
-	var quote rune
-	for _, r := range command {
-		switch {
-		case quote != 0 && r == quote:
-			quote = 0
-		case quote != 0:
-			if quote == '"' && strings.ContainsRune("$`\\", r) {
-				return nil, fmt.Errorf("a command with %q inside quotes cannot be run this way", r)
-			}
-			word.WriteRune(r)
-		case r == '\'' || r == '"':
-			quote, inWord = r, true
-		case r == ' ' || r == '\t':
-			if inWord {
-				words = append(words, word.String())
-				word.Reset()
-				inWord = false
-			}
-		case strings.ContainsRune(shellSyntax, r):
-			return nil, fmt.Errorf("a command with %q cannot be run this way: give the go command alone", r)
-		default:
-			word.WriteRune(r)
-			inWord = true
-		}
-	}
-	if quote != 0 {
-		return nil, fmt.Errorf("a quote is not closed")
-	}
-	if inWord {
-		words = append(words, word.String())
-	}
-	return words, nil
 }

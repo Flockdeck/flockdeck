@@ -5,7 +5,8 @@
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { h, options } from "preact";
+import { h } from "preact";
+import { EditorView } from "@codemirror/view";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -13,59 +14,10 @@ import { Shell } from "../src/app/Shell.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fileKey } from "../src/files/buffers.ts";
-import { act } from "preact/test-utils";
 import { mount, settled, until, window } from "./dom.ts";
+import { measure, measureAsync } from "./renders.ts";
 
 after(() => window.happyDOM.close());
-
-// Component renders, by component name, while counting is on.
-let counting = false;
-const renders = new Map<string, number>();
-const before = options.diffed;
-options.diffed = (vnode) => {
-  if (counting && typeof vnode.type === "function") {
-    const name = (vnode.type as { displayName?: string; name: string }).displayName ?? vnode.type.name;
-    // A memo's wrapper is diffed even when it skips its component; the component is what counts.
-    if (!name.startsWith("Memo(")) renders.set(name, (renders.get(name) ?? 0) + 1);
-  }
-  before?.(vnode);
-};
-/**
- * Runs step n times, each in a synchronous act so that the renders and
- * effects it causes happen inside the timing, then lets the page settle.
- * The time is of that work only, not of the waits between steps.
- */
-async function measure(what: string, n: number, step: (i: number) => void): Promise<{ total: number; by: Map<string, number>; ms: number }> {
-  renders.clear();
-  counting = true;
-  let ms = 0;
-  for (let i = 0; i < n; i++) {
-    const t = performance.now();
-    act(() => step(i));
-    ms += performance.now() - t;
-  }
-  counting = false;
-  await settled();
-  const by = new Map(renders);
-  const total = [...by.values()].reduce((a, b) => a + b, 0);
-  const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => `${n} ${c}`).join(", ");
-  console.log(`PERF ${what}: ${ms.toFixed(0)} ms of work, ${total} renders (${top})`);
-  return { total, by, ms };
-}
-
-/** For steps that wait on the host: the time includes those waits. */
-async function measureAsync(what: string, run: () => Promise<void>): Promise<Map<string, number>> {
-  renders.clear();
-  counting = true;
-  const t = performance.now();
-  await run();
-  const ms = performance.now() - t;
-  counting = false;
-  const total = [...renders.values()].reduce((a, b) => a + b, 0);
-  const top = [...renders].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => `${n} ${c}`).join(", ");
-  console.log(`PERF ${what}: ${ms.toFixed(0)} ms with waits, ${total} renders (${top})`);
-  return new Map(renders);
-}
 
 const bigLines = 20000;
 const symbolCount = 2000;
@@ -100,7 +52,21 @@ test("typing in a large file with Structure and TODO open redraws only what chan
   await until(() => !!app.buffers.get(fileKey(ref)));
 
   const caret = await measure("50 caret moves", 50, (i) => app.store.set({ cursor: { line: (i + 1) * 10 + 1, col: 2 } }));
-  const typing = await measure("50 keystrokes", 50, (i) => app.buffers.edit(fileKey(ref), `x${i}\n` + app.buffers.get(fileKey(ref))!.text));
+  // Typed into the editor, as a keystroke is: text set on the buffer from
+  // elsewhere is another view's edit, which the editor takes in and which
+  // moves its caret. The caret goes first to a line no symbol covers, as the
+  // symbols here cover only their first four characters.
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  const type = () => {
+    const head = editor.state.selection.main.head;
+    editor.dispatch({ changes: { from: head, insert: "x" }, selection: { anchor: head + 1 }, userEvent: "input.type" });
+  };
+  await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.line(2).from } }));
+  // One key first, so the caret's mark has moved before the count starts.
+  await settled(type);
+  await until(() => app.buffers.get(fileKey(ref))!.text.includes("\nxline 1\n"));
+  await settled();
+  const typing = await measure("50 keystrokes", 50, type);
   // A caret move redraws the two rows whose mark moves, not the whole structure; a keystroke none.
   // Each move lands on another symbol, so its mark moves: two rows, the one
   // left and the one reached; the first move leaves none.

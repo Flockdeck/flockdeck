@@ -62,6 +62,12 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.rename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRenameParams) (proto.LSPAction, error) {
 		return m.Rename(ctx, q)
 	}))
+	srv.Handle("lsp.willMove", api.Func(func(ctx context.Context, _ *api.Conn, q proto.MoveParams) (proto.LSPAction, error) {
+		return m.WillMove(ctx, q)
+	}))
+	srv.Handle("lsp.moved", api.Func(func(ctx context.Context, _ *api.Conn, q proto.MoveParams) (proto.Empty, error) {
+		return proto.Empty{}, m.Moved(ctx, q)
+	}))
 	srv.Handle("lsp.prepareRename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPPrepareRename, error) {
 		return m.PrepareRename(ctx, q)
 	}))
@@ -76,6 +82,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 	srv.Handle("lsp.folds", api.Func(func(ctx context.Context, _ *api.Conn, q proto.PathParams) (proto.LSPFolds, error) {
 		return m.Folds(ctx, q)
+	}))
+	srv.Handle("lsp.selectionRanges", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPSelectionRanges, error) {
+		return m.SelectionRanges(ctx, q)
 	}))
 	srv.Handle("lsp.symbols", api.Func(func(ctx context.Context, _ *api.Conn, q proto.PathParams) (proto.LSPDocumentSymbols, error) {
 		return m.Symbols(ctx, q)
@@ -340,6 +349,44 @@ func (m *Manager) Folds(ctx context.Context, q proto.PathParams) (proto.LSPFolds
 			if f.StartLine >= 0 && f.EndLine > f.StartLine && len(res.Folds) < proto.MaxFolds {
 				res.Folds = append(res.Folds, f)
 			}
+		}
+		return nil
+	})
+	return res, err
+}
+
+type selectionRange struct {
+	Range  proto.LSPRange  `json:"range"`
+	Parent *selectionRange `json:"parent"`
+}
+
+func holds(outer, inner proto.LSPRange) bool {
+	return !before(inner.Start, outer.Start) && !before(outer.End, inner.End)
+}
+
+// SelectionRanges are the pieces of code around a place, smallest first. A
+// piece that does not hold the one before, or is the same, is passed over.
+func (m *Manager) SelectionRanges(ctx context.Context, q proto.LSPPositionParams) (proto.LSPSelectionRanges, error) {
+	res := proto.LSPSelectionRanges{Ranges: []proto.LSPRange{}}
+	s, p, err := m.document(q.PathParams)
+	if err != nil || s == nil {
+		return res, err
+	}
+	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		if !m.offered(s).selectionRange {
+			return nil
+		}
+		args := s.file(p)
+		args["positions"] = []proto.LSPPosition{q.LSPPosition}
+		var out []selectionRange
+		if err := c.call(ctx, "textDocument/selectionRange", args, &out); err != nil || len(out) == 0 {
+			return err
+		}
+		for r := &out[0]; r != nil && len(res.Ranges) < proto.MaxSelectionRanges; r = r.Parent {
+			if n := len(res.Ranges); n > 0 && (r.Range == res.Ranges[n-1] || !holds(r.Range, res.Ranges[n-1])) {
+				continue
+			}
+			res.Ranges = append(res.Ranges, r.Range)
 		}
 		return nil
 	})

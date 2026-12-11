@@ -9,6 +9,7 @@ import { App } from "../src/app/ctx.ts";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
+import { keepEndings, syncText } from "../src/editor/buffertext.ts";
 import { bookmarkField, bookmarkLines, fromOutside, setBookmarks } from "../src/editor/bookmarks.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -72,6 +73,18 @@ test("bookmarks move with the lines they are on, and keep their numbers when the
   assert.deepEqual(bookmarkLines(reloaded), [2, 4]);
 });
 
+test("a file changed on disk keeps the caret and bookmarks on their lines when lines are added above them", () => {
+  const view = new EditorView({ state: EditorState.create({ doc: "a\nb\nc\nd\n", extensions: [bookmarkField, keepEndings("a\n")], selection: { anchor: 4 } }) });
+  view.dispatch({ effects: setBookmarks.of([3, 4]) });
+  assert.ok(syncText(view, "new\na\nb\nc\nD\n", fromOutside.of(true)));
+  assert.equal(view.state.sliceDoc(), "new\na\nb\nc\nD\n");
+  // The caret was at the start of c, now line 4; c's bookmark follows it.
+  assert.equal(view.state.doc.lineAt(view.state.selection.main.head).number, 4);
+  // d was rewritten as D: a mark on a line that changed keeps its number.
+  assert.deepEqual(bookmarkLines(view.state), [4]);
+  view.destroy();
+});
+
 test("a file's editor marks its bookmarks, and an edit moves them and saves where they went", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/o", { "a.ts": "one\ntwo\nthree\n" });
@@ -88,4 +101,10 @@ test("a file's editor marks its bookmarks, and an edit moves them and saves wher
   await settled(() => cm.dispatch({ changes: { from: 0, insert: "zero\n" } }));
   assert.deepEqual(app.nav.store.get().bookmarks.map((b) => b.line), [3]);
   assert.match(storage.getItem("flockdeck.bookmarks." + app.state.projectId) ?? "", /"line":3/);
+
+  await settled(() => app.nav.setMnemonic({ checkout: "", path: "a.ts", line: 3, col: 1 }, "5"));
+  await until(() => view.root.querySelector(".cm-bookmark")?.textContent === "5");
+  await settled(() => cm.dispatch({ changes: { from: 0, insert: "minus\n" } }));
+  assert.deepEqual(app.nav.store.get().bookmarks, [{ checkout: "", path: "a.ts", line: 4, col: 1, mnemonic: "5" }], "it keeps its mnemonic as it moves");
+  assert.equal(view.root.querySelector(".cm-bookmark")?.textContent, "5");
 });

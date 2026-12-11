@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -230,5 +231,27 @@ func TestACancelledReplaceStopsBetweenFiles(t *testing.T) {
 	}
 	if onDisk(t, dir, "a.go") != "old\n" || onDisk(t, dir, "b.go") != "old\n" {
 		t.Error("a cancelled replace changed a file")
+	}
+}
+
+// Local history keeps each file a replace changes, before and after, as a
+// save does: a file never opened, or untracked, has no other way back.
+func TestHistoryKeepsEachFileAReplaceChanges(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"a.txt": "old a\n", "b.txt": "old b\n", "c.txt": "none\n"})
+	h := &fakeHistory{read: make(chan struct{})}
+	srv, checkout := served(t, root, h)
+	call := dial(t, srv, proto.RoleOwner)
+	q := proto.ReplacePreviewParams{SearchParams: proto.SearchParams{CheckoutParams: checkout, Query: "old", CaseSensitive: true}, Replacement: "new"}
+	picks := pickAll(preview(t, root, ReplacementOf(q)))
+	if e := call("files.replace", proto.ReplaceParams{ReplacePreviewParams: q, Files: picks}); e != nil {
+		t.Fatal(e)
+	}
+	you := proto.HistoryAuthor{Kind: proto.AuthorYou}
+	want := []historyCall{{"a.txt", proto.HistoryAuthor{}}, {"b.txt", proto.HistoryAuthor{}}, {"a.txt", you}, {"b.txt", you}}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Equal(h.records, want) {
+		t.Errorf("a replace kept %v, want %v", h.records, want)
 	}
 }

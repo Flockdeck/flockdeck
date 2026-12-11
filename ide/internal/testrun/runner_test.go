@@ -36,12 +36,19 @@ type fakeGo struct {
 	mu     sync.Mutex
 	asked  [][]string
 	dirs   []string
+	names  []string
+	// before, if set, is called with each start's arguments, as a test
+	// command would write its reports.
+	before func(args []string)
 }
 
-func (f *fakeGo) Start(dir string, args []string) (Proc, error) {
+func (f *fakeGo) Start(dir, name string, args []string) (Proc, error) {
 	f.mu.Lock()
-	f.asked, f.dirs = append(f.asked, args), append(f.dirs, dir)
+	f.asked, f.dirs, f.names = append(f.asked, args), append(f.dirs, dir), append(f.names, name)
 	f.mu.Unlock()
+	if f.before != nil {
+		f.before(args)
+	}
 	out, in := io.Pipe()
 	p := &fakeProc{out: out, in: in}
 	go func() {
@@ -70,7 +77,7 @@ type fixture struct {
 	said   chan proto.TestSummary
 }
 
-func newFixture(t *testing.T, goTest GoTest) *fixture {
+func newFixture(t *testing.T, goTest Programs) *fixture {
 	t.Helper()
 	f := &fixture{dir: t.TempDir(), said: make(chan proto.TestSummary, 1000)}
 	f.goTest, _ = goTest.(*fakeGo)
@@ -83,7 +90,7 @@ func newFixture(t *testing.T, goTest GoTest) *fixture {
 		},
 		Resolve:   func(proto.CheckoutParams) (string, error) { return f.dir, nil },
 		Folder:    files.Folder,
-		GoTest:    goTest,
+		Programs:  goTest,
 		Record:    func(context.Context, string, string) {},
 		Broadcast: func(_ string, data any) { f.said <- data.(proto.TestSummary) },
 		Log:       log.New(io.Discard, "", 0),
@@ -234,7 +241,7 @@ func TestWithTheGoCommand(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not on the PATH")
 	}
-	f := newFixture(t, Go{})
+	f := newFixture(t, Exec{})
 	os.WriteFile(filepath.Join(f.dir, "a", "a_test.go"), []byte(`package a
 
 import "testing"

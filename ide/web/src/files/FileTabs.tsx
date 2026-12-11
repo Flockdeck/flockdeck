@@ -4,7 +4,7 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { copy, Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
-import { useStore } from "../app/store.ts";
+import { useSelect, useStore } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
 import { CodeEditor, Compare } from "../editor/views.ts";
 import { changedLines } from "../changes/diff.ts";
@@ -15,17 +15,19 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
-import { fileHistoryItems } from "../gitlog/model.ts";
-import { bookmarkLinesOf } from "../nav/places.ts";
+import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
+import { compareWithClipboard } from "../compare/model.ts";
+import { bookmarksOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
-import { testActions } from "../testing/tests.ts";
+import { spansIn, testActions } from "../testing/tests.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
-import { plural } from "../app/text.ts";
+import { plural, sentence } from "../app/text.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
-function useBuffer(tab: { path: string; checkout: string }) {
+/** Holds the file open as text while the caller shows it. */
+export function useBuffer(tab: { path: string; checkout: string }) {
   const app = useApp();
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
@@ -63,7 +65,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
     <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
       <span>
         {p.comparing ? "Left: on disk. Right: your unsaved text." : gone ? "The file was deleted while you had unsaved edits." : "The file changed while you had unsaved edits."}
-        {why ? ` ${why[0]!.toUpperCase()}${why.slice(1).replace(/\.?$/, ".")} Copy your text if you want to keep it.` : ""}
+        {why ? ` ${sentence(why)} Copy your text if you want to keep it.` : ""}
       </span>
       {!gone && !why && !p.comparing && (
         <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
@@ -155,6 +157,15 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       await app.attempt(async () => void (edits = await app.lsp.format(ref, options, range)));
       return edits;
     },
+    async selectionRanges(at) {
+      // Like folds: without a server the syntax tree's pieces, and nothing is said.
+      try {
+        const ranges = await app.lsp.selectionRanges(ref, at);
+        return ranges.length ? ranges : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     async folds() {
       // Like hover: without a server the syntax folds, and nothing is said.
       try {
@@ -178,6 +189,13 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     },
     apply(action) {
       void app.attempt(() => applyAction(app, ref, action));
+    },
+    organizeImports(end) {
+      void app.attempt(async () => {
+        const action = await app.lsp.organizeImports(ref, end);
+        if (!action) return app.say("Nothing to change in the imports.");
+        await applyAction(app, ref, action);
+      });
     },
     async signature(at) {
       // Like hover: a server that cannot answer shows nothing, and says nothing.
@@ -314,9 +332,10 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const marks = useStore(app.nav.store).bookmarks;
   const debugging = useStore(app.debug.store);
   const { mine: templates } = useStore(app.templates.store);
-  const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
+  const bookmarks = useMemo(() => bookmarksOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
+  const coverage = useSelect(app.tests.store, (s) => (app.watchOnly ? undefined : spansIn(s, tab.checkout, tab.path)));
   const [annotating, setAnnotating] = useState(false);
   const annotate = useAnnotate(tab, annotating, () => setAnnotating(false), buffer);
   const reload = () => {
@@ -356,7 +375,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
         {buffer.saveError && (
           <Banner tone="error" title="Not saved">
             <span>{buffer.saveError}</span>
-            <Button small onClick={() => void app.buffers.save(key)}>
+            <Button small onClick={() => void app.save(key)}>
               Retry
             </Button>
           </Banner>
@@ -382,9 +401,12 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           onJumped={() => app.landed(tab)}
           diagnostics={problems}
           changed={changed}
+          coverage={coverage}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
-          fileItems={() => [
+          fileItems={({ start, end }) => [
             ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path),
+            lineHistoryItem((t) => app.open(t), tab.checkout, tab.path, start, end, isDirty(buffer)),
+            { label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), tab.checkout, tab.path)) },
             { label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) },
           ]}
           annotate={annotate}

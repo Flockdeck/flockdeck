@@ -12,7 +12,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
-import { countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoTests } from "../src/testing/tests.ts";
+import { byPackage, countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
 import { testAtCaret } from "../src/editor/testmarks.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -164,4 +164,66 @@ test("the files and lines a test's output names, within the checkout", () => {
   assert.equal(elapsedText(250), "250 ms");
   assert.equal(elapsedText(1500), "1.50 s");
   assert.equal(countsText(undefined).startsWith("No tests have run."), true);
+});
+
+test("go test, node --test and vitest commands run in the test runner, and nothing else", () => {
+  for (const command of ["go test ./...", "node --test", "node --import tsx --test test/", "vitest", "npx vitest run src", "pnpm exec vitest", "npm exec -- vitest"]) {
+    assert.equal(whyNoTests({ command }), undefined, command);
+  }
+  for (const command of ["go build ./...", "node app.js", "npm test", "npx vitest bench", "npx jest", "vitestx"]) {
+    assert.ok(whyNoTests({ command }), command);
+  }
+  const summary = { projectId: "p", run: "r", state: "done", counts: { passed: 2, failed: 0, skipped: 0, running: 0 }, exitCode: 1 };
+  assert.equal(countsText({ ...summary, kind: "vitest" }), "2 passed. vitest ended with exit code 1");
+  assert.equal(countsText(summary), "2 passed. go test ended with exit code 1");
+});
+
+test("a coverage run marks the lines of its files in the editor, lists each package's and file's share, and can be hidden", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  host.tests.coverage = {
+    files: [
+      { path: "a/a_test.go", package: "example.com/m/a", covered: 3, total: 4, spans: [{ from: 5, to: 5, state: "covered" }, { from: 9, to: 10, state: "partial" }, { from: 13, to: 13, state: "missed" }] },
+      { path: "a/b.go", package: "example.com/m/a", covered: 0, total: 0, spans: [] },
+    ],
+  };
+  const [unit] = app.state.runs;
+  await app.tests.start(unit!, undefined, true);
+  assert.deepEqual(host.tests.started[0], { config: "u", coverage: true });
+  await until(() => app.tests.store.get().coverage !== undefined);
+
+  const file = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a/a_test.go", checkout: "" } })));
+  t.after(() => file.unmount());
+  const bars = () => [...file.root.querySelectorAll(".cm-coverage .cm-cover")].map((m) => m.getAttribute("title"));
+  await until(() => bars().length === 4);
+  assert.deepEqual(bars(), ["Covered by the tests", "Partly covered by the tests", "Partly covered by the tests", "Not covered by the tests"]);
+
+  const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => dock.unmount());
+  // Said in the live status once the run has ended, for a screen reader.
+  assert.match(dock.root.querySelector(".debug-state")!.textContent!, /Coverage 75\.0% of statements\.$/);
+  const item = [...dock.root.querySelectorAll<HTMLButtonElement>(".tests-node")].find((b) => b.textContent!.startsWith("Coverage"))!;
+  assert.equal(item.textContent, "Coverage75.0%");
+  await settled(() => item.click());
+  const cells = () => [...dock.root.querySelectorAll(".tests-coverage tbody tr")].map((r) => r.textContent!.replace(/\s+/g, " ").trim());
+  assert.deepEqual(cells(), ["example.com/m/a75.0%", "a_test.go75.0% (3 of 4)", "b.goNo statements (0 of 0)"]);
+
+  // Hidden, the marks go; a rerun of the coverage run measures it again.
+  const show = [...dock.root.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].find((c) => c.parentElement!.textContent!.includes("coverage"))!;
+  await settled(() => show.click());
+  await until(() => bars().length === 0);
+  await app.tests.rerun();
+  await until(() => host.tests.started.length === 2);
+  assert.deepEqual(host.tests.started[1], { config: "u", coverage: true });
+});
+
+test("coverage is offered for go test and vitest, and counted by package", () => {
+  assert.equal(whyNoCoverage({ command: "go test ./..." }), undefined);
+  assert.equal(whyNoCoverage({ command: "npx vitest" }), undefined);
+  assert.ok(whyNoCoverage({ command: "node --test" }));
+  assert.ok(whyNoCoverage({ command: "go run ." }));
+  const f = (path: string, pkg: string, covered: number, total: number) => ({ path, package: pkg, covered, total, spans: [] });
+  assert.deepEqual(
+    byPackage([f("a/x.go", "a", 1, 2), f("b/y.go", "b", 0, 3), f("a/z.go", "a", 2, 2)]).map((p) => [p.pkg, p.covered, p.total, p.files.length]),
+    [["a", 3, 4, 2], ["b", 0, 3, 1]],
+  );
 });

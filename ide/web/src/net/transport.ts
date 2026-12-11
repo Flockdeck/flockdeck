@@ -24,7 +24,11 @@ export interface HostStream {
    * returned when the handler, or the promise it returns, finishes.
    */
   onData(handler: (chunk: Uint8Array<ArrayBuffer>) => void | Promise<void>): void;
-  /** Resolves when the host ends its direction; rejects if the stream is reset. */
+  /**
+   * Resolves when the host ends its direction and what it sent has been
+   * handed to onData; rejects if the stream is reset. A stream that ended
+   * with data no one has asked for stays pending until onData is called.
+   */
   readonly done: Promise<void>;
   /** Sends bytes within the window the host has given. */
   write(bytes: Uint8Array): Promise<void>;
@@ -52,12 +56,17 @@ export interface Transport {
   close(): void;
 }
 
-/** Reads a whole stream into one buffer. */
-export async function readAll(stream: HostStream): Promise<Uint8Array<ArrayBuffer>> {
+/**
+ * Reads a whole stream into one buffer. With size, the length the host said it
+ * sends, a stream that ends short or long is refused: a file read cut short
+ * would be saved over the whole one.
+ */
+export async function readAll(stream: HostStream, size?: number): Promise<Uint8Array<ArrayBuffer>> {
   const chunks: Uint8Array[] = [];
   stream.onData((c) => void chunks.push(c.slice()));
   await stream.done;
   const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  if (size !== undefined && out.length !== size) throw new HostError("unavailable", "The file was cut short on the way. Open it again.");
   let at = 0;
   for (const c of chunks) {
     out.set(c, at);

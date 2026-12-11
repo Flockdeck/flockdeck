@@ -26,24 +26,24 @@ func stashes(t *testing.T, dir string) []proto.Stash {
 // go only when asked for.
 func TestChangesAreStashedAndBroughtBack(t *testing.T) {
 	work, _ := repos(t)
-	code(t, Stash(ctx, work, "", false), proto.CodeConflict)
+	code(t, Stash(ctx, work, "", false, nil), proto.CodeConflict)
 	write(t, work, "new.txt", "untracked\n")
-	code(t, Stash(ctx, work, "", false), proto.CodeConflict) // untracked only, not asked for
+	code(t, Stash(ctx, work, "", false, nil), proto.CodeConflict) // untracked only, not asked for
 	write(t, work, "a.txt", "first\n")
-	if err := Stash(ctx, work, "first try", false); err != nil {
+	if err := Stash(ctx, work, "first try", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if read(t, work, "a.txt") != "one\n" || read(t, work, "new.txt") != "untracked\n" {
 		t.Fatal("the stash took the wrong files")
 	}
 	write(t, work, "a.txt", "second\n")
-	if err := Stash(ctx, work, "", true); err != nil {
+	if err := Stash(ctx, work, "", true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(work, "new.txt")); err == nil {
 		t.Fatal("an untracked file asked for stayed")
 	}
-	code(t, Stash(ctx, work, "two\nlines", false), proto.CodeInvalid)
+	code(t, Stash(ctx, work, "two\nlines", false, nil), proto.CodeInvalid)
 	list := stashes(t, work)
 	if len(list) != 2 || list[1].Message != "On main: first try" || list[0].Date == "" {
 		t.Fatalf("%+v", list)
@@ -80,7 +80,7 @@ func ids(list []proto.Stash) []string {
 func TestAConflictedPopKeepsTheStash(t *testing.T) {
 	work, _ := repos(t)
 	write(t, work, "a.txt", "stashed\n")
-	if err := Stash(ctx, work, "", false); err != nil {
+	if err := Stash(ctx, work, "", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	write(t, work, "a.txt", "committed\n")
@@ -103,7 +103,7 @@ func TestASubfolderStashesOnlyItsOwnChanges(t *testing.T) {
 	commitAll(t, work, "sub")
 	write(t, work, "sub/s.txt", "mine\n")
 	write(t, work, "a.txt", "not mine\n")
-	if err := Stash(ctx, filepath.Join(work, "sub"), "", false); err != nil {
+	if err := Stash(ctx, filepath.Join(work, "sub"), "", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if read(t, work, "sub/s.txt") != "one\n" || read(t, work, "a.txt") != "not mine\n" {
@@ -119,7 +119,7 @@ func TestASwitchKeepsWhatItWritesOverAndWatchersSeeNothingNew(t *testing.T) {
 	write(t, work, "c.txt", "mine\n")
 	srv := api.New(api.Options{})
 	h := &gitHistory{before: map[string]string{}}
-	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, h)
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, h, nil, nil)
 	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
 	if e := owner.Call("vcs.switch", proto.SwitchParams{Branch: "other"}, nil); e != nil {
 		t.Fatal(e)
@@ -146,4 +146,47 @@ func TestASwitchKeepsWhatItWritesOverAndWatchersSeeNothingNew(t *testing.T) {
 	if e := owner.Call("vcs.status", proto.CheckoutParams{}, &seen); e != nil || seen.Operation != proto.OperationCherryPick {
 		t.Errorf("the owner was told %q (%v)", seen.Operation, e)
 	}
+}
+
+// Only the files named are put aside; a path outside the checkout or one
+// with nothing to stash is refused.
+func TestStashOfPickedFiles(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "a.txt", "changed a\n")
+	write(t, work, "old name.txt", "changed b\n")
+	code(t, Stash(ctx, work, "", false, []string{"../a.txt"}), proto.CodeInvalid)
+	write(t, work, "new.txt", "untracked\n")
+	code(t, Stash(ctx, work, "", false, []string{"new.txt"}), proto.CodeConflict)
+	if err := Stash(ctx, work, "just a", false, []string{"a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, work, "a.txt") != "one\n" || read(t, work, "old name.txt") != "changed b\n" {
+		t.Fatal("the stash took the wrong files")
+	}
+}
+
+// A stash applied to a new branch made at the commit it was made on, which
+// it is dropped from; a bad name or a stash that is gone is refused.
+func TestStashToANewBranch(t *testing.T) {
+	work, _ := repos(t)
+	base := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "a.txt", "stashed\n")
+	if err := Stash(ctx, work, "", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	id := stashes(t, work)[0].ID
+	write(t, work, "a.txt", "moved on\n")
+	commitAll(t, work, "later")
+	for _, name := range []string{"-x", "bad..name", ""} {
+		_, err := StashBranch(ctx, work, id, name)
+		code(t, err, proto.CodeInvalid)
+	}
+	if _, err := StashBranch(ctx, work, id, "from-stash"); err != nil {
+		t.Fatal(err)
+	}
+	if git(t, work, "branch", "--show-current") != "from-stash" || git(t, work, "rev-parse", "HEAD") != base || read(t, work, "a.txt") != "stashed\n" || len(stashes(t, work)) != 0 {
+		t.Fatal("the stash was not applied on its own commit, or was kept")
+	}
+	_, err := StashBranch(ctx, work, id, "again")
+	code(t, err, proto.CodeNotFound)
 }

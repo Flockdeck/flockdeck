@@ -9,8 +9,9 @@ import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
 import { reviewTitle } from "../review/model.ts";
-import { fileHistoryItems, gitLogTitle, shortId } from "../gitlog/model.ts";
+import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
+import { askRenameFile } from "../files/move.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
   const app = useApp();
@@ -35,6 +36,16 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: `${baseOf(tab.path)} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "fileAt":
       return { title: `${baseOf(tab.path)} at ${shortId(tab.ref)}` };
+    case "compareTree":
+      return { title: `Working tree vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+    case "compareFiles": {
+      const b = app.buffers.get(fileKey(app.fileRef(tab)));
+      return { title: `${baseOf(tab.path)}${b && isDirty(b) ? " •" : ""} vs ${tab.with ? baseOf(tab.with) : "clipboard"}` };
+    }
+    case "compareFolders":
+      return { title: `${baseOf(tab.path) || "Project"} vs ${baseOf(tab.with) || "project"}` };
+    case "lineHistory":
+      return { title: `${baseOf(tab.path)} ${linesLabel(tab.start, tab.end)} history` };
     case "history":
       return { title: baseOf(tab.path) + " history" };
     case "folderHistory":
@@ -91,7 +102,12 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
       run: () => app.split(id),
       disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
-    ...(tab.kind === "file" ? fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true) : []),
+    ...(tab.kind === "file"
+      ? [
+          { label: "Rename file...", separated: true, disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
+          ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true),
+        ]
+      : []),
     ...(s ? sessionMenu(app, s) : []),
   ];
 }

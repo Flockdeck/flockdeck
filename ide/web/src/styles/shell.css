@@ -297,6 +297,12 @@ p {
   padding-top: var(--s-8);
 }
 /* The Branches popup: a list that scrolls, and the picked branch's actions under it. */
+.log-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+  padding: 0 var(--s-12) var(--s-8);
+}
 .branch-list {
   max-height: 50vh;
   overflow-y: auto;
@@ -310,6 +316,15 @@ p {
   flex-wrap: wrap;
   gap: var(--s-8);
   margin-top: var(--s-8);
+}
+.tag-label {
+  margin-left: var(--s-6);
+  padding: 0 var(--s-4);
+  border: 1px solid var(--ok);
+  border-radius: 3px;
+  color: var(--ok);
+  font-size: 11px;
+  white-space: nowrap;
 }
 .push-warning {
   border-left: 3px solid var(--bad);
@@ -345,6 +360,29 @@ p {
   flex: none;
   margin: 0;
   padding: 0 var(--s-12) var(--s-8);
+}
+.compare-folder-list,
+.compare-folder-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--s-12);
+}
+.compare-folder-list li {
+  padding: var(--s-2) 0;
+}
+.compare-entry {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.compare-entry .list-title {
+  color: var(--lk);
+}
+.line-change + .line-change {
+  margin-top: var(--s-12);
 }
 .editor {
   flex: 1;
@@ -1079,6 +1117,14 @@ button.status-item.is-offscreen {
 .lsp-row:hover {
   background: var(--hov);
 }
+.bookmark-row {
+  display: flex;
+  align-items: center;
+}
+.bookmark-row .lsp-row {
+  flex: 1;
+  min-width: 0;
+}
 .signin-help { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-8); padding: 16px 20px; max-width: 48em; overflow: auto; }
 .signin-help ol { margin: 0; padding-left: 1.4em; }
 .signin-help p, .signin-help h2 { margin: 0; }
@@ -1383,6 +1429,12 @@ button.status-item.is-offscreen {
 .tests-cut {
   padding: var(--s-4) var(--s-8);
 }
+.tests-coverage th[scope="row"] {
+  text-align: left;
+}
+.tests-coverage-file {
+  padding-left: calc(var(--s-8) + 1.5em);
+}
 .tests-output pre {
   margin: 0;
   padding: var(--s-4) var(--s-8);
@@ -1467,3 +1519,26 @@ button.status-item.is-offscreen {
 .problems-info {
   color: var(--mu);
 }
+
+/* A finger: the fixed heights below were sized for --target at 24 px. The
+   variables themselves change in tokens.css. */
+@media (pointer: coarse) {
+  .search-field,
+  .tool-head,
+  .dock-head,
+  .dock-head .tabs,
+  .command-row,
+  .chip {
+    height: var(--target);
+  }
+  .stripe {
+    width: var(--target);
+    height: var(--target);
+  }
+  .input,
+  .crumbs,
+  .lsp-links .link {
+    min-height: var(--target);
+  }
+}
+

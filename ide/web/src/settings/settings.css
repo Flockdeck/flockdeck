@@ -105,3 +105,10 @@
 .settings-body .setting-name { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
 .settings-body .setting-control { flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; margin-left: auto; overflow-wrap: anywhere; }
 .settings-rows :is(p, li, a, label) { overflow-wrap: anywhere; }
+
+/* A finger: 44 px, as everything tapped is (tokens.css). */
+@media (pointer: coarse) {
+  .settings-nav button {
+    min-height: var(--target);
+  }
+}
