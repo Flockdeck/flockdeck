@@ -39,14 +39,19 @@ export function Stripe() {
       <StripeButton icon="structure" name="Structure" shortcut={keys("structure")} active={tool === "structure"} onClick={() => app.showTool("structure")} />
       <span class="grow" />
       <StripeButton icon="settings" name="Settings" active={front === "settings"} onClick={() => app.openSettings()} />
-      <StripeButton icon="problems" name="Problems" shortcut={keys("problems")} active={dockOpen && dockView === "problems"} onClick={() => app.toggleResults("problems")} />
-      <StripeButton icon="todo" name="TODO" active={dockOpen && dockView === "todo"} onClick={() => app.toggleResults("todo")} />
+      <StripeButton icon="problems" name="Problems" shortcut={keys("problems")} active={dockOpen && dockView === "problems"} onClick={() => app.toggleDockView("problems")} />
+      <StripeButton
+        icon="todo"
+        name="TODO"
+        active={dockOpen && dockView === "todo"}
+        onClick={() => app.toggleDockView("todo")}
+      />
       {!app.watchOnly && (
         <StripeButton
           icon="tests"
           name="Tests"
           active={dockOpen && dockView === "tests"}
-          onClick={() => (dockOpen && dockView === "tests" ? app.setSizes({ dockOpen: false }) : (app.store.set({ dockView: "tests" }), app.setSizes({ dockOpen: true })))}
+          onClick={() => app.toggleDockView("tests")}
         />
       )}
       {!app.watchOnly && (
@@ -54,7 +59,7 @@ export function Stripe() {
           icon="debug"
           name="Debug"
           active={dockOpen && dockView === "debug"}
-          onClick={() => (dockOpen && dockView === "debug" ? app.setSizes({ dockOpen: false }) : (app.store.set({ dockView: "debug" }), app.setSizes({ dockOpen: true })))}
+          onClick={() => app.toggleDockView("debug")}
         />
       )}
       <StripeButton icon="terminal" name="Terminal" shortcut={keys("dock")} active={dockOpen && dockView === "terminal"} onClick={() => void toggleDockWithFocus(app)} />

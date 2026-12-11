@@ -131,7 +131,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       const what = { definitions: "definition", implementations: "implementation", typeDefinitions: "type definition" }[kind];
       void app.attempt(async () => {
         const { to, listed } = await app.lsp.places(kind, ref, at, word);
-        if (listed) return app.showResults("usages");
+        if (listed) return app.showDock("usages");
         if (!to) return app.say(`No ${what} found`);
         if (to.external) return app.say(`The ${what} is outside the project: ${to.path}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
@@ -140,13 +140,13 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     hierarchy(at, kind) {
       void app.attempt(async () => {
         if (!(await app.lsp.showHierarchy(ref, at, kind === "calls" ? "callers" : "supertypes"))) return app.say(kind === "calls" ? "No function here to show the calls of" : "No type here to show the hierarchy of");
-        app.showResults("hierarchy");
+        app.showDock("hierarchy");
       });
     },
     usages(at, word) {
       void app.attempt(async () => {
         await app.lsp.usages(ref, at, word);
-        app.showResults("usages");
+        app.showDock("usages");
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),

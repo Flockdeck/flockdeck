@@ -328,3 +328,18 @@ export function breakpointLooks(bps: readonly DebugBreakpoint[], unplaced: reado
   }
   return out;
 }
+
+/** What the step bar says the session is doing. */
+export function stateText(s: DebugState | undefined): string {
+  if (!s) return "Not debugging. Debug a run configuration from Run configurations.";
+  switch (s.state) {
+    case "starting":
+      return "Starting...";
+    case "running":
+      return "Running";
+    case "stopped":
+      return s.reason === "breakpoint" ? "Stopped at a breakpoint" : s.reason === "step" ? "Stopped after a step" : s.reason === "pause" ? "Paused" : `Stopped: ${s.reason ?? "paused"}`;
+    default:
+      return s.error ? `Ended: ${s.error}` : s.exitCode !== undefined ? `Ended with exit code ${s.exitCode}` : "Ended";
+  }
+}

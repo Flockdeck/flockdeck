@@ -93,7 +93,7 @@ test("typing in a large file with Structure and TODO open redraws only what chan
   t.after(() => view.unmount());
   app.openFile("big.go");
   app.showTool("structure", false);
-  app.showResults("todo");
+  app.showDock("todo");
   await until(() => view.root.querySelectorAll(".tree-row").length === symbolCount, 60000);
   await until(() => /500 items/.test(view.root.textContent ?? ""), 60000);
   const ref = app.fileRef({ path: "big.go", checkout: "" });

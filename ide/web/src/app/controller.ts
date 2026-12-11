@@ -185,7 +185,7 @@ export class Controller {
     this.nav = new Nav({ storage, here: () => this.#here(), show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))), say });
     this.runs = new Runs({
       store, transport, readOnly, attempt, say,
-      showDock: () => (this.store.set({ dockView: "terminal" }), this.setSizes({ dockOpen: true })),
+      showDock: () => this.showDock("terminal"),
       dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
       showList: () => this.open({ kind: "runs" }),
     });
@@ -195,7 +195,7 @@ export class Controller {
       here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
       watchOnly: () => this.watchOnly,
       dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
-      showDebug: () => (this.store.set({ dockView: "debug" }), this.setSizes({ dockOpen: true })),
+      showDebug: () => this.showDock("debug"),
       show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
     });
     this.templates = new Templates(transport);
@@ -204,7 +204,7 @@ export class Controller {
       here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
       runs: () => this.state.runs,
       watchOnly: () => this.watchOnly,
-      showTests: () => (this.store.set({ dockView: "tests" }), this.setSizes({ dockOpen: true })),
+      showTests: () => this.showDock("tests"),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
@@ -853,15 +853,16 @@ export class Controller {
     this.storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
   }
 
-  showResults(view: "usages" | "hierarchy" | "problems" | "todo"): void {
+  /** Opens the dock on view. */
+  showDock(view: State["dockView"]): void {
     this.store.set({ dockView: view });
     this.setSizes({ dockOpen: true });
   }
 
-  /** Shows a results view in the dock, or hides the dock if it shows it. */
-  toggleResults(view: "problems" | "todo"): void {
+  /** Opens the dock on view, or hides it when it already shows view. */
+  toggleDockView(view: State["dockView"]): void {
     if (this.state.dockOpen && this.state.dockView === view) this.setSizes({ dockOpen: false });
-    else this.showResults(view);
+    else this.showDock(view);
   }
 
   /** Shows or hides the terminal; from the results it goes back to it. */

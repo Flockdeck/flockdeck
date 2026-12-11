@@ -5,31 +5,17 @@
 // not obeyed.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import type { DebugState, DebugThread, DebugVariable } from "../../../proto/ts/proto.ts";
+import type { DebugThread, DebugVariable } from "../../../proto/ts/proto.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
 import { useStore } from "../app/store.ts";
 import { visible } from "../app/text.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { maxWatches, type Step } from "./debug.ts";
+import { maxWatches, stateText, type Step } from "./debug.ts";
+import { DockHead } from "../app/DockHead.tsx";
 
 /** A page of an array or slice's elements. */
 const page = 100;
-
-/** What the step bar says the session is doing. */
-export function stateText(s: DebugState | undefined): string {
-  if (!s) return "Not debugging. Debug a run configuration from Run configurations.";
-  switch (s.state) {
-    case "starting":
-      return "Starting...";
-    case "running":
-      return "Running";
-    case "stopped":
-      return s.reason === "breakpoint" ? "Stopped at a breakpoint" : s.reason === "step" ? "Stopped after a step" : s.reason === "pause" ? "Paused" : `Stopped: ${s.reason ?? "paused"}`;
-    default:
-      return s.error ? `Ended: ${s.error}` : s.exitCode !== undefined ? `Ended with exit code ${s.exitCode}` : "Ended";
-  }
-}
 
 const steps: { how: Step; text: string; key: string }[] = [
   { how: "continue", text: "Continue", key: "F9" },
@@ -50,8 +36,7 @@ export function DebugDock(p: { children?: ComponentChildren }) {
   return (
     <section class="dock" aria-label="Debug">
       {p.children}
-      <div class="dock-head">
-        <h2>{name ? `Debug: ${name}` : "Debug"}</h2>
+      <DockHead title={name ? `Debug: ${name}` : "Debug"} hide="Hide debug" terminal>
         <div class="debug-steps" role="toolbar" aria-label="Step">
           {steps.map((s) => (
             <Button key={s.how} small label={`${s.text} (${s.key})`} disabledReason={notStopped} onClick={() => void app.debug.step(s.how)}>
@@ -71,14 +56,7 @@ export function DebugDock(p: { children?: ComponentChildren }) {
         <span class="debug-state muted" role="status">
           {stateText(status)}
         </span>
-        <Button small variant="link" onClick={() => app.store.set({ dockView: "terminal" })}>
-          Terminal
-        </Button>
-        <span class="grow" />
-        <button type="button" class="icon-btn" aria-label="Hide debug" onClick={() => app.setSizes({ dockOpen: false })}>
-          ×
-        </button>
-      </div>
+      </DockHead>
       {stopped ? (
         <div class="debug-body">
           <div class="debug-frames">

@@ -65,8 +65,8 @@ Security fixes:
   package, test and subtest with whether it passed, failed or was skipped,
   and how long it took. Choosing one shows its output, where a file and
   line such as `a_test.go:12` opens the editor there. Rerun runs the run,
-  or the test chosen, again, and Rerun failed runs only the tests that
-  failed. Each `func TestX` of a `_test.go` file has a run mark in the
+  or the test chosen, again, and Rerun failed runs again each test with a
+  failure, or a single failed subtest on its own. Each `func TestX` of a `_test.go` file has a run mark in the
   gutter to run or debug that test, and Ctrl+Shift+F10 and Ctrl+Shift+F9
   (Ctrl+Shift+R and Ctrl+Shift+D on a Mac) run and debug the test the
   caret is in. Owner devices only.

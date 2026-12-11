@@ -36,7 +36,7 @@ test("problems are listed by file, with the severities shown picked, and a click
   const { app, tell } = await setUp(t);
   tell("b.ts", [problem(3, 2, "unused"), problem(1, 1, "oops is not defined"), problem(2, 3, "could be const")]);
   tell("a.ts", [problem(0, 1, "broken\nmore detail")]);
-  app.showResults("problems");
+  app.showDock("problems");
   const view = await mount(h(App.Provider, { value: app }, h(ResultsDock, {})));
   t.after(() => view.unmount());
   const rows = () => [...view.root.querySelectorAll(".problems li")].map((li) => li.querySelector("button")!.textContent!.replace(/\s+/g, " ").trim());
