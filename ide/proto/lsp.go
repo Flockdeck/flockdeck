@@ -101,6 +101,38 @@ type LSPLocation struct {
 	Preview  string   `json:"preview"` // the line, empty when External
 }
 
+// LSPHierarchyParams asks for one level of a hierarchy at a place: the
+// callers or callees of the function there, or the supertypes or subtypes
+// of the type there. A deeper level is asked at an item's own place.
+type LSPHierarchyParams struct {
+	LSPPositionParams
+	Kind string `json:"kind"`
+}
+
+// The kinds of hierarchy.
+const (
+	LSPCallers    = "callers"
+	LSPCallees    = "callees"
+	LSPSupertypes = "supertypes"
+	LSPSubtypes   = "subtypes"
+)
+
+// LSPHierarchyItem is a function or type of a hierarchy, at its name.
+type LSPHierarchyItem struct {
+	Name     string      `json:"name"`
+	Kind     string      `json:"kind,omitempty"`
+	Detail   string      `json:"detail,omitempty"`
+	Location LSPLocation `json:"location"`
+}
+
+// LSPHierarchy is the function or type at the place asked about, and the
+// level of the hierarchy under it. No Item means nothing there has one.
+type LSPHierarchy struct {
+	Item      *LSPHierarchyItem  `json:"item,omitempty"`
+	Items     []LSPHierarchyItem `json:"items"`
+	Truncated bool               `json:"truncated"`
+}
+
 // LSPLocations is the answer to definition and references.
 type LSPLocations struct {
 	Locations []LSPLocation `json:"locations"`

@@ -355,6 +355,9 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.hover` | Owner | |
 | `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.implementation` | Owner | Where the interface, method or type at a place is implemented, at most 200 places; `unavailable` from a server that cannot say |
+| `lsp.typeDefinition` | Owner | Where the type of what is at a place is defined |
+| `lsp.hierarchy` | Owner | One level of the call hierarchy (`callers`, `callees`) or type hierarchy (`supertypes`, `subtypes`) of what is at a place, at most 200 items; a deeper level is asked at an item's own place |
 | `lsp.codeActions` | Owner | |
 | `lsp.prepareRename` | Owner | |
 | `lsp.rename` | Owner | |

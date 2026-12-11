@@ -273,17 +273,20 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
 
   const asked: [string, LSPPosition, string][] = [];
   const on = {
-    definition: (at: LSPPosition, word: string) => void asked.push(["definition", at, word]),
+    goTo: (kind: string, at: LSPPosition, word: string) => void asked.push([kind, at, word]),
+    hierarchy: (at: LSPPosition, kind: string) => void asked.push([kind, at, ""]),
     usages: (at: LSPPosition, word: string) => void asked.push(["usages", at, word]),
     rename: (at: LSPPosition, word: string) => void asked.push(["rename", at, word]),
   };
   const served = editorItems(editor(), 5, on, say);
-  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Find usages", "Rename...", "Reformat code"]);
+  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Go to type definition", "Go to implementations", "Find usages", "Call hierarchy", "Type hierarchy", "Rename...", "Reformat code"]);
   const blank = new EditorView({ state: EditorState.create({ doc: "  " }), parent: document.body });
   t.after(() => blank.destroy());
   assert.deepEqual(editorItems(blank, 1, on, say).slice(4).map((i) => i.label), ["Reformat code"], "no word at the place");
   one(served, "Go to definition").run();
-  assert.deepEqual(asked, [["definition", { line: 1, character: 1 }, "two"]]);
+  one(served, "Go to implementations").run();
+  one(served, "Call hierarchy").run();
+  assert.deepEqual(asked, [["definitions", { line: 1, character: 1 }, "two"], ["implementations", { line: 1, character: 1 }, "two"], ["calls", { line: 1, character: 1 }, ""]]);
 
   const locked = editorItems(editor(true), 5, on, say);
   assert.equal(one(locked, "Cut").disabled, true, "a read-only editor can cut");

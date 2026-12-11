@@ -72,7 +72,7 @@ export interface State {
   toolWidth: number | undefined;
   dockOpen: boolean;
   /** What the dock shows. */
-  dockView: "terminal" | "usages" | "problems" | "todo" | "debug" | "tests";
+  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "debug" | "tests";
   dockHeight: number;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
@@ -846,7 +846,7 @@ export class Controller {
     this.storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
   }
 
-  showResults(view: "usages" | "problems" | "todo"): void {
+  showResults(view: "usages" | "hierarchy" | "problems" | "todo"): void {
     this.store.set({ dockView: view });
     this.setSizes({ dockOpen: true });
   }

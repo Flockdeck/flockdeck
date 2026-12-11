@@ -59,6 +59,14 @@ Security fixes:
   gutter to run or debug that test, and Ctrl+Shift+F10 and Ctrl+Shift+F9
   (Ctrl+Shift+R and Ctrl+Shift+D on a Mac) run and debug the test the
   caret is in. Owner devices only.
+- More ways round the code with a language server: Go to implementations
+  (Ctrl+Alt+B, Ctrl+Shift+I on a Mac), Go to type definition
+  (Ctrl+Alt+Shift+B, Ctrl+Shift+B on a Mac), Call hierarchy (Ctrl+Alt+H,
+  Ctrl+Shift+H on a Mac), whose callers or callees open a level at a time
+  in the dock, Type hierarchy (Ctrl+Alt+Shift+H, Ctrl+Shift+T on a Mac),
+  with supertypes and subtypes, and Quick documentation (Ctrl+Alt+Q, Ctrl+J
+  on a Mac), the hover card at the caret. They are in the editor's context
+  menu too.
 
 ## v1.0.7 (11 December 2026)
 

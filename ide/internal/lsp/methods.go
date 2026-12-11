@@ -44,6 +44,15 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.references", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPLocations, error) {
 		return m.locations(ctx, q, "textDocument/references")
 	}))
+	srv.Handle("lsp.implementation", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPLocations, error) {
+		return m.locations(ctx, q, "textDocument/implementation")
+	}))
+	srv.Handle("lsp.typeDefinition", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPLocations, error) {
+		return m.locations(ctx, q, "textDocument/typeDefinition")
+	}))
+	srv.Handle("lsp.hierarchy", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPHierarchyParams) (proto.LSPHierarchy, error) {
+		return m.Hierarchy(ctx, q)
+	}))
 	srv.Handle("lsp.codeActions", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRangeParams) (proto.LSPActions, error) {
 		return m.CodeActions(ctx, q)
 	}))
@@ -270,6 +279,13 @@ func (m *Manager) locations(ctx context.Context, q proto.LSPPositionParams, meth
 		return res, err
 	}
 	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		offers := m.offered(s)
+		if method == "textDocument/implementation" && !offers.implementation {
+			return api.Errorf(proto.CodeUnavailable, "%s does not find implementations", s.lang.command)
+		}
+		if method == "textDocument/typeDefinition" && !offers.typeDefinition {
+			return api.Errorf(proto.CodeUnavailable, "%s does not find type definitions", s.lang.command)
+		}
 		args := s.at(p, "position", q.LSPPosition)
 		if method == "textDocument/references" {
 			args["context"] = map[string]any{"includeDeclaration": false}

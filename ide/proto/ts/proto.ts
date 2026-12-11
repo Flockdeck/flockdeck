@@ -730,6 +730,23 @@ export interface LSPFormatParams extends PathParams {
   insertSpaces: boolean;
 }
 
+export interface LSPHierarchy {
+  item?: LSPHierarchyItem;
+  items: LSPHierarchyItem[];
+  truncated: boolean;
+}
+
+export interface LSPHierarchyItem {
+  name: string;
+  kind?: string;
+  detail?: string;
+  location: LSPLocation;
+}
+
+export interface LSPHierarchyParams extends LSPPositionParams {
+  kind: string;
+}
+
 export interface LSPHover {
   text: string;
   range?: LSPRange;
@@ -1738,6 +1755,9 @@ export interface Methods {
   "lsp.hover": { params: LSPPositionParams; result: LSPHover };
   "lsp.definition": { params: LSPPositionParams; result: LSPLocations };
   "lsp.references": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.implementation": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.typeDefinition": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.hierarchy": { params: LSPHierarchyParams; result: LSPHierarchy };
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
   "lsp.prepareRename": { params: LSPPositionParams; result: LSPPrepareRename };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
@@ -1947,6 +1967,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.hover": "owner",
   "lsp.definition": "owner",
   "lsp.references": "owner",
+  "lsp.implementation": "owner",
+  "lsp.typeDefinition": "owner",
+  "lsp.hierarchy": "owner",
   "lsp.codeActions": "owner",
   "lsp.prepareRename": "owner",
   "lsp.rename": "owner",

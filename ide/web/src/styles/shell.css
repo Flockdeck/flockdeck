@@ -1359,3 +1359,31 @@ button.status-item.is-offscreen {
   padding: var(--s-4) var(--s-8);
   white-space: pre-wrap;
 }
+
+/* The dock's call and type hierarchy */
+.hierarchy-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+.hierarchy,
+.hierarchy ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hierarchy ul {
+  padding-left: var(--s-16);
+}
+.hierarchy-row {
+  display: flex;
+  align-items: center;
+}
+.hierarchy-twisty {
+  flex: none;
+  width: 2ch;
+  border: none;
+  background: none;
+  color: var(--mu);
+  cursor: pointer;
+}
