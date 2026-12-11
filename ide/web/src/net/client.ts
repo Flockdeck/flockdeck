@@ -6,7 +6,7 @@ import {
 } from "../../../proto/ts/proto.ts";
 import { cleanName } from "./remote/text.ts";
 import { Answers, type Kept } from "./answers.ts";
-import { applyPatch } from "./patch.ts";
+import { applyPatch, canonicalDigest } from "./patch.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame, type Frame } from "./frames.ts";
 import { HostError, type ConnectionState, type EventName, type HostStream, type MethodName, type Transport } from "./transport.ts";
 
@@ -277,11 +277,15 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       if (p.kept) p.resolve(((JSON.parse(p.kept.text) as Message).result ?? {}) as never);
       else p.reject(new HostError("internal", "The reply from the host was lost. Try again."));
     } else if (msg.patch) {
-      const result = p.kept && applyPatch((JSON.parse(p.kept.text) as Message).result, msg.patch);
-      if (result && msg.digest) {
-        answers.put(p.key, { digest: msg.digest, text: JSON.stringify({ result }) });
-        p.resolve(result as never);
-      } else p.again().then(p.resolve, p.reject);
+      // Used only once it is what the host has, written as the host checks it:
+      // a patch that went wrong anywhere reads the whole answer instead.
+      const { patch, digest } = msg;
+      const result = p.kept && applyPatch((JSON.parse(p.kept.text) as Message).result, patch);
+      void (async () => (result && digest && (await canonicalDigest(result).catch(() => "")) === patch.check ? result : undefined))().then((checked) => {
+        if (!checked) return p.again().then(p.resolve, p.reject);
+        answers.put(p.key, { digest: digest!, text: JSON.stringify({ result: checked }) });
+        p.resolve(checked as never);
+      });
     } else {
       if (msg.digest) answers.put(p.key, { digest: msg.digest, text });
       p.resolve((msg.result ?? {}) as never);

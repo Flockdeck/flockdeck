@@ -155,6 +155,9 @@ func TestAnAnswerThatChangedALittleIsSentAsAPatch(t *testing.T) {
 	if second.Digest != proto.Digest(want) {
 		t.Error("the patch does not name the new answer's digest")
 	}
+	if check, _ := proto.CanonicalDigest(want); second.Patch.Check != check || check == "" {
+		t.Error("the patch's check is not the new answer's canonical digest")
+	}
 	if got := applyPatch(t, first.Result, second.Patch); !reflect.DeepEqual(got, decoded(t, want)) {
 		t.Error("the patch does not make the new answer")
 	}

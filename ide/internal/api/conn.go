@@ -410,8 +410,10 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call, q asked) {
 				resp.Same = true
 			case q.have != "" && was.digest == q.have:
 				if p, ok := makePatch(was.raw, raw); ok {
-					resp.Patch = p
-					break
+					if check, cerr := proto.CanonicalDigest(raw); cerr == nil {
+						p.Check, resp.Patch = check, p
+						break
+					}
 				}
 				resp.Result = raw
 			default:

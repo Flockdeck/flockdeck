@@ -1,6 +1,7 @@
 package proto
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -33,11 +34,31 @@ type Response struct {
 
 // Patch makes a new result, a JSON object, from the one the request's Have
 // names. Splice changes the arrays it names, in order; then Set replaces or
-// adds whole fields and Unset removes them.
+// adds whole fields and Unset removes them. Check is the CanonicalDigest of
+// the new result, which the client compares with its own before using it.
 type Patch struct {
 	Splice map[string][]Splice        `json:"splice,omitempty"`
 	Set    map[string]json.RawMessage `json:"set,omitempty"`
 	Unset  []string                   `json:"unset,omitempty"`
+	Check  string                     `json:"check"`
+}
+
+// CanonicalDigest is the Digest of result written as a browser can write it
+// again from what it parsed: object keys in code point order, no space, and
+// only what JSON must escape in strings, apart from U+2028 and U+2029, which
+// are escaped too. Numbers are read as float64 and written as ES6 writes them.
+func CanonicalDigest(result []byte) (string, error) {
+	var v any
+	if err := json.Unmarshal(result, &v); err != nil {
+		return "", err
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return "", err
+	}
+	return Digest(bytes.TrimSuffix(b.Bytes(), []byte("\n"))), nil
 }
 
 // Splice removes Del elements of an array at At and puts Ins there. At counts

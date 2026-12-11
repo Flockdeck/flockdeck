@@ -6,7 +6,7 @@ import type { Patch, Splice } from "../../../proto/ts/proto.ts";
  * The answer held, a JSON object, made new by patch, or undefined when the
  * patch does not fit it. held is not changed.
  */
-export function applyPatch(held: unknown, patch: Patch): Record<string, unknown> | undefined {
+export function applyPatch(held: unknown, patch: Omit<Patch, "check">): Record<string, unknown> | undefined {
   if (!isObject(held)) return undefined;
   const out: Record<string, unknown> = { ...held };
   for (const [name, splices] of Object.entries(patch.splice ?? {})) {
@@ -43,9 +43,9 @@ function spliced(was: unknown[], splices: Splice[]): unknown[] | undefined {
  * (ide/internal/api/patch.go), or undefined when either is not an object or
  * the patch would cost more than half of now. The fake host uses it.
  */
-export function makePatch(was: unknown, now: unknown): Patch | undefined {
+export function makePatch(was: unknown, now: unknown): Omit<Patch, "check"> | undefined {
   if (!isObject(was) || !isObject(now)) return undefined;
-  const patch: Patch = {};
+  const patch: Omit<Patch, "check"> = {};
   for (const [name, value] of Object.entries(now)) {
     const before = was[name];
     if (name in was && JSON.stringify(before) === JSON.stringify(value)) continue;
@@ -88,6 +88,45 @@ function splicesBetween(a: unknown[], b: unknown[]): Splice[] {
     }
   }
   return out;
+}
+
+/**
+ * The digest the host puts in a patch's check (ide/proto CanonicalDigest):
+ * value written with keys in code point order, U+2028 and U+2029 escaped and
+ * -0 kept, then the first 16 bytes of its SHA-256 in unpadded base64url.
+ */
+export async function canonicalDigest(value: unknown): Promise<string> {
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical(value))));
+  let bin = "";
+  for (const b of sum.subarray(0, 16)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (isObject(v)) {
+    const keys = Object.keys(v).sort(byCodePoint);
+    return `{${keys.map((k) => `${quote(k)}:${canonical(v[k])}`).join(",")}}`;
+  }
+  if (typeof v === "string") return quote(v);
+  if (typeof v === "number" && Object.is(v, -0)) return "-0";
+  return JSON.stringify(v) ?? "null";
+}
+
+function quote(s: string): string {
+  return JSON.stringify(s).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+
+// UTF-16 order puts a character past U+FFFF before U+E000 to U+FFFF; Go sorts
+// by code point.
+function byCodePoint(a: string, b: string): number {
+  const x = [...a];
+  const y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {

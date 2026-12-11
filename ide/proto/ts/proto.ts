@@ -1150,6 +1150,7 @@ export interface Patch {
   splice?: Record<string, Splice[]>;
   set?: Record<string, unknown>;
   unset?: string[];
+  check: string;
 }
 
 export interface PathParams extends CheckoutParams {

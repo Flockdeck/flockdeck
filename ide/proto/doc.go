@@ -28,7 +28,9 @@
 // folder read again after a change elsewhere. When the host sent the answer
 // named by have on the same connection, and the new one is an object that
 // differs from it a little, the response is {id, digest, patch}: the changes
-// to the arrays and fields of the held answer that make the new one.
+// to the arrays and fields of the held answer that make the new one, and a
+// check: the CanonicalDigest of the new answer, which the client compares with
+// its own before it uses the result.
 //
 // Terminal, file and search bytes travel on their own streams. The host
 // allocates every stream id (never 0) and returns it in a method's result.
