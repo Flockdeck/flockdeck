@@ -76,6 +76,23 @@ func (b *Book) Told() {
 	b.unreadable = ""
 }
 
+// Forget removes the configurations of projects that are gone: those known
+// says no to.
+func (b *Book) Forget(known func(project string) bool) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	all := maps.Clone(b.all)
+	maps.DeleteFunc(all, func(project string, _ []proto.RunConfig) bool { return !known(project) })
+	if len(all) == len(b.all) {
+		return nil
+	}
+	if err := b.store.Save(all); err != nil {
+		return err
+	}
+	b.all = all
+	return nil
+}
+
 // List is a project's run configurations, in the order they were made.
 func (b *Book) List(project string) []proto.RunConfig {
 	b.mu.Lock()

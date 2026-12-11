@@ -266,6 +266,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
+	// A project dropped while the host was not running, and each one dropped
+	// from now on, takes its configurations with it.
+	if err := runBook.Forget(projects.Known); err != nil {
+		logger.Printf("runs: forgetting removed projects: %v", err)
+	}
+	projects.WhenForgotten(func(string) {
+		if err := runBook.Forget(projects.Known); err != nil {
+			logger.Printf("runs: forgetting a removed project: %v", err)
+		}
+	})
 
 	runs.Register(host, runBook, runs.Deps{
 		Resolve: projects.Checkout, Folder: files.Folder, Terminals: term.Runner{M: terms},

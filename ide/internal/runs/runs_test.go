@@ -111,3 +111,24 @@ type brokenStore struct{}
 
 func (*brokenStore) Load() (map[string][]proto.RunConfig, string, error) { return nil, "", nil }
 func (*brokenStore) Save(map[string][]proto.RunConfig) error             { return errors.New("disk full") }
+
+// A removed project's configurations go, and those of projects still known
+// stay.
+func TestForgetDropsTheConfigurationsOfRemovedProjects(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.json")
+	b := open(t, path)
+	for _, project := range []string{"kept", "gone"} {
+		if _, err := b.Save(project, proto.RunConfig{Name: "Tests", Command: "go test ./..."}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := b.Forget(func(project string) bool { return project == "kept" }); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.List("kept")) != 1 || len(b.List("gone")) != 0 {
+		t.Fatalf("kept %v, gone %v", b.List("kept"), b.List("gone"))
+	}
+	if again := open(t, path); len(again.List("gone")) != 0 {
+		t.Error("the removed project's configurations are still in runs.json")
+	}
+}

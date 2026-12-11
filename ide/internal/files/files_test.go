@@ -270,6 +270,41 @@ func TestADamagedConfigIsSetAside(t *testing.T) {
 	}
 }
 
+// A closed project is kept so that opening its folder again gives it back.
+// Once it falls off the closed list it is forgotten, and whoever kept things
+// under its id is told.
+func TestAProjectPastTheClosedListIsForgotten(t *testing.T) {
+	p, err := OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var forgotten []string
+	p.WhenForgotten(func(id string) { forgotten = append(forgotten, id) })
+	var first string
+	for i := range maxClosed + 1 {
+		dir := filepath.Join(t.TempDir(), fmt.Sprint("p", i))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		x, err := p.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = x.ID
+		}
+		if err := p.Close(x.ID); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && (!p.Known(first) || len(forgotten) != 0) {
+			t.Fatal("a closed project was forgotten at once")
+		}
+	}
+	if len(forgotten) != 1 || forgotten[0] != first || p.Known(first) {
+		t.Errorf("forgotten %v, want %s", forgotten, first)
+	}
+}
+
 func hits(t *testing.T, out []byte) []string {
 	t.Helper()
 	var got []string

@@ -44,6 +44,25 @@ type Projects struct {
 	// closed are projects taken off the list, kept so that opening the folder
 	// again gives the same id, and with it the sessions and shells still held.
 	closed []proto.Project
+	// forgotten is told the id of a closed project that is no longer kept.
+	forgotten func(id string)
+}
+
+// WhenForgotten has f told the id of each closed project that falls off the
+// closed list, the oldest past maxClosed: opening its folder again makes a
+// new project, so what was kept under its id can go.
+func (p *Projects) WhenForgotten(f func(id string)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.forgotten = f
+}
+
+// Known reports whether id is a project on the list or a closed one still kept.
+func (p *Projects) Known(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	has := func(x proto.Project) bool { return x.ID == id }
+	return slices.ContainsFunc(p.list, has) || slices.ContainsFunc(p.closed, has)
 }
 
 // OpenProjects reads the list from dir. A damaged config.json is moved aside,
@@ -255,17 +274,33 @@ func (p *Projects) setClosed(closed []proto.Project) error {
 
 // Close takes a project off the list. Nothing on disk or running changes.
 func (p *Projects) Close(id string) error {
+	gone, forgotten, err := p.close(id)
+	if err == nil && forgotten != nil {
+		for _, x := range gone {
+			forgotten(x.ID)
+		}
+	}
+	return err
+}
+
+// close is Close, returning the closed projects no longer kept and who to
+// tell, to be told once p.mu is let go.
+func (p *Projects) close(id string) ([]proto.Project, func(string), error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	i, err := p.index(id)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	closed := append(slices.Clone(p.closed), p.list[i])
-	if err := p.setClosed(closed[max(0, len(closed)-maxClosed):]); err != nil {
-		return err
+	cut := max(0, len(closed)-maxClosed)
+	if err := p.setClosed(closed[cut:]); err != nil {
+		return nil, nil, err
 	}
-	return p.save(slices.Delete(slices.Clone(p.list), i, i+1))
+	if err := p.save(slices.Delete(slices.Clone(p.list), i, i+1)); err != nil {
+		return nil, nil, err
+	}
+	return closed[:cut], p.forgotten, nil
 }
 
 // Checkout returns the directory a client's CheckoutParams name: the project's
