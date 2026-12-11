@@ -132,7 +132,12 @@ function core(remote: Remote, options: PairOptions) {
       if (trouble === "host_key") return set({ step: "wrongHost" });
       if (trouble === "version") return set({ step: "outdated" });
       const unreached = trouble === "unreachable";
-      if (expired) return set({ step: "failed" });
+      if (expired) {
+        // The machine answered and the pairing has expired, so the keys are of no use.
+        // An unreachable relay says nothing: the pairing may have been verified in time.
+        if (!unreached) await remote.vault.dropPending(record!.id);
+        return set({ step: "failed" });
+      }
       pollMs = unreached ? Math.min(pollMs * 2, maxPollMs) : basePollMs;
       poll();
     } finally {

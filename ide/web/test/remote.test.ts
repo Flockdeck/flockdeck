@@ -334,6 +334,23 @@ test("a hidden page does not poll for the answer, and polls at once when shown a
   await soon(() => timers.waits.length === 2);
 });
 
+test("an expired pairing is deleted once the machine answers, and kept while the relay cannot be reached", async (t) => {
+  for (const [error, kept] of [
+    [codeError("pending"), false],
+    [new RelayError(4001), false],
+    [new RelayError(4004), true],
+  ] as const) {
+    const rig = fakeRemote(async () => Promise.reject(error), async () => fakeChannel().channel);
+    const timers = fakeLater();
+    const m = await waitingPairing(rig.remote, "2026-12-01T00:00:00Z");
+    const p = resumePairing(rig.remote, m, { later: timers.later, now: () => Date.parse("2026-12-02T00:00:00Z") });
+    t.after(() => p.stop());
+    timers.fire();
+    await reach(p, "failed");
+    assert.equal((await rig.remote.vault.pending()).length, kept ? 1 : 0, String(error));
+  }
+});
+
 test("while the relay cannot be reached the polls space out up to a minute, and close up once the machine answers", async (t) => {
   const answers = [...Array<Error>(7).fill(new RelayError(4004)), codeError("pending")];
   let dials = 0;
