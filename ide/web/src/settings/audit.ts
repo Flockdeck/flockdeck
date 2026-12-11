@@ -36,7 +36,7 @@ export function whatText(e: AuditEntry): string {
     "remote off": "Turned remote access off",
     "billing link": "Asked for a link to billing",
     "remove desktop": `Removed ${t} from the account`,
-    "join code": "Made a join code for another computer",
+    "join code": "Made a join code for another desktop",
     update: `Updated Flockdeck to ${versionName(t)}`,
     restart: "Restarted Flockdeck",
     quit: "Quit Flockdeck",

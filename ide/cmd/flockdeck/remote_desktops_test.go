@@ -48,7 +48,7 @@ func TestRemoteDesktops(t *testing.T) {
 	if err := c.run(context.Background(), "desktops", nil, trust.Request{}, false); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"Desk" (this computer)`, "online", "Lab", "last seen"} {
+	for _, want := range []string{`"Desk" (this desktop)`, "online", "Lab", "last seen"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in %q", want, out)
 		}
@@ -85,7 +85,7 @@ func TestRemoteRemoveThisComputer(t *testing.T) {
 	if len(*removed) != 1 || (*removed)[0].ID != "me" {
 		t.Fatal(*removed)
 	}
-	for _, want := range []string{"this computer", "Paired devices are kept", "flockdeck remote enable"} {
+	for _, want := range []string{"This desktop is off the account", "Paired devices are kept", "flockdeck remote enable"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in %q", want, out)
 		}
@@ -118,7 +118,7 @@ func TestRemoteDeleteAccountAsksForTheWord(t *testing.T) {
 	if len(*deleted) != 1 || (*deleted)[0].Confirm != "delete" {
 		t.Fatal(*deleted)
 	}
-	for _, want := range []string{"for j***@example.com (Pro)", "its 2 desktops, this computer included", "Type delete", "The account is deleted, with 2 desktops."} {
+	for _, want := range []string{"for j***@example.com (Pro)", "its 2 desktops, this desktop included", "Type delete", "The account is deleted, with 2 desktops."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in %q", want, out)
 		}

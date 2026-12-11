@@ -306,17 +306,17 @@ export function accountRows(s: RemoteState): [string, string][] {
   return [
     ["Account", a.email || "No email address"],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
-    ["Linked", plural(a.desktops, "computer")],
+    ["Linked", plural(a.desktops, "desktop")],
   ];
 }
 
 /** What the person types to delete the account. The host checks it too. */
 export const confirmDelete = "delete";
 
-/** Why the account cannot be deleted from here, if it cannot. Only a computer
+/** Why the account cannot be deleted from here, if it cannot. Only a desktop
  * on the account may delete it, so a lost or stolen device cannot. */
 export function deleteReason(a: RelayAccount, local: boolean): string | undefined {
-  if (!local) return "Delete the account from a computer on the account";
+  if (!local) return "Delete the account from a desktop on the account";
   if (a.subscribed) return "Cancel the subscription from Billing first";
   return undefined;
 }
@@ -325,7 +325,7 @@ export function deleteReason(a: RelayAccount, local: boolean): string | undefine
 export function deleteAccountText(a: RelayAccount, machine: string): string[] {
   const whose = a.email ? `The relay account for ${visible(a.email)}` : "The relay account";
   return [
-    `${whose} is deleted, with its ${plural(a.desktops, "computer")}, ${machine} included.`,
+    `${whose} is deleted, with its ${plural(a.desktops, "desktop")}, ${machine} included.`,
     "Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. Paired devices are kept.",
     "This cannot be undone.",
   ];
@@ -421,11 +421,11 @@ export function joinCode(s: RemoteState): { reason?: string; enter: boolean } {
   const enter = s.local && !s.enabled;
   if (!s.enabled) return { reason: "Turn remote access on first", enter };
   if (!s.account) return { reason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
-  if (!s.local) return { reason: "Make a join code on a computer on the account", enter };
+  if (!s.local) return { reason: "Make a join code on a desktop on the account", enter };
   return { enter };
 }
 
-/** The command that puts another computer on the account with code. */
+/** The command that puts another desktop on the account with code. */
 export const joinCommand = (code: string) => `FLOCKDECK_REMOTE_JOIN=${code} flockdeck remote enable`;
 
 /** A desktop's state, as its row shows it. */
