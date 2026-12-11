@@ -274,6 +274,9 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if patch, ok = atNewName(patch); !ok {
 		return again
 	}
+	if err := noLinkOrModule(ctx, dir, patch); err != nil {
+		return err
+	}
 	if err := gitx.WriteIndex(dir, patch, "apply", "--reverse", "--check", "--whitespace=nowarn"); err != nil {
 		return coded(proto.CodeConflict, "that change does not come out of "+p.Path+" cleanly: "+gitx.ErrorOutput(err))
 	}

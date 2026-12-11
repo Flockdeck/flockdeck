@@ -147,3 +147,30 @@ func TestAHunkOfARenamedFileIsUndoneAtItsNewName(t *testing.T) {
 		t.Fatal("the undo moved the file back to its old name")
 	}
 }
+
+// A hunk of a link's diff is refused: undone, it would write a link to the
+// target the base had. The link is made in the index, which any system allows.
+func TestAHunkOfALinkIsNotUndone(t *testing.T) {
+	main, _ := repos(t)
+	link := func(dir, to string) {
+		f := filepath.Join(t.TempDir(), "target")
+		if err := os.WriteFile(f, []byte(to), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		id := git(t, dir, "hash-object", "-w", f)
+		git(t, dir, "update-index", "--add", "--cacheinfo", "120000,"+id+",link")
+		git(t, dir, "commit", "-qm", "link to "+to)
+	}
+	link(main, "a.txt")
+	into := git(t, main, "rev-parse", "HEAD")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	link(side, "elsewhere")
+	git(t, side, "reset", "-q", "--hard")
+	head := git(t, side, "rev-parse", "HEAD")
+	p := proto.UndoHunkParams{Path: "link", Into: into, Commit: head, Hunk: 0, Lines: "-a.txt\n+elsewhere"}
+	code(t, UndoHunk(ctx, side, p), proto.CodeInvalid)
+	if got := git(t, side, "status", "--porcelain"); got != "" {
+		t.Fatalf("the link was touched: %q", got)
+	}
+}

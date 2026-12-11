@@ -73,6 +73,23 @@ func linkOrModuleIn(summary string) bool {
 // An index line keeps the mode of a link or submodule that is not changed.
 var indexLinkOrModule = regexp.MustCompile(`(?m)^index [0-9a-f]+\.\.[0-9a-f]+\s+0*(?:120000|160000)\s*$`)
 
+// noLinkOrModule refuses a patch that makes, changes or removes a link or a
+// submodule, by its index line or by the modes git's own summary of it names.
+func noLinkOrModule(ctx context.Context, dir, patch string) error {
+	linkOrModule := coded(proto.CodeInvalid, "the patch makes or changes a link or a submodule, which is not applied")
+	if indexLinkOrModule.MatchString(patch) {
+		return linkOrModule
+	}
+	summary, err := gitx.ReadOnlyInput(ctx, dir, patch, maxStatus, "apply", "--summary")
+	if err != nil {
+		return coded(proto.CodeInvalid, "not a patch git can read: "+gitx.ErrorOutput(err))
+	}
+	if linkOrModuleIn(summary) {
+		return linkOrModule
+	}
+	return nil
+}
+
 // patchFiles is the files under the checkout that patch would change, old
 // and new names both, checked as every file a patch may touch is: inside the
 // checkout and outside git's folder and the hidden ones, not a link or
@@ -84,20 +101,12 @@ func patchFiles(ctx context.Context, dir, patch string) ([]string, error) {
 	if strings.TrimSpace(patch) == "" {
 		return nil, coded(proto.CodeInvalid, "the patch is empty")
 	}
-	linkOrModule := coded(proto.CodeInvalid, "the patch makes or changes a link or a submodule, which is not applied")
-	if indexLinkOrModule.MatchString(patch) {
-		return nil, linkOrModule
+	if err := noLinkOrModule(ctx, dir, patch); err != nil {
+		return nil, err
 	}
 	prefix, err := repo(ctx, dir)
 	if err != nil {
 		return nil, err
-	}
-	summary, err := gitx.ReadOnlyInput(ctx, dir, patch, maxStatus, "apply", "--summary")
-	if err != nil {
-		return nil, coded(proto.CodeInvalid, "not a patch git can read: "+gitx.ErrorOutput(err))
-	}
-	if linkOrModuleIn(summary) {
-		return nil, linkOrModule
 	}
 	// git reads the patch from stdin; --numstat only lists, writing nothing.
 	out, err := gitx.ReadOnlyInput(ctx, dir, patch, maxStatus, "apply", "--numstat", "-z")
