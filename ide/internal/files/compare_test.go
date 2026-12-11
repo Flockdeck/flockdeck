@@ -91,7 +91,8 @@ func TestCompareFoldersListsAtMostWhatFitsOneAnswer(t *testing.T) {
 	if got, cut := capEntries(entries); len(got) != proto.MaxFolderDiffEntries || !cut {
 		t.Errorf("by count: %d, %v", len(got), cut)
 	}
-	long := []proto.FolderEntry{{Path: strings.Repeat("x", maxFolderDiffBytes/2)}, {Path: "y"}}
+	// A control byte is sent as six, so this path is longer sent than the cap.
+	long := []proto.FolderEntry{{Path: strings.Repeat("\x01", maxFolderDiffBytes/5)}, {Path: "y"}}
 	if got, cut := capEntries(long); len(got) != 0 || !cut {
 		t.Errorf("by size: %d, %v", len(got), cut)
 	}

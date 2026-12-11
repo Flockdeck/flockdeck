@@ -2,6 +2,7 @@ package files
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"io/fs"
 	"os"
@@ -100,8 +101,12 @@ const maxFolderDiffBytes = 512 << 10
 func capEntries(entries []proto.FolderEntry) ([]proto.FolderEntry, bool) {
 	size := 0
 	for i, e := range entries {
-		// The path, quoted and escaped at worst, and the rest of the entry.
-		size += 2*len(e.Path) + 40
+		// The entry as it is sent; a control byte in a path takes six.
+		b, err := json.Marshal(e)
+		if err != nil {
+			return entries[:i], true
+		}
+		size += len(b) + 1
 		if i == proto.MaxFolderDiffEntries || size > maxFolderDiffBytes {
 			return entries[:i], true
 		}
