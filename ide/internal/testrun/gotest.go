@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/internal/proctree"
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // Go runs the go command on the host's PATH, its tree contained so that Stop
@@ -21,6 +22,7 @@ func (Go) Start(dir string, args []string) (Proc, error) {
 	out, in := io.Pipe()
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
+	sysproc.NoWindow(cmd)
 	cmd.Stdout, cmd.Stderr = in, in
 	// A process left behind holding the output open is not waited for.
 	cmd.WaitDelay = 5 * time.Second
