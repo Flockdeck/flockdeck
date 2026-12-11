@@ -152,6 +152,9 @@ Fixes:
 - The Bookmarks view is one Tab stop: Up and Down move through the
   bookmarks, Enter goes to one and Delete removes it. A screen reader hears
   "line" before each line number.
+- The list of files in a folder comparison is one Tab stop named "Files
+  that differ", and Up and Down move through it. Each file is read with
+  its state, such as "a.txt Changed".
 
 ## v1.0.9 (11 December 2026)
 
