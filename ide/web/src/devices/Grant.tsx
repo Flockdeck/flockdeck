@@ -9,6 +9,7 @@ import { useLoad } from "../app/load.ts";
 import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
+import { QRCode } from "./QRCode.tsx";
 import { grantReady, deviceName } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 import { copy } from "../app/bits.tsx";
@@ -23,7 +24,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   const [proof, setProof] = useState<GrantProof>();
   const step = useAction<"passkey" | "grant" | "refuse">();
   const { busy, setError } = step;
-  const [link, setLink] = useState<{ url: string; copied?: boolean }>();
+  const [link, setLink] = useState<{ url: string; qr?: string[] | undefined; copied?: boolean }>();
 
   // A remote device works the code out itself from the keys; this computer
   // shows the host's.
@@ -53,7 +54,8 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
     run("grant", async () => {
       const extra = proof ? { grant: proof } : {};
       if (ask.kind === "link") {
-        setLink({ url: (await app.transport.call("devices.startPairing", extra)).url });
+        const made = await app.transport.call("devices.startPairing", extra);
+        setLink({ url: made.url, qr: made.qr });
         return;
       }
       if (ask.kind === "verify") await app.transport.call("devices.verify", { fingerprint: target!.fingerprint, yes: true, ...extra });
@@ -70,7 +72,8 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   if (link) {
     return (
       <Dialog key="link" title="Pairing link" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
-        <p>Open this link on your phone or laptop. It works once and expires in 10 minutes. Then verify the device here.</p>
+        <p>Scan the code with your phone's camera, or open the link on your phone or laptop. It works once and expires in 10 minutes. Then verify the device here.</p>
+        {link.qr?.length ? <QRCode rows={link.qr} label="QR code of the pairing link" /> : null}
         <p class="devices-link">{link.url}</p>
         <Button
           onClick={() =>

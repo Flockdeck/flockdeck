@@ -77,8 +77,16 @@ export class FakeHost {
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
+  /** The folders files.browse lists, by path, and the home folder it starts in. */
+  home = "/home/me";
+  folders: Record<string, string[]> = { "/": ["home"], "/home": ["me"], "/home/me": ["code", "notes"], "/home/me/code": ["app"], "/home/me/code/app": [], "/home/me/notes": [] };
+  /** What claude.status says of the sign-in, and how often it was asked. */
+  signedIn: boolean | undefined = true;
+  claudeAsked = 0;
   /** The most entries files.tree lists of a folder before it says the rest are left out. */
   treeLimit = Infinity;
+  /** Projects whose folder was deleted from the disk under them. */
+  gone = new Set<string>();
   projects: Project[] = [];
   #closed: Project[] = [];
   /** Files by project id and then path. A path ending in / is an empty folder. */
@@ -500,6 +508,12 @@ export class FakeHost {
         return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
+      case "files.browse": {
+        const path = p.path || this.home;
+        const folders = this.folders[path];
+        if (!folders) throw new HostError("not_found", "there is no folder at that path");
+        return { path, parent: path === "/" ? undefined : path.replace(/\/[^/]*$/, "") || "/", folders };
+      }
       case "projects.open": {
         const known = this.projects.find((x) => x.root === p.path);
         if (known) return known;
@@ -525,6 +539,7 @@ export class FakeHost {
         this.projects = this.projects.filter((x) => x.id !== p.id);
         return {};
       case "files.tree": {
+        if (this.gone.has(p.projectId)) throw new HostError("not_found", "there is nothing at that path");
         const prefix = p.path ? p.path + "/" : "";
         const entries = new Map<string, Entry>();
         for (const [path, f] of this.#project(p.projectId)) {
@@ -971,7 +986,8 @@ export class FakeHost {
         return { ...r };
       }
       case "claude.status":
-        return { installed: true, version: "2.1.300", signedIn: true };
+        this.claudeAsked++;
+        return { installed: true, version: "2.1.300", signedIn: this.signedIn };
       case "checks.get":
         return this.checks;
       case "checks.allow":

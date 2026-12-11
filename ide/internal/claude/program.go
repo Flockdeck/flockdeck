@@ -63,7 +63,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	}
 	exe, err := exec.LookPath(name)
 	if err != nil {
-		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH")
+		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH. Install it, then restart Flockdeck.")
 	}
 	m.version.Lock()
 	defer m.version.Unlock()

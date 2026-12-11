@@ -243,6 +243,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `hello` | Watch | First request on every connection; the answer names the connection's role |
 | `projects.list` | Watch | |
 | `projects.open` | Owner | |
+| `files.browse` | Owner | The folders in `path`, or in the home folder with none, by name, with the `parent` folder, for choosing a project folder on a device with no folder dialog. Files are left out; at most 2000 folders, with `truncated` set past that. The state directory is left out, and refused as `projects.open` refuses it (6.6) |
 | `projects.rename` | Owner | |
 | `projects.close` | Owner | |
 | `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
@@ -473,7 +474,7 @@ All three are base64url without padding. They are in the fragment, which a brows
 
 The link works once and for 10 minutes. The host enforces both itself and does not rely on the relay. Making a new link cancels the previous one and removes every older pending device, closing its connection.
 
-A Watch device can read terminal output, including replayed scrollback, so neither the link nor its QR code may be written to a terminal the host runs. `remote pair` refuses inside one: the host marks the environment of every terminal it starts, and also refuses a local API caller that descends from one of those terminals. Use a shell outside the IDE (SSH or the console). `devices.startPairing` returns the link only in its reply to the Owner connection that asked: not in events, lists, logs or the audit file. None of this covers a link the user copies into a file or terminal, or an outside session (SSH, tmux) viewed from inside an IDE terminal.
+A Watch device can read terminal output, including replayed scrollback, so neither the link nor its QR code may be written to a terminal the host runs. `remote pair` refuses inside one: the host marks the environment of every terminal it starts, and also refuses a local API caller that descends from one of those terminals. Use a shell outside the IDE (SSH or the console). `devices.startPairing` returns the link, with its QR code as rows of squares (`qr`, `1` for dark, no quiet zone), only in its reply to the Owner connection that asked: not in events, lists, logs or the audit file. None of this covers a link the user copies into a file or terminal, or an outside session (SSH, tmux) viewed from inside an IDE terminal.
 
 ### 5.2 Steps
 

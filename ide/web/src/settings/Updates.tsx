@@ -103,7 +103,7 @@ export function Updates() {
         disabledReason={app.whyReadOnly}
         onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
       />
-      <Row label="Restart Flockdeck" help="Sessions stop and can be resumed.">
+      <Row label="Restart Flockdeck" help="Open sessions start again once Flockdeck is back.">
         <Button disabledReason={readOnly} onClick={() => setAsking({ what: "restart" })}>
           Restart
         </Button>

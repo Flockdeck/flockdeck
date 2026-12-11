@@ -378,7 +378,7 @@ export const restartTitle = (machine: string, version?: string) =>
 
 export function restartText(b: Busy): string {
   if (b.open === 0) return "No session is open.";
-  const after = "All conversations can be resumed afterwards.";
+  const after = "Open sessions start again once Flockdeck is back.";
   const busy = b.working + b.waiting;
   if (busy === 0) return `No session is busy. ${after}`;
   const parts = [];

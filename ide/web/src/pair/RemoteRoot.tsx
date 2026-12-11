@@ -8,7 +8,7 @@ import { widthClass } from "../app/layout.ts";
 import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
-import { unreachableText } from "../devices/model.ts";
+import { retryHelps, unreachableText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
@@ -373,7 +373,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <h1>{title}</h1>
       {text && <p>{text}</p>}
       <div class="remote-actions">
-        {!stop && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
+        {!stop && retryHelps(is) && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
         {(stop || is === "refused") && (
           // Its stored keys name a machine that has changed, or it turned this device away.

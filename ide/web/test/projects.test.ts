@@ -9,6 +9,8 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { FirstOpen, ProjectsTab, shownClosed } from "../src/projects/ProjectsTab.tsx";
+import { joinFolder } from "../src/projects/FolderBrowser.tsx";
+import { chooseFolderMessage, chooseNativeFolder, desktopPost } from "../src/projects/folders.ts";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
 import type { ComponentChildren } from "preact";
@@ -43,6 +45,97 @@ test("Open says what to type while the field is empty, and empties it once the f
   await settled(() => button(root, "Open").click());
   await until(() => host.projects.length === 1 && app.state.projectId === host.projects[0]!.id);
   assert.equal(root.querySelector<HTMLInputElement>("input")!.value, "");
+});
+
+test("the first screen, after the last project is closed, offers it again under Recently closed", { timeout: 20000 }, async (t) => {
+  const { host, app, root } = await screen(t, h(FirstOpen, {}));
+  assert.match(root.textContent!, /Type the full path of a folder on .*, such as ~\/code\/app\./);
+  host.addProject("orchard", "/work/orchard");
+  await settled(() => app.openProject("/work/orchard"));
+  await app.closeProject(host.projects[0]!.id);
+  await until(() => root.querySelector(".recently-closed td")?.textContent === "orchard");
+  await settled(() => button(root, "Reopen").click());
+  await until(() => host.projects.some((x) => x.name === "orchard"));
+});
+
+test("the first screen offers Sign in to Claude only while the host does not say claude is signed in, and asks once", { timeout: 20000 }, async (t) => {
+  const link = (root: HTMLElement) => [...root.querySelectorAll("button")].some((b) => b.textContent === "Sign in to Claude");
+  for (const signedIn of [true, false, undefined]) {
+    const host = new FakeHost();
+    host.signedIn = signedIn;
+    const app = new Controller(createClient(host.connect), memoryStorage(), 1440);
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && !!app.state.projects);
+    const first = await mount(h(App.Provider, { value: app }, h(FirstOpen, {})));
+    // Offered while the answer is unknown.
+    assert.ok(link(first.root), "offered before the host answers");
+    await until(() => host.claudeAsked === 1);
+    await settled();
+    assert.equal(link(first.root), signedIn !== true, `signed in: ${signedIn}`);
+    await first.unmount();
+    // The answer is kept: the screen drawn again does not ask again.
+    const again = await mount(h(App.Provider, { value: app }, h(FirstOpen, {})));
+    t.after(() => again.unmount());
+    await settled();
+    assert.equal(host.claudeAsked, 1);
+    assert.equal(link(again.root), signedIn !== true);
+  }
+});
+
+test("Choose folder... walks the host's folders from home and puts the one chosen in the field", { timeout: 20000 }, async (t) => {
+  const { host, app, root } = await screen(t, h(ProjectsTab, {}));
+  await settled(() => button(root, "Choose folder...").click());
+  const list = () => [...root.querySelectorAll(".folder-list button")].map((b) => b.textContent);
+  await until(() => list().join() === "..,code,notes");
+  assert.match(root.querySelector(".folder-at")!.textContent!, /\/home\/me/);
+  await settled(() => button(root, "code").click());
+  await until(() => list().join() === "..,app");
+  await settled(() => button(root, "..").click());
+  await until(() => list().join() === "..,code,notes");
+  await settled(() => button(root, "code").click());
+  await until(() => list().join() === "..,app");
+  await settled(() => button(root, "Choose this folder").click());
+  assert.equal(root.querySelector(".folder-list"), null);
+  assert.equal(root.querySelector<HTMLInputElement>(".open-folder input")!.value, "/home/me/code");
+  host.folders["/home/me/code"] = ["app"];
+  await settled(() => button(root, "Open").click());
+  await until(() => app.state.projectId !== undefined && host.projects.some((x) => x.root === "/home/me/code"));
+});
+
+test("the desktop window's bridge posts the ask and reads the answer, and the host's folders join with its separator", async () => {
+  const posted: string[] = [];
+  const bridge = { chrome: { webview: { postMessage: (m: string) => posted.push(m) } } };
+  assert.equal(desktopPost({ ...bridge, location: { search: "" } }), undefined, "a browser tab is not the desktop window");
+  const post = desktopPost({ ...bridge, location: { search: "?window=app" } })!;
+  const target = document.createElement("span");
+  const chosen = chooseNativeFolder(post, target);
+  assert.deepEqual(posted, [chooseFolderMessage]);
+  target.dispatchEvent(new CustomEvent("flockdeck:folder", { detail: { path: "C:\\Users\\jim\\code" } }));
+  assert.deepEqual(await chosen, { path: "C:\\Users\\jim\\code" });
+  const mac = desktopPost({ webkit: { messageHandlers: { external: { postMessage: (m: string) => posted.push(m) } } }, location: { search: "?window=app" } });
+  assert.ok(mac, "the macOS and Linux bridge");
+  // The host's folders join with the host's separator.
+  assert.equal(joinFolder("C:\\Users", "jim"), "C:\\Users\\jim");
+  assert.equal(joinFolder("C:\\", "Users"), "C:\\Users");
+  assert.equal(joinFolder("/", "home"), "/home");
+  assert.equal(joinFolder("/home", "me"), "/home/me");
+});
+
+test("in the desktop window, Choose folder puts the dialog's folder in the field, or shows the host's folders when the dialog cannot open", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/?window=app");
+  t.after(() => window.happyDOM.setURL("http://localhost/"));
+  let answer: { path?: string; error?: string } = { path: "/home/me/notes" };
+  const g = globalThis as { chrome?: unknown };
+  g.chrome = { webview: { postMessage: () => queueMicrotask(() => window.dispatchEvent(new window.CustomEvent("flockdeck:folder", { detail: answer }))) } };
+  t.after(() => delete g.chrome);
+  const { root } = await screen(t, h(ProjectsTab, {}));
+  await settled(() => button(root, "Choose folder...").click());
+  await settled();
+  assert.equal(root.querySelector<HTMLInputElement>(".open-folder input")!.value, "/home/me/notes");
+  assert.equal(root.querySelector(".folder-list"), null, "the host's folders are not shown as well");
+  answer = { error: "no dialog here" };
+  await settled(() => button(root, "Choose folder...").click());
+  await until(() => !!root.querySelector(".folder-list button"));
 });
 
 test("a watching device's first screen says no project is open and offers no folder field", { timeout: 20000 }, async (t) => {

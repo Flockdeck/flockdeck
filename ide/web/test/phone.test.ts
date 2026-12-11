@@ -14,7 +14,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
-import { optionsLine, startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
+import { optionsLine, startBlocked } from "../src/phone/start/rules.ts";
 import { permissionModes } from "../src/sessions/model.ts";
 import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
 import { Controls, Latest } from "../src/phone/term/Controls.tsx";
@@ -268,7 +268,6 @@ test("Start is held while a photo uploads", () => {
   assert.equal(startBlocked(ready), undefined);
   assert.match(startBlocked({ ...ready, uploading: true })!, /upload/);
   assert.ok(startBlocked({ ...ready, projectId: undefined }));
-  assert.equal(suggestBranch("The error on the checkout page is cut off!"), "the-error-on-the-checkout");
 });
 
 test("a diff is signed line by line and counted", () => {
@@ -381,7 +380,7 @@ test("a phone that the machine refused says to pair again if revoked, one on ano
   // Nor is an account whose trial or subscription has ended.
   assert.deepEqual(unreachableText("jim-pc", seen, "lapsed"), [
     "Cannot reach jim-pc",
-    "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account.",
+    "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account. This page connects by itself once you have.",
   ]);
 });
 

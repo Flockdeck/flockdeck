@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/qrcode"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -312,6 +313,8 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 			return res, grantError(err)
 		}
 		res.URL, res.ExpiresAt = link.URL, stamp(link.Expires)
+		// Without a code the link is still shown and can be copied.
+		res.QR, _ = qrcode.Rows(link.URL)
 		return res, nil
 	}))
 	srv.Handle(methodVerify, api.Func(func(ctx context.Context, c *api.Conn, p proto.VerifyParams) (proto.Empty, error) {

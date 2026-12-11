@@ -121,6 +121,13 @@ const lastSeenLine = (seen: Date | undefined) =>
   (seen ? `Last seen ${clock(seen)}. ` : "") +
   "Check that it is on and online.";
 
+/**
+ * Whether Retry can help: not while the account has lapsed, which only a
+ * subscription ends, nor for a page of another version, which needs Reload.
+ * The connection is tried again in the background either way.
+ */
+export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" && trouble !== "version";
+
 /** The title and line of the unreachable screen. A device the machine turned
  * away is most likely revoked, so saying the machine may be off would send its
  * user looking in the wrong place. */
@@ -128,6 +135,6 @@ export function unreachableText(machine: string, seen: Date | undefined, trouble
   if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
-  if (trouble === "lapsed") return [`Cannot reach ${machine}`, lapsedText];
+  if (trouble === "lapsed") return [`Cannot reach ${machine}`, `${lapsedText} This page connects by itself once you have.`];
   return [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }

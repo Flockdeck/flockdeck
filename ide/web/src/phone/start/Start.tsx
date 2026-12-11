@@ -6,8 +6,8 @@ import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { upload } from "../../sessions/actions.ts";
-import { branchError, efforts, imageTypes, models, permissionModes, termSize } from "../../sessions/model.ts";
-import { optionsLine, startBlocked, suggestBranch } from "./rules.ts";
+import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, termSize } from "../../sessions/model.ts";
+import { optionsLine, startBlocked } from "./rules.ts";
 import { withDetail } from "../../app/text.ts";
 import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
@@ -83,7 +83,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   }, [projectId, git]);
 
   const newBranch = git && worktree;
-  const branch = typed ?? suggestBranch(prompt);
+  const branch = typed ?? nextSessionBranch(branches);
   const bad = newBranch ? branchError(branch, branches) : undefined;
   const blocked = startBlocked({ readOnly: app.readOnly, projectId, uploading: uploading > 0, branchError: bad });
 

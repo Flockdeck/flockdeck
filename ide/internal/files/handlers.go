@@ -59,6 +59,9 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("projects.open", api.Func(func(_ context.Context, _ *api.Conn, q proto.ProjectOpenParams) (proto.Project, error) {
 		return p.Open(q.Path)
 	}))
+	srv.Handle("files.browse", api.Func(func(_ context.Context, _ *api.Conn, q proto.BrowseParams) (proto.BrowseResult, error) {
+		return Browse(q.Path)
+	}))
 	srv.Handle("projects.rename", api.Func(func(_ context.Context, _ *api.Conn, q proto.RenameParams) (proto.Project, error) {
 		return p.Rename(q.ID, q.Name)
 	}))

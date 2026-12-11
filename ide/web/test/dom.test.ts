@@ -33,7 +33,7 @@ import { PushDevices } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, isOff, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -101,6 +101,29 @@ test("the new-session form opened while away reads its roles and branches on rec
   await until(() => app.state.conn.status === "connected");
   await settled();
   assert.ok(roles().includes("worker"), `roles after reconnect: ${roles().join(", ")}`);
+});
+
+test("a new session in a new worktree can start at once, on the first free session-n branch", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  host.branches = ["main", "session-1"];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId && typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  const field = () => {
+    const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Branch");
+    return label && view.root.querySelector<HTMLInputElement>(`[id="${label.htmlFor}"]`);
+  };
+  await until(() => field()?.value === "session-2");
+  assert.ok(!isOff(button(view.root, "Start session")), "Start session needs no typing");
+  await settled(() => {
+    field()!.value = "fix-login";
+    field()!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await settled(() => button(view.root, "Start session").click());
+  await until(() => host.branches.includes("fix-login"));
 });
 
 test("Earlier does not show the last project's conversations while the new one's are read", { timeout: 20000 }, async (t) => {
@@ -342,6 +365,41 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   assert.match(refused.root.querySelector(".phone-lost h2")!.textContent!, /refused this device/);
   await settled(() => named(refused.root, "Forget this machine")!.click());
   assert.deepEqual(did, ["leave", "forget"]);
+  await refused.unmount();
+  // A lapsed account: Retry cannot help, so none is offered; the client keeps trying by itself.
+  const lapsed = await mount(shell("lapsed"));
+  t.after(() => lapsed.unmount());
+  await until(() => !!lapsed.root.querySelector(".phone-lost"));
+  assert.match(lapsed.root.textContent!, /connects by itself once you have/);
+  assert.ok(!named(lapsed.root, "Retry"), "Retry is not offered for a lapsed account");
+  assert.ok(named(lapsed.root, "Choose another machine"));
+});
+
+test("the phone asks for the new address when its token is refused, as the desk does, and connects with it", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  host.refuseToken = true;
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => app.state.conn.status === "unauthorized");
+  await until(() => !!view.root.querySelector("form.phone-page input"));
+  assert.match(view.root.textContent!, /access token no longer works/);
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Reload"), "Reload cannot bring a new token");
+  const field = view.root.querySelector<HTMLInputElement>("form.phone-page input")!;
+  const type = (v: string) =>
+    settled(() => {
+      field.value = v;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    });
+  await type("not an address");
+  await settled(() => button(view.root, "Connect").click());
+  assert.match(view.root.textContent!, /Paste the full address, starting http:\/\/localhost\//);
+  host.refuseToken = false;
+  await type("http://localhost/#token=fresh");
+  await settled(() => button(view.root, "Connect").click());
+  await until(() => app.state.conn.status === "connected");
 });
 
 test("a tap that opens the remote page goes to its machine, or the only one, and with more and none named says one needs you", { timeout: 20000 }, async (t) => {

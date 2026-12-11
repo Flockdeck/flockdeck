@@ -303,3 +303,19 @@ test("a folder the host lists only part of ends in a note that is a treeitem at 
   assert.equal(view.root.querySelector('[data-path="c.ts"]'), null);
   assert.ok(!note.matches(".tree-row"), "the arrow keys move between rows, and it is not one");
 });
+
+test("a project whose folder was deleted says so in the tree, with what to do", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard", { "a.ts": "" });
+  host.gone.add(project.id);
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: project.id, checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+  });
+  await until(() => !!view.root.querySelector(".tree-note"));
+  assert.equal(view.root.querySelector(".tree-note")!.textContent, "/work/orchard is not there any more. Put the folder back, or close the project from Projects.");
+});

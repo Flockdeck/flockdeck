@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -57,6 +58,31 @@ func TestServeRefusesOtherAddresses(t *testing.T) {
 			ln.Close()
 			t.Errorf("%s was accepted", addr)
 		}
+	}
+}
+
+// Only a port that is in use gets the advice to pick another; an address
+// refused before listening, or port 0, does not.
+func TestATakenPortIsToldApart(t *testing.T) {
+	first, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	addr := first.Addr().String()
+	ln, err := listenLoopback(addr)
+	if err == nil {
+		ln.Close()
+		t.Skip("this system let a second listener share the port")
+	}
+	if !taken(err, addr) {
+		t.Errorf("taken(%v, %s) = false", err, addr)
+	}
+	if _, err := listenLoopback("0.0.0.0:8080"); taken(err, "0.0.0.0:8080") {
+		t.Errorf("a refused address was read as a taken port: %v", err)
+	}
+	if taken(err, "127.0.0.1:0") {
+		t.Error("port 0 was read as a taken port")
 	}
 }
 

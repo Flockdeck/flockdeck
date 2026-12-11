@@ -42,6 +42,21 @@ type ProjectOpenParams struct {
 	Path string `json:"path"`
 }
 
+// BrowseParams names a folder on the host to list; empty is the home folder.
+type BrowseParams struct {
+	Path string `json:"path,omitempty"`
+}
+
+// BrowseResult is the folders in Path, by name, for choosing a project
+// folder. Parent is empty at the top of a drive. Truncated means more folders
+// were there than were listed.
+type BrowseResult struct {
+	Path      string   `json:"path"`
+	Parent    string   `json:"parent,omitempty"`
+	Folders   []string `json:"folders"`
+	Truncated bool     `json:"truncated,omitempty"`
+}
+
 // CheckoutParams names a working tree.
 type CheckoutParams struct {
 	ProjectID string `json:"projectId"`
@@ -1012,6 +1027,9 @@ type StartPairingParams struct {
 type PairingLink struct {
 	URL       string `json:"url"`
 	ExpiresAt string `json:"expiresAt"`
+	// QR is the link as a QR code, one row per string, '1' for a dark square,
+	// with no quiet zone. Empty if the link was too long for one.
+	QR []string `json:"qr,omitempty"`
 }
 
 // VerifyParams answers for the pending device with this fingerprint. With Yes

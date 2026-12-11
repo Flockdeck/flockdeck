@@ -113,12 +113,12 @@ test("the restart dialog names Flockdeck and counts busy sessions from the live 
   assert.equal(restartTitle("jim-pc", "ide-v0.11.0"), "Update Flockdeck on jim-pc to 0.11.0 and restart?");
   const list = (...states: Session["state"][]) => states.map((state) => ({ state }) as Session);
   assert.deepEqual(busyCounts(list("working", "starting", "waiting", "idle", "exited")), { open: 4, working: 2, waiting: 1 });
-  assert.equal(restartText(busyCounts(list("working", "idle"))), "1 session is working. Its current turn will be lost. All conversations can be resumed afterwards.");
+  assert.equal(restartText(busyCounts(list("working", "idle"))), "1 session is working. Its current turn will be lost. Open sessions start again once Flockdeck is back.");
   // A command approved at the desk runs while the session reads waiting; it is busy all the same.
-  assert.equal(restartText(busyCounts(list("waiting"))), "1 session is waiting on you. Its current turn will be lost. All conversations can be resumed afterwards.");
+  assert.equal(restartText(busyCounts(list("waiting"))), "1 session is waiting on you. Its current turn will be lost. Open sessions start again once Flockdeck is back.");
   assert.equal(restartText(busyCounts(list("working", "working", "waiting"))),
-    "2 sessions are working and 1 is waiting on you. Their current turns will be lost. All conversations can be resumed afterwards.");
-  assert.equal(restartText(busyCounts(list("idle", "finished"))), "No session is busy. All conversations can be resumed afterwards.");
+    "2 sessions are working and 1 is waiting on you. Their current turns will be lost. Open sessions start again once Flockdeck is back.");
+  assert.equal(restartText(busyCounts(list("idle", "finished"))), "No session is busy. Open sessions start again once Flockdeck is back.");
   assert.equal(restartText(busyCounts(list("exited"))), "No session is open.");
 });
 

@@ -95,6 +95,14 @@ export function branchError(name: string, existing: string[]): string | undefine
   return bad.test(name) || name === "@" ? "Git does not allow this branch name" : undefined;
 }
 
+/** The branch a new worktree is offered: session-1, or the first session-n no branch has. */
+export function nextSessionBranch(existing: readonly string[]): string {
+  const taken = new Set(existing);
+  let n = 1;
+  while (taken.has(`session-${n}`)) n++;
+  return `session-${n}`;
+}
+
 export const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 export function imageError(file: { name: string; type: string; size: number }, limit: number): string | undefined {

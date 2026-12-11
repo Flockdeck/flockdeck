@@ -92,6 +92,8 @@ export interface State {
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
   signinTerm: string | undefined;
+  /** Whether claude on the host is signed in, once asked; undefined while unknown. */
+  claudeSignedIn: boolean | undefined;
   dockActive: string | undefined;
   /** The project's run configurations. */
   runs: RunConfig[];
@@ -182,7 +184,7 @@ export class Controller {
       tool: isSmall(width) ? undefined : "files",
       reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: isSmall(width) ? false : (sizes.dockOpen ?? false),
-      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
+      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
     });
@@ -668,8 +670,30 @@ export class Controller {
     if (this.state.width === "narrow") this.store.set({ tool: undefined });
   }
 
+  /** Whether claude.status was asked, or is being asked, since the last sign-in. */
+  #askedSignedIn = false;
+
+  /**
+   * Asks the host once whether claude is signed in, and keeps the answer
+   * until a sign-in starts. claude answers from its stored sign-in, without
+   * the network. Not for a Watch device, which cannot sign in.
+   */
+  async checkSignedIn(): Promise<void> {
+    if (this.#askedSignedIn || this.readOnly || this.watchOnly) return;
+    this.#askedSignedIn = true;
+    try {
+      const r = await this.transport.call("claude.status", {});
+      this.store.set({ claudeSignedIn: r.installed ? r.signedIn : undefined });
+    } catch {
+      // Unknown, so Sign in to Claude stays offered; asked again on the next screen.
+      this.#askedSignedIn = false;
+    }
+  }
+
   /** The CLI's own sign-in in a terminal, and the steps. */
   async signIn(): Promise<void> {
+    this.#askedSignedIn = false;
+    this.store.set({ claudeSignedIn: undefined });
     this.open({ kind: "signinHelp" });
     this.open({ kind: "signin" });
     if (this.state.signinTerm || this.readOnly) return;

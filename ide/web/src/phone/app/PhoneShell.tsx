@@ -19,6 +19,7 @@ import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
+import { useNewAddress } from "../../app/newAddress.tsx";
 import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
@@ -120,18 +121,23 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   if (conn.status === "disconnected") lost.current = true;
   else if (conn.status !== "connecting") lost.current = false;
 
-  if (conn.status === "unauthorized" || conn.status === "outdated") {
+  if (conn.status === "outdated") {
     return (
       <Frame nav={nav} title={app.machine}>
         <div class="phone-page">
-          <h1>{conn.status === "outdated" ? "Update this page" : "This window's key no longer works"}</h1>
-          <p>
-            {conn.status === "outdated" ? versionText(app.machine) : "Open the new address Flockdeck printed on the machine."}
-          </p>
+          <h1>Update this page</h1>
+          <p>{versionText(app.machine)}</p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload
           </Button>
         </div>
+      </Frame>
+    );
+  }
+  if (conn.status === "unauthorized") {
+    return (
+      <Frame nav={nav} title={app.machine}>
+        <NewToken />
       </Frame>
     );
   }
@@ -190,6 +196,22 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
       <SpawnAsk />
       <Toast onOpen={openSession} />
     </Frame>
+  );
+}
+
+/** A token the host no longer takes: paste the address it printed since, as on the desk. */
+function NewToken() {
+  const app = useApp();
+  const { connect, field } = useNewAddress(app);
+  return (
+    <form class="phone-page" onSubmit={(e) => (e.preventDefault(), connect())}>
+      <h1>This page's access token no longer works</h1>
+      <p>Paste the new address Flockdeck printed on the machine, or run flockdeck there with no command.</p>
+      {field}
+      <Button variant="primary" submit>
+        Connect
+      </Button>
+    </form>
   );
 }
 
