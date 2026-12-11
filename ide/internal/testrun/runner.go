@@ -103,6 +103,9 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 	if err != nil || c.Verb != "test" {
 		return proto.TestStarted{}, api.Errorf(proto.CodeInvalid, "only a go test command runs in the test runner")
 	}
+	if err := r.picksOfLatest(p.ProjectID, p.Only); err != nil {
+		return proto.TestStarted{}, err
+	}
 	args, err := testArgs(c, p.Only)
 	if err != nil {
 		return proto.TestStarted{}, err
@@ -271,6 +274,31 @@ func (r *Runner) run(project, runID string) (*run, error) {
 		return nil, api.Errorf(proto.CodeNotFound, "that test run is gone")
 	}
 	return x, nil
+}
+
+// picksOfLatest refuses a pick whose package the project's latest run did
+// not list, so a rerun runs only what that run did.
+func (r *Runner) picksOfLatest(project string, only []proto.TestPick) error {
+	if len(only) == 0 {
+		return nil
+	}
+	r.mu.Lock()
+	x := r.runs[project]
+	r.mu.Unlock()
+	listed := map[string]bool{}
+	if x != nil {
+		x.mu.Lock()
+		for _, n := range x.tree.nodes {
+			listed[n.Package] = true
+		}
+		x.mu.Unlock()
+	}
+	for _, p := range only {
+		if !listed[p.Package] {
+			return api.Errorf(proto.CodeInvalid, "pick a package and a test of this run")
+		}
+	}
+	return nil
 }
 
 // Status is the project's latest run, in full.

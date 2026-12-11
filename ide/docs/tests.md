@@ -14,8 +14,8 @@ run configuration (`runs.start`), as for the debugger (debug.md):
   is `go test`, read by the same parser as `debug.start` (internal/gocmd).
   The window names the command it showed; if it has changed, the host
   refuses with `conflict`.
-- A rerun picks tests of the run: each a package import path, which can
-  never start with `-`, and a test name, which goes into a `-run` pattern
+- A rerun picks tests of the run: each a package import path the
+  project's latest run listed, and a test name, which goes into a `-run` pattern
   with its regular expression characters quoted. The configuration's own
   `-run` and `-skip` give way to it; every other flag stays.
 - `tests.startOne` and `debug.startTest` are the one place a command is

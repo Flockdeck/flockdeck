@@ -132,6 +132,19 @@ func TestARunReadsItsTestsIntoATree(t *testing.T) {
 	if _, err := f.r.Output(proto.TestOutputParams{Run: "other", Node: 4}); err == nil {
 		t.Error("another run's output was read")
 	}
+
+	// A rerun picks only packages the run listed.
+	for _, pkg := range []string{"../x", "example.com/m/c"} {
+		if _, err := f.r.Start(context.Background(), proto.TestStartParams{ID: "r1", Command: "go test -v ./... -run Old -args -flag", Only: []proto.TestPick{{Package: pkg, Test: "TestX"}}}); err == nil {
+			t.Errorf("%s was rerun", pkg)
+		}
+	}
+	if len(f.goTest.asked) != 1 {
+		t.Errorf("go ran %q", f.goTest.asked)
+	}
+	if _, err := f.r.Start(context.Background(), proto.TestStartParams{ID: "r1", Command: "go test -v ./... -run Old -args -flag", Only: []proto.TestPick{{Package: "example.com/m/b"}}}); err != nil {
+		t.Errorf("a package of the run: %v", err)
+	}
 }
 
 func TestPickedTestsRunAloneWithTheirOwnRun(t *testing.T) {
