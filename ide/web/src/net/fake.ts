@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -78,6 +78,8 @@ export class FakeHost {
   commitFiles = new Map<string, CommitFile[]>();
   /** What vcs.blame answers, by path. */
   blames = new Map<string, BlameResult>();
+  /** The person's live templates. */
+  templates: LiveTemplate[] = [];
   /** Run configurations, by project. */
   runs = new Map<string, RunConfig[]>();
   readonly debug = new FakeDebug({
@@ -798,6 +800,15 @@ export class FakeHost {
         this.keep(p.projectId, p.path, v.text, { kind: "you" }, new Date(), true);
         after.push(() => this.touch(p.projectId, p.path, v.text));
         return {};
+      }
+      case "templates.list":
+        return { templates: this.templates };
+      case "templates.set": {
+        const list = p.templates as LiveTemplate[];
+        if (list.some((t) => !/^[A-Za-z_]\w*$/.test(t.abbr))) throw new HostError("invalid", "an abbreviation is a letter or _, then letters, digits or _, at most 30");
+        this.templates = list;
+        after.push(() => this.emit("templates.changed", {}));
+        return { templates: list };
       }
       case "settings.get":
         return this.settings;

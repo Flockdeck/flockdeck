@@ -411,6 +411,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `settings.get` | Owner | |
 | `settings.set` | Owner | |
 | `settings.setModel` | Owner | |
+| `templates.list` | Owner | The person's live templates, kept on the host in templates.json, never read from a repository. The `templates.changed` event carries nothing, so Watch connections learn nothing of them |
+| `templates.set` | Owner | Replaces them: at most 200, each an abbreviation of at most 30 letters, digits or `_`, for Go, TypeScript, Python or every language, and a body of at most 4096 bytes of plain text |
 | `keys.list` | Owner | |
 | `keys.set` | Owner | |
 | `keys.remove` | Owner | |

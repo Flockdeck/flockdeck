@@ -17,6 +17,8 @@ import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
+import { liveTemplates } from "../templates/expand.ts";
+import type { LiveTemplate } from "../../../proto/ts/proto.ts";
 import { debugTestAtCaret, runTestAtCaret, testMarks } from "./testmarks.ts";
 import { breakpointGutter, breakpoints as breakpointMarks, setLooks, setStopped, stoppedField } from "./breakpoints.ts";
 import type { Look } from "./linemarks.ts";
@@ -107,6 +109,8 @@ interface CodeEditorProps {
   onBreakpointMenu?: (line: number) => void;
   /** For a test file: running or debugging a test function, and the items of its run mark's menu. */
   tests?: { run(test: string, how: "run" | "debug"): void; items(test: string): MenuItem[] } | undefined;
+  /** The person's live templates; none given, Tab writes only the editor's own. */
+  templates?: readonly LiveTemplate[] | undefined;
   /** The line the program stopped on, if it is in this file. */
   stopped?: number | undefined;
   /** Lines that differ from the last commit. */
@@ -204,6 +208,7 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       indentUnit.of(indentOf(p.text)),
       EditorState.tabSize.of(4),
       editorKeys(editorCommands, isMac()),
+      liveTemplates(() => ({ path: box.current.path, mine: box.current.templates ?? [] })),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       syntaxOf(p.path),
       intelligence(() => box.current.intelligence),

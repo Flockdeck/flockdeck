@@ -879,6 +879,18 @@ export interface LineRange {
   lines: string[];
 }
 
+export interface LiveTemplate {
+  abbr: string;
+  language?: string;
+  description?: string;
+  body: string;
+}
+
+export interface LiveTemplates {
+  templates: LiveTemplate[];
+  unreadable?: string;
+}
+
 export interface LocalBranch {
   name: string;
   upstream?: string;
@@ -1839,6 +1851,8 @@ export interface Methods {
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };
+  "templates.list": { params: Empty; result: LiveTemplates };
+  "templates.set": { params: LiveTemplates; result: LiveTemplates };
   "keys.list": { params: Empty; result: KeyList };
   "keys.set": { params: KeySetParams; result: KeyList };
   "keys.remove": { params: KeyParams; result: KeyList };
@@ -1873,6 +1887,7 @@ export interface Events {
   "usage.changed": Usage;
   "device.changed": Device;
   "settings.changed": Settings;
+  "templates.changed": Empty;
   "host.notice": HostNotice;
   "host.update": UpdateStatus;
 }
@@ -2053,6 +2068,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "settings.get": "owner",
   "settings.set": "owner",
   "settings.setModel": "owner",
+  "templates.list": "owner",
+  "templates.set": "owner",
   "keys.list": "owner",
   "keys.set": "owner",
   "keys.remove": "owner",

@@ -1,0 +1,137 @@
+// The Live templates settings page: the person's templates, which the host
+// keeps, to add, change and remove, and the editor's own, to read. A template
+// a repository has is never one of them.
+import { useState } from "preact/hooks";
+import type { LiveTemplate } from "../../../proto/ts/proto.ts";
+import { useApp } from "../app/ctx.ts";
+import { useStore } from "../app/store.ts";
+import { sentence, visible } from "../app/text.ts";
+import { Button, Input, Select, TextArea } from "../controls/index.ts";
+import { builtInTemplates } from "./model.ts";
+
+const languages = [
+  { value: "", label: "Every language" },
+  { value: "go", label: "Go" },
+  { value: "typescript", label: "TypeScript and JavaScript" },
+  { value: "python", label: "Python" },
+];
+const languageName = (l: string | undefined) => languages.find((x) => x.value === (l ?? ""))!.label;
+
+export function TemplatesSettings() {
+  const app = useApp();
+  const { mine, unreadable } = useStore(app.templates.store);
+  // The template being edited: its place in the list, or -1 for a new one.
+  const [editing, setEditing] = useState<{ at: number; t: LiveTemplate }>();
+  const remove = (at: number) => void app.attempt(() => app.templates.save(mine.filter((_, i) => i !== at)));
+  return (
+    <>
+      <h3>Live templates</h3>
+      <p class="muted">
+        Type a template's abbreviation and press Tab to write it. Tab and Shift+Tab then move between its fields. In a template, <code>{"${1:name}"}</code> is a field with
+        the text it starts with, and <code>{"${}"}</code> is where the caret ends. Your templates are kept on the host, and one of yours comes before the editor's own.
+      </p>
+      {unreadable && <p class="muted">Your templates file could not be read and was moved to {unreadable}.</p>}
+      {mine.length > 0 && (
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Abbreviation</th>
+              <th>Language</th>
+              <th>Description</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {mine.map((t, i) => (
+              <tr key={`${t.language}:${t.abbr}`}>
+                <td>
+                  <code>{t.abbr}</code>
+                </td>
+                <td>{languageName(t.language)}</td>
+                <td>{visible(t.description ?? "")}</td>
+                <td class="table-actions">
+                  <Button small label={`Edit ${t.abbr}`} disabledReason={app.whyReadOnly} onClick={() => setEditing({ at: i, t })}>
+                    Edit
+                  </Button>
+                  <Button small variant="danger" label={`Remove ${t.abbr}`} disabledReason={app.whyReadOnly} onClick={() => remove(i)}>
+                    Remove
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {editing ? (
+        <TemplateForm key={editing.at} start={editing.t} onDone={() => setEditing(undefined)} save={(t) => app.templates.save(editing.at < 0 ? [...mine, t] : mine.map((x, i) => (i === editing.at ? t : x)))} />
+      ) : (
+        <div class="actions">
+          <Button disabledReason={app.whyReadOnly} onClick={() => setEditing({ at: -1, t: { abbr: "", language: "", body: "" } })}>
+            New template
+          </Button>
+        </div>
+      )}
+      <h3>The editor's own</h3>
+      <table class="table">
+        <tbody>
+          {builtInTemplates.map((t) => (
+            <tr key={`${t.language}:${t.abbr}`}>
+              <td>
+                <code>{t.abbr}</code>
+              </td>
+              <td>{languageName(t.language)}</td>
+              <td>{t.description}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function TemplateForm(p: { start: LiveTemplate; save: (t: LiveTemplate) => Promise<void>; onDone: () => void }) {
+  const [t, setT] = useState<LiveTemplate>(p.start);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<LiveTemplate>) => setT((x) => ({ ...x, ...patch }));
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const out: LiveTemplate = { abbr: t.abbr.trim(), body: t.body, ...(t.language && { language: t.language }), ...(t.description?.trim() && { description: t.description.trim() }) };
+      await p.save(out);
+      p.onDone();
+    } catch (e) {
+      setError(sentence((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      class="template-form"
+      aria-label={p.start.abbr ? `Edit ${p.start.abbr}` : "New template"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <Input label="Abbreviation" value={t.abbr} onInput={(abbr) => set({ abbr })} />
+      <Select label="Language" value={t.language ?? ""} options={languages} onInput={(language) => set({ language })} />
+      <Input label="Description" value={t.description ?? ""} onInput={(description) => set({ description })} />
+      <TextArea label="Template" rows={6} value={t.body} onInput={(body) => set({ body })} />
+      {error && (
+        <p class="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div class="actions">
+        <Button submit disabledReason={busy ? "Saving" : !t.abbr.trim() || !t.body.trim() ? "Give it an abbreviation and a template" : undefined}>
+          Save template
+        </Button>
+        <Button variant="link" onClick={p.onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}

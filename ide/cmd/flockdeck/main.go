@@ -35,6 +35,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
+	"github.com/jmwri/flockdeck/ide/internal/templates"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/testrun"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
@@ -265,6 +266,11 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	claude.Register(host, sessions)
 	team.Bind(sessions)
 	spawn.Register(host, team, devices.Record)
+	templateBook, err := templates.Open(templates.File(filepath.Join(dir, "templates.json")))
+	if err != nil {
+		return fail(err)
+	}
+	templates.Register(host, templateBook, host.Broadcast)
 	runBook, err := runs.Open(runs.File(filepath.Join(dir, "runs.json")))
 	if err != nil {
 		return fail(err)

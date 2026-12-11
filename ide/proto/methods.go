@@ -206,6 +206,8 @@ var Methods = []Method{
 	owner("settings.get", Empty{}, Settings{}),
 	owner("settings.set", SettingsPatch{}, Settings{}),
 	owner("settings.setModel", ModelParams{}, Project{}),
+	owner("templates.list", Empty{}, LiveTemplates{}),
+	owner("templates.set", LiveTemplates{}, LiveTemplates{}),
 	owner("keys.list", Empty{}, KeyList{}),
 	owner("keys.set", KeySetParams{}, KeyList{}),
 	owner("keys.remove", KeyParams{}, KeyList{}),
@@ -249,6 +251,7 @@ var Events = []Event{
 	{"usage.changed", Usage{}},
 	{"device.changed", Device{}},
 	{"settings.changed", Settings{}},
+	{"templates.changed", Empty{}},
 	{"host.notice", HostNotice{}},
 	{"host.update", UpdateStatus{}},
 }

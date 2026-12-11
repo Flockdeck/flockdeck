@@ -8,6 +8,7 @@ import { NotificationSettings } from "../notify/Notifications.tsx";
 
 export const pages: { id: string; label: string; page: ComponentType }[] = [
   { id: "general", label: "Appearance, keys, terminal", page: lazy(() => import("./General.tsx").then((m) => m.General)) },
+  { id: "templates", label: "Live templates", page: lazy(() => import("../templates/TemplatesSettings.tsx").then((m) => m.TemplatesSettings)) },
   { id: "claude", label: "Claude and API keys", page: lazy(() => import("./claude/ClaudeSettings.tsx").then((m) => m.ClaudeSettings)) },
   { id: "notifications", label: "Notifications", page: NotificationSettings },
   { id: "remote", label: "Remote and account", page: lazy(() => import("./Remote.tsx").then((m) => m.Remote)) },

@@ -16,6 +16,7 @@ import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
 import { Debug } from "../debug/debug.ts";
 import { Tests } from "../testing/tests.ts";
+import { Templates } from "../templates/model.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
@@ -148,6 +149,7 @@ export class Controller {
   readonly nav: Nav;
   readonly debug: Debug;
   readonly tests: Tests;
+  readonly templates: Templates;
 
   /** Names this window to the host, for as long as the page is open. */
   readonly windowId = crypto.randomUUID();
@@ -196,6 +198,7 @@ export class Controller {
       showDebug: () => (this.store.set({ dockView: "debug" }), this.setSizes({ dockOpen: true })),
       show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
     });
+    this.templates = new Templates(transport);
     this.tests = new Tests({
       transport, readOnly, attempt, say,
       here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
@@ -210,6 +213,7 @@ export class Controller {
         else if (n.kind === "updateReady") this.say(n.message);
       }),
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
+      transport.on("templates.changed", () => void this.templates.load().catch(() => undefined)),
       transport.on("debug.state", (e) => void this.debug.changed(e)),
       transport.on("debug.breakpointsChanged", (e) => void this.debug.breakpointsChanged(e.projectId)),
       transport.on("tests.changed", (e) => void this.tests.changed(e)),
@@ -312,7 +316,7 @@ export class Controller {
         () => this.store.set({ usage: undefined }),
       );
       // Only an owner may read them; a watcher keeps the defaults.
-      if (!this.watchOnly) await this.#settings.read();
+      if (!this.watchOnly) await Promise.all([this.#settings.read(), this.templates.load().catch((e) => this.#failed("Your live templates could not be read", e))]);
       await this.#requests.load();
       if (id !== this.state.projectId) this.#enter(id);
       else await this.#watchProject();

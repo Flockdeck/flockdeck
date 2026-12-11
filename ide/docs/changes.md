@@ -83,6 +83,11 @@ Security fixes:
   with Errors, Warnings and Information to pick which are shown. A click
   goes to the line. In the editor, F2 and Shift+F2 go to the next and
   previous error or warning in the file.
+- Live templates. Type an abbreviation and press Tab to write a template,
+  then Tab and Shift+Tab move between its fields. Go has iferr, forr, test
+  and main, and TypeScript fn and test. Add your own in Settings, Live
+  templates, for one language or every language; they are kept on the host,
+  never read from a repository, and yours come before the editor's own.
 
 ## v1.0.7 (11 December 2026)
 

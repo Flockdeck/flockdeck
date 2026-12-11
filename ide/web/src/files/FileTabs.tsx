@@ -313,6 +313,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const problems = useStore(app.lsp.store).problems[key]?.list;
   const marks = useStore(app.nav.store).bookmarks;
   const debugging = useStore(app.debug.store);
+  const { mine: templates } = useStore(app.templates.store);
   const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
@@ -373,6 +374,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           onBreakpoints={(lines) => void app.debug.setLines(tab.path, lines)}
           breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
+          templates={templates}
           tests={tab.path.endsWith("_test.go") && !app.watchOnly && !app.readOnly ? testActions(app, tab.path) : undefined}
           stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
