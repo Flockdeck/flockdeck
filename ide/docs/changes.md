@@ -10,6 +10,11 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The phone compares a file with a branch, from Compare with branch... on
+  the file and from a branch diff's file too large to show: the working
+  copy in one column, with the branch's lines struck through where they
+  differ.
+
 - "What it did on its branch", in a session's menu, and Branch beside a
   session on the phone, show the session's branch: its newest commits,
   each file it changed with the lines added and removed, and how the
