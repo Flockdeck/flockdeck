@@ -81,7 +81,7 @@ export interface State {
   toolWidth: number | undefined;
   dockOpen: boolean;
   /** What the dock shows. */
-  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "debug" | "tests";
+  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "bookmarks" | "debug" | "tests";
   dockHeight: number;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */

@@ -7,6 +7,7 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { Controller } from "../src/app/controller.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
+import { BookmarksView } from "../src/nav/BookmarksView.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
@@ -185,4 +186,21 @@ test("Recent files lists the files before the one on screen, and Bookmarks the l
   assert.equal(app.nav.store.get().said, "Bookmarked line 1 as Q.");
   await settled();
   assert.deepEqual(rows(), ["Lineb.txt:3tres", "LineQ  a.txt:1"]);
+});
+
+test("the Bookmarks view lists the bookmarks by file and line, goes to one, and removes one", { timeout: 20000 }, async (t) => {
+  const { app, done } = await desk();
+  t.after(done);
+  await app.buffers.open({ projectId: app.state.projectId!, checkout: "", path: "b.txt" });
+  app.nav.setMnemonic(at("b.txt", 3), "2");
+  app.nav.moveBookmarks({ checkout: "", path: "a.txt" }, [2]);
+  app.nav.setMnemonic(at("b.txt", 1), undefined);
+  const view = await mount(h(App.Provider, { value: app }, h(BookmarksView, {})));
+  t.after(() => view.unmount());
+  const groups = () => [...view.root.querySelectorAll<HTMLElement>("[role=group]")].map((g) => [g.getAttribute("aria-label"), [...g.querySelectorAll(".lsp-row")].map((r) => r.textContent)]);
+  assert.deepEqual(groups(), [["a.txt", ["2"]], ["b.txt", ["1uno", "2 3tres"]]]);
+  await settled(() => (view.root.querySelectorAll<HTMLButtonElement>(".lsp-row")[2]!).click());
+  assert.deepEqual(app.activeTab(), { kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Remove the bookmark on line 2 of a.txt"]')!.click());
+  assert.deepEqual(groups(), [["b.txt", ["1uno", "2 3tres"]]]);
 });

@@ -46,6 +46,7 @@ export function Stripe() {
         active={dockOpen && dockView === "todo"}
         onClick={() => app.toggleDockView("todo")}
       />
+      <StripeButton icon="bookmarks" name="Bookmarks" active={dockOpen && dockView === "bookmarks"} onClick={() => app.toggleDockView("bookmarks")} />
       {!app.watchOnly && (
         <StripeButton
           icon="tests"

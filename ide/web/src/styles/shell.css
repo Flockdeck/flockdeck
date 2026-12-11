@@ -1088,6 +1088,14 @@ button.status-item.is-offscreen {
 .lsp-row:hover {
   background: var(--hov);
 }
+.bookmark-row {
+  display: flex;
+  align-items: center;
+}
+.bookmark-row .lsp-row {
+  flex: 1;
+  min-width: 0;
+}
 .signin-help { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-8); padding: 16px 20px; max-width: 48em; overflow: auto; }
 .signin-help ol { margin: 0; padding-left: 1.4em; }
 .signin-help p, .signin-help h2 { margin: 0; }

@@ -65,6 +65,9 @@ Security fixes:
   a mnemonic (Alt+Shift+F2, Cmd+Option+F2 on a Mac). The gutter shows it
   in place of the dot, it moves with its line, and typing it in Bookmarks
   puts that bookmark first, for Enter to go to.
+- A Bookmarks view in the dock, beside TODO, lists the project's bookmarks
+  by file and line, with their mnemonics and the text of each line in an
+  open file. A row goes to its line, and Remove takes the bookmark off.
 
 ## v1.0.8 (11 December 2026)
 
