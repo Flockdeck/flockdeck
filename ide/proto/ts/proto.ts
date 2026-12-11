@@ -820,6 +820,17 @@ export interface LSPActions {
 export interface LSPCompletion {
   items: LSPCompletionItem[];
   incomplete: boolean;
+  list?: number;
+}
+
+export interface LSPCompletionDoc {
+  doc?: string;
+  detail?: string;
+}
+
+export interface LSPCompletionDocParams extends PathParams {
+  list: number;
+  item: number;
 }
 
 export interface LSPCompletionItem {
@@ -828,6 +839,7 @@ export interface LSPCompletionItem {
   doc?: string;
   text: string;
   edit?: LSPTextEdit;
+  resolve?: number;
 }
 
 export interface LSPDiagnostic {
@@ -2164,6 +2176,7 @@ export interface Methods {
   "lsp.signatureHelp": { params: LSPPositionParams; result: LSPSignatureHelp };
   "lsp.inlayHints": { params: LSPRangeParams; result: LSPInlayHints };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
+  "lsp.completionDoc": { params: LSPCompletionDocParams; result: LSPCompletionDoc };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
   "lsp.selectionRanges": { params: LSPPositionParams; result: LSPSelectionRanges };
@@ -2411,6 +2424,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.signatureHelp": "owner",
   "lsp.inlayHints": "owner",
   "lsp.completion": "owner",
+  "lsp.completionDoc": "owner",
   "lsp.format": "owner",
   "lsp.folds": "owner",
   "lsp.selectionRanges": "owner",

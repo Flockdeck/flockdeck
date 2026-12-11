@@ -179,6 +179,7 @@ var Methods = []Method{
 	owner("lsp.signatureHelp", LSPPositionParams{}, LSPSignatureHelp{}),
 	owner("lsp.inlayHints", LSPRangeParams{}, LSPInlayHints{}),
 	owner("lsp.completion", LSPPositionParams{}, LSPCompletion{}),
+	owner("lsp.completionDoc", LSPCompletionDocParams{}, LSPCompletionDoc{}),
 	owner("lsp.format", LSPFormatParams{}, LSPEdits{}),
 	owner("lsp.folds", PathParams{}, LSPFolds{}),
 	owner("lsp.selectionRanges", LSPPositionParams{}, LSPSelectionRanges{}),

@@ -196,6 +196,13 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
         return undefined;
       }
     },
+    async completionDoc(list, item) {
+      try {
+        return await app.lsp.completionDoc(ref, list, item);
+      } catch {
+        return undefined;
+      }
+    },
     async actions(from, to) {
       let list: Awaited<ReturnType<Intelligence["actions"]>> = [];
       await app.attempt(async () => void (list = await app.lsp.actions(ref, from, to)));

@@ -396,7 +396,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `lsp.moved` | Owner | Tells the running servers that `path` moved to `to` |
 | `lsp.signatureHelp` | Owner | |
 | `lsp.inlayHints` | Owner | |
-| `lsp.completion` | Owner | |
+| `lsp.completion` | Owner | Items carry documentation up to 1000 bytes each, 64 KiB in all. From a server that resolves items, one without documentation has `resolve`, and the list a number, `list` |
+| `lsp.completionDoc` | Owner | The documentation and detail of item `item` of completion list `list`, asked of the server, cut as `lsp.completion` cuts them; empty for an item of a list that is no longer the last |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
 | `lsp.selectionRanges` | Owner | The pieces of code around a place, the smallest first, each holding the one before: what Extend selection steps through |

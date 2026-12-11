@@ -10,6 +10,7 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Completion fetches an item's documentation when you choose it, from language servers that send it on request.
 - The TODO view lists the items of the whole project, the current file
   or the changed files.
 - Completion shows the chosen item's documentation beside the list, when

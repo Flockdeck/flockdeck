@@ -59,6 +59,9 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.completion", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPCompletion, error) {
 		return m.Completion(ctx, q)
 	}))
+	srv.Handle("lsp.completionDoc", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPCompletionDocParams) (proto.LSPCompletionDoc, error) {
+		return m.CompletionDoc(ctx, q)
+	}))
 	srv.Handle("lsp.rename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRenameParams) (proto.LSPAction, error) {
 		return m.Rename(ctx, q)
 	}))

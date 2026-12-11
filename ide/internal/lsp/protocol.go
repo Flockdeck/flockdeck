@@ -56,6 +56,7 @@ type capabilities struct {
 	selectionRange                                                                          bool
 	implementation, typeDefinition, callHierarchy, typeHierarchy                            bool
 	willRename, didRename                                                                   bool
+	resolveCompletion                                                                       bool
 }
 
 func (c *capabilities) UnmarshalJSON(b []byte) error {
@@ -72,7 +73,10 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		TypeDefinition  json.RawMessage `json:"typeDefinitionProvider"`
 		CallHierarchy   json.RawMessage `json:"callHierarchyProvider"`
 		TypeHierarchy   json.RawMessage `json:"typeHierarchyProvider"`
-		Workspace       struct {
+		Completion      struct {
+			Resolve bool `json:"resolveProvider"`
+		} `json:"completionProvider"`
+		Workspace struct {
 			FileOperations struct {
 				WillRename json.RawMessage `json:"willRename"`
 				DidRename  json.RawMessage `json:"didRename"`
@@ -98,6 +102,7 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		implementation: offered(raw.Implementation), typeDefinition: offered(raw.TypeDefinition),
 		callHierarchy: offered(raw.CallHierarchy), typeHierarchy: offered(raw.TypeHierarchy),
 		willRename: offered(raw.Workspace.FileOperations.WillRename), didRename: offered(raw.Workspace.FileOperations.DidRename),
+		resolveCompletion: raw.Completion.Resolve,
 	}
 	return nil
 }
@@ -169,6 +174,7 @@ func initParams(s *server, program string) any {
 				"completion": map[string]any{"completionItem": map[string]any{
 					"snippetSupport":      false,
 					"documentationFormat": []string{"plaintext", "markdown"},
+					"resolveSupport":      map[string]any{"properties": []string{"documentation", "detail"}},
 				}},
 				"codeAction": map[string]any{
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": actionKinds}},

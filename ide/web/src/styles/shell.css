@@ -1607,3 +1607,6 @@ button.status-item.is-offscreen {
   overflow: auto;
   white-space: pre-wrap;
 }
+.lsp-completion-detail {
+  color: var(--mu);
+}

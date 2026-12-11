@@ -581,6 +581,51 @@ func TestCompletionIsLabelsAndTheTextEachWrites(t *testing.T) {
 	}
 }
 
+func TestCompletionDocIsResolvedWhenChosen(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "Pr")
+	q := at("main.go")
+	q.Character = 2
+	got, err := r.m.Completion(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Items with documentation already need no resolving.
+	if got.List == 0 || got.Items[0].Resolve != 0 || got.Items[2].Resolve == 0 {
+		t.Fatalf("list %d, resolve %d %d", got.List, got.Items[0].Resolve, got.Items[2].Resolve)
+	}
+	ask := func(list, item int) proto.LSPCompletionDoc {
+		t.Helper()
+		doc, err := r.m.CompletionDoc(ctx, proto.LSPCompletionDocParams{PathParams: in("main.go"), List: list, Item: item})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	// The server is sent the item as it gave it, data and all.
+	if doc := ask(got.List, got.Items[2].Resolve); doc.Doc != "Print is resolved (data 7)." || doc.Detail != "func(a ...any) (n int, err error)" {
+		t.Errorf("resolved %+v", doc)
+	}
+	again, err := r.m.Completion(ctx, q)
+	if err != nil || again.List == got.List {
+		t.Fatalf("second list %d %v", again.List, err)
+	}
+	// An older list's items, or ones out of range, have nothing to say.
+	if doc := ask(got.List, got.Items[2].Resolve); doc != (proto.LSPCompletionDoc{}) {
+		t.Errorf("stale list: %+v", doc)
+	}
+	if doc := ask(again.List, 99); doc != (proto.LSPCompletionDoc{}) {
+		t.Errorf("no such item: %+v", doc)
+	}
+	// A server that does not resolve gets no item marked.
+	plain := plainRig(t)
+	plain.sync("main.go", "Pr")
+	if list, err := plain.m.Completion(ctx, q); err != nil || slices.ContainsFunc(list.Items, func(it proto.LSPCompletionItem) bool { return it.Resolve != 0 }) {
+		t.Errorf("plain server: %+v %v", list, err)
+	}
+}
+
 func TestFormatIsEditsForTheClient(t *testing.T) {
 	r := newRig(t, Options{})
 	ctx := context.Background()

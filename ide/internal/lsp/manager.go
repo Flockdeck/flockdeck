@@ -96,6 +96,13 @@ type server struct {
 	diags   map[string][]rawDiagnostic
 	offers  capabilities // what the running server said it can do
 
+	// The last completion list's items that can be resolved, and the
+	// list's number, so that a client asks only about the list it shows.
+	completions struct {
+		items []json.RawMessage
+		list  int
+	}
+
 	scanMu  sync.Mutex
 	seen    map[string]time.Time // modification times, under scanMu
 	scanned time.Time

@@ -178,16 +178,19 @@ func (m *Manager) Completion(ctx context.Context, q proto.LSPPositionParams) (pr
 			return err
 		}
 		var list struct {
-			Incomplete bool             `json:"isIncomplete"`
-			Items      []completionItem `json:"items"`
+			Incomplete bool              `json:"isIncomplete"`
+			Items      []json.RawMessage `json:"items"`
 		}
 		if json.Unmarshal(raw, &list.Items) != nil {
 			_ = json.Unmarshal(raw, &list)
 		}
 		res.Incomplete = list.Incomplete
+		resolves := m.offered(s).resolveCompletion
+		var kept []json.RawMessage
 		size, docs := 0, 0
-		for _, it := range list.Items {
-			if it.Label == "" || it.InsertTextFormat == 2 {
+		for _, rawItem := range list.Items {
+			var it completionItem
+			if json.Unmarshal(rawItem, &it) != nil || it.Label == "" || it.InsertTextFormat == 2 {
 				continue
 			}
 			item := proto.LSPCompletionItem{Label: cut(it.Label, 200), Detail: cut(it.Detail, 200), Text: it.Label}
@@ -220,8 +223,50 @@ func (m *Manager) Completion(ctx context.Context, q proto.LSPPositionParams) (pr
 				item.Doc = doc
 				docs += len(doc)
 			}
+			// The rest the server can document later, when one is chosen.
+			if item.Doc == "" && resolves && len(rawItem) <= maxResolvable {
+				kept = append(kept, rawItem)
+				item.Resolve = len(kept)
+			}
 			res.Items = append(res.Items, item)
 		}
+		m.mu.Lock()
+		s.completions.items = kept
+		s.completions.list++
+		res.List = s.completions.list
+		m.mu.Unlock()
+		return nil
+	})
+	return res, err
+}
+
+// maxResolvable is the largest completion item kept to be resolved later.
+const maxResolvable = 16 << 10
+
+// CompletionDoc is the documentation of an item of the last completion list,
+// asked of the server when the item is chosen. An item of an older list has
+// none: the client has moved on from it.
+func (m *Manager) CompletionDoc(ctx context.Context, q proto.LSPCompletionDocParams) (proto.LSPCompletionDoc, error) {
+	var res proto.LSPCompletionDoc
+	s, _, err := m.document(q.PathParams)
+	if err != nil || s == nil {
+		return res, err
+	}
+	m.mu.Lock()
+	var item json.RawMessage
+	if q.List == s.completions.list && q.Item >= 1 && q.Item <= len(s.completions.items) {
+		item = s.completions.items[q.Item-1]
+	}
+	m.mu.Unlock()
+	if item == nil {
+		return res, nil
+	}
+	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		var full completionItem
+		if err := c.call(ctx, "completionItem/resolve", item, &full); err != nil {
+			return err
+		}
+		res = proto.LSPCompletionDoc{Doc: cut(hoverText(full.Documentation), maxCompletionDoc), Detail: cut(full.Detail, 200)}
 		return nil
 	})
 	return res, err

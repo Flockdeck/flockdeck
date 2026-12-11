@@ -756,11 +756,14 @@ export class FakeHost {
       case "lsp.completion":
         return {
           items: [
-            { label: "oops", text: "oops" },
+            { label: "oops", text: "oops", resolve: 1 },
             { label: "okay", detail: "const okay", text: "this.okay", edit: { range: { start: { line: p.line, character: 0 }, end: { line: p.line, character: p.character } }, newText: "this.okay" } },
           ],
           incomplete: false,
+          list: 1,
         };
+      case "lsp.completionDoc":
+        return p.list === 1 && p.item === 1 ? { doc: "oops is a word for a slip.", detail: "const oops" } : {};
       // A rename changes the word at the place wherever it is a whole word,
       // in every file of the project.
       case "lsp.prepareRename": {
