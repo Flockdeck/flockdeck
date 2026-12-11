@@ -30,30 +30,8 @@ const notCommitted = "0000000000000000000000000000000000000000"
 // git does not track has no commits.
 func Blame(ctx context.Context, dir, path string) (proto.BlameResult, error) {
 	res := proto.BlameResult{Commits: []proto.CommitInfo{}, Ranges: []proto.BlameRange{}}
-	if err := visible(dir, path); err != nil {
+	if tracked, err := readsVersions(ctx, dir, path, "annotate"); err != nil || !tracked {
 		return res, err
-	}
-	if _, err := repo(ctx, dir); err != nil {
-		return res, err
-	}
-	tracked, err := gitx.ReadOnly(ctx, dir, "ls-files", "-z", "--", literal(path))
-	if err != nil {
-		return res, gitFailed(err)
-	}
-	if tracked == "" {
-		return res, nil
-	}
-	// git reads the whole file and each version of it; the size also refuses a
-	// path that leaves the checkout through a link.
-	if size, err := files.Size(dir, path); err != nil {
-		return res, err
-	} else if size >= proto.MaxFileSize {
-		return res, coded(proto.CodeTooLarge, "this file is too large to annotate")
-	}
-	// Reading the file on disk runs the clean filter the repository's own
-	// configuration names, as a status does.
-	if err := gitx.UnsafeReadConfig(ctx, dir); err != nil {
-		return res, gitFailed(err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, blameTimeout)
 	defer cancel()
@@ -70,6 +48,39 @@ func Blame(ctx context.Context, dir, path string) (proto.BlameResult, error) {
 		return res, gitFailed(err)
 	}
 	return parseBlame(out), nil
+}
+
+// readsVersions runs the checks before git reads a file and each version of
+// it, as blame and a line history do: the path is one the checkout shows, and
+// is tracked (false and no error when not), the file is not too large to
+// what, and the repository's own configuration names no program that reading
+// it would run.
+func readsVersions(ctx context.Context, dir, path, what string) (bool, error) {
+	if err := visible(dir, path); err != nil {
+		return false, err
+	}
+	if _, err := repo(ctx, dir); err != nil {
+		return false, err
+	}
+	tracked, err := gitx.ReadOnly(ctx, dir, "ls-files", "-z", "--", literal(path))
+	if err != nil {
+		return false, gitFailed(err)
+	}
+	if tracked == "" {
+		return false, nil
+	}
+	// The size also refuses a path that leaves the checkout through a link.
+	if size, err := files.Size(dir, path); err != nil {
+		return false, err
+	} else if size >= proto.MaxFileSize {
+		return false, coded(proto.CodeTooLarge, "this file is too large to "+what)
+	}
+	// Reading the file on disk runs the clean filter the repository's own
+	// configuration names, as a status does.
+	if err := gitx.UnsafeReadConfig(ctx, dir); err != nil {
+		return false, gitFailed(err)
+	}
+	return true, nil
 }
 
 // parseBlame reads `git blame --porcelain`: for each line a header naming its

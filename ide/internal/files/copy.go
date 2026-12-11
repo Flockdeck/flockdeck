@@ -94,21 +94,7 @@ func Copy(dir, from, to string) error {
 func copyPlan(root *os.Root, from string) ([]copied, error) {
 	var plan []copied
 	var size int64
-	err := fs.WalkDir(root.FS(), filepath.ToSlash(from), func(at string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel := relTo(filepath.ToSlash(from), at)
-		if rel != "" && gitPart(d.Name()) {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
+	err := walkTree(root, from, func(rel string, d fs.DirEntry, info fs.FileInfo) error {
 		if !d.IsDir() && !info.Mode().IsRegular() {
 			return errNotPlain(path.Join(filepath.ToSlash(from), rel))
 		}
@@ -124,10 +110,37 @@ func copyPlan(root *os.Root, from string) ([]copied, error) {
 	return plan, fsError(err)
 }
 
+// walkTree calls visit for from and everything under it, with its path
+// relative to from, "" for from itself. Git's own folders under it are left
+// out, and links are not followed.
+func walkTree(root *os.Root, from string, visit func(rel string, d fs.DirEntry, info fs.FileInfo) error) error {
+	base := filepath.ToSlash(from)
+	return fs.WalkDir(root.FS(), base, func(at string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel := relTo(base, at)
+		if rel != "" && gitPart(d.Name()) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		return visit(rel, d, info)
+	})
+}
+
 // relTo is at relative to base, "" for base itself.
 func relTo(base, at string) string {
-	if at == base {
+	switch {
+	case at == base:
 		return ""
+	case base == ".":
+		return at
 	}
 	return at[len(base)+1:]
 }

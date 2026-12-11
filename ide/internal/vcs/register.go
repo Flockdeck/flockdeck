@@ -114,6 +114,8 @@ func readOf(p any) (path string, read int) {
 		return "", maxLogRead
 	case proto.PathParams:
 		return p.Path, maxBlameRead
+	case proto.LineLogParams:
+		return p.Path, maxLineLogRead
 	case proto.FileAtParams:
 		return p.Path, proto.MaxFileSize
 	}
@@ -192,6 +194,10 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes) {
 	handle(srv, resolve, h, "vcs.blame", nil, target[proto.PathParams],
 		func(ctx context.Context, dir string, p proto.PathParams) (proto.BlameResult, error) {
 			return Blame(ctx, dir, p.Path)
+		})
+	handle(srv, resolve, h, "vcs.lineLog", nil, target[proto.LineLogParams],
+		func(ctx context.Context, dir string, p proto.LineLogParams) (proto.LineLogResult, error) {
+			return LineLog(ctx, dir, p)
 		})
 	handle(srv, resolve, h, "vcs.show", nil, target[proto.ShowParams],
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {

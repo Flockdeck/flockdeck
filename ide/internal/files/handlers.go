@@ -239,6 +239,13 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		}
 		return proto.Empty{}, err
 	}))
+	srv.Handle("files.compareFolders", api.Func(func(_ context.Context, _ *api.Conn, q proto.MoveParams) (proto.FolderDiff, error) {
+		dir, err := p.Checkout(q.CheckoutParams)
+		if err != nil {
+			return proto.FolderDiff{}, err
+		}
+		return CompareFolders(dir, q.Path, q.To)
+	}))
 	srv.Handle("files.copy", api.Func(func(_ context.Context, _ *api.Conn, q proto.MoveParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err == nil {
