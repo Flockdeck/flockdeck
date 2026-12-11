@@ -87,4 +87,11 @@ test("a preview is not replaced once the search has changed since", { timeout: 2
   assert.ok(!button(view.root, "Replace 1").disabled);
   await settled(() => type(view.root, "Replace with", "new"));
   assert.ok(button(view.root, "Replace 1").disabled);
+  // A new file mask is a new search too, and the preview reads only its files.
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => !button(view.root, "Replace 1").disabled);
+  await settled(() => type(view.root, "File mask, such as *.go, !vendor/ (! leaves files out)", "*.ts"));
+  assert.ok(button(view.root, "Replace 1").disabled);
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => host.calls.findLast((c) => c.method === "files.replacePreview")?.params.mask === "*.ts");
 });

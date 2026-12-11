@@ -14,6 +14,7 @@ import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+import { maskExample, useMask } from "./mask.ts";
 import { useStore } from "../app/store.ts";
 import { heldLine } from "../files/buffers.ts";
 import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
@@ -138,6 +139,7 @@ export function CommandBox() {
   const [caseSensitive, setCase] = useState(false);
   const [regex, setRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
+  const [mask, setMask] = useMask(projectId);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState<SearchState>("done");
   const field = useRef<HTMLInputElement>(null);
@@ -169,7 +171,7 @@ export function CommandBox() {
     if (!text || !projectId || !query) return;
     let search: { cancel(): void } | undefined;
     const t = setTimeout(() => {
-      search = textSearch(app.transport, { projectId, checkout, query, caseSensitive, regex, wholeWord }, (h, state) => {
+      search = textSearch(app.transport, { projectId, checkout, query, caseSensitive, regex, wholeWord, mask }, (h, state) => {
         setHits(h);
         setSearching(state);
       });
@@ -179,7 +181,7 @@ export function CommandBox() {
       clearTimeout(t);
       search?.cancel();
     };
-  }, [text, query, caseSensitive, regex, wholeWord, projectId, checkout]);
+  }, [text, query, caseSensitive, regex, wholeWord, mask, projectId, checkout]);
 
   // Symbols are asked for under their own filter, which can start a server,
   // and under Everything once a server of the checkout runs.
@@ -340,6 +342,14 @@ export function CommandBox() {
                 <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.currentTarget.checked)} />
                 <span>Regex</span>
               </label>
+              <input
+                class="input command-mask"
+                aria-label="File mask"
+                title="Files to search, such as *.go. ! leaves files out."
+                placeholder={`File mask: ${maskExample}`}
+                value={mask}
+                onInput={(e) => setMask(e.currentTarget.value)}
+              />
               {!app.readOnly && (
                 <Button small variant="link" onClick={() => (close(), app.open({ kind: "replace", query, caseSensitive, wholeWord, regex }))}>
                   Replace...

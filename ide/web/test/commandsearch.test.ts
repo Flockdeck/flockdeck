@@ -50,6 +50,18 @@ test("search in files by whole word and by pattern", { timeout: 30000 }, async (
   await until(() => root.textContent!.includes("Search failed: the pattern is not valid"));
   await type("^r\\w+r$");
   await until(() => rows().length === 1 && rows()[0]!.includes("a.ts:2"));
+
+  // The file mask goes with the search, and the project keeps it.
+  const mask = () => root.querySelector<HTMLInputElement>("input[aria-label='File mask']")!;
+  await settled(() => {
+    mask().value = "*.ts, !gen/";
+    mask().dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await until(() => host.calls.findLast((c) => c.method === "files.search")?.params.mask === "*.ts, !gen/");
+  view.unmount();
+  const again = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => again.unmount());
+  assert.equal(again.root.querySelector<HTMLInputElement>("input[aria-label='File mask']")!.value, "*.ts, !gen/");
 });
 
 test("Go to symbol searches the checkout's symbols and opens the file at the one picked", { timeout: 30000 }, async (t) => {

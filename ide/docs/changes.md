@@ -10,6 +10,10 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Search and Replace in files take a file mask: globs separated by commas,
+  such as `*.go, !vendor/`, where ! leaves files out. A glob without a /
+  matches file names, one with it the path from the checkout's root, and
+  ** crosses folders. Each project keeps its mask in the window.
 - A session whose working tree git predicts will conflict with another
   session's, or with the project folder's branch, says so on its row in
   the session list and on the phone, naming each and how many files. A
