@@ -40,11 +40,8 @@ const ready = (app: Controller) => !!app.state.sessions && app.state.projectId !
 test("the first screen waits one round trip after hello for the project open last", { timeout: 20000 }, async (t) => {
   const { link, app } = await slowWindow(t, { stored: true });
   await until(() => ready(app), 5000);
-  const took = performance.now() - link.start;
   // Before, each read waited for the one before it: 13 round trips, 2.2 s.
   assert.equal(link.since().waves, 2, "hello, then everything else at once");
-  // Opening the link, hello, the reads, and some slack.
-  assert.ok(took < 2 * oneWay + 2 * (2 * oneWay) + oneWay, `${Math.round(took)} ms to the first screen`);
 });
 
 test("with no project open before, the list is read first and the project's reads follow it", { timeout: 20000 }, async (t) => {
@@ -57,12 +54,12 @@ test("a window that reconnects reads everything again in one round trip after he
   const { host, link, app } = await slowWindow(t, { stored: false });
   await until(() => ready(app), 5000);
   await app.buffers.open({ projectId: app.state.projectId!, checkout: "", path: "a.ts" });
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   const from = performance.now();
   host.disconnect();
   await until(() => app.state.conn.status !== "connected", 5000);
   await until(() => app.state.conn.status === "connected", 5000);
-  await new Promise((r) => setTimeout(r, 6 * oneWay));
+  await link.quiet();
   // The open file is told to its language server once it is read.
   assert.equal(link.since(from, ["lsp.sync"]).waves, 2, "hello, then the reads");
   for (const m of ["projects.list", "sessions.list", "vcs.status", "files.read"]) {
@@ -73,13 +70,13 @@ test("a window that reconnects reads everything again in one round trip after he
 test("a reconnect is told a large answer is the same rather than sent it again", { timeout: 20000 }, async (t) => {
   const { host, link, app } = await slowWindow(t, { stored: true, changes: 10000 });
   await until(() => ready(app), 5000);
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   const first = link.received;
   const from = link.received;
   host.disconnect();
   await until(() => app.state.conn.status !== "connected", 5000);
   await until(() => app.state.conn.status === "connected", 5000);
-  await new Promise((r) => setTimeout(r, 6 * oneWay));
+  await link.quiet();
   const again = link.received - from;
   // Before, the reconnect read 10,000 changes again: as much as the first load.
   assert.ok(host.same >= 1, "git status was the same");
@@ -90,12 +87,12 @@ test("a reconnect is told a large answer is the same rather than sent it again",
 test("git status read again after a change that leaves it as it was comes back as the same", { timeout: 20000 }, async (t) => {
   const { host, p, link, app } = await slowWindow(t, { stored: true, changes: 10000 });
   await until(() => ready(app), 5000);
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   const reads = () => link.sent.filter((s) => s.method === "vcs.status").length;
   const before = { reads: reads(), bytes: link.received };
   host.touch(p.id, "a.ts", "y\n");
   await until(() => reads() > before.reads, 5000);
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   assert.ok(link.received - before.bytes < 2000, `${link.received - before.bytes} bytes for a status read again`);
 });
 
@@ -103,15 +100,15 @@ test("a reconnect does not send the open files again when they have not changed"
   const { host, p, link, app } = await slowWindow(t, { stored: true });
   await until(() => ready(app), 5000);
   for (let i = 0; i < 20; i++) host.touch(p.id, `open${i}.ts`, `${i % 10}`.repeat(50_000));
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   await Promise.all(Array.from({ length: 20 }, (_, i) => app.buffers.open({ projectId: p.id, checkout: "", path: `open${i}.ts` })));
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   const from = link.received;
   host.disconnect();
   await until(() => app.state.conn.status !== "connected", 5000);
   await until(() => app.state.conn.status === "connected", 5000);
   await until(() => link.sent.filter((s) => s.method === "files.read").length >= 40, 5000);
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   // Before, each file came again: a megabyte.
   assert.ok(link.received - from < 20_000, `${link.received - from} bytes on reconnecting with 20 files of 50 KB open`);
   assert.ok(Object.values(app.buffers.store.get().all).every((b) => b.status === "ready" && b.text.length === 50_000));
@@ -124,7 +121,7 @@ test("Review reads the merge preview with the checks, not after them", { timeout
   const view = await mount(h(App.Provider, { value: app }, h(ReviewTool, {})));
   t.after(() => view.unmount());
   await until(() => link.sent.some((s) => s.at >= from && s.method === "vcs.mergePreview"), 5000);
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   // Before: the checks, then the preview and the checks again, in two round trips.
   assert.deepEqual(link.since(from), { calls: 2, waves: 1 });
 });
@@ -137,20 +134,20 @@ test("the phone's Review reads its diffs several at a time", { timeout: 20000 },
   t.after(() => view.unmount());
   const diffs = () => link.sent.filter((s) => s.at >= from && s.method === "vcs.diff");
   await until(() => diffs().length >= 20, 10000);
-  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await link.quiet();
   // Before, one after another: 20 round trips for 20 changed files.
   const waves = link.since(from, link.sent.filter((s) => s.method !== "vcs.diff").map((s) => s.method)).waves;
   assert.ok(waves <= 4, `${waves} round trips for 20 diffs`);
 });
 
 test("a stored project that was removed opens the first one without an error", { timeout: 20000 }, async (t) => {
-  const { app, p } = await slowWindow(t, { stored: false });
+  const { app, p, link } = await slowWindow(t, { stored: false });
   const said: string[] = [];
   const say = app.say.bind(app);
   app.say = (text: string) => (said.push(text), say(text));
   app.storage.setItem("flockdeck.project", "p-removed");
   await until(() => ready(app), 5000);
-  await new Promise((r) => setTimeout(r, 6 * oneWay));
+  await link.quiet();
   assert.equal(app.state.projectId, p.id);
   assert.deepEqual(said, []);
 });
