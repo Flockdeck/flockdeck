@@ -40,3 +40,56 @@
   background: none;
   box-shadow: inset 3px 0 0 var(--ln);
 }
+
+/* The merge editor: yours, the result and theirs, each scrolling on its own
+   and kept beside the others by block. */
+.merge-panes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0 1px;
+  min-height: 0;
+  background: var(--ln);
+}
+
+.merge-title {
+  padding: 4px 8px;
+  overflow: hidden;
+  background: var(--pn);
+  color: var(--mu);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merge-pane {
+  min-width: 0;
+  background: var(--ed);
+}
+
+.merge-pane .cm-editor {
+  height: 100%;
+}
+
+.merge-block {
+  background: var(--res);
+}
+
+.merge-block.is-current {
+  box-shadow: inset 3px 0 0 var(--bl);
+}
+
+.merge-take {
+  width: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--lk);
+  font: inherit;
+  cursor: pointer;
+}
+
+.merge-take:hover {
+  background: var(--hov);
+}

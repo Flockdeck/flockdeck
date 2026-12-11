@@ -1,6 +1,6 @@
 // The conflicts git marked in a file's text.
 
-interface Hunk {
+export interface Hunk {
   /** Offsets of the whole marked block in the text, end exclusive. */
   start: number;
   end: number;
@@ -63,4 +63,80 @@ export function keep(text: string, h: Hunk, side: Kept): string {
   if (h.ambiguous || (side === "base" && h.base === undefined)) return text;
   const kept = side === "ours" ? h.ours : side === "theirs" ? h.theirs : side === "base" ? h.base! : h.ours + h.theirs;
   return text.slice(0, h.start) + kept + text.slice(h.end);
+}
+
+/** The three panes of the merge editor. */
+export type Pane = "left" | "mid" | "right";
+
+/** Lines of a pane: the first, from 1, and how many. */
+export interface Lines {
+  start: number;
+  count: number;
+}
+
+/**
+ * A run of lines that the three panes show side by side: text outside any
+ * block, the same in all three, or one block (its index in hunks), which is
+ * yours on the left, the marked block in the middle and theirs on the right.
+ */
+export interface Segment {
+  left: Lines;
+  mid: Lines;
+  right: Lines;
+  block?: number;
+}
+
+/** What the merge editor shows beside the result: yours and theirs, and how their lines line up. */
+export interface Panes {
+  left: string;
+  right: string;
+  segments: Segment[];
+}
+
+const lineCount = (s: string) => (s.match(/\n/g)?.length ?? 0) + (s !== "" && !s.endsWith("\n") ? 1 : 0);
+
+/**
+ * The result text as yours and theirs: each block taken as one side. Outside
+ * the blocks still marked, all three are the same. A block whose sides cannot
+ * be told apart is shown as it is in all three.
+ */
+export function panes(text: string): Panes {
+  const at = { left: 1, mid: 1, right: 1 };
+  let left = "";
+  let right = "";
+  const segments: Segment[] = [];
+  const add = (mid: string, l: string, r: string, block?: number) => {
+    const s: Segment = {
+      left: { start: at.left, count: lineCount(l) },
+      mid: { start: at.mid, count: lineCount(mid) },
+      right: { start: at.right, count: lineCount(r) },
+      ...(block === undefined ? {} : { block }),
+    };
+    at.left += s.left.count;
+    at.mid += s.mid.count;
+    at.right += s.right.count;
+    left += l;
+    right += r;
+    segments.push(s);
+  };
+  let from = 0;
+  hunks(text).forEach((h, i) => {
+    const before = text.slice(from, h.start);
+    if (before) add(before, before, before);
+    const marked = text.slice(h.start, h.end);
+    if (h.ambiguous) add(marked, marked, marked, i);
+    else add(marked, h.ours, h.theirs, i);
+    from = h.end;
+  });
+  const rest = text.slice(from);
+  if (rest) add(rest, rest, rest);
+  return { left, right, segments };
+}
+
+/** The line of pane to that sits beside line of pane from: the same line of its segment, or the segment's last. */
+export function alignedLine(p: Panes, from: Pane, line: number, to: Pane): number {
+  const s = p.segments.find((x) => line >= x[from].start && line < x[from].start + Math.max(1, x[from].count)) ?? p.segments.at(-1);
+  if (!s) return 1;
+  const offset = Math.max(0, line - s[from].start);
+  return s[to].start + Math.min(offset, Math.max(0, s[to].count - 1));
 }
