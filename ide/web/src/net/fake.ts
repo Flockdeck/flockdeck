@@ -85,8 +85,12 @@ export class FakeHost {
     { id: "lab", name: "lab-02", online: false, self: false, lastSeen: "2026-12-01T09:00:00Z" },
   ];
   log: string[] = [];
-  /** Whether the host starts at sign-in, and whether calls come from its computer, where alone it is turned on. */
-  autostart = { on: true, local: true };
+  /** Whether calls come from the host's own computer, where alone starting at sign-in and pairing by email are turned on. */
+  local = true;
+  /** Whether the host starts at sign-in. */
+  autostart = true;
+  /** Whether the host takes devices paired by email. */
+  emailPairing = true;
   role: Role = "owner";
   machine = "build-01";
   /** Refuse every connection, as a stopped host does. */
@@ -152,6 +156,14 @@ export class FakeHost {
     const d: Device = { id: "d" + (this.devices.length + 1), name, role: "watch", pending: true, addedBy: "shell", addedAt: new Date().toISOString(), safetyCode: ["12345", "67890"], fingerprint: "f" + name };
     this.devices.push(d);
     this.emit("device.changed", { ...d, safetyCode: [] });
+    return d;
+  }
+
+  /** A device paired by email: verified as Watch, with a safety code nobody has compared yet. */
+  emailDevice(name: string): Device {
+    const d: Device = { id: "d" + (this.devices.length + 1), name, role: "watch", addedBy: "email", addedAt: new Date().toISOString(), safetyCode: ["24680", "13579"], fingerprint: "f" + name, needsCode: true };
+    this.devices.push(d);
+    this.emit("device.changed", d);
     return d;
   }
   push: PushStatus = { key: "", self: "", devices: [] };
@@ -958,7 +970,26 @@ export class FakeHost {
       case "devices.startPairing":
         return { url: "https://app.example/pair#1.r.s.f", expiresAt: new Date(Date.now() + this.pairingFor).toISOString(), qr: this.qrOf("https://app.example/pair#1.r.s.f") };
       case "devices.list":
-        return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
+        return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [], emailPairing: this.emailPairing };
+      case "devices.setRole": {
+        // As the host's trust.Store.SetRole: a device paired by email whose code
+        // nobody compared is made an Owner only at the computer, with the
+        // fingerprint listed beside the code compared.
+        const d = this.devices.find((x) => x.id === p.id && !x.pending);
+        if (!d) throw new HostError("not_found", "no such device");
+        if (p.role === "owner" && d.needsCode) {
+          if (!this.local) throw new HostError("forbidden", "a device paired by email is made an Owner at the computer, after comparing its safety code");
+          if (p.fingerprint !== d.fingerprint) throw new HostError("forbidden", "compare the device's safety code, then make it an Owner");
+          delete d.needsCode;
+        }
+        d.role = p.role;
+        this.emit("device.changed", d);
+        return {};
+      }
+      case "devices.setEmailPairing":
+        if (p.on && !this.local) throw new HostError("forbidden", "pairing by email can be turned on only at this computer");
+        this.emailPairing = p.on;
+        return {};
       case "push.status":
         return this.push;
       case "push.showing":
@@ -1000,11 +1031,11 @@ export class FakeHost {
       case "host.install":
         return { current: "ide-v0.10.2", versions: ["ide-v0.11.0", "ide-v0.10.2"], latest: "ide-v0.11.0", available: true, phase: "idle", working: 1, open: 3, local: true };
       case "host.autostart":
-        return { ...this.autostart };
+        return { on: this.autostart, local: this.local };
       case "host.setAutostart":
-        if (p.on && !this.autostart.local) throw new HostError("forbidden", "this can only be done on this computer");
-        this.autostart = { ...this.autostart, on: p.on };
-        return { ...this.autostart };
+        if (p.on && !this.local) throw new HostError("forbidden", "this can only be done on this computer");
+        this.autostart = p.on;
+        return { on: this.autostart, local: this.local };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
       case "host.logs":

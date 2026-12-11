@@ -17,6 +17,10 @@ StandardOutput=null
 StandardError=journal
 Restart=on-failure
 RestartSec=5
+# serve exits 3 when a host already runs for this user, as one started at
+# sign-in or by the window does: that is a clean stop, not a failure to retry.
+RestartPreventExitStatus=3
+SuccessExitStatus=3
 TimeoutStopSec=30
 
 [Install]

@@ -14,15 +14,14 @@ const Shell = lazy(() => import("../../app/Shell.tsx").then((m) => m.Shell));
 /** The desktop window, or the companion on a narrow screen. desk replaces the desktop window in tests. */
 export function Adaptive(p: { desk?: () => ComponentChildren }) {
   const app = useApp();
-  const { width } = useAppPick("width");
+  const { width, fullIde } = useAppPick("width", "fullIde");
   useEffect(() => reportShowing(app, document), [app]);
-  const [full, setFull] = useState(false);
   // The mark of a page opened by a tap leaves the address whichever client
   // is shown; only the phone acts on it.
   const [fromPush] = useState(() => !!globalThis.location && takePushTap(location, (url) => history.replaceState(null, "", url)));
-  // Chosen once on a narrow screen, the desktop client stays.
-  const phone = width === "phone" && !full;
+  // Chosen on a phone, the desktop window stays until Phone layout in its status bar.
+  const phone = width === "phone" && !fullIde;
   const isPhone = useCurrent(phone);
   useEffect(() => answerAsks(() => isPhone.current), []);
-  return phone ? <PhoneShell onFullIde={() => setFull(true)} fromPush={fromPush} /> : p.desk ? <>{p.desk()}</> : <Shell />;
+  return phone ? <PhoneShell fromPush={fromPush} /> : p.desk ? <>{p.desk()}</> : <Shell />;
 }

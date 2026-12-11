@@ -10,6 +10,72 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The TODO view lists the items of the whole project, the current file
+  or the changed files.
+- Completion shows the chosen item's documentation beside the list, when
+  the language server sends it with the items.
+- Copy reference, in the editor's menu and in Search, copies the file's
+  path and the caret's line (src/app.ts:12), or the lines selected
+  (src/app.ts:3-5). Copy path is in the editor's and a file tab's menus
+  and in Search.
+- Select in Files (Alt+F1, Cmd+Option+F1 on a Mac), in the editor's and a
+  file tab's menus and in Search, shows the file in Files with its
+  folders opened and its row selected.
+- Unsplit, in a tab's menu and in Search, puts the tabs of its group into
+  the group beside it, and Unsplit all makes one group of them all.
+- Tabs can be pinned, from their menu or Search. A pinned tab comes first
+  in its group, has no close button, and stays when the others close. A
+  tab's menu, and Search, also have Close all, Close tabs to the right and
+  Close unmodified tabs. Closing several tabs asks once about those with
+  unsaved changes.
+- The session header's "Press Esc" is now "Interrupt". Its tooltip says
+  it sends Esc to Claude, which stops its turn.
+- A file path in a terminal, such as src/app.ts:12:5, opens in the
+  editor at that line and column with Ctrl+click (Cmd+click on a Mac),
+  when it is a file of the project. A session's terminal looks in the
+  session's checkout first, which in a folder of several repositories is
+  its repository.
+- The Notifications dialog, from the status bar, lists the last 30
+  notices this window showed, with their times. One about a session opens
+  that session.
+- F6 and Shift+F6 move the focus between the toolbar, the stripes, the
+  panes, the editor, floating panes and the status bar, back to where it
+  was in each. They work from a terminal too. In the editor, Shift+F6
+  stays Rename.
+- Esc in a pane outside the editor puts the focus back in the editor, as
+  in JetBrains IDEs. A field or an open menu keeps its own Esc.
+- In the installed app, Ctrl+G (Cmd+L on a Mac) is Go to line. In a
+  browser, type a colon and the line number in Search.
+- A window with a mouse keeps the desk layout however narrow it is, such
+  as a 1280 by 720 screen at 200% zoom. Touch screens under 700 px wide
+  still get the phone layout.
+- Web addresses in a terminal open in a new browser tab with Ctrl+click
+  (Cmd+click on a Mac), and so do links a program writes as links.
+- Go to line: the line and column in the status bar, and "Go to line" in
+  Search, open Search with a colon typed, ready for the line number. The
+  status bar shows the caret's line and column in a 1280 px window too.
+- Settings has a search, which narrows its sections to those with a
+  matching setting and names the settings that match.
+- Two open files with the same name show their folders in their tabs, and
+  a file tab shows its path on hover.
+- Panes move. Files, Sessions, Changes, Review, Structure, Team, the
+  terminal, Problems, Tests, Debug, Settings, Worktrees and Run
+  configurations can each sit at the left, right or bottom, in the
+  editor as a tab, or float. Drag a pane by its head, with the place it
+  would land highlighted, or use Move to in its Options menu, or the
+  "Move ... to ..." commands in Search. Two panes share a side or the
+  bottom, split with a line that resizes them. A moved pane keeps its
+  state, such as a terminal's output, since it is not drawn again. Each
+  device keeps its layout, and Reset layout, in Options, Search and
+  Settings, puts the panes back.
+- A pane's stripe button follows the pane: panes at the right have their
+  buttons in a stripe at the right edge of the window, and the bottom's
+  panes have theirs at the foot of the stripe on their side.
+- Search and Replace in files are panes too. Search as a pane stays open
+  after a result is picked and keeps its query; Ctrl+P and Shift twice
+  still open it as a popup. Replace in files opens in its pane wherever
+  that is. Settings, Worktrees, Run configurations and Replace in files
+  have a pane head, with Options, when they are outside the editor.
 - In a project folder of several repositories, Changes shows every
   repository in a group of its own, the repository of the file open first,
   each as soon as it is read; a change reads only its own repository again,
@@ -33,6 +99,9 @@ Features:
   the sessions come back after a restart of the computer. The first start
   turns this on for your user, with no administrator rights: the Run key
   on Windows, a LaunchAgent on macOS and an XDG autostart entry on Linux.
+  On Linux with the systemd user unit enabled, the unit alone starts it;
+  `flockdeck serve` exits 3 when a host is already running, and the unit
+  counts that as a clean stop rather than starting again.
   "Start Flockdeck when you sign in" in Settings, General turns it off,
   and so does `flockdeck autostart off`; `flockdeck autostart on|status`
   turn it on and say which it is. Only the computer itself can turn it
@@ -42,7 +111,13 @@ Features:
   Flockdeck", and its dialog says the sessions running now start again
   the next time Flockdeck starts. The settings page "Appearance, keys,
   terminal" is now General.
-
+- Pair a phone or browser by email: the device asks the relay for a link
+  sent to the account's verified address, and pairs as Watch with each
+  connected desktop that allows it, listed as added by email with a
+  notice. "Allow pairing by email", in Settings, Devices, or
+  `flockdeck remote email-pairing on|off`, is on by default; a paired
+  device can turn it off, and only the computer turns it on. Comparing the
+  safety codes confirms such a device, as for a link.
 - A project folder can hold several git repositories, such as a folder of
   related clones. Flockdeck finds each one up to three folders down, and
   git features work on the repository of the file open, or the one picked
@@ -122,9 +197,21 @@ Features:
   `flockdeck remote enable` and `flockdeck remote status` print it with
   its code in a terminal. A join code for another desktop comes with a QR
   code of the code, for a phone to carry it there.
+- `flockdeck remote join-code` makes a one-time code that puts another
+  desktop on this relay account, as Settings does. It prints the code,
+  when it expires, the command to run on the other desktop, and the code
+  as a QR code. Like a pairing link, it is not shown in an IDE terminal.
+- On the phone, the Sessions tab says how many sessions are waiting for
+  an answer, from whichever tab is open.
+- The phone's Open the full IDE has a way back: Phone layout, in the
+  status bar.
 - The remote page with no machine paired says to scan the code shown in
   Flockdeck on the desktop, under Settings > Remote and account > Pair a
   device.
+- The remote page opened without a link says under its title what it is
+  for, and calls what it pairs with a desktop throughout: Open and Forget
+  name each desktop, and with one paired it says how to add another from
+  the same Settings page. The Home Screen advice shows on a phone only.
 - A new session in a new worktree starts with its branch named
   `session-1`, or the next number no branch has, so Start session works
   at once. The name can be changed. The phone's Start does the same, in
@@ -138,6 +225,24 @@ Features:
 
 Fixes:
 
+- An action in Search that opens Search again, such as Find in files,
+  now shows its own filter and query in place of what was typed.
+- A screen reader hears a session's state as it changes, such as when it
+  starts waiting, and the project and branch pickers in the toolbar say
+  what they are and that they open a menu.
+- A session that ended with no terminal offers Resume once, not twice.
+- On the phone, a notice is as wide as the screen and sits just above the
+  tab bar, within the thumb's reach. At 320 px it was cut off.
+- On an iPhone, the screen keyboard no longer hides the field being typed
+  in. While the keyboard is up, the tab bar and the terminal's tools make
+  room for what is typed.
+- A phone turned on its side keeps the phone layout and the open screen.
+  A touch screen whose short side is under 600 px is a phone either way
+  up; a desktop browser of any size still gets the desktop window.
+- The phone's Review reads each file's diff once as it opens, not twice,
+  and two changed files with the same name show their folders, dimmed.
+- The phone terminal's Rename and End session share the row of its other
+  tools, which leaves the terminal a line more.
 - A Watch device no longer sees actions it cannot take, such as Fetch,
   Commit, Revert, Rename and New session, in buttons or menus. Checkboxes
   and switches, which also show a setting, stay and are disabled. Wherever

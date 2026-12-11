@@ -24,8 +24,8 @@
 //
 //	go run ./cmd/sitegen -out ../flockdeck-site -release v1.2.3 -checksums checksums.txt
 //
-// -release is the release the install scripts install by default and the
-// download section offers, and -checksums that release's checksums.txt, from
+// -release is the release the install scripts install by default, the
+// download section offers and the Releases page lists last, and -checksums that release's checksums.txt, from
 // https://dl.flockdeck.ai/v1.2.3/checksums.txt, with its checksums.txt.sig
 // beside it: the signature is checked against the release keys built into
 // this program, the primary or the standby, before anything in the file is
@@ -92,9 +92,13 @@ func main() {
 	url := flag.String("url", defaultURL, "`address` the site is served from, which the install lines name")
 	version := flag.String("release", "", "the release the install scripts install by default and the page offers, such as v1.2.3 (`version`)")
 	sums := flag.String("checksums", "", "`path` to that release's checksums.txt, with its checksums.txt.sig beside it")
+	notes := flag.String("notes", "docs/releases", "`directory` of the release notes, in a checkout with the releases' tags")
 	flag.Parse()
 
 	rel, err := readRelease(*version, *sums, *repo, selfupdate.TrustedKeys())
+	if err == nil {
+		rel.Notes, err = loadNotes(*notes, rel.Version, gitTags{dir: *notes})
+	}
 	if err == nil {
 		err = run(*out, *repo, *module, *url, rel)
 	}
@@ -130,6 +134,9 @@ func run(out, repo, module, url string, rel release) error {
 	pageFiles, err := render(s, names)
 	if err != nil {
 		return err
+	}
+	if files["releases.atom"], err = releasesFeed(s.URL, rel.Notes); err != nil {
+		return fmt.Errorf("write the releases feed: %w", err)
 	}
 	for name, body := range pageFiles {
 		files[name] = siteout.LF(body)

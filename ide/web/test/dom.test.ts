@@ -11,7 +11,8 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { incomingLinks, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { homeScreenText } from "../src/phone/pair/hint.tsx";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
 import type { Machine } from "../src/net/remote/vault.ts";
@@ -331,7 +332,7 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   t.after(() => app.dispose());
   // Drawn before the sessions are known. Adaptive takes ?from=push out of the
   // address and passes it on (tested with the desk below).
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {}, fromPush: true })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: true })));
   t.after(() => view.unmount());
   const title = () => view.root.querySelector("h1")?.textContent;
   await until(() => title() === "Prunes");
@@ -350,7 +351,7 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   t.after(() => (app.dispose(), app.transport.close()));
   const did: string[] = [];
   const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
-  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { onFullIde: () => {} })));
+  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { fromPush: false })));
   const away = await mount(shell("unreachable"));
   await until(() => app.state.conn.status === "connected");
   host.down = true;
@@ -381,7 +382,7 @@ test("the phone asks for the new address when its token is refused, as the desk 
   host.refuseToken = true;
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => (app.dispose(), app.transport.close()));
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
   await until(() => app.state.conn.status === "unauthorized");
   await until(() => !!view.root.querySelector("form.phone-page input"));
@@ -428,12 +429,47 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   assert.match(scanToPairText, /scan the code shown in Flockdeck on your desktop, under Settings > Remote and account/);
   const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => two.unmount());
-  await until(() => !!two.root.textContent?.includes("One of these machines needs you"));
+  await until(() => !!two.root.textContent?.includes("One of these desktops needs you"));
   assert.equal(heading(two.root), "Flockdeck");
   // A tap from a worker that knows its machine opens that one.
   const named = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
   t.after(() => named.unmount());
   await until(() => dialled.includes("b"));
+});
+
+test("the remote page with no link says what it is for, how to pair from Settings, and only on a phone about the Home Screen", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const machine = (id: string, name: string) => ({ id, name, token: id }) as unknown as Machine;
+  const remote = (machines: Machine[]) =>
+    ({
+      secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+      vault: { machines: async () => machines, pending: async () => [] },
+      tunnels: () => Promise.reject(new Error("offline")),
+    }) as unknown as Remote;
+  const words = (root: HTMLElement) => root.textContent!.replace(/\s+/g, " ");
+  const route = "Settings > Remote and account > Pair a device";
+
+  const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined) }));
+  t.after(() => none.unmount());
+  await until(() => words(none.root).includes(scanToPairText));
+  assert.equal(none.root.querySelector("h1")!.nextElementSibling!.textContent, landingText, "the line under the title says what the page is for");
+  assert.ok(scanToPairText.includes(route) && addDesktopText.includes(route), "both name the Settings page the code is on");
+  assert.ok(!words(none.root).includes(addDesktopText), "with nothing paired there is no other desktop to add");
+  const hint = [...none.root.querySelectorAll("p")].filter((p) => p.textContent === homeScreenText);
+  assert.equal(hint.length, 1, "the Home Screen is mentioned once");
+  assert.ok(hint[0].classList.contains("phone-only"), "and only on a phone");
+  assert.ok(button(none.root, "Pair this device"));
+
+  const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined) }));
+  t.after(() => one.unmount());
+  await until(() => words(one.root).includes(addDesktopText));
+  assert.ok(!words(one.root).includes(scanToPairText));
+  await settled(() => button(one.root, "Forget jim-pc").click());
+  assert.ok(words(one.root).includes("Forget jim-pc? You will need a new pairing link."));
+  assert.ok(button(one.root, "Forget"));
+
+  // The page calls what it pairs with a desktop, as the app and the email and QR pairing do.
+  for (const root of [none.root, one.root]) assert.doesNotMatch(words(root), /\b(machines?|computers?)\b/i);
 });
 
 test("before its first connection a remote phone names the machine it is opening", async (t) => {
@@ -489,7 +525,7 @@ test("from another tab, the Sessions tab counts the sessions waiting for an answ
   const s = host.addSession(p.id, "Moves", { state: "working" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
   await until(() => !!app.state.sessions);
   await settled(() => button(view.root, "Files").click());
@@ -510,7 +546,7 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
   await until(() => !!app.state.sessions);
   await settled(() => button(view.root, "Files").click());

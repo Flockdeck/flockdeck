@@ -1,18 +1,19 @@
 // The tabs of an editor group, their titles and their context menu.
 import { useEffect, useRef } from "preact/hooks";
 import { Tab as TabControl } from "../controls/index.ts";
-import { useMenu, type MenuItem } from "./bits.tsx";
+import { copyItem, useMenu, type MenuItem } from "./bits.tsx";
 import type { Controller } from "./controller.ts";
 import { useApp, useAppPick } from "./ctx.ts";
-import { groupsAllowed, tabId, type Tab } from "./layout.ts";
+import { groupsAllowed, isPinned, tabId, tabsToClose, type Tab } from "./layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf, dirOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
 import { reviewTitle } from "../review/model.ts";
 import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
 import { askRenameFile } from "../files/move.ts";
 import { visible } from "./text.ts";
+import { paneNames } from "../dock/model.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
   const app = useApp();
@@ -85,7 +86,20 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Settings" };
     case "log":
       return { title: "Host log" };
+    case "pane":
+      return { title: paneNames[tab.pane] };
   }
+}
+
+/**
+ * A file tab's folder, when another file of the same name is open beside it,
+ * and its path to show on hover.
+ */
+export function fileTabNames(tab: Tab, strip: readonly Tab[]): { hint?: string; tooltip?: string } {
+  if (tab.kind !== "file") return {};
+  const name = visible(baseOf(tab.path));
+  const twin = strip.some((t) => t.kind === "file" && t.path !== tab.path && visible(baseOf(t.path)) === name);
+  return { hint: twin ? visible(dirOf(tab.path)) || "top folder" : undefined, tooltip: visible(tab.path) };
 }
 
 /**
@@ -93,25 +107,49 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
  * others" closes: in a merged group, the tabs of every group merged there.
  */
 export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuItem[] {
-  const id = tabId(tab);
   const s = tab.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
-  // Split from the group that holds the tab, which in a merged strip is not the one drawn.
-  const holder = app.state.layout.groups.find((g) => g.tabs.some((x) => tabId(x) === id));
   return [
-    { label: "Close", run: () => app.close(id) },
-    { label: "Close others", run: () => strip.filter((x) => tabId(x) !== id).forEach((x) => app.close(tabId(x))), disabled: strip.length < 2 },
-    {
-      label: "Split right",
-      run: () => app.split(id),
-      disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
-    },
+    ...tabLayoutItems(app, tab, strip),
     ...(tab.kind === "file"
       ? [
-          { label: "Rename file...", separated: true, disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
+          { label: "Select in Files", separated: true, run: () => app.selectInFiles(tab) },
+          { ...copyItem("Copy path", tab.path, (t) => app.say(t)), separated: false },
+          { label: "Rename file...", disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
           ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true),
         ]
       : []),
     ...(s ? sessionMenu(app, s) : []),
+  ];
+}
+
+/** Closing, pinning and splitting a tab, in its menu and in Search. */
+export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[]): MenuItem[] {
+  const id = tabId(tab);
+  // Split from the group that holds the tab, which in a merged strip is not the one drawn.
+  const holder = app.state.layout.groups.find((g) => g.tabs.some((x) => tabId(x) === id));
+  const layout = app.state.layout;
+  const closing = (which: Parameters<typeof tabsToClose>[3]) => tabsToClose(layout, strip, id, which, (t) => app.unsaved(t));
+  const closeItem = (label: string, which: Parameters<typeof tabsToClose>[3]) => {
+    const ids = closing(which);
+    return { label, run: () => app.closeTabs(ids), disabled: ids.length === 0 };
+  };
+  const pinned = isPinned(layout, id);
+  const holderIndex = holder ? layout.groups.indexOf(holder) : -1;
+  return [
+    { label: "Close", run: () => app.close(id) },
+    closeItem("Close others", "others"),
+    closeItem("Close all", "all"),
+    closeItem("Close tabs to the right", "right"),
+    closeItem("Close unmodified tabs", "unmodified"),
+    { label: pinned ? "Unpin tab" : "Pin tab", separated: true, run: () => app.pinTab(id, !pinned) },
+    {
+      label: "Split right",
+      separated: true,
+      run: () => app.split(id),
+      disabled: layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
+    },
+    { label: "Unsplit", run: () => app.unsplit(holderIndex), disabled: layout.groups.length < 2 || holderIndex < 0 },
+    ...(layout.groups.length > 2 ? [{ label: "Unsplit all", run: () => app.unsplit("all") }] : []),
   ];
 }
 
@@ -134,6 +172,8 @@ export function GroupTab(p: { tab: Tab; group: number; index: number; selected: 
     <div role="none" ref={wrap} class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={open}>
       <TabControl
         title={t.title}
+        pinned={isPinned(app.state.layout, id)}
+        {...fileTabNames(p.tab, app.state.layout.groups[p.group]?.tabs ?? [])}
         selected={p.selected}
         focusedGroup={p.focused}
         waiting={t.waiting}
@@ -152,7 +192,7 @@ export function MergedTab({ tab, selected, strip }: { tab: Tab; selected: boolea
   const t = useTabTitle(tab);
   return (
     <div role="none" class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={(e) => menu.open(e, tabMenu(app, tab, strip))}>
-      <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
+      <TabControl title={t.title} pinned={isPinned(app.state.layout, tabId(tab))} {...fileTabNames(tab, strip)} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
       {menu.node}
     </div>
   );

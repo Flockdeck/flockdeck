@@ -174,6 +174,33 @@ func TestChannelDocListsEveryMethod(t *testing.T) {
 // keys outside the BMP sort by code point, U+2028 is escaped and -0 kept.
 const canonicalIn = "{\"b\":[1,\"<&> é\U0001F600\\\"\\\\\\n\\u0001\",2.50,-0,1e21,1.5e-7],\"a\":{\"z\":true,\"y\":null,\"\U0001F600\":1,\"ﬁ\":2,\"e\":3},\"n\":12345678}"
 
+// Numbers are written as ECMAScript's Number::toString writes them: the
+// shortest form that reads back, with an exponent below 1e-6 and from 1e21,
+// written e-7 and e+21. web/test/patch.test.ts has the same cases.
+var canonicalNumbers = []struct{ in, out string }{
+	{"1e-7", "1e-7"},
+	{"1e21", "1e+21"},
+	{"123e-20", "1.23e-18"},
+	{"-0", "-0"},
+	{"0.1", "0.1"},
+	{"5e-324", "5e-324"},
+	{"1.7976931348623157e308", "1.7976931348623157e+308"},
+	{"1e-6", "0.000001"},
+	{"9.999999999999999e20", "999999999999999900000"},
+}
+
+func TestCanonicalNumbersAreWhatABrowserWrites(t *testing.T) {
+	for _, c := range canonicalNumbers {
+		got, err := proto.CanonicalDigest([]byte(c.in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := proto.Digest([]byte(c.out)); got != want {
+			t.Errorf("%s is not written %s", c.in, c.out)
+		}
+	}
+}
+
 func TestCanonicalDigestIsWhatABrowserWrites(t *testing.T) {
 	got, err := proto.CanonicalDigest([]byte(canonicalIn))
 	if err != nil {

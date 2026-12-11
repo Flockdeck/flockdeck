@@ -8,6 +8,7 @@ import { capital, plural } from "../app/text.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
+import { turnOnAtComputer } from "../devices/model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
@@ -124,7 +125,7 @@ function StartAtSignIn() {
         label="Start Flockdeck when you sign in"
         checked={status.on}
         saving={!!saving.busy}
-        disabledReason={app.whyReadOnly ?? (!status.on && !status.local ? `Turn this on at ${app.machine}` : undefined)}
+        disabledReason={app.whyReadOnly ?? (!status.on && !status.local ? turnOnAtComputer : undefined)}
         onChange={(on) => void saving.attempt(async () => setStatus(await app.transport.call("host.setAutostart", { on })))}
       />
     </>
@@ -163,6 +164,12 @@ export function General() {
             />
           ))}
         </div>
+      </div>
+
+      <h3>Layout</h3>
+      <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. This device keeps the layout.</p>
+      <div>
+        <Button onClick={() => app.resetLayout()}>Reset layout</Button>
       </div>
 
       <h3>Keys</h3>

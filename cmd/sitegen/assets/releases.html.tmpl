@@ -1,0 +1,31 @@
+{{/*
+  The Releases page: each release's notes, newest first, from docs/releases
+  in the flockdeck repository (see notes.go). The feed beside it,
+  releases.atom, carries the same notes.
+*/}}
+{{template "head" .}}
+</head>
+<body>
+
+{{template "header" .}}
+
+<main class="wrap doc" id="main">
+  {{template "contents" .}}
+  <article class="prose releases">
+    <h1>Releases</h1>
+    <p class="doc-lede">What changed in each release of Flockdeck, newest first.
+       Flockdeck updates itself to each new release. To hear of one, follow the
+       <a href="releases.atom">releases feed</a>.</p>
+    {{range .Release.Notes}}
+    <section class="release" aria-labelledby="{{.ID}}">
+      <h2 id="{{.ID}}">Flockdeck {{.Version}}</h2>
+      <p class="release-meta"><time datetime="{{.ISODay}}">{{.Day}}</time> · <a href="{{$.Repo}}/releases/tag/{{.Version}}">Files and checksums</a></p>
+{{.Body}}
+    </section>
+    {{end}}
+  </article>
+</main>
+
+{{template "footer" .}}
+</body>
+</html>

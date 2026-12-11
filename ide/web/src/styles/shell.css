@@ -255,6 +255,12 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tab-hint {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mu);
+}
 .tab-wrap {
   display: flex;
 }
@@ -1573,4 +1579,31 @@ button.status-item.is-offscreen {
 
 .forecast-mark {
   cursor: pointer;
+}
+
+/* The Notifications dialog's recent notices: a short list that scrolls. */
+.recent-notices-list {
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.recent-notices-list li {
+  padding: var(--s-2) 0;
+}
+
+/* A pinned tab's mark, beside its title. */
+.tab [role="tab"] svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--mu);
+}
+
+/* A completion item's documentation, beside the list. Long text scrolls. */
+.lsp-completion-doc {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
 }

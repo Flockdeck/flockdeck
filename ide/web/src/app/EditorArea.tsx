@@ -13,11 +13,11 @@ import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
-import { Trees } from "../trees/Trees.tsx";
 import { TeamTab } from "../team/TeamTab.tsx";
 // Review is also a tool window, so its code is there from the start.
 import { BranchDiff, MergeTab } from "../review/Review.tsx";
-import { CommitTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, ReplaceTab, RunsTab, SettingsTab, StashesTab } from "./views.ts";
+import { CommitTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, StashesTab } from "./views.ts";
+import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
 
 // The narrowest an editor group can be dragged to, in px.
@@ -69,20 +69,19 @@ function TabBody({ tab }: { tab: Tab }) {
       return <SignInTerminal />;
     case "signinHelp":
       return <SignInHelp />;
+    // Panes, which keep their state when moved, are drawn by PaneLayer.
     case "trees":
-      return <Trees />;
+    case "runs":
+    case "settings":
+    case "replace":
+    case "pane":
+      return <PaneSlot pane={tab.kind === "pane" ? tab.pane : tab.kind} />;
     case "team":
       return <TeamTab />;
-    case "runs":
-      return <RunsTab />;
     case "review":
       return <BranchDiff key={tabId(tab)} checkout={tab.checkout} />;
     case "merge":
       return <MergeTab key={tabId(tab)} checkout={tab.checkout} />;
-    case "replace":
-      return <ReplaceTab key={JSON.stringify(tab)} tab={tab} />;
-    case "settings":
-      return <SettingsTab />;
     case "log":
       return <LogTab />;
   }

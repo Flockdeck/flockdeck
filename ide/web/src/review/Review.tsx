@@ -26,7 +26,8 @@ import { ownerOnly } from "../devices/model.ts";
 
 export function ReviewTool() {
   const app = useApp();
-  const { reviewCheckout: checkout, projectId } = useAppPick("reviewCheckout", "projectId", "projects");
+  const { projectId } = useAppPick("reviewCheckout", "projectId", "projects", "repos", "repo", "checkout");
+  const checkout = app.reviewAt();
   return (
     <>
       <ToolHeader title="Review" />
@@ -210,7 +211,7 @@ function ReviewFileView(p: {
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { tool, projectId, width } = useAppPick("tool", "projectId", "conn", "width");
+  const { projectId, width } = useAppPick("panes", "projectId", "conn", "width");
   const { value: merge, error } = useMerge(checkout);
   const key = viewedKey(projectId ?? "", checkout);
   const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
@@ -235,7 +236,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     <CommentsProvider value={commenting}>
       <div class="diff">
         {/* The phone shows this diff on its Review, under the checks. */}
-        {tool !== "review" && width !== "phone" && (
+        {!app.paneShown("review") && width !== "phone" && (
           <div class="crumbs">
             <span class="grow" />
             <Button small variant="link" onClick={() => app.showReview(checkout)}>

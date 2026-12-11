@@ -81,6 +81,7 @@ func testReleaseWithProgram(program []byte) release {
 	if err != nil {
 		panic(err)
 	}
+	rel.Notes = testNotes()
 	return rel
 }
 

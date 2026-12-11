@@ -825,6 +825,7 @@ export interface LSPCompletion {
 export interface LSPCompletionItem {
   label: string;
   detail?: string;
+  doc?: string;
   text: string;
   edit?: LSPTextEdit;
 }

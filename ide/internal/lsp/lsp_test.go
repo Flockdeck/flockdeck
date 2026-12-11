@@ -575,6 +575,10 @@ func TestCompletionIsLabelsAndTheTextEachWrites(t *testing.T) {
 	if strings.Join(lines, " ") != want || got.Items[0].Detail != "func(a ...any)" {
 		t.Fatalf("items %v, want %s", lines, want)
 	}
+	// Documentation as markdown or a plain string, and none where the server sends none.
+	if got.Items[0].Doc != "Println formats using the default formats." || got.Items[1].Doc != "Printf formats according to a format specifier." || got.Items[2].Doc != "" {
+		t.Errorf("docs %q %q %q", got.Items[0].Doc, got.Items[1].Doc, got.Items[2].Doc)
+	}
 }
 
 func TestFormatIsEditsForTheClient(t *testing.T) {

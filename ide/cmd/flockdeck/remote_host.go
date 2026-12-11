@@ -147,3 +147,7 @@ func (c commandDesktops) Deletable(ctx context.Context) (trust.Deletable, error)
 func (c commandDesktops) DeleteAccount(ctx context.Context, confirm string) (int, error) {
 	return c.Service.DeleteAccount(ctx, confirm, true)
 }
+
+func (c commandDesktops) JoinCode(ctx context.Context) (string, time.Time, error) {
+	return c.Service.JoinCode(ctx, true)
+}

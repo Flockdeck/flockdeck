@@ -24,7 +24,7 @@ export const accents = [
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
   | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "findInFiles" | "replace" | "rerun" | "runToCursor" | "evaluate"
-  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings";
+  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings" | "selectInFiles";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -80,6 +80,9 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Cmd+, as every Mac app has it. JetBrains' Ctrl+Alt+S is AltGr+S on
   // Windows, which types a character, so Ctrl+, there, which no browser binds.
   { id: "settings", label: "Settings", keys: "Mod+Comma", terminal: false },
+  // Alt+F1 opens Select In in JetBrains IDEs. A Mac default is never Option
+  // alone, so Cmd+Option+F1 there, which neither browser nor macOS binds.
+  { id: "selectInFiles", label: "Select in Files", keys: "Alt+F1", mac: "Mod+Alt+F1", terminal: false },
 ];
 
 /**

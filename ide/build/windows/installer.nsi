@@ -33,7 +33,7 @@ Section
     File "${DIST}\bin\windows_amd64\flockdeck-app.exe"
   ${EndIf}
   IfErrors 0 +2
-    Abort "Could not write the programs. Quit Flockdeck (Settings, Updates, Quit) and run this again."
+    Abort "Could not write the programs. Quit Flockdeck (Settings, Updates, Quit Flockdeck) and run this again."
   File "..\..\..\LICENSE"
   File "..\..\..\THIRD-PARTY-NOTICES.md"
   File "icon.ico"
@@ -66,4 +66,6 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Flockdeck.lnk"
   DeleteRegKey HKCU "${KEY}"
+  ; Starting at sign-in, which the host added for this user.
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Flockdeck"
 SectionEnd

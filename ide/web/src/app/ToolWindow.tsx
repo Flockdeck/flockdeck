@@ -1,120 +1,66 @@
-// The stripe of tool window buttons, and the tool window it opens.
-import { useEffect, useRef } from "preact/hooks";
+// The stripes of pane buttons, as JetBrains IDEs have them: a pane's button
+// is on the side of the window where the pane is, at the top for a side's
+// panes and at the foot for the bottom's. Each shows or hides its pane.
+import type { ComponentChildren } from "preact";
 import { StripeButton } from "../controls/index.ts";
-import { Splitter } from "./bits.tsx";
+import type { IconName } from "../controls/Icon.tsx";
 import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
-import { isSmall } from "./layout.ts";
 import { useSelect } from "./store.ts";
-import { ChangesTool } from "../changes/Changes.tsx";
-import { FileTree } from "../files/Tree.tsx";
-import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
 import { waiting } from "../sessions/model.ts";
-import { TeamTool } from "../team/TeamTab.tsx";
-import { ReviewTool } from "../review/Review.tsx";
-import { StructureTool } from "../structure/Structure.tsx";
-import { usableButton } from "../controls/opener.ts";
+import { stripeSpot, type PaneId, type StripeGroup, type StripeSide } from "../dock/model.ts";
 
-// The tool window's width in px until it is dragged.
-const toolWidths = { medium: 220, review: 300, sessions: 320, other: 262 };
+interface Entry {
+  pane: PaneId;
+  /** Where the button is while the pane is in the editor or floating. */
+  group: StripeGroup;
+  icon: IconName;
+  name: string;
+  shortcut?: string;
+  badge?: number;
+  active: boolean;
+  run: () => void;
+}
 
-export function Stripe() {
+export function Stripe({ side }: { side: StripeSide }) {
   const app = useApp();
-  const { tool, dockOpen, dockView } = useAppPick("tool", "dockOpen", "dockView", "layout");
+  const { dockView, panes } = useAppPick("panes", "dockView", "layout");
+  const on = (p: PaneId) => app.paneShown(p);
   // The count, not the sessions: most session events leave it as it was.
   const count = useSelect(app.store, (s) => (s.projectId ? waiting(s.sessions ?? []).length : 0));
   const keys = useKeys();
   const front = app.activeTab()?.kind;
+  const entries: Entry[] = [
+    { pane: "files", group: "top", icon: "files", name: "Files", shortcut: keys("files"), active: on("files"), run: () => app.showTool("files") },
+    { pane: "sessions", group: "top", icon: "sessions", name: "Sessions", shortcut: keys("sessions"), badge: count || undefined, active: on("sessions") || on("needs"), run: () => app.showTool("sessions") },
+    { pane: "changes", group: "top", icon: "changes", name: "Changes", shortcut: keys("changes"), active: on("changes") || on("review"), run: () => app.showTool("changes") },
+    { pane: "trees", group: "top", icon: "trees", name: "Worktrees", shortcut: keys("worktrees"), active: on("trees"), run: () => app.open({ kind: "trees" }) },
+    { pane: "team", group: "top", icon: "team", name: "Team", shortcut: keys("team"), active: front === "team" || on("team"), run: () => app.showTeam() },
+    { pane: "structure", group: "top", icon: "structure", name: "Structure", shortcut: keys("structure"), active: on("structure"), run: () => app.showTool("structure") },
+    { pane: "settings", group: "bottom", icon: "settings", name: "Settings", active: on("settings"), run: () => app.openSettings() },
+    { pane: "results", group: "bottom", icon: "problems", name: "Problems", shortcut: keys("problems"), active: on("results") && dockView === "problems", run: () => app.toggleDockView("problems") },
+    { pane: "results", group: "bottom", icon: "todo", name: "TODO", active: on("results") && dockView === "todo", run: () => app.toggleDockView("todo") },
+    { pane: "results", group: "bottom", icon: "bookmarks", name: "Bookmarks", active: on("results") && dockView === "bookmarks", run: () => app.toggleDockView("bookmarks") },
+    ...(app.watchOnly
+      ? []
+      : ([
+          { pane: "tests", group: "bottom", icon: "tests", name: "Tests", active: on("tests"), run: () => app.toggleDockView("tests") },
+          { pane: "debug", group: "bottom", icon: "debug", name: "Debug", active: on("debug"), run: () => app.toggleDockView("debug") },
+        ] satisfies Entry[])),
+    { pane: "search", group: "bottom", icon: "search", name: "Search", active: on("search"), run: () => app.togglePane("search") },
+    { pane: "terminal", group: "bottom", icon: "terminal", name: "Terminal", shortcut: keys("dock"), active: on("terminal"), run: () => void toggleDockWithFocus(app) },
+  ];
+  const here = entries.map((e) => ({ e, spot: stripeSpot(panes.place[e.pane], e.group) })).filter((x) => x.spot.side === side);
+  if (side === "right" && here.length === 0) return null;
+  const buttons = (group: StripeGroup): ComponentChildren =>
+    here
+      .filter((x) => x.spot.group === group)
+      .map(({ e }) => <StripeButton key={e.name} icon={e.icon} name={e.name} shortcut={e.shortcut} badge={e.badge} active={e.active} onClick={e.run} />);
   return (
-    <nav class="stripe-bar" aria-label="Tool windows">
-      <StripeButton icon="files" name="Files" shortcut={keys("files")} active={tool === "files"} onClick={() => app.showTool("files")} />
-      <StripeButton
-        icon="sessions"
-        name="Sessions"
-        shortcut={keys("sessions")}
-        badge={count || undefined}
-        active={tool === "sessions" || tool === "needs"}
-        onClick={() => app.showTool("sessions")}
-      />
-      <StripeButton icon="changes" name="Changes" shortcut={keys("changes")} active={tool === "changes" || tool === "review"} onClick={() => app.showTool("changes")} />
-      <StripeButton icon="trees" name="Worktrees" shortcut={keys("worktrees")} active={front === "trees"} onClick={() => app.open({ kind: "trees" })} />
-      <StripeButton icon="team" name="Team" shortcut={keys("team")} active={front === "team" || tool === "team"} onClick={() => app.showTeam()} />
-      <StripeButton icon="structure" name="Structure" shortcut={keys("structure")} active={tool === "structure"} onClick={() => app.showTool("structure")} />
+    <nav class={"stripe-bar stripe-" + side} aria-label={side === "left" ? "Tool windows" : "Tool windows on the right"}>
+      {buttons("top")}
       <span class="grow" />
-      <StripeButton icon="settings" name="Settings" active={front === "settings"} onClick={() => app.openSettings()} />
-      <StripeButton icon="problems" name="Problems" shortcut={keys("problems")} active={dockOpen && dockView === "problems"} onClick={() => app.toggleDockView("problems")} />
-      <StripeButton
-        icon="todo"
-        name="TODO"
-        active={dockOpen && dockView === "todo"}
-        onClick={() => app.toggleDockView("todo")}
-      />
-      <StripeButton icon="bookmarks" name="Bookmarks" active={dockOpen && dockView === "bookmarks"} onClick={() => app.toggleDockView("bookmarks")} />
-      {!app.watchOnly && (
-        <StripeButton
-          icon="tests"
-          name="Tests"
-          active={dockOpen && dockView === "tests"}
-          onClick={() => app.toggleDockView("tests")}
-        />
-      )}
-      {!app.watchOnly && (
-        <StripeButton
-          icon="debug"
-          name="Debug"
-          active={dockOpen && dockView === "debug"}
-          onClick={() => app.toggleDockView("debug")}
-        />
-      )}
-      <StripeButton icon="terminal" name="Terminal" shortcut={keys("dock")} active={dockOpen && dockView === "terminal"} onClick={() => void toggleDockWithFocus(app)} />
+      {buttons("bottom")}
     </nav>
-  );
-}
-
-export function ToolWindow() {
-  const app = useApp();
-  const { tool, toolWidth, width } = useAppPick("tool", "toolWidth", "width");
-  const box = useRef<HTMLElement>(null);
-  const narrow = isSmall(width);
-  useEffect(() => {
-    if (!narrow || !tool) return;
-    // Over the editor: focus moves in, a click outside closes it.
-    const opener = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>(usableButton)?.focus();
-    const outside = (e: Event) => {
-      const t = e.target as Element;
-      if (!box.current?.contains(t) && !t.closest(".stripe-bar, .dialog, .menu")) app.store.set({ tool: undefined });
-    };
-    document.addEventListener("pointerdown", outside, true);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      opener?.focus();
-    };
-  }, [narrow, tool]);
-  if (!tool) return null;
-  const auto = width === "medium" ? toolWidths.medium : tool === "changes" || tool === "review" ? toolWidths.review : tool === "sessions" ? toolWidths.sessions : toolWidths.other;
-  const px = toolWidth ?? auto;
-  return (
-    <aside class={narrow ? "tool is-over" : "tool"} style={{ width: `${px}px` }} ref={box}>
-      {tool === "files" && <FileTree />}
-      {tool === "sessions" && <SessionsTool />}
-      {tool === "needs" && <NeedsYou />}
-      {tool === "changes" && <ChangesTool />}
-      {tool === "review" && <ReviewTool />}
-      {tool === "team" && <TeamTool />}
-      {tool === "structure" && <StructureTool />}
-      {!narrow && (
-        <Splitter
-          inside
-          axis="x"
-          label="Tool window width"
-          now={px}
-          min={0}
-          max={innerWidth}
-          onDrag={(d) => app.setSizes({ toolWidth: (app.state.toolWidth ?? auto) + d })}
-          onReset={() => app.setSizes({ toolWidth: undefined })}
-        />
-      )}
-    </aside>
   );
 }

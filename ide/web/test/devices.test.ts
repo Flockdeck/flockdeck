@@ -8,7 +8,7 @@ import { Controller } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { Grant } from "../src/devices/Grant.tsx";
-import { grantReady, timeLeft } from "../src/devices/model.ts";
+import { compareThenOwner, grantReady, timeLeft } from "../src/devices/model.ts";
 import { DevicesPage } from "../src/devices/Devices.tsx";
 import { qrPath } from "../src/devices/QRCode.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -185,4 +185,57 @@ test("a passkey that does not confirm says so plainly, not in the browser's word
   });
   const none = granting(secure, vault, machine, { get: async () => null });
   await assert.rejects(none.prove(transport, "devices.startPairing"), /not confirmed/);
+});
+
+test("Allow pairing by email shows the host's setting, turns it off and on, and says why the host refused", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  const toggle = () =>
+    [...view.root.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((i) => i.parentElement!.textContent === "Allow pairing by email");
+  await until(() => toggle()?.checked === true);
+
+  await settled(() => toggle()!.click());
+  await until(() => !host.emailPairing && toggle()?.checked === false);
+
+  host.local = false;
+  await settled(() => toggle()!.click());
+
+  // An Owner device refused at the computer is told why, not that it can only watch.
+  await until(() => /only at this computer/.test(view.root.querySelector(".devices-email")?.textContent ?? ""));
+  assert.equal(host.emailPairing, false);
+
+  host.local = true;
+  await settled(() => toggle()!.click());
+  await until(() => host.emailPairing && toggle()?.checked === true);
+  assert.doesNotMatch(view.root.querySelector(".devices-email")!.textContent!, /only at this computer/, "a later success clears the error");
+});
+
+test("a device paired by email is made an Owner at the computer only with the fingerprint of the code compared", async (t) => {
+  const host = new FakeHost();
+  const d = host.emailDevice("Pixel");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+
+  // The host's rules: not from another device, and not without the code's fingerprint.
+  host.local = false;
+  await assert.rejects(app.transport.call("devices.setRole", { id: d.id, role: "owner", fingerprint: d.fingerprint }), /at the computer/);
+  host.local = true;
+  await assert.rejects(app.transport.call("devices.setRole", { id: d.id, role: "owner" }), /compare the device's safety code/);
+  assert.equal(host.devices[0]!.role, "watch");
+
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes(compareThenOwner));
+  await settled(() => button(view.root, compareThenOwner).click());
+  await until(() => view.root.querySelector(".dialog h2")?.textContent === compareThenOwner);
+  assert.match(view.root.querySelector(".dialog")!.textContent!, /24680/, "its safety code is shown to compare");
+  await settled(() => view.root.querySelector<HTMLInputElement>('.dialog input[type="checkbox"]')!.click());
+  await settled(() => button(view.root, "Grant access").click());
+  await until(() => host.devices[0]!.role === "owner");
+  assert.equal(host.devices[0]!.needsCode, undefined, "the code counts as compared");
 });

@@ -261,8 +261,8 @@ func main() {
 		case "textDocument/completion":
 			at := pos{0, 2}
 			reply(map[string]any{"isIncomplete": false, "items": []any{
-				map[string]any{"label": "Println", "detail": "func(a ...any)"},
-				map[string]any{"label": "Printf", "insertText": "Printf"},
+				map[string]any{"label": "Println", "detail": "func(a ...any)", "documentation": map[string]any{"kind": "markdown", "value": "Println formats using the default formats."}},
+				map[string]any{"label": "Printf", "insertText": "Printf", "documentation": "Printf formats according to a format specifier."},
 				map[string]any{"label": "Print", "textEdit": map[string]any{"range": rng{pos{0, 0}, at}, "newText": "fmt.Print"}},
 				map[string]any{"label": "Sprint", "textEdit": map[string]any{"insert": rng{pos{0, 0}, at}, "replace": rng{pos{0, 0}, pos{0, 4}}, "newText": "Sprint"}},
 				map[string]any{"label": "snippet", "insertText": "for ${1:i} {}", "insertTextFormat": 2},

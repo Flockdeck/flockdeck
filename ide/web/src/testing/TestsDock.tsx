@@ -20,7 +20,7 @@ import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elaps
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
 const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "skipped", running: "running", stopped: "stopped" };
 
-export function TestsDock(p: { children?: ComponentChildren }) {
+export function TestsDock() {
   const app = useApp();
   const { summary, tree, chosen, passedShown, coverage, coverageShown } = useStore(app.tests.store);
   const running = summary?.state === "running";
@@ -29,7 +29,6 @@ export function TestsDock(p: { children?: ComponentChildren }) {
   const node = chosen ? ran?.nodes[chosen - 1] : undefined;
   return (
     <section class="dock" aria-label="Tests">
-      {p.children}
       <DockHead title={summary?.title ? `Tests: ${visible(summary.title)}` : "Tests"} hide="Hide tests">
         <div class="debug-steps" role="toolbar" aria-label="Tests">
           <Button small label={node ? `Run ${nodeName(node)} again` : "Run again"} disabledReason={ran ? undefined : "No tests have run"} onClick={() => void app.tests.rerun(node && [pickOf(node)])}>

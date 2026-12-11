@@ -100,7 +100,7 @@ test("debugging stops at a breakpoint, shows the frame's line, steps, and ends",
   const realOpen = app.open.bind(app);
   app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
   await app.debug.start(run);
-  assert.equal(app.state.dockView, "debug");
+  assert.ok(app.paneShown("debug"));
   assert.ok(
     app.state.dockTerms.some((x) => x.title === "Debug: server"),
     "the program's terminal is in the dock",

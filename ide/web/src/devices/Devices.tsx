@@ -9,7 +9,7 @@ import { Banner, Button, Dialog, Input, Placeholder, ErrorText, Switch } from ".
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { cascade, compareThenOwner, deviceName, dismiss, emailPairingAtComputer, emailPairingText, noticeText, ownerAtComputer, ownerOnly, unseen, who } from "./model.ts";
+import { cascade, compareThenOwner, deviceName, dismiss, emailPairingText, noticeText, ownerAtComputer, ownerOnly, turnOnAtComputer, unseen, who } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 
 export type Asked =
@@ -327,22 +327,14 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
 function EmailPairing({ on, owner, onChanged }: { on: boolean; owner: boolean; onChanged: () => void }) {
   const app = useApp();
   const remote = useContext(RemoteContext) !== undefined;
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
-  const set = (to: boolean) => {
-    setSaving(true);
-    setError(undefined);
-    app.transport.call("devices.setEmailPairing", { on: to }).then(
-      () => (setSaving(false), onChanged()),
-      (e: Error) => (setSaving(false), setError(e.message)),
-    );
-  };
-  const reason = !owner ? ownerOnly : remote && !on ? emailPairingAtComputer : undefined;
+  const saving = useAction();
+  const set = (to: boolean) => void saving.run(async () => (await app.transport.call("devices.setEmailPairing", { on: to }), onChanged()));
+  const reason = !owner ? ownerOnly : remote && !on ? turnOnAtComputer : undefined;
   return (
     <div class="devices-email">
-      <Switch label="Allow pairing by email" checked={on} saving={saving} disabledReason={reason} onChange={set} />
+      <Switch label="Allow pairing by email" checked={on} saving={!!saving.busy} disabledReason={reason} onChange={set} />
       <span class="muted">{emailPairingText(on, app.machine)}</span>
-      {error && <ErrorText>{error}</ErrorText>}
+      {saving.error && <ErrorText>{saving.error}</ErrorText>}
     </div>
   );
 }

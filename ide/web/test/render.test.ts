@@ -45,13 +45,14 @@ test("Projects says why its buttons are off: not connected is not watch-only", a
   app.dispose();
 });
 
-test("the session header has an Esc button that sends Escape to the session's terminal", async () => {
+test("the session header's Interrupt sends Escape to the session's terminal, as its hint says", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   await settle();
-  assert.match(render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id }))), />Press Esc</);
+  const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  assert.match(html, /title="Sends Esc to Claude, which stops its turn"[^>]*>Interrupt</);
   const sent: unknown[] = [];
   const call = app.transport.call.bind(app.transport);
   app.transport.call = ((method: string, params: unknown) => {
@@ -113,6 +114,22 @@ test("the phone's field for Claude keeps the lines of a paste, and leaves case a
   const field = /<textarea[^>]*aria-label="Type to Claude"[^>]*>/.exec(html)?.[0] ?? "";
   assert.ok(field, "the field is a text area");
   for (const off of [/autocapitalize="off"/, /autocorrect="off"/, /spellcheck="false"/]) assert.match(field, off);
+  app.dispose();
+});
+
+// The session's Rename and End session share the terminal tools' row, which
+// leaves the terminal a line more.
+test("the phone's terminal tools take one row, with the session's own tools at its end", async () => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(project.id, "Moves", { state: "working", termId: "t1" });
+  (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  const tools = h("button", { type: "button" }, "Rename");
+  const html = render(h(App.Provider, { value: app }, h(Controls, { t: new FakeTerm(), session: s, asking: false, send: async () => {}, onError: () => {}, tools })));
+  assert.equal(html.split('class="phone-term-tools"').length, 2, "one row");
+  assert.match(html, /class="phone-term-tools">.*Find.*Rename<\/button><\/div>/s);
   app.dispose();
 });
 

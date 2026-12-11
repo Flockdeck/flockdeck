@@ -10,6 +10,7 @@ import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewWorktree } from "../src/trees/NewWorktree.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
+import { ReviewTool } from "../src/review/Review.tsx";
 import { treeActions } from "../src/trees/actions.ts";
 import { loadScriptOffers } from "../src/runs/scripts.ts";
 import { gitFile, projectFile, repoFolder, repoOfPath, severalRepos } from "../src/repos/repos.ts";
@@ -69,6 +70,29 @@ test("a project that is one repository reads git at its folder and offers no rep
   assert.equal(x.app.gitCheckout(), "");
   assert.ok(statusCalls(x).every((c) => c === ""));
   assert.equal(view.root.querySelector("select[aria-label=Repository]"), null);
+});
+
+const checksAt = (x: Awaited<ReturnType<typeof fakeDesk>>) => x.host.calls.filter((c) => c.method === "checks.get").map((c) => (c.params as { checkout: string }).checkout);
+
+test("the Review pane shows the repository picked, and in a project that is one repository the project folder as before", { timeout: 20000 }, async (t) => {
+  const one = await fakeDesk();
+  t.after(one.done);
+  const single = await mount(h(App.Provider, { value: one.app }, h(ReviewTool, {})));
+  t.after(() => single.unmount());
+  await until(() => checksAt(one).length > 0);
+  assert.deepEqual([...new Set(checksAt(one))], [""]);
+
+  const x = await folderOfRepos();
+  t.after(x.done);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ReviewTool, {})));
+  t.after(() => view.unmount());
+  await until(() => checksAt(x).includes("/o/api"));
+  assert.ok(!checksAt(x).includes(""), "the folder of repositories is not read as one");
+  await settled(() => x.app.setRepo("web"));
+  await until(() => checksAt(x).at(-1) === "/o/web");
+  // Review opened on a checkout shows that one.
+  await settled(() => x.app.store.set({ reviewCheckout: "/o/api" }));
+  await until(() => checksAt(x).at(-1) === "/o/api");
 });
 
 test("Changes shows one repository picked from its list, and a commit goes to it", { timeout: 20000 }, async (t) => {
