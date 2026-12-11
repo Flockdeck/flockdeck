@@ -82,3 +82,42 @@ export function coalesce(run: () => Promise<unknown>, gap: number, now = () => D
     },
   };
 }
+
+/** The parts of a page that say whether it is shown. */
+export interface ShownPage {
+  visibilityState: string;
+  addEventListener(type: "visibilitychange", listener: () => void): void;
+  removeEventListener(type: "visibilitychange", listener: () => void): void;
+}
+
+/** Calls tick every ms; returns what stops it. */
+export type Every = (ms: number, tick: () => void) => () => void;
+
+const every: Every = (ms, tick) => {
+  const t = setInterval(tick, ms);
+  return () => clearInterval(t);
+};
+
+/**
+ * Reads now and then every ms while the page is shown. A hidden page, such
+ * as a minimised window or a phone's tab in the background, reads nothing
+ * until it is shown again, when it reads at once. Returns what stops it.
+ */
+export function pollWhileShown(page: ShownPage, read: () => void, ms: number, timer: Every = every): () => void {
+  let stop: (() => void) | undefined;
+  const changed = () => {
+    if (page.visibilityState === "hidden") {
+      stop?.();
+      stop = undefined;
+    } else if (!stop) {
+      read();
+      stop = timer(ms, read);
+    }
+  };
+  page.addEventListener("visibilitychange", changed);
+  changed();
+  return () => {
+    stop?.();
+    page.removeEventListener("visibilitychange", changed);
+  };
+}

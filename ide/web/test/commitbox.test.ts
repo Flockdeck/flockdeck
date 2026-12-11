@@ -11,6 +11,7 @@ import { commitBlocked } from "../src/changes/git.ts";
 import type { StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, window } from "./dom.ts";
+import { measure, measureAsync } from "./renders.ts";
 
 after(() => window.happyDOM.close());
 
@@ -144,4 +145,25 @@ test("stored messages give at most the kept number, of a sane length, and damage
   storage.setItem("flockdeck.commitMessages.p", "{");
   assert.deepEqual(recentMessages(storage, "p"), []);
   assert.deepEqual(recentMessages(storage, "q"), []);
+});
+
+test("typing a commit message with 2000 changed files draws none of their rows, and a status read that keeps them draws none", { timeout: 60000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, Array.from({ length: 2000 }, (_, i) => ({ path: `src/f${i}.ts`, index: ".", worktree: "M", conflict: false })));
+  x.host.addSession(x.p.id, "Fixes", { filesTouched: ["src/f1.ts"] });
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const box = view.root.querySelector<HTMLTextAreaElement>(".commit textarea")!;
+  const typing = await measure("20 keys in the commit message with 2000 changes", 20, (i) => {
+    box.value = "x".repeat(i + 1);
+    box.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  // Before, each key drew each row's checkbox and buttons: 80,000 renders.
+  assert.ok(!typing.by.has("ChangeRow"), `typing drew ${typing.by.get("ChangeRow")} rows`);
+  assert.ok((typing.by.get("Checkbox") ?? 0) <= 20, "only Amend's checkbox is drawn again");
+  const read = await measureAsync("a status read that changes nothing", () => x.app.refreshStatus());
+  assert.ok(read.get("ChangesTool"), "the status was read and shown");
+  assert.ok(!read.has("ChangeRow"), `a status read drew ${read.get("ChangeRow")} rows`);
 });

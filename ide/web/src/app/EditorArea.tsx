@@ -5,7 +5,8 @@ import { Button } from "../controls/index.ts";
 import { Splitter } from "./bits.tsx";
 import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
-import { useStore } from "./store.ts";
+import { useSelect } from "./store.ts";
+import { useUnsaved } from "../files/held.ts";
 import { GroupTab, MergedTab } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
@@ -88,8 +89,8 @@ function TabBody({ tab }: { tab: Tab }) {
 
 function NoSessions() {
   const app = useApp();
-  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn", "projects");
-  const none = !sessions.some((s) => s.projectId === projectId);
+  useAppPick("projectId", "conn", "projects");
+  const none = useSelect(app.store, (st) => !(st.sessions ?? []).some((s) => s.projectId === st.projectId));
   const keys = useKeys();
   return (
     <div class="centre">
@@ -113,7 +114,7 @@ function NoSessions() {
 export function EditorArea() {
   const app = useApp();
   const { layout, width } = useAppPick("layout", "width");
-  useStore(app.buffers.store); // dirty marks on tabs
+  useUnsaved(); // dirty marks on tabs
   const area = useRef<HTMLElement>(null);
   // Groups past the room the width has are drawn as one, as in a narrow window.
   const fit = fitGroups(layout, groupsAllowed(width));

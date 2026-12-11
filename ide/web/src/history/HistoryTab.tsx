@@ -4,6 +4,7 @@ import "./history.css";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { onFilesChanged } from "../compare/follow.ts";
 import { useLoad } from "../app/load.ts";
 import type { Tab } from "../app/layout.ts";
 import { Compare } from "../editor/views.ts";
@@ -14,16 +15,18 @@ import { authorLabel, entryLabel, readNow, readVersion, whenLabel } from "./mode
 
 export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> }) {
   const app = useApp();
-  // A change on disk adds a version, so each read follows the file tree.
-  const { treeTick } = useAppPick("treeTick", "conn", "projectId");
+  useAppPick("projectId");
   const ref = app.fileRef(tab);
-  const list = useLoad(() => app.transport.call("history.list", ref), [tab.path, tab.checkout, treeTick]);
+  // A change on disk to the file adds a version and changes the text now.
+  const follow = (again: () => void) => [onFilesChanged(app.transport, ref.projectId, ref.checkout, again, [ref.path])];
+  const list = useLoad(() => app.transport.call("history.list", ref), [ref.projectId, tab.path, tab.checkout], { follow });
   const [chosen, setChosen] = useState<string>();
   const entries = list.value?.entries;
   const shown = entries?.find((e) => e.id === chosen) ?? entries?.[0];
   const texts = useLoad(
     async () => (shown ? Promise.all([readVersion(app.transport, ref, shown.id), readNow(app.transport, ref)]) : undefined),
-    [shown?.id, tab.path, tab.checkout, treeTick],
+    [shown?.id, ref.projectId, tab.path, tab.checkout],
+    { follow },
   );
 
   if (list.error) return <Banner tone="error" title="Cannot show the history">{list.error}</Banner>;
@@ -74,8 +77,11 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
 
 export function FolderHistory({ tab }: { tab: Extract<Tab, { kind: "folderHistory" }> }) {
   const app = useApp();
-  const { treeTick } = useAppPick("treeTick", "projectId");
-  const list = useLoad(() => app.transport.call("history.folder", app.fileRef(tab)), [tab.path, tab.checkout, treeTick]);
+  useAppPick("projectId");
+  const ref = app.fileRef(tab);
+  const list = useLoad(() => app.transport.call("history.folder", ref), [ref.projectId, tab.path, tab.checkout], {
+    follow: (again) => [onFilesChanged(app.transport, ref.projectId, ref.checkout, again, [ref.path])],
+  });
   const where = tab.path || "the project";
   if (list.error) return <Banner tone="error" title="Cannot show the history">{list.error}</Banner>;
   if (!list.value) return <Loading text="Loading history..." />;

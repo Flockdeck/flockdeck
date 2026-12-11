@@ -11,7 +11,7 @@ import { isMac, useApp, useAppPick } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
-import { isDirty } from "../files/buffers.ts";
+import { useUnsaved } from "../files/held.ts";
 import { inDesktopWindow, lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
@@ -208,7 +208,7 @@ export function Disconnected() {
   const app = useApp();
   const { conn, everConnected, quit } = useAppPick("conn", "everConnected", "quit");
   const remote = useContext(RemoteContext);
-  const buffers = useStore(app.buffers.store).all;
+  const dirty = useUnsaved().length;
   const [copied, setCopied] = useState<boolean>();
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState<string>();
@@ -228,7 +228,6 @@ export function Disconnected() {
     keepToken(token);
     app.transport.retryNow();
   };
-  const dirty = Object.values(buffers).filter(isDirty).length;
   return (
     <Dialog
       title={`Lost connection to ${app.machine}`}

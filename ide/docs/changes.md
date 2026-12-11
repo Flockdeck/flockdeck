@@ -72,6 +72,31 @@ Features:
 
 Fixes:
 
+- The phone starts with less to download: the desktop window's code is
+  no longer part of the first file, so a phone fetches 86 KB compressed
+  before its first screen instead of 119 KB.
+
+- The window keeps up while a session writes many files. The file tree
+  reads its open folders once for a burst of changes instead of once for
+  each, and draws again only the rows that changed; a file's history
+  reads again only when that file changes; and the phone's search reads
+  the project's file names only when a search needs them.
+
+- With many sessions running, a session's event redraws its own row in
+  Sessions and the counts that changed, not every row, the tool buttons,
+  the toolbar and the Changes list.
+
+- Typing redraws less with many tabs open: a keystroke no longer draws
+  every tab of every editor group again, only when a file becomes saved
+  or unsaved.
+
+- A minimised window stops asking the host for its sessions' memory and
+  processor use every two seconds, and asks again when it is shown.
+
+- Typing a commit message keeps up with thousands of changed files. Each
+  key drew every file's row again; now no row is drawn for a key, or for
+  a status read that leaves the row as it was.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no

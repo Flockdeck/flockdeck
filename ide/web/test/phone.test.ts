@@ -23,6 +23,8 @@ import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
+import { Search } from "../src/phone/files/Search.tsx";
+import { useState } from "preact/hooks";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
 
@@ -559,4 +561,30 @@ test("the merge card counts each check's outcome beside why the merge is blocked
   t.after(() => view.unmount());
   await until(() => /Checks: 1 passed, 1 failed/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /Blocked: lint failed\./);
+});
+
+test("the phone's search reads the project's file names again after changes on disk only when a search needs them", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "x\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  let type: (q: string) => void = () => {};
+  function Field() {
+    const [query, setQuery] = useState("");
+    type = setQuery;
+    return h(Search, { query, onQuery: setQuery, onOpen: () => {} });
+  }
+  const view = await mount(h(App.Provider, { value: app }, h(Field, null)));
+  t.after(() => view.unmount());
+  const reads = () => host.calls.filter((c) => c.method === "files.names").length;
+  await until(() => reads() === 1);
+  for (let i = 0; i < 20; i++) host.touch(p.id, `new${i}.ts`, "x\n");
+  await new Promise((r) => setTimeout(r, 300));
+  await settled();
+  assert.equal(reads(), 1, "with no search, changes on disk read no names");
+  await settled(() => type("new1"));
+  await until(() => view.root.textContent!.includes("new19.ts"));
+  assert.equal(reads(), 2, "a search reads them once");
 });

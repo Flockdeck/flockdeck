@@ -7,7 +7,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
-import { useStore } from "../app/store.ts";
+import { useHeld } from "../files/held.ts";
 import { Compare } from "../editor/views.ts";
 import { fileKey, isDirty, type Buffer } from "../files/buffers.ts";
 import { Changed, useBuffer } from "../files/FileTabs.tsx";
@@ -36,7 +36,7 @@ export function CompareFilesTab({ tab }: { tab: Extract<Tab, { kind: "compareFil
   const { key, buffer } = useBuffer(tab);
   // The right side is the editor's text where another tab has it open, else the disk's.
   const other = tab.with ? app.fileRef({ path: tab.with, checkout: tab.checkout }) : undefined;
-  const held = useStore(app.buffers.store).all[other ? fileKey(other) : ""];
+  const held = useHeld(other ? fileKey(other) : "");
   const disk = useLoad(async () => (other && held?.status !== "ready" ? readWorking(app.transport, other) : undefined), [tab.with, held?.status === "ready"], {
     follow: (again) => (tab.with ? [onFilesChanged(app.transport, projectId, tab.checkout, again, [tab.with])] : []),
   });

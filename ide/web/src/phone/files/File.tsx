@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { useStore } from "../../app/store.ts";
+import { useHeld } from "../../files/held.ts";
 import { Banner, Button, Placeholder } from "../../controls/index.ts";
 import { CodeEditor, Compare } from "../../editor/views.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
@@ -19,7 +19,7 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   const { conn, projectId } = useAppPick("conn", "projectId");
   const ref = app.fileRef({ path: p.path, checkout: "" });
   const key = fileKey(ref);
-  const buffer = useStore(app.buffers.store).all[key];
+  const buffer = useHeld(key);
   const [comparing, setComparing] = useState(false);
   const [looking, setLooking] = useState<HistoryView>();
   const connected = conn.status === "connected";

@@ -1,10 +1,12 @@
 // The changed files, commit, push, pull and fetch. A file's diff opens in a
 // tab of its own (DiffTab.tsx), as review does.
-import { useEffect } from "preact/hooks";
-import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
+import { useEffect, useRef } from "preact/hooks";
+import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { useSelect } from "../app/store.ts";
+import { memo } from "../app/memo.ts";
 import { refocus } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
@@ -30,14 +32,36 @@ const amendText = (last: LastCommit) =>
     ? `Replaces "${visible(last.subject)}", which is already on ${last.pushed.map(visible).join(", ")}. A plain push is then refused there; Push... offers to replace it with force with lease.`
     : `Replaces "${visible(last.subject)}".`;
 
+/**
+ * Whether two session lists say the same about who edited what, which is all
+ * the list shows of them: most session events change only a state.
+ */
+function sameEdits(a: readonly Session[], b: readonly Session[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((x, i) => {
+    const y = b[i]!;
+    const files = x.filesTouched ?? [];
+    const others = y.filesTouched ?? [];
+    return (
+      x.id === y.id && x.name === y.name && x.projectId === y.projectId && x.checkout === y.checkout && (x.state === "exited") === (y.state === "exited") &&
+      files.length === others.length && files.every((f, j) => f === others[j])
+    );
+  });
+}
+
 export function ChangesTool() {
   const app = useApp();
-  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
-    "status", "statusError", "projectId", "checkout", "sessions", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
+  const { status, statusError, projectId, checkout, pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
+    "status", "statusError", "projectId", "checkout", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
   );
+  const sessions = useSelect(app.store, (s) => s.sessions ?? [], sameEdits);
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
   const menu = useMenu();
+  // The rows' handlers, one object across redraws, so that typing a commit
+  // message or a status read that leaves a row as it was does not draw it again.
+  const on = useRef(noHandlers);
 
   useEffect(() => {
     void app.refreshStatus();
@@ -128,6 +152,25 @@ export function ChangesTool() {
     copyItem("Copy path", c.path, (t) => app.say(t)),
   ];
 
+  // Who edited each file, worked out once rather than for each row.
+  const touchedBy = new Map<string, string[]>();
+  for (const s of sessions) {
+    if (s.projectId !== base.projectId || s.checkout !== status.checkout.path) continue;
+    for (const f of s.filesTouched ?? []) touchedBy.set(f, [...(touchedBy.get(f) ?? []), s.name]);
+  }
+  on.current = {
+    menu: (e, c) => menu.open(e, items(c)),
+    check: (path, on) => {
+      const next = new Set(off);
+      if (on) next.delete(path);
+      else next.add(path);
+      setOff(next);
+    },
+    open: (path, conflict) => app.open({ kind: conflict ? "conflict" : "diff", path, checkout }),
+    unstage: (c) => void app.unstage(c),
+    revert: (c) => revert([c]),
+  };
+
   return (
     <>
       {header}
@@ -165,46 +208,19 @@ export function ChangesTool() {
         {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
         {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
         {changes.map((c) => (
-          <div class="change" key={c.path} onContextMenu={(e) => menu.open(e, items(c))}>
-            <Checkbox
-              label={visible(c.path)}
-              hideLabel
-              checked={!off.has(c.path)}
-              disabled={app.readOnly}
-              onChange={(on) => {
-                const next = new Set(off);
-                if (on) next.delete(c.path);
-                else next.add(c.path);
-                setOff(next);
-              }}
-            />
-            <div class="grow change-names">
-              <button
-                type="button"
-                class="change-path"
-                title={visible(c.path)}
-                aria-label={`Show diff of ${visible(c.path)}`}
-                onClick={() => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout })}
-              >
-                {visible(baseOf(c.path))}
-              </button>
-              <span class={c.conflict ? "list-line is-bad" : "list-line"}>
-                {c.conflict
-                  ? "conflict"
-                  : sessions
-                      .filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path && s.filesTouched?.includes(c.path)).map((s) => s.name).join(", ") ||
-                    "no session recorded"}
-              </span>
-            </div>
-            {canUnstage(c) && (
-              <Button small variant="link" disabledReason={why} onClick={() => void app.unstage(c)}>
-                Unstage
-              </Button>
-            )}
-            <Button small variant="link" disabledReason={why} onClick={() => revert([c])}>
-              Revert
-            </Button>
-          </div>
+          <ChangeRow
+            key={c.path}
+            path={c.path}
+            from={c.from}
+            index={c.index}
+            worktree={c.worktree}
+            conflict={c.conflict}
+            checked={!off.has(c.path)}
+            by={c.conflict ? "" : touchedBy.get(c.path)?.join(", ") ?? ""}
+            why={why}
+            readOnly={app.readOnly}
+            on={on}
+          />
         ))}
       </div>
       <div class="tool-foot commit">
@@ -327,6 +343,46 @@ export function ChangesTool() {
 type Base = { projectId: string; checkout: string };
 
 /** Asks for a message and puts the checkout's tracked changes aside: all of them, or only those of paths. */
+const noHandlers: RowHandlers = { menu() {}, check() {}, open() {}, unstage() {}, revert() {} };
+
+interface RowHandlers {
+  menu(e: MouseEvent, c: Change): void;
+  check(path: string, on: boolean): void;
+  open(path: string, conflict: boolean): void;
+  unstage(c: Change): void;
+  revert(c: Change): void;
+}
+
+/** A changed file's row. Drawn again only when its own props change. */
+const ChangeRow = memo(function ChangeRow(p: Change & { checked: boolean; by: string; why: string | undefined; readOnly: boolean; on: { current: RowHandlers } }) {
+  const c: Change = { path: p.path, from: p.from, index: p.index, worktree: p.worktree, conflict: p.conflict };
+  return (
+    <div class="change" onContextMenu={(e) => p.on.current.menu(e, c)}>
+      <Checkbox label={visible(p.path)} hideLabel checked={p.checked} disabled={p.readOnly} onChange={(on) => p.on.current.check(p.path, on)} />
+      <div class="grow change-names">
+        <button
+          type="button"
+          class="change-path"
+          title={visible(p.path)}
+          aria-label={`Show diff of ${visible(p.path)}`}
+          onClick={() => p.on.current.open(p.path, p.conflict)}
+        >
+          {visible(baseOf(p.path))}
+        </button>
+        <span class={p.conflict ? "list-line is-bad" : "list-line"}>{p.conflict ? "conflict" : p.by || "no session recorded"}</span>
+      </div>
+      {canUnstage(c) && (
+        <Button small variant="link" disabledReason={p.why} onClick={() => p.on.current.unstage(c)}>
+          Unstage
+        </Button>
+      )}
+      <Button small variant="link" disabledReason={p.why} onClick={() => p.on.current.revert(c)}>
+        Revert
+      </Button>
+    </div>
+  );
+});
+
 function stash(app: Controller, base: Base, paths?: string[]): void {
   // One file is named: it may be the row the menu was opened on, not a checked one.
   const some = !paths ? "" : paths.length === 1 ? visible(paths[0]!) : `${paths.length} checked files`;

@@ -3,8 +3,11 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { lazy } from "../src/app/lazy.tsx";
 import { button, mount, settled, until, window } from "./dom.ts";
+import { readWebFile } from "./webfiles.ts";
 
 after(() => window.happyDOM.close());
 
@@ -44,4 +47,27 @@ test("once loaded, the next view of its kind shows at once", { timeout: 20000 },
   t.after(() => second.unmount());
   assert.equal(second.root.textContent, "Hello Grace");
   assert.ok(loads === 1);
+});
+
+/** The source files path imports statically, path included: what loads with it in one chunk. */
+function staticImports(path: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(path)) return seen;
+  seen.add(path);
+  const code = readWebFile(path).replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of code.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^;"]*?\sfrom\s+)?"(\.[^"]+)"/gm)) {
+    const target = join(dirname(path), m[1]!).replaceAll("\\", "/");
+    if (existsSync(join(process.cwd(), target)) && /\.tsx?$/.test(target)) staticImports(target, seen);
+  }
+  return seen;
+}
+
+test("the start of the app, local or remote, does not carry the desktop window", () => {
+  const local = staticImports("src/main.tsx");
+  const remote = staticImports("src/pair/start.tsx");
+  // The walk follows imports: the phone's lazy shell is reached from both.
+  assert.ok(local.has("src/phone/app/Adaptive.tsx") && remote.has("src/phone/app/Adaptive.tsx"), "the walk reaches Adaptive");
+  for (const start of [local, remote]) {
+    assert.ok(!start.has("src/app/Shell.tsx"), "the desktop window loads when it first shows");
+    assert.ok(!start.has("src/phone/app/PhoneShell.tsx"), "the phone's window loads when it first shows");
+  }
 });

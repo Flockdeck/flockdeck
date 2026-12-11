@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import "../devices/devices.css";
 import { Controller } from "../app/controller.ts";
 import { App } from "../app/ctx.ts";
-import { Shell } from "../app/Shell.tsx";
 import { widthClass } from "../app/layout.ts";
 import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
@@ -398,7 +397,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
   return (
     <App.Provider value={live.app}>
       <RemoteContext.Provider value={{ machineId: machine.id, leave, forget, trouble: is, granting: grant }}>
-        <Adaptive desk={() => <Shell />} />
+        <Adaptive />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <div class="remote-over">{screen}</div>}
         {ask}

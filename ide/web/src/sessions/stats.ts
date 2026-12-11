@@ -1,8 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { pollWhileShown } from "../app/reads.ts";
 import type { SessionStats } from "../../../proto/ts/proto.ts";
 
-// The host samples only when asked, so asking stops when this is not shown.
+// The host samples only when asked, so asking stops when this is not shown,
+// and while the window is hidden.
 export function useStats(): SessionStats[] | undefined {
   const app = useApp();
   const connected = useAppPick("conn").conn.status === "connected";
@@ -15,11 +17,10 @@ export function useStats(): SessionStats[] | undefined {
         (r) => current && setStats(r.stats),
         () => current && setStats(undefined),
       );
-    read();
-    const timer = setInterval(read, 2000);
+    const stop = pollWhileShown(document, read, 2000);
     return () => {
       current = false;
-      clearInterval(timer);
+      stop();
     };
   }, [connected]);
   return stats;

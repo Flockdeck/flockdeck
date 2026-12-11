@@ -4,10 +4,11 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
+import { onFilesChanged } from "../../compare/follow.ts";
 import { useLoad } from "../../app/load.ts";
 import { Placeholder } from "../../controls/index.ts";
-import { fileKey, isDirty } from "../../files/buffers.ts";
-import { useStore } from "../../app/store.ts";
+import { fileKey } from "../../files/buffers.ts";
+import { useUnsaved } from "../../files/held.ts";
 import { rank, textSearch, type SearchState } from "../../search/search.ts";
 import { useMask } from "../../search/mask.ts";
 import { MaskField } from "../../search/MaskField.tsx";
@@ -26,18 +27,18 @@ export function Search(p: {
   file?: ComponentChildren;
 }) {
   const app = useApp();
-  const { projectId, treeTick } = useAppPick("projectId", "treeTick");
-  const buffers = useStore(app.buffers.store).all;
+  const { projectId } = useAppPick("projectId");
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; state: SearchState }>();
   const query = p.query.trim();
   // The project's mask, as the desk's search box keeps it.
   const [mask, setMask] = useMask(projectId);
 
-  // A failed read shows no names, and the text search still works.
+  // A failed read shows no names, and the text search still works. Changes
+  // on disk read the names again once a search needs them.
   const names = useLoad(
     () => app.transport.call("files.names", { projectId: projectId!, checkout: "" }).then((r) => r.paths, () => []),
-    [projectId, treeTick],
-    { skip: !projectId },
+    [projectId],
+    { skip: !projectId, paused: !query, follow: (again) => [onFilesChanged(app.transport, projectId, "", again)] },
   ).value;
 
   useEffect(() => {
@@ -55,7 +56,7 @@ export function Search(p: {
   const matches = rank(query, names ?? [], (n) => n, 50);
   const current = found?.query === query ? found : undefined;
   const state = current?.state ?? "running";
-  const unsaved = Object.values(buffers).filter((b) => isDirty(b) && b.ref.projectId === projectId);
+  const unsaved = useUnsaved((b) => b.ref.projectId === projectId).map((k) => app.buffers.get(k)!);
 
   const file = (path: string, note?: string) => (
     <button key={path} type="button" class="phone-result" onClick={() => p.onOpen(path)}>

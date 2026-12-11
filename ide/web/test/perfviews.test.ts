@@ -20,6 +20,7 @@ import { TestsDock } from "../src/testing/TestsDock.tsx";
 import { ResultsDock } from "../src/editor/lsp/Results.tsx";
 import { DebugDock } from "../src/debug/DebugDock.tsx";
 import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
+import { Shell } from "../src/app/Shell.tsx";
 import { fileKey } from "../src/files/buffers.ts";
 import type { CoverSpan, LSPDiagnostic, TestNode, TestTree } from "../../proto/ts/proto.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -198,4 +199,34 @@ test("the merge editor on a 19,400-line file of 200 conflicts: moving between bl
   await until(() => app.buffers.get(key)?.status === "ready");
   const other = await measure("10 edits to another file", 10, (i) => app.buffers.edit(key, `other ${i}\n`));
   assert.equal(other.by.get("ConflictTab") ?? 0, 0);
+});
+
+test("a session's state changing redraws its own row of 40, and not the stripe, the toolbar or the changes", { timeout: 60000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const list = Array.from({ length: 40 }, (_, i) => host.addSession(p.id, `s${i}`, { state: "idle" }));
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));
+  t.after(() => view.unmount());
+  app.showTool("sessions", false);
+  await until(() => view.root.querySelectorAll(".session-row").length === 40);
+  const flip = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      host.setSession(list[i]!.id, { state: i % 2 ? "idle" : "working" });
+      await settled();
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    await settled();
+  };
+  const sessions = await measureAsync("10 session events with Sessions open", () => flip(10));
+  // Before, each event drew all 40 rows, the 13 stripe buttons and the toolbar.
+  assert.equal(sessions.get("SessionRow"), 10, "one row an event");
+  for (const name of ["Stripe", "Toolbar", "NoSessions"]) assert.ok(!sessions.has(name), `${name} drawn ${sessions.get(name)} times`);
+  app.showTool("changes", false);
+  await until(() => !!view.root.querySelector(".changes-list"));
+  const changes = await measureAsync("10 session events with Changes open", () => flip(10));
+  // Drawn only for the git status the events read again, which is read once a burst.
+  assert.ok((changes.get("ChangesTool") ?? 0) <= 2, `the changes drawn ${changes.get("ChangesTool")} times`);
 });
