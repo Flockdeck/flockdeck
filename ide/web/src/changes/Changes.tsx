@@ -20,6 +20,7 @@ import { committedWhole } from "./git.ts";
 import { setPullMode } from "./pullmode.ts";
 import { undoLastCommit } from "../gitlog/branchops.ts";
 import { ignore } from "../files/ignore.ts";
+import { applyClipboardPatch, copyPatch } from "./patch.ts";
 import type { Operation } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 
@@ -124,6 +125,7 @@ export function ChangesTool() {
     ...(c.index === "?"
       ? [{ label: "Add to .gitignore", disabled: !!why, run: () => void app.attempt(() => ignore(app, { projectId: projectId!, checkout }, c.path, c.path.endsWith("/"))) }]
       : []),
+    ...(c.index !== "?" ? [{ label: toStash(c).length > 1 ? `Copy ${toStash(c).length} checked files as a patch` : "Copy as patch", run: () => void app.attempt(() => copyPatch(app, base, toStash(c))) }] : []),
     copyItem("Copy path", c.path, (t) => app.say(t)),
   ];
 
@@ -261,6 +263,9 @@ export function ChangesTool() {
           </Button>
           <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareTree", checkout })}>
             Compare with branch...
+          </Button>
+          <Button small variant="link" disabledReason={why ?? (op ? "Finish or abort the operation in progress first" : undefined)} onClick={() => void app.attempt(() => applyClipboardPatch(app, base))}>
+            Apply patch from clipboard...
           </Button>
         </div>
         {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}

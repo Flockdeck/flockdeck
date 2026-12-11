@@ -101,6 +101,8 @@ var Methods = []Method{
 	watch("vcs.log", LogParams{}, LogResult{}),
 	watch("vcs.show", ShowParams{}, CommitDetail{}),
 	watch("vcs.worktreeDiff", WorktreeDiffParams{}, WorktreeDiff{}),
+	watch("vcs.patch", PatchParams{}, DiffResult{}),
+	owner("vcs.applyPatch", ApplyPatchParams{}, ApplyPatchResult{}),
 	watch("vcs.blame", PathParams{}, BlameResult{}),
 	watch("vcs.lineLog", LineLogParams{}, LineLogResult{}),
 	watch("vcs.fileAt", FileAtParams{}, FileAtResult{}),

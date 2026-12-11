@@ -89,37 +89,41 @@ func watchRead(c *api.Conn, dir string, p any) (release func(), err error) {
 	if c.Role() == proto.RoleOwner {
 		return release, nil
 	}
-	path, read := readOf(p)
+	paths, read := readOf(p)
 	if read > 0 {
 		if release, err = c.Reserve(int64(read)); err != nil {
 			return nil, err
 		}
 	}
-	if files.InGit(dir, path) {
-		release()
-		return nil, api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+	for _, path := range paths {
+		if files.InGit(dir, path) {
+			release()
+			return nil, api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+		}
 	}
 	return release, nil
 }
 
-// readOf is the path a read names, and the most it holds in memory, which a
+// readOf is the paths a read names, and the most it holds in memory, which a
 // Watch device has to have room for.
-func readOf(p any) (path string, read int) {
+func readOf(p any) (paths []string, read int) {
 	switch p := p.(type) {
 	case proto.DiffParams:
-		return p.Path, maxDiffRead
+		return []string{p.Path}, maxDiffRead
 	case proto.LogParams:
-		return p.Path, maxLogRead
-	case proto.ShowParams:
-		return "", maxLogRead
+		return []string{p.Path}, maxLogRead
+	case proto.ShowParams, proto.WorktreeDiffParams:
+		return nil, maxLogRead
 	case proto.PathParams:
-		return p.Path, maxBlameRead
+		return []string{p.Path}, maxBlameRead
+	case proto.PathsParams:
+		return p.Paths, maxDiffRead
 	case proto.LineLogParams:
-		return p.Path, maxLineLogRead
+		return []string{p.Path}, maxLineLogRead
 	case proto.FileAtParams:
-		return p.Path, proto.MaxFileSize
+		return []string{p.Path}, proto.MaxFileSize
 	}
-	return "", 0
+	return nil, 0
 }
 
 // target is the checkout of a request whose params embed CheckoutParams.
@@ -186,6 +190,23 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes) {
 	handle(srv, resolve, h, "vcs.worktreeDiff", nil, target[proto.WorktreeDiffParams],
 		func(ctx context.Context, dir string, p proto.WorktreeDiffParams) (proto.WorktreeDiff, error) {
 			return WorktreeDiff(ctx, dir, p.Ref)
+		})
+	handle(srv, resolve, h, "vcs.patch", nil, target[proto.PatchParams],
+		func(ctx context.Context, dir string, p proto.PatchParams) (proto.DiffResult, error) {
+			return Patch(ctx, dir, p.Paths)
+		})
+	handle(srv, resolve, h, "vcs.applyPatch",
+		// Only paths that passed every check are read into local history.
+		func(ctx context.Context, dir string, p proto.ApplyPatchParams) []string {
+			paths, err := patchFiles(ctx, dir, p.Patch)
+			if err != nil || p.Check {
+				return nil
+			}
+			return paths
+		},
+		target[proto.ApplyPatchParams],
+		func(ctx context.Context, dir string, p proto.ApplyPatchParams) (proto.ApplyPatchResult, error) {
+			return ApplyPatch(ctx, dir, p.Patch, p.Check)
 		})
 	handle(srv, resolve, h, "vcs.log", nil, target[proto.LogParams],
 		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {

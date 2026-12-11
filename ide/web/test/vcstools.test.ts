@@ -13,6 +13,7 @@ import { ChangesTool } from "../src/changes/Changes.tsx";
 import { GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { StashesTab } from "../src/gitlog/Stashes.tsx";
 import { CompareTreeTab } from "../src/compare/CompareTreeTab.tsx";
+import { applyClipboardPatch } from "../src/changes/patch.ts";
 import { ignorePath, ignoreLine, withIgnored } from "../src/files/ignore.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
@@ -186,4 +187,13 @@ test("the working tree against a branch lists the files that differ, each openin
   assert.match(tab.root.textContent!, /renamed from old\.txt/);
   await settled(() => button(tab.root, "a.txt").click());
   assert.deepEqual(app.activeTab(), { kind: "compareRef", path: "a.txt", checkout: "", ref: "main" });
+});
+
+test("a patch from the clipboard is checked, then applied only once the files it changes are confirmed", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  await settled(() => applyClipboardPatch(app, { projectId, checkout: "" }, async () => "the patch"));
+  assert.deepEqual(sent(host, "vcs.applyPatch"), [{ projectId, checkout: "", patch: "the patch", check: true }]);
+  assert.match(dialog(view.root).textContent!, /Apply the patch from the clipboard\?.*It changes a\.txt\./);
+  await settled(() => button(dialog(view.root), "Apply").click());
+  assert.deepEqual(sent(host, "vcs.applyPatch").at(-1), { projectId, checkout: "", patch: "the patch" });
 });

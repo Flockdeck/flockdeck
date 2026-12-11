@@ -9,6 +9,7 @@ import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bi
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { compareWithClipboard } from "../compare/model.ts";
 import { ignore } from "./ignore.ts";
+import { applyFilePatch } from "../changes/patch.ts";
 import { useApp } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { useCurrent, useSelect } from "../app/store.ts";
@@ -323,6 +324,9 @@ export function FileTree() {
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
             copyItem("Copy path", path, (t) => app.say(t)),
             { label: "Add to .gitignore", disabled, run: () => void app.attempt(() => ignore(app, { projectId: project!.id, checkout }, path, entry.kind === "dir")) },
+            ...(entry.kind === "file" && /\.(patch|diff)$/i.test(path)
+              ? [{ label: "Apply patch...", disabled, run: () => void app.attempt(() => applyFilePatch(app, { projectId: project!.id, checkout }, path)) }]
+              : []),
           ]
         : []),
       ...(entry ? compareItems(path, entry.kind === "dir") : []),

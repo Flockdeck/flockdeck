@@ -63,6 +63,15 @@ export interface AgentRole {
   briefing: string;
 }
 
+export interface ApplyPatchParams extends CheckoutParams {
+  patch: string;
+  check?: boolean;
+}
+
+export interface ApplyPatchResult {
+  files: string[];
+}
+
 export interface ApproveSpawnParams {
   id: string;
   allow: boolean;
@@ -1874,6 +1883,8 @@ export interface Methods {
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
   "vcs.worktreeDiff": { params: WorktreeDiffParams; result: WorktreeDiff };
+  "vcs.patch": { params: PathsParams; result: DiffResult };
+  "vcs.applyPatch": { params: ApplyPatchParams; result: ApplyPatchResult };
   "vcs.blame": { params: PathParams; result: BlameResult };
   "vcs.lineLog": { params: LineLogParams; result: LineLogResult };
   "vcs.fileAt": { params: FileAtParams; result: FileAtResult };
@@ -2103,6 +2114,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.log": "watch",
   "vcs.show": "watch",
   "vcs.worktreeDiff": "watch",
+  "vcs.patch": "watch",
+  "vcs.applyPatch": "owner",
   "vcs.blame": "watch",
   "vcs.lineLog": "watch",
   "vcs.fileAt": "watch",

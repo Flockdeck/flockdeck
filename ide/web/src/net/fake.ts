@@ -1136,6 +1136,10 @@ export class FakeHost {
         this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
         return { conflicts: files };
       }
+      case "vcs.patch":
+        return { diff: "diff --git a/" + p.paths.join(" ") + "\n", binary: false, truncated: false };
+      case "vcs.applyPatch":
+        return { files: ["a.txt"] };
       case "vcs.worktreeDiff":
         return { commit: "c".repeat(40), files: this.worktreeFiles };
       case "vcs.stashes":

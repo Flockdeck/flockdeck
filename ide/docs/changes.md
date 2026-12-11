@@ -62,6 +62,11 @@ Fixes:
 - Compare with branch, in Changes, and Compare with the working tree, on a
   commit of the git log, list the tracked files that differ between it and
   the working tree. Each opens beside the working copy.
+- Copy as patch, on a file in Changes, copies the changes to it or the
+  checked files. Apply patch from clipboard, in Changes, and Apply patch on
+  a .patch or .diff file in the tree, say which files a patch changes and
+  apply it once confirmed. A patch with links or submodules, or paths
+  outside the checkout or through a link, is refused.
 - Stash this file, or the checked files, from a file's menu in Changes. A
   stash can be applied to a new branch made at the commit it was made on,
   from Stashes, where it applies without conflicts.

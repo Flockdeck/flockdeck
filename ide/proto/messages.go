@@ -511,6 +511,25 @@ type WorktreeDiffParams struct {
 	Ref string `json:"ref"`
 }
 
+// PatchParams makes a patch of the changes to Paths since the last commit.
+type PatchParams = PathsParams
+
+// ApplyPatchParams applies Patch, at most MaxPatch bytes, to the working
+// tree. With Check it is only checked, and nothing is written.
+type ApplyPatchParams struct {
+	CheckoutParams
+	Patch string `json:"patch"`
+	Check bool   `json:"check,omitempty"`
+}
+
+// MaxPatch is the largest patch applied.
+const MaxPatch = 512 << 10
+
+// ApplyPatchResult is the files the patch changes, under the checkout.
+type ApplyPatchResult struct {
+	Files []string `json:"files"`
+}
+
 // MaxRefName is the longest ref name taken.
 const MaxRefName = 255
 

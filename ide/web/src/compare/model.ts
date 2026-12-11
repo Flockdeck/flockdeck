@@ -114,7 +114,7 @@ export async function readClipboard(read: () => Promise<string>): Promise<string
   try {
     text = await read();
   } catch {
-    throw new Error("The clipboard cannot be read here. Allow the page to read it, or paste into a new file and compare with that.");
+    throw new Error("The clipboard cannot be read here. Allow the page to read it, or paste it into a new file and use that.");
   }
   if (new TextEncoder().encode(text).length > MaxFileSize) throw new Error(`The clipboard holds more than ${MaxFileSize >> 20} MB of text.`);
   return text;
