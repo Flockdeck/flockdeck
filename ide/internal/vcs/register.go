@@ -183,6 +183,10 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes) {
 			}
 			return Diff(ctx, dir, p.Path, SinceCommit)
 		})
+	handle(srv, resolve, h, "vcs.worktreeDiff", nil, target[proto.WorktreeDiffParams],
+		func(ctx context.Context, dir string, p proto.WorktreeDiffParams) (proto.WorktreeDiff, error) {
+			return WorktreeDiff(ctx, dir, p.Ref)
+		})
 	handle(srv, resolve, h, "vcs.log", nil, target[proto.LogParams],
 		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
 			res, err := Log(ctx, dir, p)

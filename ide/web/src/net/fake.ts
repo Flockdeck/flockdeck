@@ -138,6 +138,8 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** What vcs.worktreeDiff lists. */
+  worktreeFiles: { path: string; from?: string; status: string }[] = [];
   /** Files an operation stops on, as conflicts. */
   stopOn: string[] = [];
   ahead = 0;
@@ -1134,6 +1136,8 @@ export class FakeHost {
         this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
         return { conflicts: files };
       }
+      case "vcs.worktreeDiff":
+        return { commit: "c".repeat(40), files: this.worktreeFiles };
       case "vcs.stashes":
         return { stashes: this.stashList };
       case "vcs.stash":

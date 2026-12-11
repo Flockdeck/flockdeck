@@ -100,6 +100,7 @@ var Methods = []Method{
 	watch("vcs.diff", DiffParams{}, DiffResult{}),
 	watch("vcs.log", LogParams{}, LogResult{}),
 	watch("vcs.show", ShowParams{}, CommitDetail{}),
+	watch("vcs.worktreeDiff", WorktreeDiffParams{}, WorktreeDiff{}),
 	watch("vcs.blame", PathParams{}, BlameResult{}),
 	watch("vcs.lineLog", LineLogParams{}, LineLogResult{}),
 	watch("vcs.fileAt", FileAtParams{}, FileAtResult{}),

@@ -1,0 +1,54 @@
+// The tracked files of the working tree that differ from a branch or commit,
+// each opening the file at it beside the working copy.
+import { Banner, Placeholder } from "../controls/index.ts";
+import { Loading } from "../app/bits.tsx";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import type { Tab } from "../app/layout.ts";
+import { useLoad } from "../app/load.ts";
+import { useOpen } from "../app/open.ts";
+import { BranchPick } from "../gitlog/BranchPick.tsx";
+import { ChangedFiles } from "../gitlog/ChangedFiles.tsx";
+import { refLabel } from "./model.ts";
+
+export function CompareTreeTab({ tab }: { tab: Extract<Tab, { kind: "compareTree" }> }) {
+  const app = useApp();
+  const open = useOpen();
+  const { projectId, treeTick } = useAppPick("projectId", "treeTick");
+  const diff = useLoad(
+    async () => (tab.ref ? app.transport.call("vcs.worktreeDiff", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref }) : undefined),
+    [projectId, tab.checkout, tab.ref, treeTick],
+  );
+  const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);
+  const body = () => {
+    if (!tab.ref) return <Placeholder>Pick a branch to compare the working tree with.</Placeholder>;
+    if (diff.error) return <Banner tone="error" title="Cannot compare the working tree">{diff.error}</Banner>;
+    if (!diff.value) return <Loading text="Comparing..." />;
+    const ref = tab.ref;
+    return (
+      <>
+        <p class="muted compare-notes">Files that differ between {refLabel(ref)} and the working tree. Untracked files are not compared.</p>
+        <div class="diff-rows">
+          <ChangedFiles
+            files={diff.value.files}
+            truncated={diff.value.truncated}
+            none={`The working tree is the same as ${refLabel(ref)}.`}
+            show={(f) => open({ kind: "compareRef", path: f.path, checkout: tab.checkout, ref })}
+          />
+        </div>
+      </>
+    );
+  };
+  return (
+    <div class="diff">
+      <BranchPick
+        label="Compare the working tree with"
+        value={tab.ref ?? ""}
+        first="Pick a branch"
+        extra={tab.ref && !isBranch ? [{ value: tab.ref, label: refLabel(tab.ref) }] : []}
+        focus={!tab.ref}
+        onPick={(ref) => ref && open({ kind: "compareTree", checkout: tab.checkout, ref })}
+      />
+      {body()}
+    </div>
+  );
+}

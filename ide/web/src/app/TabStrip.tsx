@@ -35,6 +35,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: `${baseOf(tab.path)} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "fileAt":
       return { title: `${baseOf(tab.path)} at ${shortId(tab.ref)}` };
+    case "compareTree":
+      return { title: `Working tree vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "compareFiles": {
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
       return { title: `${baseOf(tab.path)}${b && isDirty(b) ? " •" : ""} vs ${tab.with ? baseOf(tab.with) : "clipboard"}` };

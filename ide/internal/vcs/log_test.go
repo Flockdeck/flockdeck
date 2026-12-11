@@ -276,3 +276,32 @@ func TestLogOfAFolderListsTheCommitsUnderIt(t *testing.T) {
 		t.Errorf("folder log: %+v", res.Commits)
 	}
 }
+
+// The working tree against a branch lists the tracked files that differ,
+// renames as renames, and not untracked files; a ref that cannot be one is
+// refused before git sees it.
+func TestWorktreeAgainstABranch(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "branch", "old")
+	write(t, work, "b.txt", "b\n")
+	commitAll(t, work, "b")
+	git(t, work, "mv", "a.txt", "moved.txt")
+	write(t, work, "loose.txt", "untracked\n")
+	res, err := WorktreeDiff(ctx, work, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range res.Files {
+		got[f.Path] = f.Status + f.From
+	}
+	if len(got) != 2 || got["b.txt"] != "A" || got["moved.txt"] != "Ra.txt" || res.Commit != git(t, work, "rev-parse", "old") {
+		t.Fatalf("%+v", res)
+	}
+	for _, ref := range []string{"", "a\nb", strings.Repeat("x", proto.MaxRefName+1)} {
+		_, err := WorktreeDiff(ctx, work, ref)
+		code(t, err, proto.CodeInvalid)
+	}
+	_, err = WorktreeDiff(ctx, work, "--output=x")
+	code(t, err, proto.CodeNotFound)
+}

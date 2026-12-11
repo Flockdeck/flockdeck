@@ -59,6 +59,9 @@ Fixes:
 - The git log can be narrowed by author, message text and path, as plain
   text in any case, and a folder's menu in the file tree has Show git
   history for the commits that changed anything under it.
+- Compare with branch, in Changes, and Compare with the working tree, on a
+  commit of the git log, list the tracked files that differ between it and
+  the working tree. Each opens beside the working copy.
 - Stash this file, or the checked files, from a file's menu in Changes. A
   stash can be applied to a new branch made at the commit it was made on,
   from Stashes, where it applies without conflicts.

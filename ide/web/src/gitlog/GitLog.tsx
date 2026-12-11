@@ -9,6 +9,7 @@ import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
 import { plural, visible } from "../app/text.ts";
+import { ChangedFiles } from "./ChangedFiles.tsx";
 import { BranchPick } from "./BranchPick.tsx";
 import { cherryPick, newBranch, resetTo, revertCommit, undoLastCommit } from "./branchops.ts";
 import { rebaseRange } from "./rebaseplan.ts";
@@ -92,6 +93,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
           { label: "Compare with the working copy", run: () => open({ kind: "compareRef", path: tab.path!, checkout: tab.checkout, ref: c.id }) },
         ]
       : []),
+    ...(tab.path ? [] : [{ label: "Compare with the working tree", run: () => open({ kind: "compareTree", checkout: tab.checkout, ref: c.id }) }]),
     copyItem("Copy commit id", c.id, (t) => app.say(t), () => setSaid("Copied the commit id.")),
     // A Watch device cannot change the checkout, so it is not offered.
     ...(app.readOnly
@@ -149,7 +151,6 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   );
 }
 
-const statusWord: Record<string, string> = { A: "added", M: "changed", D: "deleted", R: "renamed", C: "copied", T: "type changed" };
 
 /** Picks whose log to read: this checkout's, or a branch's, which opens as its own log. */
 function LogBranchPick({ tab }: { tab: TabOf<"gitLog"> }) {
@@ -184,27 +185,17 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
           <b>{visible(detail.subject)}</b>
           {rest && <pre class="output">{rest}</pre>}
         </div>
-        {detail.files.length === 0 && <Placeholder>This commit changed no files here.</Placeholder>}
-        {detail.files.map((f) => (
-          <div class="change" key={f.path}>
-            <div class="grow change-names">
-              <button
-                type="button"
-                class="change-path"
-                title={f.path}
-                aria-label={`Show diff of ${f.path}`}
-                onClick={() => open({ kind: "diff", path: f.path, checkout: tab.checkout, commit: detail.id })}
-              >
-                {f.path}
-              </button>
-              <span class="list-line">{f.from ? `${statusWord[f.status]} from ${f.from}` : (statusWord[f.status] ?? f.status)}</span>
-            </div>
+        <ChangedFiles
+          files={detail.files}
+          truncated={detail.truncated}
+          none="This commit changed no files here."
+          show={(f) => open({ kind: "diff", path: f.path, checkout: tab.checkout, commit: detail.id })}
+          actions={(f) => (
             <Button small variant="link" label={`Compare ${f.path} at ${shortId(detail.id)} with the working copy`} onClick={() => open({ kind: "compareRef", path: f.path, checkout: tab.checkout, ref: detail.id })}>
               Compare with working copy
             </Button>
-          </div>
-        ))}
-        {detail.truncated && <Placeholder>More files changed than are listed.</Placeholder>}
+          )}
+        />
       </div>
     </div>
   );

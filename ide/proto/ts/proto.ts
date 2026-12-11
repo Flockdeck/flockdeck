@@ -1769,6 +1769,16 @@ export interface WorktreeCreateParams {
   branch: string;
 }
 
+export interface WorktreeDiff {
+  commit: string;
+  files: CommitFile[];
+  truncated?: boolean;
+}
+
+export interface WorktreeDiffParams extends CheckoutParams {
+  ref: string;
+}
+
 export interface WorktreeList {
   worktrees: Worktree[];
   overlaps: Overlap[];
@@ -1863,6 +1873,7 @@ export interface Methods {
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
+  "vcs.worktreeDiff": { params: WorktreeDiffParams; result: WorktreeDiff };
   "vcs.blame": { params: PathParams; result: BlameResult };
   "vcs.lineLog": { params: LineLogParams; result: LineLogResult };
   "vcs.fileAt": { params: FileAtParams; result: FileAtResult };
@@ -2091,6 +2102,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.diff": "watch",
   "vcs.log": "watch",
   "vcs.show": "watch",
+  "vcs.worktreeDiff": "watch",
   "vcs.blame": "watch",
   "vcs.lineLog": "watch",
   "vcs.fileAt": "watch",

@@ -261,7 +261,7 @@ func Show(ctx context.Context, dir, rev string) (proto.CommitDetail, error) {
 	if res.CommitInfo, res.Body, err = commitWithMessage(ctx, dir, id); err != nil {
 		return res, err
 	}
-	res.Files, res.Truncated, err = changedIn(ctx, dir, res.CommitInfo)
+	res.Files, res.Truncated, err = changedBetween(ctx, dir, parentOf(res.CommitInfo), res.ID)
 	return res, err
 }
 
@@ -288,11 +288,13 @@ func parentOf(c proto.CommitInfo) string {
 	return c.Parents[0]
 }
 
-// changedIn lists the files a commit changed under the checkout, without the
-// ones the checkout's listings hide.
-func changedIn(ctx context.Context, dir string, c proto.CommitInfo) ([]proto.CommitFile, bool, error) {
-	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, "--no-optional-locks", "diff", "--no-color", "--no-ext-diff",
-		"--find-renames", "--relative", "--name-status", "-z", parentOf(c), c.ID, "--")
+// changedBetween lists the files under the checkout that differ between two
+// commits, or with one, between it and the working tree, without the ones
+// the checkout's listings hide. The commits are full ids.
+func changedBetween(ctx context.Context, dir string, ids ...string) ([]proto.CommitFile, bool, error) {
+	args := []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+		"--ignore-submodules=dirty", "--find-renames", "--relative", "--name-status", "-z"}
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, append(append(args, ids...), "--")...)
 	cut := errors.Is(err, gitx.ErrTooLarge)
 	if err != nil && !cut {
 		return nil, false, gitFailed(err)

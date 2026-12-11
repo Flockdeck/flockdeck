@@ -504,6 +504,24 @@ type ShowParams struct {
 	Commit string `json:"commit"`
 }
 
+// WorktreeDiffParams asks which tracked files of the working tree differ from
+// Ref, a branch, tag or commit of at most MaxRefName bytes.
+type WorktreeDiffParams struct {
+	CheckoutParams
+	Ref string `json:"ref"`
+}
+
+// MaxRefName is the longest ref name taken.
+const MaxRefName = 255
+
+// WorktreeDiff is the files that differ, with Commit the id Ref named. Each
+// is compared with vcs.fileAt at Commit and the file on disk.
+type WorktreeDiff struct {
+	Commit    string       `json:"commit"`
+	Files     []CommitFile `json:"files"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
 // FileAtParams reads a file as a branch or commit has it. Path is the file's
 // name in the checkout now.
 type FileAtParams struct {

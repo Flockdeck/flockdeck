@@ -12,6 +12,7 @@ import { Dialogs } from "../src/app/Overlays.tsx";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { StashesTab } from "../src/gitlog/Stashes.tsx";
+import { CompareTreeTab } from "../src/compare/CompareTreeTab.tsx";
 import { ignorePath, ignoreLine, withIgnored } from "../src/files/ignore.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
@@ -170,4 +171,19 @@ test("a stash is applied to a new branch made where it was made", { timeout: 200
   });
   await settled(() => button(dialog(tab.root), "Create").click());
   assert.deepEqual(sent(host, "vcs.stashBranch"), [{ projectId, checkout: "", id: "s1", name: "from-stash" }]);
+});
+
+test("the working tree against a branch lists the files that differ, each opening a comparison", { timeout: 20000 }, async (t) => {
+  const { host, app, projectId } = await setup(t);
+  host.worktreeFiles = [
+    { path: "a.txt", status: "M" },
+    { path: "new.txt", from: "old.txt", status: "R" },
+  ];
+  const tab = await mount(h(App.Provider, { value: app }, h(CompareTreeTab, { tab: { kind: "compareTree", checkout: "", ref: "main" } })));
+  t.after(() => tab.unmount());
+  await until(() => tab.root.querySelectorAll(".change").length === 2);
+  assert.deepEqual(sent(host, "vcs.worktreeDiff"), [{ projectId, checkout: "", ref: "main" }]);
+  assert.match(tab.root.textContent!, /renamed from old\.txt/);
+  await settled(() => button(tab.root, "a.txt").click());
+  assert.deepEqual(app.activeTab(), { kind: "compareRef", path: "a.txt", checkout: "", ref: "main" });
 });

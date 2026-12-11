@@ -259,6 +259,9 @@ export function ChangesTool() {
           >
             Undo last commit...
           </Button>
+          <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareTree", checkout })}>
+            Compare with branch...
+          </Button>
         </div>
         {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}
         <Announce text={amending ? amendText(amending) : ""} />
