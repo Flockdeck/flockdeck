@@ -1,9 +1,11 @@
 package vcs
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -139,5 +141,38 @@ func TestUncommittedWorkIsLeftOutWhenItsReadWouldRunAProgram(t *testing.T) {
 	}
 	if !strings.Contains(s.Diff, "+committed") || s.Uncommitted != "" || len(s.UncommittedFiles) != 0 || !strings.Contains(s.UncommittedHidden, "filter.x.clean") {
 		t.Fatalf("diff %q, uncommitted %q, hidden %q", s.Diff, s.Uncommitted, s.UncommittedHidden)
+	}
+}
+
+// Reading the agent's worktree leaves its index alone: a refresh of stale
+// stat data would take index.lock under the agent's own git commands.
+func TestThePreviewDoesNotWriteTheAgentsIndex(t *testing.T) {
+	main, _ := repos(t)
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "b.txt", "committed\n")
+	commitAll(t, side, "agent")
+	index := strings.TrimSpace(git(t, side, "rev-parse", "--git-path", "index"))
+	if !filepath.IsAbs(index) {
+		index = filepath.Join(side, index)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(side, "b.txt"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(index); string(after) != string(before) {
+		t.Fatal("the preview wrote the agent's index")
+	}
+	// Its stat data changed, its content did not: it is not work in progress.
+	if len(s.UncommittedFiles) != 0 || s.Uncommitted != "" {
+		t.Fatalf("an unchanged file is listed: %+v", s.UncommittedFiles)
 	}
 }

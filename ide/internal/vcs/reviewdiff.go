@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,23 +11,25 @@ import (
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
-// reviewDiff is a diff as the review shows it, of span: a range of commits,
-// or a commit against the working tree. Every file is listed with its counts;
+// reviewDiff is a diff as the review shows it, of span: a range of commits
+// with branchDiffArgs, or a commit against the working tree with
+// worktreeDiffArgs. Every file is listed with its counts;
 // the patch holds the hunks of the files, in order, that fit in maxMergeDiff
 // bytes, and those after are Cut. Files in Flockdeck's state folder are left
 // out. more says the list stopped at proto.MaxReviewFiles.
-func reviewDiff(ctx context.Context, dir, span string) (patch string, list []proto.ReviewFile, more bool, err error) {
+func reviewDiff(ctx context.Context, dir string, diff []string, span string) (patch string, list []proto.ReviewFile, more bool, err error) {
 	prefix, err := repo(ctx, dir)
 	if err != nil {
 		return "", nil, false, err
 	}
 	// Renames paired, as the patch pairs them, so each file is one record.
-	stat, statCut, err := gitx.ReadOnlyPrefix(ctx, dir, maxLogRead, branchStat(span, "-z", "--find-renames")...)
+	stat, statCut, err := gitx.ReadOnlyPrefix(ctx, dir, maxLogRead, statArgs(diff, span, "-z", "--find-renames")...)
 	if err != nil {
 		return "", nil, false, gitFailed(err)
 	}
 	stats := parseNumstat(stat, statCut)
-	text, cut, err := gitx.ReadOnlyPrefix(ctx, dir, maxMergeDiff, append(append([]string{}, branchDiffArgs...), span, "--")...)
+	// diff-index writes a patch only when asked.
+	text, cut, err := gitx.ReadOnlyPrefix(ctx, dir, maxMergeDiff, slices.Concat(diff, []string{"--patch", span, "--"})...)
 	if err != nil {
 		return "", nil, false, gitFailed(err)
 	}

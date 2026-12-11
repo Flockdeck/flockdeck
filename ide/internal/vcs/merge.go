@@ -87,7 +87,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 			s.Added, s.Removed = s.Added+a, s.Removed+r
 		}
 	}
-	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, span); err != nil {
+	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, branchDiffArgs, span); err != nil {
 		return s, err
 	}
 	// The agent's work not committed yet, read from the working tree, which
@@ -96,7 +96,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 	if err := gitx.UnsafeReadConfig(ctx, from); err != nil {
 		s.UncommittedHidden = "Work not committed yet is not shown: " + err.Error() + "."
 		s.UncommittedFiles = []proto.ReviewFile{}
-	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, s.Commit); err != nil {
+	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, worktreeDiffArgs, s.Commit); err != nil {
 		return s, err
 	}
 	if s.Blocked == "" && merging(ctx, into) {
@@ -136,14 +136,31 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 // blobs in full, which the window keys a file's viewed mark on. Paths are
 // named from the top of the repository whatever diff.relative says, as git
 // apply reads them; -c, as --no-relative is newer than the git supported.
-var branchDiffArgs = []string{"-c", "diff.relative=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", "--find-renames"}
+var branchDiffArgs = slices.Concat(diffGlobals, []string{"diff"}, diffFlags)
+
+// worktreeDiffArgs are branchDiffArgs for a commit against the agent's
+// working tree. git diff would refresh the agent's index as it read, taking
+// index.lock under the agent's own git commands, --no-optional-locks or not;
+// diff-index never writes the index, and leaves out a file whose stat data is
+// stale but whose content is the same.
+var worktreeDiffArgs = slices.Concat(diffGlobals, []string{"diff-index"}, diffFlags)
+
+var (
+	diffGlobals = []string{"-c", "diff.relative=false", "--no-optional-locks"}
+	diffFlags   = []string{"--no-color", "--no-ext-diff", "--no-textconv", "--full-index", "--find-renames"}
+)
 
 // branchStat are the arguments of a branch diff's per-file counts, with the
 // options the patch has, one file to a line: renames are not paired, as the
 // counts are read with no rename format.
 func branchStat(span string, extra ...string) []string {
-	args := append(append([]string{}, branchDiffArgs...), "--numstat", "--no-renames")
-	return append(append(args, extra...), span, "--")
+	return statArgs(branchDiffArgs, span, extra...)
+}
+
+// statArgs are the per-file counts of the diff that args, branchDiffArgs or
+// worktreeDiffArgs, make of span.
+func statArgs(args []string, span string, extra ...string) []string {
+	return slices.Concat(args, []string{"--numstat", "--no-renames"}, extra, []string{span, "--"})
 }
 
 // branchDiff is the patch of span, of the paths given or of all, or cut when
