@@ -201,7 +201,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
             <Fragment key={i}>
               <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} />
               {h.base === undefined && (
-                <OwnerButton small label={`Keep both for block ${i + 1}`} onClick={() => takeIn(i, "both")}>
+                <OwnerButton small label={`Keep both for conflict ${i + 1}`} onClick={() => takeIn(i, "both")}>
                   Keep both
                 </OwnerButton>
               )}
