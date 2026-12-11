@@ -2,6 +2,9 @@
 // asked for together are made once, and a view reads once for a burst of
 // events.
 
+/** Within this, after a read an event asked for, more events read once. */
+export const followGap = 250;
+
 const flying = new WeakMap<object, Map<string, Promise<unknown>>>();
 
 /**

@@ -9,16 +9,22 @@ import { useOpen } from "../app/open.ts";
 import { BranchPick } from "../gitlog/BranchPick.tsx";
 import { ChangedFiles } from "../gitlog/ChangedFiles.tsx";
 import { refLabel } from "./model.ts";
+import { onFilesChanged } from "./follow.ts";
 
 export function CompareTreeTab({ tab }: { tab: Extract<Tab, { kind: "compareTree" }> }) {
   const app = useApp();
   const open = useOpen();
-  const { projectId, treeTick } = useAppPick("projectId", "treeTick");
+  const { projectId } = useAppPick("projectId");
   const diff = useLoad(
     async () => (tab.ref ? app.transport.call("vcs.worktreeDiff", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref }) : undefined),
-    [projectId, tab.checkout, tab.ref, treeTick],
-    // A branch moves with a commit in any of the project's checkouts.
-    { follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
+    [projectId, tab.checkout, tab.ref],
+    // A branch moves with a commit in any of the project's checkouts, and the tree with any change to it.
+    {
+      follow: (again) => [
+        app.transport.on("vcs.changed", (e) => e.projectId === projectId && again()),
+        onFilesChanged(app.transport, projectId, tab.checkout, again),
+      ],
+    },
   );
   const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);
   const body = () => {

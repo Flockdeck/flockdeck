@@ -1,7 +1,7 @@
 // What a view reads from the host, kept while it is shown.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useCurrent } from "./store.ts";
-import { coalesce, shared } from "./reads.ts";
+import { coalesce, followGap, shared } from "./reads.ts";
 import { useApp, useAppPick, useLatest } from "./ctx.ts";
 import { errorText } from "./errors.ts";
 
@@ -32,8 +32,6 @@ export interface LoadOptions {
   paused?: boolean;
 }
 
-/** Within this, after a read an event asked for, more events read once. */
-export const followGap = 250;
 
 /**
  * Reads with read when connected and when deps change. While away it reads
