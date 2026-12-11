@@ -132,6 +132,7 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
     return { label, run: () => app.closeTabs(ids), disabled: ids.length === 0 };
   };
   const pinned = isPinned(layout, id);
+  const holderIndex = holder ? layout.groups.indexOf(holder) : -1;
   return [
     { label: "Close", run: () => app.close(id) },
     closeItem("Close others", "others"),
@@ -145,6 +146,8 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
       run: () => app.split(id),
       disabled: layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
+    { label: "Unsplit", run: () => app.unsplit(holderIndex), disabled: layout.groups.length < 2 || holderIndex < 0 },
+    ...(layout.groups.length > 2 ? [{ label: "Unsplit all", run: () => app.unsplit("all") }] : []),
   ];
 }
 

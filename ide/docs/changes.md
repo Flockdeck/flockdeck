@@ -10,6 +10,8 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Unsplit, in a tab's menu and in Search, puts the tabs of its group into
+  the group beside it, and Unsplit all makes one group of them all.
 - Tabs can be pinned, from their menu or Search. A pinned tab comes first
   in its group, has no close button, and stays when the others close. A
   tab's menu, and Search, also have Close all, Close tabs to the right and

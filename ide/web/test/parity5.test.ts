@@ -3,7 +3,7 @@
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyLayout, isPinned, openTab, parseLayout, pinTab, tabId, tabsToClose, type Layout, type Tab } from "../src/app/layout.ts";
+import { emptyLayout, isPinned, openTab, parseLayout, pinTab, splitRight, tabId, tabsToClose, unsplit, unsplitAll, type Layout, type Tab } from "../src/app/layout.ts";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -52,7 +52,22 @@ test("Close others, all, to the right and unmodified keep the pinned tabs", () =
   assert.deepEqual(names(tabsToClose(l, strip, at, "unmodified", unsaved)), ["b", "c"]);
 });
 
-test("the tab menu closes many tabs with one question for unsaved ones, and pins", { timeout: 20000 }, async (t) => {
+test("Unsplit puts a group's tabs into the one beside it, and Unsplit all makes one group", () => {
+  let l = ["a", "b", "c"].reduce((x, p) => openTab(x, file(p)), emptyLayout());
+  l = splitRight(l, tabId(file("c")));
+  l = splitRight(l, tabId(file("b")));
+  assert.equal(l.groups.length, 3);
+  const one = unsplit(l, 2);
+  assert.equal(one.groups.length, 2);
+  assert.deepEqual(ids(one, 1), ["b", "c"], "the last group goes into the one to its left, after its tabs");
+  const first = unsplit(l, 0);
+  assert.deepEqual(ids(first, 0), ["a", "b"], "the first group goes into the one to its right, before its tabs");
+  const all = unsplitAll(l);
+  assert.equal(all.groups.length, 1);
+  assert.deepEqual(ids(all).sort(), ["a", "b", "c"]);
+});
+
+test("the tab menu closes many tabs with one question for unsaved ones, pins, and unsplits", { timeout: 20000 }, async (t) => {
   const { app } = await desk(t);
   for (const p of ["a.ts", "b.ts", "c.ts"]) await settled(() => app.openFile(p));
   const strip = () => app.state.layout.groups[0]!.tabs;
@@ -64,4 +79,9 @@ test("the tab menu closes many tabs with one question for unsaved ones, and pins
   await settled();
   assert.deepEqual(ids(app.state.layout).sort(), ["a.ts"], "the pinned tab stays");
   assert.equal(app.state.dialog, undefined);
+  await settled(() => app.openFile("b.ts"));
+  app.split(tabId(file("b.ts")));
+  assert.equal(app.state.layout.groups.length, 2);
+  item(file("b.ts"), "Unsplit").run();
+  assert.equal(app.state.layout.groups.length, 1);
 });

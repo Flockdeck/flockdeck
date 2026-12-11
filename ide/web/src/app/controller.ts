@@ -28,7 +28,7 @@ import { createStore, type Store } from "./store.ts";
 import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
@@ -1104,6 +1104,11 @@ export class Controller {
 
   pinTab(id: string, on: boolean): void {
     this.setLayout(pinTab(this.state.layout, id, on));
+  }
+
+  /** Puts the tabs of a group into the group beside it, or with all, every group's into one. */
+  unsplit(group: number | "all"): void {
+    this.setLayout(group === "all" ? unsplitAll(this.state.layout) : unsplit(this.state.layout, group));
   }
 
   #tabHeld(id: string): string | undefined {

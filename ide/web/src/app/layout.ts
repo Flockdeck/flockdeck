@@ -225,6 +225,28 @@ export function tabsToClose(l: Layout, strip: readonly Tab[], id: string, which:
     .map(tabId);
 }
 
+/** Puts a group's tabs into the group beside it, the one to its left unless it is the first. */
+export function unsplit(l: Layout, group: number): Layout {
+  if (l.groups.length < 2 || !l.groups[group]) return l;
+  const into = group === 0 ? 1 : group - 1;
+  const from = l.groups[group]!;
+  const to = l.groups[into]!;
+  const tabs = into < group ? [...to.tabs, ...from.tabs] : [...from.tabs, ...to.tabs];
+  const shown = activeTab(from) ?? activeTab(to);
+  const pinned = [...(to.pinned ?? []), ...(from.pinned ?? [])];
+  const merged: Group = { tabs, active: Math.max(0, shown ? tabs.indexOf(shown) : 0) };
+  if (pinned.length) merged.pinned = pinned;
+  const groups = l.groups.map((g, i) => (i === into ? merged : g)).filter((_, i) => i !== group);
+  return { groups, focused: into > group ? into - 1 : into, ratios: groups.map(() => 1) };
+}
+
+/** Every group's tabs in one group. */
+export function unsplitAll(l: Layout): Layout {
+  let out = l;
+  while (out.groups.length > 1) out = unsplit(out, out.groups.length - 1);
+  return { ...out, focused: 0 };
+}
+
 /** Moves a tab into a new group to the right of its own. */
 export function splitRight(l: Layout, id: string): Layout {
   const at = find(l, id);
