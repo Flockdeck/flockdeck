@@ -8,6 +8,17 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- Branches: the branch name at the foot of Changes opens a Branches popup.
+  Pick a local or remote branch to check it out, start a new branch from it,
+  merge it into the branch checked out, rebase onto it, rename it or delete
+  it. A branch that is not merged is deleted only after a second question.
+  The git log's commit menu can start a branch at a commit or cherry-pick it.
+  A merge, rebase or cherry-pick that stops for conflicts opens them in the
+  conflict tabs; the card in Changes continues a rebase or aborts any of them.
+- Stash: Stash... in Changes puts the checkout's changes aside with a
+  message, and the Stashes tab pops, applies or drops them. Local history
+  keeps the files each of these may write over before git runs. A watching
+  device sees none of it.
 - Navigation: Back (Alt+-) and Forward (Alt+=) return to where the caret was
   before going to a definition, a search result, a symbol, a TODO item or any
   other place in a file. Ctrl+E lists the files opened last, Ctrl+Shift+E the
