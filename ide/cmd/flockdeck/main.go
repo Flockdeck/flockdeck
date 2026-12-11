@@ -124,6 +124,12 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return 2
 }
 
+// exitHostRunning is serve's exit code when a host already runs for this
+// user. ide/build/linux/flockdeck.service counts it as a clean stop, so that
+// systemd does not start the unit again and again while a host started some
+// other way (flockdeck start at sign-in, the window) runs.
+const exitHostRunning = 3
+
 // serve runs the host. again, when it is not nil, is to be called after
 // serve has returned: it applies a staged update and starts the host anew.
 func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code int, again func() error) {
@@ -150,7 +156,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 			// Without the token: this output may be a log others can read.
 			fmt.Fprintf(stderr, "flockdeck: it is listening at http://%s/. To open it, run flockdeck with no command.\n", info.Addr)
 		}
-		return 1, nil
+		return exitHostRunning, nil
 	}
 	if err != nil {
 		return fail(err)

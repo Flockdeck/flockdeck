@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -125,7 +127,7 @@ func TestSecondServeDoesNotPrintTheToken(t *testing.T) {
 		t.Fatalf("printed %q", line)
 	}
 	var errOut strings.Builder
-	if code := run(context.Background(), []string{"serve"}, nil, io.Discard, &errOut); code != 1 {
+	if code := run(context.Background(), []string{"serve"}, nil, io.Discard, &errOut); code != exitHostRunning {
 		t.Errorf("exit %d", code)
 	}
 	if strings.Contains(errOut.String(), token) {
@@ -133,4 +135,19 @@ func TestSecondServeDoesNotPrintTheToken(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// systemd stops at serve's "already running" exit, rather than starting the
+// unit again until its start limit marks it failed, when a host started some
+// other way holds the lock.
+func TestTheSystemdUnitStopsWhenAHostAlreadyRuns(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "build", "linux", "flockdeck.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\nRestartPreventExitStatus=" + strconv.Itoa(exitHostRunning) + "\n", "\nSuccessExitStatus=" + strconv.Itoa(exitHostRunning) + "\n"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the unit lacks %q", strings.TrimSpace(want))
+		}
+	}
 }

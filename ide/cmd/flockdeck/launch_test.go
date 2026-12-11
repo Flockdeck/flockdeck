@@ -246,3 +246,23 @@ func TestNoOpenStartsTheHostWithNoDisplay(t *testing.T) {
 		t.Errorf("exit %d, %d hosts started, %q", code, starts, errOut.String())
 	}
 }
+
+// flockdeck start, which starts the host at sign-in, starts nothing and exits
+// 0 when a host already answers, as one systemd started does; with none, it
+// starts one.
+func TestStartLeavesARunningHostAlone(t *testing.T) {
+	f := newFake(t)
+	srv := httptest.NewServer(state.ProofHandler("tok"))
+	defer srv.Close()
+	starts := 0
+	f.l.startHost = func(string) error { starts++; return writeHost(f.dir, strings.TrimPrefix(srv.URL, "http://")) }
+	for range 2 {
+		var errOut strings.Builder
+		if code := f.l.background(context.Background(), &errOut); code != 0 {
+			t.Fatalf("exit %d: %q", code, errOut.String())
+		}
+	}
+	if starts != 1 || f.apps != 0 || len(f.browsed) != 0 {
+		t.Errorf("%d hosts started, %d windows, %v browsed", starts, f.apps, f.browsed)
+	}
+}

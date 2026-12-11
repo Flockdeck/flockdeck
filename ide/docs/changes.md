@@ -33,6 +33,9 @@ Features:
   the sessions come back after a restart of the computer. The first start
   turns this on for your user, with no administrator rights: the Run key
   on Windows, a LaunchAgent on macOS and an XDG autostart entry on Linux.
+  On Linux with the systemd user unit enabled, the unit alone starts it;
+  `flockdeck serve` exits 3 when a host is already running, and the unit
+  counts that as a clean stop rather than starting again.
   "Start Flockdeck when you sign in" in Settings, General turns it off,
   and so does `flockdeck autostart off`; `flockdeck autostart on|status`
   turn it on and say which it is. Only the computer itself can turn it
