@@ -7,6 +7,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../app/dockfocus.ts";
 import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
 import { useMerge } from "../use.ts";
+import { ConflictRegions } from "./Regions.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
 
@@ -86,6 +87,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
         {/* After a merge there is nothing left to merge, which is no news. */}
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}
         {warning && <ErrorText as="span">{warning}</ErrorText>}
+        {warning && !done && <ConflictRegions merge={merge} />}
         {done && <span role="status">{done}</span>}
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">

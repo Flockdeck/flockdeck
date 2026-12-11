@@ -339,7 +339,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.worktrees.remove` | Owner | Deletes the folder of a clean, merged, unused working tree. With `deleteBranch` its branch goes too, as merged; a tree not on a branch is refused before its folder is removed |
 | `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
 | `vcs.worktrees.prune` | Owner | |
-| `vcs.mergePreview` | Owner | |
+| `vcs.mergePreview` | Owner | What merging the checkout's branch into the project folder's would take, and whether it is blocked. `conflicts` are the files git cannot merge, and `regions` where in them, from the markers git writes: the line in the project branch's file and what each branch has there, at most `MaxConflictRegions` |
 | `vcs.merge` | Owner | |
 | `vcs.conflicts` | Owner | The paths with an unresolved merge, which sides have them, and `submodule` for a submodule both sides moved, which is resolved by taking a side |
 | `vcs.resolve` | Owner | |

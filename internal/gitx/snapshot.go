@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -376,6 +377,30 @@ func MergedCommit(ctx context.Context, dir string, s *Scratch, a, b string) (com
 		return "", false, err
 	}
 	return commit, true, nil
+}
+
+// ErrBlobTooLarge is what ScratchBlob says of a file over its limit.
+var ErrBlobTooLarge = errors.New("the file is too large to read")
+
+// ScratchBlob is the file at path in tree, a tree merge-tree wrote into the
+// scratch store, as long as it is at most max bytes.
+func ScratchBlob(ctx context.Context, dir string, s *Scratch, tree, path string, max int) (string, error) {
+	if !s.usable() {
+		return "", errNoScratch
+	}
+	spec := tree + ":" + path
+	size, err := runEnvOut(ctx, dir, s.env, "cat-file", "-s", spec)
+	if err != nil {
+		return "", err
+	}
+	if n, err := strconv.Atoi(size); err != nil || n > max {
+		return "", ErrBlobTooLarge
+	}
+	var buf bytes.Buffer
+	if _, err := runToEnv(ctx, commandTimeout, dir, s.env, nil, &buf, "cat-file", "blob", spec); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
 }
 
 // startsWithTreeID says whether out begins with a 40 or 64 digit hex object

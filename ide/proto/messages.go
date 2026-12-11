@@ -1280,6 +1280,22 @@ type MergeState struct {
 	DiffCut    bool   `json:"diffCut,omitempty"`
 	// Conflicts are the files git cannot merge, found before merging.
 	Conflicts []string `json:"conflicts,omitempty"`
+	// Regions are where in those files the merge conflicts, as far as git
+	// wrote conflict markers: at most MaxConflictRegions of them.
+	Regions []ConflictRegion `json:"regions,omitempty"`
+}
+
+// MaxConflictRegions is the most regions a merge preview gives.
+const MaxConflictRegions = 50
+
+// ConflictRegion is one place a merge conflicts: the file, the line of the
+// file on the branch merged into where it starts, and what that branch
+// (Ours) and the branch merged (Theirs) have there, cut at 2000 bytes.
+type ConflictRegion struct {
+	Path   string `json:"path"`
+	Line   int    `json:"line"`
+	Ours   string `json:"ours"`
+	Theirs string `json:"theirs"`
 }
 
 // MergeParams merges the commit the user was shown into the one shown.

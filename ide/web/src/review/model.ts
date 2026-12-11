@@ -1,5 +1,6 @@
 import type { CheckoutParams, CheckRun, ChecksState, MergeState, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
+import { plural } from "../app/text.ts";
 
 type CheckStatus = "not run" | "running" | "passed" | "failed";
 
@@ -19,6 +20,13 @@ export function conflictWarning(m: MergeState): string | undefined {
   if (files.length === 0) return undefined;
   const more = files.length > 3 ? ` and ${files.length - 3} more` : "";
   return `Will conflict with ${m.into} in ${files.slice(0, 3).join(", ")}${more}`;
+}
+
+/** The heading of the regions a merge would conflict in. */
+export function regionsTitle(m: MergeState): string {
+  const regions = m.regions ?? [];
+  const files = new Set(regions.map((r) => r.path)).size;
+  return `Where it conflicts: ${plural(regions.length, "region")}${files > 1 ? ` in ${plural(files, "file")}` : ""}`;
 }
 
 export const reviewTitle = (checkout: string) => (checkout ? `${checkout.replaceAll("\\", "/").split("/").filter(Boolean).pop()} diff` : "Branch diff");

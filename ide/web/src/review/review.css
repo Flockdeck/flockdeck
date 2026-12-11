@@ -154,3 +154,17 @@
   align-items: center;
   gap: var(--s-6);
 }
+
+.conflict-regions .conflict-region {
+  display: grid;
+  gap: 2px;
+  margin-block: 6px;
+}
+.conflict-regions pre {
+  margin: 0;
+  padding: 4px 6px;
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--bg);
+}
