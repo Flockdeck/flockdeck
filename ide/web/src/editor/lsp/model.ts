@@ -191,17 +191,22 @@ export class Lsp {
     }
   }
 
-  /** Gives the host the buffer's text now, so an answer is about what is shown. */
-  async flush(key: string): Promise<void> {
+  /**
+   * Gives the host the buffer's text now, so an answer is about what is shown.
+   * True when the server then holds exactly that text: false for a file too
+   * large to send, a send that failed, or one forgotten on a reconnect, when
+   * the server may still hold an older text.
+   */
+  async flush(key: string): Promise<boolean> {
     clearTimeout(this.#timers.get(key));
     const b = this.#buffers.get(key);
-    if (!b || b.status !== "ready" || !hasServer(b.ref.path) || !this.#mayAsk()) return;
+    if (!b || b.status !== "ready" || !hasServer(b.ref.path) || !this.#mayAsk()) return false;
     // Sent already, maybe not yet taken: a question asked now must wait for it,
     // or the host could answer it about the text before.
     const sent = this.#sent.get(key);
-    if (sent?.text === b.text) return sent.done;
+    if (sent?.text === b.text) return sent.done.then(() => this.#sent.get(key) === sent);
     // A character is at most three bytes, so most files need no counting.
-    if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) return;
+    if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) return false;
     const done = this.#transport.call("lsp.sync", { ...b.ref, text: b.text }).then(
       (r) => {
         if (r.server.language) this.#server(r.server);
@@ -210,8 +215,19 @@ export class Lsp {
         if (this.#sent.get(key)?.done === done) this.#sent.delete(key); // sent again with the next change
       },
     );
-    this.#sent.set(key, { ref: b.ref, text: b.text, done });
-    return done;
+    const entry = { ref: b.ref, text: b.text, done };
+    this.#sent.set(key, entry);
+    return done.then(() => this.#sent.get(key) === entry);
+  }
+
+  /**
+   * The text of a file as the server now holds it, which an answer's ranges
+   * are about. Refused when the server's copy may be older.
+   */
+  async #synced(key: string): Promise<string> {
+    const text = this.#buffers.get(key)?.text;
+    if (text === undefined || !(await this.flush(key))) throw new Error("the language server does not have the file's current text");
+    return text;
   }
 
   async #at(ref: FileRef, p: LSPPosition) {
@@ -256,10 +272,29 @@ export class Lsp {
     return usages;
   }
 
+  /**
+   * The quick fixes and refactorings for a range. Each is kept with the text
+   * of the files it edits as they were when it was asked about, so that one
+   * made after those changed is refused rather than put in the wrong place.
+   */
   async actions(ref: FileRef, from: LSPPosition, to: LSPPosition): Promise<LSPAction[]> {
-    await this.flush(fileKey(ref));
-    return (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
+    const text = await this.#synced(fileKey(ref));
+    const list = (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
+    for (const a of list) this.#askedAbout(ref, a, text);
+    return list;
   }
+
+  /** Keeps the texts an action's edits are about: the file asked about, and any other open one. */
+  #askedAbout(ref: FileRef, action: LSPAction, text: string): void {
+    const texts = new Map<string, string>([[ref.path, text]]);
+    for (const f of action.files) {
+      const other = this.#buffers.get(fileKey({ ...ref, path: f.path }))?.text;
+      if (f.path !== ref.path && other !== undefined) texts.set(f.path, other);
+    }
+    this.#asked.set(action, texts);
+  }
+
+  #asked = new WeakMap<LSPAction, Map<string, string>>();
 
   /** The server's tidying of a file's imports, or undefined when it has none to make. */
   async organizeImports(ref: FileRef, end: LSPPosition): Promise<LSPAction | undefined> {
@@ -283,8 +318,7 @@ export class Lsp {
    */
   async formatBuffer(ref: FileRef): Promise<void> {
     const key = fileKey(ref);
-    const text = this.#buffers.get(key)?.text;
-    if (text === undefined) return;
+    const text = await this.#synced(key);
     const indent = indentOf(text);
     const edits = await this.format(ref, indent === "\t" ? { tabSize: 4, insertSpaces: false } : { tabSize: indent.length, insertSpaces: true });
     if (edits.length && this.#buffers.get(key)?.text === text) this.#buffers.replace(key, applyEdits(text, edits));
@@ -319,7 +353,10 @@ export class Lsp {
 
   /** The edits that rename what is at a place, for apply. */
   async rename(ref: FileRef, p: LSPPosition, newName: string): Promise<LSPAction> {
-    return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });
+    const text = await this.#synced(fileKey(ref));
+    const action = await this.#transport.call("lsp.rename", { ...ref, line: p.line, character: p.character, newName });
+    this.#askedAbout(ref, action, text);
+    return action;
   }
 
   /**
@@ -372,6 +409,8 @@ export class Lsp {
       await this.#buffers.open(t.ref);
       const b = this.#buffers.get(fileKey(t.ref));
       if (b?.status !== "ready" || b.disk) throw new Error(`${t.ref.path} cannot be edited now`);
+      const was = this.#asked.get(action)?.get(t.ref.path);
+      if (was !== undefined && b.text !== was) throw new Error(`${t.ref.path} changed since this was offered. Ask again`);
     }
     return targets;
   }

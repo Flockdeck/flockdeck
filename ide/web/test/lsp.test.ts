@@ -107,6 +107,12 @@ test("Optimize imports is the server's tidying of the whole file, and there is n
   await lsp.apply(ref("a.ts"), action!);
   assert.equal(buffers.store.get().all[fileKey(ref("a.ts"))]?.text, "import a\nimport b\nlet x = 1;\n");
   assert.equal(await lsp.organizeImports(ref("b.ts"), at(2, 0)), undefined, "a quick fix is not taken for it");
+
+  // Typed in after it was offered: its edits would land in the wrong place.
+  const fix = (await lsp.actions(ref("b.ts"), at(0, 0), at(0, 1)))[0]!;
+  buffers.edit(fileKey(ref("b.ts")), "// new\nimport a\nimport b\n");
+  await assert.rejects(lsp.apply(ref("b.ts"), fix), /b.ts changed since this was offered/);
+  assert.equal(buffers.store.get().all[fileKey(ref("b.ts"))]?.text, "// new\nimport a\nimport b\n");
   lsp.dispose();
 });
 
