@@ -52,6 +52,8 @@ function actions(app: Controller): Row[] {
   add("Run configurations", () => app.open({ kind: "runs" }));
   if (!app.readOnly) {
     add(label("rerun"), () => void app.runs.rerun(), keys("rerun"));
+    add(label("runToCursor"), () => void app.debug.runToCursor(), keys("runToCursor"));
+    add(label("evaluate"), () => app.debug.askEvaluate(""), keys("evaluate"));
     for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.runs.start(r), r.command);
   }
   add(label("dock"), () => void app.toggleDock(), keys("dock"));

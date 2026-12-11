@@ -5,6 +5,12 @@
 // are fixed: n, a slice items of 250 ints, and a struct opts with a Port. A
 // breakpoint past the last line cannot be placed, and Moves moves a line, as
 // an adapter moves one to the next statement. Watches know n and items.
+//
+// The walk goes through the file Repeat times, as a loop would. A condition
+// is "true" or "false"; any other does not parse, and its breakpoint is not
+// taken. A hit count is "N" or "== N", ">= N" or "% N". A logpoint writes its
+// message as output, with {n} replaced by n. There are two threads, main and
+// worker; a pause stops the one named.
 package fakedap
 
 import (
@@ -13,22 +19,58 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 )
 
 // Adapter is one fake session. Path is the file it runs, Lines its length.
 type Adapter struct {
-	Path  string
-	Lines int
-	Moves map[int]int
+	Path   string
+	Lines  int
+	Moves  map[int]int
+	Repeat int
 
 	mu       sync.Mutex
 	requests []Request
 	w        io.Writer
 	wmu      sync.Mutex
 	seq      int
-	breaks   []int
+	breaks   []breakpoint
 	frames   []frame // innermost last
+	pass     int
+}
+
+type breakpoint struct {
+	line            int
+	condition, hits string
+	log             string
+	count           int
+}
+
+// stops counts a hit and says whether it stops the program.
+func (b *breakpoint) stops() bool {
+	if b.condition == "false" {
+		return false
+	}
+	b.count++
+	op, n := "==", b.hits
+	for _, o := range []string{">=", "==", "%"} {
+		if rest, ok := strings.CutPrefix(b.hits, o); ok {
+			op, n = o, rest
+			break
+		}
+	}
+	want, err := strconv.Atoi(strings.TrimSpace(n))
+	switch {
+	case b.hits == "" || err != nil:
+		return true
+	case op == ">=":
+		return b.count >= want
+	case op == "%":
+		return want > 0 && b.count%want == 0
+	}
+	return b.count == want
 }
 
 type frame struct {
@@ -133,18 +175,26 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		var verified []map[string]any
 		bps, _ := args["breakpoints"].([]any)
 		for _, b := range bps {
-			line := num(b.(map[string]any)["line"])
-			if to, ok := a.Moves[line]; ok {
-				line = to
+			sent := b.(map[string]any)
+			bp := breakpoint{line: num(sent["line"])}
+			bp.condition, _ = sent["condition"].(string)
+			bp.hits, _ = sent["hitCondition"].(string)
+			bp.log, _ = sent["logMessage"].(string)
+			if to, ok := a.Moves[bp.line]; ok {
+				bp.line = to
 			}
-			if line > a.Lines {
-				verified = append(verified, map[string]any{"verified": false, "line": line, "message": "no code at this line"})
+			switch {
+			case bp.line > a.Lines:
+				verified = append(verified, map[string]any{"verified": false, "line": bp.line, "message": "no code at this line"})
+				continue
+			case bp.condition != "" && bp.condition != "true" && bp.condition != "false":
+				verified = append(verified, map[string]any{"verified": false, "line": bp.line, "message": "could not parse the condition"})
 				continue
 			}
-			a.breaks = append(a.breaks, line)
-			verified = append(verified, map[string]any{"verified": true, "line": line})
+			a.breaks = append(a.breaks, bp)
+			verified = append(verified, map[string]any{"verified": true, "line": bp.line})
 		}
-		slices.Sort(a.breaks)
+		slices.SortFunc(a.breaks, func(x, y breakpoint) int { return x.line - y.line })
 		a.reply(m, map[string]any{"breakpoints": verified})
 	case "configurationDone":
 		a.reply(m, nil)
@@ -167,7 +217,7 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		a.stepTo(a.top().line + 1)
 	case "pause":
 		a.reply(m, nil)
-		a.event("stopped", map[string]any{"reason": "pause", "threadId": 1})
+		a.event("stopped", map[string]any{"reason": "pause", "threadId": num(args["threadId"])})
 	case "evaluate":
 		switch args["expression"] {
 		case "n":
@@ -178,7 +228,7 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 			a.send(message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "could not find symbol value for " + fmt.Sprint(args["expression"])})
 		}
 	case "threads":
-		a.reply(m, map[string]any{"threads": []any{map[string]any{"id": 1, "name": "main"}}})
+		a.reply(m, map[string]any{"threads": []any{map[string]any{"id": 1, "name": "main"}, map[string]any{"id": 2, "name": "worker"}}})
 	case "stackTrace":
 		var frames []any
 		for i := len(a.frames) - 1; i >= 0; i-- {
@@ -225,18 +275,31 @@ func variables(ref, start, count int) []any {
 
 func (a *Adapter) top() *frame { return &a.frames[len(a.frames)-1] }
 
-// runFrom runs to the first breakpoint at or after line in the outer frame,
-// or to the end.
+// runFrom runs from line in the outer frame to the next breakpoint that
+// stops, writing what logpoints on the way say, or to the end.
 func (a *Adapter) runFrom(line int) {
 	a.frames = a.frames[:1]
-	for _, b := range a.breaks {
-		if b >= line {
-			a.top().line = b
+	for {
+		for i := range a.breaks {
+			b := &a.breaks[i]
+			if b.line < line || !b.stops() {
+				continue
+			}
+			if b.log != "" {
+				a.event("output", map[string]any{"category": "stdout", "output": strings.ReplaceAll(b.log, "{n}", "3") + "\n"})
+				continue
+			}
+			a.top().line = b.line
 			a.event("stopped", map[string]any{"reason": "breakpoint", "threadId": 1})
 			return
 		}
+		a.pass++
+		if a.pass >= max(a.Repeat, 1) {
+			a.exit()
+			return
+		}
+		line = 1
 	}
-	a.exit()
 }
 
 func (a *Adapter) stepTo(line int) {

@@ -31,12 +31,26 @@ func Register(srv *api.Server, g *Debugger) {
 			return proto.Empty{}, s.step(ctx, command, p.Thread)
 		}))
 	}
-	srv.Handle("debug.pause", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugSessionParams) (proto.Empty, error) {
+	srv.Handle("debug.pause", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugThreadParams) (proto.Empty, error) {
 		s, err := g.session(p.Session)
 		if err != nil {
 			return proto.Empty{}, err
 		}
-		return proto.Empty{}, s.pause(ctx)
+		return proto.Empty{}, s.pause(ctx, p.Thread)
+	}))
+	srv.Handle("debug.runTo", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugRunToParams) (proto.Empty, error) {
+		s, err := g.session(p.Session)
+		if err != nil {
+			return proto.Empty{}, err
+		}
+		return proto.Empty{}, s.runTo(ctx, p)
+	}))
+	srv.Handle("debug.threads", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugSessionParams) (proto.DebugThreads, error) {
+		s, err := g.session(p.Session)
+		if err != nil {
+			return proto.DebugThreads{}, err
+		}
+		return s.threads(ctx)
 	}))
 	srv.Handle("debug.evaluate", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugEvaluateParams) (proto.DebugVariable, error) {
 		s, err := g.session(p.Session)

@@ -20,20 +20,56 @@ export interface LineMarks {
   extension: Extension;
 }
 
-/** A kind of line mark: a gutter class, a mark's title and text, and whether a click in the gutter toggles one. */
-export function lineMarks(o: { gutterClass: string; markClass: string; title: string; text: string; clickToggles?: boolean }): LineMarks {
+/** How one mark differs from the kind's: a class added, its own title, its own text. */
+export interface Look {
+  className?: string | undefined;
+  title?: string | undefined;
+  text?: string | undefined;
+}
+
+/**
+ * A kind of line mark: a gutter class, a mark's title and text, whether a
+ * click in the gutter toggles one, how a mark at a place looks, and what a
+ * right-click on a line of the gutter does.
+ */
+export function lineMarks(o: {
+  gutterClass: string;
+  markClass: string;
+  title: string;
+  text: string;
+  clickToggles?: boolean;
+  look?: (state: EditorState, from: number) => Look | undefined;
+  onContextMenu?: (view: EditorView, line: number) => void;
+}): LineMarks {
   const set = StateEffect.define<readonly number[]>();
   const toggle = StateEffect.define<number>();
   class Mark extends GutterMarker {
+    constructor(readonly look: Look = {}) {
+      super();
+    }
+    override eq(other: Mark) {
+      return other.look.className === this.look.className && other.look.title === this.look.title && other.look.text === this.look.text;
+    }
     override toDOM() {
       const el = document.createElement("span");
-      el.className = o.markClass;
-      el.title = o.title;
-      el.textContent = o.text;
+      el.className = this.look.className ? `${o.markClass} ${this.look.className}` : o.markClass;
+      el.title = this.look.title ?? o.title;
+      el.textContent = this.look.text ?? o.text;
       return el;
     }
   }
   const mark = new Mark();
+  // Each mark as it looks now, when marks can differ.
+  const looked = (state: EditorState) => {
+    const marks = state.field(field);
+    if (!o.look) return marks;
+    const out = [];
+    for (let it = marks.iter(); it.value; it.next()) {
+      const look = o.look(state, it.from);
+      out.push((look ? new Mark(look) : mark).range(it.from));
+    }
+    return RangeSet.of(out);
+  };
   const place = (state: EditorState, lines: readonly number[]) =>
     RangeSet.of([...new Set(lines)].filter((n) => n >= 1 && n <= state.doc.lines).sort((a, b) => a - b).map((n) => mark.range(state.doc.line(n).from)));
   const linesIn = (state: EditorState, marks: RangeSet<GutterMarker>) => {
@@ -66,13 +102,22 @@ export function lineMarks(o: { gutterClass: string; markClass: string; title: st
   };
   const marks = gutter({
     class: o.gutterClass,
-    markers: (v) => v.state.field(field),
+    markers: (v) => looked(v.state),
     // A gutter that is clicked needs its width before it has a mark.
     ...(o.clickToggles && { initialSpacer: () => mark }),
     domEventHandlers: o.clickToggles
       ? {
-          mousedown(view, block) {
+          mousedown(view, block, e) {
+            if ((e as MouseEvent).button !== 0) return false;
             view.dispatch({ effects: toggle.of(view.state.doc.lineAt(block.from).number) });
+            return true;
+          },
+          contextmenu(view, block, e) {
+            if (!o.onContextMenu) return false;
+            // The gutter's own menu, not the editor's.
+            e.preventDefault();
+            e.stopPropagation();
+            o.onContextMenu(view, view.state.doc.lineAt(block.from).number);
             return true;
           },
         }

@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
 import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
 import { useAction } from "./action.ts";
+import { BreakpointDialog } from "../debug/BreakpointDialog.tsx";
 import { copy } from "./bits.tsx";
 import { isMac, useApp, useAppPick } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
@@ -177,6 +178,7 @@ export function Dialogs() {
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
   if (d.kind === "branches") return <BranchesDialog close={close} />;
   if (d.kind === "edits") return <EditsPreview d={d} close={close} />;
+  if (d.kind === "breakpoint") return <BreakpointDialog d={d} close={close} />;
   return (
     <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       <Button variant="link" onClick={() => (close(), void app.signIn())}>

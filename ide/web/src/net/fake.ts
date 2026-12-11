@@ -86,6 +86,10 @@ export class FakeHost {
       this.#shells.set(t.id, projectId);
       return t;
     },
+    print: (id, text) => {
+      const t = this.terminals.get(id);
+      if (t) t.output += text;
+    },
     closeTerminal: (id) => this.terminals.delete(id),
     emit: (event, data) => this.emit(event, data),
   });

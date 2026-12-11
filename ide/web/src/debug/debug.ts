@@ -2,35 +2,34 @@
 // and the stopped thread's frames. The host keeps the breakpoints and runs
 // the session; a Watch window has none of it.
 import type {
-  DebugFileBreakpoints,
-  DebugFrame,
-  DebugScopes,
-  DebugState,
-  DebugVariable,
-  DebugVariables,
-  RunConfig,
-  Terminal,
+  DebugBreakpoint, DebugFileBreakpoints, DebugFrame, DebugScopes, DebugState, DebugThreads, DebugUnplaced, DebugVariable, DebugVariables, RunConfig, Terminal,
 } from "../../../proto/ts/proto.ts";
 import { readStrings, type Storage } from "../app/storage.ts";
 import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
 import { termSize } from "../sessions/model.ts";
+import { visible } from "../app/text.ts";
+import type { Look } from "../editor/linemarks.ts";
 
 export interface DebugView {
-  /** The project's breakpoints: lines counted from 1, by path. */
-  breakpoints: Record<string, number[]>;
-  /** Those of them the running session could not place, by path. */
-  unplaced: Record<string, number[]>;
+  /** The project's breakpoints by path, in line order. */
+  breakpoints: Record<string, DebugBreakpoint[]>;
+  /** Those of them the running session did not take, and why, by path. */
+  unplaced: Record<string, DebugUnplaced[]>;
   /** The watch expressions, kept for the project in this browser. */
   watches: string[];
   /** The project's latest session, in full. */
   status: DebugState | undefined;
-  /** The stopped thread's frames, innermost first. */
+  /** The thread shown, and stepped: the one that stopped, or one chosen. */
+  thread: number | undefined;
+  /** The shown thread's frames, innermost first. */
   frames: DebugFrame[];
   /** The frame shown: its variables, and its line in the editor. */
   frame: number | undefined;
-  /** Counts the stops, so what was read at an earlier one is read again. */
+  /** Counts the stops and threads shown, so what was read for an earlier one is read again. */
   stop: number;
+  /** A request to put text in Evaluate and focus it, counted so the same text can be asked twice. */
+  evaluating: { text: string; n: number } | undefined;
 }
 
 /** What the debugger needs from the window. */
@@ -39,10 +38,13 @@ export interface DebugWindow {
   readonly storage: Storage;
   /** The open project and checkout. */
   here(): { projectId: string; checkout: string };
+  /** The caret's file and line, if a file has the focus. */
+  caret(): { path: string; checkout: string; line: number } | undefined;
   /** A Watch window has no debugger. */
   watchOnly(): boolean;
   readOnly(): boolean;
   attempt(action: () => Promise<unknown>): Promise<boolean>;
+  say(text: string): void;
   /** Puts the session's terminal in the dock, closing earlier if it is there. */
   dockTerminal(t: Terminal, earlier: string | undefined): void;
   /** Shows the dock's Debug view. */
@@ -54,13 +56,7 @@ export interface DebugWindow {
 export type Step = "continue" | "next" | "stepIn" | "stepOut";
 
 const empty = (): DebugView => ({
-  breakpoints: {},
-  unplaced: {},
-  watches: [],
-  status: undefined,
-  frames: [],
-  frame: undefined,
-  stop: 0,
+  breakpoints: {}, unplaced: {}, watches: [], status: undefined, thread: undefined, frames: [], frame: undefined, stop: 0, evaluating: undefined,
 });
 
 /** The most watch expressions a project keeps. */
@@ -86,59 +82,66 @@ export class Debug {
     this.#project = projectId;
     this.store.set(empty());
     if (!projectId || this.#w.watchOnly()) return;
-    this.store.set({
-      watches: readStrings(this.#w.storage, watchKey(projectId)),
-    });
+    this.store.set({ watches: readStrings(this.#w.storage, watchKey(projectId)) });
     await this.#w.attempt(async () => {
-      const [{ files }] = await Promise.all([
-        this.#w.transport.call("debug.breakpoints", { projectId }),
-        this.#refresh(projectId),
-      ]);
+      const [{ files }] = await Promise.all([this.#w.transport.call("debug.breakpoints", { projectId }), this.#refresh(projectId)]);
       if (this.#project === projectId) this.#take(files);
     });
   }
 
-  /** Another window changed the breakpoints. */
+  /** Another window, or the session, changed the breakpoints. */
   async breakpointsChanged(projectId: string): Promise<void> {
     if (projectId !== this.#project || this.#w.watchOnly()) return;
-    const { files } = await this.#w.transport.call("debug.breakpoints", {
-      projectId,
-    });
+    const { files } = await this.#w.transport.call("debug.breakpoints", { projectId });
     if (this.#project === projectId) this.#take(files);
   }
 
   #take(files: DebugFileBreakpoints[]): void {
     this.store.set({
-      breakpoints: Object.fromEntries(files.map((f) => [f.path, f.lines])),
-      unplaced: Object.fromEntries(
-        files
-          .filter((f) => f.unplaced?.length)
-          .map((f) => [f.path, f.unplaced!]),
-      ),
+      breakpoints: Object.fromEntries(files.map((f) => [f.path, f.breakpoints])),
+      unplaced: Object.fromEntries(files.filter((f) => f.unplaced?.length).map((f) => [f.path, f.unplaced!])),
     });
   }
 
-  /** Sets a file's breakpoints, as the editor now has them. */
+  /** Sets a file's breakpoint lines, as the editor now has them; each keeps its condition, hit count and log message. */
   async setLines(path: string, lines: number[]): Promise<void> {
+    const was = this.store.get().breakpoints[path] ?? [];
+    if (was.map((b) => b.line).join() === lines.join()) return;
+    await this.#send(path, carried(was, lines), true);
+  }
+
+  /** Sets one breakpoint, with what it has besides its line. A refusal is thrown, for the dialog to show. */
+  async setBreakpoint(path: string, bp: DebugBreakpoint): Promise<void> {
+    const was = this.store.get().breakpoints[path] ?? [];
+    await this.#send(path, [...was.filter((b) => b.line !== bp.line), bp].sort((a, b) => a.line - b.line));
+  }
+
+  async removeBreakpoint(path: string, line: number): Promise<void> {
+    await this.#send(path, (this.store.get().breakpoints[path] ?? []).filter((b) => b.line !== line));
+  }
+
+  // Shows the breakpoints at once, and puts back what was there if the host
+  // refuses them: reported as other failures are, or else thrown.
+  async #send(path: string, bps: DebugBreakpoint[], report = false): Promise<void> {
     if (this.#w.readOnly()) return;
     const projectId = this.#project;
     const was = this.store.get().breakpoints[path] ?? [];
-    if (was.join() === lines.join()) return;
-    this.store.set((s) => ({
-      breakpoints: { ...s.breakpoints, [path]: lines },
-    }));
-    const ok = await this.#w.attempt(async () => {
-      const { files } = await this.#w.transport.call("debug.setBreakpoints", {
-        projectId,
-        path,
-        lines,
-      });
+    this.store.set((s) => ({ breakpoints: { ...s.breakpoints, [path]: bps } }));
+    const send = async () => {
+      const { files } = await this.#w.transport.call("debug.setBreakpoints", { projectId, path, breakpoints: bps });
       if (this.#project === projectId) this.#take(files);
-    });
-    if (!ok && this.#project === projectId)
-      this.store.set((s) => ({
-        breakpoints: { ...s.breakpoints, [path]: was },
-      }));
+    };
+    const putBack = () => this.#project === projectId && this.store.set((s) => ({ breakpoints: { ...s.breakpoints, [path]: was } }));
+    if (report) {
+      if (!(await this.#w.attempt(send))) putBack();
+      return;
+    }
+    try {
+      await send();
+    } catch (e) {
+      putBack();
+      throw e;
+    }
   }
 
   /** Debugs a run configuration as shown, with the program in a terminal of the dock. */
@@ -147,48 +150,58 @@ export class Debug {
     const { projectId, checkout } = this.#w.here();
     await this.#w.attempt(async () => {
       const earlier = this.#terminal;
-      const { terminal } = await this.#w.transport.call("debug.start", {
-        projectId,
-        checkout,
-        id: run.id,
-        command: run.command,
-        cols: termSize.cols,
-        rows: 8,
-        replace: earlier,
-      });
+      const { terminal } = await this.#w.transport.call("debug.start", { projectId, checkout, id: run.id, command: run.command, cols: termSize.cols, rows: 8, replace: earlier });
       this.#terminal = terminal.id;
       this.#w.dockTerminal(terminal, earlier);
       this.#w.showDebug();
     });
   }
 
-  /** Continues or steps the stopped thread. */
+  /** Continues or steps the thread shown. */
   async step(how: Step): Promise<void> {
     const s = this.store.get().status;
-    if (s?.state !== "stopped" || !s.thread) return;
-    await this.#w.attempt(() =>
-      this.#w.transport.call(`debug.${how}`, {
-        session: s.session,
-        thread: s.thread!,
-      }),
-    );
+    const thread = this.store.get().thread;
+    if (s?.state !== "stopped" || !thread) return;
+    await this.#w.attempt(() => this.#w.transport.call(`debug.${how}`, { session: s.session, thread }));
   }
 
-  /** Stops the running program where it is. */
+  /** Runs the thread shown to the caret's line. */
+  async runToCursor(): Promise<void> {
+    const s = this.store.get().status;
+    const thread = this.store.get().thread;
+    if (s?.state !== "stopped" || !thread) return this.#w.say("Run to cursor works while the program is stopped.");
+    const at = this.#w.caret();
+    if (!at || at.checkout !== (s.checkout ?? "")) return this.#w.say("Put the caret on a line of a file of the program to run to it.");
+    await this.#w.attempt(() => this.#w.transport.call("debug.runTo", { session: s.session, thread, path: at.path, line: at.line }));
+  }
+
+  /** Stops the running program where it is. In Go every goroutine stops. */
   async pause(): Promise<void> {
     const s = this.store.get().status;
     if (s?.state !== "running") return;
-    await this.#w.attempt(() =>
-      this.#w.transport.call("debug.pause", { session: s.session }),
-    );
+    await this.#w.attempt(() => this.#w.transport.call("debug.pause", { session: s.session, thread: 0 }));
   }
 
   async stop(): Promise<void> {
     const s = this.store.get().status;
     if (!s || s.state === "ended") return;
-    await this.#w.attempt(() =>
-      this.#w.transport.call("debug.stop", { session: s.session }),
-    );
+    await this.#w.attempt(() => this.#w.transport.call("debug.stop", { session: s.session }));
+  }
+
+  /** The stopped program's threads, or goroutines. */
+  threads(): Promise<DebugThreads> {
+    return this.#w.transport.call("debug.threads", { session: this.#session() });
+  }
+
+  /** Shows another thread: its frames, the top one chosen. */
+  async selectThread(thread: number): Promise<void> {
+    const status = this.store.get().status;
+    if (status?.state !== "stopped") return;
+    const tick = this.#tick;
+    await this.#w.attempt(async () => {
+      const { frames } = await this.#w.transport.call("debug.stack", { session: status.session, thread });
+      if (tick === this.#tick) this.#showFrames(thread, frames);
+    });
   }
 
   /** Shows a frame: its line in the editor, and its variables. */
@@ -200,37 +213,30 @@ export class Debug {
   }
 
   scopes(frame: number): Promise<DebugScopes> {
-    return this.#w.transport.call("debug.scopes", {
-      session: this.#session(),
-      frame,
-    });
+    return this.#w.transport.call("debug.scopes", { session: this.#session(), frame });
   }
 
-  variables(
-    ref: number,
-    page?: { start: number; count: number },
-  ): Promise<DebugVariables> {
-    return this.#w.transport.call("debug.variables", {
-      session: this.#session(),
-      ref,
-      ...page,
-    });
+  variables(ref: number, page?: { start: number; count: number }): Promise<DebugVariables> {
+    return this.#w.transport.call("debug.variables", { session: this.#session(), ref, ...page });
   }
 
-  /** Reads a watch expression in a frame of the stopped program. */
+  /** Reads an expression in a frame of the stopped program, for a watch or Evaluate. */
   evaluate(frame: number, expression: string): Promise<DebugVariable> {
-    return this.#w.transport.call("debug.evaluate", {
-      session: this.#session(),
-      frame,
-      expression,
-    });
+    return this.#w.transport.call("debug.evaluate", { session: this.#session(), frame, expression });
+  }
+
+  /** Shows the Debug view with the text in Evaluate, ready to read. */
+  askEvaluate(text: string): void {
+    if (this.#w.watchOnly()) return;
+    this.#w.showDebug();
+    this.store.set((s) => ({ evaluating: { text: text.trim(), n: (s.evaluating?.n ?? 0) + 1 } }));
   }
 
   addWatch(expression: string): void {
     const e = expression.trim();
     const { watches } = this.store.get();
     if (!e || watches.includes(e) || watches.length >= maxWatches) return;
-    this.#keepWatches([...this.store.get().watches, e]);
+    this.#keepWatches([...watches, e]);
   }
 
   removeWatch(expression: string): void {
@@ -239,8 +245,7 @@ export class Debug {
 
   #keepWatches(watches: string[]): void {
     this.store.set({ watches });
-    if (this.#project)
-      this.#w.storage.setItem(watchKey(this.#project), JSON.stringify(watches));
+    if (this.#project) this.#w.storage.setItem(watchKey(this.#project), JSON.stringify(watches));
   }
 
   #session = () => this.store.get().status?.session ?? "";
@@ -256,40 +261,60 @@ export class Debug {
     const status = await this.#w.transport.call("debug.status", { projectId });
     const current = () => tick === this.#tick && this.#project === projectId;
     if (!current()) return;
-    if (!status.session)
-      return this.store.set({
-        status: undefined,
-        frames: [],
-        frame: undefined,
-      });
-    if (status.state !== "stopped" || !status.thread)
-      return this.store.set({ status, frames: [], frame: undefined });
-    const { frames } = await this.#w.transport.call("debug.stack", {
-      session: status.session,
-      thread: status.thread,
-    });
+    if (!status.session) return this.store.set({ status: undefined, thread: undefined, frames: [], frame: undefined });
+    if (status.state !== "stopped" || !status.thread) return this.store.set({ status, thread: undefined, frames: [], frame: undefined });
+    const { frames } = await this.#w.transport.call("debug.stack", { session: status.session, thread: status.thread });
     if (!current()) return;
-    this.store.set((s) => ({ status, frames, stop: s.stop + 1 }));
+    this.store.set({ status });
+    this.#showFrames(status.thread, frames);
+  }
+
+  #showFrames(thread: number, frames: DebugFrame[]): void {
+    this.store.set((s) => ({ thread, frames, frame: undefined, stop: s.stop + 1 }));
     const top = frames.find((f) => f.path) ?? frames[0];
     if (top) this.selectFrame(top.id);
   }
 }
 
+/**
+ * A file's breakpoints after its lines changed to lines. An edit keeps their
+ * order, so when the count is the same each moves with its line; otherwise
+ * one was set or cleared, and the rest keep theirs.
+ */
+export function carried(was: readonly DebugBreakpoint[], lines: readonly number[]): DebugBreakpoint[] {
+  const sorted = [...lines].sort((a, b) => a - b);
+  if (sorted.length === was.length) return was.map((b, i) => ({ ...b, line: sorted[i]! }));
+  return sorted.map((line) => was.find((b) => b.line === line) ?? { line });
+}
+
 /** The line a file shows the program stopped at, from the frame shown, if it is in this file. */
-export function stoppedLine(
-  v: DebugView,
-  checkout: string,
-  path: string,
-): number | undefined {
-  if (v.status?.state !== "stopped" || (v.status.checkout ?? "") !== checkout)
-    return undefined;
+export function stoppedLine(v: DebugView, checkout: string, path: string): number | undefined {
+  if (v.status?.state !== "stopped" || (v.status.checkout ?? "") !== checkout) return undefined;
   const f = v.frames.find((x) => x.id === v.frame);
   return f?.path === path ? f.line : undefined;
 }
 
 /** Why a configuration cannot be debugged here, if it cannot: only go run and go test can. */
 export function whyNoDebug(run: RunConfig): string | undefined {
-  return /^\s*go\s+(run|test)(\s|$)/.test(run.command)
-    ? undefined
-    : "Only a go run or go test command can be debugged.";
+  return /^\s*go\s+(run|test)(\s|$)/.test(run.command) ? undefined : "Only a go run or go test command can be debugged.";
+}
+
+/** How a file's breakpoints look in the gutter, where they are not plain. Their text comes from the program's source, so the window shows it as written. */
+export function breakpointLooks(bps: readonly DebugBreakpoint[], unplaced: readonly DebugUnplaced[] = []): { line: number; look: Look }[] {
+  const out: { line: number; look: Look }[] = [];
+  for (const b of bps) {
+    const off = unplaced.find((u) => u.line === b.line);
+    const classes = [b.log ? "cm-bp-log" : b.condition || b.hits ? "cm-bp-if" : "", off ? "cm-bp-off" : ""].filter(Boolean);
+    if (!classes.length) continue;
+    const said = [
+      b.log ? `Logs: ${b.log}` : "Breakpoint",
+      b.condition && `if ${b.condition}`,
+      b.hits && `on hit ${b.hits}`,
+    ].filter(Boolean).join(", ");
+    out.push({
+      line: b.line,
+      look: { className: classes.join(" "), title: visible(off ? `${said}. Not set: ${off.message || "the debugger did not take it"}` : said), ...(b.log && { text: "◆" }) },
+    });
+  }
+  return out;
 }

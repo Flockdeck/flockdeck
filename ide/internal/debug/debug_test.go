@@ -34,7 +34,23 @@ type adapterTerminals struct {
 	t       *testing.T
 	adapter *fakedap.Adapter
 	typed   []string
+	printed []string
 	mu      sync.Mutex
+}
+
+func (a *adapterTerminals) Print(_, _, text string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.printed = append(a.printed, text)
+}
+
+// at is plain breakpoints on lines.
+func at(lines ...int) []proto.DebugBreakpoint {
+	out := make([]proto.DebugBreakpoint, len(lines))
+	for i, l := range lines {
+		out[i].Line = l
+	}
+	return out
 }
 
 func (a *adapterTerminals) Launch(project, dir, title, command string, cols, rows int) (proto.Terminal, int, error) {
@@ -135,7 +151,7 @@ func (f *fixture) start(t *testing.T, command string) proto.DebugStarted {
 func TestABreakpointStopsTheProgramAndItSteps(t *testing.T) {
 	command := "go run -tags dev ./cmd/server -port 8080"
 	f := newFixture(t, command)
-	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{12, 5}}); err != nil {
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(12, 5)}); err != nil {
 		t.Fatal(err)
 	}
 	started := f.start(t, command)
@@ -211,7 +227,7 @@ func TestABreakpointStopsTheProgramAndItSteps(t *testing.T) {
 func TestVariablesAreFetchedOnePageAtATime(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
-	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{3}}); err != nil {
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)}); err != nil {
 		t.Fatal(err)
 	}
 	started := f.start(t, command)
@@ -243,10 +259,10 @@ func TestVariablesAreFetchedOnePageAtATime(t *testing.T) {
 func TestABreakpointSetWhileRunningReachesTheAdapter(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
-	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{2}})
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(2)})
 	started := f.start(t, command)
 	f.until(t, proto.DebugStopped)
-	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{2, 9}}); err != nil {
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(2, 9)}); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := f.g.session(started.Session)
@@ -259,7 +275,7 @@ func TestABreakpointSetWhileRunningReachesTheAdapter(t *testing.T) {
 func TestStopEndsTheSessionAndAStartReplacesOne(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
-	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{4}})
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(4)})
 	first := f.start(t, command)
 	f.until(t, proto.DebugStopped)
 	f.terms.adapter = &fakedap.Adapter{Path: f.file, Lines: 20}
@@ -307,7 +323,7 @@ func TestAnAdapterThatIsNotUnderTheShellIsRefused(t *testing.T) {
 func TestWatchesAreEvaluatedInTheWatchContextAndCannotCall(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
-	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{3}})
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)})
 	started := f.start(t, command)
 	f.until(t, proto.DebugStopped)
 	s, _ := f.g.session(started.Session)
@@ -343,18 +359,30 @@ func TestWatchesAreEvaluatedInTheWatchContextAndCannotCall(t *testing.T) {
 	}
 }
 
+// Pause stops the program by the thread named, or else by its first.
 func TestPauseStopsTheRunningProgram(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
-	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{3}})
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)})
 	started := f.start(t, command)
 	f.until(t, proto.DebugStopped)
 	s, _ := f.g.session(started.Session)
-	if err := s.pause(context.Background()); err != nil {
+	ctx := context.Background()
+	threads, err := s.threads(ctx)
+	if want := []proto.DebugThread{{ID: 1, Name: "main"}, {ID: 2, Name: "worker"}}; err != nil || !reflect.DeepEqual(threads.Threads, want) {
+		t.Fatalf("threads %+v, %v", threads, err)
+	}
+	if err := s.pause(ctx, 2); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.until(t, proto.DebugStopped); got.Reason != "pause" {
+	if got := f.until(t, proto.DebugStopped); got.Reason != "pause" || got.Thread != 2 {
 		t.Fatalf("stopped %+v", got)
+	}
+	if err := s.pause(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Thread != 1 {
+		t.Fatalf("with no thread named, stopped %+v", got)
 	}
 }
 
@@ -364,12 +392,12 @@ func TestUnplacedAndMovedBreakpoints(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
 	f.terms.adapter.Moves = map[int]int{4: 5}
-	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{4, 30}})
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(4, 30)})
 	started := f.start(t, command)
 	if got := f.until(t, proto.DebugStopped); got.Line != 5 {
 		t.Fatalf("stopped %+v", got)
 	}
-	want := proto.DebugBreakpoints{Files: []proto.DebugFileBreakpoints{{Path: "main.go", Lines: []int{5, 30}, Unplaced: []int{30}}}}
+	want := proto.DebugBreakpoints{Files: []proto.DebugFileBreakpoints{{Path: "main.go", Breakpoints: at(5, 30), Unplaced: []proto.DebugUnplaced{{Line: 30, Message: "no code at this line"}}}}}
 	if got := f.g.Breakpoints("p"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("breakpoints %+v", got)
 	}
@@ -378,5 +406,104 @@ func TestUnplacedAndMovedBreakpoints(t *testing.T) {
 	f.until(t, proto.DebugEnded)
 	if got := f.g.Breakpoints("p").Files[0]; got.Unplaced != nil {
 		t.Errorf("unplaced after the end: %+v", got)
+	}
+}
+
+// A condition and a hit count go to the adapter, which stops only when they
+// hold; a condition it cannot parse is listed with its reason.
+func TestConditionsAndHitCounts(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.terms.adapter.Repeat = 3
+	ctx := context.Background()
+	bps := []proto.DebugBreakpoint{{Line: 3, Condition: "false"}, {Line: 5, Hits: "2"}, {Line: 7, Condition: "nope"}}
+	if _, err := f.g.SetBreakpoints(ctx, proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: bps}); err != nil {
+		t.Fatal(err)
+	}
+	started := f.start(t, command)
+	if got := f.until(t, proto.DebugStopped); got.Line != 5 {
+		t.Fatalf("stopped %+v", got)
+	}
+	file := f.g.Breakpoints("p").Files[0]
+	if want := []proto.DebugUnplaced{{Line: 7, Message: "could not parse the condition"}}; !reflect.DeepEqual(file.Unplaced, want) {
+		t.Errorf("unplaced %+v", file.Unplaced)
+	}
+	var sent []any
+	for _, r := range f.terms.adapter.Requests() {
+		if r.Command == "setBreakpoints" {
+			sent = r.Arguments["breakpoints"].([]any)
+		}
+	}
+	if want := []any{
+		map[string]any{"line": 3.0, "condition": "false"},
+		map[string]any{"line": 5.0, "hitCondition": "2"},
+		map[string]any{"line": 7.0, "condition": "nope"},
+	}; !reflect.DeepEqual(sent, want) {
+		t.Errorf("sent %v", sent)
+	}
+	s, _ := f.g.session(started.Session)
+	if err := s.step(ctx, "continue", 1); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.DebugEnded)
+}
+
+// A logpoint stops nowhere: its message goes to the terminal, with only text
+// and line breaks.
+func TestLogpointsWriteToTheTerminal(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	bps := []proto.DebugBreakpoint{{Line: 4, Log: "n is {n}"}, {Line: 6, Log: "a\x1b]52;c;eA==\x07b"}}
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: bps}); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, command)
+	f.until(t, proto.DebugEnded)
+	f.terms.mu.Lock()
+	defer f.terms.mu.Unlock()
+	if want := []string{"n is 3\r\n", "a]52;c;eA==b\r\n"}; !reflect.DeepEqual(f.terms.printed, want) {
+		t.Errorf("printed %q", f.terms.printed)
+	}
+}
+
+// Run to cursor stops at the line through a breakpoint that is gone again at
+// the stop; a line with no code is refused and changes nothing.
+func TestRunToALine(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	ctx := context.Background()
+	f.g.SetBreakpoints(ctx, proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	lastSent := func() []any {
+		var sent []any
+		for _, r := range f.terms.adapter.Requests() {
+			if r.Command == "setBreakpoints" {
+				sent = r.Arguments["breakpoints"].([]any)
+			}
+		}
+		return sent
+	}
+	if err := s.runTo(ctx, proto.DebugRunToParams{Thread: 1, Path: "main.go", Line: 50}); err == nil {
+		t.Error("ran to a line with no code")
+	}
+	if got := len(lastSent()); got != 1 {
+		t.Errorf("after a refused run, the adapter has %d breakpoints", got)
+	}
+	if err := s.runTo(ctx, proto.DebugRunToParams{Thread: 1, Path: "../x.go", Line: 2}); err == nil {
+		t.Error("ran to a file outside the checkout")
+	}
+	if err := s.runTo(ctx, proto.DebugRunToParams{Thread: 1, Path: "main.go", Line: 8}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Line != 8 {
+		t.Fatalf("ran to %+v", got)
+	}
+	if want := []any{map[string]any{"line": 3.0}}; !reflect.DeepEqual(lastSent(), want) {
+		t.Errorf("after the stop the adapter has %v", lastSent())
+	}
+	if got := f.g.Breakpoints("p").Files[0].Breakpoints; !reflect.DeepEqual(got, at(3)) {
+		t.Errorf("the store has %v", got)
 	}
 }

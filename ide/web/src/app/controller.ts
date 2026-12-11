@@ -42,6 +42,8 @@ export type DialogSpec =
   | { kind: "branches" }
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
+  // A breakpoint's condition, hit count and log message, set from its dot.
+  | { kind: "breakpoint"; path: string; line: number }
   | { kind: "help" };
 
 export interface Cursor {
@@ -181,7 +183,8 @@ export class Controller {
       showList: () => this.open({ kind: "runs" }),
     });
     this.debug = new Debug({
-      transport, readOnly, attempt, storage: this.storage,
+      transport, readOnly, attempt, say, storage: this.storage,
+      caret: () => this.#here(),
       here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
       watchOnly: () => this.watchOnly,
       dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),

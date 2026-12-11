@@ -1235,7 +1235,7 @@ button.status-item.is-offscreen {
   flex: 1;
   min-height: 0;
 }
-.debug-frames,
+.debug-frames ul,
 .debug-vars,
 .debug-vars ul {
   margin: 0;
@@ -1301,4 +1301,26 @@ button.status-item.is-offscreen {
   white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.debug-thread {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-8);
+}
+.debug-thread select {
+  flex: 1;
+  min-width: 0;
+}
+.debug-evaluate {
+  border-bottom: 1px solid var(--ln);
+  margin-bottom: var(--s-4);
+}
+.debug-evaluate input {
+  flex: 1;
+  margin: var(--s-4) 0;
+}
+.debug-bp-form {
+  display: grid;
+  gap: var(--s-8);
 }

@@ -17,7 +17,8 @@ import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
-import { breakpoints as breakpointMarks, setStopped, setUnplaced, stoppedField, unplacedField } from "./breakpoints.ts";
+import { breakpointGutter, breakpoints as breakpointMarks, setLooks, setStopped, stoppedField } from "./breakpoints.ts";
+import type { Look } from "./linemarks.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
@@ -51,8 +52,10 @@ const theme = EditorView.theme(
     ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
     ".cm-breakpoints .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
     ".cm-breakpoint": { color: "var(--bad)", fontSize: "0.8em" },
-    // A breakpoint the debugger could not place, such as on a line with no code.
-    ".cm-unplaced .cm-breakpoint": { color: "transparent", WebkitTextStroke: "1px var(--bad)" },
+    // A breakpoint the debugger did not take, such as on a line with no code.
+    ".cm-breakpoint.cm-bp-off": { color: "transparent", WebkitTextStroke: "1px var(--bad)" },
+    // A breakpoint with a condition or hit count.
+    ".cm-breakpoint.cm-bp-if::after": { content: '"?"', fontSize: "0.7em", verticalAlign: "super" },
     ".cm-stopped": { backgroundColor: "var(--sel)", boxShadow: "inset 3px 0 0 var(--y)" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 4px" },
   },
@@ -93,8 +96,10 @@ interface CodeEditorProps {
   breakpoints?: readonly number[] | undefined;
   /** Called with the breakpoint lines when a click, a key or an edit changes them. */
   onBreakpoints?: (lines: number[]) => void;
-  /** Breakpoint lines the debugger could not place, shown hollow. */
-  unplaced?: readonly number[] | undefined;
+  /** How breakpoints that are not plain look: hollow, conditional or logging. */
+  breakpointLooks?: readonly { line: number; look: Look }[] | undefined;
+  /** A right-click on a line of the breakpoint gutter. */
+  onBreakpointMenu?: (line: number) => void;
   /** The line the program stopped on, if it is in this file. */
   stopped?: number | undefined;
   /** Lines that differ from the last commit. */
@@ -159,9 +164,8 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       // Keep the file's line endings.
       EditorState.lineSeparator.of(eolOf(p.text)),
       // Breakpoints left of the line numbers, as in JetBrains editors.
-      debugMarks.of(p.breakpoints ? breakpointMarks.extension : []),
+      debugMarks.of(p.breakpoints ? breakpointGutter((line) => box.current.onBreakpointMenu?.(line)) : []),
       stoppedField,
-      unplacedField,
       lineNumbers(),
       bookmarkGutter,
       codeFolding(),
@@ -271,13 +275,13 @@ export function CodeEditor(props: CodeEditorProps) {
     const lines = props.breakpoints;
     const on = !!v.state.field(breakpointMarks.field, false);
     if (!lines) return void (on && v.dispatch({ effects: debugMarks.reconfigure([]) }));
-    if (!on) v.dispatch({ effects: debugMarks.reconfigure(breakpointMarks.extension) });
+    if (!on) v.dispatch({ effects: debugMarks.reconfigure(breakpointGutter((line) => latest.current.current.onBreakpointMenu?.(line))) });
     if (breakpointMarks.lines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: breakpointMarks.set.of(lines) });
   }, [props.id, props.breakpoints === undefined, (props.breakpoints ?? []).join()]);
 
   useEffect(() => {
-    view.current!.dispatch({ effects: setUnplaced.of(props.unplaced ?? []) });
-  }, [props.id, (props.unplaced ?? []).join()]);
+    view.current!.dispatch({ effects: setLooks.of(props.breakpointLooks ?? []) });
+  }, [props.id, JSON.stringify(props.breakpointLooks ?? [])]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: setStopped.of(props.stopped) });

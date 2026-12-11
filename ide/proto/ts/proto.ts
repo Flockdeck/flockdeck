@@ -248,6 +248,13 @@ export interface CreateParams extends PathParams {
   kind: EntryKind;
 }
 
+export interface DebugBreakpoint {
+  line: number;
+  condition?: string;
+  hits?: string;
+  log?: string;
+}
+
 export interface DebugBreakpoints {
   files: DebugFileBreakpoints[];
 }
@@ -260,8 +267,8 @@ export interface DebugEvaluateParams {
 
 export interface DebugFileBreakpoints {
   path: string;
-  lines: number[];
-  unplaced?: number[];
+  breakpoints: DebugBreakpoint[];
+  unplaced?: DebugUnplaced[];
 }
 
 export interface DebugFrame {
@@ -276,6 +283,13 @@ export interface DebugFrame {
 export interface DebugFrameParams {
   session: string;
   frame: number;
+}
+
+export interface DebugRunToParams {
+  session: string;
+  thread: number;
+  path: string;
+  line: number;
 }
 
 export interface DebugScope {
@@ -294,7 +308,7 @@ export interface DebugSessionParams {
 export interface DebugSetBreakpointsParams {
   projectId: string;
   path: string;
-  lines: number[];
+  breakpoints: DebugBreakpoint[];
 }
 
 export interface DebugStack {
@@ -328,9 +342,23 @@ export interface DebugState {
   exitCode?: number;
 }
 
+export interface DebugThread {
+  id: number;
+  name: string;
+}
+
 export interface DebugThreadParams {
   session: string;
   thread: number;
+}
+
+export interface DebugThreads {
+  threads: DebugThread[];
+}
+
+export interface DebugUnplaced {
+  line: number;
+  message?: string;
 }
 
 export interface DebugVariable {
@@ -1553,7 +1581,9 @@ export interface Methods {
   "debug.next": { params: DebugThreadParams; result: Empty };
   "debug.stepIn": { params: DebugThreadParams; result: Empty };
   "debug.stepOut": { params: DebugThreadParams; result: Empty };
-  "debug.pause": { params: DebugSessionParams; result: Empty };
+  "debug.pause": { params: DebugThreadParams; result: Empty };
+  "debug.runTo": { params: DebugRunToParams; result: Empty };
+  "debug.threads": { params: DebugSessionParams; result: DebugThreads };
   "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
   "debug.stack": { params: DebugThreadParams; result: DebugStack };
   "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
@@ -1754,6 +1784,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "debug.stepIn": "owner",
   "debug.stepOut": "owner",
   "debug.pause": "owner",
+  "debug.runTo": "owner",
+  "debug.threads": "owner",
   "debug.evaluate": "owner",
   "debug.stack": "owner",
   "debug.scopes": "owner",

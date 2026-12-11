@@ -38,6 +38,8 @@ func (d *delveTerminals) Launch(_, dir, title, command string, _, _ int) (proto.
 
 func (d *delveTerminals) Close(string, string) {}
 
+func (d *delveTerminals) Print(_, _, text string) { os.Stderr.WriteString(text) }
+
 const delveProgram = `package main
 
 import "fmt"
@@ -107,7 +109,7 @@ func TestWithDelve(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	if _, err := g.SetBreakpoints(ctx, proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{12}}); err != nil {
+	if _, err := g.SetBreakpoints(ctx, proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: []proto.DebugBreakpoint{{Line: 12, Condition: "n == 3"}}}); err != nil {
 		t.Fatal(err)
 	}
 	started, err := g.Start(ctx, proto.DebugStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "r1", Command: "go run ."})

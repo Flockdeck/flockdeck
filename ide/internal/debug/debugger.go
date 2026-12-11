@@ -25,6 +25,9 @@ type Terminals interface {
 	// it, and returns the terminal and the shell's process id.
 	Launch(project, dir, title, command string, cols, rows int) (proto.Terminal, int, error)
 	Close(project, id string)
+	// Print shows text in a terminal of the project, as its output: it is
+	// not typed into the shell.
+	Print(project, id, text string)
 }
 
 // Deps are what the debugger uses.
@@ -101,7 +104,7 @@ func (g *Debugger) Start(ctx context.Context, p proto.DebugStartParams) (proto.D
 		return proto.DebugStarted{}, err
 	}
 	s := &session{
-		g: g, endpoint: e, dir: dir, at: at, initialized: make(chan struct{}),
+		g: g, endpoint: e, dir: dir, at: at, terminal: t.ID, initialized: make(chan struct{}),
 		state: proto.DebugState{Session: id.New(8), ProjectID: p.ProjectID, Checkout: p.Checkout, Run: r.ID, State: proto.DebugStarting},
 	}
 	g.mu.Lock()
@@ -169,7 +172,7 @@ func (g *Debugger) SetBreakpoints(ctx context.Context, p proto.DebugSetBreakpoin
 	if _, err := g.d.Resolve(proto.CheckoutParams{ProjectID: p.ProjectID}); err != nil {
 		return proto.DebugBreakpoints{}, err
 	}
-	lines, err := g.d.Breakpoints.Set(p.ProjectID, p.Path, p.Lines)
+	bps, err := g.d.Breakpoints.Set(p.ProjectID, p.Path, p.Breakpoints)
 	if err != nil {
 		return proto.DebugBreakpoints{}, err
 	}
@@ -177,7 +180,7 @@ func (g *Debugger) SetBreakpoints(ctx context.Context, p proto.DebugSetBreakpoin
 	s := g.byProject[p.ProjectID]
 	g.mu.Unlock()
 	if s != nil {
-		if _, err := s.setBreakpoints(ctx, p.Path, lines); err != nil {
+		if _, err := s.setBreakpoints(ctx, p.Path, bps); err != nil {
 			g.d.Log.Printf("debug: breakpoints of %s: %v", p.Path, err)
 		}
 	}
@@ -191,7 +194,7 @@ func (g *Debugger) Breakpoints(project string) proto.DebugBreakpoints {
 	g.mu.Lock()
 	s := g.byProject[project]
 	g.mu.Unlock()
-	var unplaced map[string][]int
+	var unplaced map[string][]proto.DebugUnplaced
 	if s != nil {
 		unplaced = s.unplacedLines()
 	}
