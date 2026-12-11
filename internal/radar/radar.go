@@ -55,8 +55,8 @@ func parseConflicts(out string, commits ...string) []string {
 // Region is one place where a merge conflicts: the file, the line in it on
 // side a where the region starts, and what each side has there.
 type Region struct {
-	Path        string
-	Line        int
+	Path         string
+	Line         int
 	Ours, Theirs string
 }
 
@@ -79,12 +79,17 @@ func Explain(ctx context.Context, dir string, s *gitx.Scratch, a, b string) (pat
 	}
 	paths = parseConflicts(out, a, b)
 	tree, _, _ := strings.Cut(out, "\x00")
+	texts, err := gitx.ScratchBlobs(ctx, dir, s, tree, paths[:min(len(paths), maxExplainedFiles)], maxExplainedBytes)
+	if err != nil {
+		// The files are still named; only where in them is not.
+		return paths, nil, false, nil
+	}
 	for i, p := range paths {
 		if i == maxExplainedFiles || len(regions) >= maxRegions {
 			break
 		}
-		text, err := gitx.ScratchBlob(ctx, dir, s, tree, p, maxExplainedBytes)
-		if err != nil {
+		text, ok := texts[p]
+		if !ok {
 			continue
 		}
 		for _, r := range markedRegions(p, text) {

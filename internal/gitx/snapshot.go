@@ -379,28 +379,75 @@ func MergedCommit(ctx context.Context, dir string, s *Scratch, a, b string) (com
 	return commit, true, nil
 }
 
-// ErrBlobTooLarge is what ScratchBlob says of a file over its limit.
-var ErrBlobTooLarge = errors.New("the file is too large to read")
-
-// ScratchBlob is the file at path in tree, a tree merge-tree wrote into the
-// scratch store, as long as it is at most max bytes.
-func ScratchBlob(ctx context.Context, dir string, s *Scratch, tree, path string, max int) (string, error) {
+// ScratchBlobs reads the files at paths in tree, a tree merge-tree wrote
+// into the scratch store, each that is at most max bytes. It runs two git
+// processes whatever the number of paths: cat-file --batch-check for their
+// sizes, then cat-file --batch for those under max, so a file over it is
+// not read at all. A path the tree lacks, one that is not a file, or one
+// with a line break (which the batch input cannot hold) is left out.
+func ScratchBlobs(ctx context.Context, dir string, s *Scratch, tree string, paths []string, max int) (map[string]string, error) {
 	if !s.usable() {
-		return "", errNoScratch
+		return nil, errNoScratch
 	}
-	spec := tree + ":" + path
-	size, err := runEnvOut(ctx, dir, s.env, "cat-file", "-s", spec)
-	if err != nil {
-		return "", err
+	var asked []string
+	for _, p := range paths {
+		if !strings.ContainsAny(p, "\r\n") {
+			asked = append(asked, p)
+		}
 	}
-	if n, err := strconv.Atoi(size); err != nil || n > max {
-		return "", ErrBlobTooLarge
+	out := map[string]string{}
+	if len(asked) == 0 {
+		return out, nil
 	}
-	var buf bytes.Buffer
-	if _, err := runToEnv(ctx, commandTimeout, dir, s.env, nil, &buf, "cat-file", "blob", spec); err != nil {
-		return "", err
+	specs := func(ps []string) *strings.Reader {
+		var b strings.Builder
+		for _, p := range ps {
+			b.WriteString(tree + ":" + p + "\n")
+		}
+		return strings.NewReader(b.String())
 	}
-	return buf.String(), nil
+	var sizes bytes.Buffer
+	if _, err := runToEnv(ctx, commandTimeout, dir, s.env, specs(asked), &sizes, "cat-file", "--batch-check"); err != nil {
+		return nil, err
+	}
+	// One line a spec, in order: "<id> <type> <size>", or "<spec> missing".
+	var read []string
+	for i, line := range strings.Split(strings.TrimSuffix(sizes.String(), "\n"), "\n") {
+		f := strings.Fields(line)
+		if i >= len(asked) || len(f) != 3 || f[1] != "blob" {
+			continue
+		}
+		if n, err := strconv.Atoi(f[2]); err == nil && n <= max {
+			read = append(read, asked[i])
+		}
+	}
+	if len(read) == 0 {
+		return out, nil
+	}
+	var blobs bytes.Buffer
+	if _, err := runToEnv(ctx, commandTimeout, dir, s.env, specs(read), &blobs, "cat-file", "--batch"); err != nil {
+		return nil, err
+	}
+	// Each is "<id> blob <size>\n", the bytes, then "\n".
+	rest := blobs.Bytes()
+	for _, p := range read {
+		header, after, ok := bytes.Cut(rest, []byte("\n"))
+		if !ok {
+			break
+		}
+		f := strings.Fields(string(header))
+		if len(f) != 3 || f[1] != "blob" {
+			rest = after
+			continue
+		}
+		n, err := strconv.Atoi(f[2])
+		if err != nil || n > len(after) {
+			break
+		}
+		out[p] = string(after[:n])
+		rest = bytes.TrimPrefix(after[n:], []byte("\n"))
+	}
+	return out, nil
 }
 
 // startsWithTreeID says whether out begins with a 40 or 64 digit hex object
