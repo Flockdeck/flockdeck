@@ -219,10 +219,15 @@ test("Ctrl+Alt+Shift+T lists only the server's refactorings of the selection, an
   await settled(() => editor.dispatch({ selection: { anchor: 2 } }));
   await settled(refactor);
   await until(() => view.root.querySelector(".lsp-fixes")?.textContent === "No refactorings here");
-  await settled(() => view.root.querySelector<HTMLElement>(".lsp-fixes")!.dispatchEvent(key({ key: "Escape", code: "Escape" })));
+  // Nothing to choose: a note read out as it shows, not an empty menu, and Esc in the editor closes it.
+  assert.equal(view.root.querySelector(".lsp-fixes")!.getAttribute("role"), "status");
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "Escape", code: "Escape" })));
+  await until(() => !view.root.querySelector(".lsp-fixes"));
   await settled(() => editor.dispatch({ selection: { anchor: 8, head: 13 } }));
   await settled(refactor);
   await until(() => !!view.root.querySelector(".lsp-fixes button"));
+  assert.equal(view.root.querySelector(".lsp-fixes")!.getAttribute("role"), "menu");
+  assert.equal(view.root.querySelector(".lsp-fixes")!.getAttribute("aria-label"), "Refactorings");
   assert.deepEqual([...view.root.querySelectorAll(".lsp-fixes button")].map((b) => b.textContent), ["Extract to constant"], "the quick fix is left out");
   await settled(() => view.root.querySelector<HTMLElement>(".lsp-fixes button")!.click());
   await until(() => app.buffers.get(fileKey(app.fileRef({ path: "a.ts", checkout: "" })))!.text === "let a = extracted;\n");
