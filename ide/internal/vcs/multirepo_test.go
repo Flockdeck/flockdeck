@@ -1,6 +1,7 @@
 package vcs
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -126,5 +127,36 @@ func TestRefWatcherWatchesEveryRepositoryOfAFolder(t *testing.T) {
 	}
 	if got := w.Track("p", root); len(got) != 4 {
 		t.Fatalf("after the new repository: %+v", got)
+	}
+}
+
+// A project that is one repository is not looked through again every
+// repoRescan, which runs git twice, while that repository is still there;
+// once it is gone, the folder is looked through.
+func TestRefWatcherLooksForNoOtherRepositoriesOfOneRepository(t *testing.T) {
+	work := filepath.Join(gittest.MultiRepo(t), "api")
+	var regrouped []string
+	clock := time.Now()
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(id string) { regrouped = append(regrouped, id) })
+	w.now = func() time.Time { return clock }
+	looks := 0
+	w.find = func(root string) []proto.Repo {
+		looks++
+		return files.Repos(root)
+	}
+	w.Track("p", work)
+	for range 3 {
+		clock = clock.Add(repoRescan)
+		w.Poll()
+	}
+	if looks != 1 {
+		t.Fatalf("the folder was looked through %d times", looks)
+	}
+	if err := os.Rename(filepath.Join(work, ".git"), filepath.Join(work, "was-git")); err != nil {
+		t.Fatal(err)
+	}
+	w.Poll()
+	if looks != 2 || !slices.Equal(regrouped, []string{"p"}) {
+		t.Fatalf("once the repository was gone: %d looks, regrouped %v", looks, regrouped)
 	}
 }

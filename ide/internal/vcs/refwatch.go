@@ -59,6 +59,8 @@ type RefWatcher struct {
 	// is no longer watched.
 	live func(projectID string) bool
 	now  func() time.Time
+	// find looks through a project folder for its repositories.
+	find func(root string) []proto.Repo
 
 	mu       sync.Mutex
 	projects map[string]*refProject
@@ -68,7 +70,7 @@ type RefWatcher struct {
 // refs moved and repos for a project whose repositories came or went. Run
 // makes it look.
 func NewRefWatcher(notify func(proto.CheckoutParams), repos func(projectID string)) *RefWatcher {
-	return &RefWatcher{notify: notify, notifyRepos: repos, now: time.Now, projects: map[string]*refProject{}}
+	return &RefWatcher{notify: notify, notifyRepos: repos, now: time.Now, find: files.Repos, projects: map[string]*refProject{}}
 }
 
 // Track starts watching the repositories of the project folder root, and
@@ -84,7 +86,7 @@ func (w *RefWatcher) Track(projectID, root string) []proto.Repo {
 		return repos
 	}
 	w.mu.Unlock()
-	repos := files.Repos(root)
+	repos := w.find(root)
 	if !have && full {
 		return repos
 	}
@@ -116,6 +118,17 @@ func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) bool {
 	return old != nil && !slices.EqualFunc(old.repos, repos, func(a, b proto.Repo) bool { return a.Path == b.Path })
 }
 
+// stillOneRepo says whether the project is one repository and that
+// repository is still there. Such a folder holds no other repository to look
+// for, and looking runs git twice.
+func (x *refProject) stillOneRepo() bool {
+	if len(x.repos) != 1 || x.repos[0].Path != "" || x.trees[""] == nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(x.trees[""].common, "HEAD"))
+	return err == nil
+}
+
 // Forget stops watching a project.
 func (w *RefWatcher) Forget(projectID string) {
 	w.mu.Lock()
@@ -144,7 +157,7 @@ func (w *RefWatcher) Poll() {
 	var moved []proto.CheckoutParams
 	var regrouped []string
 	for id, x := range projects {
-		if w.now().Sub(x.found) >= repoRescan && w.update(id, x.root, files.Repos(x.root)) {
+		if w.now().Sub(x.found) >= repoRescan && !x.stillOneRepo() && w.update(id, x.root, w.find(x.root)) {
 			regrouped = append(regrouped, id)
 		}
 		for repo, t := range x.trees {
