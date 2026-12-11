@@ -20,14 +20,14 @@ const typingPause = 600;
 
 export function StructureTool() {
   const app = useApp();
-  const { cursor } = useAppPick("cursor", "conn", "projectId", "layout");
+  useAppPick("conn", "projectId", "layout");
   const tab = app.activeTab();
   const body = () => {
     if (tab?.kind !== "file") return <Placeholder>Open a file to see its structure.</Placeholder>;
     if (!hasServer(tab.path)) return <Placeholder>No language server reads this file.</Placeholder>;
     if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
     const ref = app.fileRef(tab);
-    return <FileStructure key={fileKey(ref)} file={ref} caret={cursor && { line: cursor.line - 1, character: cursor.col - 1 }} />;
+    return <FileStructure key={fileKey(ref)} file={ref} />;
   };
   return (
     <>
@@ -37,16 +37,36 @@ export function StructureTool() {
   );
 }
 
-function FileStructure(p: { file: FileRef; caret: { line: number; character: number } | undefined }) {
+/**
+ * The file's text as it was when typing last paused. Each keystroke only
+ * restarts a timer: the view is drawn again once the pause ends.
+ */
+function useSettledText(key: string): string | undefined {
+  const buffers = useApp().buffers.store;
+  const textNow = () => buffers.get().all[key]?.text;
+  const [settled, setSettled] = useState(textNow);
+  useEffect(() => {
+    let seen = textNow();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = buffers.subscribe(() => {
+      const text = textNow();
+      if (text === seen) return;
+      seen = text;
+      clearTimeout(timer);
+      timer = setTimeout(() => setSettled(text), typingPause);
+    });
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
+  }, [key]);
+  return settled;
+}
+
+function FileStructure(p: { file: FileRef }) {
   const app = useApp();
   const key = fileKey(p.file);
-  const text = useSelect(app.buffers.store, (b) => b.all[key]?.text);
-  // Read again once typing pauses.
-  const [settled, setSettled] = useState(text);
-  useEffect(() => {
-    const t = setTimeout(() => setSettled(text), typingPause);
-    return () => clearTimeout(t);
-  }, [text]);
+  const settled = useSettledText(key);
   const loaded = useLoad(() => app.lsp.structure(p.file), [key, settled]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = useState("");
@@ -55,7 +75,8 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
 
   const symbols = loaded.value?.symbols ?? [];
   const rows = useMemo(() => (filter.trim() ? filterRows(symbols, filter) : treeRows(symbols, collapsed)), [symbols, filter, collapsed]);
-  const at = p.caret && caretRow(rows, symbolsAt(symbols, p.caret));
+  // The caret's row, not the caret: most caret moves and keystrokes stay in one symbol.
+  const at = useSelect(app.store, (st) => st.cursor && caretRow(rows, symbolsAt(symbols, { line: st.cursor.line - 1, character: st.cursor.col - 1 })));
 
   // Follows the caret: its symbol's row is kept in sight.
   useEffect(() => {

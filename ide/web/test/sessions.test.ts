@@ -360,3 +360,27 @@ test("closing a project with things running asks, with the counts", async () => 
   assert.equal(x.called("projects.close"), 1);
   x.done();
 });
+
+test("git status is read again for a session's work in the checkout shown, not for one in another worktree or a rename", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const here = host.addSession(p.id, "Here", { state: "working" });
+  const away = host.addSession(p.id, "Away", { state: "working", checkout: "/work/orchard-wt/side" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.store.set({ projectId: p.id, checkout: "" });
+  await new Promise((r) => setTimeout(r, 300));
+  const reads = () => host.calls.filter((c) => c.method === "vcs.status").length;
+  const before = reads();
+  for (let i = 0; i < 5; i++) {
+    host.setSession(away.id, { state: i % 2 ? "working" : "idle" });
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  host.setSession(here.id, { name: "Renamed" });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(reads(), before, "work in another worktree, or a new name, reads no status");
+  host.setSession(here.id, { state: "idle" });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(reads(), before + 1, "a turn ending where the window looks reads it once");
+  app.dispose();
+});

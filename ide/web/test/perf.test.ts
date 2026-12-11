@@ -76,7 +76,7 @@ test("typing in a large file with Structure and TODO open redraws only what chan
   assert.ok(!caret.by.has("TodoView"), "a caret move does not redraw the TODO view");
   assert.ok(!caret.by.has("StatusBar"), "a caret move redraws the caret's place, not the status bar");
   // The tab strip follows which files are unsaved, not their text.
-  for (const name of ["GroupTab", "EditorArea", "Disconnected"]) assert.ok(!typing.by.has(name), `typing drew ${name} ${typing.by.get(name)} times`);
+  for (const name of ["GroupTab", "EditorArea", "Disconnected", "StructureTool", "FileStructure"]) assert.ok(!typing.by.has(name), `typing drew ${name} ${typing.by.get(name)} times`);
 });
 
 test("the git log pages through 100k commits", { timeout: 600000 }, async (t) => {

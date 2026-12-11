@@ -201,7 +201,7 @@ test("the merge editor on a 19,400-line file of 200 conflicts: moving between bl
   assert.equal(other.by.get("ConflictTab") ?? 0, 0);
 });
 
-test("a session's state changing redraws its own row of 40, and not the stripe, the toolbar or the changes", { timeout: 60000 }, async (t) => {
+test("a session's state changing redraws its own row of 40, and not the stripe, the toolbar, the changes, the team or review", { timeout: 60000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   const list = Array.from({ length: 40 }, (_, i) => host.addSession(p.id, `s${i}`, { state: "idle" }));
@@ -229,4 +229,12 @@ test("a session's state changing redraws its own row of 40, and not the stripe, 
   const changes = await measureAsync("10 session events with Changes open", () => flip(10));
   // Drawn only for the git status the events read again, which is read once a burst.
   assert.ok((changes.get("ChangesTool") ?? 0) <= 2, `the changes drawn ${changes.get("ChangesTool")} times`);
+  // Neither the team, which none of these sessions is in, nor review's cards.
+  for (const tool of ["team", "review"] as const) {
+    app.showTool(tool, false);
+    await new Promise((r) => setTimeout(r, 300));
+    await settled();
+    const drawn = await measureAsync(`10 session events with ${tool} open`, () => flip(10));
+    for (const name of ["TeamTool", "MergeCard", "Checks"]) assert.ok(!drawn.has(name), `${name} drawn ${drawn.get(name)} times`);
+  }
 });

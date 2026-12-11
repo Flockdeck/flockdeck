@@ -7,6 +7,12 @@ export function TreeRow(p: {
   expanded?: boolean;
   /** The row's path, so keys can find its parent's row. */
   path?: string;
+  /**
+   * Its place among the rows at its level, of how many, said by a screen
+   * reader where the tree draws only the rows in sight.
+   */
+  place?: number;
+  of?: number;
   onClick?: () => void;
   onKeyDown?: (e: KeyboardEvent) => void;
   children: ComponentChildren;
@@ -21,6 +27,8 @@ export function TreeRow(p: {
       class={"row tree-row" + (p.selected ? " is-selected" : "")}
       style={{ paddingLeft: `${10 + 12 * p.depth}px` }}
       aria-level={p.depth + 1}
+      aria-setsize={p.of}
+      aria-posinset={p.place}
       aria-expanded={p.expanded}
       aria-current={p.selected ? "true" : undefined}
       data-path={p.path}

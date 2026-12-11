@@ -23,7 +23,9 @@ import { baseOf, copyName, dirOf, droppable, folderPath, join, nameError, rename
 import { moveEntry, unsavedUnder } from "./move.ts";
 import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
-import { useRoving } from "../app/roving.ts";
+import { useRoving, type AllRows } from "../app/roving.ts";
+import { Windowed, type WindowControl } from "../app/windowed.tsx";
+import { lineKey, treeLines, type Edit, type TreeLine } from "./treerows.ts";
 import { plural, visible } from "../app/text.ts";
 
 /** What a row being dragged carries, so a drop from outside the tree is not taken for one. */
@@ -31,8 +33,6 @@ const dragType = "application/x-flockdeck-path";
 
 // The two letter tag of a script file.
 const tag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
-
-type Edit = { kind: "file" | "dir"; dir: string } | { kind: "rename"; path: string };
 
 function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone: (name?: string) => Promise<string | undefined> }) {
   const [name, setName] = useState(p.initial);
@@ -101,7 +101,9 @@ export function FileTree() {
 
   const shown = useRef<string | undefined>(undefined);
   const tree = useRef<HTMLDivElement>(null);
-  useRoving(tree, ".tree-row");
+  // Type-ahead searches every file listed, drawn or not.
+  const everyRow = useRef<AllRows>(undefined);
+  useRoving(tree, ".tree-row", everyRow);
   const load = (dir: string): Promise<void> => {
     if (!projectId) return Promise.resolve();
     return app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
@@ -144,10 +146,12 @@ export function FileTree() {
     void load("");
   }, [root, treeTick]);
 
+  const rowWindow = useRef<WindowControl>(undefined);
   if (!project) return <ToolHeader title="Files" />;
 
   const changes = typeof status === "object" ? status.changes : [];
   const marks = new Map<string, Change>(changes.map((c) => [c.path, c]));
+  const lines = open.has("") ? treeLines(dirs, open, truncated, edit) : [];
 
   const toggle = (dir: string) => {
     const next = new Set(open);
@@ -306,6 +310,26 @@ export function FileTree() {
 
   // Arrows move between rows, Right and Left open and close folders, F2 renames, Delete deletes,
   // and Ctrl+C, Ctrl+V and Ctrl+D copy, paste and duplicate.
+  // The row of path, drawn first if it is scrolled away; "" is the project's own.
+  const focusPath = (path: string) => {
+    const find = () => [...(tree.current?.querySelectorAll<HTMLElement>(".tree-row") ?? [])].find((r) => r.dataset.path === path)?.focus();
+    const index = lines.findIndex((l) => l.kind === "entry" && l.path === path);
+    if (index < 0) return find();
+    rowWindow.current?.reveal(index, find);
+  };
+  everyRow.current = {
+    count: lines.length,
+    name: (i) => {
+      const l = lines[i]!;
+      return l.kind === "entry" ? l.entry.name : "";
+    },
+    indexOf: (el) => lines.findIndex((l) => l.kind === "entry" && l.path === el.dataset.path),
+    go: (i) => {
+      const l = lines[i]!;
+      if (l.kind === "entry") focusPath(l.path);
+    },
+  };
+
   const keyDown = (e: KeyboardEvent, path: string, entry: Entry | undefined) => {
     const dir = !entry || entry.kind === "dir";
     const clip = treeCopyKey(e, isMac());
@@ -322,12 +346,23 @@ export function FileTree() {
     const row = e.currentTarget as HTMLElement;
     const rows = [...(row.closest(".tool-body")?.querySelectorAll<HTMLElement>(".tree-row") ?? [])];
     e.preventDefault();
-    if (move === "next" || move === "previous") arrowFocus(move === "next" ? "ArrowDown" : "ArrowUp", rows, row);
-    else if (move === "first") rows[0]?.focus();
-    else if (move === "last") rows.at(-1)?.focus();
-    else if (move === "expand" || move === "collapse") toggle(path);
+    // Moves within the files go by the list, since a long one draws only the
+    // rows in sight; past its ends, to the project rows, they go by the page.
+    const files = lines.flatMap((l) => (l.kind === "entry" ? [l.path] : []));
+    const at = entry ? files.indexOf(path) : -1;
+    if (move === "next" || move === "previous") {
+      const to = files[at + (move === "next" ? 1 : -1)];
+      if (entry && to !== undefined) focusPath(to);
+      else if (!entry && path === "" && move === "next" && files[0] !== undefined) focusPath(files[0]);
+      else arrowFocus(move === "next" ? "ArrowDown" : "ArrowUp", rows, row);
+    } else if (move === "first") rows[0]?.focus();
+    else if (move === "last") {
+      const after = rows.at(-1);
+      if (after && !after.closest("[data-row]") && after.dataset.path === undefined) after.focus();
+      else if (files.length) focusPath(files.at(-1)!);
+    } else if (move === "expand" || move === "collapse") toggle(path);
     else if (move === "parent") {
-      if (entry) rows.find((r) => r.dataset.path === dirOf(path))?.focus();
+      if (entry) focusPath(dirOf(path));
     } else if (!entry || app.readOnly) return;
     else if (move === "rename") setEdit({ kind: "rename", path });
     else remove(path, entry.kind === "dir");
@@ -439,42 +474,30 @@ export function FileTree() {
     dragEnd: () => setDropAt(undefined),
   });
 
-  const rows = (dir: string, depth: number): ComponentChildren => {
-    const entries = dirs[dir];
-    if (!entries) return <Loading text="Loading files..." />;
-    if (!Array.isArray(entries)) return <Placeholder>{entries.error}</Placeholder>;
+  const line = (l: TreeLine): ComponentChildren => {
+    if (l.kind === "loading") return <Loading key={lineKey(l)} text="Loading files..." />;
+    if (l.kind === "error") return <Placeholder key={lineKey(l)}>{l.text}</Placeholder>;
+    if (l.kind === "truncated") return <Placeholder key={lineKey(l)}>Not all of this folder is shown.</Placeholder>;
+    if (l.kind === "new") return <NameRow key={lineKey(l)} depth={l.depth} initial="" siblings={siblings(l.dir)} onDone={done} />;
+    if (l.kind === "rename") return <NameRow key={lineKey(l)} depth={l.depth} initial={baseOf(l.path)} siblings={siblings(l.dir)} onDone={done} />;
+    const mark = marks.get(l.path);
     return (
-      <>
-        {edit && edit.kind !== "rename" && edit.dir === dir && <NameRow depth={depth} initial="" siblings={siblings(dir)} onDone={done} />}
-        {entries.map((entry) => {
-          const path = join(dir, entry.name);
-          const isDir = entry.kind === "dir" || entry.target === "dir";
-          const expanded = isDir && open.has(path);
-          const mark = marks.get(path);
-          if (edit?.kind === "rename" && edit.path === path) {
-            return <NameRow key={path} depth={depth} initial={baseOf(path)} siblings={siblings(dir)} onDone={done} />;
-          }
-          return (
-            <div key={path} role="none">
-              <FileLine
-                path={path}
-                entry={entry}
-                depth={depth}
-                isDir={isDir}
-                expanded={expanded}
-                selected={selected === path}
-                mark={mark ? changeWord(mark) : undefined}
-                conflict={!!mark?.conflict}
-                unsaved={unsaved.includes(path)}
-                dropping={dropAt === (isDir ? path : dir)}
-                on={on}
-              />
-              {expanded && rows(path, depth + 1)}
-            </div>
-          );
-        })}
-        {truncated.has(dir) && <Placeholder>Not all of this folder is shown.</Placeholder>}
-      </>
+      <FileLine
+        key={l.path}
+        path={l.path}
+        entry={l.entry}
+        depth={l.depth}
+        isDir={l.isDir}
+        expanded={l.expanded}
+        selected={selected === l.path}
+        mark={mark ? changeWord(mark) : undefined}
+        conflict={!!mark?.conflict}
+        unsaved={unsaved.includes(l.path)}
+        dropping={dropAt === (l.isDir ? l.path : l.dir)}
+        place={l.place}
+        of={l.of}
+        on={on}
+      />
     );
   };
 
@@ -500,7 +523,7 @@ export function FileTree() {
             <span class="tree-name">{project.name}</span>
           </TreeRow>
         </div>
-        {open.has("") && rows("", 1)}
+        <Windowed count={lines.length} scroller={tree} keyOf={(i) => lineKey(lines[i]!)} row={(i) => line(lines[i]!)} control={rowWindow} />
         {projects
           .filter((p) => p.id !== project.id)
           .map((p) => (
@@ -555,6 +578,9 @@ const FileLine = memo(function FileLine(p: {
   unsaved: boolean;
   /** A dragged row would be dropped into this row's folder. */
   dropping: boolean;
+  /** Its place among its folder's entries, of how many. */
+  place: number;
+  of: number;
   on: { current: LineHandlers };
 }) {
   const into = p.isDir ? p.path : dirOf(p.path);
@@ -574,6 +600,8 @@ const FileLine = memo(function FileLine(p: {
         selected={p.selected}
         expanded={p.isDir ? p.expanded : undefined}
         path={p.path}
+        place={p.place}
+        of={p.of}
         onKeyDown={(e) => p.on.current.keyDown(e, p.path, p.entry)}
         onClick={() => p.on.current.choose(p.path, p.isDir)}
       >

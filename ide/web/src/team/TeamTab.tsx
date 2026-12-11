@@ -1,13 +1,13 @@
 // The team of a project: who started whom, what a
 // finished helper answered, the roles, and starting a team.
 import { useRef, useState } from "preact/hooks";
-import type { Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { StateDot, ToolHeader } from "../app/bits.tsx";
-import { dot, termSize } from "../sessions/model.ts";
+import { dot, termSize, type Dot } from "../sessions/model.ts";
+import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { nodeLine, tree, type Node } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
@@ -46,23 +46,36 @@ function Results({ node }: { node: Node }) {
   );
 }
 
-/** The roles of a project and the nodes of its team. */
+/** A node of the team as drawn, with the dot of its session. */
+type DrawnNode = Node & { dot: Dot };
+
+const sameNodes = (a: DrawnNode[], b: DrawnNode[]) => a.length === b.length && a.every((n, i) => shallowEqual(n, b[i]));
+
+/**
+ * The roles of a project and the nodes of its team. Drawn again when a node
+ * changes, not for every session's event: most sessions are not in a team.
+ */
 function useNodes() {
   const app = useApp();
-  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn");
+  const { projectId } = useAppPick("projectId", "conn");
   const team = useTeam();
   const read = useRoles([team], app.watchOnly);
   // Until the roles are read, none is known to start helpers, nor known not to.
   const roles = read ?? [];
-  const nodes = projectId ? tree(sessions, team?.helpers ?? [], projectId) : [];
+  const nodes = useSelect(
+    app.store,
+    (st): DrawnNode[] => {
+      if (!projectId) return [];
+      const sessions = st.sessions ?? [];
+      return tree(sessions, team?.helpers ?? [], projectId).map((n) => {
+        const s = sessions.find((x) => x.id === n.id);
+        return { ...n, dot: n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed" };
+      });
+    },
+    sameNodes,
+  );
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
-  return { team, roles, rolesRead: read !== undefined, nodes, roleName, projectId, sessions };
-}
-
-/** The dot of a node, in the shapes the session list uses. */
-function NodeDot({ node, sessions }: { node: Node; sessions: Session[] }) {
-  const s = sessions.find((x) => x.id === node.id);
-  return <StateDot state={node.finished && node.state === "exited" ? "finished" : s ? dot(s) : "failed"} />;
+  return { team, roles, rolesRead: read !== undefined, nodes, roleName, projectId };
 }
 
 const noManagerText = 'No role can start helpers. Edit a role under Roles and tick "Can start helpers".';
@@ -71,7 +84,7 @@ const noManagerText = 'No role can start helpers. Edit a role under Roles and ti
 export function TeamTool() {
   const app = useApp();
   useAppPick("conn");
-  const { nodes, roleName, sessions } = useNodes();
+  const { nodes, roleName } = useNodes();
   const lines = useRef<HTMLDivElement>(null);
   useRoving(lines, ".team-line");
   const arrows = (e: KeyboardEvent) => {
@@ -93,7 +106,7 @@ export function TeamTool() {
             disabled={!n.open}
             onClick={() => app.openSession(n.id)}
           >
-            <NodeDot node={n} sessions={sessions} />
+            <StateDot state={n.dot} />
             <span class="ellipsis">{[n.name, roleName(n.roleId)].filter(Boolean).join(" · ")}</span>
           </button>
         ))}
@@ -120,7 +133,7 @@ export function TeamTool() {
 export function TeamTab() {
   const app = useApp();
   useAppPick("conn");
-  const { team, roles, rolesRead, nodes, roleName, projectId, sessions } = useNodes();
+  const { team, roles, rolesRead, nodes, roleName, projectId } = useNodes();
   const [picked, setPicked] = useState<string>();
   const [task, setTask] = useState("");
   const starting = useAction();
@@ -158,7 +171,7 @@ export function TeamTab() {
           {nodes.map((n) => (
             <div key={n.id} class={n.depth ? "team-branch" : undefined} style={n.depth > 1 ? { marginLeft: `${(n.depth - 1) * 44}px` } : undefined}>
               <button type="button" class="team-node" data-key={n.id} aria-pressed={n.id === withResults?.id} onClick={() => setPicked(n.id)} onDblClick={() => n.open && app.openSession(n.id)}>
-                <NodeDot node={n} sessions={sessions} />
+                <StateDot state={n.dot} />
                 <span>
                   <b>{n.name}</b>
                   <span class="list-line">{nodeLine(n, roleName(n.roleId))}</span>
