@@ -3,9 +3,10 @@
 // them with LF: a CRLF file read back with doc.toString() comes out changed,
 // and saving that rewrites every line. So the separator is the file's own,
 // and the text is always read and compared with sliceDoc, which uses it.
-import { EditorState, type Annotation, type Extension } from "@codemirror/state";
+import { EditorState, type Annotation, type ChangeSpec, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { eolOf } from "../app/text.ts";
+import { lineDiff } from "./linediff.ts";
 
 /** Splits and joins the view's lines with text's own line ending. */
 export const keepEndings = (text: string): Extension => EditorState.lineSeparator.of(eolOf(text));
@@ -27,6 +28,30 @@ export const newEndings = (state: EditorState, text: string): boolean => state.f
 export function syncText(view: EditorView, text: string, annotations?: Annotation<unknown>): boolean {
   if (view.state.sliceDoc() === text) return true;
   if (newEndings(view.state, text)) return false;
-  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: view.state.toText(text) }, ...(annotations && { annotations }) });
+  view.dispatch({ changes: changesTo(view.state, text), ...(annotations && { annotations }) });
   return true;
+}
+
+/** Each line with the ending after it, the last without one. */
+const withEndings = (lines: readonly string[], eol: string) => lines.map((l, i) => (i < lines.length - 1 ? l + eol : l));
+
+/**
+ * The changes that make state's text into text, line by line, so that the
+ * caret, folds and marks on the lines that stay are kept. Past what the line
+ * diff can take, the lines both share at the start and end are kept.
+ */
+export function changesTo(state: EditorState, text: string): ChangeSpec[] {
+  const eol = state.facet(EditorState.lineSeparator) ?? "\n";
+  const was = withEndings(state.doc.toJSON(), eol);
+  const now = withEndings(text.split(eol), eol);
+  // Where line i of the old text starts.
+  const at = (i: number) => (i < was.length ? state.doc.line(i + 1).from : state.doc.length);
+  const put = (from: number, to: number) => now.slice(from, to).join("");
+  const lines = lineDiff(was, now);
+  if (lines) return lines.map((c) => ({ from: at(c.fromA), to: at(c.toA), insert: put(c.fromB, c.toB) }));
+  let head = 0;
+  while (head < was.length && head < now.length && was[head] === now[head]) head++;
+  let tail = 0;
+  while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
+  return [{ from: at(head), to: at(was.length - tail), insert: put(head, now.length - tail) }];
 }

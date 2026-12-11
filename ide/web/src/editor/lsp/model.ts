@@ -119,6 +119,9 @@ export class Lsp {
   /** The text the host was last given, by file key, and when it has it. */
   #sent = new Map<string, { ref: FileRef; text: string; done: Promise<void> }>();
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  // Texts found too large to send, so that they are not measured again on
+  // every change to any buffer.
+  #tooLarge = new Map<string, string>();
   #offs: (() => void)[];
 
   constructor(transport: Transport, buffers: Buffers, mayAsk: () => boolean, delay = 300) {
@@ -181,9 +184,10 @@ export class Lsp {
       this.#sent.delete(key);
       void this.#transport.call("lsp.close", ref).catch(() => {});
     }
+    for (const key of this.#tooLarge.keys()) if (all[key]?.status !== "ready") this.#tooLarge.delete(key);
     if (!this.#mayAsk()) return;
     for (const [key, b] of Object.entries(all)) {
-      if (b.status !== "ready" || !hasServer(b.ref.path) || this.#sent.get(key)?.text === b.text) continue;
+      if (b.status !== "ready" || !hasServer(b.ref.path) || this.#sent.get(key)?.text === b.text || this.#tooLarge.get(key) === b.text) continue;
       clearTimeout(this.#timers.get(key));
       // A file just opened is sent at once; typing waits for a pause.
       if (!this.#sent.has(key)) void this.flush(key);
@@ -206,7 +210,12 @@ export class Lsp {
     const sent = this.#sent.get(key);
     if (sent?.text === b.text) return sent.done.then(() => this.#sent.get(key) === sent);
     // A character is at most three bytes, so most files need no counting.
-    if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) return false;
+    if (this.#tooLarge.get(key) === b.text) return false;
+    this.#tooLarge.delete(key);
+    if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) {
+      this.#tooLarge.set(key, b.text);
+      return false;
+    }
     const done = this.#transport.call("lsp.sync", { ...b.ref, text: b.text }).then(
       (r) => {
         if (r.server.language) this.#server(r.server);
@@ -331,7 +340,7 @@ export class Lsp {
   async formatBuffer(ref: FileRef): Promise<void> {
     const key = fileKey(ref);
     const text = await this.#synced(key);
-    const indent = indentOf(text);
+    const indent = indentOf(text, ref.path);
     const edits = await this.format(ref, indent === "\t" ? { tabSize: 4, insertSpaces: false } : { tabSize: indent.length, insertSpaces: true });
     if (edits.length && this.#buffers.get(key)?.text === text) this.#buffers.replace(key, applyEdits(text, edits));
   }

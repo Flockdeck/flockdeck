@@ -6,6 +6,24 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+Fixes:
+
+- When a file open in the editor changes on disk, only the lines that
+  changed are replaced. The caret, folds, coverage marks and the lines that
+  stay keep their place, where the whole text was replaced and the caret
+  went to the top. A bookmark or breakpoint moves with its line when lines
+  are added or removed above it.
+- With a file's tab and a comparison of it open side by side, an edit in
+  one shows in the other. The file's tab kept its old text, and typing in
+  it then undid the edit made in the comparison.
+- A file open in the editor that is too large for its language server no
+  longer slows down typing in other files. Its size was measured again on
+  every keystroke anywhere.
+- A Go file or a Makefile with no indented line yet indents with a tab, as
+  gofmt and make want, not four spaces. Reformat code uses the same indent.
+
 ## v1.0.10 (11 December 2026)
 
 Security fixes:

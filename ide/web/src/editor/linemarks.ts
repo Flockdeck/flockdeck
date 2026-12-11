@@ -1,7 +1,8 @@
 // Marks in a gutter of their own on lines that move with the edits made here,
 // for bookmarks and breakpoints. A text replaced from outside, as when the
-// file changed on disk, keeps them on their line numbers.
-import { Annotation, RangeSet, StateEffect, StateField, type EditorState, type Extension, type StateEffectType } from "@codemirror/state";
+// file changed on disk, moves them with lines that stay and keeps them on
+// their line numbers where lines were rewritten.
+import { Annotation, MapMode, RangeSet, StateEffect, StateField, type EditorState, type Extension, type StateEffectType, type Transaction } from "@codemirror/state";
 import { GutterMarker, gutter, type EditorView } from "@codemirror/view";
 
 /** Marks a change that replaces the text from outside the editor. */
@@ -80,12 +81,19 @@ export function lineMarks(o: {
     }
     return out;
   };
+  // A text from outside moves a mark with its line when the line stays, and
+  // keeps its number when the line was rewritten, as a reload does.
+  const outsideLines = (tr: Transaction, lines: readonly number[]) =>
+    lines.map((n) => {
+      const to = tr.changes.mapPos(tr.startState.doc.line(n).from, 1, MapMode.TrackAfter);
+      return to === null ? n : tr.state.doc.lineAt(to).number;
+    });
   const field = StateField.define<RangeSet<GutterMarker>>({
     create: () => RangeSet.empty,
     update(marks, tr) {
       for (const e of tr.effects) if (e.is(set)) return place(tr.state, e.value);
       let now = marks;
-      if (tr.docChanged) now = tr.annotation(fromOutside) ? place(tr.state, linesIn(tr.startState, marks)) : marks.map(tr.changes);
+      if (tr.docChanged) now = tr.annotation(fromOutside) ? place(tr.state, outsideLines(tr, linesIn(tr.startState, marks))) : marks.map(tr.changes);
       for (const e of tr.effects) {
         if (!e.is(toggle)) continue;
         const lines = linesIn(tr.state, now);

@@ -9,6 +9,7 @@ import { App } from "../src/app/ctx.ts";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
+import { keepEndings, syncText } from "../src/editor/buffertext.ts";
 import { bookmarkField, bookmarkLines, fromOutside, setBookmarks } from "../src/editor/bookmarks.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -70,6 +71,18 @@ test("bookmarks move with the lines they are on, and keep their numbers when the
   const outside = editor("a\nb\nc\nd\n", [2, 4]);
   const reloaded = outside.update({ changes: { from: 0, to: outside.doc.length, insert: "A\nB\nC\nD\n" }, annotations: fromOutside.of(true) }).state;
   assert.deepEqual(bookmarkLines(reloaded), [2, 4]);
+});
+
+test("a file changed on disk keeps the caret and bookmarks on their lines when lines are added above them", () => {
+  const view = new EditorView({ state: EditorState.create({ doc: "a\nb\nc\nd\n", extensions: [bookmarkField, keepEndings("a\n")], selection: { anchor: 4 } }) });
+  view.dispatch({ effects: setBookmarks.of([3, 4]) });
+  assert.ok(syncText(view, "new\na\nb\nc\nD\n", fromOutside.of(true)));
+  assert.equal(view.state.sliceDoc(), "new\na\nb\nc\nD\n");
+  // The caret was at the start of c, now line 4; c's bookmark follows it.
+  assert.equal(view.state.doc.lineAt(view.state.selection.main.head).number, 4);
+  // d was rewritten as D: a mark on a line that changed keeps its number.
+  assert.deepEqual(bookmarkLines(view.state), [4]);
+  view.destroy();
 });
 
 test("a file's editor marks its bookmarks, and an edit moves them and saves where they went", { timeout: 20000 }, async (t) => {
