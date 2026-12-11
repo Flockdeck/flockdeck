@@ -155,6 +155,9 @@ Fixes:
 - The list of files in a folder comparison is one Tab stop named "Files
   that differ", and Up and Down move through it. Each file is read with
   its state, such as "a.txt Changed".
+- A screen reader hears each step of a bisect, and the first bad commit
+  when it is found. The focus then moves to Show commit rather than being
+  lost with the Good, Bad and Skip buttons.
 
 ## v1.0.9 (11 December 2026)
 

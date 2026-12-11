@@ -2,6 +2,7 @@
 // skipped by hand until the first bad commit is found. A command is never run
 // to mark them.
 import type { BisectMark, BisectState } from "../../../proto/ts/proto.ts";
+import { useEffect, useRef } from "preact/hooks";
 import type { Transport } from "../net/transport.ts";
 import { Button, Card } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
@@ -42,10 +43,19 @@ export function BisectCard({ base, revision }: { base: Base; revision: unknown }
       await app.refreshStatus();
     });
   const markable = st && !st.firstBad && !(st.terms && st.terms.length > 0);
+  // The mark that found the first bad commit goes with the other marks, so
+  // the focus moves to the commit found rather than being lost.
+  const said = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (st?.firstBad && document.activeElement === document.body) said.current?.parentElement?.querySelector<HTMLElement>("button")?.focus();
+  }, [st?.firstBad]);
   return (
     <Card tone="waiting">
       <b>Bisect in progress</b>
-      <span>{st ? bisectText(st) : (state.error ?? "Reading the bisect...")}</span>
+      {/* Live, so each step and the commit found are heard as they come. */}
+      <span role="status" ref={said}>
+        {st ? bisectText(st) : (state.error ?? "Reading the bisect...")}
+      </span>
       {st?.firstBad && (
         <Button small variant="link" onClick={() => app.open({ kind: "commit", checkout: base.checkout, commit: st.firstBad! })}>
           Show commit {shortId(st.firstBad)}
