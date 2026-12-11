@@ -20,9 +20,9 @@ var steps = map[proto.Operation]struct{ continued, abort []string }{
 	proto.OperationCherryPick: {[]string{"cherry-pick", "--continue"}, []string{"cherry-pick", "--abort"}},
 	proto.OperationRevert:     {[]string{"revert", "--continue"}, []string{"revert", "--abort"}},
 	proto.OperationRebase:     {[]string{"rebase", "--continue"}, []string{"rebase", "--abort"}},
-	// A bisect goes on by marking commits, and ends by going back where it
-	// started.
-	proto.OperationBisect: {nil, []string{"bisect", "reset"}},
+	// A bisect goes on by marking commits, and ends in Abort, by going back
+	// where it started.
+	proto.OperationBisect: {},
 }
 
 // operation is the operation under way in dir, or "" when there is none.
@@ -126,6 +126,14 @@ func Abort(ctx context.Context, dir string) error {
 	op, err := underWay(ctx, dir, "abort")
 	if err != nil {
 		return err
+	}
+	if op == proto.OperationBisect {
+		// Given where to go, git does not read BISECT_START itself.
+		back, err := bisectStartPoint(ctx, dir)
+		if err != nil {
+			return err
+		}
+		return gitFailed(gitx.WriteIndex(dir, "", "bisect", "reset", back))
 	}
 	return gitFailed(gitx.WriteIndex(dir, "", steps[op].abort...))
 }

@@ -98,3 +98,32 @@ func TestABisectIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Ending a bisect never hands git the text of BISECT_START: "-f" there is
+// refused, and the changes in the working tree stay.
+func TestEndingABisectDoesNotTakeItsStartPointOnTrust(t *testing.T) {
+	work, _ := repos(t)
+	first := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "a.txt", "two\n")
+	commitAll(t, work, "two")
+	if _, err := BisectStart(ctx, work, "", first); err != nil {
+		t.Fatal(err)
+	}
+	start := filepath.Join(work, ".git", "BISECT_START")
+	if err := os.WriteFile(start, []byte("-f\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "a.txt", "unsaved work\n")
+	code(t, Abort(ctx, work), proto.CodeConflict)
+	if read(t, work, "a.txt") != "unsaved work\n" {
+		t.Fatal("ending the bisect threw away a change")
+	}
+	// A commit id there is resolved and gone back to.
+	if err := os.WriteFile(start, []byte(first+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "checkout", "--", "a.txt")
+	if err := Abort(ctx, work); err != nil || git(t, work, "rev-parse", "HEAD") != first {
+		t.Fatal("the bisect did not go back to its start commit", err)
+	}
+}
