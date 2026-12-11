@@ -7,6 +7,7 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
 import { arrowFocus } from "../app/arrows.ts";
+import { useRoving } from "../app/roving.ts";
 import { fileKey, type FileRef } from "../files/buffers.ts";
 import { treeKey } from "../files/ops.ts";
 import { hasServer } from "../editor/lsp/model.ts";
@@ -48,6 +49,7 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = useState("");
   const body = useRef<HTMLDivElement>(null);
+  useRoving(body, ".tree-row");
 
   const symbols = loaded.value?.symbols ?? [];
   const rows = useMemo(() => (filter.trim() ? filterRows(symbols, filter) : treeRows(symbols, collapsed)), [symbols, filter, collapsed]);
@@ -113,7 +115,7 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
           onKeyDown={filterKey}
         />
       </div>
-      <div class="tool-body" ref={body}>
+      <div class="tool-body" role="tree" aria-label="Structure" ref={body}>
         {loaded.error && <ErrorText>{loaded.error}</ErrorText>}
         {!loaded.value && !loaded.error && <Loading text="Reading the file's structure..." />}
         {loaded.value && rows.length === 0 && <Placeholder>{filter.trim() ? "No symbols match." : "The language server reports no symbols in this file."}</Placeholder>}

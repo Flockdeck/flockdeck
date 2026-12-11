@@ -15,6 +15,7 @@ import { download, saveToBrowser } from "./download.ts";
 import { fileKey, isDirty } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, renamedIn, treeKey, within } from "./ops.ts";
 import { arrowFocus } from "../app/arrows.ts";
+import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 
 // The two letter tag of a script file.
@@ -74,6 +75,8 @@ export function FileTree() {
   const root = `${projectId}\n${checkout}`;
 
   const shown = useRef<string | undefined>(undefined);
+  const tree = useRef<HTMLDivElement>(null);
+  useRoving(tree, ".tree-row");
   const load = (dir: string) => {
     if (!projectId) return;
     app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
@@ -302,7 +305,7 @@ export function FileTree() {
           Projects
         </Button>
       </ToolHeader>
-      <div class="tool-body" onContextMenu={(e) => menu.open(e, items("", undefined))}>
+      <div class="tool-body" role="tree" aria-label="Files" ref={tree} onContextMenu={(e) => menu.open(e, items("", undefined))}>
         <TreeRow depth={0} expanded={open.has("")} path="" onKeyDown={(e) => keyDown(e, "", undefined)} onClick={() => toggle("")}>
           <span class="twist" aria-hidden="true">
             {open.has("") ? "▾" : "▸"}

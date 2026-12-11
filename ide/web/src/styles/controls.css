@@ -170,8 +170,11 @@
   padding-right: var(--s-8);
   white-space: nowrap;
 }
+.tree-row:hover {
+  background: var(--hov);
+}
 .tree-row.is-selected,
-.tree-row.is-selected:hover:enabled {
+.tree-row.is-selected:hover {
   background: var(--sel);
 }
 .list-row {

@@ -1,6 +1,6 @@
 // The session list, earlier conversations, and who
 // needs you. Nothing here answers Claude.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, Segmented } from "../controls/index.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
@@ -9,6 +9,7 @@ import { resume, sessionMenu } from "./actions.ts";
 import { ago, checkoutName, dot, needsLine, otherFolders, stateLine, waiting } from "./model.ts";
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
+import { useRoving } from "../app/roving.ts";
 
 function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => void; onMenu: (e: Event) => void }) {
   const app = useApp();
@@ -19,6 +20,7 @@ function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => voi
     <button
       type="button"
       class={"row list-row session-row" + (p.selected ? " is-selected" : "")}
+      data-key={s.id}
       aria-current={p.selected ? "true" : undefined}
       onClick={p.onOpen}
       onContextMenu={p.onMenu}
@@ -122,6 +124,8 @@ export function SessionsTool() {
   const groups = projects.map((p) => ({ p, list: (sessions ?? []).filter((s) => s.projectId === p.id) })).filter((g) => g.list.length > 0);
   const others = otherFolders(sessions ?? [], listed);
   const closed = useClosedProjects(others.length > 0);
+  const list = useRef<HTMLDivElement>(null);
+  useRoving(list, ".session-row");
   const row = (s: Session) => (
     <SessionRow key={s.id} session={s} selected={s.id === currentId} onOpen={() => app.openSession(s.id)} onMenu={(e) => menu.open(e, sessionMenu(app, s))} />
   );
@@ -143,7 +147,7 @@ export function SessionsTool() {
           ]}
         />
       </div>
-      <div class="tool-body">
+      <div class="tool-body" ref={list}>
         {view === "earlier" ? (
           <Earlier />
         ) : !sessions ? (
