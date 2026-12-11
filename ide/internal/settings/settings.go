@@ -34,13 +34,14 @@ func New(config Config) *Store { return &Store{config: config} }
 // Defaults is what nothing has been changed from.
 func Defaults() proto.Settings {
 	return proto.Settings{
-		Accent:      "#5b83ff",
-		UpdateCheck: true,
-		Shortcuts:   map[string]string{},
-		Terminal:    proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
-		History:     proto.HistorySettings{KeepDays: 30, MaxMB: 256},
-		Editor:      proto.EditorSettings{FoldGutter: true},
-		Todo:        []string{"TODO", "FIXME", "HACK", "XXX"},
+		Accent:       "#5b83ff",
+		UpdateCheck:  true,
+		Shortcuts:    map[string]string{},
+		MacShortcuts: map[string]string{},
+		Terminal:     proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
+		History:      proto.HistorySettings{KeepDays: 30, MaxMB: 256},
+		Editor:       proto.EditorSettings{FoldGutter: true},
+		Todo:         []string{"TODO", "FIXME", "HACK", "XXX"},
 	}
 }
 
@@ -51,7 +52,12 @@ var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes
 // combo is a shortcut: Mod or Alt with a letter, digit or function key; Alt
 // with -, =, [ or ]; or Mod with [ or ]. Mod with - or = is the editor's fold
 // and the browser's zoom, and Mod+Shift with [ or ] is the browser's tab switch.
-var combo = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|Mod\+Bracket(Left|Right))$`)
+// macCombo also takes Mod and Alt together, which is Cmd+Option on a Mac;
+// elsewhere it would be Ctrl+Alt, which is AltGr on Windows.
+var (
+	combo    = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|Mod\+Bracket(Left|Right))$`)
+	macCombo = regexp.MustCompile(`^((Mod\+|Alt\+|Mod\+Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|(Mod\+|Mod\+Alt\+)Bracket(Left|Right))$`)
+)
 
 // A value that is not usable, say from a file edited by hand, gives way to the
 // default rather than to an error.
@@ -60,8 +66,11 @@ func valid(s proto.Settings) proto.Settings {
 	if !slices.Contains(accents, s.Accent) {
 		s.Accent = d.Accent
 	}
-	if checkShortcuts(s.Shortcuts) != nil || s.Shortcuts == nil {
+	if checkShortcuts(s.Shortcuts, false) != nil || s.Shortcuts == nil {
 		s.Shortcuts = d.Shortcuts
+	}
+	if checkShortcuts(s.MacShortcuts, true) != nil || s.MacShortcuts == nil {
+		s.MacShortcuts = d.MacShortcuts
 	}
 	if checkTerminal(s.Terminal) != nil {
 		s.Terminal = d.Terminal
@@ -75,13 +84,17 @@ func valid(s proto.Settings) proto.Settings {
 	return s
 }
 
-func checkShortcuts(m map[string]string) error {
+func checkShortcuts(m map[string]string, mac bool) error {
+	shape := combo
+	if mac {
+		shape = macCombo
+	}
 	used := map[string]bool{}
 	for action, c := range m {
 		if !slices.Contains(actions, action) {
 			return api.Errorf(proto.CodeInvalid, "unknown shortcut action")
 		}
-		if !combo.MatchString(c) {
+		if !shape.MatchString(c) {
 			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key, Alt with -, =, [ or ], or Mod with [ or ]")
 		}
 		if used[c] {
@@ -168,12 +181,21 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 		v.Accent = *p.Accent
 	}
 	if p.Shortcuts != nil {
-		if err := checkShortcuts(*p.Shortcuts); err != nil {
+		if err := checkShortcuts(*p.Shortcuts, false); err != nil {
 			return v, err
 		}
 		v.Shortcuts = *p.Shortcuts
 		if v.Shortcuts == nil {
 			v.Shortcuts = map[string]string{}
+		}
+	}
+	if p.MacShortcuts != nil {
+		if err := checkShortcuts(*p.MacShortcuts, true); err != nil {
+			return v, err
+		}
+		v.MacShortcuts = *p.MacShortcuts
+		if v.MacShortcuts == nil {
+			v.MacShortcuts = map[string]string{}
 		}
 	}
 	if p.Terminal != nil {

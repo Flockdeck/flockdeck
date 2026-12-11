@@ -7,6 +7,7 @@ import type { Transport } from "../net/transport.ts";
 export const defaults: Settings = {
   accent: "#5b83ff",
   shortcuts: {},
+  macShortcuts: {},
   updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
   history: { keepDays: 30, maxMB: 256 },
@@ -33,27 +34,32 @@ export const onMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/
 /**
  * terminal: the action also works while a terminal has the focus.
  * mac: the default on a Mac where keys differs. Option with a key types a
- * character there (Option+- is an en dash, Option+7 a pilcrow), so a Mac
- * default avoids Option where the editor or a terminal would lose one in use.
+ * character there (Option+- is an en dash, Option+J a delta), so no Mac
+ * default uses Option alone. A terminal gets Ctrl as control characters and
+ * never gets Cmd, so the ones that work from a terminal use Cmd, with Option
+ * where Cmd alone is the browser's. Cmd+Option with a digit, [ or ] is free
+ * in Chrome, Firefox and macOS.
  */
 export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: string; terminal: boolean }[] = [
   { id: "commandBox", label: "Search", keys: "Mod+KeyP", terminal: false },
   // Ctrl+Alt+Shift+N in JetBrains IDEs, but Ctrl+Alt is AltGr on Windows.
-  { id: "goToSymbol", label: "Go to symbol", keys: "Alt+Shift+KeyN", terminal: false },
-  { id: "files", label: "Files", keys: "Alt+Digit1", terminal: true },
-  { id: "sessions", label: "Sessions", keys: "Alt+Digit2", terminal: true },
-  { id: "changes", label: "Changes", keys: "Alt+Digit3", terminal: true },
-  { id: "worktrees", label: "Worktrees", keys: "Alt+Digit4", terminal: true },
-  { id: "team", label: "Team", keys: "Alt+Digit5", terminal: true },
+  // Cmd+Option+O on a Mac, as there.
+  { id: "goToSymbol", label: "Go to symbol", keys: "Alt+Shift+KeyN", mac: "Mod+Alt+KeyO", terminal: false },
+  { id: "files", label: "Files", keys: "Alt+Digit1", mac: "Mod+Alt+Digit1", terminal: true },
+  { id: "sessions", label: "Sessions", keys: "Alt+Digit2", mac: "Mod+Alt+Digit2", terminal: true },
+  { id: "changes", label: "Changes", keys: "Alt+Digit3", mac: "Mod+Alt+Digit3", terminal: true },
+  { id: "worktrees", label: "Worktrees", keys: "Alt+Digit4", mac: "Mod+Alt+Digit4", terminal: true },
+  { id: "team", label: "Team", keys: "Alt+Digit5", mac: "Mod+Alt+Digit5", terminal: true },
   // Cmd+7 picks the seventh tab in Chrome, so Cmd+Shift+7, which neither
   // Chrome, Firefox nor macOS uses.
   { id: "structure", label: "Structure", keys: "Alt+Digit7", mac: "Mod+Shift+Digit7", terminal: true },
-  { id: "dock", label: "Show or hide terminal", keys: "Alt+Digit0", terminal: true },
-  { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", terminal: true },
-  { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", terminal: true },
+  { id: "dock", label: "Show or hide terminal", keys: "Alt+Digit0", mac: "Mod+Alt+Digit0", terminal: true },
+  // Cmd+Option+J and K open the browsers' consoles.
+  { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", mac: "Mod+Alt+BracketRight", terminal: true },
+  { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", mac: "Mod+Alt+BracketLeft", terminal: true },
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
-  { id: "rerun", label: "Run the last configuration again", keys: "Alt+F10", terminal: true },
+  { id: "rerun", label: "Run the last configuration again", keys: "Alt+F10", mac: "Mod+F10", terminal: true },
   // Cmd+[ and Cmd+] are Back and Forward in JetBrains IDEs, and in the
   // browser's menu, which a page that handles them first keeps them from.
   { id: "back", label: "Back", keys: "Alt+Minus", mac: "Mod+BracketLeft", terminal: false },
@@ -63,6 +69,15 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   { id: "toggleBookmark", label: "Bookmark the line", keys: "Mod+F2", terminal: false },
   { id: "bookmarks", label: "Bookmarks", keys: "Mod+Shift+F2", terminal: false },
 ];
+
+/**
+ * The shortcuts changed on this platform. A Mac keeps its own, since its keys
+ * differ: a combo that suits one platform may not work on the other.
+ */
+export const changedOn = (s: Pick<Settings, "shortcuts" | "macShortcuts">, mac = onMac()): Bindings => (mac ? s.macShortcuts : s.shortcuts) as Bindings;
+
+/** The settings patch that makes changed this platform's shortcuts. */
+export const shortcutsPatch = (changed: Record<string, string>, mac = onMac()) => (mac ? { macShortcuts: changed } : { shortcuts: changed });
 
 /** The combo an action has when nothing changed it. */
 export function defaultOf(id: Shortcut, mac = onMac()): string {
@@ -90,20 +105,26 @@ interface Pressed {
 
 /**
  * The combo a key press is, by its code so that macOS Option does not turn a
- * letter into a symbol: Mod, Alt and Shift in that order, then the code.
- * Undefined with the other of Ctrl and Cmd held, which no combo uses.
+ * letter into a symbol: Ctrl (on a Mac), Mod, Alt and Shift in that order,
+ * then the code. Undefined with the Windows key held, which no combo uses.
  */
 export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
   const mod = mac ? e.metaKey : e.ctrlKey;
-  if (mac ? e.ctrlKey : e.metaKey) return undefined;
-  return (mod ? "Mod+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + e.code;
+  if (!mac && e.metaKey) return undefined;
+  return (mac && e.ctrlKey ? "Ctrl+" : "") + (mod ? "Mod+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + e.code;
 }
 
-/** The combo a key press is, or undefined for a press that cannot be a shortcut. */
+/**
+ * The combo a key press is, or undefined for a press that cannot be a
+ * shortcut: one needs Mod or Alt, and both only on a Mac, since Ctrl+Alt is
+ * AltGr on Windows. Ctrl on a Mac is the editor's own keys' alone.
+ */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
   if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight)$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
-  if (mod === e.altKey) return undefined;
+  if (!mod && !e.altKey) return undefined;
+  if (mod && e.altKey && !mac) return undefined;
+  if (mac && e.ctrlKey) return undefined;
   return pressedCombo(e, mac);
 }
 
@@ -123,18 +144,25 @@ export function comboLabel(combo: string, mac: boolean): string {
 export type EditorKey = "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format";
 
 /** also: other combos that do the same, not shown. */
-export const editorKeyList: { id: EditorKey; label: string; keys: string; also?: string[] }[] = [
-  { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyJ" },
-  { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyJ" },
-  { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyJ" },
+// mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
+// kin, as in JetBrains IDEs there.
+export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: string; also?: string[] }[] = [
+  { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyJ", mac: "Ctrl+KeyG" },
+  { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyJ", mac: "Ctrl+Shift+KeyG" },
+  { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyJ", mac: "Ctrl+Mod+KeyG" },
   { id: "fold", label: "Fold the block at the caret", keys: "Mod+Minus", also: ["Mod+NumpadSubtract"] },
   { id: "unfold", label: "Unfold the block at the caret", keys: "Mod+Equal", also: ["Mod+NumpadAdd"] },
   { id: "foldAll", label: "Fold every block", keys: "Mod+Shift+Minus", also: ["Mod+Shift+NumpadSubtract"] },
   { id: "unfoldAll", label: "Unfold every block", keys: "Mod+Shift+Equal", also: ["Mod+Shift+NumpadAdd"] },
-  { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL" },
+  // Cmd+Option+L on a Mac is Chrome's Downloads and Ctrl+Option is
+  // VoiceOver's, so Ctrl+Shift+L, which no browser or macOS binds.
+  { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL", mac: "Ctrl+Shift+KeyL" },
 ];
 
-export const editorKey = (id: EditorKey) => editorKeyList.find((k) => k.id === id)!.keys;
+/** The keys of one of the editor's own actions, on this platform. */
+export const editorKeyOf = (k: (typeof editorKeyList)[number], mac = onMac()) => (mac && k.mac) || k.keys;
+
+export const editorKey = (id: EditorKey, mac = onMac()) => editorKeyOf(editorKeyList.find((k) => k.id === id)!, mac);
 
 /*
  * The combos the browser or the system keeps, or that a page cannot rely on
@@ -156,10 +184,18 @@ export const editorKey = (id: EditorKey) => editorKeyList.find((k) => k.id === i
  *   outside its menu; macOS takes Cmd+Shift+3 to Cmd+Shift+6 for screenshots.
  *   Windows may switch the keyboard layout with Ctrl+Shift and a digit.
  * - Ctrl or Cmd with - and = zoom the page.
+ * - Cmd+Option, on a Mac only: Chrome has I, J, C (developer tools), B, U,
+ *   P, N, F, L and R, Firefox F, R, U and Shift+] and, for its developer
+ *   tools, I, K, C, E, M and S, and macOS D, H and M. Digits, [ and ] are
+ *   free, and so is O.
+ * - Ctrl on a Mac is free in both browsers' Mac tables but for Firefox's
+ *   Ctrl+Z, X and M, and Ctrl+Option is VoiceOver's, so the editor's own Mac
+ *   keys use Ctrl or Ctrl+Shift: Reformat is Ctrl+Shift+L, since
+ *   Cmd+Option+L shows Chrome's downloads.
  * - Safari's source was not read; the rules hold it to the same list.
  */
 const browser =
-  /^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Minus|Equal)$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+  /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Minus|Equal)$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 
@@ -168,6 +204,7 @@ const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
  * bindings, also when the action that has it could not take this one's in a swap.
  */
 export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = onMac()): string | undefined {
+  if (!mac && combo.startsWith("Mod+Alt+")) return "Ctrl+Alt is AltGr on Windows, which types characters.";
   if (browser.test(combo)) return "The browser uses that one.";
   if (shell.test(combo)) return "Terminals use that one.";
   const action = shortcutList.find((s) => s.id === id)!;

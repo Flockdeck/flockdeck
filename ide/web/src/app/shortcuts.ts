@@ -1,7 +1,7 @@
 // The shortcuts, as changed in the settings. A focused terminal
 // gets every key except the Alt shortcuts for tools, dock and waiting sessions,
 // and a focused editor keeps its own keys.
-import { bindingOf, comboOf, editorKeyList, shortcutList, type Bindings } from "../settings/model.ts";
+import { bindingOf, comboOf, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 
 export type Action =
   | { type: "commandBox"; chip: "Everything" | "Symbols" | "Recent files" | "Recent locations" | "Bookmarks" }
@@ -31,7 +31,7 @@ export type Focus = "terminal" | "editor" | "other";
 /** What a key press means, or undefined to leave it where it is. */
 export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings = {}): Action | undefined {
   const combo = comboOf(e, mac);
-  if (focus === "editor" && editorKeyList.some((k) => k.keys === combo)) return undefined;
+  if (focus === "editor" && editorKeyList.some((k) => editorKeyOf(k, mac) === combo)) return undefined;
   const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed, mac) === combo);
   if (hit) {
     if (focus === "terminal" && !hit.terminal) return undefined;

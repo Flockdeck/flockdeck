@@ -158,3 +158,20 @@ func TestTheHostKnowsEveryShortcutTheWindowLists(t *testing.T) {
 		t.Errorf("the window lists %v, the host knows %v", web, actions)
 	}
 }
+
+// Each platform keeps its own changes. Cmd+Option is a Mac combo; elsewhere
+// Ctrl+Alt is AltGr, so it is refused there.
+func TestShortcutsAreChangedPerPlatform(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	if _, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"files": "Mod+Alt+Digit1"}}); err == nil {
+		t.Error("Ctrl+Alt was accepted for Windows and Linux")
+	}
+	got, err := s.Set(proto.SettingsPatch{MacShortcuts: &map[string]string{"files": "Mod+Alt+Digit9"}})
+	if err != nil || got.MacShortcuts["files"] != "Mod+Alt+Digit9" || len(got.Shortcuts) != 0 {
+		t.Fatalf("mac change: %+v %+v %v", got.MacShortcuts, got.Shortcuts, err)
+	}
+	got, err = s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"files": "Alt+Digit9"}})
+	if err != nil || got.Shortcuts["files"] != "Alt+Digit9" || got.MacShortcuts["files"] != "Mod+Alt+Digit9" {
+		t.Fatalf("other change: %+v %+v %v", got.Shortcuts, got.MacShortcuts, err)
+	}
+}
