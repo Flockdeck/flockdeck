@@ -39,6 +39,14 @@ export interface Buffer {
 export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
 export const isDirty = (b: Buffer) => b.status === "ready" && b.text !== b.saved;
 
+/** A checkout's files with unsaved edits, sorted, so that the same files make an equal list. */
+export function unsavedPaths(all: Record<string, Buffer>, projectId: string | undefined, checkout: string): string[] {
+  return Object.values(all)
+    .filter((b) => b.ref.projectId === projectId && b.ref.checkout === checkout && isDirty(b))
+    .map((b) => b.ref.path)
+    .sort();
+}
+
 /** The suffix of the id of a conflict tab's editor, which holds the same buffer. */
 export const conflictEditor = "\nconflict";
 

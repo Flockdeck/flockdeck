@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { card, dialogChoices, layoutKey, pieces, settled, shown, size, visible } from "../src/phone/cards/model.ts";
+import { card, dialogChoices, layoutKey, pieces, settled, shown, size } from "../src/phone/cards/model.ts";
+import { visible } from "../src/app/text.ts";
 import { request } from "./request.ts";
 
 test("an edit card shows the whole call", () => {

@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
-import { App, useAppState } from "../src/app/ctx.ts";
+import { App, useAppPick } from "../src/app/ctx.ts";
 import { CompareRefTab } from "../src/compare/CompareRefTab.tsx";
 import { compare, refLabel, type AtRef, type Side } from "../src/compare/model.ts";
 import { CommitTab } from "../src/gitlog/GitLog.tsx";
-import { fileHistoryItems } from "../src/gitlog/model.ts";
+import { branchOptions, fileHistoryItems } from "../src/gitlog/model.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import type { Tab } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
@@ -37,6 +37,12 @@ test("how a file at a branch and the working copy compare", () => {
   assert.equal(refLabel("feature/x"), "feature/x");
 });
 
+test("a branch name with a hidden character is shown spelled out, and kept as it is to send", () => {
+  const name = "main\u202e2.cod";
+  assert.equal(refLabel(name), "main\\u{202e}2.cod");
+  assert.deepEqual(branchOptions({ branches: [name] } as never, "Pick")[1], { value: name, label: "main\\u{202e}2.cod" });
+});
+
 test("every file menu has Compare with branch, which opens the comparison without a branch yet", () => {
   const opened: Tab[] = [];
   const items = fileHistoryItems((t) => opened.push(t), "", "src/a.ts");
@@ -54,7 +60,7 @@ async function setup(t: { after(f: () => unknown): void }, files: Record<string,
   await settled();
   // The tab as the layout holds it, as the editor area shows it.
   const Shown = () => {
-    useAppState();
+    useAppPick("layout");
     const tab = app.activeTab();
     return tab?.kind === "compareRef" ? h(CompareRefTab, { key: tab.ref ?? "", tab }) : null;
   };

@@ -495,16 +495,20 @@ func (s *Store) Verify(ctx context.Context, fingerprint string, yes bool, by str
 	var err error
 	info := s.infoLocked(d)
 	if yes {
-		until := d.ExpiresAt
+		until, notices := d.ExpiresAt, slices.Clone(s.data.Notices)
 		d.VerifiedAt, d.VerifiedBy, d.ExpiresAt = s.now().UTC(), by, time.Time{}
 		s.noticeLocked(NoticeVerified, d, by)
 		if err = s.saveLocked(); err != nil {
+			// noticeLocked may have dropped the oldest notice to make room.
 			d.VerifiedAt, d.VerifiedBy, d.ExpiresAt = time.Time{}, "", until
-			s.data.Notices = s.data.Notices[:len(s.data.Notices)-1]
+			s.data.Notices = notices
 		}
 		info = s.infoLocked(d)
 		answer = map[string]any{"verified": map[string]any{"role": d.Role}}
 	} else {
+		// A refusal stands even when it cannot be saved: the device is not
+		// listed, and after a restart it is only waiting again, unverified.
+		// The error is still returned, so the caller does not say it was done.
 		s.removeLocked(d)
 		err = s.saveLocked()
 		answer = map[string]any{"refused": struct{}{}}
@@ -526,5 +530,8 @@ func (s *Store) Verify(ctx context.Context, fingerprint string, yes bool, by str
 	}
 	s.audit.Write(e)
 	s.changed()
+	if err != nil {
+		return Info{}, err
+	}
 	return info, nil
 }

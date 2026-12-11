@@ -61,6 +61,16 @@ test("Load more adds the next page of the log under the first", { timeout: 20000
   assert.equal(tabId(app.activeTab()!), tabId({ kind: "commit", checkout: "", commit: commit(1).id }));
 });
 
+test("a commit subject with a hidden character shows it spelled out", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup();
+  t.after(() => app.dispose());
+  host.commits = [{ ...commit(1), subject: "Fix \u202etxt.exe" }];
+  const view = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => view.unmount());
+  await settled();
+  assert.equal(view.root.querySelector(".change-path")?.textContent, "Fix \\u{202e}txt.exe");
+});
+
 test("a commit says when its id is copied, and a file of it opens that commit's diff of it", { timeout: 20000 }, async (t) => {
   const { host, app } = await setup();
   t.after(() => app.dispose());

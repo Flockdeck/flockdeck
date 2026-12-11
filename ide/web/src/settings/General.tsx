@@ -3,13 +3,13 @@ import { useEffect, useState } from "preact/hooks";
 import type { TerminalSettings } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Select, Switch, ErrorText } from "../controls/index.ts";
 import { todoWords } from "../todo/model.ts";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { plural } from "../app/text.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
-  const { settings } = useAppState();
+  const { settings } = useAppPick("settings");
   const [combo, setCombo] = useState<string>();
   const action = shortcutList.find((s) => s.id === id)!;
   useEffect(() => {
@@ -81,7 +81,7 @@ function Fixed(p: { label: string; value: string }) {
 
 function TodoSetting() {
   const app = useApp();
-  const { settings } = useAppState();
+  const { settings } = useAppPick("settings", "conn");
   const saved = settings.todo.join(", ");
   const [text, setText] = useState(saved);
   useEffect(() => setText(saved), [saved]);
@@ -105,7 +105,7 @@ function TodoSetting() {
 
 export function General() {
   const app = useApp();
-  const { settings } = useAppState();
+  const { settings } = useAppPick("settings", "conn");
   const [recording, setRecording] = useState<Shortcut>();
   const t = settings.terminal;
   const h = settings.history;
@@ -163,6 +163,18 @@ export function General() {
         checked={settings.editor.foldGutter}
         disabled={readOnly}
         onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
+      />
+      <Switch
+        label="Sticky lines: the first lines of the blocks you scroll into stay at the top"
+        checked={settings.editor.stickyLines}
+        disabled={readOnly}
+        onChange={(stickyLines) => void app.saveSettings({ editor: { ...settings.editor, stickyLines } })}
+      />
+      <Switch
+        label="Inlay hints: types and parameter names from the language server"
+        checked={settings.editor.inlayHints}
+        disabled={readOnly}
+        onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
       />
 
       <h3>Terminal</h3>

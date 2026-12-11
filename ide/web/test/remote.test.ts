@@ -266,6 +266,106 @@ test("a reload takes the pairing up again", async () => {
   again.stop();
 });
 
+/** A page whose visibility the test sets. */
+function fakePage(visibilityState: "visible" | "hidden") {
+  const shown = new Set<() => void>();
+  const page = {
+    addEventListener() {},
+    removeEventListener() {},
+    document: {
+      visibilityState: visibilityState as string,
+      addEventListener: (_: string, l: () => void) => void shown.add(l),
+      removeEventListener: (_: string, l: () => void) => void shown.delete(l),
+    },
+  };
+  const show = () => {
+    page.document.visibilityState = "visible";
+    shown.forEach((l) => l());
+  };
+  return { page, show };
+}
+
+/** A timer the test fires by hand, and the waits it was asked for. */
+function fakeLater() {
+  const waits: number[] = [];
+  let next: (() => void) | undefined;
+  const later = (run: () => void, ms: number) => {
+    waits.push(ms);
+    next = run;
+    return () => void (next === run && (next = undefined));
+  };
+  const fire = () => {
+    const run = next;
+    next = undefined;
+    run?.();
+  };
+  return { waits, later, fire };
+}
+
+const soon = async (ok: () => boolean) => {
+  for (let i = 0; !ok(); i++) {
+    if (i > 1000) throw new Error("never happened");
+    await new Promise((r) => setImmediate(r));
+  }
+};
+
+async function waitingPairing(remote: Remote, expiresAt = "2999-01-01T00:00:00Z"): Promise<Machine> {
+  const m = { ...(await storedMachine(remote)), matched: true, expiresAt };
+  await remote.vault.savePending(m);
+  return m;
+}
+
+test("a hidden page does not poll for the answer, and polls at once when shown again", async (t) => {
+  const rig = fakeRemote(async () => Promise.reject(codeError("pending")), async () => fakeChannel().channel);
+  // A dial starts by opening the route token, before its first wait.
+  let dials = 0;
+  const vault = { ...rig.remote.vault, open: (b: Parameters<typeof rig.remote.vault.open>[0]) => (dials++, rig.remote.vault.open(b)) };
+  const remote = { ...rig.remote, vault };
+  const timers = fakeLater();
+  const view = fakePage("hidden");
+  const p = resumePairing(remote, await waitingPairing(remote), { later: timers.later, page: view.page });
+  t.after(() => p.stop());
+  await reach(p, "waiting");
+  timers.fire();
+  assert.equal(dials, 0);
+  view.show();
+  assert.equal(dials, 1);
+  // It goes on polling after that.
+  await soon(() => timers.waits.length === 2);
+});
+
+test("an expired pairing is deleted once the machine answers, and kept while the relay cannot be reached", async (t) => {
+  for (const [error, kept] of [
+    [codeError("pending"), false],
+    [new RelayError(4001), false],
+    [new RelayError(4004), true],
+  ] as const) {
+    const rig = fakeRemote(async () => Promise.reject(error), async () => fakeChannel().channel);
+    const timers = fakeLater();
+    const m = await waitingPairing(rig.remote, "2026-12-01T00:00:00Z");
+    const p = resumePairing(rig.remote, m, { later: timers.later, now: () => Date.parse("2026-12-02T00:00:00Z") });
+    t.after(() => p.stop());
+    timers.fire();
+    await reach(p, "failed");
+    assert.equal((await rig.remote.vault.pending()).length, kept ? 1 : 0, String(error));
+  }
+});
+
+test("while the relay cannot be reached the polls space out up to a minute, and close up once the machine answers", async (t) => {
+  const answers = [...Array<Error>(6).fill(new RelayError(4004)), new RelayError(4008), codeError("pending")];
+  let dials = 0;
+  const rig = fakeRemote(async () => Promise.reject(answers[dials++]), async () => fakeChannel().channel);
+  const timers = fakeLater();
+  const p = resumePairing(rig.remote, await waitingPairing(rig.remote), { later: timers.later, page: fakePage("visible").page });
+  t.after(() => p.stop());
+  await reach(p, "waiting");
+  for (let i = 1; i <= answers.length; i++) {
+    timers.fire();
+    await soon(() => timers.waits.length === i + 1);
+  }
+  assert.deepEqual(timers.waits, [3000, 6000, 12000, 24000, 48000, 60000, 60000, 60000, 3000]);
+});
+
 test("a passkey needs the user check, and its absence is allowed", async () => {
   let asked: PublicKeyCredentialCreationOptions | undefined;
   const made = await enrolPasskey("x", {
@@ -308,6 +408,7 @@ test("a relay or version failure deletes nothing", async () => {
   for (const [error, trouble] of [
     [new RelayError(4001), "refused"],
     [new RelayError(4004), "unreachable"],
+    [new RelayError(4008), "limit"],
     [codeError("version"), "version"],
   ] as const) {
     const rig = fakeRemote(async () => Promise.reject(error), async () => fakeChannel().channel);
@@ -394,13 +495,15 @@ test("revoking takes what the device added or verified", () => {
   assert.deepEqual(unseen(notices, storage).map((n) => n.id), ["n2"]);
 });
 
-test("an open window that is refused says so, and not that sessions are running", () => {
-  assert.equal(lostText("pc", true, 2), "pc refused this device. If it was revoked, pair it again. Reconnecting, attempt 2.");
-  assert.equal(lostText("pc", false, undefined), "Your sessions are still running there. Reconnecting.");
+test("an open window that is refused, or held back by a relay limit, says so and not that sessions are running", () => {
+  assert.equal(lostText("pc", "refused", 2), "pc refused this device. If it was revoked, forget pc here and pair it again. Reconnecting, attempt 2.");
+  assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
+  assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");
+  assert.match(lostText("pc", "version", 1), /^This page and pc run different versions of Flockdeck\. Reload the page\./);
 });
 
 test("after Quit the window says the host was stopped and how to start it", () => {
-  const text = lostText("pc", false, 3, true);
+  const text = lostText("pc", undefined, 3, true);
   assert.match(text, /quit on pc.*sessions were stopped/);
   assert.match(text, /run flockdeck serve on pc/);
   assert.match(text, /attempt 3/);
@@ -410,7 +513,7 @@ test("after Quit the window says the host was stopped and how to start it", () =
 test("after Quit the desktop window says to open it again, not to run serve", () => {
   assert.equal(inDesktopWindow("?window=app"), true);
   assert.equal(inDesktopWindow(""), false);
-  const text = lostText("pc", false, 1, true, true);
+  const text = lostText("pc", undefined, 1, true, true);
   assert.match(text, /close this window and open Flockdeck/);
   assert.doesNotMatch(text, /flockdeck serve/);
 });

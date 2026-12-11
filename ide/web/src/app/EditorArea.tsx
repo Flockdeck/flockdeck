@@ -3,7 +3,7 @@ import { Fragment } from "preact";
 import { useRef } from "preact/hooks";
 import { Button } from "../controls/index.ts";
 import { Splitter } from "./bits.tsx";
-import { useApp, useAppState, useKeys } from "./ctx.ts";
+import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
 import { useStore } from "./store.ts";
 import { GroupTab, MergedTab } from "./TabStrip.tsx";
@@ -16,7 +16,7 @@ import { Trees } from "../trees/Trees.tsx";
 import { TeamTab } from "../team/TeamTab.tsx";
 // Review is also a tool window, so its code is there from the start.
 import { BranchDiff, MergeTab } from "../review/Review.tsx";
-import { CommitTab, CompareRefTab, ConflictTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, ReplaceTab, RunsTab, SettingsTab } from "./views.ts";
+import { CommitTab, CompareRefTab, ConflictTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, ReplaceTab, RunsTab, SettingsTab, StashesTab } from "./views.ts";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;
@@ -35,6 +35,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <GitLogTab key={tabId(tab)} tab={tab} />;
     case "commit":
       return <CommitTab key={tabId(tab)} tab={tab} />;
+    case "stashes":
+      return <StashesTab key={tabId(tab)} checkout={tab.checkout} />;
     case "history":
       return <FileHistory key={tabId(tab)} tab={tab} />;
     case "folderHistory":
@@ -74,7 +76,7 @@ function TabBody({ tab }: { tab: Tab }) {
 
 function NoSessions() {
   const app = useApp();
-  const { sessions = [], projectId } = useAppState();
+  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn", "projects");
   const none = !sessions.some((s) => s.projectId === projectId);
   const keys = useKeys();
   return (
@@ -98,7 +100,7 @@ function NoSessions() {
 
 export function EditorArea() {
   const app = useApp();
-  const { layout, width } = useAppState();
+  const { layout, width } = useAppPick("layout", "width");
   useStore(app.buffers.store); // dirty marks on tabs
   const area = useRef<HTMLElement>(null);
   // Groups past the room the width has are drawn as one, as in a narrow window.

@@ -1,7 +1,7 @@
 // A pick of one of the project's branches.
 import { useEffect, useRef } from "preact/hooks";
 import { Select } from "../controls/index.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { branchOptions } from "./model.ts";
 
@@ -19,7 +19,7 @@ export function BranchPick(p: {
   onPick: (ref: string) => void;
 }) {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId");
   const branches = useLoad(() => app.transport.call("vcs.branches", { projectId: projectId! }), [projectId]);
   const box = useRef<HTMLDivElement>(null);
   const shown = !!branches.value;

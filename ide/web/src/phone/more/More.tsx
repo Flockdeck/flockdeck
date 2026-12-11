@@ -1,7 +1,7 @@
 // The devices, the notification settings, the update and the way out.
 import { useContext, useState } from "preact/hooks";
 import type { Device } from "../../../../proto/ts/proto.ts";
-import { useApp } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Banner, Button, Dialog, Placeholder } from "../../controls/index.ts";
 import "../../devices/devices.css";
 import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
@@ -22,6 +22,7 @@ const describe = (d: Device, self: string | undefined) =>
 
 export function More(p: { onFullIde: () => void }) {
   const app = useApp();
+  useAppPick("conn");
   const remote = useContext(RemoteContext);
   const devs = useDevices();
   const { list, devices, error, owner } = devs;

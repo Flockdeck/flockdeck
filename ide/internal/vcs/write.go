@@ -138,13 +138,14 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 
 // Amend replaces the last commit, expectedHead, with one that has message and
 // also the paths as they are in the working tree. With no paths only the
-// message changes. A merge in progress is finished with Commit, not amended.
+// message changes. A merge or cherry-pick in progress is finished with Commit,
+// and a rebase is continued; none is amended.
 func Amend(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
 	if expectedHead == "" {
 		return proto.CommitResult{}, coded(proto.CodeInvalid, "an amend names the commit it replaces")
 	}
-	if merging(ctx, dir) {
-		return proto.CommitResult{}, coded(proto.CodeConflict, "a merge is in progress: commit or abort it before amending")
+	if op := operation(ctx, dir); op != "" {
+		return proto.CommitResult{}, coded(proto.CodeConflict, "a "+string(op)+" is in progress: finish or abort it before amending")
 	}
 	return commit(ctx, dir, paths, message, expectedHead, true)
 }
@@ -154,10 +155,21 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if strings.TrimSpace(message) == "" {
 		return res, coded(proto.CodeInvalid, "the commit message is empty")
 	}
+	// A commit runs the signing program the repository names, so the
+	// repository's own config is checked as for any write.
+	if err := writesFiles(ctx, dir); err != nil {
+		return res, err
+	}
 	var st proto.StatusResult
 	var changes []proto.Change
 	var err error
-	if len(paths) == 0 && (amend || merging(ctx, dir)) {
+	op := operation(ctx, dir)
+	if op == proto.OperationRebase {
+		return res, coded(proto.CodeConflict, "a rebase is under way: continue it, and it commits")
+	}
+	// git commits a stopped merge or cherry-pick whole.
+	whole := op != ""
+	if len(paths) == 0 && (amend || whole) {
 		// A merge resolved to our side changes no file, and is committed all
 		// the same. What is staged is refused below.
 		st, err = Status(ctx, "", dir)
@@ -180,14 +192,13 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
 		}
 	}
-	inMerge := merging(ctx, dir)
-	if inMerge {
+	if whole {
 		// git commits a merge whole: it refuses a list of paths. So nothing
 		// staged may be left out of the list. This is asked before anything is
 		// staged, so that a refusal leaves the index as it was.
 		for _, c := range st.Changes {
 			if staged(c) && !slices.Contains(paths, c.Path) {
-				return res, coded(proto.CodeConflict, "a merge is committed whole: select "+c.Path+" too")
+				return res, coded(proto.CodeConflict, "a "+string(op)+" is committed whole: select "+c.Path+" too")
 			}
 		}
 	}
@@ -208,7 +219,7 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	committing(dir)
 	switch {
-	case inMerge:
+	case whole:
 		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
 	case len(changes) == 0:
 		// An amend of the message alone: --only with no paths keeps the

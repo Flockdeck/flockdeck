@@ -1,4 +1,5 @@
 // Window state and the actions that change it.
+import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
@@ -20,7 +21,7 @@ import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed,
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
-import { memoryStorage, type Storage } from "./storage.ts";
+import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
 
@@ -35,8 +36,11 @@ export interface Toast {
 export type DialogSpec =
   // Under the text: a block of code, then a line, or a table of facts.
   | { kind: "confirm"; title: string; text: string; code?: string; note?: string; facts?: [string, string][]; action: string; busy: string; danger?: boolean; run: () => Promise<void>; other?: { action: string; run: () => Promise<void> } }
-  | { kind: "rename"; title: string; value: string; run: (name: string) => Promise<void> }
+  // A name to give: what the field is called and the button default to a rename's.
+  | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
+  | { kind: "branches" }
   | { kind: "unsaved"; keys: string[]; then: () => void }
+  | EditsDialog
   | { kind: "help" };
 
 export interface Cursor {
@@ -136,13 +140,18 @@ export class Controller {
   readonly runs: Runs;
   readonly nav: Nav;
 
-  constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440) {
+  /** Names this window to the host, for as long as the page is open. */
+  readonly windowId = crypto.randomUUID();
+
+  /** machine names the machine until its hello does, as a remote device knows it from pairing. */
+  constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440, machine?: string) {
     this.transport = transport;
+    this.#machine = machine;
     this.storage = storage;
     this.buffers = new Buffers(transport);
     this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
-    const sizes = this.#json<{ toolWidth?: number; dockHeight?: number; dockOpen?: boolean }>("flockdeck.sizes") ?? {};
+    const sizes = (parseJSON(this.storage.getItem("flockdeck.sizes")) ?? {}) as { toolWidth?: number; dockHeight?: number; dockOpen?: boolean };
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "",
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
@@ -240,14 +249,6 @@ export class Controller {
 
   get project(): Project | undefined {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
-  }
-
-  #json<T>(key: string): T | undefined {
-    try {
-      return JSON.parse(this.storage.getItem(key) ?? "") as T;
-    } catch {
-      return undefined;
-    }
   }
 
   #connection(conn: ConnectionState): void {

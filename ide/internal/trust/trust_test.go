@@ -154,7 +154,13 @@ type pairing struct {
 // dialPair opens a pairing connection and serves it.
 func (f *fixture) dialPair() *pairing {
 	f.t.Helper()
-	p := &pairing{dev: identity(f.t), done: make(chan struct{})}
+	return f.dialPairAs(identity(f.t))
+}
+
+// dialPairAs is dialPair for a device with the keys of dev.
+func (f *fixture) dialPairAs(dev *secure.Identity) *pairing {
+	f.t.Helper()
+	p := &pairing{dev: dev, done: make(chan struct{})}
 	d, h := pipe(f.t)
 	go func() {
 		defer close(p.done)
@@ -454,6 +460,62 @@ func TestVerifyNoAndOtherCallers(t *testing.T) {
 	}
 }
 
+// blockSave puts a folder where the device list is saved, which a file cannot
+// replace, so every save fails until it is taken away.
+func (f *fixture) blockSave(t *testing.T) (unblock func()) {
+	t.Helper()
+	path := filepath.Join(f.dir, listFile)
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, saved, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A verify that cannot be saved leaves the notices as they were, the oldest
+// included when the list is full, and the device still waiting. Refusing it
+// then, which cannot be saved either, says so.
+func TestAVerifyThatCannotBeSavedSaysSoAndChangesNoNotices(t *testing.T) {
+	f := setup(t)
+	_, d := f.paired("new")
+	f.s.mu.Lock()
+	for len(f.s.data.Notices) < maxNotices {
+		f.s.data.Notices = append(f.s.data.Notices, Notice{ID: fmt.Sprint("filler", len(f.s.data.Notices)), Kind: NoticeVerified})
+	}
+	before := slices.Clone(f.s.data.Notices)
+	f.s.mu.Unlock()
+	unblock := f.blockSave(t)
+	defer unblock()
+
+	ctx := context.Background()
+	if _, err := f.s.Verify(ctx, d.Fingerprint, true, Shell); err == nil {
+		t.Fatal("a verify that was not saved succeeded")
+	}
+	f.s.mu.Lock()
+	after := slices.Clone(f.s.data.Notices)
+	f.s.mu.Unlock()
+	if !slices.Equal(after, before) {
+		t.Errorf("the notices changed: %d before, %d after, first %q then %q", len(before), len(after), before[0].ID, after[0].ID)
+	}
+
+	if _, err := f.s.Verify(ctx, d.Fingerprint, false, Shell); err == nil {
+		t.Error("a refusal that was not saved succeeded")
+	}
+}
+
 // added puts a verified device straight into the list.
 func (f *fixture) added(id string, role proto.Role, addedBy, verifiedBy string) {
 	f.s.mu.Lock()
@@ -743,5 +805,37 @@ func TestARaiseThatCannotBeSavedKeepsTheNotices(t *testing.T) {
 	f.s.mu.Unlock()
 	if !slices.Equal(before, after) {
 		t.Errorf("notices changed: %d before, %d after", len(before), len(after))
+	}
+}
+
+// A key already listed is not paired again, under another name or link, and an
+// oversized passkey is refused. Neither uses up the link.
+func TestAPairingOfAListedKeyOrOversizedPasskeyIsRefused(t *testing.T) {
+	f := setup(t)
+	first, d := f.paired("phone")
+	if _, err := f.s.Verify(context.Background(), d.Fingerprint, true, Shell); err != nil {
+		t.Fatal(err)
+	}
+	l := f.link()
+	again := f.dialPairAs(first.dev)
+	again.send(t, request(secretOf(l), "phone again"))
+	if got := again.reply(); got != "" {
+		t.Errorf("the same key paired again: %q", got)
+	}
+	b, _ := json.Marshal(map[string]any{"pair": map[string]any{"secret": secretOf(l), "name": "tablet",
+		"passkey": map[string]any{"id": strings.Repeat("x", maxPasskey+1), "publicKey": "AA"}}})
+	big := f.dialPair()
+	big.send(t, string(b))
+	if got := big.reply(); got != "" {
+		t.Errorf("an oversized passkey: %q", got)
+	}
+	if list, _ := f.s.List(); len(list) != 1 {
+		t.Errorf("listed %d devices, want the first alone", len(list))
+	}
+	// The link is still open for a pairing that is fine.
+	ok := f.dialPair()
+	ok.send(t, request(secretOf(l), "tablet"))
+	if got := ok.reply(); got != "pending" {
+		t.Errorf("after the refusals the link answered %q", got)
 	}
 }

@@ -34,6 +34,7 @@ export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
+export type Operation = "merge" | "cherry-pick" | "rebase";
 export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AccountDeleted {
@@ -110,9 +111,25 @@ export interface BlameResult {
   truncated?: boolean;
 }
 
+export interface BranchCreateParams extends CheckoutParams {
+  name: string;
+  from?: string;
+  switch?: boolean;
+}
+
+export interface BranchDeleteParams extends CheckoutParams {
+  name: string;
+  force?: boolean;
+}
+
 export interface BranchList {
   current: string;
   branches: string[];
+}
+
+export interface BranchRenameParams extends CheckoutParams {
+  name: string;
+  to: string;
 }
 
 export interface Change {
@@ -316,6 +333,8 @@ export interface EditCommentParams extends CheckoutParams {
 
 export interface EditorSettings {
   foldGutter: boolean;
+  inlayHints: boolean;
+  stickyLines: boolean;
 }
 
 export interface Empty {
@@ -461,6 +480,11 @@ export interface InstallParams {
   whenIdle?: boolean;
 }
 
+export interface IntegrateParams extends CheckoutParams {
+  branch: string;
+  rebase?: boolean;
+}
+
 export interface JoinCode {
   code: string;
   expiresAt: string;
@@ -564,6 +588,18 @@ export interface LSPHover {
   range?: LSPRange;
 }
 
+export interface LSPInlayHint {
+  position: LSPPosition;
+  label: string;
+  kind?: string;
+  padLeft?: boolean;
+  padRight?: boolean;
+}
+
+export interface LSPInlayHints {
+  hints: LSPInlayHint[];
+}
+
 export interface LSPLocation {
   path: string;
   external: boolean;
@@ -582,6 +618,11 @@ export interface LSPPosition {
 }
 
 export interface LSPPositionParams extends PathParams, LSPPosition {
+}
+
+export interface LSPPrepareRename {
+  range: LSPRange;
+  placeholder: string;
 }
 
 export interface LSPRange {
@@ -606,6 +647,23 @@ export interface LSPServer extends CheckoutParams {
   state: LSPState;
   server: string;
   message?: string;
+}
+
+export interface LSPSignature {
+  label: string;
+  doc?: string;
+  params: LSPSpan[];
+}
+
+export interface LSPSignatureHelp {
+  signatures: LSPSignature[];
+  active: number;
+  parameter: number;
+}
+
+export interface LSPSpan {
+  start: number;
+  end: number;
 }
 
 export interface LSPStatusResult {
@@ -654,6 +712,13 @@ export interface LineRange {
   line: number;
   endLine: number;
   lines: string[];
+}
+
+export interface LocalBranch {
+  name: string;
+  upstream?: string;
+  merged: boolean;
+  worktree?: string;
 }
 
 export interface LogParams extends CheckoutParams {
@@ -716,6 +781,10 @@ export interface NamesResult {
 export interface Notification {
   event: string;
   data?: unknown;
+}
+
+export interface OperationResult {
+  conflicts?: ConflictFile[];
 }
 
 export interface Overlap {
@@ -795,6 +864,10 @@ export interface PushSetParams {
   kinds: PushKinds;
 }
 
+export interface PushShowingParams {
+  sessions: string[];
+}
+
 export interface PushStatus {
   key: string;
   self: string;
@@ -810,6 +883,12 @@ export interface ReadResult {
   stream: number;
   version: string;
   size: number;
+}
+
+export interface RefList {
+  current: string;
+  local: LocalBranch[];
+  remote: string[];
 }
 
 export interface RefusedFile {
@@ -1150,16 +1229,42 @@ export interface StartPairingParams {
   grant?: GrantProof;
 }
 
+export interface Stash {
+  id: string;
+  message: string;
+  date: string;
+}
+
+export interface StashIDParams extends CheckoutParams {
+  id: string;
+  keep?: boolean;
+}
+
+export interface StashList {
+  stashes: Stash[];
+}
+
+export interface StashParams extends CheckoutParams {
+  message?: string;
+  untracked?: boolean;
+}
+
 export interface StatusResult {
   checkout: Checkout;
   head: string;
   changes: Change[];
   merging?: boolean;
   mergeMessage?: string;
+  operation?: Operation;
 }
 
 export interface StreamResult {
   stream: number;
+}
+
+export interface SwitchParams extends CheckoutParams {
+  branch: string;
+  remote?: boolean;
 }
 
 export interface TeamState {
@@ -1191,6 +1296,14 @@ export interface TermResizeParams {
   id: string;
   cols: number;
   rows: number;
+  by?: string;
+}
+
+export interface TermResized {
+  id: string;
+  cols: number;
+  rows: number;
+  by?: string;
 }
 
 export interface Terminal {
@@ -1198,6 +1311,7 @@ export interface Terminal {
   title: string;
   cols: number;
   rows: number;
+  sizedBy?: string;
 }
 
 export interface TerminalSettings {
@@ -1352,7 +1466,19 @@ export interface Methods {
   "vcs.merge": { params: MergeParams; result: MergeResult };
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };
-  "vcs.mergeAbort": { params: CheckoutParams; result: Empty };
+  "vcs.abort": { params: CheckoutParams; result: Empty };
+  "vcs.continue": { params: CheckoutParams; result: OperationResult };
+  "vcs.refs": { params: CheckoutParams; result: RefList };
+  "vcs.switch": { params: SwitchParams; result: Empty };
+  "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
+  "vcs.branchRename": { params: BranchRenameParams; result: Empty };
+  "vcs.branchDelete": { params: BranchDeleteParams; result: Empty };
+  "vcs.cherryPick": { params: ShowParams; result: OperationResult };
+  "vcs.integrate": { params: IntegrateParams; result: OperationResult };
+  "vcs.stashes": { params: CheckoutParams; result: StashList };
+  "vcs.stash": { params: StashParams; result: Empty };
+  "vcs.unstash": { params: StashIDParams; result: OperationResult };
+  "vcs.stashDrop": { params: StashIDParams; result: Empty };
   "review.comments": { params: CheckoutParams; result: ReviewCommentList };
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
   "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
@@ -1364,7 +1490,10 @@ export interface Methods {
   "lsp.definition": { params: LSPPositionParams; result: LSPLocations };
   "lsp.references": { params: LSPPositionParams; result: LSPLocations };
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
+  "lsp.prepareRename": { params: LSPPositionParams; result: LSPPrepareRename };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
+  "lsp.signatureHelp": { params: LSPPositionParams; result: LSPSignatureHelp };
+  "lsp.inlayHints": { params: LSPRangeParams; result: LSPInlayHints };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
@@ -1399,6 +1528,7 @@ export interface Methods {
   "push.unsubscribe": { params: Empty; result: Empty };
   "push.set": { params: PushSetParams; result: Empty };
   "push.test": { params: IDParams; result: Empty };
+  "push.showing": { params: PushShowingParams; result: Empty };
   "remote.get": { params: Empty; result: RemoteState };
   "remote.set": { params: RemoteSetParams; result: RemoteState };
   "remote.retry": { params: Empty; result: Empty };
@@ -1434,6 +1564,7 @@ export interface Events {
   "lsp.status": LSPServer;
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
+  "term.resized": TermResized;
   "review.changed": CheckoutParams;
   "runs.changed": ProjectParams;
   "team.changed": TeamState;
@@ -1517,7 +1648,19 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.merge": "owner",
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
-  "vcs.mergeAbort": "owner",
+  "vcs.abort": "owner",
+  "vcs.continue": "owner",
+  "vcs.refs": "owner",
+  "vcs.switch": "owner",
+  "vcs.branchCreate": "owner",
+  "vcs.branchRename": "owner",
+  "vcs.branchDelete": "owner",
+  "vcs.cherryPick": "owner",
+  "vcs.integrate": "owner",
+  "vcs.stashes": "owner",
+  "vcs.stash": "owner",
+  "vcs.unstash": "owner",
+  "vcs.stashDrop": "owner",
   "review.comments": "owner",
   "review.addComment": "owner",
   "review.editComment": "owner",
@@ -1529,7 +1672,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.definition": "owner",
   "lsp.references": "owner",
   "lsp.codeActions": "owner",
+  "lsp.prepareRename": "owner",
   "lsp.rename": "owner",
+  "lsp.signatureHelp": "owner",
+  "lsp.inlayHints": "owner",
   "lsp.completion": "owner",
   "lsp.format": "owner",
   "lsp.folds": "owner",
@@ -1564,6 +1710,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "push.unsubscribe": "watch",
   "push.set": "watch",
   "push.test": "watch",
+  "push.showing": "watch",
   "remote.get": "owner",
   "remote.set": "owner",
   "remote.retry": "owner",

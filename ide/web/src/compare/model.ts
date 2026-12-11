@@ -5,6 +5,7 @@ import { HostError } from "../net/transport.ts";
 import { asText, type FileRef } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
 import { shortId } from "../gitlog/model.ts";
+import { visible } from "../app/text.ts";
 
 /** One side of a comparison. */
 export type Side = { kind: "text"; text: string } | { kind: "missing" } | { kind: "binary" };
@@ -39,7 +40,7 @@ export async function readWorking(transport: Transport, file: FileRef): Promise<
 }
 
 /** A branch by its name, a commit by its short id. */
-export const refLabel = (ref: string) => (/^[0-9a-f]{40,64}$/.test(ref) ? `commit ${shortId(ref)}` : ref);
+export const refLabel = (ref: string) => (/^[0-9a-f]{40,64}$/.test(ref) ? `commit ${shortId(ref)}` : visible(ref));
 
 /** What to show: the two texts with notes on them, or only a note. */
 export type Comparison = { kind: "texts"; left: string; right: string; notes: string[] } | { kind: "note"; note: string };

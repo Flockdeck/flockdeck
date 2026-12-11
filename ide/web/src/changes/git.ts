@@ -8,6 +8,13 @@ import { tabId } from "../app/layout.ts";
 import { withDetail } from "../app/text.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
+import { underWay } from "../gitlog/ops.ts";
+
+/** Whether the operation under way is finished by a commit, which takes everything staged. */
+export const committedWhole = (s: StatusResult): boolean => {
+  const op = underWay(s);
+  return op === "merge" || op === "cherry-pick";
+};
 
 export type GitAction = "fetch" | "pull" | "push";
 
@@ -65,9 +72,9 @@ export class Git {
       if (!here()) return;
       const before = store.get().status;
       store.set({ status, statusError: undefined });
-      // Git's message for a merge that has just started, so Commit is ready.
-      // Only once: a message cleared by hand stays cleared.
-      const began = status.merging && !(typeof before === "object" && before.merging);
+      // Git's message for a merge or cherry-pick that has just stopped, so
+      // Commit is ready. Only once: a message cleared by hand stays cleared.
+      const began = !!underWay(status) && !(typeof before === "object" && underWay(before));
       if (began && status.mergeMessage && !store.get().commitMessage.trim()) store.set({ commitMessage: status.mergeMessage });
       if (typeof before === "object") this.#closeStaleDiffs(checkout, before, status);
     } catch (e) {
@@ -171,9 +178,9 @@ export class Git {
     const { store, transport, storage } = this.#w;
     const { projectId, checkout, commitMessage: message, status, gitBusy, amending } = store.get();
     if (!projectId || typeof status !== "object" || this.#w.readOnly() || gitBusy || !message.trim()) return;
-    // A merge resolved to our side changes nothing and is still committed, and
-    // an amend may change only the message.
-    if (checked.length === 0 && !amending && !(status.merging && status.changes.length === 0)) return;
+    // A merge or cherry-pick resolved to our side changes nothing and is still
+    // committed, and an amend may change only the message.
+    if (checked.length === 0 && !amending && !(committedWhole(status) && status.changes.length === 0)) return;
     const here = this.#here();
     store.set({ gitBusy: "commit", gitError: undefined });
     try {

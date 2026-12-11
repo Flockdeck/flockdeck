@@ -15,7 +15,7 @@ import type { Pairing, PairState } from "./pairing.ts";
 export function previewRemote(app: Controller, into: HTMLElement): void {
   render(
     <App.Provider value={app}>
-      <RemoteContext.Provider value={{ leave: () => {}, refused: false }}>
+      <RemoteContext.Provider value={{ machineId: "preview", leave: () => {}, forget: () => {}, trouble: undefined }}>
         <Adaptive desk={() => <Shell />} />
       </RemoteContext.Provider>
       <ContextMenus say={(text) => app.say(text)} />
@@ -34,5 +34,5 @@ export function previewPairing(step: string, into: HTMLElement): void {
     sameName: false,
   } as unknown as PairState;
   const pairing = { state, watch: () => () => {}, stop: () => {}, matches: async () => {}, doesNotMatch: async () => {} } as unknown as Pairing;
-  render(<PairingView pairing={pairing} onLeave={() => {}} onDone={() => {}} />, into);
+  render(<PairingView pairing={pairing} onLeave={() => {}} onDone={async () => {}} />, into);
 }

@@ -3,12 +3,12 @@ package lsp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -218,7 +219,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 		t.Fatal(refs, err)
 	}
 	actions, err := r.m.CodeActions(ctx, proto.LSPRangeParams{PathParams: in("main.go")})
-	if err != nil || len(actions.Actions) != 2 || actions.Actions[0].Title != "Fix it" || actions.Actions[1].Title != "Carried" {
+	if err != nil || len(actions.Actions) != 3 || actions.Actions[0].Title != "Fix it" || actions.Actions[1].Title != "Carried" || actions.Actions[2].Title != "Extract" {
 		t.Fatalf("actions: %+v %v", actions, err)
 	}
 
@@ -436,14 +437,6 @@ func TestProblemsForAnOlderTextAreDropped(t *testing.T) {
 	}
 }
 
-func codeOf(err error) proto.Code {
-	var e *proto.Error
-	if errors.As(err, &e) {
-		return e.Code
-	}
-	return ""
-}
-
 func TestRenameIsEditsForTheClient(t *testing.T) {
 	r := newRig(t, Options{})
 	ctx := context.Background()
@@ -456,13 +449,80 @@ func TestRenameIsEditsForTheClient(t *testing.T) {
 		t.Fatalf("rename: %+v %v", a, err)
 	}
 	for name, code := range map[string]proto.Code{"none": proto.CodeNotFound, "far": proto.CodeInvalid, " ": proto.CodeInvalid, "a\nb": proto.CodeInvalid} {
-		if _, err := rename(name); codeOf(err) != code {
+		if _, err := rename(name); apitest.CodeOf(err) != code {
 			t.Errorf("%q: %v, want %s", name, err, code)
 		}
 	}
 	r.write("notes.txt", "x")
-	if _, err := r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("notes.txt"), NewName: "x"}); codeOf(err) != proto.CodeInvalid {
+	if _, err := r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("notes.txt"), NewName: "x"}); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Errorf("a file no server reads: %v", err)
+	}
+}
+
+func TestPrepareRenameSaysWhatARenameWouldChange(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "one\ntwo\nthree\n")
+	on := func(line int) (proto.LSPPrepareRename, error) {
+		q := at("main.go")
+		q.Line = line
+		return r.m.PrepareRename(ctx, q)
+	}
+	if got, err := on(0); err != nil || got.Range.End.Character != 4 || got.Placeholder != "" {
+		t.Errorf("a range: %+v %v", got, err)
+	}
+	if got, err := on(2); err != nil || got.Placeholder != "Thing" || got.Range.Start.Line != 2 {
+		t.Errorf("a placeholder: %+v %v", got, err)
+	}
+	if _, err := on(1); apitest.CodeOf(err) != proto.CodeNotFound {
+		t.Errorf("nothing to rename: %v", err)
+	}
+	// A server that cannot prepare leaves the rename to say.
+	plain := plainRig(t)
+	plain.sync("main.go", "one\n")
+	if got, err := plain.m.PrepareRename(ctx, at("main.go")); err != nil || got.Range.End != got.Range.Start {
+		t.Errorf("no prepareRename: %+v %v", got, err)
+	}
+}
+
+func TestSignatureHelpMarksTheParameters(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "add(\n\n")
+	h, err := r.m.SignatureHelp(ctx, at("main.go"))
+	if err != nil || len(h.Signatures) != 2 || h.Active != 1 || h.Parameter != 1 {
+		t.Fatalf("help: %+v %v", h, err)
+	}
+	two := h.Signatures[1]
+	// Offsets as given, and a parameter's text found in the label.
+	if two.Doc != "Adds." || len(two.Params) != 2 || two.Params[0] != (proto.LSPSpan{Start: 4, End: 5}) || two.Params[1] != (proto.LSPSpan{Start: 7, End: 12}) {
+		t.Errorf("signature: %+v", two)
+	}
+	if h.Signatures[0].Params[0] != (proto.LSPSpan{Start: 4, End: 9}) {
+		t.Errorf("by text: %+v", h.Signatures[0])
+	}
+	q := at("main.go")
+	q.Line = 1
+	if h, err := r.m.SignatureHelp(ctx, q); err != nil || len(h.Signatures) != 0 {
+		t.Errorf("no call: %+v %v", h, err)
+	}
+}
+
+func TestInlayHintsAreOneLineLabels(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "x := 1\n")
+	h, err := r.m.InlayHints(context.Background(), proto.LSPRangeParams{PathParams: in("main.go"), Range: proto.LSPRange{End: proto.LSPPosition{Line: 1}}})
+	want := []proto.LSPInlayHint{
+		{Position: proto.LSPPosition{Character: 1}, Label: ": int", Kind: "type", PadLeft: true},
+		{Position: proto.LSPPosition{Character: 2}, Label: "a:", Kind: "parameter", PadRight: true},
+	}
+	if err != nil || !reflect.DeepEqual(h.Hints, want) {
+		t.Errorf("hints: %+v %v", h.Hints, err)
+	}
+	plain := plainRig(t)
+	plain.sync("main.go", "x\n")
+	if h, err := plain.m.InlayHints(context.Background(), proto.LSPRangeParams{PathParams: in("main.go")}); err != nil || len(h.Hints) != 0 {
+		t.Errorf("a server without hints: %+v %v", h, err)
 	}
 }
 
@@ -505,14 +565,14 @@ func TestFormatIsEditsForTheClient(t *testing.T) {
 		t.Fatalf("range: %+v %v", got, err)
 	}
 	back := proto.LSPRange{Start: rg.End, End: rg.Start}
-	if _, err := format(&back); codeOf(err) != proto.CodeInvalid {
+	if _, err := format(&back); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Errorf("a range that ends before it starts: %v", err)
 	}
-	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 0}); codeOf(err) != proto.CodeInvalid {
+	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 0}); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Errorf("no tab size: %v", err)
 	}
 	r.write("notes.txt", "x")
-	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("notes.txt"), TabSize: 4}); codeOf(err) != proto.CodeInvalid {
+	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("notes.txt"), TabSize: 4}); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Errorf("a file no server reads: %v", err)
 	}
 }
@@ -526,7 +586,7 @@ func TestAServerThatCannotFormatSaysSo(t *testing.T) {
 	r := plainRig(t)
 	r.sync("main.go", "one\n")
 	_, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 4})
-	if codeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "does not format code") {
+	if apitest.CodeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "does not format code") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -714,7 +774,7 @@ func TestRuffFormatsPython(t *testing.T) {
 	missing := newRig(t, Options{Program: func(name, _ string) (string, []string, bool) { return fake(), nil, name != "ruff" }})
 	missing.write("app.py", "x\n")
 	_, err = format(missing)
-	if codeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "ruff is not installed. Install it with: pip install ruff") {
+	if apitest.CodeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "ruff is not installed. Install it with: pip install ruff") {
 		t.Fatalf("without ruff: %v", err)
 	}
 }
@@ -886,7 +946,7 @@ func TestASymbolSearchGivesAtMostItsLimit(t *testing.T) {
 	if err != nil || len(two.Symbols) != 2 || !two.Truncated {
 		t.Fatal(two, err)
 	}
-	if _, err := search("Th", proto.MaxWorkspaceSymbols+1); codeOf(err) != proto.CodeInvalid {
+	if _, err := search("Th", proto.MaxWorkspaceSymbols+1); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Fatalf("a limit over the most: %v", err)
 	}
 	if none, err := search("  ", 0); err != nil || len(none.Symbols) != 0 {
@@ -921,8 +981,26 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 	r := newRig(t, Options{})
 	for _, text := range []string{"hostile-many\n", "hostile-long\n"} {
 		r.sync("main.go", text)
-		if _, err := r.m.Symbols(context.Background(), in("main.go")); codeOf(err) != proto.CodeTooLarge {
+		if _, err := r.m.Symbols(context.Background(), in("main.go")); apitest.CodeOf(err) != proto.CodeTooLarge {
 			t.Errorf("%s: %v", strings.TrimSpace(text), err)
+		}
+	}
+	// The methods added since, and those whose answers carry edits.
+	r.sync("main.go", "hostile-many\n")
+	ctx := context.Background()
+	whole := proto.LSPRangeParams{PathParams: in("main.go"), Range: proto.LSPRange{End: proto.LSPPosition{Line: 1}}}
+	for name, ask := range map[string]func() error{
+		"code actions": func() error { _, err := r.m.CodeActions(ctx, whole); return err },
+		"rename": func() error {
+			_, err := r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("main.go"), NewName: "x"})
+			return err
+		},
+		"inlay hints":    func() error { _, err := r.m.InlayHints(ctx, whole); return err },
+		"signature help": func() error { _, err := r.m.SignatureHelp(ctx, at("main.go")); return err },
+		"prepare rename": func() error { _, err := r.m.PrepareRename(ctx, at("main.go")); return err },
+	} {
+		if err := ask(); apitest.CodeOf(err) != proto.CodeTooLarge {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 	r.sync("main.go", "a\nb\nc\nd\ne\n")

@@ -211,7 +211,7 @@ func (b *Book) record(dir string, rels []string, by proto.HistoryAuthor, ignored
 		if err != nil || !Text(data) {
 			continue
 		}
-		b.add(dir, rel, by, data, false)
+		_ = b.add(dir, rel, by, data, false)
 	}
 }
 
@@ -249,7 +249,7 @@ func (b *Book) Changed(dir string, rels []string) {
 		base := b.o.Source.Committed(dir, fresh)
 		for _, rel := range fresh {
 			if data, ok := base[rel]; ok && Text(data) {
-				b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorGit}, data, false)
+				_ = b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorGit}, data, false)
 			}
 		}
 	}
@@ -306,7 +306,9 @@ func (b *Book) paths(dir string) []string {
 	return out
 }
 
-func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restored bool) {
+// add keeps a version of a file, and says why when it could not. A version the
+// same as the newest is kept already.
+func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restored bool) error {
 	hash := b.o.Source.Version(data)
 	now := b.o.Now()
 	b.mu.Lock()
@@ -319,17 +321,18 @@ func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restore
 				b.entries[i] = last
 			}
 		}
-		return
+		return nil
 	}
 	e := Entry{ID: strconv.Itoa(b.next), Dir: dir, Path: rel, At: now, By: by, Hash: hash, Size: int64(len(data)), Restored: restored}
-	if b.o.Store.Add(e, data) != nil {
-		return
+	if err := b.o.Store.Add(e, data); err != nil {
+		return err
 	}
 	b.next++
 	b.entries = append(b.entries, e)
 	if b.added++; b.added >= pruneEvery {
 		_ = b.prune()
 	}
+	return nil
 }
 
 // latest is the newest version of a file, and its index, or -1.
@@ -429,13 +432,16 @@ func (b *Book) Restore(dir, rel, id string) error {
 		if !Text(now) {
 			return ErrNotKept
 		}
-		b.add(dir, rel, proto.HistoryAuthor{}, now, false)
+		if err := b.add(dir, rel, proto.HistoryAuthor{}, now, false); err != nil {
+			return err
+		}
 		expected = b.o.Source.Version(now)
 	}
 	if err := b.o.Source.Write(dir, rel, expected, data); err != nil {
 		return err
 	}
-	b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorYou}, data, true)
+	// The file is back; a version not recorded is only a gap in the list.
+	_ = b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorYou}, data, true)
 	return nil
 }
 

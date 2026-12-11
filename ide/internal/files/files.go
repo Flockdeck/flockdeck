@@ -28,7 +28,8 @@ const (
 )
 
 // writes is held across the check of a file's version and its replacement, so
-// two saves of one file cannot both pass the check.
+// two saves of one file cannot both pass the check, and by a delete, so that it
+// cannot land between them and have the save bring the file back.
 var writes sync.Mutex
 
 // Clean turns a client's path into a local one. The empty path is the checkout
@@ -615,6 +616,8 @@ func Delete(dir, p string) error {
 	if holds(filepath.Join(dir, c)) {
 		return errProtected
 	}
+	writes.Lock()
+	defer writes.Unlock()
 	return within(dir, func(root *os.Root) error {
 		at, err := guardGit(root, dir, c, false)
 		if err != nil {

@@ -1,6 +1,7 @@
 // What a view reads from the host, kept while it is shown.
-import { useEffect, useRef, useState } from "preact/hooks";
-import { useApp, useAppState, useLatest } from "./ctx.ts";
+import { useEffect, useState } from "preact/hooks";
+import { useCurrent } from "./store.ts";
+import { useApp, useAppPick, useLatest } from "./ctx.ts";
 import { errorText } from "./errors.ts";
 
 export interface Loaded<T> {
@@ -28,13 +29,12 @@ export interface LoadOptions {
  */
 export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: LoadOptions = {}): Loaded<T> {
   const app = useApp();
-  const { conn } = useAppState();
+  const { conn } = useAppPick("conn");
   const [value, setValue] = useState<T>();
   const [error, setError] = useState<string>();
   const ask = useLatest();
   // An event that comes later reads with the view's latest read, not the one of its render.
-  const reader = useRef(read);
-  reader.current = read;
+  const reader = useCurrent(read);
   const again = async () => {
     const wanted = ask();
     try {

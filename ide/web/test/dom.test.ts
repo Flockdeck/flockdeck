@@ -10,7 +10,14 @@ import { App } from "../src/app/ctx.ts";
 import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { RemoteContext } from "../src/devices/Remote.tsx";
+import { incomingLinks, PairingView, RemoteRoot } from "../src/pair/RemoteRoot.tsx";
+import type { Pairing } from "../src/pair/pairing.ts";
+import type { Remote } from "../src/net/remote/connect.ts";
+import type { Machine } from "../src/net/remote/vault.ts";
+import type { Trouble } from "../src/net/remote/connect.ts";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
+import { Connecting } from "../src/phone/app/Offline.tsx";
 import { UsageButton } from "../src/usage/Usage.tsx";
 import { Dialog, Tab as TabControl } from "../src/controls/index.ts";
 import { useMenu } from "../src/app/bits.tsx";
@@ -20,6 +27,7 @@ import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
+import { Review } from "../src/phone/review/Review.tsx";
 import { Adaptive } from "../src/phone/app/Adaptive.tsx";
 import { PushDevices } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -309,6 +317,98 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   await settled(() => host.setSession(s.id, { tool: "Edit" }));
   await settled();
   assert.notEqual(title(), "Prunes");
+});
+
+test("a phone that cannot reach its machine can go back to its machines, and forget one that refused it", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage(), 400);
+  t.after(() => (app.dispose(), app.transport.close()));
+  const did: string[] = [];
+  const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
+  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { onFullIde: () => {} })));
+  const away = await mount(shell("unreachable"));
+  await until(() => app.state.conn.status === "connected");
+  host.down = true;
+  host.disconnect();
+  await until(() => !!away.root.querySelector(".phone-lost"));
+  const named = (root: HTMLElement, label: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === label);
+  assert.ok(!named(away.root, "Forget this machine"), "a machine that is only away is not offered to forget");
+  await settled(() => named(away.root, "Choose another machine")!.click());
+  await away.unmount();
+  const refused = await mount(shell("refused"));
+  t.after(() => refused.unmount());
+  assert.match(refused.root.querySelector(".phone-lost h2")!.textContent!, /refused this device/);
+  await settled(() => named(refused.root, "Forget this machine")!.click());
+  assert.deepEqual(did, ["leave", "forget"]);
+});
+
+test("a tap that opens the remote page goes to its machine, or the only one, and with more and none named says one needs you", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const machine = (id: string, name: string) => ({ id, name, token: id }) as unknown as Machine;
+  const dialled: unknown[] = [];
+  // A dial that never gets through: the window stays on its connecting screen.
+  const remote = (machines: Machine[]) =>
+    ({
+      secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+      vault: { machines: async () => machines, pending: async () => [], open: (token: unknown) => (dialled.push(token), Promise.reject(new Error("locked"))) },
+      tunnels: () => Promise.reject(new Error("offline")),
+    }) as unknown as Remote;
+  const heading = (root: HTMLElement) => root.querySelector("h1")?.textContent ?? "";
+  const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined), tap: {} }));
+  t.after(() => one.unmount());
+  // The machine's screen, once its first dial has failed.
+  await until(() => [...one.root.querySelectorAll("button")].some((b) => b.textContent === "Back"));
+  assert.equal(heading(one.root), "Cannot reach jim-pc", "the machine is named, as the phone names it");
+  await settled(() => button(one.root, "Back").click());
+  assert.equal(heading(one.root), "Flockdeck", "Back shows the list, and does not open the machine again");
+  const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: {} }));
+  t.after(() => two.unmount());
+  await until(() => !!two.root.textContent?.includes("One of these machines needs you"));
+  assert.equal(heading(two.root), "Flockdeck");
+  // A tap from a worker that knows its machine opens that one.
+  const named = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
+  t.after(() => named.unmount());
+  await until(() => dialled.includes("b"));
+});
+
+test("before its first connection a remote phone names the machine it is opening", async (t) => {
+  const host = new FakeHost();
+  host.down = true;
+  const app = new Controller(createClient(host.connect, { backoff: [600_000] }), memoryStorage(), 400, "build-01");
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(Connecting, {})));
+  t.after(() => view.unmount());
+  assert.equal(view.root.querySelector("b")?.textContent, "Connecting to build-01...");
+});
+
+test("a finished pairing that cannot open its machine says so, and offers the list and another try", async (t) => {
+  const pairing: Pairing = { state: { step: "done", id: "m1", machine: "build-01" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const opened: string[] = [];
+  let left = 0;
+  const view = await mount(h(PairingView, { pairing, onLeave: () => left++, onDone: async (id: string) => (opened.push(id), Promise.reject(new Error("storage"))) }));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes("could not open build-01"));
+  assert.deepEqual(opened, ["m1"]);
+  await settled(() => button(view.root, "Continue").click());
+  assert.deepEqual(opened, ["m1", "m1"]);
+  await settled(() => button(view.root, "Back").click());
+  assert.equal(left, 1);
+});
+
+test("a watching phone sees the checks on the review tab, which it may read", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.role = "watch";
+  host.checks = { ...host.checks, present: true, runs: [{ projectId: p.id, commit: host.checks.commit, name: "test", command: "make test", exit: 0, startedAt: "", logFile: "test" }] };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 400);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes("1 check passed"));
 });
 
 test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {

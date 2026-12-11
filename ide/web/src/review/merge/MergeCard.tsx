@@ -3,18 +3,18 @@
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../app/dockfocus.ts";
 import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
 import { useMerge } from "../use.ts";
 import "../review.css";
-import { plural } from "../../app/text.ts";
+import { plural, visible } from "../../app/text.ts";
 
 const short = (commit: string) => commit.slice(0, 7);
 
 export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { projectId, dialog } = useAppState();
+  const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
   const { value: merge, error, setError, again: read } = useMerge(checkout);
   const [done, setDone] = useState<string>();
   const remote = useContext(RemoteContext);
@@ -41,7 +41,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: `Merge ${shown.branch} into ${shown.into}?`,
+        title: `Merge ${visible(shown.branch)} into ${visible(shown.into)}?`,
         text: "",
         facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer"),
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
@@ -76,7 +76,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
   return (
     <Card>
       <div class="merge-card" ref={card} tabIndex={-1}>
-        <b>Merge into {merge.into || "HEAD"}</b>
+        <b>Merge into {visible(merge.into) || "HEAD"}</b>
         {/* The desk has these in the Confirm merge tab. */}
         {app.state.width === "phone" && (
           <span class="muted">

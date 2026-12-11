@@ -7,6 +7,8 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
+import { Dialogs } from "../src/app/Overlays.tsx";
+import { EditorView } from "@codemirror/view";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fileKey } from "../src/files/buffers.ts";
@@ -20,18 +22,20 @@ async function open(t: { after(f: () => unknown): void }, files: Record<string, 
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
-  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path, checkout: "" } })));
+  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path, checkout: "" } }), h(Dialogs, {})));
   t.after(() => view.unmount());
   // The editor's code loads the first time a file opens.
   await until(() => !!view.root.querySelector(".cm-editor"));
   return { app, host, view };
 }
 
-test("the fold markers beside the line numbers follow the setting", { timeout: 20000 }, async (t) => {
+test("the fold markers and the sticky lines follow their settings", { timeout: 20000 }, async (t) => {
   const { app, view } = await open(t, { "a.ts": "function a() {\n  one;\n}\n" }, "a.ts");
   assert.ok(view.root.querySelector(".cm-foldGutter"), "no fold markers by default");
-  await settled(() => app.saveSettings({ editor: { foldGutter: false } }));
+  assert.ok(view.root.querySelector(".cm-sticky"), "no sticky lines by default");
+  await settled(() => app.saveSettings({ editor: { foldGutter: false, inlayHints: false, stickyLines: false } }));
   assert.equal(view.root.querySelector(".cm-foldGutter"), null, "the fold markers stayed after they were turned off");
+  assert.equal(view.root.querySelector(".cm-sticky"), null, "the sticky lines stayed after they were turned off");
 });
 
 test("Reformat code makes the server's edits in the buffer and leaves it unsaved", { timeout: 20000 }, async (t) => {
@@ -44,4 +48,112 @@ test("Reformat code makes the server's edits in the buffer and leaves it unsaved
   const b = app.buffers.get(fileKey(app.fileRef({ path: "a.ts", checkout: "" })))!;
   assert.equal(b.text, "let a = 1;\nlet b = 2;\n");
   assert.equal(b.saved, "let a = 1;   \nlet b = 2;\n", "the format was saved");
+});
+
+const key = (init: KeyboardEventInit) => {
+  const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+  Object.defineProperty(e, "getModifierState", { value: () => false });
+  return e;
+};
+const button = (root: HTMLElement, text: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === text)!;
+
+test("Shift+F6 renames after a preview of every file it changes, and saves them", { timeout: 20000 }, async (t) => {
+  const { app, host, view } = await open(t, { "a.ts": "let oops = 1;\n", "b.ts": "oops();\n" }, "a.ts");
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: 5 } }));
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "F6", code: "F6", shiftKey: true })));
+  await until(() => !!view.root.querySelector("[role=dialog] input"));
+  const input = view.root.querySelector<HTMLInputElement>("[role=dialog] input")!;
+  assert.equal(input.value, "oops", "the name the server says a rename changes");
+  input.value = "fine";
+  await settled(() => input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
+  await settled(() => button(view.root, "Rename").click());
+  await until(() => view.root.querySelector("[role=dialog] h2")?.textContent === "Rename to fine");
+  const dialog = view.root.querySelector<HTMLElement>("[role=dialog]")!;
+  assert.match(dialog.textContent ?? "", /2 changes in 2 files\./);
+  assert.deepEqual([...dialog.querySelectorAll(".replace-file > b")].map((b) => b.textContent), ["a.ts", "b.ts"]);
+  assert.equal(host.files.get(app.state.projectId!)!.get("b.ts")!.text, "oops();\n", "nothing changes before the preview is accepted");
+  await settled(() => button(dialog, "Rename").click());
+  await until(() => !view.root.querySelector("[role=dialog]"));
+  const disk = host.files.get(app.state.projectId!)!;
+  assert.equal(disk.get("a.ts")!.text, "let fine = 1;\n");
+  assert.equal(disk.get("b.ts")!.text, "fine();\n");
+  assert.equal(app.state.toast?.text, "Renamed in 2 files and saved.");
+});
+
+test("a rename where there is nothing to rename says so and asks nothing", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.ts": "let oops = 1;   \n" }, "a.ts");
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: 15 } }));
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "F6", code: "F6", shiftKey: true })));
+  await settled();
+  assert.equal(view.root.querySelector("[role=dialog]"), null);
+  assert.equal(app.state.dialog, undefined);
+  assert.match(app.state.toast?.text ?? "", /nothing here to rename/);
+});
+
+const type = async (editor: EditorView, text: string) => {
+  const at = editor.state.selection.main.head;
+  await settled(() => editor.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.type" }));
+};
+
+test("typing a call shows its signature with the argument being typed, until Escape", { timeout: 20000 }, async (t) => {
+  const { view } = await open(t, { "a.ts": "let n = \n" }, "a.ts");
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: 8 } }));
+  const card = () => view.root.querySelector(".lsp-signature");
+  await type(editor, "add");
+  assert.equal(card(), null, "no call yet");
+  await type(editor, "(");
+  await until(() => !!card());
+  assert.equal(card()!.querySelector("b")?.textContent, "a: number");
+  assert.match(card()!.textContent ?? "", /Adds two numbers\./);
+  await type(editor, "1, ");
+  await until(() => card()?.querySelector("b")?.textContent === "b: number");
+  await type(editor, "2)");
+  await until(() => !card());
+  // Asked for by key, and closed by Escape.
+  await settled(() => editor.dispatch({ selection: { anchor: 13 } }));
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: " ", code: "Space", ctrlKey: true, shiftKey: true })));
+  await until(() => !!card());
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "Escape", code: "Escape" })));
+  assert.equal(card(), null);
+});
+
+test("inlay hints are off by default, and show once turned on", { timeout: 20000 }, async (t) => {
+  const { app, host, view } = await open(t, { "a.ts": "let n = 1;\n" }, "a.ts");
+  const hints = () => [...view.root.querySelectorAll(".lsp-hint")].map((h) => h.textContent);
+  await settled();
+  await new Promise((r) => setTimeout(r, 50));
+  await settled();
+  assert.deepEqual(hints(), []);
+  assert.equal(host.hintsAsked, 0, "nothing is asked of the server while they are off");
+  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: true, stickyLines: true } }));
+  await until(() => hints().length === 1);
+  assert.deepEqual(hints(), [": number"]);
+  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: false, stickyLines: true } }));
+  await until(() => hints().length === 0);
+});
+
+test("Alt+Enter on a problem offers the server's fixes, and one is made in the buffer", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.ts": "let a = oops;\n" }, "a.ts");
+  await until(() => !!view.root.querySelector(".lsp-error"));
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: 10 } }));
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "Enter", code: "Enter", altKey: true })));
+  await until(() => !!view.root.querySelector(".lsp-fixes button"));
+  await settled(() => view.root.querySelector<HTMLElement>(".lsp-fixes button")!.click());
+  await until(() => app.buffers.get(fileKey(app.fileRef({ path: "a.ts", checkout: "" })))!.text === "let a = ok;\n");
+});
+
+test("the breadcrumb names the function the cursor is in, and a click on it goes to its name", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.ts": "class A {\n  run() {\n    one;\n  }\n}\n" }, "a.ts");
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.line(3).from + 4 } }));
+  const crumbs = [...view.root.querySelectorAll<HTMLButtonElement>(".crumbs button")];
+  assert.deepEqual(crumbs.map((b) => b.textContent), ["A", "run"]);
+  const opened: unknown[] = [];
+  app.open = ((tab: unknown) => void opened.push(tab)) as typeof app.open;
+  crumbs[1]!.click();
+  assert.deepEqual(opened, [{ kind: "file", path: "a.ts", checkout: "", line: 2, col: 3 }]);
 });

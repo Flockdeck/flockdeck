@@ -4,10 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Announce, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
 import { plural } from "../app/text.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { useStore } from "../app/store.ts";
+import { useCurrent, useSelect } from "../app/store.ts";
+import { memo } from "../app/memo.ts";
 import { arrowFocus } from "../app/arrows.ts";
+import { useRoving } from "../app/roving.ts";
 import { fileKey, type FileRef } from "../files/buffers.ts";
 import { treeKey } from "../files/ops.ts";
 import { hasServer } from "../editor/lsp/model.ts";
@@ -18,7 +20,7 @@ const typingPause = 600;
 
 export function StructureTool() {
   const app = useApp();
-  const { cursor } = useAppState();
+  const { cursor } = useAppPick("cursor", "conn", "projectId", "layout");
   const tab = app.activeTab();
   const body = () => {
     if (tab?.kind !== "file") return <Placeholder>Open a file to see its structure.</Placeholder>;
@@ -38,7 +40,7 @@ export function StructureTool() {
 function FileStructure(p: { file: FileRef; caret: { line: number; character: number } | undefined }) {
   const app = useApp();
   const key = fileKey(p.file);
-  const text = useStore(app.buffers.store).all[key]?.text;
+  const text = useSelect(app.buffers.store, (b) => b.all[key]?.text);
   // Read again once typing pauses.
   const [settled, setSettled] = useState(text);
   useEffect(() => {
@@ -49,6 +51,7 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = useState("");
   const body = useRef<HTMLDivElement>(null);
+  useRoving(body, ".tree-row");
 
   const symbols = loaded.value?.symbols ?? [];
   const rows = useMemo(() => (filter.trim() ? filterRows(symbols, filter) : treeRows(symbols, collapsed)), [symbols, filter, collapsed]);
@@ -87,6 +90,10 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
     else if (move === "parent") all.find((el) => el.dataset.path === r.id.slice(0, r.id.lastIndexOf("/")))?.focus();
   };
 
+  // The rows' handlers, the same object across redraws so that a row whose
+  // own props did not change is not drawn again: a caret move changes two.
+  const on = useCurrent<RowHandlers>({ go, toggle, keyDown });
+
   const filterKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -115,28 +122,39 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
         />
       </div>
       <Announce text={filter.trim() && loaded.value ? (rows.length ? `${plural(rows.length, "symbol")} match.` : "No symbols match.") : ""} />
-      <div class="tool-body" ref={body}>
+      <div class="tool-body" role="tree" aria-label="Structure" ref={body}>
         {loaded.error && <ErrorText>{loaded.error}</ErrorText>}
         {!loaded.value && !loaded.error && <Loading text="Reading the file's structure..." />}
         {loaded.value && rows.length === 0 && <Placeholder>{filter.trim() ? "No symbols match." : "The language server reports no symbols in this file."}</Placeholder>}
         {loaded.value?.truncated && <Placeholder>Not all of this file's symbols are shown.</Placeholder>}
         {rows.map((r) => {
           const parent = !filter.trim() && !!r.symbol.children?.length;
-          const open = parent && !collapsed.has(r.id);
-          return (
-            <TreeRow key={r.id} depth={r.depth} path={r.id} selected={r.id === at} expanded={parent ? open : undefined} onKeyDown={(e) => keyDown(e, r)} onClick={() => go(r)}>
-              <span class="twist" aria-hidden="true" onClick={parent ? (e) => (e.stopPropagation(), toggle(r.id)) : undefined}>
-                {parent ? (open ? "▾" : "▸") : ""}
-              </span>
-              <span class="tree-name ellipsis">{r.symbol.name}</span>
-              <span class="muted ellipsis">
-                {" "}
-                {[filter.trim() && holderText(r.holders), r.symbol.detail || r.symbol.kind].filter(Boolean).join(" · ")}
-              </span>
-            </TreeRow>
-          );
+          return <SymbolLine key={r.id} row={r} parent={parent} open={parent && !collapsed.has(r.id)} at={r.id === at} filtering={!!filter.trim()} on={on} />;
         })}
       </div>
     </>
   );
 }
+
+interface RowHandlers {
+  go(r: SymbolRow): void;
+  toggle(id: string): void;
+  keyDown(e: KeyboardEvent, r: SymbolRow): void;
+}
+
+/** One symbol's row. Drawn again only when its own props change. */
+const SymbolLine = memo(function SymbolLine(p: { row: SymbolRow; parent: boolean; open: boolean; at: boolean; filtering: boolean; on: { current: RowHandlers } }) {
+  const r = p.row;
+  return (
+    <TreeRow depth={r.depth} path={r.id} selected={p.at} expanded={p.parent ? p.open : undefined} onKeyDown={(e) => p.on.current.keyDown(e, r)} onClick={() => p.on.current.go(r)}>
+      <span class="twist" aria-hidden="true" onClick={p.parent ? (e) => (e.stopPropagation(), p.on.current.toggle(r.id)) : undefined}>
+        {p.parent ? (p.open ? "▾" : "▸") : ""}
+      </span>
+      <span class="tree-name ellipsis">{r.symbol.name}</span>
+      <span class="muted ellipsis">
+        {" "}
+        {[p.filtering && holderText(r.holders), r.symbol.detail || r.symbol.kind].filter(Boolean).join(" · ")}
+      </span>
+    </TreeRow>
+  );
+});

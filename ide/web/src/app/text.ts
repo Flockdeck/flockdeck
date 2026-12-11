@@ -23,3 +23,7 @@ export const versionName = (tag: string) => tag.replace(/^(ide-)?v(?=\d)/, "");
 
 /** The host's reason, which starts in lower case with no full stop, made a sentence. */
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replace(/\.?$/, ".");
+
+/** Control and bidirectional characters, shown so that text cannot hide or reorder itself. */
+export const visible = (s: string): string =>
+  s.replace(/[^\P{Cc}\n\t]|\p{Cf}|\p{Zl}|\p{Zp}/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);

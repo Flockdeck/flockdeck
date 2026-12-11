@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../../proto/ts/proto.ts";
 import { StateDot } from "../../app/bits.tsx";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Dialog } from "../../controls/index.ts";
 import { busyCounts, restartText, restartTitle } from "../../settings/model.ts";
 import { versionName } from "../../app/text.ts";
@@ -20,7 +20,7 @@ export function UpdateRow() {
   const app = useApp();
   const [status, setStatus] = useState<UpdateStatus>();
   const [asking, setAsking] = useState(false);
-  const live = busyCounts(useAppState().sessions ?? []);
+  const live = busyCounts(useAppPick("sessions", "conn").sessions ?? []);
   useEffect(() => {
     // Only an Owner may read the update or install it.
     if (app.watchOnly) return;

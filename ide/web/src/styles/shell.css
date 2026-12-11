@@ -275,6 +275,19 @@ p {
   color: var(--mu);
   font-size: var(--fs-2);
 }
+.crumb {
+  padding: 0 2px;
+  border: none;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.crumb:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
 .gitlog-branch {
   flex: none;
   max-width: 320px;
@@ -282,6 +295,21 @@ p {
 }
 .compare-ref .gitlog-branch {
   padding-top: var(--s-8);
+}
+/* The Branches popup: a list that scrolls, and the picked branch's actions under it. */
+.branch-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin-top: var(--s-8);
+}
+.branch-list .change-path[aria-pressed="true"] {
+  font-weight: 600;
+}
+.branch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+  margin-top: var(--s-8);
 }
 .compare-notes {
   flex: none;
@@ -350,6 +378,13 @@ p {
 .xterm-host {
   position: absolute;
   inset: 0;
+  /* Another window's columns, past the smallest text, scroll sideways. */
+  overflow-x: auto;
+}
+.term-sized {
+  margin: 0;
+  padding: var(--s-2) var(--s-8);
+  font-size: 12px;
 }
 
 .dock-wrap {
@@ -950,6 +985,24 @@ button.status-item.is-offscreen {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--mono);
+}
+/* The call being typed: a card of its own, as it is not a hover's. */
+.lsp-signature {
+  border: 1px solid var(--pop);
+  border-radius: var(--r-pop);
+  box-shadow: var(--shadow-pop);
+}
+.lsp-signature b {
+  font-weight: 700;
+  text-decoration: underline;
+}
+/* An inlay hint: quieter than the code it is between. */
+.lsp-hint {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--pn);
+  color: var(--mu);
+  font-size: 0.9em;
 }
 .lsp-links {
   display: flex;

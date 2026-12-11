@@ -20,8 +20,8 @@ func FileAt(ctx context.Context, dir, path, ref string) (proto.FileAtResult, []b
 	if err := visible(dir, path); err != nil {
 		return res, nil, err
 	}
-	if !refName.MatchString(ref) || strings.Contains(ref, "..") {
-		return res, nil, coded(proto.CodeInvalid, "not a branch or commit: "+ref)
+	if err := checkRev(ref); err != nil {
+		return res, nil, err
 	}
 	if _, err := repo(ctx, dir); err != nil {
 		return res, nil, err

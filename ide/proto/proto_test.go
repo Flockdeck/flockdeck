@@ -102,7 +102,7 @@ func TestMethodTable(t *testing.T) {
 		"term.attach": true, "term.list": true, "runs.list": true, "sessions.list": true, "sessions.stats": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
 		"vcs.log": true, "vcs.show": true, "vcs.blame": true, "vcs.fileAt": true, "vcs.branches": true,
 		"checks.get": true, "lsp.status": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
-		"push.status": true, "push.subscribe": true, "push.unsubscribe": true, "push.set": true, "push.test": true,
+		"push.status": true, "push.subscribe": true, "push.unsubscribe": true, "push.set": true, "push.test": true, "push.showing": true,
 	}
 	seen := map[string]bool{}
 	for _, m := range proto.Methods {

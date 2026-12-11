@@ -1,0 +1,218 @@
+package vcs
+
+// Local and remote-tracking branches: listing them, checking one out, and
+// making, renaming and deleting local ones. Every name the client sends is
+// checked before git sees it, and comes after --end-of-options.
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+// branchName refuses a name git cannot hold under kind ("refs/heads/" or
+// "refs/remotes/"). check-ref-format does most of it; a leading dash would be
+// read as a flag, and "@" alone or "HEAD" as HEAD, which it allows.
+func branchName(ctx context.Context, dir, kind, name string) error {
+	bad := coded(proto.CodeInvalid, "that is not a branch name")
+	if name == "" || name == "@" || name == "HEAD" || name[0] == '-' {
+		return bad
+	}
+	if _, err := gitx.ReadOnly(ctx, dir, "check-ref-format", kind+name); err != nil {
+		return bad
+	}
+	return nil
+}
+
+func hasRef(ctx context.Context, dir, ref string) bool {
+	_, err := gitx.ReadOnly(ctx, dir, "show-ref", "--verify", "--quiet", ref)
+	return err == nil
+}
+
+// localBranch checks that name is a local branch that is there.
+func localBranch(ctx context.Context, dir, name string) error {
+	if err := branchName(ctx, dir, "refs/heads/", name); err != nil {
+		return err
+	}
+	if !hasRef(ctx, dir, "refs/heads/"+name) {
+		return coded(proto.CodeNotFound, "there is no branch "+name)
+	}
+	return nil
+}
+
+// newBranchName checks that name can be a new local branch.
+func newBranchName(ctx context.Context, dir, name string) error {
+	if err := branchName(ctx, dir, "refs/heads/", name); err != nil {
+		return err
+	}
+	if hasRef(ctx, dir, "refs/heads/"+name) {
+		return coded(proto.CodeInvalid, "a branch with this name already exists")
+	}
+	return nil
+}
+
+// commitOf is the full id of the commit ref names.
+func commitOf(ctx context.Context, dir, ref string) (string, error) {
+	if err := checkRev(ref); err != nil {
+		return "", err
+	}
+	return resolveCommit(ctx, dir, ref)
+}
+
+// outputLines splits git's output into its non-empty lines.
+func outputLines(out string) []string {
+	var res []string
+	for l := range strings.SplitSeq(out, "\n") {
+		if l = strings.TrimRight(l, "\r"); l != "" {
+			res = append(res, l)
+		}
+	}
+	return res
+}
+
+// Refs lists the branches: local ones most recently used first, with whether
+// HEAD holds all their commits, and the remote-tracking ones by name.
+func Refs(ctx context.Context, dir string) (proto.RefList, error) {
+	res := proto.RefList{Local: []proto.LocalBranch{}, Remote: []string{}}
+	if _, err := repo(ctx, dir); err != nil {
+		return res, err
+	}
+	all, err := gitx.Branches(dir)
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	merged := map[string]bool{}
+	// Before the first commit there is no HEAD to be merged into.
+	if out, err := gitx.ReadOnly(ctx, dir, "for-each-ref", "--merged=HEAD", "--format=%(refname:lstrip=2)", "refs/heads/"); err == nil {
+		for _, name := range outputLines(out) {
+			merged[name] = true
+		}
+	}
+	root, _ := gitx.Root(dir)
+	for _, b := range all {
+		lb := proto.LocalBranch{Name: b.Name, Upstream: b.Upstream, Merged: merged[b.Name]}
+		if b.CheckedIn != "" && filepath.Clean(b.CheckedIn) != filepath.Clean(root) {
+			lb.Worktree = b.CheckedIn
+		}
+		res.Local = append(res.Local, lb)
+	}
+	out, err := gitx.ReadOnly(ctx, dir, "for-each-ref", "--format=%(refname:lstrip=2) %(symref)", "refs/remotes/")
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	for _, l := range outputLines(out) {
+		// origin/HEAD points at a branch, which is listed itself.
+		if name, symref, _ := strings.Cut(l, " "); symref == "" {
+			res.Remote = append(res.Remote, name)
+		}
+	}
+	res.Current = gitx.CurrentBranch(dir)
+	return res, nil
+}
+
+// writesFiles checks what every command that writes the working tree needs:
+// a repository, and no setting of its own that makes git run a program as it
+// compares, writes or merges files or signs a commit.
+func writesFiles(ctx context.Context, dir string) error {
+	if _, err := repo(ctx, dir); err != nil {
+		return err
+	}
+	return gitFailed(gitx.UnsafeWriteConfig(ctx, dir))
+}
+
+// Switch checks out local branch name, or with remote the remote-tracking
+// branch name, as a new local branch of the same name that tracks it. git
+// carries changes in the working tree across, and refuses when one would be
+// written over.
+func Switch(ctx context.Context, dir, name string, remote bool) error {
+	if err := writesFiles(ctx, dir); err != nil {
+		return err
+	}
+	if !remote {
+		if err := localBranch(ctx, dir, name); err != nil {
+			return err
+		}
+		return gitFailed(gitx.WriteIndex(dir, "", "switch", "--no-guess", "--end-of-options", name))
+	}
+	if err := branchName(ctx, dir, "refs/remotes/", name); err != nil {
+		return err
+	}
+	if !hasRef(ctx, dir, "refs/remotes/"+name) {
+		return coded(proto.CodeNotFound, "there is no remote branch "+name)
+	}
+	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--track", "--end-of-options", name))
+}
+
+// CreateBranch makes local branch name at the commit from names, or at HEAD
+// when from is empty, and with switchTo checks it out.
+func CreateBranch(ctx context.Context, dir, name, from string, switchTo bool) error {
+	if _, err := repo(ctx, dir); err != nil {
+		return err
+	}
+	if err := newBranchName(ctx, dir, name); err != nil {
+		return err
+	}
+	start := "HEAD"
+	if from != "" {
+		id, err := commitOf(ctx, dir, from)
+		if err != nil {
+			return err
+		}
+		start = id
+	}
+	if !switchTo {
+		return gitFailed(gitx.WriteIndex(dir, "", "branch", "--no-track", "--end-of-options", name, start))
+	}
+	if err := writesFiles(ctx, dir); err != nil {
+		return err
+	}
+	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--no-track", "-c", name, "--end-of-options", start))
+}
+
+// RenameBranch renames local branch name to to.
+func RenameBranch(ctx context.Context, dir, name, to string) error {
+	if _, err := repo(ctx, dir); err != nil {
+		return err
+	}
+	if err := localBranch(ctx, dir, name); err != nil {
+		return err
+	}
+	if err := newBranchName(ctx, dir, to); err != nil {
+		return err
+	}
+	return gitFailed(gitx.WriteIndex(dir, "", "branch", "--move", "--end-of-options", name, to))
+}
+
+// DeleteBranch deletes local branch name. Without force, one whose commits git
+// does not find merged is refused with a conflict, so that the user can be
+// asked again. A branch that is checked out is refused either way.
+func DeleteBranch(ctx context.Context, dir, name string, force bool) error {
+	if _, err := repo(ctx, dir); err != nil {
+		return err
+	}
+	if err := localBranch(ctx, dir, name); err != nil {
+		return err
+	}
+	all, err := gitx.Branches(dir)
+	if err != nil {
+		return gitFailed(err)
+	}
+	for _, b := range all {
+		if b.Name == name && b.CheckedIn != "" {
+			return coded(proto.CodeInvalid, name+" is checked out; check out another branch first")
+		}
+	}
+	flag := "-d"
+	if force {
+		flag = "-D"
+	}
+	err = gitx.WriteIndex(dir, "", "branch", flag, "--end-of-options", name)
+	if err != nil && !force {
+		// Checked out was refused above, so what is left is git's merged check.
+		return &proto.Error{Code: proto.CodeConflict, Message: name + " has commits that are not merged", Detail: gitFailed(err).(*proto.Error).Detail}
+	}
+	return gitFailed(err)
+}

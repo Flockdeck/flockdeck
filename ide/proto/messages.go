@@ -225,6 +225,9 @@ type Terminal struct {
 	Title string `json:"title"`
 	Cols  int    `json:"cols"`
 	Rows  int    `json:"rows"`
+	// SizedBy is the window that set the size last, as it named itself in
+	// term.resize. Empty until one has.
+	SizedBy string `json:"sizedBy,omitempty"`
 }
 
 // TermList is the shells of a project's checkouts, oldest first. A session's
@@ -253,6 +256,17 @@ type TermResizeParams struct {
 	ID   string `json:"id"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
+	// By is an id the window chose for itself. The window that typed last
+	// sizes a terminal; the others fit what it chose.
+	By string `json:"by,omitempty"`
+}
+
+// TermResized says a terminal's size, or the window that sets it, changed.
+type TermResized struct {
+	ID   string `json:"id"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
+	By   string `json:"by,omitempty"`
 }
 
 // SessionList is the sessions of the host.
@@ -356,7 +370,19 @@ type StatusResult struct {
 	Merging  bool     `json:"merging,omitempty"` // a merge is under way
 	// MergeMessage is the message git prepared for the merge under way.
 	MergeMessage string `json:"mergeMessage,omitempty"`
+	// Operation is the git operation under way that stopped part way: a
+	// merge, a cherry-pick or a rebase. Only an Owner is told.
+	Operation Operation `json:"operation,omitempty"`
 }
+
+// Operation is a git operation that can stop part way for conflicts.
+type Operation string
+
+const (
+	OperationMerge      Operation = "merge"
+	OperationCherryPick Operation = "cherry-pick"
+	OperationRebase     Operation = "rebase"
+)
 
 // DiffParams asks for the diff of one path: HEAD to the working tree, with
 // Staged HEAD to the index, and with Unstaged the index to the working tree.
@@ -982,4 +1008,96 @@ type MergeParams struct {
 type MergeResult struct {
 	Commit    string         `json:"commit,omitempty"`
 	Conflicts []ConflictFile `json:"conflicts,omitempty"`
+}
+
+// RefList answers vcs.refs: the checkout's branch, the local branches, most
+// recently used first, and the remote-tracking branches by name.
+type RefList struct {
+	Current string        `json:"current"` // empty when detached
+	Local   []LocalBranch `json:"local"`
+	Remote  []string      `json:"remote"`
+}
+
+// LocalBranch is one local branch. Merged says HEAD holds all its commits.
+// Worktree is the folder of another checkout that has it checked out.
+type LocalBranch struct {
+	Name     string `json:"name"`
+	Upstream string `json:"upstream,omitempty"`
+	Merged   bool   `json:"merged"`
+	Worktree string `json:"worktree,omitempty"`
+}
+
+// SwitchParams checks out a local branch, or with Remote a remote-tracking
+// branch, which makes a local branch of the same name that tracks it.
+type SwitchParams struct {
+	CheckoutParams
+	Branch string `json:"branch"`
+	Remote bool   `json:"remote,omitempty"`
+}
+
+// BranchCreateParams makes branch Name at From, a commit id or branch, or at
+// HEAD when From is empty, and with Switch checks it out.
+type BranchCreateParams struct {
+	CheckoutParams
+	Name   string `json:"name"`
+	From   string `json:"from,omitempty"`
+	Switch bool   `json:"switch,omitempty"`
+}
+
+// BranchRenameParams renames local branch Name to To.
+type BranchRenameParams struct {
+	CheckoutParams
+	Name string `json:"name"`
+	To   string `json:"to"`
+}
+
+// BranchDeleteParams deletes local branch Name. Without Force a branch whose
+// commits are not merged is refused with a conflict.
+type BranchDeleteParams struct {
+	CheckoutParams
+	Name  string `json:"name"`
+	Force bool   `json:"force,omitempty"`
+}
+
+// IntegrateParams merges local branch Branch into the checkout's branch, or
+// with Rebase replays the checkout's commits onto it.
+type IntegrateParams struct {
+	CheckoutParams
+	Branch string `json:"branch"`
+	Rebase bool   `json:"rebase,omitempty"`
+}
+
+// OperationResult is how a git operation that can stop for conflicts ended.
+// Conflicts are the files left to resolve, with the operation still under way.
+type OperationResult struct {
+	Conflicts []ConflictFile `json:"conflicts,omitempty"`
+}
+
+// StashList answers vcs.stashes, newest first.
+type StashList struct {
+	Stashes []Stash `json:"stashes"`
+}
+
+// Stash is one stash entry. ID is its commit id, which names it to the stash
+// methods: its place in the list moves as stashes are made and dropped.
+type Stash struct {
+	ID      string `json:"id"`
+	Message string `json:"message"`
+	Date    string `json:"date"`
+}
+
+// StashParams stashes the checkout's changes, with Untracked its untracked
+// files too.
+type StashParams struct {
+	CheckoutParams
+	Message   string `json:"message,omitempty"`
+	Untracked bool   `json:"untracked,omitempty"`
+}
+
+// StashIDParams names a stash. Keep applies it and keeps it in the list;
+// otherwise it is dropped once it applies without conflicts.
+type StashIDParams struct {
+	CheckoutParams
+	ID   string `json:"id"`
+	Keep bool   `json:"keep,omitempty"`
 }

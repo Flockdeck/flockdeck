@@ -20,6 +20,7 @@ export type Tab =
   /** The commits of a checkout, of a branch, or of one path. */
   | { kind: "gitLog"; checkout: string; ref?: string; path?: string }
   | { kind: "commit"; checkout: string; commit: string }
+  | { kind: "stashes"; checkout: string }
   | { kind: "compare"; path: string; checkout: string }
   /** The file at a branch or commit beside the working copy. No ref until one is picked. */
   | { kind: "compareRef"; path: string; checkout: string; ref?: string }
@@ -62,6 +63,7 @@ export function tabId(t: Tab): string {
       return `${t.kind}:${t.checkout}:${t.commit}`;
     case "review":
     case "merge":
+    case "stashes":
       return `${t.kind}:${t.checkout}`;
     case "session":
     case "sessionInfo":

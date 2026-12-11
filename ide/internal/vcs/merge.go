@@ -51,6 +51,11 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 	if s.Into, s.IntoCommit, err = at(ctx, into); err != nil {
 		return s, err
 	}
+	// The status read below, the prediction and the merge itself would run
+	// what into's own config names.
+	if err := gitx.UnsafeWriteConfig(ctx, into); err != nil {
+		return s, gitFailed(err)
+	}
 	count, err := line(ctx, from, "rev-list", "--count", s.IntoCommit+".."+s.Commit, "--")
 	if err != nil {
 		return s, err
@@ -227,17 +232,6 @@ func mergeMessage(ctx context.Context, dir string) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
-// AbortMerge puts the checkout back as it was before the merge under way.
-func AbortMerge(ctx context.Context, dir string) error {
-	if _, err := repo(ctx, dir); err != nil {
-		return err
-	}
-	if !merging(ctx, dir) {
-		return coded(proto.CodeConflict, "no merge is under way")
-	}
-	return gitFailed(gitx.WriteIndex(dir, "", "merge", "--abort"))
-}
-
 // Merge merges commit into into's branch, if both are still where the caller
 // saw them. A conflict leaves the merge in progress in into, to be resolved
 // there, and is reported as a conflict.
@@ -255,14 +249,14 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 	}
 	message := "Merge branch '" + s.Branch + "' into " + s.Into
 	// Merged by commit id, so that what runs is what was shown.
-	err = gitx.WriteIndex(into, "", "merge", "--no-ff", "--no-edit", "-m", message, commit)
+	left, err := stopped(ctx, into, gitx.WriteIndex(into, "", "merge", "--no-ff", "--no-edit", "-m", message, commit))
 	if err != nil {
-		if list, lerr := Conflicts(ctx, into); lerr == nil && len(list.Files) > 0 {
-			nameTheirs(into, list.Files, commit, s.Branch)
-			res.Conflicts = list.Files
-			return res, nil
-		}
-		return res, gitFailed(err)
+		return res, err
+	}
+	if len(left.Conflicts) > 0 {
+		nameTheirs(into, left.Conflicts, commit, s.Branch)
+		res.Conflicts = left.Conflicts
+		return res, nil
 	}
 	if res.Commit, err = line(ctx, into, "rev-parse", "HEAD"); err != nil {
 		return res, err

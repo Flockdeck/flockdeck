@@ -226,3 +226,45 @@ func TestVerifiedEmailKeepsOldRelayWithItsCredential(t *testing.T) {
 		t.Fatalf("saved %+v", saved)
 	}
 }
+
+// The page the relay names is opened in the user's browser, so only a
+// whole https page (or http on this computer, for tests) is taken: no
+// javascript:, no user info, no control characters, and no page at all
+// without a poll code.
+func TestTheVerifyPageMustBeAPlainHTTPSPage(t *testing.T) {
+	var verifyURL, code string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": code, "verifyUrl": verifyURL,
+			"expiresAt": time.Now().Add(time.Minute)})
+	}))
+	defer srv.Close()
+	ask := func(u, c string) error {
+		verifyURL, code = u, c
+		_, _, err := startVerification(context.Background(), srv.URL)
+		return err
+	}
+	for _, bad := range []string{
+		"javascript:alert(1)",
+		"https://user:pw@relay.example/verify",
+		"http://relay.example/verify",
+		"https://relay.example/verify\nX",
+		"https://relay.example/verify\x7f",
+		"https://relay.example/a b",
+		"https://relay.example/\u202everify",
+		"https:///verify",
+		"/verify",
+		"",
+	} {
+		if err := ask(bad, "POLLCODE"); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	if err := ask("https://relay.example/verify#x", ""); err == nil {
+		t.Error("a page with no poll code was taken")
+	}
+	for _, good := range []string{"https://relay.example/verify#x", "http://127.0.0.1:8080/verify"} {
+		if err := ask(good, "POLLCODE"); err != nil {
+			t.Errorf("%q: %v", good, err)
+		}
+	}
+}

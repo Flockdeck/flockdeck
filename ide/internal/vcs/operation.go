@@ -1,0 +1,194 @@
+package vcs
+
+// Git operations that can stop part way for conflicts: a merge, a cherry-pick
+// and a rebase. One that stops leaves its conflicts for the conflict view, and
+// is then continued or aborted.
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+// steps is how each operation is continued and aborted.
+var steps = map[proto.Operation]struct{ continued, abort []string }{
+	proto.OperationMerge:      {[]string{"merge", "--continue"}, []string{"merge", "--abort"}},
+	proto.OperationCherryPick: {[]string{"cherry-pick", "--continue"}, []string{"cherry-pick", "--abort"}},
+	proto.OperationRebase:     {[]string{"rebase", "--continue"}, []string{"rebase", "--abort"}},
+}
+
+// operation is the operation under way in dir, or "" when there is none.
+func operation(ctx context.Context, dir string) proto.Operation {
+	// A rebase that replays a merge has MERGE_HEAD too, so it is asked first.
+	for _, state := range []string{"rebase-merge", "rebase-apply"} {
+		if gitPathExists(ctx, dir, state) {
+			return proto.OperationRebase
+		}
+	}
+	if merging(ctx, dir) {
+		return proto.OperationMerge
+	}
+	if _, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD"); err == nil {
+		return proto.OperationCherryPick
+	}
+	return ""
+}
+
+func gitPathExists(ctx context.Context, dir, name string) bool {
+	path, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--git-path", name)
+	if err != nil {
+		return false
+	}
+	path = strings.TrimSpace(path)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	_, err = os.Stat(path)
+	return err == nil
+}
+
+// idle refuses to start an operation while another is under way.
+func idle(ctx context.Context, dir string) error {
+	if op := operation(ctx, dir); op != "" {
+		return coded(proto.CodeConflict, "a "+string(op)+" is under way; continue it or abort it first")
+	}
+	return nil
+}
+
+// stopped is how an operation that git ran ended: with the conflicts it left,
+// or with err when it failed for another reason.
+func stopped(ctx context.Context, dir string, err error) (proto.OperationResult, error) {
+	if err == nil {
+		return proto.OperationResult{}, nil
+	}
+	if list, lerr := Conflicts(ctx, dir); lerr == nil && len(list.Files) > 0 {
+		return proto.OperationResult{Conflicts: list.Files}, nil
+	}
+	return proto.OperationResult{}, gitFailed(err)
+}
+
+// Abort puts the checkout back as it was before the operation under way.
+func Abort(ctx context.Context, dir string) error {
+	if err := writesFiles(ctx, dir); err != nil {
+		return err
+	}
+	op := operation(ctx, dir)
+	if op == "" {
+		return coded(proto.CodeConflict, "nothing is under way to abort")
+	}
+	return gitFailed(gitx.WriteIndex(dir, "", steps[op].abort...))
+}
+
+// Continue goes on with the operation under way once its conflicts are
+// resolved. A rebase may stop again at a later commit.
+func Continue(ctx context.Context, dir string) (proto.OperationResult, error) {
+	if err := writesFiles(ctx, dir); err != nil {
+		return proto.OperationResult{}, err
+	}
+	op := operation(ctx, dir)
+	if op == "" {
+		return proto.OperationResult{}, coded(proto.CodeConflict, "nothing is under way to continue")
+	}
+	if list, err := Conflicts(ctx, dir); err != nil {
+		return proto.OperationResult{}, err
+	} else if len(list.Files) > 0 {
+		return proto.OperationResult{}, coded(proto.CodeConflict, list.Files[0].Path+" has an unresolved conflict")
+	}
+	return stopped(ctx, dir, gitx.WriteIndex(dir, "", steps[op].continued...))
+}
+
+// CherryPick applies the changes of one commit to the checkout's branch as a
+// new commit.
+func CherryPick(ctx context.Context, dir, commit string) (proto.OperationResult, error) {
+	var none proto.OperationResult
+	if err := writesFiles(ctx, dir); err != nil {
+		return none, err
+	}
+	if err := idle(ctx, dir); err != nil {
+		return none, err
+	}
+	id, err := commitOf(ctx, dir, commit)
+	if err != nil {
+		return none, err
+	}
+	// git would need to be told which parent a merge is a change from.
+	if parents, err := line(ctx, dir, "rev-list", "--parents", "-n", "1", id); err != nil {
+		return none, err
+	} else if len(strings.Fields(parents)) > 2 {
+		return none, coded(proto.CodeInvalid, "a merge commit cannot be cherry-picked")
+	}
+	// A full id: cherry-pick takes no --end-of-options.
+	res, err := stopped(ctx, dir, gitx.WriteIndex(dir, "", "cherry-pick", id))
+	if err != nil && operation(ctx, dir) == proto.OperationCherryPick {
+		// Stopped with nothing to resolve, as when its changes are here
+		// already: nothing was changed, so nothing is left under way.
+		_ = gitx.WriteIndex(dir, "", steps[proto.OperationCherryPick].abort...)
+	}
+	return res, err
+}
+
+// Integrate merges local branch into the checkout's branch, or with rebase
+// replays the checkout's own commits onto it.
+func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.OperationResult, error) {
+	var none proto.OperationResult
+	if err := writesFiles(ctx, dir); err != nil {
+		return none, err
+	}
+	if err := idle(ctx, dir); err != nil {
+		return none, err
+	}
+	if err := localBranch(ctx, dir, branch); err != nil {
+		return none, err
+	}
+	switch current := gitx.CurrentBranch(dir); current {
+	case "":
+		return none, coded(proto.CodeConflict, "check out a branch first: HEAD is detached")
+	case branch:
+		return none, coded(proto.CodeInvalid, "that is the branch checked out")
+	}
+	args := []string{"merge", "--no-edit", "--end-of-options", branch}
+	if rebase {
+		args = []string{"rebase", "--end-of-options", branch}
+	}
+	return stopped(ctx, dir, gitx.WriteIndex(dir, "", args...))
+}
+
+// maxTouched is the most files Touched names, so that switching between
+// branches far apart does not copy the whole tree.
+const maxTouched = 500
+
+// Touched is the files of dir that a git operation may write over: those with
+// changes first, then those that differ between the commits of span, given as
+// git diff takes them ("A...B", or "A" and "B"). It is a best effort: what git
+// cannot say is left out.
+func Touched(ctx context.Context, dir string, span ...string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if p != "" && !seen[p] && len(out) < maxTouched {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	if st, err := Status(ctx, "", dir); err == nil {
+		for _, c := range st.Changes {
+			add(c.Path)
+		}
+	}
+	if len(span) == 0 {
+		return out
+	}
+	args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--end-of-options"}, span...)
+	names, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, append(args, "--")...)
+	if err != nil {
+		return out
+	}
+	for p := range strings.SplitSeq(names, "\x00") {
+		add(p)
+	}
+	return out
+}

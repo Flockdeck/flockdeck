@@ -6,8 +6,8 @@ import { go } from "@codemirror/lang-go";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
-import { applyEdits, errorCounts, languageName, Lsp } from "../src/editor/lsp/model.ts";
-import { plain, symbolAt } from "../src/editor/lsp/extension.ts";
+import { applyEdits, editMatches, errorCounts, languageName, Lsp } from "../src/editor/lsp/model.ts";
+import { plain, symbolsAt } from "../src/editor/lsp/extension.ts";
 import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
 
@@ -22,12 +22,12 @@ test("edits are applied against the text as it was, keeping its line ends", () =
   assert.equal(applyEdits("ab\ncd", [edit(0, 9, 0, 9, "!"), edit(9, 0, 9, 0, "?")]), "ab!\ncd?");
 });
 
-test("the breadcrumb names the function the cursor is in", () => {
+test("the breadcrumb names the functions the cursor is in, and where each name is", () => {
   const ts = EditorState.create({ doc: "class A { run() { return 1; } }\nexport function submit() { x }", extensions: javascript({ typescript: true }) });
-  assert.equal(symbolAt(ts, 20), "A › run");
-  assert.equal(symbolAt(ts, ts.doc.length - 2), "submit");
+  assert.deepEqual(symbolsAt(ts, 20), [{ name: "A", line: 1, col: 7 }, { name: "run", line: 1, col: 11 }]);
+  assert.deepEqual(symbolsAt(ts, ts.doc.length - 2), [{ name: "submit", line: 2, col: 17 }]);
   const g = EditorState.create({ doc: "package p\n\nfunc (s *S) Run() {\n\tx()\n}\n", extensions: go() });
-  assert.equal(symbolAt(g, g.doc.toString().indexOf("x()")), "Run");
+  assert.deepEqual(symbolsAt(g, g.doc.toString().indexOf("x()")).map((c) => c.name), ["Run"]);
 });
 
 const until = async (what: () => boolean) => {
@@ -151,9 +151,17 @@ test("a question waits for the text that is on its way", async () => {
   t.close();
 });
 
-test("a rename comes back as edits made in the buffers, left unsaved", async () => {
+test("a preview lists each place an edit changes, on its first line", () => {
+  assert.deepEqual(editMatches("let a = a;\nb\n", [edit(0, 8, 0, 9, "x"), edit(0, 4, 0, 5, "x")]), [
+    { line: 1, before: "let ", text: "a", with: "x", after: " = a;" },
+    { line: 1, before: "let a = ", text: "a", with: "x", after: ";" },
+  ]);
+  assert.deepEqual(editMatches("ab\r\ncd\r\n", [edit(0, 1, 1, 1, "-")]), [{ line: 1, before: "a", text: "b\nc", with: "-", after: "d" }]);
+});
+
+test("a rename is previewed file by file, then saved where nothing else was unsaved, so local history keeps the version before", async () => {
   const host = new FakeHost();
-  const p = host.addProject("orchard", "/o", { "a.ts": "let oops = 1;\n" });
+  const p = host.addProject("orchard", "/o", { "a.ts": "let oops = 1;\n", "b.ts": "oops();\noops;\n", "c.ts": "nothing\n" });
   const t = createClient(host.connect);
   await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
   const buffers = new Buffers(t);
@@ -161,12 +169,40 @@ test("a rename comes back as edits made in the buffers, left unsaved", async () 
   await lsp.load(p.id, "");
   const ref = { projectId: p.id, checkout: "", path: "a.ts" };
   await buffers.open(ref);
+  assert.deepEqual((await lsp.prepareRename(ref, at(0, 5))).range, { start: at(0, 4), end: at(0, 8) });
+  await assert.rejects(lsp.prepareRename(ref, at(0, 13)), /nothing here to rename/);
+  // a.ts has an edit of its own, which the rename is left among.
+  buffers.edit(fileKey(ref), "let oops = 2;\n");
   const action = await lsp.rename(ref, at(0, 4), "fine");
-  assert.equal(action.title, "Rename to fine");
-  assert.deepEqual(await lsp.apply(ref, action), ["a.ts"]);
-  const b = buffers.get(fileKey(ref))!;
-  assert.equal(b.text, "let fine = 1;\n");
-  assert.notEqual(b.text, b.saved);
+  const preview = await lsp.preview(ref, action);
+  assert.deepEqual(
+    preview.map((f) => [f.path, f.unsaved, f.matches.map((m) => m.line)]),
+    [["a.ts", true, [1]], ["b.ts", false, [1, 2]]],
+  );
+  assert.deepEqual(await lsp.applyAndSave(ref, action), ["a.ts"]);
+  assert.equal(buffers.get(fileKey(ref))!.text, "let fine = 2;\n");
+  assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "let oops = 1;\n", "a.ts is left unsaved");
+  assert.equal(host.files.get(p.id)!.get("b.ts")!.text, "fine();\nfine;\n");
+  const kept = host.history.get(p.id)!.filter((v) => v.entry.path === "b.ts").map((v) => v.text);
+  assert.deepEqual(kept, ["oops();\noops;\n", "fine();\nfine;\n"]);
+  lsp.dispose();
+  t.close();
+});
+
+test("signatures and inlay hints come from the server", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "let n = add(1, \n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = { projectId: p.id, checkout: "", path: "a.ts" };
+  await buffers.open(ref);
+  const help = await lsp.signatureHelp(ref, at(0, 15));
+  assert.equal(help.signatures[0]!.label, "add(a: number, b: number): number");
+  assert.equal(help.parameter, 1);
+  assert.deepEqual(await lsp.inlayHints(ref, { start: at(0, 0), end: at(1, 0) }), [{ position: at(0, 5), label: ": number", kind: "type", padLeft: false }]);
   lsp.dispose();
   t.close();
 });

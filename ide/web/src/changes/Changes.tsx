@@ -1,19 +1,24 @@
 // The changed files, commit, push, pull and fetch. A file's diff opens in a
 // tab of its own (DiffTab.tsx), as review does.
 import { useEffect } from "preact/hooks";
+import { useAction } from "../app/action.ts";
 import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
 import { recentByFirstLine, recentMessages } from "./messages.ts";
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
-import { aheadBehind, plural } from "../app/text.ts";
+import { aheadBehind, plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { gitLogItem } from "../gitlog/model.ts";
+import { operate, operationText, underWay } from "../gitlog/ops.ts";
+import { committedWhole } from "./git.ts";
+import type { Operation } from "../../../proto/ts/proto.ts";
+import type { Controller } from "../app/controller.ts";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -23,7 +28,9 @@ const amendText = (last: LastCommit) =>
 
 export function ChangesTool() {
   const app = useApp();
-  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppState();
+  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
+    "status", "statusError", "projectId", "checkout", "sessions", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
+  );
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
   const menu = useMenu();
@@ -86,7 +93,8 @@ export function ChangesTool() {
     });
   };
 
-  const branch = status.checkout.branch;
+  const branch = visible(status.checkout.branch);
+  const op = underWay(status);
   const position = aheadBehind(status.checkout);
 
   const items = (c: Change): MenuItem[] => [
@@ -131,34 +139,7 @@ export function ChangesTool() {
             </Button>
           </Card>
         )}
-        {status.merging && (
-          <Card tone="waiting">
-            <b>Merge in progress</b>
-            <span>Resolve any conflicts and commit, or abort to put {branch} back as it was.</span>
-            <Button
-              small
-              disabledReason={why}
-              onClick={() =>
-                app.store.set({
-                  dialog: {
-                    kind: "confirm",
-                    title: "Abort the merge?",
-                    text: `Puts ${branch} back as it was. Resolutions made so far are lost.`,
-                    action: "Abort merge",
-                    busy: "Aborting...",
-                    danger: true,
-                    run: async () => {
-                      await app.transport.call("vcs.mergeAbort", base);
-                      await app.refreshStatus();
-                    },
-                  },
-                })
-              }
-            >
-              Abort merge
-            </Button>
-          </Card>
-        )}
+        {op && <OperationCard op={op} branch={branch} base={base} />}
         {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
         {changes.map((c) => (
           <div class="change" key={c.path} onContextMenu={(e) => menu.open(e, items(c))}>
@@ -223,7 +204,7 @@ export function ChangesTool() {
           <Checkbox
             label="Amend last commit"
             checked={!!amending}
-            disabled={app.readOnly || status.merging || !status.head}
+            disabled={app.readOnly || !!op || !status.head}
             onChange={(on) => void app.amend(on)}
           />
           <button
@@ -262,7 +243,14 @@ export function ChangesTool() {
             variant="primary"
             busyLabel={busy === "commit" ? (amending ? "Amending..." : "Committing...") : undefined}
             disabledReason={
-              why ?? (checked.length === 0 && !amending && !(status.merging && changes.length === 0) ? "No file is checked" : !message.trim() ? "Write a commit message" : undefined)
+              why ??
+              (op === "rebase"
+                ? "Continue the rebase instead"
+                : checked.length === 0 && !amending && !(committedWhole(status) && changes.length === 0)
+                  ? "No file is checked"
+                  : !message.trim()
+                    ? "Write a commit message"
+                    : undefined)
             }
             onClick={() => void commit()}
           >
@@ -274,9 +262,24 @@ export function ChangesTool() {
       </div>
       <div class="tool-foot changes-git">
         <span>
-          <b>{branch}</b> <b class="muted">{position}</b>
+          {app.readOnly ? (
+            <b>{branch}</b>
+          ) : (
+            <Button small variant="link" label={`Branches, on ${branch || "a detached HEAD"}`} onClick={() => app.store.set({ dialog: { kind: "branches" } })}>
+              <b>{branch || "Detached HEAD"}</b>
+            </Button>
+          )}{" "}
+          <b class="muted">{position}</b>
         </span>
         <div class="actions">
+          {!app.readOnly && (
+            <>
+              <Button disabledReason={why ?? (op ? "Finish what is under way first" : changes.length === 0 ? "No changes to stash" : undefined)} onClick={() => stash(app, base)}>
+                Stash...
+              </Button>
+              <Button onClick={() => app.open({ kind: "stashes", checkout })}>Stashes</Button>
+            </>
+          )}
           <Button disabledReason={why} busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>
             Fetch
           </Button>
@@ -289,6 +292,65 @@ export function ChangesTool() {
         </div>
       </div>
     </>
+  );
+}
+
+type Base = { projectId: string; checkout: string };
+
+/** Asks for a message and puts the checkout's tracked changes aside. */
+function stash(app: Controller, base: Base): void {
+  app.store.set({
+    dialog: {
+      kind: "rename",
+      title: "Stash the changes",
+      value: "",
+      label: "Message",
+      action: "Stash",
+      run: async (message) => {
+        await app.transport.call("vcs.stash", { ...base, message });
+        app.say("Stashed the changes.");
+        await app.refreshStatus();
+      },
+    },
+  });
+}
+
+/** The merge, cherry-pick or rebase under way, with its way out and, for a rebase, its way on. */
+function OperationCard({ op, branch, base }: { op: Operation; branch: string; base: Base }) {
+  const app = useApp();
+  const why = app.whyReadOnly;
+  const { title, text } = operationText(op, branch);
+  const what = title.split(" ")[0]!.toLowerCase();
+  const abort = () =>
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Abort the ${what}?`,
+        text: `Puts ${branch || "the checkout"} back as it was. Resolutions made so far are lost.`,
+        action: `Abort ${what}`,
+        busy: "Aborting...",
+        danger: true,
+        run: async () => {
+          await app.transport.call("vcs.abort", base);
+          await app.refreshStatus();
+        },
+      },
+    });
+  const action = useAction();
+  return (
+    <Card tone="waiting">
+      <b>{title}</b>
+      <span>{text}</span>
+      {op === "rebase" && (
+        <Button small disabledReason={why} busyLabel={action.busy ? "Continuing..." : undefined} onClick={() => void action.run(() => operate(app, base.checkout, () => app.transport.call("vcs.continue", base), "The rebase is done."))}>
+          Continue rebase
+        </Button>
+      )}
+      <Button small disabledReason={why} onClick={abort}>
+        Abort {what}
+      </Button>
+      {action.error && <pre class="output is-bad" role="alert">{action.error}</pre>}
+    </Card>
   );
 }
 

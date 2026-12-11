@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -95,6 +95,14 @@ export class FakeHost {
   headMessage = "first\n\nwith a body";
   /** The message of a merge under way, if there is one. */
   merging: string | undefined;
+  /** An operation under way other than a merge, told to an Owner only. */
+  operation: "cherry-pick" | "rebase" | undefined;
+  /** Local branches for vcs.refs, beside branches; merged unless listed in unmerged. */
+  unmerged = new Set<string>();
+  remoteBranches: string[] = [];
+  stashList: { id: string; message: string; date: string }[] = [];
+  /** Files an operation stops on, as conflicts. */
+  stopOn: string[] = [];
   ahead = 0;
   behind = 0;
   earlier: { conversationId: string; title: string; updatedAt: string }[] = [];
@@ -105,6 +113,8 @@ export class FakeHost {
   notGit = false;
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
+  /** What a window last said it shows, by push.showing. */
+  showing: string[] | undefined;
   /** Methods that fail with unavailable, as a host that is busy or going away. */
   failing = new Set<string>();
   #links = new Set<Link>();
@@ -119,6 +129,8 @@ export class FakeHost {
   /** What sessions.preview says a start would be refused for, if anything. */
   previewNote: string | undefined;
   lspState: LSPServer["state"] = "running";
+  /** How many times inlay hints were asked for. */
+  hintsAsked = 0;
 
   addProject(name: string, root: string, files: Record<string, string> = {}): Project {
     const p = { id: "p" + this.#nextId++, name, root, openedAt: new Date().toISOString() };
@@ -302,6 +314,20 @@ export class FakeHost {
     return t;
   }
 
+  #newestKept(projectId: string, path: string): string | undefined {
+    return (this.history.get(projectId) ?? []).findLast((v) => v.entry.path === path)?.text;
+  }
+
+  /** The word at a place of a file, as the editor or the disk has it. */
+  #wordAt(projectId: string, path: string, line: number, character: number): { text: string; range: LSPRange } | undefined {
+    const text = this.synced.get(path) ?? this.#project(projectId).get(path)?.text ?? "";
+    const l = text.split("\n")[line] ?? "";
+    for (const m of l.matchAll(/\w+/g)) {
+      if (m.index <= character && character <= m.index + m[0].length) return { text: m[0], range: { start: { line, character: m.index }, end: { line, character: m.index + m[0].length } } };
+    }
+    return undefined;
+  }
+
   #project(id: string): Map<string, FakeFile> {
     const files = this.files.get(id);
     if (!files) throw new HostError("not_found", "No such project");
@@ -345,6 +371,7 @@ export class FakeHost {
         head: this.head,
         changes: this.changes.get(p.projectId) ?? [],
         ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
+        ...(this.operation && this.role === "owner" && { operation: this.operation }),
       };
     };
     switch (method) {
@@ -402,7 +429,10 @@ export class FakeHost {
             const files = this.#project(p.projectId);
             const now = files.get(p.path);
             if ((now ? String(now.version) : "") !== p.expectedVersion) throw new HostError("conflict", "The file changed on disk");
+            // Local history keeps the version before and the one written, as the host does.
+            if (now && this.#newestKept(p.projectId, p.path) !== now.text) this.keep(p.projectId, p.path, now.text);
             files.set(p.path, { text: text(bytes), version: (now?.version ?? 0) + 1 });
+            this.keep(p.projectId, p.path, text(bytes), { kind: "you" });
             this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
           }),
         };
@@ -485,9 +515,47 @@ export class FakeHost {
           ],
           incomplete: false,
         };
+      // A rename changes the word at the place wherever it is a whole word,
+      // in every file of the project.
+      case "lsp.prepareRename": {
+        const word = this.#wordAt(p.projectId, p.path, p.line, p.character);
+        if (!word) throw new HostError("not_found", "there is nothing here to rename");
+        return { range: word.range, placeholder: "" };
+      }
       case "lsp.rename": {
-        const range = { start: { line: p.line, character: p.character }, end: { line: p.line, character: p.character + 4 } };
-        return { title: `Rename to ${p.newName}`, files: [{ path: p.path, edits: [{ range, newText: p.newName }] }] };
+        const word = this.#wordAt(p.projectId, p.path, p.line, p.character);
+        if (!word) throw new HostError("not_found", "there is nothing here to rename");
+        const files = [...this.#project(p.projectId)]
+          .filter(([path]) => !path.endsWith("/"))
+          .map(([path, f]) => {
+            const lines = (this.synced.get(path) ?? f.text).split("\n");
+            const edits = lines.flatMap((line, i) =>
+              [...line.matchAll(new RegExp(`\\b${word.text}\\b`, "g"))].map((m) => ({ range: { start: { line: i, character: m.index }, end: { line: i, character: m.index + word.text.length } }, newText: p.newName })),
+            );
+            return { path, edits };
+          })
+          .filter((f) => f.edits.length)
+          .sort((a, b) => a.path.localeCompare(b.path));
+        return { title: `Rename to ${p.newName}`, files };
+      }
+      // A call is "name(": its signature has two parameters, a and b.
+      case "lsp.signatureHelp": {
+        const line = (this.synced.get(p.path) ?? "").split("\n")[p.line] ?? "";
+        const open = line.slice(0, p.character).lastIndexOf("(");
+        if (open < 0 || line.slice(open, p.character).includes(")")) return { signatures: [], active: 0, parameter: 0 };
+        const commas = line.slice(open, p.character).split(",").length - 1;
+        return { signatures: [{ label: "add(a: number, b: number): number", doc: "Adds two numbers.", params: [{ start: 4, end: 13 }, { start: 15, end: 24 }] }], active: 0, parameter: commas };
+      }
+      // A type after each "let x".
+      case "lsp.inlayHints": {
+        this.hintsAsked++;
+        const lines = (this.synced.get(p.path) ?? "").split("\n");
+        return {
+          hints: lines.flatMap((line, i) => {
+            const m = /let (\w+)/.exec(line);
+            return m && i >= p.range.start.line && i <= p.range.end.line ? [{ position: { line: i, character: m.index + m[0].length }, label: ": number", kind: "type", padLeft: false }] : [];
+          }),
+        };
       }
       case "lsp.format": {
         // Takes the spaces off the ends of lines.
@@ -613,9 +681,13 @@ export class FakeHost {
         terminal().input += p.data;
         after.push(() => this.output(p.id, p.data === "\r" ? "\r\n$ " : p.data));
         return {};
-      case "term.resize":
-        Object.assign(terminal(), { cols: p.cols, rows: p.rows });
+      case "term.resize": {
+        const t = terminal();
+        if (t.cols === p.cols && t.rows === p.rows && t.sizedBy === p.by) return {};
+        Object.assign(t, { cols: p.cols, rows: p.rows, sizedBy: p.by });
+        after.push(() => this.emit("term.resized", { id: t.id, cols: t.cols, rows: t.rows, by: p.by }));
         return {};
+      }
       case "term.close":
         this.terminals.delete(terminal().id);
         return {};
@@ -625,6 +697,9 @@ export class FakeHost {
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
       case "push.status":
         return this.push;
+      case "push.showing":
+        this.showing = p.sessions;
+        return {};
       case "push.unsubscribe":
         this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
         return {};
@@ -890,7 +965,58 @@ export class FakeHost {
         if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);
         return { commit: "9b01e44" };
-      case "vcs.mergeAbort":
+      case "vcs.abort":
+        this.merging = undefined;
+        this.operation = undefined;
+        return {};
+      case "vcs.continue":
+        this.operation = undefined;
+        return {};
+      case "vcs.refs":
+        return {
+          current: this.branch,
+          local: this.branches.map((name) => ({ name, merged: !this.unmerged.has(name) })),
+          remote: this.remoteBranches,
+        };
+      case "vcs.switch": {
+        const name = p.remote ? p.branch.slice(p.branch.indexOf("/") + 1) : p.branch;
+        if (!p.remote && !this.branches.includes(name)) throw new HostError("not_found", "there is no branch " + name);
+        if (!this.branches.includes(name)) this.branches.push(name);
+        this.branch = name;
+        return {};
+      }
+      case "vcs.branchCreate":
+        if (this.branches.includes(p.name)) throw new HostError("invalid", "a branch with this name already exists");
+        this.branches.push(p.name);
+        if (p.switch) this.branch = p.name;
+        return {};
+      case "vcs.branchRename":
+        this.branches = this.branches.map((b) => (b === p.name ? p.to : b));
+        if (this.branch === p.name) this.branch = p.to;
+        return {};
+      case "vcs.branchDelete":
+        if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
+        this.branches = this.branches.filter((b) => b !== p.name);
+        return {};
+      case "vcs.cherryPick":
+      case "vcs.integrate":
+      case "vcs.unstash": {
+        if (method === "vcs.unstash" && !p.keep) this.stashList = this.stashList.filter((s) => s.id !== p.id);
+        if (this.stopOn.length === 0) return {};
+        this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.integrate" && p.rebase ? "rebase" : undefined;
+        if (method === "vcs.integrate" && !p.rebase) this.merging = "Merge branch '" + p.branch + "'";
+        const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
+        this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
+        return { conflicts: files };
+      }
+      case "vcs.stashes":
+        return { stashes: this.stashList };
+      case "vcs.stash":
+        this.stashList.unshift({ id: "s" + this.#nextId++, message: "On " + this.branch + ": " + (p.message || "WIP"), date: "2026-03-01T10:00:00Z" });
+        this.changes.set(p.projectId, []);
+        return {};
+      case "vcs.stashDrop":
+        this.stashList = this.stashList.filter((s) => s.id !== p.id);
         return {};
       case "vcs.conflicts":
         return { files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true })) };

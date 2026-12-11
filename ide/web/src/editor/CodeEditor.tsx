@@ -2,17 +2,17 @@
 // writes to it as the user types, and is replaced only when the buffer's text
 // was changed from outside it.
 import { useEffect, useRef } from "preact/hooks";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
-import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
+import { intelligence, lspCommands, refreshHints, setDiagnostics, symbolsAt, type Crumb, type Intelligence } from "./lsp/extension.ts";
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
@@ -23,6 +23,9 @@ import { editorBuffer } from "../files/buffers.ts";
 import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
+import { extendSelection, growing, shrinkSelection } from "./grow.ts";
+import { duplicate } from "./lines.ts";
+import { stickyLines } from "./sticky.ts";
 import { formatCode } from "./lsp/format.ts";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
@@ -88,8 +91,8 @@ interface CodeEditorProps {
   fileItems?: (() => MenuItem[]) | undefined;
   /** The annotate gutter, shown while this is set. */
   annotate?: Annotate | undefined;
-  /** The function or type the cursor is in. */
-  onSymbol?: (name: string) => void;
+  /** The functions and types the cursor is in, outermost first. */
+  onSymbol?: (crumbs: Crumb[]) => void;
   onChange: (text: string) => void;
   onCursor: (line: number, col: number) => void;
 }
@@ -102,13 +105,30 @@ export interface Annotate {
 }
 
 /** What each of the editor's own keys does. */
-export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll, format: formatCode };
+export const editorCommands = {
+  nextOccurrence,
+  dropOccurrence,
+  allOccurrences,
+  fold: foldEnclosing,
+  unfold: unfoldCode,
+  foldAll,
+  unfoldAll,
+  format: formatCode,
+  duplicate,
+  moveLineUp,
+  moveLineDown,
+  extendSelection,
+  shrinkSelection,
+  ...lspCommands,
+};
 
 const writable = new Compartment();
 const annotations = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 const gutter = new Compartment();
 const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
+const sticky = new Compartment();
+const stickyOn = (on: boolean) => (on ? stickyLines : []);
 
 /** The line ending a text is written with, which the editor keeps. */
 export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
@@ -116,7 +136,7 @@ export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
 /** Whether text from outside needs a new editor state: one line separator is set per state. */
 export const newEndings = (state: EditorState, text: string) => state.facet(EditorState.lineSeparator) !== eolOf(text);
 
-function create(box: Box, markers: boolean): EditorState {
+function create(box: Box, markers: boolean, stuck: boolean): EditorState {
   const p = box.current;
   return EditorState.create({
     doc: p.text,
@@ -128,6 +148,7 @@ function create(box: Box, markers: boolean): EditorState {
       codeFolding(),
       // The gutters, in this order after the line numbers: folding, then blame.
       gutter.of(foldMarkers(markers)),
+      sticky.of(stickyOn(stuck)),
       annotations.of([]),
       changedField,
       blameField,
@@ -135,6 +156,7 @@ function create(box: Box, markers: boolean): EditorState {
       highlightActiveLineGutter(),
       drawSelection(),
       carets,
+      growing,
       history(),
       indentOnInput(),
       bracketMatching(),
@@ -159,7 +181,7 @@ function create(box: Box, markers: boolean): EditorState {
           const head = u.state.selection.main.head;
           const at = posAt(u.state.doc, head);
           box.current.onCursor(at.line + 1, at.character + 1);
-          box.current.onSymbol?.(symbolAt(u.state, head));
+          box.current.onSymbol?.(symbolsAt(u.state, head));
         }
       }),
     ],
@@ -169,7 +191,7 @@ function create(box: Box, markers: boolean): EditorState {
 export function CodeEditor(props: CodeEditorProps) {
   const app = useApp();
   const { buffers } = app;
-  const markers = useAppState().settings.editor.foldGutter;
+  const { foldGutter: markers, inlayHints, stickyLines: stuck } = useAppPick("settings").settings.editor;
   const menu = useMenu();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
@@ -183,7 +205,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const box = usable ? old.box : latest.current;
     box.current = props;
     latest.current = box;
-    const v = new EditorView({ state: usable ? old.state : create(box, markers), parent: host.current! });
+    const v = new EditorView({ state: usable ? old.state : create(box, markers, stuck), parent: host.current! });
     view.current = v;
     v.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
     let live = true;
@@ -201,7 +223,7 @@ export function CodeEditor(props: CodeEditorProps) {
     if (v.state.sliceDoc() === props.text) return;
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
-    if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers));
+    if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers, stuck));
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) }, annotations: fromOutside.of(true) });
   }, [props.revision]);
 
@@ -226,6 +248,15 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     view.current!.dispatch({ effects: gutter.reconfigure(foldMarkers(markers)) });
   }, [props.id, markers]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: sticky.reconfigure(stickyOn(stuck)) });
+  }, [props.id, stuck]);
+
+  // Turned on or off, the hints are asked for again: off, none come.
+  useEffect(() => {
+    if (view.current) refreshHints(view.current);
+  }, [inlayHints]);
 
   useEffect(() => {
     const v = view.current!;

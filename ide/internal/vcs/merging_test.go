@@ -38,13 +38,13 @@ func TestAConflictedMergeCanBeAbandoned(t *testing.T) {
 	if !status(t, main).Merging {
 		t.Fatal("the status does not say a merge is under way")
 	}
-	if err := AbortMerge(ctx, main); err != nil {
+	if err := Abort(ctx, main); err != nil {
 		t.Fatal(err)
 	}
 	if st := status(t, main); st.Merging || len(st.Changes) != 0 || st.Head != s.IntoCommit {
 		t.Fatalf("%+v", st)
 	}
-	if err := AbortMerge(ctx, main); err == nil {
+	if err := Abort(ctx, main); err == nil {
 		t.Fatal("aborted with no merge")
 	}
 }

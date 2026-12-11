@@ -4,19 +4,21 @@ import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { BranchPick } from "./BranchPick.tsx";
+import { cherryPick, newBranch } from "./branchops.ts";
+import { errorText } from "../app/errors.ts";
 import { byline, logHeading, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
 
 export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId");
   const more = useAction();
   const menu = useMenu();
   const open = useOpen();
@@ -51,6 +53,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       loaded.current = r.commits[0]?.id;
     });
   const show = (c: CommitInfo) => open({ kind: "commit", checkout: tab.checkout, commit: c.id });
+  const base = { projectId: projectId!, checkout: tab.checkout };
   const items = (c: CommitInfo): MenuItem[] => [
     { label: "Show commit", run: () => show(c) },
     ...(tab.path
@@ -60,6 +63,13 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
         ]
       : []),
     copyItem("Copy commit id", c.id, (t) => app.say(t), () => setSaid("Copied the commit id.")),
+    // A Watch device cannot change the checkout, so it is not offered.
+    ...(app.readOnly
+      ? []
+      : [
+          { label: "New branch from here...", separated: true, run: () => newBranch(app, base, c.id, shortId(c.id)) },
+          { label: "Cherry-pick", run: () => void cherryPick(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) },
+        ]),
   ];
   return (
     <div class="diff">
@@ -72,8 +82,8 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
         {page.commits.map((c) => (
           <div role="listitem" class="change" key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
             <div class="grow change-names">
-              <button type="button" class="change-path" title={c.subject} data-commit={c.id} onClick={() => show(c)}>
-                {c.subject}
+              <button type="button" class="change-path" title={visible(c.subject)} data-commit={c.id} onClick={() => show(c)}>
+                {visible(c.subject)}
               </button>
               <span class="list-line">
                 {byline(c)} · <span title={c.id}>{shortId(c.id)}</span>
@@ -105,7 +115,7 @@ function LogBranchPick({ tab }: { tab: TabOf<"gitLog"> }) {
 export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   const app = useApp();
   const open = useOpen();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId");
   const [said, setSaid] = useState("");
   const shown = useLoad(() => app.transport.call("vcs.show", { projectId: projectId!, checkout: tab.checkout, commit: tab.commit }), [tab.checkout, tab.commit]);
 
@@ -125,7 +135,7 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
       </div>
       <div class="diff-rows">
         <div class="commit-message">
-          <b>{detail.subject}</b>
+          <b>{visible(detail.subject)}</b>
           {rest && <pre class="output">{rest}</pre>}
         </div>
         {detail.files.length === 0 && <Placeholder>This commit changed no files here.</Placeholder>}

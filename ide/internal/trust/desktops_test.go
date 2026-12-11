@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/secure"
 )
 
 type fakeDesktops struct {
@@ -73,5 +75,35 @@ func TestDeleteAccountCommand(t *testing.T) {
 	r, err = c.Do(ctx, "delete-account", Request{Yes: true, Confirm: "delete"})
 	if err != nil || r.Deleted != 2 || len(f.confirmed) != 1 || f.confirmed[0] != "delete" {
 		t.Fatal(r, err, f.confirmed)
+	}
+}
+
+type fakeRemote struct{}
+
+func (fakeRemote) Enable(context.Context, EnableOptions) (string, error) { return "", nil }
+func (fakeRemote) Disable(context.Context) error                         { return nil }
+func (fakeRemote) Status() RemoteStatus {
+	return RemoteStatus{Enabled: true, ClientOrigin: "https://a"}
+}
+
+// A pairing link is a secret for whoever reads it first, so it is never
+// printed for a command whose process is unknown or runs in one of the IDE's
+// terminals, where a session could read it.
+func TestAPairingLinkIsNotGivenToAnIDETerminal(t *testing.T) {
+	f := setup(t)
+	const inTerminal = 7
+	c := &Control{
+		Store: f.s, Remote: fakeRemote{},
+		Identity:   func() (*secure.Identity, error) { return f.id, nil },
+		InTerminal: func(pid int) bool { return pid == inTerminal },
+	}
+	ctx := context.Background()
+	for _, pid := range []int{0, -1, inTerminal} {
+		if r, err := c.Do(ctx, "pair", Request{PID: pid}); !errors.Is(err, ErrLinkInTerminal) || r.Link != nil {
+			t.Errorf("pid %d: link %v, %v", pid, r.Link, err)
+		}
+	}
+	if r, err := c.Do(ctx, "pair", Request{PID: inTerminal + 1}); err != nil || r.Link == nil {
+		t.Errorf("a console's pid: link %v, %v", r.Link, err)
 	}
 }

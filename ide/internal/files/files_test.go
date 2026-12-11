@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -49,6 +51,76 @@ func wantCode(t *testing.T, err error, code proto.Code) {
 	var e *proto.Error
 	if !errors.As(err, &e) || e.Code != code {
 		t.Errorf("error %v, want code %s", err, code)
+	}
+}
+
+// A delete waits for a save that has checked the file's version to finish,
+// so it cannot land between the check and the rename and have the save bring
+// the file back.
+func TestADeleteWaitsForASaveInProgress(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(path, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writes.Lock() // as Write holds it from the check to the rename
+	done := make(chan error, 1)
+	go func() { done <- Delete(dir, "a.txt") }()
+	select {
+	case err := <-done:
+		writes.Unlock()
+		t.Fatalf("the delete did not wait: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	writes.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file is still there: %v", err)
+	}
+}
+
+// Links that lead to each other never resolve. Each check that follows them
+// refuses rather than looping or letting the path through: a read, the .git
+// check and the state directory check.
+func TestALinkCycleIsRefusedEverywhere(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	dirLink(t, a, b)
+	dirLink(t, b, a)
+	if _, _, err := Read(dir, "a/x"); apitest.CodeOf(err) != proto.CodeInvalid {
+		t.Errorf("Read through the cycle: %v", err)
+	}
+	if !InGit(dir, "a") {
+		t.Error("InGit let a path it could not resolve through")
+	}
+	Protect(t.TempDir()) // a state directory that exists
+	defer Protect(filepath.Join(dir, "nothing"))
+	if !Protected(filepath.Join(dir, "a", "x")) {
+		t.Error("Protected let a path it could not resolve through")
+	}
+}
+
+// A save replaces the file with a new one, which keeps the old one's
+// permissions: a script stays executable.
+func TestASaveKeepsTheFilesMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows keeps no execute bit")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "run.sh")
+	if err := os.WriteFile(path, []byte("one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, "run.sh", Version([]byte("one")), []byte("two")); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Errorf("mode after the save: %v, %v", fi.Mode().Perm(), err)
 	}
 }
 
@@ -110,14 +182,11 @@ func TestPathsCannotLeaveTheCheckout(t *testing.T) {
 	}
 }
 
-func TestLinksCannotLeaveTheCheckout(t *testing.T) {
-	base := t.TempDir()
-	dir := filepath.Join(base, "project")
-	put(t, base, "outside/secret.txt", "s")
-	put(t, dir, "a.txt", "a")
-	link := filepath.Join(dir, "out")
-	target := filepath.Join(base, "outside")
-	// A junction needs no privilege on Windows, where a symlink may.
+// dirLink makes link lead to the folder at target, an absolute path: a junction
+// on Windows, which needs no privilege where a symlink may, and a symlink
+// elsewhere.
+func dirLink(t *testing.T, link, target string) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
 			t.Fatalf("mklink: %v %s", err, out)
@@ -125,6 +194,16 @@ func TestLinksCannotLeaveTheCheckout(t *testing.T) {
 	} else if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestLinksCannotLeaveTheCheckout(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "project")
+	put(t, base, "outside/secret.txt", "s")
+	put(t, dir, "a.txt", "a")
+	link := filepath.Join(dir, "out")
+	target := filepath.Join(base, "outside")
+	dirLink(t, link, target)
 	if _, _, err := Read(dir, "out/secret.txt"); err == nil {
 		t.Error("read through the link")
 	}
@@ -492,6 +571,26 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 
 // A worktree removed through vcs.worktrees.remove stayed in the watcher until
 // its project was closed.
+// files.changed goes to every client of the checkout, watching devices
+// included, so a folder inside git's own is never watched, even after the
+// owner lists it: its file names (refs, branches) would reach them.
+func TestWatchNeverReportsInsideGit(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, ".git/refs/heads/main", "1")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Seen(c, ".git/refs/heads")
+	put(t, dir, ".git/refs/heads/secret-branch", "2")
+	w.Poll()
+	for _, p := range got {
+		if strings.HasPrefix(p, ".git/") {
+			t.Errorf("reported %s", p)
+		}
+	}
+}
+
 func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
 	tree := filepath.Join(t.TempDir(), "tree")
 	put(t, tree, "a.txt", "a")

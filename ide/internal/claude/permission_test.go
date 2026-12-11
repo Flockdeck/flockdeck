@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -372,5 +373,46 @@ func TestWhereCardsAreOffered(t *testing.T) {
 				t.Errorf("%s %s held a request", c.goos, c.version)
 			}
 		}
+	}
+}
+
+// A device's answer must fit the request: Allow only a permission, a choice
+// only a question with that choice, Approve plan only a plan, and Dismiss only
+// a question. Anything else is refused, not sent to Claude as something it
+// would read another way.
+func TestAnAnswerThatDoesNotFitIsRefused(t *testing.T) {
+	question := json.RawMessage(`{"questions":[{"question":"Which?","options":[{"label":"red"},{"label":"blue"}]}]}`)
+	multi := json.RawMessage(`{"questions":[{"question":"Which?","multiSelect":true,"options":[{"label":"red"}]}]}`)
+	req := func(kind proto.WaitKind, input json.RawMessage) *request {
+		r := &request{input: input}
+		r.Kind = kind
+		return r
+	}
+	for name, c := range map[string]struct {
+		r *request
+		p proto.RequestAnswerParams
+	}{
+		"allow a question":     {req(proto.WaitQuestion, question), proto.RequestAnswerParams{Decision: proto.DecisionAllow}},
+		"allow a plan":         {req(proto.WaitPlan, nil), proto.RequestAnswerParams{Decision: proto.DecisionAllow}},
+		"choose on a permit":   {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "red"}},
+		"approve a permit":     {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionApprovePlan}},
+		"dismiss a permit":     {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionDismiss}},
+		"dismiss a plan":       {req(proto.WaitPlan, nil), proto.RequestAnswerParams{Decision: proto.DecisionDismiss}},
+		"a choice not offered": {req(proto.WaitQuestion, question), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "green"}},
+		"multi-select":         {req(proto.WaitQuestion, multi), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "red"}},
+		"unknown decision":     {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: "maybe"}},
+	} {
+		if b, _, err := c.r.decision(c.p); apitest.CodeOf(err) != proto.CodeInvalid || b != nil {
+			t.Errorf("%s: %s, %v", name, b, err)
+		}
+	}
+	// What fits is answered: a choice fills in the answer, Dismiss denies.
+	b, outcome, err := req(proto.WaitQuestion, question).decision(proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "blue"})
+	if err != nil || outcome != proto.OutcomeSent || !strings.Contains(string(b), `"answers":{"Which?":"blue"}`) || !strings.Contains(string(b), `"behavior":"allow"`) {
+		t.Errorf("a choice: %s, %s, %v", b, outcome, err)
+	}
+	b, outcome, err = req(proto.WaitQuestion, question).decision(proto.RequestAnswerParams{Decision: proto.DecisionDismiss})
+	if err != nil || outcome != proto.OutcomeDeniedSent || !strings.Contains(string(b), `"behavior":"deny"`) {
+		t.Errorf("dismiss: %s, %s, %v", b, outcome, err)
 	}
 }

@@ -189,7 +189,59 @@ type LSPCompletion struct {
 // MaxCompletions is the most completion items passed on.
 const MaxCompletions = 100
 
-// LSPActions are the quick fixes for a range.
+// LSPPrepareRename is what a rename at a place would rename: the range of the
+// name and the text to start the new name from.
+type LSPPrepareRename struct {
+	Range       LSPRange `json:"range"`
+	Placeholder string   `json:"placeholder"`
+}
+
+// LSPSignatureHelp is the calls that fit the call being typed at a place.
+// Active is the index of the likeliest signature and Parameter that of the
+// argument the place is in. No signatures means there is no call there.
+type LSPSignatureHelp struct {
+	Signatures []LSPSignature `json:"signatures"`
+	Active     int            `json:"active"`
+	Parameter  int            `json:"parameter"`
+}
+
+// LSPSignature is one way to call a function. Params are where each parameter
+// is in Label.
+type LSPSignature struct {
+	Label  string    `json:"label"`
+	Doc    string    `json:"doc,omitempty"`
+	Params []LSPSpan `json:"params"`
+}
+
+// LSPSpan is a stretch of a string, as UTF-16 offsets.
+type LSPSpan struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
+// MaxSignatures is the most signatures passed on.
+const MaxSignatures = 10
+
+// LSPInlayHints are the notes a server puts between the text of a range, such
+// as the types of variables and the names of arguments.
+type LSPInlayHints struct {
+	Hints []LSPInlayHint `json:"hints"`
+}
+
+// LSPInlayHint is one note, shown before Position. Kind is "type",
+// "parameter" or "".
+type LSPInlayHint struct {
+	Position LSPPosition `json:"position"`
+	Label    string      `json:"label"`
+	Kind     string      `json:"kind,omitempty"`
+	PadLeft  bool        `json:"padLeft,omitempty"`
+	PadRight bool        `json:"padRight,omitempty"`
+}
+
+// MaxInlayHints is the most hints passed on for one range.
+const MaxInlayHints = 2000
+
+// LSPActions are the quick fixes and refactorings for a range.
 type LSPActions struct {
 	Actions []LSPAction `json:"actions"`
 }

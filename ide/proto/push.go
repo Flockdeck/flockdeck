@@ -22,6 +22,12 @@ type PushStatus struct {
 	Devices []PushDevice `json:"devices"`
 }
 
+// PushShowingParams is the sessions a window has on screen while its page is
+// in view, none otherwise. A session someone is looking at is not pushed.
+type PushShowingParams struct {
+	Sessions []string `json:"sessions"`
+}
+
 // PushSubscribeParams stores this device's subscription.
 type PushSubscribeParams struct {
 	Endpoint string    `json:"endpoint"`

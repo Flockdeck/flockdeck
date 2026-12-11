@@ -45,7 +45,9 @@ type TerminalSettings struct {
 
 // EditorSettings are how code editors are drawn.
 type EditorSettings struct {
-	FoldGutter bool `json:"foldGutter"` // fold markers beside the line numbers
+	FoldGutter  bool `json:"foldGutter"`  // fold markers beside the line numbers
+	InlayHints  bool `json:"inlayHints"`  // the language server's notes, such as types, between the code
+	StickyLines bool `json:"stickyLines"` // the first lines of the blocks scrolled into stay at the top
 }
 
 // SettingsPatch changes the fields it carries and leaves the rest.

@@ -5,7 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Input, Placeholder, Switch, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
 import { Devices } from "../devices/Devices.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
@@ -17,6 +17,7 @@ import { accountRows, joinCode, openBilling } from "./model.ts";
 /** The Plan row and its Billing button, with what went wrong under it. */
 function Plan({ state, plan }: { state: RemoteState; plan: string }) {
   const app = useApp();
+  useAppPick("conn");
   const opening = useAction();
   const [note, setNote] = useState<string>();
   const open = () => {
@@ -44,6 +45,7 @@ function Plan({ state, plan }: { state: RemoteState; plan: string }) {
 
 export function Remote() {
   const app = useApp();
+  useAppPick("conn");
   const [state, setState] = useState<RemoteState>();
   const [relay, setRelay] = useState("");
   const [join, setJoin] = useState("");

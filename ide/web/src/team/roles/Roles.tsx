@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import type { AgentRole } from "../../../../proto/ts/proto.ts";
 import { Button, Checkbox, Dialog, Input, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
-import { useApp } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { modelOptions } from "../../sessions/model.ts";
 
@@ -61,6 +61,7 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
 
 export function Roles() {
   const app = useApp();
+  useAppPick("conn");
   const list = useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles), [], { skip: app.watchOnly });
   const roles = list.value;
   const [editing, setEditing] = useState<AgentRole>();

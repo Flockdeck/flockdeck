@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -314,5 +316,37 @@ func TestDeletingTheAccount(t *testing.T) {
 	}
 	if strings.Join(d.calls, ",") != "delete account" || *recorded != nil {
 		t.Fatal("a refused delete disconnected or was recorded:", d.calls, *recorded)
+	}
+}
+
+// The methods that change the account take whether the call came from this
+// computer from the connection, not from the caller: a device connected
+// through the relay is refused them, and the relay is never asked.
+func TestADeviceCannotChangeTheAccountThroughTheMethods(t *testing.T) {
+	d, s, _ := newDesktops()
+	local := false
+	s.o.Local = func(context.Context) bool { return local }
+	srv := api.New(api.Options{})
+	registerDesktops(srv, s)
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	calls := map[string]any{
+		"remote.joinCode":      proto.Empty{},
+		"remote.deleteAccount": proto.DeleteAccountParams{Confirm: ConfirmDelete},
+		"remote.removeDesktop": proto.RemoveDesktopParams{ID: "lab"},
+	}
+	for method, params := range calls {
+		if e := c.Call(method, params, nil); e == nil || e.Code != proto.CodeForbidden {
+			t.Errorf("%s from a device: %v", method, e)
+		}
+	}
+	if len(d.calls) != 0 {
+		t.Errorf("the relay was asked: %v", d.calls)
+	}
+	local = true
+	if e := c.Call("remote.joinCode", proto.Empty{}, nil); e != nil {
+		t.Errorf("a join code at this computer: %v", e)
+	}
+	if e := c.Call("remote.removeDesktop", proto.RemoveDesktopParams{ID: "lab"}, nil); e != nil || strings.Join(d.calls, ",") != "remove lab" {
+		t.Errorf("removing a desktop at this computer: %v, %v", e, d.calls)
 	}
 }

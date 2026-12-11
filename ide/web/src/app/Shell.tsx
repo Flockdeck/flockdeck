@@ -1,9 +1,9 @@
 // The window: toolbar, stripe, tool window, editor groups, dock and status bar.
 import { useEffect } from "preact/hooks";
 import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
-import { toggleDockWithFocus } from "./dockfocus.ts";
+import { toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
-import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
+import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
@@ -66,9 +66,8 @@ function useShortcuts() {
       else if (action.type === "save") {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
-      } else if (action.tool === "worktrees") app.open({ kind: "trees" });
-      else if (action.tool === "team") app.showTeam();
-      else app.showTool(action.tool);
+      } else if (action.tool === "worktrees") worktreesShortcut(app);
+      else toolShortcut(app, action.tool);
     };
     window.addEventListener("keydown", onKey, true);
     return () => {
@@ -79,7 +78,7 @@ function useShortcuts() {
 
 function Toolbar() {
   const app = useApp();
-  const { projects = [], status, projectId } = useAppState();
+  const { projects = [], status, projectId } = useAppPick("projects", "status", "projectId", "conn", "sessions");
   const menu = useMenu();
   const project = app.project;
   const keys = useKeys();
@@ -142,7 +141,9 @@ function Toolbar() {
 
 export function Shell() {
   const app = useApp();
-  const { conn, everConnected, projects, command, dockOpen, dockView, dockHeight, projectId, layout } = useAppState();
+  const { conn, everConnected, projects, command, dockOpen, dockView, dockHeight, projectId, layout } = useAppPick(
+    "conn", "everConnected", "projects", "command", "dockOpen", "dockView", "dockHeight", "projectId", "layout",
+  );
   useShortcuts();
 
   // A window that was connected stays, with its unsaved text, under a dialog.
@@ -167,7 +168,7 @@ export function Shell() {
   if (!everConnected) {
     return (
       <div class="centre full">
-        <Loading text={conn.status === "disconnected" ? "Cannot reach this computer. Retrying..." : "Connecting..."} />
+        <Loading text={conn.status === "disconnected" ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Retrying...` : "Connecting..."} />
         {conn.status === "disconnected" && <Button onClick={() => app.transport.retryNow()}>Retry</Button>}
       </div>
     );

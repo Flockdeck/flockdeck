@@ -1,18 +1,24 @@
 // What a remote window shows that a local one does not.
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { Banner, Button, Chip } from "../controls/index.ts";
+import { raiseText } from "./model.ts";
+import type { Trouble } from "../net/remote/connect.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
 export const sealedText =
   "Terminal, file and git traffic is encrypted end to end.";
 
 interface RemoteInfo {
+  /** The paired machine's id, as the vault keeps it. */
+  machineId: string;
   /** Back to the list of machines. */
   leave(): void;
-  /** The machine refused the last attempt to reconnect. */
-  refused: boolean;
+  /** Asks, then deletes this machine's keys here and goes back to the list. */
+  forget(): void;
+  /** What the last attempt to reconnect ran into. */
+  trouble: Trouble;
   /** Grants need this device's passkey and keys. */
   granting?: Granting;
 }
@@ -22,7 +28,7 @@ export const RemoteContext = createContext<RemoteInfo | undefined>(undefined);
 export function RemoteChip() {
   const remote = useContext(RemoteContext);
   const app = useApp();
-  const { conn } = useAppState();
+  const { conn } = useAppPick("conn");
   if (!remote) return null;
   const role = conn.status === "connected" ? conn.hello.role : undefined;
   return (
@@ -45,11 +51,11 @@ export function Sealed() {
 export function ViewOnly() {
   const remote = useContext(RemoteContext);
   const app = useApp();
-  useAppState();
+  useAppPick("conn", "width");
   if (!remote || !app.watchOnly) return null;
   return (
     <Banner tone="info" title="Watch only">
-      <span class="grow">This device can watch. An owner device can raise its role.</span>
+      <span class="grow">{raiseText(app.machine)}</span>
       {app.state.width !== "phone" && (
         <Button variant="link" onClick={() => app.openSettings("devices")}>
           Devices

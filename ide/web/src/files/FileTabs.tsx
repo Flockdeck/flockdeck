@@ -2,14 +2,15 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { copy, Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
 import { CodeEditor, Compare } from "../editor/views.ts";
 import { changedLines } from "../changes/diff.ts";
-import type { Intelligence } from "../editor/lsp/extension.ts";
-import { hasServer } from "../editor/lsp/model.ts";
+import type { Crumb, Intelligence } from "../editor/lsp/extension.ts";
+import { Fragment } from "preact";
+import { hasServer, textIn } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
@@ -18,6 +19,7 @@ import { fileHistoryItems } from "../gitlog/model.ts";
 import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
+import { plural } from "../app/text.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -26,7 +28,7 @@ function useBuffer(tab: { path: string; checkout: string }) {
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];
-  const connected = useAppState().conn.status === "connected";
+  const connected = useAppPick("conn", "projectId").conn.status === "connected";
   useEffect(() => {
     if (connected) void app.buffers.open(ref);
   }, [key, connected]);
@@ -36,6 +38,7 @@ function useBuffer(tab: { path: string; checkout: string }) {
 /** onCompare and onClose replace how the compare view is opened and a deleted file's view closed. */
 export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void; onClose?: () => void }) {
   const app = useApp();
+  useAppPick("conn");
   const close = p.onClose ?? (() => app.pathMoved(p.tab.checkout, p.tab.path));
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
@@ -88,15 +91,26 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   );
 }
 
-function Crumbs(p: { path: string; checkout: string; symbol?: string }) {
+/** The file's place, then the functions and types the cursor is in; a click on one goes to its name. */
+function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
   const app = useApp();
+  useAppPick("projects", "projectId");
   return (
     <div class="crumbs">
       {crumbPath(app.project, p.checkout, p.path)}
-      {p.symbol ? ` › ${p.symbol}` : ""}
+      {p.symbols.map((s) => (
+        <Fragment key={`${s.line}:${s.col}`}>
+          {" › "}
+          <button type="button" class="crumb" onClick={() => app.open({ kind: "file", path: p.path, checkout: p.checkout, line: s.line, col: s.col })}>
+            {s.name}
+          </button>
+        </Fragment>
+      ))}
     </div>
   );
 }
+
+const sameCrumbs = (a: Crumb[], b: Crumb[]) => a.length === b.length && a.every((c, i) => c.name === b[i]!.name && c.line === b[i]!.line && c.col === b[i]!.col);
 
 /** What the editor of one file asks the language server, and what happens then. */
 function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
@@ -155,21 +169,61 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     apply(action) {
       void app.attempt(() => applyAction(app, ref, action));
     },
+    async signature(at) {
+      // Like hover: a server that cannot answer shows nothing, and says nothing.
+      try {
+        const help = await app.lsp.signatureHelp(ref, at);
+        return help.signatures.length ? help : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    async hints(range) {
+      if (!app.state.settings.editor.inlayHints) return undefined;
+      try {
+        return await app.lsp.inlayHints(ref, range);
+      } catch {
+        return undefined;
+      }
+    },
     rename(at, word) {
-      app.store.set({
-        dialog: {
-          kind: "rename",
-          title: word ? `Rename ${word}` : "Rename",
-          value: word,
-          // A refusal is shown in the dialog, which stays open.
-          run: async (name) => applyAction(app, ref, await app.lsp.rename(ref, at, name)),
-        },
+      void app.attempt(async () => {
+        // The server says first whether there is something here to rename.
+        const where = await app.lsp.prepareRename(ref, at);
+        const text = app.buffers.get(fileKey(ref))?.text ?? "";
+        const named = where.placeholder || textIn(text, where.range) || word;
+        app.store.set({
+          dialog: {
+            kind: "rename",
+            title: named ? `Rename ${named}` : "Rename",
+            value: named,
+            // A refusal is shown in the dialog, which stays open; otherwise the preview replaces it.
+            run: async (name) => {
+              const action = await app.lsp.rename(ref, at, name);
+              const files = await app.lsp.preview(ref, action);
+              app.store.set({ dialog: { kind: "edits", title: action.title, files, action: "Rename", run: () => applyRename(app, ref, action) } });
+            },
+          },
+        });
       });
     },
   };
 }
 
-/** Makes a quick fix or a rename in the buffers, leaving them unsaved. */
+/**
+ * Makes a rename and saves what it changed, so local history keeps each
+ * file's version before. Files with unsaved edits of their own keep the
+ * rename unsaved with them, and are put on screen.
+ */
+async function applyRename(app: Controller, ref: FileRef, action: LSPAction): Promise<void> {
+  const left = await app.lsp.applyAndSave(ref, action);
+  for (const path of left) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
+  if (left.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
+  const n = action.files.length;
+  app.say(left.length ? `Renamed in ${plural(n, "file")}. Left unsaved: ${left.join(", ")}.` : `Renamed in ${plural(n, "file")} and saved.`);
+}
+
+/** Makes a quick fix in the buffers, leaving them unsaved. */
 async function applyAction(app: Controller, ref: FileRef, action: LSPAction): Promise<void> {
   const changed = await app.lsp.apply(ref, action);
   // Every changed file is on screen, so no unsaved text is out of sight.
@@ -179,7 +233,7 @@ async function applyAction(app: Controller, ref: FileRef, action: LSPAction): Pr
 
 function useChangedLines(tab: { path: string; checkout: string }, revision: number | undefined) {
   const app = useApp();
-  const { projectId, status, conn } = useAppState();
+  const { projectId, status, conn } = useAppPick("projectId", "status", "conn");
   const [lines, setLines] = useState<number[]>([]);
   useEffect(() => {
     if (conn.status !== "connected") return;
@@ -202,7 +256,7 @@ function useChangedLines(tab: { path: string; checkout: string }, revision: numb
  */
 function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: () => void, buffer: Buffer | undefined): Annotate | undefined {
   const app = useApp();
-  const { projectId, status, conn } = useAppState();
+  const { projectId, status, conn } = useAppPick("projectId", "status", "conn");
   const [read, setRead] = useState<{ blame: BlameResult; text: string }>();
   const ready = buffer?.status === "ready";
   useEffect(() => {
@@ -230,6 +284,7 @@ function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: 
 
 function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
   const app = useApp();
+  useAppPick("conn", "projectId");
   return (
     <Button
       small
@@ -243,11 +298,12 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
 
 export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
+  useAppPick("projectId", "conn", "layout");
   const { key, buffer } = useBuffer(tab);
   const problems = useStore(app.lsp.store).problems[key]?.list;
   const marks = useStore(app.nav.store).bookmarks;
   const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
-  const [symbol, setSymbol] = useState("");
+  const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
   const [annotating, setAnnotating] = useState(false);
   const annotate = useAnnotate(tab, annotating, () => setAnnotating(false), buffer);
@@ -313,7 +369,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
             { label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) },
           ]}
           annotate={annotate}
-          onSymbol={setSymbol}
+          onSymbol={(next) => setSymbols((was) => (sameCrumbs(was, next) ? was : next))}
           onChange={(text) => app.buffers.edit(key, text)}
           onCursor={(line, col) => {
             if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col } });
@@ -324,7 +380,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   }
   return (
     <div class="file-tab" data-editor={key}>
-      <Crumbs path={tab.path} checkout={tab.checkout} symbol={symbol} />
+      <Crumbs path={tab.path} checkout={tab.checkout} symbols={symbols} />
       {body}
     </div>
   );

@@ -6,7 +6,7 @@ import { keepToken, tokenIn } from "../net/socket.ts";
 import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
 import { useAction } from "./action.ts";
 import { copy } from "./bits.tsx";
-import { isMac, useApp, useAppState } from "./ctx.ts";
+import { isMac, useApp, useAppPick } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
@@ -15,6 +15,8 @@ import { inDesktopWindow, lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural } from "./text.ts";
+import { BranchesDialog } from "./views.ts";
+import { EditsPreview } from "../editor/lsp/Preview.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const action = useAction();
@@ -86,14 +88,14 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
       actions={
         <>
           <Button variant="primary" disabledReason={name.trim() ? undefined : "Enter a name"} onClick={() => void run()}>
-            Rename
+            {d.action ?? "Rename"}
           </Button>
           <Button onClick={close}>Cancel</Button>
         </>
       }
     >
       <form onSubmit={(e) => (e.preventDefault(), void run())}>
-        <Input label="Name" value={name} onInput={setName} error={error} />
+        <Input label={d.label ?? "Name"} value={name} onInput={setName} error={error} />
       </form>
     </Dialog>
   );
@@ -102,6 +104,7 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
 /** Also shown before switching away from a project. */
 function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; close: () => void }) {
   const app = useApp();
+  useAppPick("conn");
   const all = useStore(app.buffers.store).all;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -166,12 +169,14 @@ const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
 
 export function Dialogs() {
   const app = useApp();
-  const { dialog: d, settings } = useAppState();
+  const { dialog: d, settings } = useAppPick("dialog", "settings");
   if (!d) return null;
   const close = () => app.closeDialog(d);
   if (d.kind === "confirm") return <Confirm d={d} close={close} />;
   if (d.kind === "rename") return <Rename d={d} close={close} />;
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
+  if (d.kind === "branches") return <BranchesDialog close={close} />;
+  if (d.kind === "edits") return <EditsPreview d={d} close={close} />;
   return (
     <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       <Button variant="link" onClick={() => (close(), void app.signIn())}>
@@ -194,7 +199,7 @@ export function Dialogs() {
 
 export function Disconnected() {
   const app = useApp();
-  const { conn, everConnected, quit } = useAppState();
+  const { conn, everConnected, quit } = useAppPick("conn", "everConnected", "quit");
   const remote = useContext(RemoteContext);
   const buffers = useStore(app.buffers.store).all;
   const [copied, setCopied] = useState<boolean>();
@@ -231,6 +236,13 @@ export function Disconnected() {
             {refused.current ? "Connect" : "Retry"}
           </Button>
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
+          {remote?.trouble === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
+          {remote?.trouble === "refused" && (
+            <Button variant="danger" onClick={() => remote.forget()}>
+              Forget this machine
+            </Button>
+          )}
+          {remote && <Button onClick={() => remote.leave()}>Choose another machine</Button>}
         </>
       }
     >
@@ -240,7 +252,7 @@ export function Disconnected() {
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
-        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
+        <div>{lostText(app.machine, remote?.trouble, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
       )}
       {dirty > 0 && (
         <div>
@@ -261,7 +273,7 @@ const toastTime = 8000;
 export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {}) {
   const app = useApp();
   const [settings, setSettings] = useState(false);
-  const { toast } = useAppState();
+  const { toast } = useAppPick("toast");
   // The notice the pointer or focus is on. A notice that goes while held
   // fires no leave or blur, so the hold is kept with the notice it was for.
   const [heldFor, setHeldFor] = useState<typeof toast>();

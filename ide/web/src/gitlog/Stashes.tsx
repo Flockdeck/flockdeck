@@ -1,0 +1,64 @@
+// The checkout's stashes: changes put aside, to bring back or drop.
+import type { Stash } from "../../../proto/ts/proto.ts";
+import { Banner, Button, ErrorText, Placeholder } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
+import { Loading } from "../app/bits.tsx";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
+import { operate } from "./ops.ts";
+import { whenText } from "./model.ts";
+import { visible } from "../app/text.ts";
+
+export function StashesTab({ checkout }: { checkout: string }) {
+  const app = useApp();
+  const { projectId } = useAppPick("projectId");
+  const base = { projectId: projectId!, checkout };
+  const list = useLoad(() => app.transport.call("vcs.stashes", base), [projectId, checkout], {
+    follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === checkout && again())],
+  });
+  const action = useAction();
+
+  if (list.error) return <Banner tone="error" title="Cannot list the stashes">{list.error}</Banner>;
+  if (!list.value) return <Loading text="Loading stashes..." />;
+  const why = app.whyReadOnly ?? (action.busy ? "Working..." : undefined);
+  const unstash = (s: Stash, keep: boolean) =>
+    action.run(() => operate(app, checkout, () => app.transport.call("vcs.unstash", { ...base, id: s.id, keep }), keep ? "Applied the stash." : "Brought the stash back and dropped it."));
+  const drop = (s: Stash) =>
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: "Drop this stash?",
+        text: `${visible(s.message)}. Its changes are lost.`,
+        action: "Drop",
+        busy: "Dropping...",
+        danger: true,
+        run: () => app.transport.call("vcs.stashDrop", { ...base, id: s.id }).then(() => undefined),
+      },
+    });
+  return (
+    <div class="diff">
+      <div class="crumbs">Stashes of this checkout, newest first</div>
+      {action.error && <ErrorText>{action.error}</ErrorText>}
+      {list.value.stashes.length === 0 && <Placeholder>No stashes.</Placeholder>}
+      <div class="diff-rows" role="list">
+        {list.value.stashes.map((s) => (
+          <div role="listitem" class="change" key={s.id}>
+            <div class="grow change-names">
+              <span class="change-path">{visible(s.message)}</span>
+              <span class="list-line">{whenText(s.date)}</span>
+            </div>
+            <Button small variant="link" label={`Pop ${visible(s.message)}`} disabledReason={why} onClick={() => void unstash(s, false)}>
+              Pop
+            </Button>
+            <Button small variant="link" label={`Apply ${visible(s.message)}`} disabledReason={why} onClick={() => void unstash(s, true)}>
+              Apply
+            </Button>
+            <Button small variant="link" label={`Drop ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>
+              Drop
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

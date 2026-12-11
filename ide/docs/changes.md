@@ -6,6 +6,103 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## v1.0.7 (11 December 2026)
+
+Security fixes:
+
+- Merging, and the new branch, stash, cherry-pick and rebase actions, no
+  longer run a checkout filter, merge driver or signing program that the
+  repository's own git configuration names. They are refused with the
+  setting named, and the same programs in your own global configuration
+  are still used.
+- Commit and Amend no longer run a signing program that the repository's
+  own configuration names.
+- A watching device can no longer stop the notifications other devices get
+  for a session that waits, by saying it has the session on screen.
+- A language server's answer to rename, a quick fix, signature help or
+  inlay hints is size-checked before it is read, as other answers were.
+
+- In the editor: sticky lines keep the first lines of the blocks you scroll
+  into at the top (a setting under Editor), each name in the breadcrumb goes
+  to it, Ctrl+D duplicates, Alt+Shift+Up and Down move the line, and
+  Alt+Shift+Right and Left extend and shrink the selection.
+- A window that cannot reach its machine names the machine, on the desk and
+  on the pairing screen.
+- Branches: the branch name at the foot of Changes opens a Branches popup.
+  Pick a local or remote branch to check it out, start a new branch from it,
+  merge it into the branch checked out, rebase onto it, rename it or delete
+  it. A branch that is not merged is deleted only after a second question.
+  The git log's commit menu can start a branch at a commit or cherry-pick it.
+  A merge, rebase or cherry-pick that stops for conflicts opens them in the
+  conflict tabs; the card in Changes continues a rebase or aborts any of them.
+- Stash: Stash... in Changes puts the checkout's changes aside with a
+  message, and the Stashes tab pops, applies or drops them. Local history
+  keeps the files each of these may write over before git runs. A watching
+  device sees none of it.
+- The window that typed into a terminal last sets its size. Another
+  window no longer resizes it by opening it: it shows the same columns in
+  smaller text, down to 10 px, then scrolls sideways, and says the terminal
+  is sized by another window until you type there.
+- Each paired machine has its own push subscription on a phone. A tap
+  opens the machine that sent it, a machine's notifications are cleared
+  once nothing there waits, forgetting a machine stops its notifications,
+  and a subscription the browser renewed is handed to the machine again.
+- A second wait within a minute of a notification is told when the minute
+  is up instead of not at all, finished and waiting notifications no
+  longer hold each other back, and no notification is sent for a session
+  you have on screen.
+- On the phone: select and copy terminal text, find in the terminal, Ctrl,
+  Backspace and New line keys, rename and end a session, and a Latest
+  button that also follows each send.
+- The pairing poll rests while the page is hidden and backs off while the
+  relay cannot be reached, an expired pairing leaves the list, a relay
+  limit is told apart from a machine that is off, and the phone names the
+  machine before its first connection.
+- A remote window that cannot reach its machine, or that the machine
+  refused, can choose another machine, and forget one that refused it,
+  on the phone and on the desktop. Before, the phone offered only Retry.
+- A phone that wakes, comes back to the page or changes network connects
+  again at once, instead of waiting up to a minute.
+- When the page and the machine run different versions, the window says
+  to reload the page or update Flockdeck on the machine, and offers Reload.
+- A tap on a notification that opens the remote page goes straight to
+  the machine when only one is paired. With more, the list says one of
+  them needs you.
+- The phone's field for Claude keeps the lines of pasted text, and leaves
+  case and spelling as typed. A prompt is no longer typed twice by a
+  second tap, or by sending again after its Enter was lost.
+- On an iPhone or iPad, the push settings say to open Flockdeck from the
+  Home Screen, where Safari allows push.
+- A watching device is told how to become an owner, and sees the checks
+  on the phone's review tab.
+- Rename (Shift+F6) shows every file and line it changes before it changes
+  anything, then saves the files, so local history keeps the version before
+  each. A file with unsaved edits keeps the rename unsaved with them.
+- Alt+Enter (Ctrl+Enter or Option+Enter on a Mac) offers the server's
+  refactorings and Organize imports as well as its quick fixes. Only those
+  that edit files in the checkout are offered.
+- Typing ( or , in a call shows its signature, with the argument being
+  typed in bold. Ctrl+Shift+Space (Cmd+Shift+Space on a Mac) shows it, and
+  Escape hides it.
+- Inlay hints, such as types and parameter names, can be turned on in
+  Settings, under Editor. They are off by default.
+- The editor's language server keys are in the shortcuts list.
+- Moving the caret or typing no longer draws the file tree, Structure, the
+  TODO list or an open git log again. With a 20,000-line file, its 2,000
+  symbols in Structure and 500 TODO items, a caret move takes about a sixth
+  of the time it did; with 5,000 rows open in the file tree or 2,100 commits
+  in the git log it is about a thousand times quicker.
+- The file tree, Structure, the session list and the team's lists are each
+  one Tab stop. The arrow keys move in them, Tab leaves, and coming back lands
+  on the item used last. Typing letters goes to the next name that starts
+  with them. Screen readers hear the two trees as trees, with each row's
+  level.
+- A tool window's shortcut (Files, Sessions, Changes, Team, Structure) moves
+  the focus into the window it shows. Pressed again while the focus is
+  there, it hides the window and puts the focus back where it was.
+  Worktrees' shortcut moves the focus into its tab, and pressed again there
+  puts the focus back and leaves the tab open.
+
 ## v1.0.6 (11 December 2026)
 
 - On a Mac, Option with a key types a character, so no shortcut uses Option

@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { StripeButton } from "../controls/index.ts";
 import { Splitter } from "./bits.tsx";
-import { useApp, useAppState, useKeys } from "./ctx.ts";
+import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { isSmall } from "./layout.ts";
 import { ChangesTool } from "../changes/Changes.tsx";
@@ -18,7 +18,7 @@ const toolWidths = { medium: 220, review: 300, sessions: 320, other: 262 };
 
 export function Stripe() {
   const app = useApp();
-  const { tool, sessions = [], dockOpen, dockView, projectId } = useAppState();
+  const { tool, sessions = [], dockOpen, dockView, projectId } = useAppPick("tool", "sessions", "dockOpen", "dockView", "projectId", "layout");
   const count = projectId ? waiting(sessions).length : 0;
   const keys = useKeys();
   const front = app.activeTab()?.kind;
@@ -52,7 +52,7 @@ export function Stripe() {
 
 export function ToolWindow() {
   const app = useApp();
-  const { tool, toolWidth, width } = useAppState();
+  const { tool, toolWidth, width } = useAppPick("tool", "toolWidth", "width");
   const box = useRef<HTMLElement>(null);
   const narrow = isSmall(width);
   useEffect(() => {

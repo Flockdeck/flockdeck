@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { Announce, Banner, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
@@ -17,7 +17,7 @@ import { compare, readAtRef, readWorking, refLabel, type Side } from "./model.ts
 export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" }> }) {
   const app = useApp();
   const open = useOpen();
-  const { treeTick } = useAppState();
+  const { treeTick } = useAppPick("treeTick", "projectId");
   const file = app.fileRef(tab);
   const buffer = useStore(app.buffers.store).all[fileKey(file)];
   // Unsaved text is the working copy as the editor has it.

@@ -43,7 +43,10 @@ func command(p pty.Pty, exe string, args []string) (*pty.Cmd, error) {
 		return p.Command(node, append([]string{script}, args...)...), nil
 	}
 	const special = "&|<>^%!()\"\r\n"
-	words := []string{syscall.EscapeArg(exe)}
+	// The path is always quoted. syscall.EscapeArg quotes only a path with a
+	// space, and cmd.exe reads &|<>^() in an unquoted one as commands. A
+	// Windows path cannot hold a quote, and % and ! are refused below.
+	words := []string{`"` + exe + `"`}
 	for _, a := range args {
 		if strings.ContainsAny(a, special) {
 			return nil, invalid("%s is a batch file, which cannot be given an argument holding quotes, line breaks or any of &|<>^%%!()", filepath.Base(exe))

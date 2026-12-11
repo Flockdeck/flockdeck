@@ -3,6 +3,7 @@ import { carry, dialMachine, troubleOf, type Remote } from "../net/remote/connec
 import { cleanName, fromBase64url } from "../net/remote/text.ts";
 import { codeOf, type Channel, type Dialing, type Keys } from "../net/remote/secure.ts";
 import { hostId, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
+import { retryOnReturn, type Page } from "../net/wake.ts";
 import type { PairLink } from "./link.ts";
 import type { Passkey } from "./passkey.ts";
 
@@ -28,7 +29,19 @@ interface PairOptions {
   /** How long to wait for the host to answer "It does not match". */
   abortMs?: number;
   now?: () => number;
+  /** Runs run after ms, and returns what cancels it. */
+  later?: (run: () => void, ms: number) => () => void;
+  /** While it is hidden nothing is polled; shown again, it polls at once. */
+  page?: Page;
 }
+
+/** The longest wait between polls while the relay cannot be reached. */
+const maxPollMs = 60_000;
+
+const timeout = (run: () => void, ms: number) => {
+  const t = setTimeout(run, ms);
+  return () => clearTimeout(t);
+};
 
 export interface Pairing {
   readonly state: PairState;
@@ -52,6 +65,10 @@ const text = (v: unknown): string => {
 function core(remote: Remote, options: PairOptions) {
   const listeners = new Set<(s: PairState) => void>();
   const now = options.now ?? Date.now;
+  const later = options.later ?? timeout;
+  const page = options.page ?? (typeof window === "undefined" ? undefined : window);
+  const basePollMs = options.pollMs ?? 3000;
+  let pollMs = basePollMs;
   let state: PairState = { step: "creating" };
   let record: Machine | undefined;
   let channel: Channel | undefined;
@@ -60,7 +77,9 @@ function core(remote: Remote, options: PairOptions) {
   let matched = false;
   let over = false; // an end state: nothing moves it again
   let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelPoll = () => {};
+  let unwatchPage: (() => void) | undefined;
+  let asking = false; // a poll's dial is out
   let answer: ((v: "refused" | "other") => void) | undefined; // set once "It does not match" is chosen
 
   const set = (next: PairState) => {
@@ -68,7 +87,16 @@ function core(remote: Remote, options: PairOptions) {
     over = !["creating", "code", "waiting"].includes(next.step);
     state = next;
     listeners.forEach((l) => l(next));
-    if (over) channel?.close();
+    if (over) {
+      quiet();
+      channel?.close();
+    }
+  };
+
+  const quiet = () => {
+    cancelPoll();
+    unwatchPage?.();
+    unwatchPage = undefined;
   };
 
   const finish = async () => {
@@ -91,23 +119,37 @@ function core(remote: Remote, options: PairOptions) {
   };
 
   // Section 5.2 step 10: with the pairing connection gone, flockdeck/1 says.
-  const poll = () => {
-    clearTimeout(timer);
-    if (over || stopped || verified || answer) return;
-    timer = setTimeout(async () => {
-      const expired = record!.expiresAt !== undefined && now() > Date.parse(record!.expiresAt);
-      try {
-        (await dialMachine(remote, record!)).close();
-        verified = true;
-        await finish();
-      } catch (e) {
-        const trouble = troubleOf(e);
-        if (trouble === "host_key") return set({ step: "wrongHost" });
-        if (trouble === "version") return set({ step: "outdated" });
-        if (expired) return set({ step: "failed" });
-        poll();
+  const ask = async () => {
+    if (over || stopped || verified || answer || asking || page?.document.visibilityState === "hidden") return;
+    asking = true;
+    const expired = record!.expiresAt !== undefined && now() > Date.parse(record!.expiresAt);
+    try {
+      (await dialMachine(remote, record!)).close();
+      verified = true;
+      await finish();
+    } catch (e) {
+      const trouble = troubleOf(e);
+      if (trouble === "host_key") return set({ step: "wrongHost" });
+      if (trouble === "version") return set({ step: "outdated" });
+      const unreached = trouble === "unreachable" || trouble === "limit";
+      if (expired) {
+        // The machine answered and the pairing has expired, so the keys are of no use.
+        // An unreachable relay says nothing: the pairing may have been verified in time.
+        if (!unreached) await remote.vault.dropPending(record!.id);
+        return set({ step: "failed" });
       }
-    }, options.pollMs ?? 3000);
+      pollMs = unreached ? Math.min(pollMs * 2, maxPollMs) : basePollMs;
+      poll();
+    } finally {
+      asking = false;
+    }
+  };
+
+  const poll = () => {
+    cancelPoll();
+    if (over || stopped || verified || answer) return;
+    unwatchPage ??= page && retryOnReturn(page, () => (cancelPoll(), void ask()));
+    cancelPoll = later(() => void ask(), pollMs);
   };
 
   const listen = async () => {
@@ -148,7 +190,7 @@ function core(remote: Remote, options: PairOptions) {
     async doesNotMatch() {
       if (state.step !== "code" && state.step !== "waiting") return;
       const { name, deviceName, id } = record!;
-      clearTimeout(timer);
+      quiet();
       let result: "refused" | "other" = "other";
       if (!verified && channel) {
         const heard = new Promise<"refused" | "other">((resolve) => {
@@ -169,7 +211,7 @@ function core(remote: Remote, options: PairOptions) {
     },
     stop() {
       stopped = true;
-      clearTimeout(timer);
+      quiet();
       dialing?.abort();
       channel?.close();
     },

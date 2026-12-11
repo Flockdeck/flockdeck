@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,6 +67,89 @@ func TestReopeningAProjectKeepsItsID(t *testing.T) {
 	if again.ID != first.ID || again.Name != "mine" || len(p.List()) != 1 {
 		t.Errorf("reopened as %+v, was %s", again, first.ID)
 	}
+}
+
+// blockConfig puts a folder where config.json is saved, which a file cannot
+// replace, so every save fails until the returned func takes it away.
+func blockConfig(t *testing.T, state string) (unblock func()) {
+	t.Helper()
+	path := filepath.Join(state, "config.json")
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, saved, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Opening or closing a project that cannot be saved changes nothing, so the
+// next save, of anything, neither loses a closed project nor lists one twice.
+func TestAProjectChangeThatCannotBeSavedIsNotWrittenLater(t *testing.T) {
+	state, closedRoot, openRoot := t.TempDir(), t.TempDir(), t.TempDir()
+	p, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed, err := p.Open(closedRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := p.Open(openRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Close(closed.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	unblock := blockConfig(t, state)
+	if _, err := p.Open(closedRoot); err == nil {
+		t.Fatal("a reopen that was not saved succeeded")
+	}
+	if err := p.Close(open.ID); err == nil {
+		t.Fatal("a close that was not saved succeeded")
+	}
+	unblock()
+	if err := p.SetValue("theme", "dark"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, q := range []*Projects{p, mustOpenProjects(t, state)} {
+		ids := func(list []proto.Project) []string {
+			var out []string
+			for _, x := range list {
+				out = append(out, x.ID)
+			}
+			return out
+		}
+		if got := ids(q.List()); !slices.Equal(got, []string{open.ID}) {
+			t.Errorf("open projects %v, want %s", got, open.ID)
+		}
+		if got := ids(q.Closed()); !slices.Equal(got, []string{closed.ID}) {
+			t.Errorf("closed projects %v, want %s", got, closed.ID)
+		}
+	}
+}
+
+func mustOpenProjects(t *testing.T, state string) *Projects {
+	t.Helper()
+	p, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 // A closed project's sessions can keep running. The client lists them under

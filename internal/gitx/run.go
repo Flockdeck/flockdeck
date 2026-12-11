@@ -262,6 +262,14 @@ func runTo(parent context.Context, timeout time.Duration, dir string, in io.Read
 // started under would point every status, diff and refresh at an index that is not
 // the checkout's, and the lock this code looks for at the wrong file; the scratch
 // index of a snapshot is given by extra, deliberately.
+//
+// No git started here has a terminal, so none may open an editor: one that
+// did (rebase --continue, merge --continue) would wait for it until its
+// deadline, and the repository's own config could name any program as one.
+// GIT_EDITOR=: tells git to take the message as it is, and wins over an editor
+// this process's environment or the repository names; GIT_SEQUENCE_EDITOR=:
+// does the same for a rebase's list of commits, which sequence.editor names
+// ahead of GIT_EDITOR.
 func gitEnv(extra []string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -270,7 +278,7 @@ func gitEnv(extra []string) []string {
 		}
 		env = append(env, kv)
 	}
-	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_EDITOR=:", "GIT_SEQUENCE_EDITOR=:")
 	return append(env, extra...)
 }
 

@@ -15,7 +15,8 @@ export function Card(p: { tone?: "waiting" | "error"; children: ComponentChildre
   return <div class={p.tone ? "card card-" + p.tone : "card"}>{p.children}</div>;
 }
 
-export const focusable = 'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex]:not([tabindex="-1"])';
+// :not(:disabled) is :enabled, in a form the test DOM also understands.
+export const focusable = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
 
 /**
  * Where a Tab press inside a modal dialog must go to keep focus in it: the

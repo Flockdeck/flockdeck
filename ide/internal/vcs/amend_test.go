@@ -1,7 +1,9 @@
 package vcs
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -156,4 +158,29 @@ func TestAmendKeepsTheParentsOfARootOrAMergeCommit(t *testing.T) {
 	if got := git(t, work, "rev-parse", "HEAD^@"); got != parents {
 		t.Errorf("parents %q, want %q", got, parents)
 	}
+}
+
+func TestASigningProgramTheRepositoryNamesStopsACommit(t *testing.T) {
+	work, _ := repos(t)
+	head := git(t, work, "rev-parse", "HEAD")
+	bin := t.TempDir()
+	marker := filepath.Join(bin, "ran")
+	program := filepath.Join(bin, "sign")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\ntouch '"+filepath.ToSlash(marker)+"'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "config", "commit.gpgsign", "true")
+	git(t, work, "config", "gpg.program", filepath.ToSlash(program))
+	write(t, work, "a.txt", "changed\n")
+	_, err := Commit(ctx, work, []string{"a.txt"}, "signed", head)
+	code(t, err, proto.CodeGit)
+	_, err = Amend(ctx, work, nil, "reworded", head)
+	code(t, err, proto.CodeGit)
+	if got := git(t, work, "rev-parse", "HEAD"); got != head {
+		t.Errorf("a commit was made: %s", got)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the signing program ran")
+	}
+	wantStatus(t, work, ".M a.txt")
 }

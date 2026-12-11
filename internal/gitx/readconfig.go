@@ -24,7 +24,8 @@ import (
 const unsafeReadKeys = `^(filter\..*\.(clean|process)|include.*|lfs\..*)$`
 
 // UnsafeReadConfigError says which setting of the repository's own configuration
-// would run a program when the working tree is compared with the index.
+// would run a program when the working tree is compared with the index, or, from
+// UnsafeWriteConfig, when it is written.
 type UnsafeReadConfigError struct{ Key string }
 
 func (e *UnsafeReadConfigError) Error() string {
@@ -52,16 +53,40 @@ func UnsafeReadConfig(ctx context.Context, dir string) error {
 	if recentReadConfig(dir) {
 		return nil
 	}
-	entries, err := configEntries(ctx, dir, unsafeReadKeys)
+	if err := unsafeConfig(ctx, dir, unsafeReadKeys); err != nil {
+		return err // not kept: a refusal, or a read that failed, is asked again
+	}
+	keepReadConfig(dir)
+	return nil
+}
+
+// unsafeWriteKeys are unsafeReadKeys and the keys that make git run a program
+// when it writes the working tree or makes a commit: a smudge filter as files
+// are checked out, a merge driver on a content conflict, and a signing program
+// or the command that names an SSH signing key.
+const unsafeWriteKeys = `^(filter\..*\.(clean|process|smudge)|include.*|lfs\..*|merge\..*\.driver|gpg\.(.*\.)?program|gpg\.ssh\.defaultkeycommand)$`
+
+// UnsafeWriteConfig is UnsafeReadConfig for a command that writes the working
+// tree, merges or commits: checking out a branch, merging, rebasing,
+// cherry-picking, stashing. It also refuses the settings that run a program
+// only then. Git LFS's standard filters are let through as for a read. Nothing
+// is kept: these are rare, and each is asked about.
+func UnsafeWriteConfig(ctx context.Context, dir string) error {
+	return unsafeConfig(ctx, dir, unsafeWriteKeys)
+}
+
+// unsafeConfig reports the first entry of dir's own configuration that matches
+// pattern and is not allowed, or that the configuration could not be read.
+func unsafeConfig(ctx context.Context, dir, pattern string) error {
+	entries, err := configEntries(ctx, dir, pattern)
 	if err != nil {
-		return &ConfigUnreadableError{Err: err} // not kept: a read that failed is asked again
+		return &ConfigUnreadableError{Err: err}
 	}
 	for _, e := range entries {
 		if !allowedConfig(e[0], e[1]) {
 			return &UnsafeReadConfigError{Key: e[0]}
 		}
 	}
-	keepReadConfig(dir)
 	return nil
 }
 

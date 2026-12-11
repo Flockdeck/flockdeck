@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { SearchHit } from "../../../proto/ts/proto.ts";
 import { MaxSearchResults } from "../../../proto/ts/proto.ts";
 import { Announce, ErrorText, Placeholder } from "../controls/index.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { plural } from "../app/text.ts";
 import { todoSearch, type SearchState } from "../search/search.ts";
 import { byFile } from "./model.ts";
@@ -14,7 +14,7 @@ const settle = 500;
 
 export function TodoView() {
   const app = useApp();
-  const { projectId = "", checkout, treeTick } = useAppState();
+  const { projectId = "", checkout, treeTick } = useAppPick("projectId", "checkout", "treeTick");
   const [found, setFound] = useState<{ hits: SearchHit[]; state: SearchState }>({ hits: [], state: "running" });
   // The first search runs at once and the ones after a change wait for quiet.
   const [first, setFirst] = useState(true);

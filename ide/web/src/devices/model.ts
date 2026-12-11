@@ -1,7 +1,9 @@
 // The device list's rules, apart from how it is drawn.
 import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { cleanName } from "../net/remote/text.ts";
+import type { Trouble } from "../net/remote/connect.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
+import { clock } from "../app/time.ts";
 
 /** Names were chosen by whoever paired, so they are cleaned before showing. */
 export const deviceName = (d: Pick<Device, "name">): string => cleanName(d.name, "unnamed device");
@@ -39,15 +41,33 @@ export function inDesktopWindow(search = globalThis.location?.search ?? ""): boo
  * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
  * set when this window quit the host, which stopped every session with it.
  */
-export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false, inWindow = false): string {
+/** Either side may be the older one: a page reload fixes the page, an update the machine. */
+export const versionText = (machine: string) =>
+  `This page and ${machine} run different versions of Flockdeck. Reload the page. If that does not help, update Flockdeck on ${machine}.`;
+
+/** How a device that can only watch comes to act. */
+export const raiseText = (machine: string) =>
+  `To act from this device, make it an owner: on ${machine} or an owner device, open Settings, then Devices, and choose Make owner.`;
+
+/** What a device the machine turned away can do about it. */
+export const refusedText = (machine: string) =>
+  `${machine} refused this device. If it was revoked, forget ${machine} here and pair it again.`;
+
+/** The relay turned the connection away at one of its limits (channel.md 8.6). */
+export const limitText = "Too many connections right now.";
+
+export function lostText(machine: string, trouble: Trouble, attempt: number | undefined, quit = false, inWindow = false): string {
+  if (trouble === "version") return versionText(machine);
   const why = quit
     ? inWindow
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
         "Flockdeck was quit, and its sessions were stopped. To use it again, close this window and open Flockdeck."
       : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
-    : refused
-      ? `${machine} refused this device. If it was revoked, pair it again.`
-      : "Your sessions are still running there.";
+    : trouble === "refused"
+      ? refusedText(machine)
+      : trouble === "limit"
+        ? limitText
+        : "Your sessions are still running there.";
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }
 
@@ -80,4 +100,18 @@ export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: bo
   const proved = !g.needsPasskey || g.hasProof;
   const why = !compared && !proved ? "Tick the box and use your passkey first" : !compared ? "Tick the box first" : !proved ? "Use your passkey first" : undefined;
   return { passkey: compared, grant: compared && proved, whyNotGrant: why };
+}
+
+const lastSeenLine = (seen: Date | undefined) =>
+  (seen ? `Last seen ${clock(seen)}. ` : "") +
+  "Check that it is on and online.";
+
+/** The title and line of the unreachable screen. A device the machine turned
+ * away is most likely revoked, so saying the machine may be off would send its
+ * user looking in the wrong place. */
+export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
+  if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
+  if (trouble === "version") return ["Update this page to continue", versionText(machine)];
+  if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
+  return [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }
