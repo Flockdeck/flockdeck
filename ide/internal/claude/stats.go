@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
-	"github.com/jmwri/flockdeck/internal/proctree"
+	"github.com/jmwri/flockdeck/internal/procstat"
 )
 
 // Figures are read only when a client asks, which it does while it shows them:
@@ -18,51 +18,11 @@ const (
 	maxSample = 10 * time.Second
 )
 
-type procMetric struct {
-	cpu     time.Duration // used since it started
-	rss     uint64
-	started uint64 // only comparable with another from this machine
-}
-
 type sampler struct {
 	mu   sync.Mutex
 	at   time.Time
-	cpu  map[int]procMetric // by process id, at the last sample
+	cpu  map[int]procstat.Metric // by process id, at the last sample
 	last []proto.SessionStats
-}
-
-// tree is the process pid and its descendants. A child older than its recorded
-// parent is another process's, whose id has been reused.
-func tree(pid int, kids map[int][]int, read func(int) (procMetric, bool)) map[int]procMetric {
-	out := map[int]procMetric{}
-	root, ok := read(pid)
-	if !ok {
-		return out
-	}
-	out[pid] = root
-	for queue := []int{pid}; len(queue) > 0 && len(out) < proctree.MaxProcs; queue = queue[1:] {
-		for _, kid := range kids[queue[0]] {
-			if _, seen := out[kid]; seen {
-				continue
-			}
-			if m, ok := read(kid); ok && m.started >= out[queue[0]].started {
-				out[kid] = m
-				queue = append(queue, kid)
-			}
-		}
-	}
-	return out
-}
-
-// children maps each running process to the processes it started.
-func children() map[int][]int {
-	kids := map[int][]int{}
-	for pid, parent := range proctree.Parents() {
-		if parent > 0 && parent != pid {
-			kids[parent] = append(kids[parent], pid)
-		}
-	}
-	return kids
 }
 
 // Stats is what each running session's process tree is using.
@@ -80,11 +40,11 @@ func (m *Manager) Stats() proto.SessionStatsList {
 	if since < minSample && m.stats.last != nil {
 		return proto.SessionStatsList{Stats: m.stats.last}
 	}
-	kids := children()
-	seen := map[int]procMetric{}
+	kids := procstat.Children()
+	seen := map[int]procstat.Metric{}
 	list := []proto.SessionStats{}
 	for id, pid := range running {
-		procs := tree(pid, kids, procMetrics)
+		procs := procstat.Tree(pid, kids, procstat.Read)
 		if len(procs) == 0 {
 			continue
 		}
@@ -92,9 +52,9 @@ func (m *Manager) Stats() proto.SessionStatsList {
 		var used time.Duration
 		measured := false
 		for p, now := range procs {
-			s.Memory += int64(now.rss)
-			if before, ok := m.stats.cpu[p]; ok && before.started == now.started {
-				used += now.cpu - before.cpu
+			s.Memory += int64(now.RSS)
+			if before, ok := m.stats.cpu[p]; ok && before.Started == now.Started {
+				used += now.CPU - before.CPU
 				measured = true
 			}
 			seen[p] = now

@@ -31,37 +31,7 @@ var errNotPlain = func(p string) error {
 // it leads to. At most proto.MaxCopyFiles things and proto.MaxCopySize bytes
 // are copied; a copy that fails part way is taken away again.
 func Copy(dir, from, to string) error {
-	a, err := cleanChange(from)
-	if err != nil {
-		return err
-	}
-	b, err := cleanChange(to)
-	if err != nil {
-		return err
-	}
-	if err := refuse(dir, a, b); err != nil {
-		return err
-	}
-	if holds(filepath.Join(dir, a)) {
-		return errProtected
-	}
-	if intoItself(a, b) {
-		return api.Errorf(proto.CodeInvalid, "a folder cannot be copied into itself")
-	}
-	writes.Lock()
-	defer writes.Unlock()
-	return within(dir, func(root *os.Root) error {
-		a, err := guardGit(root, dir, a, false)
-		if err != nil {
-			return err
-		}
-		b, err := guardGit(root, dir, b, false)
-		if err != nil {
-			return err
-		}
-		if intoItself(a, b) {
-			return api.Errorf(proto.CodeInvalid, "a folder cannot be copied into itself")
-		}
+	return betweenPaths(dir, from, to, "copied", func(root *os.Root, a, b string) error {
 		// The source itself is not followed: a link there could lead into
 		// git's own folder, whose files would be copied out as plain ones.
 		src, err := root.Lstat(a)
@@ -75,7 +45,7 @@ func Copy(dir, from, to string) error {
 			if err != nil {
 				return err
 			}
-			return api.Errorf(proto.CodeConflict, "something with that name already exists")
+			return errExists
 		}
 		plan, err := copyPlan(root, a)
 		if err != nil {

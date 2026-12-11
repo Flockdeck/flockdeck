@@ -6,6 +6,7 @@ package vcs
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -227,7 +228,11 @@ func DeleteBranch(ctx context.Context, dir, name string, force bool) (proto.Bran
 	err = gitx.WriteIndex(dir, "", "branch", flag, "--end-of-options", name)
 	if err != nil && !force {
 		// Checked out was refused above, so what is left is git's merged check.
-		return gone, &proto.Error{Code: proto.CodeConflict, Message: name + " has commits that are not merged", Detail: gitFailed(err).(*proto.Error).Detail}
+		refusal := &proto.Error{Code: proto.CodeConflict, Message: name + " has commits that are not merged"}
+		if pe, ok := errors.AsType[*proto.Error](gitFailed(err)); ok {
+			refusal.Detail = pe.Detail
+		}
+		return gone, refusal
 	}
 	return gone, gitFailed(err)
 }

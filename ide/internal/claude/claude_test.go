@@ -459,13 +459,6 @@ func TestStatsCountTheTreeOfThisProcess(t *testing.T) {
 	if second := f.Stats().Stats; second[0].CPUPercent == nil {
 		t.Errorf("no CPU figure: %+v", second)
 	}
-	kids := map[int][]int{1: {2, 3}}
-	read := func(pid int) (procMetric, bool) {
-		return procMetric{started: map[int]uint64{1: 10, 2: 11, 3: 5}[pid]}, true
-	}
-	if got := tree(1, kids, read); len(got) != 2 {
-		t.Errorf("an older child was counted: %v", got)
-	}
 }
 
 func TestEnvironmentDropsTheOuterSession(t *testing.T) {

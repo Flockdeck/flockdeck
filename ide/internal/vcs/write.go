@@ -206,15 +206,13 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if expectedHead != "" && expectedHead != st.Head {
 		return res, coded(proto.CodeConflict, "the branch has a new commit since the changes were listed")
 	}
-	for _, c := range st.Changes {
-		if len(paths) == 0 && c.Conflict {
-			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
+	if len(paths) == 0 {
+		if err := unresolved(st.Changes); err != nil {
+			return res, err
 		}
 	}
-	for _, c := range changes {
-		if c.Conflict {
-			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
-		}
+	if err := unresolved(changes); err != nil {
+		return res, err
 	}
 	// git commit --only refuses a rename that changes only the case of a
 	// name, as an alias of the old one, so such a commit is of the index.
@@ -229,10 +227,8 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		if !whole {
 			why = "a rename of only the case of a name is committed with everything staged"
 		}
-		for _, c := range st.Changes {
-			if staged(c) && !slices.Contains(paths, c.Path) {
-				return res, coded(proto.CodeConflict, why+": select "+c.Path+" too, or unstage it")
-			}
+		if err := stagedLeftOut(st.Changes, paths, why); err != nil {
+			return res, err
 		}
 	}
 	if err := stage(dir, changes); err != nil {
@@ -245,29 +241,9 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		return res, err
 	}
 	defer os.Remove(file)
-	all := func(proto.Change, string) bool { return true }
-	args := []string{"commit", "--only", "-F", file}
-	if amend {
-		args = append(args, "--amend")
-	}
+	stdin, args := commitArgs(file, changes, amend, whole, caseOnly)
 	committing(dir)
-	switch {
-	case whole:
-		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
-	case caseOnly:
-		index := []string{"commit", "-F", file}
-		if amend {
-			index = append(index, "--amend")
-		}
-		err = gitx.WriteIndex(dir, "", index...)
-	case len(changes) == 0:
-		// An amend of the message alone: --only with no paths keeps the
-		// commit's files and leaves whatever is staged out.
-		err = gitx.WriteIndex(dir, "", args...)
-	default:
-		err = gitx.WriteIndex(dir, specs(changes, all), onStdin(args...)...)
-	}
-	if err != nil {
+	if err := gitx.WriteIndex(dir, stdin, args...); err != nil {
 		// git answers this with the whole of git status, which can read as if
 		// there were something to commit: a file listed as changed may differ
 		// only in what git normalizes away, such as line endings.
@@ -285,6 +261,51 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		return res, amendedExpected(ctx, dir, res.Commit, expectedHead)
 	}
 	return res, nil
+}
+
+// unresolved refuses a commit of changes that hold a merge conflict.
+func unresolved(changes []proto.Change) error {
+	for _, c := range changes {
+		if c.Conflict {
+			return coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
+		}
+	}
+	return nil
+}
+
+// stagedLeftOut refuses a commit that git makes of the whole index when
+// something staged is not among paths; why says why it is made whole.
+func stagedLeftOut(changes []proto.Change, paths []string, why string) error {
+	for _, c := range changes {
+		if staged(c) && !slices.Contains(paths, c.Path) {
+			return coded(proto.CodeConflict, why+": select "+c.Path+" too, or unstage it")
+		}
+	}
+	return nil
+}
+
+// commitArgs is how git commit is run: the pathspecs it reads on stdin, if
+// any, and its arguments. A stopped merge, cherry-pick or revert is committed
+// whole and is never amended; a rename of only a name's case is committed
+// from the index; an amend of the message alone is --only with no paths,
+// which keeps the commit's files and leaves whatever is staged out; anything
+// else is --only the changes.
+func commitArgs(file string, changes []proto.Change, amend, whole, caseOnly bool) (stdin string, args []string) {
+	if whole {
+		return "", []string{"commit", "-F", file}
+	}
+	args = []string{"commit", "-F", file}
+	if !caseOnly {
+		args = append(args, "--only")
+	}
+	if amend {
+		args = append(args, "--amend")
+	}
+	if caseOnly || len(changes) == 0 {
+		return "", args
+	}
+	all := func(proto.Change, string) bool { return true }
+	return specs(changes, all), onStdin(args...)
 }
 
 // committing is called just before git commit runs, for a test to move the

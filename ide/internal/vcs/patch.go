@@ -28,22 +28,16 @@ func Patch(ctx context.Context, dir string, paths []string) (proto.DiffResult, e
 	if err != nil {
 		return none, err
 	}
-	args := append([]string(nil), diffArgs...)
-	if st.Head == "" {
-		args = append(args, emptyTree(ctx, dir))
-	} else {
-		args = append(args, "HEAD")
-	}
-	args = append(args, "--")
+	args := append(append([]string(nil), diffArgs...), lastCommit(ctx, dir, st), "--")
 	for _, p := range paths {
 		if err := visible(dir, p); err != nil {
 			return none, err
 		}
-		args = append(args, literal(p))
-		// A rename is shown as one only with both names.
-		if c, ok := find(st.Changes, p); ok && c.From != "" {
-			args = append(args, literal(c.From))
+		c, ok := find(st.Changes, p)
+		if !ok {
+			c = proto.Change{Path: p}
 		}
+		args = append(args, withSource(c)...)
 	}
 	return readDiff(ctx, dir, args)
 }

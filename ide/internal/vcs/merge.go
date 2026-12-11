@@ -228,20 +228,12 @@ func replaceFile(root *os.Root, name string, data []byte, mode fs.FileMode) erro
 // mergeMessage is the message git prepared for the merge under way, without
 // its comment lines, or "" when there is none.
 func mergeMessage(ctx context.Context, dir string) string {
-	path, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--git-path", "MERGE_MSG")
+	text, err := readGitFile(ctx, dir, "MERGE_MSG", 64<<10)
 	if err != nil {
 		return ""
 	}
-	path = strings.TrimSpace(path)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
-	}
-	b, err := os.ReadFile(path)
-	if err != nil || len(b) > 64<<10 {
-		return ""
-	}
 	var lines []string
-	for _, l := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
+	for _, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		if !strings.HasPrefix(l, "#") {
 			lines = append(lines, l)
 		}
