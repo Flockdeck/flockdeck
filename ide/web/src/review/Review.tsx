@@ -262,7 +262,8 @@ export function BranchDiff({ checkout }: { checkout: string }) {
           {merge.uncommittedHidden && (
             <>
               <h3 class="review-group">Not committed yet</h3>
-              <Placeholder>{merge.uncommittedHidden}</Placeholder>
+              {/* It names the setting, which the repository's config holds. */}
+              <Placeholder>{visible(merge.uncommittedHidden)}</Placeholder>
             </>
           )}
           {merge.uncommittedFiles.length > 0 && (

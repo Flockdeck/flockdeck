@@ -46,3 +46,9 @@ test("each listed file shows its own hunks, whatever its name holds", { timeout:
   assert.match(link!, /^l.*file.*target/);
   assert.match(z!, /^z\.txt.*zed/);
 });
+
+test("why the uncommitted work is not shown spells out the characters of the setting it names", { timeout: 20000 }, async (t) => {
+  const { view } = await branchDiff(t, { uncommittedHidden: "Work not committed yet is not shown: filter.a‮b.clean runs a program." });
+  await until(() => view.root.textContent!.includes("Not committed yet"));
+  assert.match(view.root.textContent!, /filter\.a\\u\{202e\}b\.clean/);
+});
