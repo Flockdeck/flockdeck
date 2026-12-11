@@ -139,6 +139,20 @@ Fixes:
   takes 25 ms and deletes them afterwards.
 - The window opens about 80 ms sooner when it starts the host. It looked
   for the new host every 100 ms and now looks every 10 ms.
+- A phone or browser paired with a desktop whose Flockdeck Remote trial
+  or subscription has ended says so, and to subscribe in Flockdeck on the
+  desktop under Settings > Remote and account. It said the machine could
+  not be reached and to check that it was on.
+- When the relay restarts, the host tries again every 0.5 to 1.5 s for
+  about a minute, instead of backing off towards a minute between tries,
+  so it is back within seconds of the relay.
+- The remote client asks for its channel code while its script loads,
+  which saves one round trip before the machine list shows.
+- The Remote account calls each machine a desktop throughout Settings and
+  `flockdeck remote`, where it said computer in some places.
+- The host does less for a session's output and for its check of
+  branches every 2 seconds. A chunk of output cost a quarter of the time,
+  and on Windows a check of 500 branches took 0.76 ms instead of 27 ms.
 
 ## v1.0.11 (11 December 2026)
 
