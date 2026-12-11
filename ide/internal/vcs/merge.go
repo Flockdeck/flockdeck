@@ -129,12 +129,13 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 
 // branchDiffArgs are the options of every diff of a branch that review
 // shows or acts on: the merge preview's and the one UndoHunk checks a hunk
-// against, so that the hunk shown is the hunk checked. Renames are found as
-// the repository's config says, for both alike. The index lines name the
+// against, so that the hunk shown is the hunk checked. Renames are found
+// whatever diff.renames says, so the review's per-file counts, which ask for
+// them too, pair with the patch file by file. The index lines name the
 // blobs in full, which the window keys a file's viewed mark on. Paths are
 // named from the top of the repository whatever diff.relative says, as git
 // apply reads them; -c, as --no-relative is newer than the git supported.
-var branchDiffArgs = []string{"-c", "diff.relative=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index"}
+var branchDiffArgs = []string{"-c", "diff.relative=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", "--find-renames"}
 
 // branchStat are the arguments of a branch diff's per-file counts, with the
 // options the patch has, one file to a line: renames are not paired, as the

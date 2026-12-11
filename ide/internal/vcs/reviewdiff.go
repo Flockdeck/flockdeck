@@ -20,8 +20,8 @@ func reviewDiff(ctx context.Context, dir, span string) (patch string, list []pro
 	if err != nil {
 		return "", nil, false, err
 	}
-	args := append(append([]string{}, branchDiffArgs...), "--numstat", "-z", span, "--")
-	stat, statCut, err := gitx.ReadOnlyPrefix(ctx, dir, maxLogRead, args...)
+	// Renames paired, as the patch pairs them, so each file is one record.
+	stat, statCut, err := gitx.ReadOnlyPrefix(ctx, dir, maxLogRead, branchStat(span, "-z", "--find-renames")...)
 	if err != nil {
 		return "", nil, false, gitFailed(err)
 	}

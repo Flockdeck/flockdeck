@@ -88,3 +88,34 @@ func TestNumstatAndChunksAreReadAsGitWritesThem(t *testing.T) {
 		t.Fatal("an uncut patch lost its last file")
 	}
 }
+
+// A renamed file is one file with its old name, its hunks its own, whatever
+// diff.renames says: the counts and the patch find renames alike.
+func TestARenamedFileIsOneFileOfTheReviewDiff(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "n.txt", twenty(nil))
+	commitAll(t, main, "twenty")
+	git(t, main, "config", "diff.renames", "false")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	git(t, side, "mv", "n.txt", "moved.txt")
+	write(t, side, "moved.txt", twenty(map[int]string{15: "fifteen by the agent"}))
+	write(t, side, "b.txt", "added\n")
+	commitAll(t, side, "agent")
+
+	s, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.DiffFiles) != 2 {
+		t.Fatalf("files %+v", s.DiffFiles)
+	}
+	for _, f := range s.DiffFiles {
+		if f.Cut {
+			t.Fatalf("%s was cut: the counts and the patch disagree", f.Path)
+		}
+	}
+	if m := s.DiffFiles[1]; m.Path != "moved.txt" || m.From != "n.txt" || m.Added != 1 || !strings.Contains(s.Diff, "rename to moved.txt") {
+		t.Fatalf("moved.txt %+v\n%s", m, s.Diff)
+	}
+}
