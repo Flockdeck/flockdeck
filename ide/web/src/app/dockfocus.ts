@@ -60,6 +60,42 @@ function focusTerminal(): void {
 /** The editor's focus: the active tab of the focused group, or an editor in it. */
 const editorFocus = () => document.querySelector<HTMLElement>("main.groups [role=tab][aria-selected=true], main.groups [contenteditable=true]");
 
+/** Into the editor: the text of the focused group's file, else its tab. */
+export function focusEditor(): void {
+  const group = document.querySelector("main.groups .group.is-focused") ?? document.querySelector("main.groups .group");
+  const target = group?.querySelector<HTMLElement>(".group-body [contenteditable=true]") ?? group?.querySelector<HTMLElement>("[role=tab][aria-selected=true]");
+  target?.focus();
+}
+
+// The regions F6 moves between, in the order the page has them.
+const regions = "header.toolbar, .stripe-bar, .dock-area, main.groups, .pane-float, footer.statusbar";
+// Where the focus was in each region, to go back to.
+const lastIn = new WeakMap<Element, HTMLElement>();
+
+/** Moves the focus to the next region, or with step -1 the one before, as F6 and Shift+F6 do. */
+export function cycleRegion(step: 1 | -1): void {
+  const all = [...document.querySelectorAll(regions)].filter((r) => !r.parentElement?.closest(regions));
+  if (!all.length) return;
+  const active = document.activeElement as HTMLElement | null;
+  const here = all.findIndex((r) => r.contains(active));
+  if (here >= 0 && active) lastIn.set(all[here]!, active);
+  const next = all[(here < 0 ? (step > 0 ? 0 : all.length - 1) : here + step + all.length) % all.length]!;
+  const kept = lastIn.get(next);
+  if (kept?.isConnected && next.contains(kept)) return kept.focus();
+  if (next.matches("main.groups")) return focusEditor();
+  [...next.querySelectorAll<HTMLElement>(focusable)].find(usable)?.focus();
+}
+
+/**
+ * Whether Esc at this element goes back to the editor, as in JetBrains IDEs:
+ * from a pane outside the editor, unless a field or a menu takes the Esc.
+ */
+export function escapesToEditor(target: Element): boolean {
+  if (!target.closest("[data-pane]") || target.closest("main.groups")) return false;
+  if (target.closest("input, textarea, select, [contenteditable=true], .term, [role=menu], [role=dialog]")) return false;
+  return !document.querySelector("[role=menu], [role=dialog]");
+}
+
 let beforeTool: HTMLElement | null = null;
 
 /** The tool windows a shortcut shows, as the stripe names them. */

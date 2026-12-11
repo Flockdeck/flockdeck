@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Button, Dialog, Switch } from "../controls/index.ts";
 import { PushDevices } from "./PushDevices.tsx";
+import { clock } from "../app/time.ts";
 
 const cannot = "This browser cannot show notifications from this page.";
 
@@ -43,9 +44,43 @@ export function NotificationSettings() {
   );
 }
 
+/** The notices this window has shown, newest first. One about a session opens it. */
+export function RecentNotices({ onOpen }: { onOpen: () => void }) {
+  const app = useApp();
+  const { notices, sessions = [] } = useAppPick("notices", "sessions");
+  return (
+    <section class="recent-notices" aria-label="Recent notices">
+      <h3>Recent</h3>
+      {notices.length === 0 ? (
+        <p class="muted">No notices yet. Those this window shows are listed here.</p>
+      ) : (
+        <ul class="recent-notices-list">
+          {notices.map((n, i) => {
+            const there = n.sessionId && sessions.some((s) => s.id === n.sessionId);
+            return (
+              <li key={i}>
+                <span class="muted">{clock(n.at)}</span>{" "}
+                {there ? (
+                  <Button small variant="link" onClick={() => (onOpen(), app.openSession(n.sessionId!))}>
+                    {n.text}
+                  </Button>
+                ) : (
+                  <span>{n.text}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function NotificationsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Notifications" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
+      <RecentNotices onOpen={onClose} />
+      <h3>Settings</h3>
       <NotificationSettings />
     </Dialog>
   );

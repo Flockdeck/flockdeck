@@ -23,6 +23,8 @@ export interface ButtonProps {
    * with the text, so that speech input can still name the button by it.
    */
   label?: string;
+  /** What the button does, shown on hover while it can be used. */
+  hint?: string;
   children: ComponentChildren;
 }
 
@@ -50,7 +52,7 @@ export function Button(p: ButtonProps) {
         class={classes[p.variant ?? "secondary"] + (p.small ? " btn-small" : "")}
         aria-disabled={off ? "true" : undefined}
         aria-describedby={p.disabledReason ? why : undefined}
-        title={p.disabledReason}
+        title={p.disabledReason ?? p.hint}
         aria-busy={p.busyLabel !== undefined ? true : undefined}
         aria-pressed={p.pressed}
         aria-label={p.label}

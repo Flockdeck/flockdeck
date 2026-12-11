@@ -3,6 +3,7 @@ import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
+import { addNotice, type Notice } from "../notify/recent.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
@@ -126,6 +127,8 @@ export interface State {
   command: { chip: string; find?: boolean; query?: string; mask?: string } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
+  /** The notices this window has shown, newest first. */
+  notices: Notice[];
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
   /** What this window answered, by request id. */
@@ -224,11 +227,21 @@ export class Controller {
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
-      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [],
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
+    // Each notice shown is kept for the Notifications dialog.
+    let shown: Toast | undefined;
+    this.#offs.push(
+      store.subscribe(() => {
+        const { toast, notices } = store.get();
+        if (toast === shown) return;
+        shown = toast;
+        if (toast) store.set({ notices: addNotice(notices, { text: toast.text, at: new Date(), sessionId: toast.sessionId }) });
+      }),
+    );
     const readOnly = () => this.readOnly;
     const say = (text: string) => this.say(text);
     const attempt = (action: () => Promise<unknown>) => this.attempt(action);

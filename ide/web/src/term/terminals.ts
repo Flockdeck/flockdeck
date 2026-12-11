@@ -16,7 +16,8 @@ import { watchTouch } from "./touch.ts";
 import { cleanPastes } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
 import { fitFont } from "./fit.ts";
-import { watchLinks } from "./links.ts";
+import { watchFileLinks, watchLinks } from "./links.ts";
+import { fileOpener } from "./files.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
 const decorations = (accent: string): ISearchOptions["decorations"] => ({
@@ -57,6 +58,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   term.loadAddon(search);
   // Disposed with the terminal.
   term.options.linkHandler = watchLinks(term, isMac()).handler;
+  watchFileLinks(term, isMac(), fileOpener(app, id));
 
   const errors = new Set<(m: string | undefined) => void>();
   let error: string | undefined;
@@ -91,6 +93,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   term.attachCustomKeyEventHandler((e) => {
     // On a Mac a terminal never gets Cmd, so the app takes it as it takes Alt.
     if ((e.altKey || (isMac() && e.metaKey)) && actionFor(e, "terminal", isMac(), changedOn(app.state.settings))) return false;
+    // F6 and Shift+F6 leave the terminal for the next region.
+    if (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey) return false;
     // Ctrl+C copies only when text is selected.
     if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
     return true;
