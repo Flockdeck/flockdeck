@@ -3,6 +3,7 @@ import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Trouble } from "../net/remote/connect.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
+import { clock } from "../app/time.ts";
 
 /** Names were chosen by whoever paired, so they are cleaned before showing. */
 export const deviceName = (d: Pick<Device, "name">): string => cleanName(d.name, "unnamed device");
@@ -99,4 +100,18 @@ export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: bo
   const proved = !g.needsPasskey || g.hasProof;
   const why = !compared && !proved ? "Tick the box and use your passkey first" : !compared ? "Tick the box first" : !proved ? "Use your passkey first" : undefined;
   return { passkey: compared, grant: compared && proved, whyNotGrant: why };
+}
+
+const lastSeenLine = (seen: Date | undefined) =>
+  (seen ? `Last seen ${clock(seen)}. ` : "") +
+  "Check that it is on and online.";
+
+/** The title and line of the unreachable screen. A device the machine turned
+ * away is most likely revoked, so saying the machine may be off would send its
+ * user looking in the wrong place. */
+export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
+  if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
+  if (trouble === "version") return ["Update this page to continue", versionText(machine)];
+  if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
+  return [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }

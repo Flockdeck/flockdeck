@@ -10,8 +10,9 @@ export const keys = [
   { label: "→", name: "Right", data: "\x1b[C" },
   { label: "⏎", name: "Enter", data: "\r" },
   // Enter (a carriage return) sends Claude's prompt. A line feed, which is
-  // Ctrl+J, starts a new line in it instead: Claude Code lists Ctrl+J for
-  // multi-line input. Unlike "\" then Enter, it does not depend on what is
+  // Ctrl+J, starts a new line in it instead: Claude Code's interactive mode
+  // docs list Ctrl+J for multiline input, working "in any terminal without
+  // configuration". Unlike "\" then Enter, it does not depend on what is
   // before the cursor, and unlike a pasted line break it works whether or not
   // the program asked for bracketed paste.
   { label: "⇧⏎", name: "New line", data: "\n" },
