@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/jmwri/flockdeck/internal/siteout"
@@ -143,5 +146,70 @@ func TestRun(t *testing.T) {
 
 	if err := run(t.TempDir(), self, filepath.Join(out, "no-such-dir"), defaultURL, defaultRepo); err == nil {
 		t.Error("a run with no Using Flockdeck pages: no error")
+	}
+}
+
+// The stylesheet and the fonts are served under fingerprinted names, which
+// nginx keeps for a year, so a changed file has to have a new name: the
+// pages link the stylesheet and the preloaded font by theirs, and the
+// stylesheet the fonts by theirs. A run removes the earlier copies, by their
+// plain names or older fingerprints, and nothing else.
+func TestRunFingerprintsTheAssets(t *testing.T) {
+	section := func(order []string) string {
+		dir := t.TempDir()
+		for _, slug := range order {
+			if err := os.WriteFile(filepath.Join(dir, slug+".md"), []byte("# "+slug+"\n\nText.\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	out := t.TempDir()
+	stale := []string{"docs.css", "docs.0123456789.css", "fonts/ibm-plex-sans.woff2", "fonts/jetbrains-mono.abcdef0123.woff2"}
+	for _, name := range append([]string{"CNAME", "fonts/other.woff2"}, stale...) {
+		if err := siteout.Write(out, name, []byte("old")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := run(out, section(selfHostOrder), section(ideOrder), defaultURL, defaultRepo); err != nil {
+		t.Fatal(err)
+	}
+
+	read := func(name string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	fingerprinted := regexp.MustCompile(`\.[0-9a-f]{10}(\.\w+)$`)
+	linked := regexp.MustCompile(`(?:href="|url\(")/((?:fonts/)?[\w-]+\.[0-9a-f]{10}\.(?:css|woff2))`)
+	for _, page := range []string{"index.html", "ide/" + ideOrder[0] + ".html"} {
+		refs := linked.FindAllStringSubmatch(read(page), -1)
+		if len(refs) != 2 {
+			t.Fatalf("%s links %d fingerprinted files, want the stylesheet and the font it preloads", page, len(refs))
+		}
+		for _, m := range refs {
+			body := read(m[1])
+			plain := fingerprinted.ReplaceAllString(m[1], "$1")
+			if got := siteout.Fingerprint(plain, []byte(body)); got != m[1] {
+				t.Errorf("%s is linked as %s, but its content is fingerprinted %s", plain, m[1], got)
+			}
+		}
+	}
+	css := read(regexp.MustCompile(`href="/(docs\.[0-9a-f]{10}\.css)"`).FindStringSubmatch(read("index.html"))[1])
+	if fonts := linked.FindAllStringSubmatch(css, -1); len(fonts) != 2 {
+		t.Errorf("the stylesheet names %d fingerprinted fonts, want 2", len(fonts))
+	}
+	for _, name := range stale {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(name))); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the earlier copy %s is still there", name)
+		}
+	}
+	for _, name := range []string{"CNAME", "fonts/other.woff2", "fonts/OFL-IBMPlexSans.txt", "favicon.ico"} {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(name))); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

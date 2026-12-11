@@ -160,8 +160,14 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	}
 	s := site{URL: strings.TrimRight(url, "/"), Repo: strings.TrimRight(repo, "/")}
 
-	layout, err := template.New("layout").Funcs(template.FuncMap{"mark": func() template.HTML { return brand.Wordmark }}).
-		ParseFS(assets, "assets/layout.html.tmpl")
+	st, err := staticFiles()
+	if err != nil {
+		return err
+	}
+	layout, err := template.New("layout").Funcs(template.FuncMap{
+		"mark":  func() template.HTML { return brand.Wordmark },
+		"asset": st.asset,
+	}).ParseFS(assets, "assets/layout.html.tmpl")
 	if err != nil {
 		return fmt.Errorf("parse the layout: %w", err)
 	}
@@ -198,27 +204,10 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	}
 	files["index.html"] = home
 
-	css, err := assets.ReadFile("assets/docs.css")
-	if err != nil {
-		return err
+	for name, body := range st.text {
+		files[name] = body
 	}
-	if css, err = brand.WithTokens(siteout.LF(css)); err != nil {
-		return fmt.Errorf("docs.css: %w", err)
-	}
-	files["docs.css"] = css
-
-	binary := map[string][]byte{}
-	branded, err := brand.Assets()
-	if err != nil {
-		return err
-	}
-	for _, a := range branded {
-		if a.Text {
-			files[a.Name] = a.Body
-		} else {
-			binary[a.Name] = a.Body
-		}
-	}
+	binary := st.binary
 
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return fmt.Errorf("create the output directory: %w", err)
@@ -234,6 +223,9 @@ func run(out, contentDir, ideDir, url, repo string) error {
 		}
 	}
 	if err := removeStalePages(out, files); err != nil {
+		return err
+	}
+	if err := st.removeStaleAssets(out); err != nil {
 		return err
 	}
 
