@@ -78,6 +78,14 @@ Features:
   `flockdeck remote enable` and `flockdeck remote status` print it with
   its code in a terminal. A join code for another desktop comes with a QR
   code of the code, for a phone to carry it there.
+- `flockdeck remote join-code` makes a one-time code that puts another
+  desktop on this relay account, as Settings does. It prints the code,
+  when it expires, the command to run on the other desktop, and the code
+  as a QR code. Like a pairing link, it is not shown in an IDE terminal.
+- On the phone, the Sessions tab says how many sessions are waiting for
+  an answer, from whichever tab is open.
+- The phone's Open the full IDE has a way back: Phone layout, in the
+  status bar.
 - The remote page with no machine paired says to scan the code shown in
   Flockdeck on the desktop, under Settings > Remote and account > Pair a
   device.
@@ -94,6 +102,18 @@ Features:
 
 Fixes:
 
+- On the phone, a notice is as wide as the screen and sits just above the
+  tab bar, within the thumb's reach. At 320 px it was cut off.
+- On an iPhone, the screen keyboard no longer hides the field being typed
+  in. While the keyboard is up, the tab bar and the terminal's tools make
+  room for what is typed.
+- A phone turned on its side keeps the phone layout and the open screen.
+  A touch screen whose short side is under 600 px is a phone either way
+  up; a desktop browser of any size still gets the desktop window.
+- The phone's Review reads each file's diff once as it opens, not twice,
+  and two changed files with the same name show their folders, dimmed.
+- The phone terminal's Rename and End session share the row of its other
+  tools, which leaves the terminal a line more.
 - A Watch device no longer sees actions it cannot take, such as Fetch,
   Commit, Revert, Rename and New session, in buttons or menus. Checkboxes
   and switches, which also show a setting, stay and are disabled. Wherever
