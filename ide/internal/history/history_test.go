@@ -447,3 +447,38 @@ func TestOneChurningFileGivesUpItsOwnOldVersionsFirst(t *testing.T) {
 		t.Errorf("big.json keeps %d versions", n)
 	}
 }
+
+// A write the disk had no room for leaves a line with no newline. The next
+// entry is its own line all the same, and is listed.
+func TestAnEntryAfterAWriteCutShortIsKept(t *testing.T) {
+	dir := t.TempDir()
+	s, err := OpenDisk(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add(Entry{ID: "1", Dir: "/w", Path: "a.txt", Hash: "aaa111"}, []byte("one")); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(s.logPath(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"op":"add","entry":{"id":"2","di`); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if err := s.Add(Entry{ID: "3", Dir: "/w", Path: "a.txt", Hash: "ccc333"}, []byte("three")); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.Entries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, e := range all {
+		ids = append(ids, e.ID)
+	}
+	if !slices.Equal(ids, []string{"1", "3"}) {
+		t.Errorf("listed %v, want [1 3]", ids)
+	}
+}

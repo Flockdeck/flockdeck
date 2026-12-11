@@ -16,6 +16,9 @@ Fixes:
   node_modules, is no longer read in full once a second. The host watches
   its time instead and reports the folder when a file is added, removed or
   renamed in it.
+- After the disk ran out of room during a local history write, the next
+  version recorded could be lost along with the cut-short one. Each now
+  starts on a line of its own, and a write that fails is taken back.
 
 ## v1.0.10 (11 December 2026)
 
