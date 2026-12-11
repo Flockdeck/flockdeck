@@ -1,4 +1,6 @@
 // The line along the bottom of the window: what needs attention, and where the cursor is.
+import { useStore } from "./store.ts";
+import { clashCount } from "../trees/forecast.ts";
 import { useContext } from "preact/hooks";
 import { useApp, useAppPick } from "./ctx.ts";
 import { isSmall } from "./layout.ts";
@@ -27,6 +29,8 @@ export function StatusBar() {
   const queue = projectId ? waiting(sessions) : [];
   const offscreen = queue.find((s) => !app.visibleSessions().includes(s.id));
   const overlaps = shared(sessions.filter((s) => s.projectId === projectId)).length;
+  const forecast = useStore(app.forecast.store);
+  const clashes = forecast.projectId === projectId ? clashCount(forecast.list) : 0;
   const working = sessions.filter((s) => s.state === "working").length;
   const conflicts = typeof status === "object" ? status.changes.filter((c) => c.conflict).length : 0;
   const small = isSmall(width);
@@ -48,6 +52,11 @@ export function StatusBar() {
       {overlaps > 0 && !small && (
         <button type="button" class="status-item is-waiting" onClick={() => app.open({ kind: "trees" })}>
           {plural(overlaps, "overlap warning")}
+        </button>
+      )}
+      {clashes > 0 && !small && (
+        <button type="button" class="status-item" title="Working trees whose work git predicts will conflict when merged. Opens Worktrees." onClick={() => app.open({ kind: "trees" })}>
+          {plural(clashes, "predicted conflict")}
         </button>
       )}
       {conflicts > 0 && (

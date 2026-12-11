@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -57,6 +57,8 @@ export class FakeHost {
   /** What vcs.worktrees.ignored answers. */
   ignored: IgnoredFiles = { count: 0, bytes: 0, paths: [] };
   worktrees: Worktree[] = [{ path: "/work/orchard", branch: "main", main: true, kept: "the project folder" }];
+  /** What vcs.worktrees.list says two trees share, and git predicts will conflict. */
+  overlaps: Overlap[] = [];
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
   keys: Key[] = [];
@@ -1198,7 +1200,7 @@ export class FakeHost {
         if (this.notGit) throw new HostError("git", "fatal: not a git repository");
         return { current: this.branch, branches: this.branches };
       case "vcs.worktrees.list":
-        return { worktrees: this.worktrees, overlaps: [] };
+        return { worktrees: this.worktrees, overlaps: this.overlaps };
       case "vcs.worktrees.create": {
         const w = { path: `/work/${p.branch}`, branch: p.branch, merged: true };
         this.worktrees.push(w);

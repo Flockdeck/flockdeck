@@ -10,11 +10,14 @@ import { ago, checkoutName, dot, needsLine, otherFolders, stateLine, waiting } f
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
+import { useStore } from "../app/store.ts";
+import { clashText, sessionClashes } from "../trees/forecast.ts";
 
 function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => void; onMenu: (e: Event) => void }) {
   const app = useApp();
   useAppPick("sessions", "conn");
   const s = p.session;
+  const clashes = sessionClashes(useStore(app.forecast.store), s);
   const parent = app.state.sessions?.find((x) => x.id === s.parentId);
   const offline = app.state.conn.status !== "connected";
   return (
@@ -39,6 +42,20 @@ function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => voi
         {parent ? `, started by ${parent.name}` : ""}
         {offline ? " (last seen)" : ""}
       </span>
+      {/* Quiet, and part of the row's name for a screen reader; a click opens
+          the Worktrees page, as the row's menu does from the keyboard. */}
+      {clashes.length > 0 && (
+        <span
+          class="list-line forecast-mark"
+          title={`${clashText(clashes)} Opens Worktrees.`}
+          onClick={(e) => {
+            e.stopPropagation();
+            app.open({ kind: "trees" });
+          }}
+        >
+          {clashText(clashes)}
+        </span>
+      )}
     </button>
   );
 }

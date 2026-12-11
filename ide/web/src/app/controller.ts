@@ -18,6 +18,7 @@ import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
 import { Debug } from "../debug/debug.ts";
 import { Tests } from "../testing/tests.ts";
+import { Forecast } from "../trees/forecast.ts";
 import { Templates } from "../templates/model.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
@@ -156,6 +157,7 @@ export class Controller {
   readonly debug: Debug;
   readonly tests: Tests;
   readonly templates: Templates;
+  readonly forecast: Forecast;
 
   /** Names this window to the host, for as long as the page is open. */
   readonly windowId = crypto.randomUUID();
@@ -205,6 +207,7 @@ export class Controller {
       show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
     });
     this.templates = new Templates(transport);
+    this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine });
     this.tests = new Tests({
       transport, readOnly, attempt, say,
       here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
@@ -235,8 +238,13 @@ export class Controller {
         }
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
         this.#git.refreshStatusSoon();
+        this.forecast.soon();
       }),
-      transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.#git.refreshStatusSoon()),
+      transport.on("vcs.changed", (e) => {
+        if (e.projectId !== this.state.projectId) return;
+        this.#git.refreshStatusSoon();
+        void this.forecast.load(e.projectId);
+      }),
       transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
     this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#followFiles());
@@ -245,6 +253,7 @@ export class Controller {
 
   dispose(): void {
     this.#git.dispose();
+    this.forecast.dispose();
     this.lsp.dispose();
     this.#offs.forEach((off) => off());
     this.#termGone.forEach((l) => l());
@@ -470,6 +479,7 @@ export class Controller {
     await this.runs.load(projectId ?? "");
     await this.debug.load(projectId ?? "");
     await this.tests.load(projectId ?? "");
+    void this.forecast.load(projectId);
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) {

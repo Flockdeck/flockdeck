@@ -1542,3 +1542,6 @@ button.status-item.is-offscreen {
   }
 }
 
+.forecast-mark {
+  cursor: pointer;
+}
