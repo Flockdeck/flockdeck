@@ -93,6 +93,14 @@ export class FakeHost {
   head = "1111111";
   /** The message of a merge under way, if there is one. */
   merging: string | undefined;
+  /** An operation under way other than a merge, told to an Owner only. */
+  operation: "cherry-pick" | "rebase" | undefined;
+  /** Local branches for vcs.refs, beside branches; merged unless listed in unmerged. */
+  unmerged = new Set<string>();
+  remoteBranches: string[] = [];
+  stashList: { id: string; message: string; date: string }[] = [];
+  /** Files an operation stops on, as conflicts. */
+  stopOn: string[] = [];
   ahead = 0;
   behind = 0;
   earlier: { conversationId: string; title: string; updatedAt: string }[] = [];
@@ -343,6 +351,7 @@ export class FakeHost {
         head: this.head,
         changes: this.changes.get(p.projectId) ?? [],
         ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
+        ...(this.operation && this.role === "owner" && { operation: this.operation }),
       };
     };
     switch (method) {
@@ -873,7 +882,58 @@ export class FakeHost {
         if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);
         return { commit: "9b01e44" };
-      case "vcs.mergeAbort":
+      case "vcs.abort":
+        this.merging = undefined;
+        this.operation = undefined;
+        return {};
+      case "vcs.continue":
+        this.operation = undefined;
+        return {};
+      case "vcs.refs":
+        return {
+          current: this.branch,
+          local: this.branches.map((name) => ({ name, merged: !this.unmerged.has(name) })),
+          remote: this.remoteBranches,
+        };
+      case "vcs.switch": {
+        const name = p.remote ? p.branch.slice(p.branch.indexOf("/") + 1) : p.branch;
+        if (!p.remote && !this.branches.includes(name)) throw new HostError("not_found", "there is no branch " + name);
+        if (!this.branches.includes(name)) this.branches.push(name);
+        this.branch = name;
+        return {};
+      }
+      case "vcs.branchCreate":
+        if (this.branches.includes(p.name)) throw new HostError("invalid", "a branch with this name already exists");
+        this.branches.push(p.name);
+        if (p.switch) this.branch = p.name;
+        return {};
+      case "vcs.branchRename":
+        this.branches = this.branches.map((b) => (b === p.name ? p.to : b));
+        if (this.branch === p.name) this.branch = p.to;
+        return {};
+      case "vcs.branchDelete":
+        if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
+        this.branches = this.branches.filter((b) => b !== p.name);
+        return {};
+      case "vcs.cherryPick":
+      case "vcs.integrate":
+      case "vcs.unstash": {
+        if (method === "vcs.unstash" && !p.keep) this.stashList = this.stashList.filter((s) => s.id !== p.id);
+        if (this.stopOn.length === 0) return {};
+        this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.integrate" && p.rebase ? "rebase" : undefined;
+        if (method === "vcs.integrate" && !p.rebase) this.merging = "Merge branch '" + p.branch + "'";
+        const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
+        this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
+        return { conflicts: files };
+      }
+      case "vcs.stashes":
+        return { stashes: this.stashList };
+      case "vcs.stash":
+        this.stashList.unshift({ id: "s" + this.#nextId++, message: "On " + this.branch + ": " + (p.message || "WIP"), date: "2026-03-01T10:00:00Z" });
+        this.changes.set(p.projectId, []);
+        return {};
+      case "vcs.stashDrop":
+        this.stashList = this.stashList.filter((s) => s.id !== p.id);
         return {};
       case "vcs.conflicts":
         return { files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true })) };

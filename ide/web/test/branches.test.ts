@@ -1,0 +1,170 @@
+// The Branches popup, cherry-pick from the git log, the stash, and the card for
+// an operation under way.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { App } from "../src/app/ctx.ts";
+import { Dialogs } from "../src/app/Overlays.tsx";
+import { ChangesTool } from "../src/changes/Changes.tsx";
+import { GitLogTab } from "../src/gitlog/GitLog.tsx";
+import { StashesTab } from "../src/gitlog/Stashes.tsx";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import type { Role } from "../../proto/ts/proto.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const id = "a".repeat(40);
+
+async function setup(t: { after(f: () => unknown): void }, role: Role = "owner") {
+  const host = new FakeHost();
+  host.role = role;
+  const project = host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
+  host.branches = ["main", "idea", "old"];
+  host.remoteBranches = ["origin/feature"];
+  host.commits = [{ id, parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject: "A change" }];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: project.id, checkout: "" });
+  await app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: app }, [h(ChangesTool, {}), h(Dialogs, {})]));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+  });
+  await settled();
+  return { host, app, view, projectId: project.id };
+}
+
+/** The dialog open in root, which must be there. */
+const dialog = (root: HTMLElement) => {
+  const d = root.querySelector<HTMLElement>('[role="dialog"]');
+  assert.ok(d, "no dialog is open");
+  return d;
+};
+
+/** Types text into the dialog's field. */
+async function type(root: HTMLElement, text: string) {
+  const field = dialog(root).querySelector<HTMLInputElement>("input")!;
+  field.value = text;
+  await settled(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+}
+
+const sent = (host: FakeHost, method: string) => host.calls.filter((c) => c.method === method).map((c) => c.params);
+
+async function openBranches(view: { root: HTMLElement }) {
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label^="Branches, on"]')!.click());
+  await until(() => !!view.root.querySelector(".branch-list"));
+}
+
+test("a branch picked in the popup is checked out, and a remote one as a tracking branch", { timeout: 20000 }, async (t) => {
+  const { host, view } = await setup(t);
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "idea").click());
+  assert.equal(button(dialog(view.root), "idea").getAttribute("aria-pressed"), "true");
+  await settled(() => button(dialog(view.root), "Check out").click());
+  assert.deepEqual(sent(host, "vcs.switch").map((p) => [p.branch, p.remote]), [["idea", undefined]]);
+  assert.equal(view.root.querySelector(".branch-list"), null, "the popup closed");
+
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "origin/feature").click());
+  await settled(() => button(dialog(view.root), "Check out").click());
+  assert.deepEqual(sent(host, "vcs.switch").at(-1), { projectId: sent(host, "vcs.switch")[0].projectId, checkout: "", branch: "origin/feature", remote: true });
+});
+
+test("deleting a branch asks first, and asks again to force one that is not merged", { timeout: 20000 }, async (t) => {
+  const { host, view } = await setup(t);
+  host.unmerged.add("idea");
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "idea").click());
+  assert.ok(view.root.textContent!.includes("not merged into main"));
+  await settled(() => button(dialog(view.root), "Delete...").click());
+  assert.equal(sent(host, "vcs.branchDelete").length, 0, "nothing is deleted before the answer");
+  await settled(() => button(dialog(view.root), "Delete").click());
+  assert.ok(view.root.textContent!.includes("Delete idea anyway?"));
+  await settled(() => button(dialog(view.root), "Delete anyway").click());
+  assert.deepEqual(sent(host, "vcs.branchDelete").map((p) => p.force), [false, true]);
+  assert.deepEqual(host.branches, ["main", "old"]);
+});
+
+test("the checked-out branch offers only a new branch and a rename; another offers merge and rebase onto it", { timeout: 20000 }, async (t) => {
+  const { host, view } = await setup(t);
+  await openBranches(view);
+  const offered = () => [...view.root.querySelectorAll(".branch-actions button")].map((b) => b.textContent);
+  await settled(() => button(dialog(view.root), "main").click());
+  assert.deepEqual(offered(), ["New branch from here...", "Rename..."]);
+  await settled(() => button(dialog(view.root), "old").click());
+  assert.deepEqual(offered(), ["Check out", "New branch from here...", "Merge into main", "Rebase main onto old", "Rename...", "Delete..."]);
+  await settled(() => button(dialog(view.root), "Rebase main onto old").click());
+  assert.deepEqual(sent(host, "vcs.integrate").map((p) => [p.branch, p.rebase]), [["old", true]]);
+});
+
+test("a branch is made from a commit in the git log, and a cherry-pick that stops opens its conflict", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  const menu = async (label: string) => {
+    await settled(() => log.root.querySelector(".change")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    const item = [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent!.startsWith(label));
+    assert.ok(item, `no ${label} item`);
+    await settled(() => item.click());
+  };
+  await menu("New branch from here...");
+  await type(view.root, "fix");
+  await settled(() => button(dialog(view.root), "Create").click());
+  assert.deepEqual(sent(host, "vcs.branchCreate").map((p) => [p.name, p.from, p.switch]), [["fix", id, true]]);
+
+  host.stopOn = ["a.txt"];
+  await menu("Cherry-pick");
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
+  await until(() => view.root.textContent!.includes("Cherry-pick in progress"));
+  await settled(() => button(view.root, "Abort cherry-pick").click());
+  await settled(() => button(dialog(view.root), "Abort cherry-pick").click());
+  assert.equal(sent(host, "vcs.abort").length, 1);
+});
+
+test("a rebase under way is continued from its card, and the commit box waits for it", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  host.operation = "rebase";
+  await settled(() => app.refreshStatus());
+  assert.ok(view.root.textContent!.includes("Rebase in progress"));
+  assert.equal(button(view.root, "Commit 0").getAttribute("aria-disabled") ?? String(button(view.root, "Commit 0").disabled), "true");
+  await settled(() => button(view.root, "Continue rebase").click());
+  assert.equal(sent(host, "vcs.continue").length, 1);
+  assert.ok(!view.root.textContent!.includes("Rebase in progress"));
+});
+
+test("changes are stashed with a message and brought back from the Stashes tab", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  host.changes.set(projectId, [{ path: "a.txt", index: ".", worktree: "M", conflict: false }]);
+  await settled(() => app.refreshStatus());
+  await settled(() => button(view.root, "Stash...").click());
+  await type(view.root, "half done");
+  await settled(() => button(dialog(view.root), "Stash").click());
+  assert.deepEqual(sent(host, "vcs.stash").map((p) => p.message), ["half done"]);
+
+  const tab = await mount(h(App.Provider, { value: app }, [h(StashesTab, { checkout: "" }), h(Dialogs, {})]));
+  t.after(() => tab.unmount());
+  await settled();
+  assert.ok(tab.root.textContent!.includes("On main: half done"));
+  await settled(() => button(tab.root, "Apply").click());
+  await settled(() => button(tab.root, "Pop").click());
+  assert.deepEqual(sent(host, "vcs.unstash").map((p) => p.keep), [true, false]);
+});
+
+test("a Watch device is offered no branch, stash or cherry-pick actions", { timeout: 20000 }, async (t) => {
+  const { app, view } = await setup(t, "watch");
+  assert.equal(view.root.querySelector('[aria-label^="Branches"]'), null);
+  assert.ok(!view.root.textContent!.includes("Stash"));
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  await settled(() => log.root.querySelector(".change")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const labels = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
+  assert.ok(labels.length > 0 && !labels.some((l) => /Cherry-pick|New branch/.test(l!)), String(labels));
+});

@@ -4,6 +4,8 @@ import { lazy } from "./lazy.tsx";
 
 export const DiffTab = lazy(() => import("../changes/DiffTab.tsx").then((m) => m.DiffTab));
 export const GitLogTab = lazy(() => import("../gitlog/GitLog.tsx").then((m) => m.GitLogTab));
+export const StashesTab = lazy(() => import("../gitlog/Stashes.tsx").then((m) => m.StashesTab));
+export const BranchesDialog = lazy(() => import("../gitlog/Branches.tsx").then((m) => m.BranchesDialog));
 export const CommitTab = lazy(() => import("../gitlog/GitLog.tsx").then((m) => m.CommitTab));
 export const FileHistory = lazy(() => import("../history/HistoryTab.tsx").then((m) => m.FileHistory));
 export const FolderHistory = lazy(() => import("../history/HistoryTab.tsx").then((m) => m.FolderHistory));

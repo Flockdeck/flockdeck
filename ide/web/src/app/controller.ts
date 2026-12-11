@@ -35,7 +35,9 @@ export interface Toast {
 export type DialogSpec =
   // Under the text: a block of code, then a line, or a table of facts.
   | { kind: "confirm"; title: string; text: string; code?: string; note?: string; facts?: [string, string][]; action: string; busy: string; danger?: boolean; run: () => Promise<void>; other?: { action: string; run: () => Promise<void> } }
-  | { kind: "rename"; title: string; value: string; run: (name: string) => Promise<void> }
+  // A name to give: what the field is called and the button default to a rename's.
+  | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
+  | { kind: "branches" }
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | { kind: "help" };
 

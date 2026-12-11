@@ -1,0 +1,85 @@
+// The Branches popup: the checkout's local and remote branches, and what can
+// be done with one. A branch is picked from the list, and its actions show
+// under it.
+import { useState } from "preact/hooks";
+import type { LocalBranch, RefList } from "../../../proto/ts/proto.ts";
+import { Button, Dialog, ErrorText, Input, Placeholder } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
+import { Loading } from "../app/bits.tsx";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
+import { baseOf } from "../files/ops.ts";
+import { branchActions, type Picked } from "./branchops.ts";
+
+export function BranchesDialog({ close }: { close: () => void }) {
+  const app = useApp();
+  const { projectId, checkout } = useAppState();
+  const refs = useLoad(() => app.transport.call("vcs.refs", { projectId: projectId!, checkout }), [projectId, checkout]);
+  const [filter, setFilter] = useState("");
+  const [picked, setPicked] = useState<Picked>();
+  const action = useAction();
+
+  const list = refs.value;
+  const actions = list && picked ? branchActions(app, { projectId: projectId!, checkout }, list, picked, close) : [];
+  return (
+    <Dialog title="Branches" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
+      {refs.error && <ErrorText>{refs.error}</ErrorText>}
+      {!list && !refs.error && <Loading text="Loading branches..." />}
+      {list && (
+        <>
+          <Input label="Filter" query value={filter} onInput={setFilter} />
+          <BranchRows list={list} filter={filter} picked={picked} onPick={setPicked} />
+          {picked && (
+            <div class="branch-actions" role="group" aria-label={`Actions for ${picked.name}`}>
+              {actions.map((a) => (
+                <Button key={a.label} small variant={a.danger ? "danger" : undefined} disabledReason={app.whyReadOnly ?? (action.busy ? "Working..." : undefined)} onClick={() => void action.run(a.run)}>
+                  {a.label}
+                </Button>
+              ))}
+            </div>
+          )}
+          {action.error && <ErrorText>{action.error}</ErrorText>}
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function BranchRows(p: { list: RefList; filter: string; picked: Picked | undefined; onPick: (b: Picked) => void }) {
+  const wanted = (name: string) => name.toLowerCase().includes(p.filter.trim().toLowerCase());
+  const local = p.list.local.filter((b) => wanted(b.name));
+  const remote = p.list.remote.filter(wanted);
+  const row = (b: Picked, label: string, note: string) => {
+    const on = p.picked?.name === b.name && p.picked.remote === b.remote;
+    return (
+      <div class="change" key={(b.remote ? "r:" : "l:") + b.name}>
+        <div class="grow change-names">
+          <button type="button" class="change-path" aria-pressed={on} onClick={() => p.onPick(b)}>
+            {label}
+          </button>
+          {note && <span class="list-line">{note}</span>}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div class="diff-rows branch-list">
+      <b>Local</b>
+      {local.length === 0 && <Placeholder>No local branch matches.</Placeholder>}
+      {local.map((b) => row({ name: b.name, remote: false }, b.name, localNote(b, p.list.current)))}
+      <b>Remote</b>
+      {remote.length === 0 && <Placeholder>No remote branch matches.</Placeholder>}
+      {remote.map((name) => row({ name, remote: true }, name, ""))}
+    </div>
+  );
+}
+
+/** What a local branch's row says under its name. */
+export function localNote(b: LocalBranch, current: string): string {
+  const parts = [];
+  if (b.name === current) parts.push("checked out here");
+  else if (b.worktree) parts.push(`checked out in ${baseOf(b.worktree)}`);
+  if (b.upstream) parts.push(`tracks ${b.upstream}`);
+  if (!b.merged) parts.push(`not merged into ${current || "HEAD"}`);
+  return parts.join(", ");
+}

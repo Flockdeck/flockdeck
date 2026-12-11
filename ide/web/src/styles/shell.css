@@ -283,6 +283,21 @@ p {
 .compare-ref .gitlog-branch {
   padding-top: var(--s-8);
 }
+/* The Branches popup: a list that scrolls, and the picked branch's actions under it. */
+.branch-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin-top: var(--s-8);
+}
+.branch-list .change-path[aria-pressed="true"] {
+  font-weight: 600;
+}
+.branch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+  margin-top: var(--s-8);
+}
 .compare-notes {
   flex: none;
   margin: 0;

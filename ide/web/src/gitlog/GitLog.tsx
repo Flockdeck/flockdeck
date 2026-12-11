@@ -10,6 +10,8 @@ import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
 import { plural } from "../app/text.ts";
 import { BranchPick } from "./BranchPick.tsx";
+import { cherryPick, newBranch } from "./branchops.ts";
+import { errorText } from "../app/errors.ts";
 import { byline, logHeading, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
@@ -51,6 +53,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       loaded.current = r.commits[0]?.id;
     });
   const show = (c: CommitInfo) => open({ kind: "commit", checkout: tab.checkout, commit: c.id });
+  const base = { projectId: projectId!, checkout: tab.checkout };
   const items = (c: CommitInfo): MenuItem[] => [
     { label: "Show commit", run: () => show(c) },
     ...(tab.path
@@ -60,6 +63,13 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
         ]
       : []),
     copyItem("Copy commit id", c.id, (t) => app.say(t), () => setSaid("Copied the commit id.")),
+    // A Watch device cannot change the checkout, so it is not offered.
+    ...(app.readOnly
+      ? []
+      : [
+          { label: "New branch from here...", separated: true, run: () => newBranch(app, base, c.id, shortId(c.id)) },
+          { label: "Cherry-pick", run: () => void cherryPick(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) },
+        ]),
   ];
   return (
     <div class="diff">

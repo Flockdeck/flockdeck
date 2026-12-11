@@ -27,6 +27,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: gitLogTitle(tab) };
     case "commit":
       return { title: `Commit ${shortId(tab.commit)}` };
+    case "stashes":
+      return { title: "Stashes" };
     case "compare":
       return { title: baseOf(tab.path) + " compare" };
     case "compareRef":

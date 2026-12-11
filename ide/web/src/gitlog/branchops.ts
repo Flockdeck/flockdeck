@@ -1,0 +1,120 @@
+// What can be done with a branch picked in the Branches popup, and with a
+// commit in the git log. Each runs on the checkout open in Changes.
+import type { RefList } from "../../../proto/ts/proto.ts";
+import type { State } from "../app/controller.ts";
+import type { Store } from "../app/store.ts";
+import { HostError, type Transport } from "../net/transport.ts";
+import { operate, type OperationWindow } from "./ops.ts";
+import { shortId } from "./model.ts";
+
+/** A branch picked in the popup. */
+export interface Picked {
+  name: string;
+  remote: boolean;
+}
+
+/** What the branch actions need from the window. */
+export interface BranchWindow extends OperationWindow {
+  readonly transport: Pick<Transport, "call">;
+  readonly store: Store<Pick<State, "dialog">>;
+}
+
+export interface BranchAction {
+  label: string;
+  run: () => Promise<void>;
+  danger?: boolean;
+}
+
+type Base = { projectId: string; checkout: string };
+
+/** Asks for the name of a new branch at from, and checks it out. */
+export function newBranch(w: BranchWindow, base: Base, from: string, fromLabel: string): void {
+  w.store.set({
+    dialog: {
+      kind: "rename",
+      title: `New branch from ${fromLabel}`,
+      value: "",
+      label: "Branch name",
+      action: "Create",
+      run: (name) =>
+        operate(w, base.checkout, () => w.transport.call("vcs.branchCreate", { ...base, name, from, switch: true }), `Checked out the new branch ${name}.`),
+    },
+  });
+}
+
+/** Asks before deleting a branch, and asks again, to force it, when git finds it not merged. */
+export function deleteBranch(w: BranchWindow, base: Base, name: string): void {
+  const del = (force: boolean) => async () => {
+    try {
+      await w.transport.call("vcs.branchDelete", { ...base, name, force });
+      w.say(`Deleted the branch ${name}.`);
+    } catch (e) {
+      if (force || !(e instanceof HostError) || e.code !== "conflict") throw e;
+      w.store.set({
+        dialog: {
+          kind: "confirm",
+          title: `Delete ${name} anyway?`,
+          text: `${name} has commits that are not merged. Deleting it loses them unless another branch holds them.`,
+          action: "Delete anyway",
+          busy: "Deleting...",
+          danger: true,
+          run: del(true),
+        },
+      });
+    }
+  };
+  w.store.set({
+    dialog: { kind: "confirm", title: `Delete the branch ${name}?`, text: "Only the branch is deleted; its commits stay where another branch holds them.", action: "Delete", busy: "Deleting...", danger: true, run: del(false) },
+  });
+}
+
+/** The actions for a branch picked in the popup. close closes the popup. */
+export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Picked, close: () => void): BranchAction[] {
+  const current = refs.current;
+  const call = w.transport.call.bind(w.transport);
+  const andClose = (run: () => Promise<void>) => async () => {
+    await run();
+    close();
+  };
+  const fromHere: BranchAction = { label: "New branch from here...", run: async () => newBranch(w, base, b.remote ? b.name : `refs/heads/${b.name}`, b.name) };
+  if (b.remote) {
+    return [
+      { label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name, remote: true }), `Checked out ${b.name}.`)) },
+      fromHere,
+    ];
+  }
+  const local = refs.local.find((x) => x.name === b.name);
+  const rename: BranchAction = {
+    label: "Rename...",
+    run: async () =>
+      w.store.set({
+        dialog: {
+          kind: "rename",
+          title: `Rename ${b.name}`,
+          value: b.name,
+          run: async (to) => {
+            await call("vcs.branchRename", { ...base, name: b.name, to });
+            w.say(`Renamed ${b.name} to ${to}.`);
+          },
+        },
+      }),
+  };
+  if (b.name === current) return [fromHere, rename];
+  const actions: BranchAction[] = [];
+  if (!local?.worktree) actions.push({ label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name }), `Checked out ${b.name}.`)) });
+  actions.push(fromHere);
+  if (current) {
+    actions.push(
+      { label: `Merge into ${current}`, run: andClose(() => operate(w, base.checkout, () => call("vcs.integrate", { ...base, branch: b.name }), `Merged ${b.name} into ${current}.`)) },
+      { label: `Rebase ${current} onto ${b.name}`, run: andClose(() => operate(w, base.checkout, () => call("vcs.integrate", { ...base, branch: b.name, rebase: true }), `Rebased ${current} onto ${b.name}.`)) },
+    );
+  }
+  actions.push(rename);
+  if (!local?.worktree) actions.push({ label: "Delete...", danger: true, run: async () => deleteBranch(w, base, b.name) });
+  return actions;
+}
+
+/** Applies one commit of the log to the checkout's branch. */
+export function cherryPick(w: BranchWindow, base: Base, commit: string): Promise<void> {
+  return operate(w, base.checkout, () => w.transport.call("vcs.cherryPick", { ...base, commit }), `Cherry-picked ${shortId(commit)}.`);
+}

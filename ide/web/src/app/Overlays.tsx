@@ -15,6 +15,7 @@ import { inDesktopWindow, lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural } from "./text.ts";
+import { BranchesDialog } from "./views.ts";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const action = useAction();
@@ -86,14 +87,14 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
       actions={
         <>
           <Button variant="primary" disabledReason={name.trim() ? undefined : "Enter a name"} onClick={() => void run()}>
-            Rename
+            {d.action ?? "Rename"}
           </Button>
           <Button onClick={close}>Cancel</Button>
         </>
       }
     >
       <form onSubmit={(e) => (e.preventDefault(), void run())}>
-        <Input label="Name" value={name} onInput={setName} error={error} />
+        <Input label={d.label ?? "Name"} value={name} onInput={setName} error={error} />
       </form>
     </Dialog>
   );
@@ -172,6 +173,7 @@ export function Dialogs() {
   if (d.kind === "confirm") return <Confirm d={d} close={close} />;
   if (d.kind === "rename") return <Rename d={d} close={close} />;
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
+  if (d.kind === "branches") return <BranchesDialog close={close} />;
   return (
     <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       <Button variant="link" onClick={() => (close(), void app.signIn())}>
