@@ -12,6 +12,8 @@ export interface ScriptOffer {
   script: string;
   /** What the script runs, as package.json says. */
   body: string;
+  /** The scripts the manager runs with it, by name: npm, yarn 1 and bun run pre<name> before and post<name> after. */
+  around: { script: string; body: string }[];
   name: string;
   command: string;
 }
@@ -24,6 +26,11 @@ const plainName = /^[\w:.@/-]+$/;
 const shellSyntax = /[|&;<>$`(){}*?[\]~\\"'\n]/;
 // The largest package.json read.
 const maxPackageJson = 256 << 10;
+
+// The managers whose run also runs a script's pre and post scripts. yarn 2 and
+// later do not, but are told from yarn 1 only by reading the lock file, so
+// they are shown too: more shown than runs, never less.
+const runsAround = new Set(["npm", "yarn", "bun"]);
 
 /** The package manager the lock file beside package.json names. */
 export function managerOf(names: readonly string[]): string {
@@ -48,12 +55,15 @@ export function scriptOffers(packageJson: string, manager: string, runs: readonl
   }
   if (!scripts || typeof scripts !== "object") return [];
   const out: ScriptOffer[] = [];
-  for (const [script, body] of Object.entries(scripts)) {
+  const all = scripts as Record<string, unknown>;
+  const text = (name: string) => (typeof all[name] === "string" ? [{ script: name, body: all[name] as string }] : []);
+  for (const [script, body] of Object.entries(all)) {
     if (typeof body !== "string" || lifecycle.has(script) || !plainName.test(script)) continue;
     const plain = !shellSyntax.test(body) && !/^\s*go\s/.test(body) && whyNoTests({ command: body }) === undefined;
     const command = plain ? (/^\s*vitest(\s|$)/.test(body) ? `npx ${body.trim()}` : body.trim()) : `${manager} run ${script}`;
     if (runs.some((r) => r.command === command && !r.folder)) continue;
-    out.push({ script, body, name: script, command });
+    const around = plain || !runsAround.has(manager) ? [] : [...text(`pre${script}`), ...text(`post${script}`)];
+    out.push({ script, body, around, name: script, command });
   }
   return out;
 }

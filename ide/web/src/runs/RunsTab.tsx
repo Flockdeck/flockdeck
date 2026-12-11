@@ -175,6 +175,11 @@ function ScriptOffers() {
                   <td>{visible(o.script)}</td>
                   <td>
                     <code>{visible(o.body)}</code>
+                    {o.around.map((a) => (
+                      <div key={a.script} class="muted">
+                        With {visible(a.script)}: <code>{visible(a.body)}</code>
+                      </div>
+                    ))}
                   </td>
                   <td>
                     <code>{visible(o.command)}</code>

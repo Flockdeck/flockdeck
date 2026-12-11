@@ -7,8 +7,14 @@ import (
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
+
+// maxVitestValues is the most objects and arrays a vitest report may hold:
+// room for the tree's MaxTestNodes with their titles and failures, and far
+// below what a report of empty objects within the output cap would decode to.
+const maxVitestValues = 100_000
 
 // vitestReader reads vitest's JSON report into the tree once the run ends:
 // vitest writes it whole at the end, so the tree fills then.
@@ -36,8 +42,12 @@ type vitestReport struct {
 
 func (r *vitestReader) end(t *tree) {
 	var rep vitestReport
-	starts := func(l string) bool { return l == "{" || strings.HasPrefix(l, `{"`) }
+	// The report is one line, or indented with its braces at the line's start.
+	starts := func(l string) bool { return strings.TrimRight(l, "\r") == "{" || strings.HasPrefix(l, `{"num`) }
 	read := func(text string) bool {
+		if jsonbound.TooManyValues([]byte(text), maxVitestValues) {
+			return false
+		}
 		return json.NewDecoder(strings.NewReader(text)).Decode(&rep) == nil && rep.NumTotalTests != nil
 	}
 	if !r.read(t, starts, read) {
@@ -82,7 +92,7 @@ func vitestState(s string) string {
 func vitestScript(checkout, at string) (string, error) {
 	for dir := at; ; dir = filepath.Dir(dir) {
 		rel, err := filepath.Rel(checkout, dir)
-		if err != nil || strings.HasPrefix(rel, "..") {
+		if err != nil || (rel != "." && !filepath.IsLocal(rel)) {
 			break
 		}
 		script := filepath.Join(dir, "node_modules", "vitest", "vitest.mjs")

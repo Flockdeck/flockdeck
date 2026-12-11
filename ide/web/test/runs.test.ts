@@ -7,6 +7,7 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { RunsTab } from "../src/runs/RunsTab.tsx";
+import { scriptOffers } from "../src/runs/scripts.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
@@ -143,4 +144,13 @@ test("package.json scripts are offered as configurations, each added only when a
   assert.match(rows()[0]![1]!, /npx vitest run/);
   assert.equal(view.root.querySelectorAll('[aria-label="Add test"]').length, 0);
   assert.ok([...view.root.querySelectorAll("[role=status]")].some((s) => s.textContent === "Added test."), "the addition was not said");
+});
+
+test("a script npm runs with its pre and post scripts is shown with them", () => {
+  const scripts = { build: "tsc", prebuild: "rm -rf dist", postbuild: "node scripts/upload.js", unit: "node --test", preunit: "x" };
+  const offers = (manager: string) => Object.fromEntries(scriptOffers(JSON.stringify({ scripts }), manager, []).map((o) => [o.script, o.around.map((a) => `${a.script}: ${a.body}`)]));
+  assert.deepEqual(offers("npm").build, ["prebuild: rm -rf dist", "postbuild: node scripts/upload.js"]);
+  // pnpm does not run them, and a test command runs alone, not through the manager.
+  assert.deepEqual(offers("pnpm").build, []);
+  assert.deepEqual(offers("npm").unit, []);
 });

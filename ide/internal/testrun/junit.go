@@ -29,7 +29,7 @@ type junitCase struct {
 }
 
 func (r *junitReader) end(t *tree) {
-	starts := func(l string) bool { return strings.HasPrefix(l, "<?xml") || strings.HasPrefix(l, "<testsuites") }
+	starts := func(l string) bool { return strings.HasPrefix(l, "<?xml") }
 	r.read(t, starts, func(text string) bool { return r.cases(t, text) })
 	t.rollUp()
 }

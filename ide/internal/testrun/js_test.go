@@ -150,3 +150,23 @@ func TestAJavaScriptRerunPicksOnlyWhatTheRunListed(t *testing.T) {
 		t.Errorf("ran %q", f.goTest.asked)
 	}
 }
+
+// A report of many small values is not decoded, and output full of lines
+// like a report's start is read once, not once a line.
+func TestAVitestReportTooBigToDecodeIsLeftAsOutput(t *testing.T) {
+	var lines []string
+	for range 20000 {
+		lines = append(lines, `{"level":"info","msg":"x"}`)
+	}
+	empties := strings.Repeat("{},", 200_000)
+	lines = append(lines, `{"numTotalTests":1,"testResults":[`+empties+`{}]}`)
+	r := &vitestReader{files: fileNames{checkout: t.TempDir()}}
+	tr := newTree(" > ")
+	for _, l := range lines {
+		r.feed(tr, l)
+	}
+	r.end(tr)
+	if len(tr.nodes) != 0 || len(tr.loose.text) == 0 {
+		t.Errorf("%d nodes, %d bytes of output", len(tr.nodes), len(tr.loose.text))
+	}
+}
