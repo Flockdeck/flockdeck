@@ -6,6 +6,15 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+Fixes:
+
+- A key typed in a file's tab just after an edit to the file in another
+  view, such as a comparison beside it, is kept. The tab could put back
+  the text from before the key, and then switch between the two texts
+  without end.
+
 ## v1.0.10 (11 December 2026)
 
 Security fixes:

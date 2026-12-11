@@ -62,6 +62,24 @@ test("an edit to the file in another view, such as a comparison beside it, shows
   assert.equal(app.buffers.get(k)!.text, "> one\nTWO\n");
 });
 
+test("a key typed after another view's edit is drawn, but before the editor takes it in, is kept", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.txt": "one\ntwo\n" }, "a.txt");
+  const k = fileKey(app.fileRef({ path: "a.txt", checkout: "" }));
+  await until(() => app.buffers.get(k)?.status === "ready");
+  const cm = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  app.buffers.edit(k, "one\nTWO\n");
+  // The tab draws with the new text on the next tick; its effect runs after the frame.
+  await new Promise<void>((r) => queueMicrotask(r));
+  await new Promise<void>((r) => queueMicrotask(r));
+  assert.equal(cm.state.sliceDoc(), "one\ntwo\n", "the effect had already run");
+  cm.dispatch({ changes: { from: 0, insert: "> " }, userEvent: "input.type" });
+  await settled();
+  // The keystroke went to the buffer with the text the editor showed; it is
+  // not undone by the older edit the tab was drawn with.
+  assert.equal(cm.state.sliceDoc(), "> one\ntwo\n");
+  assert.equal(app.buffers.get(k)!.text, "> one\ntwo\n");
+});
+
 const key = (init: KeyboardEventInit) => {
   const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
   Object.defineProperty(e, "getModifierState", { value: () => false });
