@@ -20,10 +20,11 @@ Features:
   cleanly now. It can rebase a worktree onto the project's branch, remove
   it, a merged one with its branch, make a new one and prune stale
   entries, with the desk's confirmations and its note on ignored files.
-- Search and Replace in files take a file mask: globs separated by commas,
-  such as `*.go, !vendor/`, where ! leaves files out. A glob without a /
-  matches file names, one with it the path from the checkout's root, and
-  ** crosses folders. Each project keeps its mask in the window.
+- Search, Replace in files and the phone's Files search take a file mask:
+  globs separated by commas, such as `*.go, !vendor/`, where ! leaves
+  files out. A glob without a / matches file names, one with it the path
+  from the checkout's root, and ** crosses folders. Each project keeps its
+  mask in the window.
 - A session whose working tree git predicts will conflict with another
   session's, or with the project folder's branch, says so on its row in
   the session list and on the phone, naming each and how many files. A
@@ -177,6 +178,8 @@ Fixes:
   nearest control still there instead of the top of the page.
 - Removing a worktree, making one and pruning stale entries say so when
   done, which a screen reader reads out.
+- The phone's Files search shows file names with control and direction
+  characters spelled out, as its text results do.
 
 ## v1.0.10 (11 December 2026)
 

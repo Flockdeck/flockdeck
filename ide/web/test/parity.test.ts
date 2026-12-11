@@ -8,8 +8,35 @@ import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import { Search } from "../src/phone/files/Search.tsx";
 import { SessionBranch } from "../src/sessions/SessionTab.tsx";
-import { mount, until } from "./dom.ts";
+import { mount, settled, until, window } from "./dom.ts";
+
+test("the phone's search takes the project's file mask, and shows file names spelled out", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "needle\n", "b‮.md": "needle\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  let query = "";
+  const draw = () => h(App.Provider, { value: app }, h(Search, { query, onQuery: () => {}, onOpen: () => {} }));
+  const view = await mount(draw());
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("b\\u{202e}.md"));
+  const mask = view.root.querySelector<HTMLInputElement>("input[aria-label='File mask']")!;
+  assert.ok(mask, "the phone has the desk's mask field");
+  await settled(() => {
+    mask.value = "*.ts";
+    mask.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  query = "needle";
+  await view.unmount();
+  const again = await mount(draw());
+  t.after(() => again.unmount());
+  await until(() => host.calls.some((c) => c.method === "files.search" && c.params.query === "needle"));
+  assert.equal(host.calls.findLast((c) => c.method === "files.search")!.params.mask, "*.ts");
+});
 
 test("a watching device's branch summary offers neither the diff nor the merge, which are an owner's", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
