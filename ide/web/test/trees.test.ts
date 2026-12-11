@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { StaleBehind, behindText, ignoredText, shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
+import { StaleBehind, behindText, ignoredText, landFirst, orderText, shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
 import { sizeText } from "../src/app/text.ts";
 import type { Session, Worktree } from "../../proto/ts/proto.ts";
 import { branchError } from "../src/sessions/model.ts";
@@ -245,4 +245,36 @@ test("a session started after the rebase was first confirmed still gets the seco
   await settled(() => button(dialog(), "Rebase").click());
   await until(() => /while Late is running/.test(dialog()?.textContent ?? ""));
   assert.equal(host.calls.some((c) => c.method === "vcs.integrate"), false, "rebased without the second confirmation");
+});
+
+test("the merge order says which branch merges cleanly now and which would need a rebase after it", () => {
+  const name = (p: string) => p.split("/").pop()!;
+  assert.equal(orderText(undefined, name, "main"), "");
+  assert.equal(orderText({ path: "/w/late", clean: false }, name, "main"), "conflicts with main: rebase it first");
+  assert.equal(orderText({ path: "/w/calm", clean: true }, name, "main"), "merges cleanly now");
+  assert.equal(
+    orderText({ path: "/w/alpha", clean: true, breaks: [{ path: "/w/beta", files: ["shared.txt"] }, { path: "/w/gamma", files: ["a", "b"] }] }, name, "main"),
+    "merges cleanly now; then beta (shared.txt), gamma (2 files) need a rebase",
+  );
+  assert.deepEqual(
+    landFirst([
+      { path: "/w/alpha", clean: true, breaks: [{ path: "/w/beta", files: ["x"] }] },
+      { path: "/w/calm", clean: true },
+      { path: "/w/late", clean: false },
+    ]),
+    ["/w/calm"],
+  );
+});
+
+test("the Worktrees page shows each branch's place in the merge order", async (t) => {
+  const { host, view, until } = await treesPage(t, { path: "/work/orchard-wt/alpha", branch: "alpha" });
+  host.worktrees.push({ path: "/work/orchard-wt/beta", branch: "beta" });
+  host.order = [
+    { path: "/work/orchard-wt/alpha", clean: true, breaks: [{ path: "/work/orchard-wt/beta", files: ["shared.txt"] }] },
+    { path: "/work/orchard-wt/beta", clean: true },
+  ];
+  // The list is read again on a git change, as the forecast store does.
+  host.emit("vcs.changed", { projectId: host.projects[0]!.id });
+  await until(() => view.root.textContent!.includes("then beta (shared.txt) needs a rebase"));
+  assert.match(view.root.textContent!, /Can land first, breaking no other branch: beta\./);
 });

@@ -8,7 +8,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
-import { StaleBehind, behindText, ignoredText, shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
+import { StaleBehind, behindText, ignoredText, landFirst, orderText, shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
 import { baseOf } from "../files/ops.ts";
 import { plural, visible } from "../app/text.ts";
 
@@ -196,6 +196,9 @@ export function Trees() {
       ))}
       {menu.node}
       <h2 class="page-title">Worktrees</h2>
+      {list.order && list.order.length > 1 && landFirst(list.order).length > 0 && (
+        <p class="muted">Can land first, breaking no other branch: {landFirst(list.order).map((p) => visible(nameOf(p))).join(", ")}.</p>
+      )}
       <table class="table">
         <thead>
           <tr>
@@ -204,6 +207,7 @@ export function Trees() {
             <th>Sessions</th>
             <th>State</th>
             <th>Overlap</th>
+            <th>Merge</th>
             <th>
               <span class="sr">Actions</span>
             </th>
@@ -228,6 +232,13 @@ export function Trees() {
                       {overlapText(o, w.path)}
                     </div>
                   ))}
+                </td>
+                <td class={list.order?.find((o) => o.path === w.path)?.clean === false ? "is-waiting" : undefined}>
+                  {orderText(
+                    list.order?.find((o) => o.path === w.path),
+                    nameOf,
+                    projectBranch,
+                  )}
                 </td>
                 <td class="table-actions">
                   {opensSession(w) && (
