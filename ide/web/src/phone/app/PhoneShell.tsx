@@ -23,6 +23,7 @@ import { useNewAddress } from "../../app/newAddress.tsx";
 import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
+import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/ops.ts";
@@ -30,8 +31,6 @@ import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 import { visible } from "../../app/text.ts";
 
 interface PhoneProps {
-  /** Leaves the companion for the desktop client. */
-  onFullIde: () => void;
   /** The page was opened by a tap on a push notification. */
   fromPush?: boolean;
 }
@@ -47,7 +46,7 @@ const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
 const BranchSummaryView = lazy(() => import("../../review/BranchSummary.tsx").then((m) => m.BranchSummaryView));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
-export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
+export function PhoneShell({ fromPush }: PhoneProps) {
   const app = useApp();
   const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "sessions", "toast", "projectId", "requests", "status", "projects");
   const nav = useMemo(createNav, []);
@@ -179,7 +178,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} />;
-  else body = <More onFullIde={onFullIde} />;
+  else body = <More />;
 
   // Sessions is headed by the machine, Review by the folder it shows.
   function rootTitle(): string {
@@ -221,8 +220,10 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
   const { tab, screen } = useStore(p.nav);
   // From any tab, the sessions that need an answer are counted on Sessions.
   const asking = p.waiting ?? 0;
+  const root = useRef<HTMLDivElement>(null);
+  const typing = useKeyboard(root);
   return (
-    <div class="phone">
+    <div ref={root} class={"phone" + (typing ? " is-typing" : "")}>
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
         <span>{p.offline ? "offline" : remote ? "encrypted" : "this computer"}</span>
       </div>

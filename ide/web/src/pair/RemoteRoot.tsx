@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import "../devices/devices.css";
 import { Controller } from "../app/controller.ts";
 import { App } from "../app/ctx.ts";
-import { widthClass } from "../app/layout.ts";
+import { viewportOf, widthClass } from "../app/layout.ts";
 import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
@@ -313,7 +313,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       remoteConnect(remote, machine, (is) => trouble.set({ is })),
       { backoff: remote.secure.backoff() },
     );
-    return { trouble, app: new Controller(transport, localStorage, innerWidth, machine.name) };
+    return { trouble, app: new Controller(transport, localStorage, viewportOf(window), machine.name) };
   }, [machine.id]);
   useEffect(() => {
     const stop = retryOnReturn(window, () => live.app.transport.retryNow());
@@ -391,7 +391,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable" || is === "limit" || is === "lapsed") && widthClass(innerWidth) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
   if (!everConnected && !plain)
     return (
       <>

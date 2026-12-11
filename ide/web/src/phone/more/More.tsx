@@ -20,7 +20,7 @@ const describe = (d: Device, self: string | undefined) =>
     .filter(Boolean)
     .join(", ");
 
-export function More(p: { onFullIde: () => void }) {
+export function More() {
   const app = useApp();
   useAppPick("conn");
   const remote = useContext(RemoteContext);
@@ -72,11 +72,11 @@ export function More(p: { onFullIde: () => void }) {
 
       <h2 class="phone-section">{app.machine}</h2>
       {owner && <UpdateRow />}
-      <button type="button" class="phone-row" onClick={p.onFullIde}>
+      <button type="button" class="phone-row" onClick={() => app.store.set({ fullIde: true })}>
         <StateDot state="idle" />
         <span class="phone-row-text">
           <b>Open the full IDE</b>
-          <span class="muted">made for wider screens</span>
+          <span class="muted">made for wider screens. Phone layout in its status bar comes back here.</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>

@@ -9,6 +9,7 @@ import "./styles/base.css";
 import "./styles/controls.css";
 import "./styles/shell.css";
 import { Controller } from "./app/controller.ts";
+import { viewportOf } from "./app/layout.ts";
 import { App } from "./app/ctx.ts";
 import { ContextMenus } from "./app/contextmenu.tsx";
 import { Adaptive } from "./phone/app/Adaptive.tsx";
@@ -35,7 +36,7 @@ if (relay) {
 } else if (preview) {
   void import("./pair/preview.tsx").then((m) => m.previewPairing(preview, document.getElementById("app")!));
 } else void connection().then((connect) => {
-  const app = new Controller(createClient(connect), localStorage, innerWidth);
+  const app = new Controller(createClient(connect), localStorage, viewportOf(window));
   retryOnReturn(window, () => app.transport.retryNow());
   // A new address typed into this tab changes only the fragment: no reload.
   addEventListener("hashchange", () => {

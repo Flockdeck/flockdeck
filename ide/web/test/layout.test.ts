@@ -67,6 +67,16 @@ test("breakpoints", () => {
   assert.equal(groupsAllowed("narrow"), 1);
 });
 
+// A phone turned on its side is wider than a phone, and stays one; a desktop
+// window or a tablet of that size gets the desk.
+test("a touch screen with a phone's short side is a phone whichever way it is turned", () => {
+  assert.equal(widthClass({ width: 844, height: 390, touch: true }), "phone");
+  assert.equal(widthClass({ width: 390, height: 844, touch: true }), "phone");
+  assert.equal(widthClass({ width: 844, height: 390, touch: false }), "narrow");
+  assert.equal(widthClass({ width: 1180, height: 820, touch: true }), "medium");
+  assert.equal(widthClass({ width: 1440, height: 400, touch: false }), "full");
+});
+
 const key = (code: string, k: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...k });
 
 test("a focused terminal keeps every key but the app's Alt keys", () => {

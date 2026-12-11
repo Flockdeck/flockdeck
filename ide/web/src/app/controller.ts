@@ -25,7 +25,7 @@ import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
@@ -132,6 +132,8 @@ export interface State {
   relayDown: "unreachable" | "refused" | undefined;
   /** This window quit the host. Cleared when a host answers again. */
   quit: boolean;
+  /** On a phone, the desktop window was chosen over the phone layout. */
+  fullIde: boolean;
 }
 
 /** The CLI does the signing in; Flockdeck never sees the password. */
@@ -170,7 +172,7 @@ export class Controller {
   readonly windowId = crypto.randomUUID();
 
   /** machine names the machine until its hello does, as a remote device knows it from pairing. */
-  constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440, machine?: string) {
+  constructor(transport: Transport, storage: Storage = memoryStorage(), px: number | Viewport = 1440, machine?: string) {
     this.transport = transport;
     this.#machine = machine;
     this.storage = storage;
@@ -186,7 +188,7 @@ export class Controller {
       dockOpen: isSmall(width) ? false : (sizes.dockOpen ?? false),
       dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
-      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
+      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
     const readOnly = () => this.readOnly;
@@ -1047,7 +1049,7 @@ export class Controller {
     this.store.set((s) => ({ tool: toggle && s.tool === tool ? undefined : tool }));
   }
 
-  resize(px: number): void {
+  resize(px: number | Viewport): void {
     const width = widthClass(px);
     if (width === this.state.width) return;
     this.store.set(isSmall(width) ? { width, tool: undefined, dockOpen: false } : { width });
