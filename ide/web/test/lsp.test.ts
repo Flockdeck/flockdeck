@@ -142,7 +142,7 @@ test("a question waits for the text that is on its way", async () => {
   await lsp.load(p.id, "");
   const ref = { projectId: p.id, checkout: "", path: "a.ts" };
   await buffers.open(ref);
-  const asked = lsp.definition(ref, at(0, 4));
+  const asked = lsp.places("definitions", ref, at(0, 4), "");
   await new Promise((r) => setTimeout(r, 20));
   release();
   await asked;
@@ -217,11 +217,11 @@ test("several definitions are listed with the usages, and one is gone to", async
   await lsp.load(p.id, "");
   const ref = { projectId: p.id, checkout: "", path: "a.ts" };
   await buffers.open(ref);
-  const one = await lsp.definitions(ref, at(0, 4), "oops");
+  const one = await lsp.places("definitions", ref, at(0, 4), "oops");
   assert.equal(one.listed, false);
   assert.equal(one.to?.range.start.line, 1);
   assert.equal(lsp.store.get().usages, undefined);
-  const many = await lsp.definitions(ref, at(0, 9), "run");
+  const many = await lsp.places("definitions", ref, at(0, 9), "run");
   assert.deepEqual(many, { listed: true });
   const listed = lsp.store.get().usages!;
   assert.equal(listed.kind, "definitions");

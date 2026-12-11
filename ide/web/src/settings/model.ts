@@ -149,8 +149,9 @@ export function comboLabel(combo: string, mac: boolean): string {
 export type EditorKey =
   | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format"
   | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
+  | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
-  | "toggleBreakpoint" | "nextConflict" | "previousConflict";
+  | "toggleBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -168,6 +169,17 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL", mac: "Ctrl+Shift+KeyL" },
   { id: "definition", label: "Go to definition", keys: "Mod+KeyB" },
   { id: "usages", label: "Find usages", keys: "Alt+F7" },
+  // The JetBrains keys with Ctrl+Alt, which AltGr is not: the editor lets
+  // AltGr type. On a Mac Cmd+Option+B is Chrome's, so Ctrl+Shift there.
+  { id: "implementation", label: "Go to implementations", keys: "Mod+Alt+KeyB", mac: "Ctrl+Shift+KeyI" },
+  // Ctrl+Shift+B, the JetBrains key, shows Chrome's bookmarks bar.
+  { id: "typeDefinition", label: "Go to type definition", keys: "Mod+Alt+Shift+KeyB", mac: "Ctrl+Shift+KeyB" },
+  { id: "callHierarchy", label: "Call hierarchy", keys: "Mod+Alt+KeyH", mac: "Ctrl+Shift+KeyH" },
+  // Ctrl+H, the JetBrains key, is the browser's history, and on a Mac the
+  // editor's Backspace.
+  { id: "typeHierarchy", label: "Type hierarchy", keys: "Mod+Alt+Shift+KeyH", mac: "Ctrl+Shift+KeyT" },
+  // Ctrl+Q, the JetBrains key, quits Firefox on Linux. Ctrl+J on a Mac, as there.
+  { id: "quickDoc", label: "Quick documentation", keys: "Mod+Alt+KeyQ", mac: "Ctrl+KeyJ" },
   { id: "rename", label: "Rename the symbol at the caret", keys: "Shift+F6" },
   // Option+Enter, as in JetBrains IDEs, also works on a Mac, but no Mac
   // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
@@ -188,6 +200,10 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // anywhere in the window; with Ctrl (Cmd on a Mac) the debugger lets it by.
   { id: "nextConflict", label: "Next merge conflict", keys: "Mod+F7" },
   { id: "previousConflict", label: "Previous merge conflict", keys: "Mod+Shift+F7" },
+  // The JetBrains keys for the test at the caret. Ctrl, not Cmd, on a Mac,
+  // as there: Cmd+Shift+R reloads the page and Cmd+Shift+D bookmarks tabs.
+  { id: "runTest", label: "Run the test the caret is in", keys: "Mod+Shift+F10", mac: "Ctrl+Shift+KeyR" },
+  { id: "debugTest", label: "Debug the test the caret is in", keys: "Mod+Shift+F9", mac: "Ctrl+Shift+KeyD" },
 ];
 
 /** The keys of one of the editor's own actions, on this platform. */

@@ -36,6 +36,17 @@ type DebugStartParams struct {
 	Replace string `json:"replace,omitempty"`
 }
 
+// DebugStartTestParams debugs one test of the package in Dir, a folder of
+// the checkout, as the gutter beside its func offers.
+type DebugStartTestParams struct {
+	CheckoutParams
+	Dir     string `json:"dir"`
+	Test    string `json:"test"`
+	Cols    int    `json:"cols"`
+	Rows    int    `json:"rows"`
+	Replace string `json:"replace,omitempty"`
+}
+
 // DebugStarted is a session that has begun, and the terminal its adapter and
 // program run in.
 type DebugStarted struct {

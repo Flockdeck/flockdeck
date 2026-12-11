@@ -37,6 +37,7 @@ func TestParseGoRefusesWhatItCannotDebug(t *testing.T) {
 		"go run 'unclosed",
 		"go run main.go util.go",
 		"go run -tags",
+		"go test ./a ./b",
 	} {
 		if _, err := ParseGo(command); err == nil {
 			t.Errorf("%s was accepted", command)

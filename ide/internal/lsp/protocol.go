@@ -47,6 +47,7 @@ type workspaceEdit struct {
 // clients need not assume.
 type capabilities struct {
 	formatting, rangeFormatting, folding, symbols, prepareRename, signatureHelp, inlayHints bool
+	implementation, typeDefinition, callHierarchy, typeHierarchy                            bool
 }
 
 func (c *capabilities) UnmarshalJSON(b []byte) error {
@@ -58,6 +59,10 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		Rename          json.RawMessage `json:"renameProvider"`
 		SignatureHelp   json.RawMessage `json:"signatureHelpProvider"`
 		InlayHints      json.RawMessage `json:"inlayHintProvider"`
+		Implementation  json.RawMessage `json:"implementationProvider"`
+		TypeDefinition  json.RawMessage `json:"typeDefinitionProvider"`
+		CallHierarchy   json.RawMessage `json:"callHierarchyProvider"`
+		TypeHierarchy   json.RawMessage `json:"typeHierarchyProvider"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
@@ -75,6 +80,8 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 	*c = capabilities{
 		formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding), symbols: offered(raw.Symbols),
 		prepareRename: rename.Prepare, signatureHelp: offered(raw.SignatureHelp), inlayHints: offered(raw.InlayHints),
+		implementation: offered(raw.Implementation), typeDefinition: offered(raw.TypeDefinition),
+		callHierarchy: offered(raw.CallHierarchy), typeHierarchy: offered(raw.TypeHierarchy),
 	}
 	return nil
 }

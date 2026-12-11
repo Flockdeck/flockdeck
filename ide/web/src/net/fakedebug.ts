@@ -36,6 +36,8 @@ export class FakeDebug {
   breakpoints = new Map<string, Record<string, DebugBreakpoint[]>>();
   /** Each project's latest session, by project. */
   sessions = new Map<string, Running>();
+  /** The tests debugged one at a time, from the gutter. */
+  tested: { dir: string; test: string }[] = [];
   #h: FakeDebugHost;
   #n = 0;
 
@@ -65,25 +67,12 @@ export class FakeDebug {
         if (!run) throw new HostError("not_found", "that run configuration is gone");
         if (run.command !== p.command) throw new HostError("conflict", `${run.name} has changed since it was shown; check the command and debug it again`);
         if (!/^go (run|test)\b/.test(run.command)) throw new HostError("invalid", "only a go run or go test command can be debugged");
-        const old = this.sessions.get(p.projectId);
-        if (old && old.state.state !== "ended") this.#end(old);
-        if (p.replace) this.#h.closeTerminal(p.replace);
-        const terminal = this.#h.terminal(p.projectId, `Debug: ${run.name}`, p.cols, p.rows, "$ dlv dap\r\n");
-        const files = this.#listed(p.projectId).files;
-        const s: Running = {
-          state: { session: `d${++this.#n}`, projectId: p.projectId, checkout: p.checkout, run: run.id, state: "starting" },
-          path: files[0]?.path ?? "",
-          terminal: terminal.id,
-          frames: [{ name: "main.main", line: 0 }],
-          hits: new Map(),
-          pass: 0,
-        };
-        this.sessions.set(p.projectId, s);
-        this.#publish(s);
-        this.#h.emit("debug.breakpointsChanged", { projectId: p.projectId });
-        setTimeout(() => this.#runFrom(s, 1), 0);
-        return { session: s.state.session, terminal };
+        return this.#begin(p, `Debug: ${run.name}`, run.id);
       }
+      case "debug.startTest":
+        if (!/^(Test|Fuzz|Example)\w*$/.test(p.test)) throw new HostError("invalid", "name a test function, such as TestParse");
+        this.tested.push({ dir: p.dir, test: p.test });
+        return this.#begin(p, `Debug: ${p.test}`, "");
       case "debug.status":
         return this.sessions.get(p.projectId)?.state ?? { session: "", projectId: p.projectId, run: "", state: "" };
     }
@@ -154,6 +143,27 @@ export class FakeDebug {
     if (b.line > this.lines) return "no code at this line";
     if (b.condition && b.condition !== "true" && b.condition !== "false") return "could not parse the condition";
     return undefined;
+  }
+
+  #begin(p: { projectId: string; checkout?: string; cols: number; rows: number; replace?: string }, title: string, run: string) {
+    const old = this.sessions.get(p.projectId);
+    if (old && old.state.state !== "ended") this.#end(old);
+    if (p.replace) this.#h.closeTerminal(p.replace);
+    const terminal = this.#h.terminal(p.projectId, title, p.cols, p.rows, "$ dlv dap\r\n");
+    const files = this.#listed(p.projectId).files;
+    const s: Running = {
+      state: { session: `d${++this.#n}`, projectId: p.projectId, checkout: p.checkout, run, state: "starting" },
+      path: files[0]?.path ?? "",
+      terminal: terminal.id,
+      frames: [{ name: "main.main", line: 0 }],
+      hits: new Map(),
+      pass: 0,
+    };
+    this.sessions.set(p.projectId, s);
+    this.#publish(s);
+    this.#h.emit("debug.breakpointsChanged", { projectId: p.projectId });
+    setTimeout(() => this.#runFrom(s, 1), 0);
+    return { session: s.state.session, terminal };
   }
 
   #listed(projectId: string) {

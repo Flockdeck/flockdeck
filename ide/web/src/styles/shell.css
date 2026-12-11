@@ -1354,3 +1354,66 @@ button.status-item.is-offscreen {
   display: grid;
   gap: var(--s-8);
 }
+
+/* The dock's Tests view */
+.tests-passed {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  font-size: var(--fs-2);
+}
+.tests-list {
+  width: 360px;
+}
+.tests-mark {
+  display: inline-block;
+  width: 1.2em;
+  text-align: center;
+}
+.tests-pass {
+  color: var(--ok);
+}
+.tests-fail {
+  color: var(--bad);
+}
+.tests-skip,
+.tests-stopped,
+.tests-running {
+  color: var(--mu);
+}
+.tests-cut {
+  padding: var(--s-4) var(--s-8);
+}
+.tests-output pre {
+  margin: 0;
+  padding: var(--s-4) var(--s-8);
+  white-space: pre-wrap;
+}
+
+/* The dock's call and type hierarchy */
+.hierarchy-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+.hierarchy,
+.hierarchy ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hierarchy ul {
+  padding-left: var(--s-16);
+}
+.hierarchy-row {
+  display: flex;
+  align-items: center;
+}
+.hierarchy-twisty {
+  flex: none;
+  width: 2ch;
+  border: none;
+  background: none;
+  color: var(--mu);
+  cursor: pointer;
+}

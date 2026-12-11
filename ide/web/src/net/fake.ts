@@ -9,6 +9,7 @@ import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
 import { FakeDebug } from "./fakedebug.ts";
+import { FakeTests } from "./faketests.ts";
 
 interface FakeFile {
   text: string;
@@ -91,6 +92,10 @@ export class FakeHost {
       if (t) t.output += text;
     },
     closeTerminal: (id) => this.terminals.delete(id),
+    emit: (event, data) => this.emit(event, data),
+  });
+  readonly tests = new FakeTests({
+    run: (projectId, id) => this.runs.get(projectId)?.find((r) => r.id === id),
     emit: (event, data) => this.emit(event, data),
   });
   /**
@@ -397,6 +402,7 @@ export class FakeHost {
       };
     };
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
+    if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
       case "hello":
         link.greeted = true;
@@ -526,6 +532,15 @@ export class FakeHost {
       // falls through
       case "lsp.references":
         return { locations: [{ path: p.path, external: false, range: { start: { line: 1, character: 2 }, end: { line: 1, character: 4 } }, preview: "the line" }], truncated: false };
+      case "lsp.implementation":
+        return { locations: [5, 7].map((line) => ({ path: p.path, external: false, range: { start: { line, character: 0 }, end: { line, character: 4 } }, preview: `implementation ${line}` })), truncated: false };
+      case "lsp.typeDefinition":
+        return { locations: [{ path: p.path, external: false, range: { start: { line: 2, character: 0 }, end: { line: 2, character: 4 } }, preview: "the type" }], truncated: false };
+      case "lsp.hierarchy": {
+        // What is at line n has one item under it, at line n + 1.
+        const at = (line: number, name: string) => ({ name, kind: "function", location: { path: p.path, external: false, range: { start: { line, character: 0 }, end: { line, character: 4 } }, preview: `line ${line}` } });
+        return { item: at(p.line, `f${p.line}`), items: [at(p.line + 1, `${p.kind} f${p.line + 1}`)], truncated: false };
+      }
       case "lsp.codeActions": {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
         return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };

@@ -15,6 +15,7 @@ import { Git, noCommit, type GitAction, type PushOptions } from "../changes/git.
 import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
 import { Debug } from "../debug/debug.ts";
+import { Tests } from "../testing/tests.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
@@ -74,7 +75,7 @@ export interface State {
   toolWidth: number | undefined;
   dockOpen: boolean;
   /** What the dock shows. */
-  dockView: "terminal" | "usages" | "problems" | "todo" | "debug";
+  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "debug" | "tests";
   dockHeight: number;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
@@ -146,6 +147,7 @@ export class Controller {
   readonly runs: Runs;
   readonly nav: Nav;
   readonly debug: Debug;
+  readonly tests: Tests;
 
   /** Names this window to the host, for as long as the page is open. */
   readonly windowId = crypto.randomUUID();
@@ -194,6 +196,13 @@ export class Controller {
       showDebug: () => (this.store.set({ dockView: "debug" }), this.setSizes({ dockOpen: true })),
       show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
     });
+    this.tests = new Tests({
+      transport, readOnly, attempt, say,
+      here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
+      runs: () => this.state.runs,
+      watchOnly: () => this.watchOnly,
+      showTests: () => (this.store.set({ dockView: "tests" }), this.setSizes({ dockOpen: true })),
+    });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("host.notice", (n) => {
@@ -203,6 +212,7 @@ export class Controller {
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
       transport.on("debug.state", (e) => void this.debug.changed(e)),
       transport.on("debug.breakpointsChanged", (e) => void this.debug.breakpointsChanged(e.projectId)),
+      transport.on("tests.changed", (e) => void this.tests.changed(e)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
       transport.on("request.opened", (r) => this.#requests.changed(r)),
@@ -409,6 +419,7 @@ export class Controller {
     await this.#shells.load(projectId ?? "");
     await this.runs.load(projectId ?? "");
     await this.debug.load(projectId ?? "");
+    await this.tests.load(projectId ?? "");
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) {
@@ -838,7 +849,7 @@ export class Controller {
     this.storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
   }
 
-  showResults(view: "usages" | "problems" | "todo"): void {
+  showResults(view: "usages" | "hierarchy" | "problems" | "todo"): void {
     this.store.set({ dockView: view });
     this.setSizes({ dockOpen: true });
   }

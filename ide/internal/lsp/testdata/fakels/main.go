@@ -89,6 +89,9 @@ func main() {
 				URI  string `json:"uri"`
 				Type int    `json:"type"`
 			} `json:"changes"`
+			Item struct {
+				Name string `json:"name"`
+			} `json:"item"`
 			NewName  string `json:"newName"`
 			Position pos    `json:"position"`
 			Context  struct {
@@ -144,7 +147,8 @@ func main() {
 		case "initialize":
 			root = p.RootURI
 			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "documentSymbolProvider": true,
-				"renameProvider": map[string]any{"prepareProvider": true}, "signatureHelpProvider": map[string]any{"triggerCharacters": []string{"("}}, "inlayHintProvider": true}
+				"renameProvider": map[string]any{"prepareProvider": true}, "signatureHelpProvider": map[string]any{"triggerCharacters": []string{"("}}, "inlayHintProvider": true,
+				"implementationProvider": true, "typeDefinitionProvider": true, "callHierarchyProvider": true, "typeHierarchyProvider": true}
 			if len(os.Args) > 1 && os.Args[1] == "-plain" {
 				caps = map[string]any{"documentFormattingProvider": false}
 			}
@@ -168,6 +172,27 @@ func main() {
 				map[string]any{"uri": uri, "range": line(1)},
 				map[string]any{"uri": "file:///elsewhere/lib.go", "range": line(0)},
 			})
+		case "textDocument/implementation":
+			reply([]any{map[string]any{"uri": root + "/other.go", "range": line(0)}})
+		case "textDocument/typeDefinition":
+			reply([]any{map[string]any{"uri": uri, "range": line(1)}})
+		case "textDocument/prepareCallHierarchy", "textDocument/prepareTypeHierarchy":
+			name := "Thing"
+			if m.Method == "textDocument/prepareTypeHierarchy" {
+				name = "Shape"
+			}
+			reply([]any{map[string]any{"name": name, "kind": 12, "uri": uri, "range": line(0), "selectionRange": line(0), "data": "kept"}})
+		case "callHierarchy/incomingCalls", "callHierarchy/outgoingCalls", "typeHierarchy/supertypes", "typeHierarchy/subtypes":
+			// Named for the method and the item sent back, so a test sees both.
+			item := map[string]any{"name": p.Item.Name + " " + m.Method, "kind": 12, "detail": "pkg", "uri": root + "/other.go", "range": line(0), "selectionRange": line(0)}
+			switch m.Method {
+			case "callHierarchy/incomingCalls":
+				reply([]any{map[string]any{"from": item, "fromRanges": []any{}}})
+			case "callHierarchy/outgoingCalls":
+				reply([]any{map[string]any{"to": item, "fromRanges": []any{}}})
+			default:
+				reply([]any{item, map[string]any{"name": "Elsewhere", "uri": "file:///elsewhere/lib.go", "range": line(0), "selectionRange": line(0)}})
+			}
 		case "textDocument/references":
 			reply([]any{map[string]any{"uri": root + "/other.go", "range": line(0)}})
 		case "textDocument/codeAction":

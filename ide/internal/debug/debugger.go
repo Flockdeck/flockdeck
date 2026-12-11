@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -82,11 +83,48 @@ func (g *Debugger) Start(ctx context.Context, p proto.DebugStartParams) (proto.D
 	if err != nil {
 		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "%s", err.Error())
 	}
+	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: r.Folder, Title: "Debug: " + r.Name, Run: r.ID, Launch: launch, Cols: p.Cols, Rows: p.Rows, Replace: p.Replace})
+	if err == nil {
+		g.d.Record(ctx, "debug start", r.Name+": "+r.Command)
+	}
+	return started, err
+}
+
+// testName is a top-level test function's name.
+var testName = regexp.MustCompile(`^(Test|Fuzz|Example)[\p{L}\p{N}_]*$`)
+
+// StartTest debugs one test of the package in a folder of the checkout.
+func (g *Debugger) StartTest(ctx context.Context, p proto.DebugStartTestParams) (proto.DebugStarted, error) {
+	if !testName.MatchString(p.Test) {
+		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "name a test function, such as TestParse")
+	}
+	launch := GoLaunch{Mode: "test", Program: ".", Args: []string{"-test.run", "^" + p.Test + "$"}}
+	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: p.Dir, Title: "Debug: " + p.Test, Launch: launch, Cols: p.Cols, Rows: p.Rows, Replace: p.Replace})
+	if err == nil {
+		g.d.Record(ctx, "debug start", p.Test+" in "+p.Dir)
+	}
+	return started, err
+}
+
+// target is what a session debugs: a program in a folder of a checkout, the
+// title and size of its terminal, the terminal it replaces, and the run
+// configuration it comes from, if one.
+type target struct {
+	proto.CheckoutParams
+	Folder, Title, Run string
+	Launch             GoLaunch
+	Cols, Rows         int
+	Replace            string
+}
+
+// launch starts Delve in a new terminal, ending the project's last session,
+// and follows it.
+func (g *Debugger) launch(p target) (proto.DebugStarted, error) {
 	dir, err := g.d.Resolve(p.CheckoutParams)
 	if err != nil {
 		return proto.DebugStarted{}, err
 	}
-	at, err := g.d.Folder(dir, r.Folder)
+	at, err := g.d.Folder(dir, p.Folder)
 	if err != nil {
 		return proto.DebugStarted{}, err
 	}
@@ -98,22 +136,21 @@ func (g *Debugger) Start(ctx context.Context, p proto.DebugStartParams) (proto.D
 	if p.Replace != "" {
 		g.d.Terminals.Close(p.ProjectID, p.Replace)
 	}
-	t, pid, err := g.d.Terminals.Launch(p.ProjectID, at, "Debug: "+r.Name, g.command(e.Addr), p.Cols, p.Rows)
+	t, pid, err := g.d.Terminals.Launch(p.ProjectID, at, p.Title, g.command(e.Addr), p.Cols, p.Rows)
 	if err != nil {
 		e.close()
 		return proto.DebugStarted{}, err
 	}
 	s := &session{
 		g: g, endpoint: e, dir: dir, at: at, terminal: t.ID, initialized: make(chan struct{}),
-		state: proto.DebugState{Session: id.New(8), ProjectID: p.ProjectID, Checkout: p.Checkout, Run: r.ID, State: proto.DebugStarting},
+		state: proto.DebugState{Session: id.New(8), ProjectID: p.ProjectID, Checkout: p.Checkout, Run: p.Run, State: proto.DebugStarting},
 	}
 	g.mu.Lock()
 	g.sessions[s.state.Session] = s
 	g.byProject[p.ProjectID] = s
 	g.mu.Unlock()
 	g.publish(s.state)
-	g.d.Record(ctx, "debug start", r.Name+": "+r.Command)
-	go s.run(pid, launch)
+	go s.run(pid, p.Launch)
 	return proto.DebugStarted{Session: s.state.Session, Terminal: t}, nil
 }
 

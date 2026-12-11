@@ -1,5 +1,5 @@
-// Errors, hover, definition, usages, quick fixes, signatures and inlay hints
-// in the editor.
+// Errors, hover and quick documentation, definition, implementations, usages,
+// hierarchies, quick fixes, signatures and inlay hints in the editor.
 import { Facet, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type Command, type DecorationSet, type Tooltip, type ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
@@ -10,13 +10,17 @@ import { comboLabel, editorKey } from "../../settings/model.ts";
 import { isMac } from "../../app/ctx.ts";
 import { serverFolding } from "./folds.ts";
 import { offsetIn, posAt } from "./places.ts";
+import type { Places } from "./model.ts";
 
 /** What the editor asks of the window. */
 export interface Intelligence {
   /** What is known about a place, or undefined for nothing. */
   hover(at: LSPPosition): Promise<{ text: string; source?: string } | undefined>;
-  definition(at: LSPPosition, word: string): void;
+  /** Goes to where a name is defined or implemented, or its type defined. */
+  goTo(kind: Places, at: LSPPosition, word: string): void;
   usages(at: LSPPosition, word: string): void;
+  /** Shows the callers or supertypes of what is at a place. */
+  hierarchy(at: LSPPosition, kind: "calls" | "types"): void;
   /** Asks for a new name for what is at a place, and renames it. */
   rename(at: LSPPosition, word: string): void;
   symbols(): void;
@@ -179,7 +183,7 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
   };
   const at = posAt(view.state.doc, pos);
   const key = (id: "definition" | "usages" | "rename") => comboLabel(editorKey(id, isMac()), isMac());
-  link(`Go to definition  ${key("definition")}`, () => on.definition(at, word));
+  link(`Go to definition  ${key("definition")}`, () => on.goTo("definitions", at, word));
   link(`Find usages  ${key("usages")}`, () => on.usages(at, word));
   link(`Rename  ${key("rename")}`, () => on.rename(at, word));
   link("Go to symbol", () => on.symbols());
@@ -272,7 +276,18 @@ const asking =
 
 /** The editor keys that ask the language server, for editorKeys. */
 export const lspCommands = {
-  definition: asking((o, at, pos, view) => o.definition(at, wordAt(view.state, pos))),
+  definition: asking((o, at, pos, view) => o.goTo("definitions", at, wordAt(view.state, pos))),
+  implementation: asking((o, at, pos, view) => o.goTo("implementations", at, wordAt(view.state, pos))),
+  typeDefinition: asking((o, at, pos, view) => o.goTo("typeDefinitions", at, wordAt(view.state, pos))),
+  callHierarchy: asking((o, at) => o.hierarchy(at, "calls")),
+  typeHierarchy: asking((o, at) => o.hierarchy(at, "types")),
+  quickDoc: asking((o, at, pos, view) => {
+    const doc = view.state.doc;
+    const word = wordAt(view.state, pos);
+    void o.hover(at).then((found) => {
+      if (view.state.doc === doc) view.dispatch({ effects: setDoc.of(found && word ? { pos, found, word, on: o } : null) });
+    });
+  }),
   usages: asking((o, at, pos, view) => o.usages(at, wordAt(view.state, pos))),
   rename: asking((o, at, pos, view) => o.rename(at, wordAt(view.state, pos))),
   quickFix: asking((o, _, pos, view) => {
@@ -290,6 +305,23 @@ export const lspCommands = {
   }),
   signatureHelp: asking((o, at, pos, view) => askSignature(view, o, at, pos)),
 };
+
+/* Quick documentation: the hover card at the caret, until it moves or Escape */
+
+const setDoc = StateEffect.define<{ pos: number; found: { text: string; source?: string }; word: string; on: Intelligence } | null>();
+
+const quickDoc = StateField.define<Tooltip | null>({
+  create: () => null,
+  update(held, tr) {
+    for (const e of tr.effects) {
+      if (!e.is(setDoc)) continue;
+      const shown = e.value;
+      return shown && { pos: shown.pos, above: false, create: (view) => ({ dom: card(view, shown.pos, shown.found, shown.word, shown.on) }) };
+    }
+    return tr.docChanged || tr.selection ? null : held;
+  },
+  provide: (f) => showTooltip.from(f),
+});
 
 /* Signatures */
 
@@ -442,6 +474,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
     fixes,
     signature,
     signatureOnTyping,
+    quickDoc,
     hints,
     hintsOnScreen,
     serverFolding(() => on()?.folds()),
@@ -460,7 +493,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
       {
         key: "Escape",
         run: (view) => {
-          view.dispatch({ effects: [closeHoverTooltips, setFixes.of(null), setSignature.of(null)] });
+          view.dispatch({ effects: [closeHoverTooltips, setFixes.of(null), setSignature.of(null), setDoc.of(null)] });
           return false;
         },
       },
@@ -472,7 +505,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos === null || !wordAt(view.state, pos)) return false;
         view.dispatch({ selection: { anchor: pos } });
-        o.definition(posAt(view.state.doc, pos), wordAt(view.state, pos));
+        o.goTo("definitions", posAt(view.state.doc, pos), wordAt(view.state, pos));
         e.preventDefault();
         return true;
       },

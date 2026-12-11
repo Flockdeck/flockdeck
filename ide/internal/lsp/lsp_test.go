@@ -582,12 +582,52 @@ func plainRig(t *testing.T) *rig {
 	return newRig(t, Options{Program: func(string, string) (string, []string, bool) { return fake(), []string{"-plain"}, true }})
 }
 
+// Implementations, type definitions, and a level of each hierarchy, whose
+// next level is asked with the server's own item sent back.
+func TestNavigation(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "one\ntwo")
+	impl, err := r.m.locations(ctx, at("main.go"), "textDocument/implementation")
+	if err != nil || len(impl.Locations) != 1 || impl.Locations[0].Path != "other.go" || impl.Locations[0].Preview != "func Thing() {}" {
+		t.Fatal(impl, err)
+	}
+	typ, err := r.m.locations(ctx, at("main.go"), "textDocument/typeDefinition")
+	if err != nil || len(typ.Locations) != 1 || typ.Locations[0].Preview != "two" {
+		t.Fatal(typ, err)
+	}
+	for kind, want := range map[string]string{
+		proto.LSPCallers: "Thing callHierarchy/incomingCalls", proto.LSPCallees: "Thing callHierarchy/outgoingCalls",
+		proto.LSPSupertypes: "Shape typeHierarchy/supertypes", proto.LSPSubtypes: "Shape typeHierarchy/subtypes",
+	} {
+		h, err := r.m.Hierarchy(ctx, proto.LSPHierarchyParams{LSPPositionParams: at("main.go"), Kind: kind})
+		if err != nil || h.Item == nil || h.Item.Location.Path != "main.go" || len(h.Items) == 0 {
+			t.Fatalf("%s: %+v %v", kind, h, err)
+		}
+		if it := h.Items[0]; it.Name != want || it.Kind != "function" || it.Detail != "pkg" || it.Location.Path != "other.go" || it.Location.Preview != "func Thing() {}" {
+			t.Errorf("%s: %+v", kind, it)
+		}
+		if kind == proto.LSPSubtypes && (len(h.Items) != 2 || !h.Items[1].Location.External) {
+			t.Errorf("outside the checkout: %+v", h.Items)
+		}
+	}
+	if _, err := r.m.Hierarchy(ctx, proto.LSPHierarchyParams{LSPPositionParams: at("main.go"), Kind: "parents"}); apitest.CodeOf(err) != proto.CodeInvalid {
+		t.Errorf("an unknown kind: %v", err)
+	}
+}
+
 func TestAServerThatCannotFormatSaysSo(t *testing.T) {
 	r := plainRig(t)
 	r.sync("main.go", "one\n")
 	_, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 4})
 	if apitest.CodeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "does not format code") {
 		t.Fatalf("got %v", err)
+	}
+	if _, err := r.m.locations(context.Background(), at("main.go"), "textDocument/implementation"); !strings.Contains(fmt.Sprint(err), "does not find implementations") {
+		t.Errorf("implementations: %v", err)
+	}
+	if _, err := r.m.Hierarchy(context.Background(), proto.LSPHierarchyParams{LSPPositionParams: at("main.go"), Kind: proto.LSPCallers}); !strings.Contains(fmt.Sprint(err), "does not show call hierarchies") {
+		t.Errorf("calls: %v", err)
 	}
 }
 

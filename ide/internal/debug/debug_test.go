@@ -507,3 +507,28 @@ func TestRunToALine(t *testing.T) {
 		t.Errorf("the store has %v", got)
 	}
 }
+
+// One test from the editor is debugged as dlv test in its folder, with a -run
+// for it alone; a name that is not a test function is refused.
+func TestDebuggingOneTest(t *testing.T) {
+	f := newFixture(t, "go test ./...")
+	ctx := context.Background()
+	for _, name := range []string{"helper", "TestX$|.*", ""} {
+		if _, err := f.g.StartTest(ctx, proto.DebugStartTestParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Dir: "pkg", Test: name}); err == nil {
+			t.Errorf("%q was debugged", name)
+		}
+	}
+	if _, err := f.g.StartTest(ctx, proto.DebugStartTestParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Dir: "pkg", Test: "TestParse", Cols: 80, Rows: 24}); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.DebugEnded)
+	var launch map[string]any
+	for _, r := range f.terms.adapter.Requests() {
+		if r.Command == "launch" {
+			launch = r.Arguments
+		}
+	}
+	if launch["mode"] != "test" || launch["program"] != "." || launch["cwd"] != filepath.Join(f.dir, "pkg") || !reflect.DeepEqual(launch["args"], []any{"-test.run", "^TestParse$"}) {
+		t.Errorf("launched with %v", launch)
+	}
+}

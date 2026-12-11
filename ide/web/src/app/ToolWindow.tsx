@@ -47,6 +47,14 @@ export function Stripe() {
       />
       {!app.watchOnly && (
         <StripeButton
+          icon="tests"
+          name="Tests"
+          active={dockOpen && dockView === "tests"}
+          onClick={() => (dockOpen && dockView === "tests" ? app.setSizes({ dockOpen: false }) : (app.store.set({ dockView: "tests" }), app.setSizes({ dockOpen: true })))}
+        />
+      )}
+      {!app.watchOnly && (
+        <StripeButton
           icon="debug"
           name="Debug"
           active={dockOpen && dockView === "debug"}

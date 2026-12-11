@@ -7,6 +7,7 @@ import { errorCounts, languageName } from "./model.ts";
 import { fileKey } from "../../files/buffers.ts";
 import { plural } from "../../app/text.ts";
 import { TodoView } from "../../todo/TodoView.tsx";
+import { HierarchyView } from "./Hierarchy.tsx";
 
 function Row(p: { path: string; checkout: string; line: number; col: number; text: string; external?: boolean }) {
   const app = useApp();
@@ -24,33 +25,37 @@ function Row(p: { path: string; checkout: string; line: number; col: number; tex
   );
 }
 
+/** How the dock names each kind of place: one, and the list. */
+const placeNames = { definitions: ["definition", "Definitions"], implementations: ["implementation", "Implementations"], typeDefinitions: ["type definition", "Type definitions"] } as const;
+
 function useProblems() {
   const app = useApp();
   const { projectId = "", checkout } = useAppPick("projectId", "checkout");
-  const { problems, usages, servers } = useStore(app.lsp.store);
+  const { problems, usages, hierarchy, servers } = useStore(app.lsp.store);
   const mine = Object.values(problems)
     .filter((f) => f.ref.projectId === projectId && f.ref.checkout === checkout)
     .sort((a, b) => a.ref.path.localeCompare(b.ref.path));
   const count = mine.reduce((n, f) => n + f.list.filter((d) => d.severity <= 2).length, 0);
   const broken = Object.values(servers).filter((s) => s.projectId === projectId && (s.checkout ?? "") === checkout && s.state === "failed");
-  return { mine, count, usages, broken, counts: errorCounts(problems, projectId, checkout) };
+  return { mine, count, usages, hierarchy, broken, counts: errorCounts(problems, projectId, checkout) };
 }
 
 export function ResultsDock(p: { children?: ComponentChildren }) {
   const app = useApp();
   const { dockView } = useAppPick("dockView");
-  const { mine, count, usages } = useProblems();
+  const { mine, count, usages, hierarchy } = useProblems();
   const files = new Set(usages?.locations.map((l) => l.path)).size;
-  const defined = usages?.kind === "definitions";
+  const named = usages?.kind && placeNames[usages.kind];
   return (
     <section class="dock" aria-label="Results">
       {p.children}
       <div class="dock-head">
-        <h2>{dockView === "usages" ? (defined ? "Definitions" : "Find usages") : dockView === "todo" ? "TODO" : "Problems"}</h2>
+        <h2>{dockView === "usages" ? (named ? named[1] : "Find usages") : dockView === "hierarchy" ? "Hierarchy" : dockView === "todo" ? "TODO" : "Problems"}</h2>
         <div class="tabs" role="tablist">
           {usages && (
-            <Tab title={usages.query || (defined ? "Definitions" : "Usages")} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
+            <Tab title={usages.query || (named ? named[1] : "Usages")} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
           )}
+          {hierarchy && <Tab title="Hierarchy" selected={dockView === "hierarchy"} focusedGroup onSelect={() => app.store.set({ dockView: "hierarchy" })} />}
           <Tab title={`Problems ${count}`} selected={dockView === "problems"} focusedGroup onSelect={() => app.store.set({ dockView: "problems" })} />
           <Tab title="TODO" selected={dockView === "todo"} focusedGroup onSelect={() => app.store.set({ dockView: "todo" })} />
         </div>
@@ -67,13 +72,14 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
           <>
             <div>
               <b>{usages.query}</b> {usages.truncated ? "first " : ""}
-              {plural(usages.locations.length, defined ? "definition" : "usage")} in {plural(files, "file")}
+              {plural(usages.locations.length, named ? named[0] : "usage")} in {plural(files, "file")}
             </div>
             {usages.locations.map((l) => (
               <Row key={`${l.path}:${l.range.start.line}:${l.range.start.character}`} path={l.path} checkout={usages.checkout} line={l.range.start.line} col={l.range.start.character} text={l.preview} external={l.external} />
             ))}
           </>
         )}
+        {dockView === "hierarchy" && <HierarchyView />}
         {dockView === "todo" && <TodoView />}
         {dockView === "problems" && count === 0 && <Placeholder>No problems</Placeholder>}
         {dockView === "problems" &&

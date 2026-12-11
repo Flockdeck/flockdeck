@@ -36,6 +36,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/internal/testrun"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/internal/update"
 	meter "github.com/jmwri/flockdeck/ide/internal/usage"
@@ -301,6 +302,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	})
 	defer debugger.Close()
 	debug.Register(host, debugger)
+	tests := testrun.New(testrun.Deps{
+		Runs: runBook, Resolve: projects.Checkout, Folder: files.Folder, GoTest: testrun.Go{},
+		Record: devices.Record, Broadcast: host.Broadcast, Log: logger,
+	})
+	defer tests.Close()
+	testrun.Register(host, tests)
 	host.Handle("team.setSpawnAsk", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
 		project, err := projects.SetSpawnAsk(p.ProjectID, p.Ask)
 		if err == nil {

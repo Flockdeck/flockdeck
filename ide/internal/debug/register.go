@@ -13,6 +13,9 @@ func Register(srv *api.Server, g *Debugger) {
 	srv.Handle("debug.start", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugStartParams) (proto.DebugStarted, error) {
 		return g.Start(ctx, p)
 	}))
+	srv.Handle("debug.startTest", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugStartTestParams) (proto.DebugStarted, error) {
+		return g.StartTest(ctx, p)
+	}))
 	srv.Handle("debug.stop", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugSessionParams) (proto.Empty, error) {
 		s, err := g.session(p.Session)
 		if err != nil {

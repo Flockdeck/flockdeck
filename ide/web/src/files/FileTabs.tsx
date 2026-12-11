@@ -19,6 +19,7 @@ import { fileHistoryItems } from "../gitlog/model.ts";
 import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
+import { testActions } from "../testing/tests.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural } from "../app/text.ts";
 
@@ -126,13 +127,20 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
         return undefined;
       }
     },
-    definition(at, word) {
+    goTo(kind, at, word) {
+      const what = { definitions: "definition", implementations: "implementation", typeDefinitions: "type definition" }[kind];
       void app.attempt(async () => {
-        const { to, listed } = await app.lsp.definitions(ref, at, word);
+        const { to, listed } = await app.lsp.places(kind, ref, at, word);
         if (listed) return app.showResults("usages");
-        if (!to) return app.say("No definition found");
-        if (to.external) return app.say(`The definition is outside the project: ${to.path}`);
+        if (!to) return app.say(`No ${what} found`);
+        if (to.external) return app.say(`The ${what} is outside the project: ${to.path}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
+      });
+    },
+    hierarchy(at, kind) {
+      void app.attempt(async () => {
+        if (!(await app.lsp.showHierarchy(ref, at, kind === "calls" ? "callers" : "supertypes"))) return app.say(kind === "calls" ? "No function here to show the calls of" : "No type here to show the hierarchy of");
+        app.showResults("hierarchy");
       });
     },
     usages(at, word) {
@@ -365,6 +373,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           onBreakpoints={(lines) => void app.debug.setLines(tab.path, lines)}
           breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
+          tests={tab.path.endsWith("_test.go") && !app.watchOnly && !app.readOnly ? testActions(app, tab.path) : undefined}
           stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}
