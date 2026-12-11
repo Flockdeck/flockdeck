@@ -416,3 +416,84 @@ test("the start options say what is set, and offer the modes but not bypassPermi
   assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");
   assert.deepEqual(permissionModes.map((m) => m.value), ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]);
 });
+
+test("the phone's worktrees say how far behind they are, rebase with the desk's two confirms, and remove a merged one with its branch", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", behind: 25, ahead: 2 }, { path: "/o-wt/done", branch: "done", merged: true });
+  host.branches.push("done");
+  host.addSession(p.id, "Moves", { state: "working", checkout: "/o-wt/moves" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  const row = (name: string) => [...view.root.querySelectorAll<HTMLElement>(".phone-tree")].find((r) => r.querySelector("b")!.textContent!.includes(name))!;
+  await until(() => !!row("moves") && !!row("done") && host.calls.some((c) => c.method === "vcs.branches"));
+  await settled();
+  assert.match(row("moves").textContent!, /25 commits behind main, stale/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone-tree .phone-actions button"), /min-height: var\(--target-phone\)/);
+
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await settled(() => button(row("moves"), "Rebase onto main").click());
+  await settled(() => button(dialog(), "Continue...").click());
+  await until(() => /while Moves is running/.test(dialog()?.textContent ?? ""));
+  await settled(() => button(dialog(), "Rebase anyway").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.integrate" && c.params.checkout === "/o-wt/moves"));
+
+  await settled(() => button(row("done"), "Remove...").click());
+  await until(() => /and branch done, which is merged/.test(dialog()?.textContent ?? ""));
+  await settled(() => button(dialog(), "Remove with branch").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.worktrees.remove"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.worktrees.remove")!.params.deleteBranch, true);
+});
+
+test("on the phone, a session started while the first rebase dialog is up still gets the second", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", behind: 3, ahead: 2 });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-tree") && host.calls.some((c) => c.method === "vcs.branches"));
+  await settled();
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await settled(() => button(view.root.querySelector(".phone-tree")!, "Rebase onto main").click());
+  assert.doesNotMatch(dialog().textContent!, /running/);
+  const late = host.addSession(p.id, "Late", { state: "working", checkout: "/o-wt/moves" });
+  app.store.set((st) => ({ sessions: [...(st.sessions ?? []), late] }));
+  await settled(() => button(dialog(), "Rebase").click());
+  await until(() => /while Late is running/.test(dialog()?.textContent ?? ""));
+  assert.equal(host.calls.some((c) => c.method === "vcs.integrate"), false, "rebased without the second confirmation");
+});
+
+test("the phone says how each worktree merges, makes a worktree, and prunes a stale one", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 }, { path: "/o-wt/gone", branch: "gone", prunable: true });
+  host.order.push({ path: "/o-wt/moves", clean: false });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-tree"));
+  assert.match(view.root.querySelector(".phone-tree")!.textContent!, /conflicts with main: rebase it first/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone-new-tree > *"), /min-height: var\(--target-phone\)/);
+
+  const field = view.root.querySelector<HTMLInputElement>("input[aria-label='New branch name']")!;
+  await settled(() => {
+    field.value = "docs";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await settled(() => button(view.root, "Create worktree").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.worktrees.create" && c.params.branch === "docs"));
+
+  await settled(() => button(view.root, "Prune 1 stale").click());
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await until(() => /\/o-wt\/gone/.test(dialog()?.textContent ?? ""));
+  await settled(() => button(dialog(), "Prune").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.worktrees.prune"));
+});
