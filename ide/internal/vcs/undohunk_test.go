@@ -209,3 +209,51 @@ func TestUndoNamesCommitsInFull(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// In a checkout that is a subfolder of its repository, the hunk the preview
+// shows is undone in the file there. The preview names files from the top of
+// the repository, as git apply reads them; the undo takes the name as shown.
+func TestAHunkIsUndoneInASubfolderCheckout(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "sub/n.txt", twenty(nil))
+	into := commitAll(t, main, "twenty")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "sub/n.txt", twenty(map[int]string{15: "fifteen by the agent"}))
+	head := commitAll(t, side, "agent")
+	sub := filepath.Join(side, "sub")
+
+	s, err := MergePreview(ctx, sub, main)
+	if err != nil || !strings.Contains(s.Diff, "diff --git a/sub/n.txt b/sub/n.txt") {
+		t.Fatalf("the preview does not name the file from the top: %v\n%+v", err, s)
+	}
+	shown, _ := hunkPatch(s.Diff, 0)
+	// A change of its own in the file is seen from the subfolder too.
+	write(t, sub, "n.txt", twenty(map[int]string{15: "fifteen by the agent", 2: "mine"}))
+	code(t, UndoHunk(ctx, sub, proto.UndoHunkParams{Path: "sub/n.txt", Into: into, Commit: head, Hunk: 0, Lines: hunkBody(shown)}), proto.CodeConflict)
+	git(t, side, "checkout", "--", ".")
+	if err := UndoHunk(ctx, sub, proto.UndoHunkParams{Path: "sub/n.txt", Into: into, Commit: head, Hunk: 0, Lines: hunkBody(shown)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, sub, "n.txt"); got != twenty(nil) {
+		t.Fatalf("n.txt is\n%s", got)
+	}
+}
+
+// git exits 0 for a patch whose paths lie outside the folder it runs in; an
+// apply that changed nothing is an error, not success.
+func TestAnApplyThatChangesNothingFails(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/s.txt", "s\n")
+	commitAll(t, work, "sub")
+	write(t, work, "a.txt", "changed\n")
+	patch := git(t, work, "diff", "--", "a.txt") + "\n"
+	git(t, work, "checkout", "--", ".")
+	code(t, applyChanging(ctx, filepath.Join(work, "sub"), "a.txt", patch, "apply", "-"), proto.CodeConflict)
+	if read(t, work, "a.txt") != "one\n" {
+		t.Fatal("a.txt changed")
+	}
+	if err := applyChanging(ctx, work, "a.txt", patch, "apply", "-"); err != nil || read(t, work, "a.txt") != "changed\n" {
+		t.Fatalf("an apply that changed the file failed: %v", err)
+	}
+}

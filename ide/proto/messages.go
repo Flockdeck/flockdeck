@@ -704,7 +704,8 @@ type HunkParams struct {
 
 // UndoHunkParams takes one hunk of a branch's committed work back out of the
 // file in its checkout, as an uncommitted change. The hunk is the Hunk-th of
-// Path's diff between Into and Commit (git diff Into...Commit), whose body,
+// Path's diff between Into and Commit (git diff Into...Commit), Path named as
+// that diff names it, from the top of the repository; its body,
 // its lines each with its " ", "-" or "+", is Lines: the host refuses if the
 // checkout's HEAD is not Commit, or the hunk is not that any more.
 type UndoHunkParams struct {

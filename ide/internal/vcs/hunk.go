@@ -2,8 +2,12 @@ package vcs
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -217,7 +221,46 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 	if prefix != "" {
 		args = append(args, "--directory="+strings.TrimSuffix(prefix, "/"))
 	}
-	return gitFailed(gitx.WriteIndex(dir, patch, append(args, "--whitespace=nowarn", "-")...))
+	return applyChanging(ctx, dir, p.Path, patch, append(args, "--whitespace=nowarn", "-")...)
+}
+
+// applyChanging runs git apply with args on patch in dir, and fails unless the
+// file at rel, or its entry in the index, changed: git exits 0 for a patch
+// whose paths it passed over, as it does those outside the folder it runs in.
+func applyChanging(ctx context.Context, dir, rel, patch string, args ...string) error {
+	before, err := fileState(ctx, dir, rel)
+	if err != nil {
+		return err
+	}
+	if err := gitx.WriteIndex(dir, patch, args...); err != nil {
+		return gitFailed(err)
+	}
+	after, err := fileState(ctx, dir, rel)
+	if err != nil {
+		return err
+	}
+	if after == before {
+		return coded(proto.CodeConflict, "git changed nothing in "+rel+". Look at the diff again.")
+	}
+	return nil
+}
+
+// fileState is what the file at rel holds and its entry in the index, to tell
+// whether a command changed either.
+func fileState(ctx context.Context, dir, rel string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		data = nil
+	case err != nil:
+		return "", err
+	}
+	entry, err := gitx.ReadOnly(ctx, dir, "ls-files", "--stage", "--", literal(rel))
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	sum := sha256.Sum256(data)
+	return fmt.Sprintf("%t %x %s", data != nil, sum, entry), nil
 }
 
 // UndoHunk takes one hunk of a branch's committed work back out of the file in
@@ -228,7 +271,20 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 // with. The hunk must come out cleanly, asked of git before the file is
 // written.
 func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
-	if err := visible(dir, p.Path); err != nil {
+	if err := checkPath(p.Path); err != nil {
+		return err
+	}
+	// The branch diff names files from the top of the repository, as git
+	// apply reads them; the checks name them from the checkout.
+	prefix, err := repo(ctx, dir)
+	if err != nil {
+		return err
+	}
+	rel, inside := strings.CutPrefix(p.Path, prefix)
+	if !inside {
+		return coded(proto.CodeInvalid, p.Path+" is outside the checkout")
+	}
+	if err := visible(dir, rel); err != nil {
 		return err
 	}
 	// In full: a short id could be read as a branch of that name.
@@ -250,7 +306,7 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := find(st.Changes, p.Path); ok {
+	if _, ok := find(st.Changes, rel); ok {
 		return coded(proto.CodeConflict, p.Path+" has changes that are not committed; commit or revert them first")
 	}
 	span := p.Into + "..." + head
@@ -282,7 +338,7 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if err := gitx.WriteIndex(dir, patch, "apply", "--reverse", "--check", "--whitespace=nowarn"); err != nil {
 		return coded(proto.CodeConflict, "that change does not come out of "+p.Path+" cleanly: "+gitx.ErrorOutput(err))
 	}
-	return gitFailed(gitx.WriteIndex(dir, patch, "apply", "--reverse", "--whitespace=nowarn"))
+	return applyChanging(ctx, dir, rel, patch, "apply", "--reverse", "--whitespace=nowarn")
 }
 
 // fullCommitID is a whole SHA-1 or SHA-256 commit id, which git reads as an
