@@ -86,3 +86,17 @@ test("a merge preview lists where it would conflict, with what each branch has t
   assert.equal(empty.root.textContent, "");
   await empty.unmount();
 });
+
+test("a conflict region's text shows its control and bidi characters spelled out", async (t) => {
+  const { mount, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { ConflictRegions } = await import("../src/review/merge/Regions.tsx");
+  const regions = [{ path: "a.ts", line: 1, ours: "ok \u202Ereversed\n", theirs: "bell\u0007\n" }];
+  const view = await mount(h(ConflictRegions, { merge: state({ regions }) }));
+  t.after(async () => {
+    await view.unmount();
+    window.happyDOM.close();
+  });
+  const pres = [...view.root.querySelectorAll(".conflict-region pre")].map((p) => p.textContent);
+  assert.deepEqual(pres, ["ok \\u{202e}reversed\n", "bell\\u{7}\n"]);
+});

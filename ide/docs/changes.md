@@ -98,6 +98,9 @@ Fixes:
 - A conflict region whose side is one long line, as in a minified file, is
   cut at 2000 bytes like any other. The cut was checked before a line was
   added, so the whole line was kept.
+- The text of each side of a conflict region shows its control and
+  bidirectional characters spelled out, as file names do, so a branch's
+  file cannot hide or reorder what a merge preview shows.
 
 ## v1.0.10 (11 December 2026)
 
