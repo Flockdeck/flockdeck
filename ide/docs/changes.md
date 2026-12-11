@@ -40,6 +40,9 @@ Features:
 - Before a merge, the merge card lists where it would conflict: each
   region's file and line, with what each branch has there, not only the
   file names.
+- Each file of a branch's diff can be marked viewed, which folds it away
+  and counts it in "N of M files viewed". The mark stays on this device
+  and goes once the agent changes the file again.
 
 Fixes:
 

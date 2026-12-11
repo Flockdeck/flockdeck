@@ -3,7 +3,7 @@
 import { useMemo, useState } from "preact/hooks";
 import { Fragment } from "preact";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, ErrorText } from "../controls/index.ts";
+import { Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
@@ -11,6 +11,7 @@ import { branchFiles, checkCounts, runOf, selfMerge, status } from "./model.ts";
 import { useChecks, useMerge } from "./use.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
+import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -128,8 +129,12 @@ function Checks({ checkout }: { checkout: string }) {
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { tool } = useAppPick("tool", "conn");
+  const { tool, projectId } = useAppPick("tool", "projectId", "conn");
   const { value: merge, error } = useMerge(checkout);
+  const key = viewedKey(projectId ?? "", checkout);
+  const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
+  // Another checkout's diff reads its own marks.
+  const viewed = marks.key === key ? marks.marks : readViewed(app.storage, key);
   const files = useMemo(() => branchFiles(merge?.diff ?? ""), [merge?.diff]);
   const lines = useMemo(
     () => files.flatMap((f) => f.lines.flatMap((l): DiffLineAt[] => (l ? [{ path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text }] : []))),
@@ -150,6 +155,11 @@ export function BranchDiff({ checkout }: { checkout: string }) {
           </div>
         )}
         <CommentsBar />
+        {files.length > 1 && (
+          <div class="review-viewed muted" role="status">
+            {files.filter((f) => isViewed(viewed, f)).length} of {files.length} files viewed
+          </div>
+        )}
         <div class="diff-rows">
           {selfMerge(merge) ? (
             <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>
@@ -159,8 +169,17 @@ export function BranchDiff({ checkout }: { checkout: string }) {
           {!selfMerge(merge) &&
             files.map((f) => (
               <section key={f.path}>
-                {f.path && <div class="diff-hunk">{f.path}</div>}
-                {f.lines.map((l, i) => {
+                {f.path && (
+                  <div class="diff-hunk diff-file-head">
+                    <span class="grow">{f.path}</span>
+                    <Checkbox
+                      label="Viewed"
+                      checked={isViewed(viewed, f)}
+                      onChange={(on) => setMarks({ key, marks: setViewed(app.storage, key, viewed, f, on) })}
+                    />
+                  </div>
+                )}
+                {!isViewed(viewed, f) && f.lines.map((l, i) => {
                   if (!l) return <div class="branch-gap" key={i} />;
                   const at: DiffLineAt = { path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text };
                   return (

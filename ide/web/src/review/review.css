@@ -168,3 +168,12 @@
   white-space: pre-wrap;
   background: var(--bg);
 }
+
+.diff-file-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.review-viewed {
+  padding: 4px 8px;
+}

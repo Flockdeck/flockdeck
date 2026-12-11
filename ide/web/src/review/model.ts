@@ -38,7 +38,7 @@ interface DiffLine {
   text: string;
 }
 
-interface DiffFile {
+export interface DiffFile {
   path: string;
   /** Hunks in order; a null between two of them. */
   lines: (DiffLine | null)[];

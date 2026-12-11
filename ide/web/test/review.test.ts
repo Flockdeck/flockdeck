@@ -67,3 +67,51 @@ test("a review reads again for its own checkout and the branch it merges into", 
   const inRoot = stoppedWorking([session("f", root, "working")], { projectId: "p", checkout: "" }, () => root);
   assert.equal(inRoot(session("f", root, "idle")), true);
 });
+
+test("a file marked viewed stays viewed until its diff changes, on this device", async () => {
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { isViewed, readViewed, setViewed } = await import("../src/review/viewed.ts");
+  const storage = memoryStorage();
+  const [x, y] = branchFiles("diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\n@@ -1 +1 @@\n-c\n+d\n");
+  let marks = setViewed(storage, "k", readViewed(storage, "k"), x!, true);
+  assert.ok(isViewed(readViewed(storage, "k"), x!), "the mark was not kept");
+  assert.ok(!isViewed(marks, y!));
+  const [again] = branchFiles("diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b, changed again\n");
+  assert.ok(!isViewed(marks, again!), "a file changed since it was viewed still counts as viewed");
+  marks = setViewed(storage, "k", marks, x!, false);
+  assert.ok(!isViewed(marks, x!));
+  storage.setItem("k", "{damaged");
+  assert.equal(readViewed(storage, "k").size, 0);
+});
+
+test("the branch diff folds a viewed file and counts the files viewed", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\n@@ -1 +1 @@\n-c\n+d\n" };
+  const storage = memoryStorage();
+  const app = new Controller(createClient(host.connect), storage);
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.textContent!.includes("0 of 2 files viewed"));
+  const box = view.root.querySelector<HTMLInputElement>(".diff-file-head input")!;
+  await settled(() => box.click());
+  assert.match(view.root.textContent!, /1 of 2 files viewed/);
+  const sections = [...view.root.querySelectorAll("section")];
+  assert.equal(sections[0]!.querySelectorAll(".branch-line").length, 0, "a viewed file's lines are shown");
+  assert.equal(sections[1]!.querySelectorAll(".branch-line").length, 2);
+  assert.ok(storage.getItem(`flockdeck.viewed.${p.id}:/work/orchard-wt/side`), "the mark is not kept on the device");
+});
