@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -206,6 +207,63 @@ func TestHiddenCharactersAreRefused(t *testing.T) {
 			t.Errorf("%q gave %+v %v", file, s, err)
 		}
 	}
+}
+
+// gated is a branch of a project with checks, its checks allowed and run, and
+// what the merge preview says then.
+func gated(t *testing.T, checks string, wait func(r *Runner, side string)) (*Runner, string, string, proto.MergeState) {
+	t.Helper()
+	ctx := context.Background()
+	r, err := Open(t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.Close)
+	main := repo(t, checks)
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "a.txt", "a")
+	commit(t, side, "two")
+	got, _ := r.Get(ctx, "p", side)
+	if err := r.Allow("p", side, got.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Run(ctx, "p", side); err != nil {
+		t.Fatal(err)
+	}
+	wait(r, side)
+	s, err := r.preview(ctx, "p", side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, main, side, s
+}
+
+// A check that failed, or is still running, keeps the branch out, and says
+// which. The others that passed are counted.
+func TestTheMergeGateHoldsBackAFailedOrRunningCheck(t *testing.T) {
+	ctx := context.Background()
+	r, main, side, s := gated(t, `{"checks":[{"name":"fine","command":"exit 0"},{"name":"bad","command":"exit 3"}]}`,
+		func(r *Runner, side string) { finished(t, r, side) })
+	if s.Blocked != "bad failed." || s.Passed != 1 {
+		t.Errorf("after a failed check: blocked %q, %d passed", s.Blocked, s.Passed)
+	}
+	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit); err == nil {
+		t.Error("merged with a failed check")
+	}
+
+	slow := `sleep 3`
+	if runtime.GOOS == "windows" {
+		slow = `ping -n 4 127.0.0.1 >nul`
+	}
+	r, main, side, s = gated(t, `{"checks":[{"name":"slow","command":"`+slow+`"}]}`, func(*Runner, string) {})
+	if s.Blocked != "slow is still running." {
+		t.Errorf("while a check runs: blocked %q", s.Blocked)
+	}
+	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit); err == nil {
+		t.Error("merged while a check ran")
+	}
+	finished(t, r, side)
 }
 
 func TestTheMergeGate(t *testing.T) {
