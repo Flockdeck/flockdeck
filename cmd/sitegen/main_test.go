@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // generate writes the site into a temporary directory and returns every page
@@ -66,7 +68,7 @@ func servedAs(t *testing.T, dir, plain string) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rel = filepath.ToSlash(rel); hashedName.MatchString(rel) {
+		if rel = filepath.ToSlash(rel); siteout.HashedName.MatchString(rel) {
 			found = append(found, rel)
 		}
 	}
