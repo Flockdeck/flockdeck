@@ -128,6 +128,10 @@ Fixes:
   changes, commits, search, replace, bookmarks and TODO, the merge and
   conflict views, blame and the command box. In some of these places a
   name could read as another.
+- With many sessions committing at once, the window asks the host far
+  less: views that show the same merge or checks read them once, a burst
+  of git changes is read once more rather than once each, and a merge card
+  scrolled out of view waits until it is shown.
 
 ## v1.0.10 (11 December 2026)
 
