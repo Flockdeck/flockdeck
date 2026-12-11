@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"io"
 	"strconv"
 	"strings"
@@ -17,6 +18,12 @@ import (
 
 // maxMessage is the largest DAP message read from an adapter.
 const maxMessage = 4 << 20
+
+// maxValues bounds the objects and arrays in one message, whatever its
+// command or event: the largest a session asks for (a stack of
+// MaxDebugFrames, a page of variables, the threads of a program with
+// thousands of goroutines) holds a few tens of thousands.
+const maxValues = 100_000
 
 // errTooLarge ends a session whose adapter sent more than maxMessage.
 var errTooLarge = errors.New("the debugger sent more than Flockdeck reads")
@@ -69,6 +76,9 @@ func ReadMessage(r *bufio.Reader) (Message, error) {
 	body := make([]byte, n)
 	if _, err := io.ReadFull(r, body); err != nil {
 		return Message{}, err
+	}
+	if jsonbound.TooManyValues(body, maxValues) {
+		return Message{}, errTooLarge
 	}
 	var m Message
 	if err := json.Unmarshal(body, &m); err != nil {

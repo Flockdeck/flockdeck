@@ -998,6 +998,9 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 		"inlay hints":    func() error { _, err := r.m.InlayHints(ctx, whole); return err },
 		"signature help": func() error { _, err := r.m.SignatureHelp(ctx, at("main.go")); return err },
 		"prepare rename": func() error { _, err := r.m.PrepareRename(ctx, at("main.go")); return err },
+		// Methods without a limit of their own take the default one.
+		"completion": func() error { _, err := r.m.Completion(ctx, at("main.go")); return err },
+		"folding":    func() error { _, err := r.m.Folds(ctx, in("main.go")); return err },
 	} {
 		if err := ask(); apitest.CodeOf(err) != proto.CodeTooLarge {
 			t.Errorf("%s: %v", name, err)
@@ -1006,25 +1009,5 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 	r.sync("main.go", "a\nb\nc\nd\ne\n")
 	if got, err := r.m.Symbols(context.Background(), in("main.go")); err != nil || len(got.Symbols) == 0 {
 		t.Errorf("after: %+v %v", got, err)
-	}
-}
-
-// Objects and arrays are counted without decoding, and brackets inside
-// strings, escaped quotes included, are text.
-func TestTooManyValuesCountsOnlyObjectsAndArrays(t *testing.T) {
-	for _, c := range []struct {
-		json string
-		max  int
-		want bool
-	}{
-		{`[{},{}]`, 3, false},
-		{`[{},{},{}]`, 3, true},
-		{`[{"name":"{[{[{["}]`, 2, false},
-		{`[{"name":"a\"{{{{"}]`, 2, false},
-		{`[{"name":"a\\"},{}]`, 2, true},
-	} {
-		if got := tooManyValues([]byte(c.json), c.max); got != c.want {
-			t.Errorf("%s at most %d: %v", c.json, c.max, got)
-		}
 	}
 }
