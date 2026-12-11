@@ -191,8 +191,8 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes) {
 		func(ctx context.Context, dir string, p proto.WorktreeDiffParams) (proto.WorktreeDiff, error) {
 			return WorktreeDiff(ctx, dir, p.Ref)
 		})
-	handle(srv, resolve, h, "vcs.patch", nil, target[proto.PatchParams],
-		func(ctx context.Context, dir string, p proto.PatchParams) (proto.DiffResult, error) {
+	handle(srv, resolve, h, "vcs.patch", nil, target[proto.PathsParams],
+		func(ctx context.Context, dir string, p proto.PathsParams) (proto.DiffResult, error) {
 			return Patch(ctx, dir, p.Paths)
 		})
 	handle(srv, resolve, h, "vcs.applyPatch",
@@ -436,6 +436,19 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 		target[proto.StashParams],
 		func(ctx context.Context, dir string, p proto.StashParams) (proto.Empty, error) {
 			return empty(Stash(ctx, dir, p.Message, p.Untracked, p.Paths))
+		})
+	handle(srv, resolve, h, "vcs.bisect", nil, target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.BisectState, error) {
+			return BisectStateOf(ctx, dir)
+		})
+	// Each step checks out another commit, over the files changed since HEAD.
+	handle(srv, resolve, h, "vcs.bisectStart", changed[proto.BisectStartParams], target[proto.BisectStartParams],
+		func(ctx context.Context, dir string, p proto.BisectStartParams) (proto.BisectState, error) {
+			return BisectStart(ctx, dir, p.Bad, p.Good)
+		})
+	handle(srv, resolve, h, "vcs.bisectMark", changed[proto.BisectMarkParams], target[proto.BisectMarkParams],
+		func(ctx context.Context, dir string, p proto.BisectMarkParams) (proto.BisectState, error) {
+			return BisectMarkCurrent(ctx, dir, p.Mark)
 		})
 	handle(srv, resolve, h, "vcs.stashBranch",
 		// The checkout moves to the stash's own commit, then the stash applies.

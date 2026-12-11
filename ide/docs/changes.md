@@ -62,6 +62,10 @@ Fixes:
 - Compare with branch, in Changes, and Compare with the working tree, on a
   commit of the git log, list the tracked files that differ between it and
   the working tree. Each opens beside the working copy.
+- Bisect from here as good, on a commit of the git log, starts a bisect
+  with the newest commit as bad. Changes shows the commit to test and how
+  many are left, marks it good, bad or skip, names the first bad commit,
+  and ends the bisect. Commits are only marked by hand.
 - Copy as patch, on a file in Changes, copies the changes to it or the
   checked files. Apply patch from clipboard, in Changes, and Apply patch on
   a .patch or .diff file in the tree, say which files a patch changes and

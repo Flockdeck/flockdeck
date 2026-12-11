@@ -20,6 +20,7 @@ import { committedWhole } from "./git.ts";
 import { setPullMode } from "./pullmode.ts";
 import { undoLastCommit } from "../gitlog/branchops.ts";
 import { ignore } from "../files/ignore.ts";
+import { BisectCard } from "../gitlog/Bisect.tsx";
 import { applyClipboardPatch, copyPatch } from "./patch.ts";
 import type { Operation } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
@@ -163,7 +164,7 @@ export function ChangesTool() {
             </Button>
           </Card>
         )}
-        {op && <OperationCard op={op} branch={branch} base={base} />}
+        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
         {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
         {changes.map((c) => (
           <div class="change" key={c.path} onContextMenu={(e) => menu.open(e, items(c))}>

@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -123,7 +123,9 @@ export class FakeHost {
   /** The message of a merge under way, if there is one. */
   merging: string | undefined;
   /** An operation under way other than a merge, told to an Owner only. */
-  operation: "cherry-pick" | "revert" | "rebase" | undefined;
+  operation: "cherry-pick" | "revert" | "rebase" | "bisect" | undefined;
+  /** What vcs.bisect answers while operation is "bisect". */
+  bisect: BisectState = { active: false, good: [], skipped: [], remaining: 0 };
   /** Where vcs.reset last moved the branch, and how. */
   resetTo: { commit: string; mode: string } | undefined;
   tags: Tag[] = [];
@@ -1140,6 +1142,16 @@ export class FakeHost {
         return { diff: "diff --git a/" + p.paths.join(" ") + "\n", binary: false, truncated: false };
       case "vcs.applyPatch":
         return { files: ["a.txt"] };
+      case "vcs.bisect":
+        return this.bisect;
+      case "vcs.bisectStart":
+        this.operation = "bisect";
+        this.bisect = { active: true, current: "d".repeat(40), bad: this.head, good: [p.good], skipped: [], remaining: 4 };
+        return this.bisect;
+      case "vcs.bisectMark":
+        this.bisect = { ...this.bisect, remaining: Math.max(0, this.bisect.remaining - 2) };
+        if (this.bisect.remaining === 0) this.bisect.firstBad = this.bisect.current;
+        return this.bisect;
       case "vcs.worktreeDiff":
         return { commit: "c".repeat(40), files: this.worktreeFiles };
       case "vcs.stashes":

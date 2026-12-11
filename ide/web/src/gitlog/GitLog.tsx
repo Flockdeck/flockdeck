@@ -10,6 +10,7 @@ import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
 import { plural, visible } from "../app/text.ts";
 import { ChangedFiles } from "./ChangedFiles.tsx";
+import { startBisect } from "./Bisect.tsx";
 import { BranchPick } from "./BranchPick.tsx";
 import { cherryPick, newBranch, resetTo, revertCommit, undoLastCommit } from "./branchops.ts";
 import { rebaseRange } from "./rebaseplan.ts";
@@ -111,6 +112,10 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
           ...(tab.ref || tab.path || filtered || !rebaseRange(page.commits, c.id)
             ? []
             : [{ label: "Rebase the commits after this...", run: () => app.store.set({ dialog: { kind: "rebase", checkout: base.checkout, onto: c.id, head: page.commits[0]!.id, commits: rebaseRange(page.commits, c.id)! } }) }]),
+          // The newest commit has the fault; this one is marked as without it.
+          ...(tab.ref || c.id === page.commits[0]!.id
+            ? []
+            : [{ label: "Bisect from here as good", run: () => void startBisect(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) }]),
         ]),
   ];
   return (

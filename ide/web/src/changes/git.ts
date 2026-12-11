@@ -10,10 +10,10 @@ import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
 
-/** Whether the operation under way is finished by a commit, which takes everything staged: any but a rebase. */
+/** Whether the operation under way is finished by a commit, which takes everything staged: a merge, cherry-pick or revert. */
 export const committedWhole = (s: StatusResult): boolean => {
   const op = underWay(s);
-  return op !== undefined && op !== "rebase";
+  return op === "merge" || op === "cherry-pick" || op === "revert";
 };
 
 export type GitAction = "fetch" | "pull" | "push";

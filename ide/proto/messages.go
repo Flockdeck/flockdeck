@@ -410,7 +410,8 @@ type StatusResult struct {
 	// MergeMessage is the message git prepared for the merge under way.
 	MergeMessage string `json:"mergeMessage,omitempty"`
 	// Operation is the git operation under way that stopped part way: a
-	// merge, a cherry-pick, a revert or a rebase. Only an Owner is told.
+	// merge, a cherry-pick, a revert or a rebase, or a bisect. Only an
+	// Owner is told.
 	Operation Operation `json:"operation,omitempty"`
 }
 
@@ -422,7 +423,48 @@ const (
 	OperationCherryPick Operation = "cherry-pick"
 	OperationRevert     Operation = "revert"
 	OperationRebase     Operation = "rebase"
+	// OperationBisect goes on by marking commits, never by vcs.continue;
+	// vcs.abort ends it.
+	OperationBisect Operation = "bisect"
 )
+
+// BisectStartParams starts a bisect between Bad, a commit with the fault
+// (HEAD when empty), and Good, one without it.
+type BisectStartParams struct {
+	CheckoutParams
+	Bad  string `json:"bad,omitempty"`
+	Good string `json:"good"`
+}
+
+// BisectMark is what the commit checked out by a bisect is marked.
+type BisectMark string
+
+const (
+	BisectGood BisectMark = "good"
+	BisectBad  BisectMark = "bad"
+	BisectSkip BisectMark = "skip"
+)
+
+// BisectMarkParams marks the commit the bisect checked out.
+type BisectMarkParams struct {
+	CheckoutParams
+	Mark BisectMark `json:"mark"`
+}
+
+// BisectState is the bisect under way: the commit checked out to test, the
+// commits marked, how many are left to look at, and, once found, the first
+// bad one. Terms are the words for bad and good, when not those; such a
+// bisect is shown but not marked here.
+type BisectState struct {
+	Active    bool     `json:"active"`
+	Current   string   `json:"current,omitempty"`
+	Bad       string   `json:"bad,omitempty"`
+	Good      []string `json:"good"`
+	Skipped   []string `json:"skipped"`
+	Remaining int      `json:"remaining"`
+	FirstBad  string   `json:"firstBad,omitempty"`
+	Terms     []string `json:"terms,omitempty"`
+}
 
 // ResetMode is what a reset leaves of the commits it takes off the branch:
 // their changes staged (soft) or in the working tree only (mixed). The
@@ -510,9 +552,6 @@ type WorktreeDiffParams struct {
 	CheckoutParams
 	Ref string `json:"ref"`
 }
-
-// PatchParams makes a patch of the changes to Paths since the last commit.
-type PatchParams = PathsParams
 
 // ApplyPatchParams applies Patch, at most MaxPatch bytes, to the working
 // tree. With Check it is only checked, and nothing is written.

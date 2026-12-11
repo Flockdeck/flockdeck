@@ -14,6 +14,7 @@ import { GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { StashesTab } from "../src/gitlog/Stashes.tsx";
 import { CompareTreeTab } from "../src/compare/CompareTreeTab.tsx";
 import { applyClipboardPatch } from "../src/changes/patch.ts";
+import { bisectText, startBisect } from "../src/gitlog/Bisect.tsx";
 import { ignorePath, ignoreLine, withIgnored } from "../src/files/ignore.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
@@ -197,4 +198,25 @@ test("a patch from the clipboard is checked, then applied only once the files it
   assert.match(dialog(view.root).textContent!, /Apply the patch from the clipboard\?.*It changes a\.txt\./);
   await settled(() => button(dialog(view.root), "Apply").click());
   assert.deepEqual(sent(host, "vcs.applyPatch").at(-1), { projectId, checkout: "", patch: "the patch" });
+});
+
+test("a bisect is marked by hand until it names the first bad commit, offers no continue, and ends", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  await settled(() => startBisect(app, { projectId, checkout: "" }, "a".repeat(40)));
+  assert.deepEqual(sent(host, "vcs.bisectStart"), [{ projectId, checkout: "", good: "a".repeat(40) }]);
+  await until(() => /Testing dddddddd\. 4 commits left to look at\./.test(view.root.textContent!));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => /Continue|^Commit/.test(b.textContent!)) || button(view.root, "Commit 0").disabled, "nothing continues a bisect");
+  await settled(() => button(view.root, "Bad").click());
+  await settled(() => button(view.root, "Good").click());
+  assert.deepEqual(sent(host, "vcs.bisectMark").map((p) => p.mark), ["bad", "good"]);
+  await until(() => /The first bad commit is dddddddd\./.test(view.root.textContent!));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Good"), "a found bisect is not marked further");
+  await settled(() => button(view.root, "End bisect").click());
+  assert.equal(sent(host, "vcs.abort").length, 1);
+});
+
+test("a bisect with the repository's own terms is shown escaped, and not marked here", () => {
+  const text = bisectText({ active: true, good: [], skipped: [], remaining: 0, terms: ["new\u001b[2J", "old"] });
+  assert.doesNotMatch(text, /\u001b/);
+  assert.match(text, /Mark them in a terminal/);
 });

@@ -41,7 +41,8 @@ export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed"
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
 export type FolderState = "added" | "removed" | "changed" | "unchecked";
-export type Operation = "merge" | "cherry-pick" | "revert" | "rebase";
+export type Operation = "merge" | "cherry-pick" | "revert" | "rebase" | "bisect";
+export type BisectMark = "good" | "bad" | "skip";
 export type ResetMode = "soft" | "mixed";
 export type PullMode = "merge" | "rebase";
 export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
@@ -116,6 +117,26 @@ export interface BillingLink {
 
 export interface BillingLinkParams {
   open: boolean;
+}
+
+export interface BisectMarkParams extends CheckoutParams {
+  mark: BisectMark;
+}
+
+export interface BisectStartParams extends CheckoutParams {
+  bad?: string;
+  good: string;
+}
+
+export interface BisectState {
+  active: boolean;
+  current?: string;
+  bad?: string;
+  good: string[];
+  skipped: string[];
+  remaining: number;
+  firstBad?: string;
+  terms?: string[];
 }
 
 export interface BlameRange {
@@ -1926,6 +1947,9 @@ export interface Methods {
   "vcs.stash": { params: StashParams; result: Empty };
   "vcs.unstash": { params: StashIDParams; result: OperationResult };
   "vcs.stashBranch": { params: StashBranchParams; result: OperationResult };
+  "vcs.bisect": { params: CheckoutParams; result: BisectState };
+  "vcs.bisectStart": { params: BisectStartParams; result: BisectState };
+  "vcs.bisectMark": { params: BisectMarkParams; result: BisectState };
   "vcs.stashDrop": { params: StashIDParams; result: Empty };
   "review.comments": { params: CheckoutParams; result: ReviewCommentList };
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
@@ -2157,6 +2181,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.stash": "owner",
   "vcs.unstash": "owner",
   "vcs.stashBranch": "owner",
+  "vcs.bisect": "owner",
+  "vcs.bisectStart": "owner",
+  "vcs.bisectMark": "owner",
   "vcs.stashDrop": "owner",
   "review.comments": "owner",
   "review.addComment": "owner",
