@@ -182,7 +182,7 @@ export function ChangesTool() {
     count: changes.length,
     name: (i) => visible(baseOf(changes[i]!.path)),
     indexOf: (el) => Number(el.closest<HTMLElement>("[data-row]")?.dataset.row ?? -1),
-    go: (i) => rowWindow.current?.reveal(i, () => list.current?.querySelector<HTMLElement>(`[data-row="${i}"] .change-path`)?.focus()),
+    go: (i) => rowWindow.current?.reveal(i, (row) => row.querySelector<HTMLElement>(".change-path")?.focus()),
   };
 
   return (

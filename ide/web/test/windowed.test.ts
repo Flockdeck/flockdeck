@@ -8,7 +8,9 @@ import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { drawnRows, indexOf, rowsInView } from "../src/app/windowed.tsx";
+import { Windowed, drawnRows, indexOf, rowsInView, type WindowControl } from "../src/app/windowed.tsx";
+import { useRef, useState } from "preact/hooks";
+import { act } from "preact/test-utils";
 import { FileTree } from "../src/files/Tree.tsx";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -213,4 +215,34 @@ test("the focused row of a long list stays focused when rows are added above it"
   assert.ok(button("src/a00.ts"), "the new rows are drawn");
   assert.ok(focused.isConnected, "the focused row is still drawn");
   assert.equal(document.activeElement, focused, "and still has the focus");
+});
+
+// A list of names in a scroller, with its window's control and a way to
+// change the names from outside.
+function Names(p: { names: string[]; control: { current: WindowControl | undefined }; set: { current?: (n: string[]) => void } }) {
+  const [names, setNames] = useState(p.names);
+  p.set.current = setNames;
+  const box = useRef<HTMLDivElement>(null);
+  return h(
+    "div",
+    { class: "tool-body", ref: box },
+    h(Windowed, { count: names.length, scroller: box, control: p.control, keyOf: (i: number) => names[i]!, row: (i: number) => h("button", null, names[i]) }),
+  );
+}
+
+test("a revealed row is the one asked for, though rows are added before it is drawn", { timeout: 20000 }, async (t) => {
+  t.after(layout());
+  const names = Array.from({ length: 1000 }, (_, i) => `n${i}`);
+  const control: { current: WindowControl | undefined } = { current: undefined };
+  const set: { current?: (n: string[]) => void } = {};
+  const view = await mount(h(Names, { names, control, set }));
+  t.after(() => view.unmount());
+  await settled();
+  let got: string | undefined;
+  await act(() => {
+    control.current!.reveal(900, (row) => (got = row.textContent ?? undefined));
+    set.current!(["new 1", "new 2", "new 3", ...names]);
+  });
+  await settled();
+  assert.equal(got, "n900");
 });

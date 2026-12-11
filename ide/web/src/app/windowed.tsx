@@ -16,8 +16,12 @@ const firstRows = 60;
 
 /** What a list can ask of its window. */
 export interface WindowControl {
-  /** Scrolls row index into view, then calls then once it is drawn. */
-  reveal(index: number, then?: () => void): void;
+  /**
+   * Scrolls row index into view, then calls then with it once it is drawn.
+   * The row is the one at index when reveal was called, found by its key, so
+   * rows added or removed before the draw do not give then another one.
+   */
+  reveal(index: number, then?: (row: HTMLElement) => void): void;
 }
 
 interface Range {
@@ -76,7 +80,15 @@ export function Windowed(p: {
   const keyOf = useRef(p.keyOf);
   keyOf.current = p.keyOf;
   const height = useRef(guessHeight);
-  const afterDraw = useRef<{ index: number; then: () => void }>(undefined);
+  const afterDraw = useRef<{ key: string; then: (row: HTMLElement) => void }>(undefined);
+  // The drawn row whose key is key, if it is drawn.
+  const drawnRow = (key: string) => {
+    for (let el = start.current?.nextElementSibling; el; el = el.nextElementSibling) {
+      const row = (el as HTMLElement).dataset.row;
+      if (row !== undefined && keyOf.current(Number(row)) === key) return el as HTMLElement;
+    }
+    return undefined;
+  };
 
   // Where the list starts in the scroller's content, and what of it is in view.
   const measure = () => {
@@ -124,29 +136,31 @@ export function Windowed(p: {
     if (h > 0 && Math.abs(h - height.current) > 0.5) height.current = h;
     update();
     const want = afterDraw.current;
-    if (want && start.current?.parentElement?.querySelector(`[data-row="${want.index}"]`)) {
+    const row = want && drawnRow(want.key);
+    if (want && row) {
       afterDraw.current = undefined;
-      want.then();
+      want.then(row);
     }
   });
 
   if (p.control) {
     p.control.current = {
       reveal(index, then) {
+        const key = p.keyOf(index);
+        const drawn = drawnRow(key);
+        if (then && !drawn) afterDraw.current = { key, then };
         if (!long) {
-          then?.();
+          if (then && drawn) then(drawn);
           return;
         }
-        const drawn = !!start.current?.parentElement?.querySelector(`[data-row="${index}"]`);
-        if (then && !drawn) afterDraw.current = { index, then };
         const m = measure();
         if (m && m.box.clientHeight > 0) {
           const top = m.offset + index * height.current;
           if (top < m.box.scrollTop || top + height.current > m.box.scrollTop + m.box.clientHeight) m.box.scrollTop = top - m.box.clientHeight / 2;
         }
-        setKeep(p.keyOf(index));
+        setKeep(key);
         update();
-        if (then && drawn) then();
+        if (then && drawn) then(drawn);
       },
     };
   }
