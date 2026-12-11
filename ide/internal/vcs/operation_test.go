@@ -202,3 +202,33 @@ func TestAConflictBlockHoldsWhatBothSidesStartedFrom(t *testing.T) {
 		t.Errorf("no common ancestor in the block:\n%s", text)
 	}
 }
+
+// Reverting a hunk or a file, and taking one side of a conflict, write the
+// file, so a smudge filter the repository names stops them as it stops a
+// checkout. Staging a hunk writes no file and goes ahead.
+func TestASmudgeFilterStopsEveryOtherWriteOfAFile(t *testing.T) {
+	work, _ := diverged(t, "ours\n", "theirs\n")
+	if res, err := Integrate(ctx, work, "other", false); err != nil || len(res.Conflicts) != 1 {
+		t.Fatal(res, err)
+	}
+	git(t, work, "config", "filter.x.smudge", "cat")
+	code(t, Resolve(ctx, work, "a.txt", "theirs"), proto.CodeGit)
+	if err := Abort(ctx, work); err == nil {
+		t.Fatal("aborted with a smudge filter named")
+	}
+	git(t, work, "config", "--unset", "filter.x.smudge")
+	if err := Abort(ctx, work); err != nil {
+		t.Fatal(err)
+	}
+
+	twoHunks(t, work, "f.txt")
+	git(t, work, "config", "filter.x.smudge", "cat")
+	code(t, hunk(t, work, "f.txt", proto.HunkRevert, Unstaged, 0), proto.CodeGit)
+	code(t, Revert(ctx, work, []string{"f.txt"}), proto.CodeGit)
+	if err := hunk(t, work, "f.txt", proto.HunkStage, Unstaged, 0); err != nil {
+		t.Errorf("staging a hunk was refused: %v", err)
+	}
+	if !strings.Contains(read(t, work, "f.txt"), "LAST") {
+		t.Error("the file was written")
+	}
+}

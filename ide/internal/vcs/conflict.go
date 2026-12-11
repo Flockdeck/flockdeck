@@ -133,6 +133,9 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 		if !slices.Contains(sides, map[string]string{"ours": "2", "theirs": "3"}[take]) {
 			return coded(proto.CodeConflict, "that side deleted "+path)
 		}
+		if err := writesFiles(ctx, dir); err != nil {
+			return err
+		}
 		if err := gitx.WriteIndex(dir, "", "checkout", "--"+take, "--", literal(path)); err != nil {
 			return gitFailed(err)
 		}

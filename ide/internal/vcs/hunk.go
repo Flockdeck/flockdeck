@@ -72,10 +72,17 @@ func pickLines(patch string, picked []proto.DiffLine, reverse bool) (string, err
 	for _, l := range lines[:at+1] {
 		out.WriteString(l)
 	}
+	if len(picked) > len(lines) {
+		return "", coded(proto.CodeInvalid, "more lines are picked than the hunk has")
+	}
+	want := make(map[proto.DiffLine]bool, len(picked))
+	for _, l := range picked {
+		want[l] = true
+	}
 	found := 0
 	// emit writes one line as kept, as context, or not at all.
 	emit := func(r diffRow, sign byte) {
-		if slices.Contains(picked, r.at) {
+		if want[r.at] {
 			found++
 			out.WriteString(r.text + r.marker)
 			return
@@ -154,7 +161,10 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 	case proto.HunkUnstage:
 		side, args = Staged, []string{"apply", "--cached", "--reverse"}
 	case proto.HunkRevert:
-		// Writing the file runs any smudge filter, which only local config can name (a clone ships none), for an owner.
+		// Only this one writes the file, and with it any smudge filter.
+		if err := writesFiles(ctx, dir); err != nil {
+			return err
+		}
 		args = []string{"apply", "--reverse"}
 	default:
 		return coded(proto.CodeInvalid, "not a hunk action: "+string(p.Action))
