@@ -399,6 +399,17 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
 	// Once hooks can reach the host.
 	go sessions.StartAgain(ctx)
+	// Old uploads go after the host can answer, and stop with it.
+	sweepCtx, stopSweep := context.WithCancel(ctx)
+	swept := make(chan struct{})
+	go func() {
+		defer close(swept)
+		sessions.SweepUploads(sweepCtx)
+	}()
+	defer func() {
+		stopSweep()
+		<-swept
+	}()
 	select {
 	case err = <-done:
 	case <-ctx.Done():

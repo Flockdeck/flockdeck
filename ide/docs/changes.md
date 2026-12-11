@@ -117,6 +117,10 @@ Fixes:
   read and pruned the whole history before it answered anyone: 50,000
   saved versions held the window back 0.2 s. It now reads them after it
   can answer, and a file saved meanwhile waits for them.
+- The host answers sooner when saved sessions' checkouts hold old image
+  uploads. It deleted those before it answered, asking git about each
+  checkout first, so with 30 such checkouts a start took 5 s; it now
+  takes 25 ms and deletes them afterwards.
 
 ## v1.0.11 (11 December 2026)
 
