@@ -154,9 +154,7 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 			"To use it from another device, see flockdeck remote.")
 		return 1
 	}
-	ctx, cancel := context.WithTimeout(ctx, l.wait)
-	defer cancel()
-	url, err := desk.Open(ctx, dir, func() error { return l.startHost(self) })
+	url, err := l.host(ctx, dir, self)
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
@@ -176,6 +174,30 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 	// No window is installed, so fetch one for next time.
 	if !l.noApp && l.fetchApp != nil {
 		l.fetchApp(dir, self)
+	}
+	return 0
+}
+
+// host is the running host's page, starting the host first when there is none.
+func (l launcher) host(ctx context.Context, dir, self string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, l.wait)
+	defer cancel()
+	return desk.Open(ctx, dir, func() error { return l.startHost(self) })
+}
+
+// background is flockdeck start: it starts the host in the background when
+// none is running, and opens nothing. It is what starts the host at sign-in.
+func (l launcher) background(ctx context.Context, stderr io.Writer) int {
+	dir, err := l.dir()
+	if err == nil {
+		var self string
+		if self, err = l.exe(); err == nil {
+			_, err = l.host(ctx, dir, self)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
 	}
 	return 0
 }

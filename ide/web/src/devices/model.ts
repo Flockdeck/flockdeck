@@ -46,7 +46,7 @@ export function inDesktopWindow(search = globalThis.location?.search ?? ""): boo
 
 /**
  * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
- * set when this window quit the host, which stopped every session with it.
+ * set when this window quit the host, whose sessions start again with the next host.
  */
 /** Either side may be the older one: a page reload fixes the page, an update the machine. */
 export const versionText = (machine: string) =>
@@ -81,8 +81,8 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
   const why = quit
     ? inWindow
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
-        "Flockdeck was quit, and its sessions were stopped. To use it again, close this window and open Flockdeck."
-      : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
+        "Flockdeck was quit. To use it again, close this window and open Flockdeck. Its sessions start again with it."
+      : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
     : trouble === "refused"
       ? refusedText(machine)
       : trouble === "limit"

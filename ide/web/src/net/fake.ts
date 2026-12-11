@@ -85,6 +85,8 @@ export class FakeHost {
     { id: "lab", name: "lab-02", online: false, self: false, lastSeen: "2026-12-01T09:00:00Z" },
   ];
   log: string[] = [];
+  /** Whether the host starts at sign-in, and whether calls come from its computer, where alone it is turned on. */
+  autostart = { on: true, local: true };
   role: Role = "owner";
   machine = "build-01";
   /** Refuse every connection, as a stopped host does. */
@@ -971,6 +973,12 @@ export class FakeHost {
       case "host.restart":
       case "host.install":
         return { current: "ide-v0.10.2", versions: ["ide-v0.11.0", "ide-v0.10.2"], latest: "ide-v0.11.0", available: true, phase: "idle", working: 1, open: 3, local: true };
+      case "host.autostart":
+        return { ...this.autostart };
+      case "host.setAutostart":
+        if (p.on && !this.autostart.local) throw new HostError("forbidden", "this can only be done on this computer");
+        this.autostart = { ...this.autostart, on: p.on };
+        return { ...this.autostart };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
       case "host.logs":

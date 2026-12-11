@@ -1,12 +1,13 @@
 // General settings and shortcuts. Every change saves at once.
 import { useEffect, useState } from "preact/hooks";
-import type { TerminalSettings } from "../../../proto/ts/proto.ts";
+import type { Autostart, TerminalSettings } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Select, Switch, ErrorText } from "../controls/index.ts";
 import { todoWords } from "../todo/model.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { capital, plural } from "../app/text.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { useAction } from "../app/action.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
@@ -104,6 +105,32 @@ function TodoSetting() {
   );
 }
 
+/** Whether the host starts when the user signs in to its computer. Only that computer turns it on. */
+function StartAtSignIn() {
+  const app = useApp();
+  const { conn } = useAppPick("conn");
+  const [status, setStatus] = useState<Autostart>();
+  const saving = useAction();
+  useEffect(() => {
+    if (conn.status !== "connected") return;
+    void app.attempt(async () => setStatus(await app.transport.call("host.autostart", {})));
+  }, [conn.status]);
+  if (!status) return null;
+  return (
+    <>
+      <h3>Startup</h3>
+      <p class="muted">Flockdeck starts in the background with no window, and the sessions that were running start again.</p>
+      <Switch
+        label="Start Flockdeck when you sign in"
+        checked={status.on}
+        saving={!!saving.busy}
+        disabledReason={app.whyReadOnly ?? (!status.on && !status.local ? `Turn this on at ${app.machine}` : undefined)}
+        onChange={(on) => void saving.attempt(async () => setStatus(await app.transport.call("host.setAutostart", { on })))}
+      />
+    </>
+  );
+}
+
 export function General() {
   const app = useApp();
   const { settings } = useAppPick("settings", "conn", "projects", "projectId");
@@ -116,6 +143,7 @@ export function General() {
   return (
     <div class="settings-rows">
       {app.whyReadOnly && <p class="muted">{app.whyReadOnly}.</p>}
+      <StartAtSignIn />
       <h3>Appearance</h3>
       <Fixed label="Theme" value="Dark" />
       <div class="field">
