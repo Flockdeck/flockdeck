@@ -77,6 +77,9 @@ export class FakeHost {
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
+  /** What claude.status says of the sign-in, and how often it was asked. */
+  signedIn: boolean | undefined = true;
+  claudeAsked = 0;
   /** The most entries files.tree lists of a folder before it says the rest are left out. */
   treeLimit = Infinity;
   /** Projects whose folder was deleted from the disk under them. */
@@ -966,7 +969,8 @@ export class FakeHost {
         return { ...r };
       }
       case "claude.status":
-        return { installed: true, version: "2.1.300", signedIn: true };
+        this.claudeAsked++;
+        return { installed: true, version: "2.1.300", signedIn: this.signedIn };
       case "checks.get":
         return this.checks;
       case "checks.allow":

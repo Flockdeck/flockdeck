@@ -1,5 +1,5 @@
 // Open a folder, switch, rename and close.
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { Button, ErrorText, Input } from "../controls/index.ts";
 import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";
@@ -183,7 +183,8 @@ export function ProjectsTab() {
 
 export function FirstOpen() {
   const app = useApp();
-  useAppPick("conn");
+  const { conn, claudeSignedIn } = useAppPick("conn", "claudeSignedIn");
+  useEffect(() => void app.checkSignedIn(), [conn.status]);
   // Opening a folder is the Owner's: a Watch device waits for one.
   if (app.watchOnly)
     return (
@@ -198,9 +199,12 @@ export function FirstOpen() {
       <p class="muted">Type the full path of a folder on {app.machine}, such as ~/code/app.</p>
       <OpenFolder label="Folder path" />
       <RecentlyClosed />
-      <Button variant="link" onClick={() => void app.signIn()}>
-        Sign in to Claude
-      </Button>
+      {/* Offered unless the host says claude is signed in. */}
+      {claudeSignedIn !== true && (
+        <Button variant="link" onClick={() => void app.signIn()}>
+          Sign in to Claude
+        </Button>
+      )}
       <a class="link" href="https://app.flockdeck.ai" target="_blank" rel="noreferrer">
         Connect to another machine
       </a>

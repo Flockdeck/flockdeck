@@ -56,6 +56,30 @@ test("the first screen, after the last project is closed, offers it again under 
   await until(() => host.projects.some((x) => x.name === "orchard"));
 });
 
+test("the first screen offers Sign in to Claude only while the host does not say claude is signed in, and asks once", { timeout: 20000 }, async (t) => {
+  const link = (root: HTMLElement) => [...root.querySelectorAll("button")].some((b) => b.textContent === "Sign in to Claude");
+  for (const signedIn of [true, false, undefined]) {
+    const host = new FakeHost();
+    host.signedIn = signedIn;
+    const app = new Controller(createClient(host.connect), memoryStorage(), 1440);
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && !!app.state.projects);
+    const first = await mount(h(App.Provider, { value: app }, h(FirstOpen, {})));
+    // Offered while the answer is unknown.
+    assert.ok(link(first.root), "offered before the host answers");
+    await until(() => host.claudeAsked === 1);
+    await settled();
+    assert.equal(link(first.root), signedIn !== true, `signed in: ${signedIn}`);
+    await first.unmount();
+    // The answer is kept: the screen drawn again does not ask again.
+    const again = await mount(h(App.Provider, { value: app }, h(FirstOpen, {})));
+    t.after(() => again.unmount());
+    await settled();
+    assert.equal(host.claudeAsked, 1);
+    assert.equal(link(again.root), signedIn !== true);
+  }
+});
+
 test("a watching device's first screen says no project is open and offers no folder field", { timeout: 20000 }, async (t) => {
   const { root } = await screen(t, h(FirstOpen, {}), "watch");
   assert.match(root.textContent!, /No project is open on/);
