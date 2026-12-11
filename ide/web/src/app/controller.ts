@@ -679,6 +679,16 @@ export class Controller {
     return r ? repoFolder(root, r.path) : "";
   }
 
+  /**
+   * The checkout the Review pane shows: the one Review was opened on, else,
+   * in a folder of several repositories, the repository git works on, since
+   * the folder itself is none.
+   */
+  reviewAt(): string {
+    const { reviewCheckout, repos } = this.state;
+    return reviewCheckout || !severalRepos(repos) ? reviewCheckout : this.gitCheckout();
+  }
+
   /** Where git finds path of checkout, as a file's history and blame ask it; none for a file in no repository. */
   gitFile(checkout: string, path: string): GitFile | undefined {
     return gitFile(this.state.repos, this.project?.root ?? "", checkout, path);
