@@ -14,7 +14,7 @@ import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
 import { byPackage, countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
 import { testAtCaret } from "../src/editor/testmarks.ts";
-import { finderOf, goMain, goTests, isJsTest, jsConfig, jsTests, mainConfig, newMainConfig } from "../src/testing/marks.ts";
+import { finderOf, goMain, goTests, isJsTest, isPyTest, jsTests, mainConfig, newMainConfig, pyTests, runActions, testConfig } from "../src/testing/marks.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -276,9 +276,9 @@ test("which lines of a Go program and a JavaScript test file can run", () => {
     { id: "web", name: "web", command: "npx vitest", folder: "web" },
     { id: "lint", name: "lint", command: "npm run lint", folder: "web" },
   ];
-  assert.equal(jsConfig(js, "web/src/a.test.ts")?.id, "web", "the deepest folder that holds the file");
-  assert.equal(jsConfig(js, "test/a.test.js")?.id, "all");
-  assert.equal(jsConfig(js.slice(2), "test/a.test.js"), undefined);
+  assert.equal(testConfig(js, "web/src/a.test.ts", jsTests)?.id, "web", "the deepest folder that holds the file");
+  assert.equal(testConfig(js, "test/a.test.js", jsTests)?.id, "all");
+  assert.equal(testConfig(js.slice(2), "test/a.test.js", jsTests), undefined);
 });
 
 test("a JavaScript test's run mark runs it by name in the test runner, with the file's configuration", { timeout: 20000 }, async (t) => {
@@ -323,4 +323,54 @@ test("func main's run mark runs the folder's go run configuration, made first if
   assert.deepEqual(host.runs.get(p.id)!.at(-1), { id: host.runs.get(p.id)!.at(-1)!.id, name: "go run cmd/tool", command: "go run .", folder: "cmd/tool" });
   assert.equal(host.calls.find((c) => c.method === "runs.start")!.params.id, host.runs.get(p.id)!.at(-1)!.id);
   assert.equal(host.calls.filter((c) => c.method === "runs.save").length, 1);
+});
+
+test("pytest's test functions and Test classes have run marks, named as their node ids are", () => {
+  const file = [
+    "import pytest",
+    "def test_add():",
+    "def helper():",
+    "class TestDiv:",
+    "    def test_by_zero(self):",
+    "    def setup_method(self):",
+    "    class TestInner:",
+    "        async def test_deep(self):",
+    "class Helper:",
+    "    def test_hidden(self):",
+    "async def test_io():",
+  ];
+  assert.deepEqual(
+    pyTests(file).map((f) => [f.line, f.name?.join("::")]),
+    [[2, "test_add"], [3, undefined], [4, "TestDiv"], [5, "TestDiv::test_by_zero"], [6, undefined], [7, "TestDiv::TestInner"], [8, "TestDiv::TestInner::test_deep"], [9, undefined], [10, undefined], [11, "test_io"]],
+  );
+  assert.ok(isPyTest("tests/test_math.py") && isPyTest("math_test.py") && !isPyTest("tests/conftest.py") && !isPyTest("test_data.json"));
+  assert.equal(finderOf("tests/test_math.py"), pyTests);
+  const runs = [
+    { id: "js", name: "js", command: "npx vitest" },
+    { id: "py", name: "py", command: "python -m pytest -q" },
+    { id: "sub", name: "sub", command: "pytest", folder: "svc" },
+  ];
+  assert.equal(testConfig(runs, "tests/test_a.py", pyTests)?.id, "py");
+  assert.equal(testConfig(runs, "svc/tests/test_a.py", pyTests)?.id, "sub");
+  assert.equal(testConfig(runs, "a.test.ts", jsTests)?.id, "js", "a pytest configuration does not run JavaScript");
+  assert.equal(whyNoTests({ command: "python3 -m pytest" }), undefined);
+  assert.ok(whyNoCoverage({ command: "pytest" }), "pytest has no coverage run");
+
+  const started: unknown[] = [];
+  const said: string[] = [];
+  const w = {
+    tests: { start: async (run: { id: string }, only?: unknown) => void started.push([run.id, only]), startOne: async () => {} },
+    debug: { startTest: async () => {}, start: async () => {} },
+    runs: { start: async () => {}, save: async () => {} },
+    configs: () => runs,
+    attempt: async (a: () => Promise<unknown>) => (await a(), true),
+    say: (text: string) => void said.push(text),
+    showRuns: () => {},
+  };
+  const a = runActions(w, "tests/test_math.py")!;
+  assert.deepEqual(a.items(["TestDiv", "test_by_zero"]).map((i) => i.label), ["Run TestDiv > test_by_zero"]);
+  a.run(["TestDiv", "test_by_zero"], "run");
+  assert.deepEqual(started, [["py", [{ package: "tests/test_math.py", test: "TestDiv::test_by_zero", name: ["TestDiv", "test_by_zero"] }]]]);
+  runActions({ ...w, configs: () => [runs[0]!] }, "tests/test_math.py")!.run(["test_add"], "run");
+  assert.deepEqual(said, ["To run this test, add a pytest run configuration."]);
 });
