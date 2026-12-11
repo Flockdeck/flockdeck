@@ -364,14 +364,28 @@ export class Controller {
       const wanted = this.state.projectId ?? this.storage.getItem("flockdeck.project") ?? undefined;
       // The project open last is read while the list is on its way; the list
       // then says whether it is still there.
+      // What fails meanwhile is held until the list says, as a project that
+      // was removed fails each of its reads.
+      if (wanted !== undefined) this.#held ??= [];
       const early = wanted === undefined ? undefined : this.#openProject(wanted);
       // Its failure is said where it is awaited, if it is.
       early?.catch(() => undefined);
       const opened = async () => {
-        const { projects } = await this.transport.call("projects.list", {});
+        const { projects } = await this.transport.call("projects.list", {}).catch((e: unknown) => {
+          this.#sayHeld(true);
+          throw e;
+        });
         const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
         this.store.set({ projects });
-        await (early && id === wanted ? early : this.#openProject(id));
+        if (early && id === wanted) {
+          this.#sayHeld(true);
+          return early;
+        }
+        // The removed project's reads are let finish, and what they could
+        // not find is not said.
+        await early?.catch(() => undefined);
+        this.#sayHeld(false);
+        await this.#openProject(id);
       };
       const sessions = async () => {
         // A session ended while this window was away sent its event to no one.
@@ -381,9 +395,10 @@ export class Controller {
         if (now) for (const s of before) if (!now.some((x) => x.id === s.id)) this.#gone(s.id, s.termId);
       };
       // What was open is read again: the open folders, and each open file
-      // in case it changed on disk while this window was away.
-      this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
-      for (const key of Object.keys(this.buffers.store.get().all)) void this.buffers.changedOnDisk(key);
+      // in case it changed on disk while this window was away. Read with the
+      // watch, not after it, for the first screen; read once more after it,
+      // as a change between a read and the watch starting has no event.
+      this.#readOpenAgain();
       await Promise.all([
         opened(),
         sessions(),
@@ -521,9 +536,21 @@ export class Controller {
       this.debug.load(projectId ?? ""),
       this.tests.load(projectId ?? ""),
       projectId && this.lsp.load(projectId, checkout),
-      projectId && !this.watchOnly && this.transport.call("files.watch", { projectId, checkout }).catch((e) => this.#failed("Reload the page to see changes on disk", e)),
+      projectId &&
+        !this.watchOnly &&
+        this.transport.call("files.watch", { projectId, checkout }).then(
+          () => this.#readOpenAgain(),
+          (e) => this.#failed("Reload the page to see changes on disk", e),
+        ),
       projectId && this.refreshStatus(),
     ]);
+  }
+
+  // Reads the open folders and files again; a file that has not changed
+  // comes back as the same.
+  #readOpenAgain(): void {
+    this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
+    for (const key of Object.keys(this.buffers.store.get().all)) void this.buffers.changedOnDisk(key);
   }
 
   refreshStatus(): Promise<void> {
@@ -594,7 +621,24 @@ export class Controller {
   #failed(what: string, e: unknown): void {
     const err = e as HostError;
     if (saidByDialog(err, this.state.conn)) return;
-    this.say(`${what}: ${err.message}`);
+    this.#sayFailure(err, `${what}: ${err.message}`);
+  }
+
+  // Failures held while the project open last is read before the project
+  // list says it is still there.
+  #held: { err: HostError; text: string }[] | undefined;
+
+  #sayFailure(err: HostError, text: string): void {
+    if (this.#held) this.#held.push({ err, text });
+    else this.say(text);
+  }
+
+  // Says the failures held; what was not found is left out when the project
+  // was not there to find it in.
+  #sayHeld(there: boolean): void {
+    const held = this.#held ?? [];
+    this.#held = undefined;
+    for (const { err, text } of held) if (there || err.code !== "not_found") this.say(text);
   }
 
   /** Runs an action and says why it failed. Returns whether it succeeded. */
@@ -605,7 +649,7 @@ export class Controller {
     } catch (e) {
       const err = e as HostError;
       if (saidByDialog(err, this.state.conn)) return false;
-      this.say(errorText(err, this.machine));
+      this.#sayFailure(err, errorText(err, this.machine));
       return false;
     }
   }

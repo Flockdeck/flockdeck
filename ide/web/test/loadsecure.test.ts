@@ -26,6 +26,14 @@ test("secure.wasm is fetched while wasm_exec.js is still loading, as the page pr
   // A preload the later request does not match is downloaded a second time,
   // megabytes on a phone.
   assert.deepEqual(channelPreloads.map((l) => ({ href: l.href, as: l.as })).sort(byHref), asked);
-  assert.equal(channelPreloads.find((l) => l.as === "fetch")?.crossorigin, true, "fetch() is a CORS request, so its preload must be one too");
+  assert.deepEqual(
+    channelPreloads.map((l) => Object.keys(l).sort()),
+    [
+      ["as", "crossorigin", "href", "rel"],
+      ["as", "href", "rel"],
+    ],
+    "fetch() is a CORS request, so its preload is one too; neither names a type",
+  );
+  assert.equal(channelPreloads.find((l) => l.as === "fetch")?.crossorigin, true);
   scriptIn();
 });
