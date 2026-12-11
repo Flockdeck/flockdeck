@@ -226,6 +226,8 @@ test("the phone's Review lists the picked repository's changes and offers the ot
   t.after(() => view.unmount());
   await until(() => /main\.go/.test(view.root.textContent ?? ""));
   assert.ok(view.root.querySelector("select[aria-label=Repository]"));
+  // The diffs are read once the status Review asks for is in.
+  await until(() => x.host.calls.some((c) => c.method === "vcs.diff"));
   const diffs = x.host.calls.filter((c) => c.method === "vcs.diff").map((c) => (c.params as { checkout: string }).checkout);
   assert.ok(diffs.length > 0 && diffs.every((c) => c === "/o/api"));
 });
