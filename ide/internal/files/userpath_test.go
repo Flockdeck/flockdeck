@@ -1,6 +1,7 @@
 package files
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -27,6 +28,12 @@ func TestUserPath(t *testing.T) {
 	} else {
 		cases[`/home/x/proj/`] = `/home/x/proj`
 		cases[`/c/x`] = `/c/x`
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		cases["~"] = filepath.Clean(home)
+		cases["~/code/app"] = filepath.Join(home, "code", "app")
+		cases[`"~/code"`] = filepath.Join(home, "code")
+		cases["~other/x"] = filepath.Clean("~other/x")
 	}
 	for in, want := range cases {
 		if got := userPath(in); got != want {

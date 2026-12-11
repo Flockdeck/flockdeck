@@ -195,8 +195,9 @@ export function FirstOpen() {
   return (
     <div class="centre first-open">
       <h1>Open a project</h1>
-      <p class="muted">Enter a folder path.</p>
+      <p class="muted">Type the full path of a folder on {app.machine}, such as ~/code/app.</p>
       <OpenFolder label="Folder path" />
+      <RecentlyClosed />
       <Button variant="link" onClick={() => void app.signIn()}>
         Sign in to Claude
       </Button>

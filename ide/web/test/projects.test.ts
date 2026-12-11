@@ -45,6 +45,17 @@ test("Open says what to type while the field is empty, and empties it once the f
   assert.equal(root.querySelector<HTMLInputElement>("input")!.value, "");
 });
 
+test("the first screen, after the last project is closed, offers it again under Recently closed", { timeout: 20000 }, async (t) => {
+  const { host, app, root } = await screen(t, h(FirstOpen, {}));
+  assert.match(root.textContent!, /Type the full path of a folder on .*, such as ~\/code\/app\./);
+  host.addProject("orchard", "/work/orchard");
+  await settled(() => app.openProject("/work/orchard"));
+  await app.closeProject(host.projects[0]!.id);
+  await until(() => root.querySelector(".recently-closed td")?.textContent === "orchard");
+  await settled(() => button(root, "Reopen").click());
+  await until(() => host.projects.some((x) => x.name === "orchard"));
+});
+
 test("a watching device's first screen says no project is open and offers no folder field", { timeout: 20000 }, async (t) => {
   const { root } = await screen(t, h(FirstOpen, {}), "watch");
   assert.match(root.textContent!, /No project is open on/);
