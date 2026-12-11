@@ -4,7 +4,7 @@ import { useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
@@ -16,7 +16,7 @@ import { baseOf } from "../files/ops.ts";
 
 export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
   const app = useApp();
-  const { projectId, status } = useAppState();
+  const { projectId, status } = useAppPick("projectId", "status", "conn", "layout");
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];

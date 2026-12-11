@@ -3,7 +3,7 @@ import { useId, useState } from "preact/hooks";
 import type { Key, Project } from "../../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Placeholder, Select, Switch, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { Row } from "../Row.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
@@ -12,7 +12,7 @@ import { signInCommand } from "../../app/controller.ts";
 
 function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void }) {
   const app = useApp();
-  const { projects = [], projectId } = useAppState();
+  const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
   const [name, setName] = useState(p.replace?.name ?? "ANTHROPIC_API_KEY");
   const [project, setProject] = useState(p.replace?.projectId ?? projectId ?? "");
   const [value, setValue] = useState("");
@@ -55,7 +55,7 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
 
 export function ClaudeSettings() {
   const app = useApp();
-  const { projects = [], projectId } = useAppState();
+  const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
   const claude = useLoad(() => app.transport.call("claude.status", {}), [], { skip: app.watchOnly });
   const keyList = useLoad(() => app.transport.call("keys.list", {}).then((r) => r.keys), [], { skip: app.watchOnly });
   const [status, keys] = [claude.value, keyList.value];

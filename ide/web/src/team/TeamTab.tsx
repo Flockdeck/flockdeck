@@ -4,7 +4,7 @@ import { useState } from "preact/hooks";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { StateDot, ToolHeader } from "../app/bits.tsx";
 import { dot, termSize } from "../sessions/model.ts";
@@ -20,6 +20,7 @@ const managerRole = "manager";
 
 function Results({ node }: { node: Node }) {
   const app = useApp();
+  useAppPick("conn");
   const team = useTeam();
   // Only an Owner may read what a helper returned.
   const results = useLoad(
@@ -46,7 +47,7 @@ function Results({ node }: { node: Node }) {
 /** The roles of a project and the nodes of its team. */
 function useNodes() {
   const app = useApp();
-  const { sessions = [], projectId } = useAppState();
+  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn");
   const team = useTeam();
   const roles = useRoles([team], app.watchOnly);
   const nodes = projectId ? tree(sessions, team?.helpers ?? [], projectId) : [];
@@ -63,6 +64,7 @@ function NodeDot({ node, sessions }: { node: Node; sessions: Session[] }) {
 /** The Team tool window. Arrows move in it. */
 export function TeamTool() {
   const app = useApp();
+  useAppPick("conn");
   const { nodes, roleName, sessions } = useNodes();
   const why = app.whyReadOnly;
   const arrows = (e: KeyboardEvent) => {
@@ -109,6 +111,7 @@ export function TeamTool() {
 
 export function TeamTab() {
   const app = useApp();
+  useAppPick("conn");
   const { team, roles, nodes, roleName, projectId, sessions } = useNodes();
   const [picked, setPicked] = useState<string>();
   const [task, setTask] = useState("");

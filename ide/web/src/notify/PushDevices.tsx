@@ -3,7 +3,7 @@
 import { useState } from "preact/hooks";
 import type { PushKinds } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, Switch } from "../controls/index.ts";
 import { pushBrowser, subscribe, unsubscribe } from "./push.ts";
@@ -17,7 +17,7 @@ const columns = [
 
 export function PushDevices() {
   const app = useApp();
-  const { conn } = useAppState();
+  const { conn } = useAppPick("conn");
   const loaded = useLoad(() => app.transport.call("push.status", {}), []);
   const action = useAction();
   const busy = !!action.busy;

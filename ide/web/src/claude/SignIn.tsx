@@ -1,12 +1,12 @@
 // The CLI's sign-in in a terminal, and the steps beside it. It needs
 // no project and no browser on the machine.
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { Button } from "../controls/index.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 
 export function SignInTerminal() {
   const app = useApp();
-  const { signinTerm } = useAppState();
+  const { signinTerm } = useAppPick("signinTerm", "conn");
   if (signinTerm) return <TerminalView key={signinTerm} id={signinTerm} kind="shell" />;
   return (
     <div class="centre">
@@ -19,6 +19,7 @@ export function SignInTerminal() {
 
 export function SignInHelp() {
   const app = useApp();
+  useAppPick("conn");
   const done = () => {
     app.close("signin");
     app.close("signinHelp");

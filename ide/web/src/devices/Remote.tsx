@@ -1,7 +1,7 @@
 // What a remote window shows that a local one does not.
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick, useAppState } from "../app/ctx.ts";
 import { Banner, Button, Chip } from "../controls/index.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
@@ -22,7 +22,7 @@ export const RemoteContext = createContext<RemoteInfo | undefined>(undefined);
 export function RemoteChip() {
   const remote = useContext(RemoteContext);
   const app = useApp();
-  const { conn } = useAppState();
+  const { conn } = useAppPick("conn");
   if (!remote) return null;
   const role = conn.status === "connected" ? conn.hello.role : undefined;
   return (

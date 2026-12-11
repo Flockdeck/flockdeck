@@ -3,7 +3,7 @@ import { useEffect } from "preact/hooks";
 import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
-import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
+import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
@@ -79,7 +79,7 @@ function useShortcuts() {
 
 function Toolbar() {
   const app = useApp();
-  const { projects = [], status, projectId } = useAppState();
+  const { projects = [], status, projectId } = useAppPick("projects", "status", "projectId", "conn", "sessions");
   const menu = useMenu();
   const project = app.project;
   const keys = useKeys();
@@ -142,7 +142,9 @@ function Toolbar() {
 
 export function Shell() {
   const app = useApp();
-  const { conn, everConnected, projects, command, dockOpen, dockView, dockHeight, projectId, layout } = useAppState();
+  const { conn, everConnected, projects, command, dockOpen, dockView, dockHeight, projectId, layout } = useAppPick(
+    "conn", "everConnected", "projects", "command", "dockOpen", "dockView", "dockHeight", "projectId", "layout",
+  );
   useShortcuts();
 
   // A window that was connected stays, with its unsaved text, under a dialog.

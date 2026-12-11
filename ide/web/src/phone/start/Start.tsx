@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation } from "../../../../proto/ts/proto.ts";
 import { useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { upload } from "../../sessions/actions.ts";
 import { branchError, efforts, imageTypes, models, permissionModes, termSize } from "../../sessions/model.ts";
@@ -13,7 +13,7 @@ import { day } from "../../app/time.ts";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
-  const { projects = [], projectId } = useAppState();
+  const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
   const [mode, setMode] = useState<"new" | "resume">("new");
   if (app.watchOnly) return <div class="phone-page">This device can only watch.</div>;
   return (
@@ -45,7 +45,7 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
 
 function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
-  const { projectId, status } = useAppState();
+  const { projectId, status } = useAppPick("projectId", "status", "conn");
   const git = typeof status === "object";
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState<{ name: string; path: string }[]>([]);
@@ -180,7 +180,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
 
 function Earlier(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
-  const { projectId, conn } = useAppState();
+  const { projectId, conn } = useAppPick("projectId", "conn");
   const [list, setList] = useState<EarlierConversation[]>();
   // Busy with the conversation being resumed.
   const resuming = useAction<string>(withDetail);

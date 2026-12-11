@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import "./history.css";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import type { Tab } from "../app/layout.ts";
 import { Compare } from "../editor/views.ts";
@@ -15,7 +15,7 @@ import { authorLabel, entryLabel, readNow, readVersion, whenLabel } from "./mode
 export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> }) {
   const app = useApp();
   // A change on disk adds a version, so each read follows the file tree.
-  const { treeTick } = useAppState();
+  const { treeTick } = useAppPick("treeTick", "conn", "projectId");
   const ref = app.fileRef(tab);
   const list = useLoad(() => app.transport.call("history.list", ref), [tab.path, tab.checkout, treeTick]);
   const [chosen, setChosen] = useState<string>();
@@ -74,7 +74,7 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
 
 export function FolderHistory({ tab }: { tab: Extract<Tab, { kind: "folderHistory" }> }) {
   const app = useApp();
-  const { treeTick } = useAppState();
+  const { treeTick } = useAppPick("treeTick", "projectId");
   const list = useLoad(() => app.transport.call("history.folder", app.fileRef(tab)), [tab.path, tab.checkout, treeTick]);
   const where = tab.path || "the project";
   if (list.error) return <Banner tone="error" title="Cannot show the history">{list.error}</Banner>;

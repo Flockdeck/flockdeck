@@ -1,7 +1,7 @@
 // A terminal on screen, and the terminal dock with its shell tabs.
 import type { ComponentChildren } from "preact";
 import { Button, Placeholder, Tab } from "../controls/index.ts";
-import { useApp, useAppState, useKeys } from "../app/ctx.ts";
+import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { useMenu } from "../app/bits.tsx";
 import { refocus, toggleDockWithFocus } from "../app/dockfocus.ts";
 import { lazy } from "../app/lazy.tsx";
@@ -12,7 +12,7 @@ export const TerminalView = lazy(() => import("./Terminal.tsx").then((m) => m.Te
 export function Dock(p: { children?: ComponentChildren }) {
   const keys = useKeys();
   const app = useApp();
-  const { dockTerms, dockActive } = useAppState();
+  const { dockTerms, dockActive } = useAppPick("dockTerms", "dockActive", "conn");
   const menu = useMenu();
   const close = (id: string) => void app.closeShell(id).then(() => refocus(".dock [role=tab][aria-selected=true]", ".dock-head > button"));
   const active = dockTerms.find((t) => t.id === dockActive) ?? dockTerms[0];

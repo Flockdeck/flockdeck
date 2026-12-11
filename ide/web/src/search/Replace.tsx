@@ -4,7 +4,7 @@ import { useState } from "preact/hooks";
 import type { ReplacePreview, ReplacePreviewParams, ReplaceResult } from "../../../proto/ts/proto.ts";
 import { MaxReplaceMatches } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { plural } from "../app/text.ts";
 import { Announce, Button, Checkbox, ErrorText, Input, Placeholder } from "../controls/index.ts";
@@ -33,7 +33,7 @@ function saidText(shown: { asked: Asked; preview: ReplacePreview } | undefined, 
 
 export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) {
   const app = useApp();
-  const { projectId, checkout } = useAppState();
+  const { projectId, checkout } = useAppPick("projectId", "checkout", "conn");
   const [query, setQuery] = useState(tab.query ?? "");
   const [replacement, setReplacement] = useState("");
   const [caseSensitive, setCase] = useState(tab.caseSensitive ?? false);

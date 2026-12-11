@@ -3,7 +3,7 @@
 import type { SpawnRequest } from "../../../proto/ts/proto.ts";
 import { Button, Dialog } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useTeam } from "./state.ts";
 
 function Ask({ ask }: { ask: SpawnRequest }) {
@@ -45,7 +45,7 @@ function Ask({ ask }: { ask: SpawnRequest }) {
 
 export function SpawnAsk() {
   const app = useApp();
-  const { dialog } = useAppState();
+  const { dialog } = useAppPick("dialog", "conn");
   const ask = useTeam()?.pending[0];
   // One dialog at a time.
   if (!ask || dialog || app.readOnly) return null;

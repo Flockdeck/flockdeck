@@ -2,7 +2,7 @@
 // code loads only when a phone shows it.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { useAppState } from "../../app/ctx.ts";
+import { useAppPick } from "../../app/ctx.ts";
 import { lazy } from "../../app/lazy.tsx";
 import { answerAsks, takePushTap } from "./pushTap.ts";
 
@@ -10,7 +10,7 @@ const PhoneShell = lazy(() => import("./PhoneShell.tsx").then((m) => m.PhoneShel
 
 /** The desktop window, or the companion on a narrow screen. */
 export function Adaptive(p: { desk: () => ComponentChildren }) {
-  const { width } = useAppState();
+  const { width } = useAppPick("width");
   const [full, setFull] = useState(false);
   // The mark of a page opened by a tap leaves the address whichever client
   // is shown; only the phone acts on it.

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { copy, Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
@@ -26,7 +26,7 @@ function useBuffer(tab: { path: string; checkout: string }) {
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];
-  const connected = useAppState().conn.status === "connected";
+  const connected = useAppPick("conn", "projectId").conn.status === "connected";
   useEffect(() => {
     if (connected) void app.buffers.open(ref);
   }, [key, connected]);
@@ -36,6 +36,7 @@ function useBuffer(tab: { path: string; checkout: string }) {
 /** onCompare and onClose replace how the compare view is opened and a deleted file's view closed. */
 export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void; onClose?: () => void }) {
   const app = useApp();
+  useAppPick("conn");
   const close = p.onClose ?? (() => app.pathMoved(p.tab.checkout, p.tab.path));
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
@@ -90,6 +91,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
 
 function Crumbs(p: { path: string; checkout: string; symbol?: string }) {
   const app = useApp();
+  useAppPick("projects", "projectId");
   return (
     <div class="crumbs">
       {crumbPath(app.project, p.checkout, p.path)}
@@ -179,7 +181,7 @@ async function applyAction(app: Controller, ref: FileRef, action: LSPAction): Pr
 
 function useChangedLines(tab: { path: string; checkout: string }, revision: number | undefined) {
   const app = useApp();
-  const { projectId, status, conn } = useAppState();
+  const { projectId, status, conn } = useAppPick("projectId", "status", "conn");
   const [lines, setLines] = useState<number[]>([]);
   useEffect(() => {
     if (conn.status !== "connected") return;
@@ -202,7 +204,7 @@ function useChangedLines(tab: { path: string; checkout: string }, revision: numb
  */
 function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: () => void, buffer: Buffer | undefined): Annotate | undefined {
   const app = useApp();
-  const { projectId, status, conn } = useAppState();
+  const { projectId, status, conn } = useAppPick("projectId", "status", "conn");
   const [read, setRead] = useState<{ blame: BlameResult; text: string }>();
   const ready = buffer?.status === "ready";
   useEffect(() => {
@@ -230,6 +232,7 @@ function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: 
 
 function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
   const app = useApp();
+  useAppPick("conn", "projectId");
   return (
     <Button
       small
@@ -243,6 +246,7 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
 
 export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
+  useAppPick("projectId", "conn", "layout");
   const { key, buffer } = useBuffer(tab);
   const problems = useStore(app.lsp.store).problems[key]?.list;
   const marks = useStore(app.nav.store).bookmarks;

@@ -6,7 +6,7 @@ import { useRef, useState } from "preact/hooks";
 import type { RelayAccount } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { refocusWhenGone } from "../app/dockfocus.ts";
 import { opener } from "../controls/opener.ts";
 import { Row } from "./Row.tsx";
@@ -14,6 +14,7 @@ import { confirmDelete, deleteAccountText, deleteReason } from "./model.ts";
 
 export function DeleteAccount({ account, local, onDeleted }: { account: RelayAccount; local: boolean; onDeleted: () => void }) {
   const app = useApp();
+  useAppPick("conn");
   const [asking, setAsking] = useState(false);
   const [typed, setTyped] = useState("");
   const deleting = useAction();

@@ -2,7 +2,7 @@
 // writes to it as the user types, and is replaced only when the buffer's text
 // was changed from outside it.
 import { useEffect, useRef } from "preact/hooks";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
@@ -169,7 +169,7 @@ function create(box: Box, markers: boolean): EditorState {
 export function CodeEditor(props: CodeEditorProps) {
   const app = useApp();
   const { buffers } = app;
-  const markers = useAppState().settings.editor.foldGutter;
+  const markers = useAppPick("settings").settings.editor.foldGutter;
   const menu = useMenu();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);

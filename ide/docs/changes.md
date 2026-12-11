@@ -6,6 +6,14 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+- Moving the caret or typing no longer draws the file tree, Structure, the
+  TODO list or an open git log again. With a 20,000-line file, its 2,000
+  symbols in Structure and 500 TODO items, a caret move takes about a sixth
+  of the time it did; with 5,000 rows open in the file tree or 2,100 commits
+  in the git log it is about a thousand times quicker.
+
 ## v1.0.6 (11 December 2026)
 
 - On a Mac, Option with a key types a character, so no shortcut uses Option

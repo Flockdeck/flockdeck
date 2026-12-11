@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { Banner, Button } from "../controls/index.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 
 // "Retry" stays disabled this long, in milliseconds.
 const retryHold = 3000;
@@ -8,7 +8,7 @@ const retryHold = 3000;
 /** The host is not on the relay. Everything on it still works. */
 export function Offline() {
   const app = useApp();
-  const { relayDown } = useAppState();
+  const { relayDown } = useAppPick("relayDown", "conn");
   const [busy, setBusy] = useState(false);
   if (!relayDown) return null;
   if (relayDown === "refused") {

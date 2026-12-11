@@ -8,7 +8,7 @@ import "../term/term.css";
 import "../start/start.css";
 import "../files/files.css";
 import "../review/review.css";
-import { useApp, useAppState, useWindow } from "../../app/ctx.ts";
+import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
@@ -42,7 +42,7 @@ const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) =>
 
 export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   const app = useApp();
-  const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppState();
+  const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "sessions", "toast", "projectId", "requests", "status", "projects");
   const nav = useMemo(createNav, []);
   const { tab, screen } = useStore(nav);
 

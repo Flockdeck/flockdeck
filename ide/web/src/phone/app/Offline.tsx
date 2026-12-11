@@ -1,5 +1,5 @@
 import { useContext, useRef } from "preact/hooks";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { clock } from "../../app/time.ts";
@@ -19,6 +19,7 @@ export function unreachableText(machine: string, seen: Date | undefined, refused
 
 export function Connecting() {
   const app = useApp();
+  useAppPick("conn");
   return (
     <div class="phone-page" role="status">
       <b>Connecting to {app.machine}...</b>
@@ -28,7 +29,7 @@ export function Connecting() {
 
 export function Unreachable() {
   const app = useApp();
-  const { conn } = useAppState();
+  const { conn } = useAppPick("conn");
   const seen = useRef<Date | undefined>(undefined);
   if (conn.status === "disconnected") seen.current = conn.lastSeen;
   const trying = conn.status === "connecting";

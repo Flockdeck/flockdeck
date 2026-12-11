@@ -4,7 +4,7 @@ import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
@@ -16,7 +16,7 @@ type TabOf<K> = Extract<Tab, { kind: K }>;
 
 export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId");
   const more = useAction();
   const menu = useMenu();
   const open = useOpen();
@@ -105,7 +105,7 @@ function LogBranchPick({ tab }: { tab: TabOf<"gitLog"> }) {
 export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   const app = useApp();
   const open = useOpen();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId");
   const [said, setSaid] = useState("");
   const shown = useLoad(() => app.transport.call("vcs.show", { projectId: projectId!, checkout: tab.checkout, commit: tab.commit }), [tab.checkout, tab.commit]);
 

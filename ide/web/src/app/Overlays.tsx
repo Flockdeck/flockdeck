@@ -6,7 +6,7 @@ import { keepToken, tokenIn } from "../net/socket.ts";
 import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
 import { useAction } from "./action.ts";
 import { copy } from "./bits.tsx";
-import { isMac, useApp, useAppState } from "./ctx.ts";
+import { isMac, useApp, useAppPick } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
@@ -102,6 +102,7 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
 /** Also shown before switching away from a project. */
 function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; close: () => void }) {
   const app = useApp();
+  useAppPick("conn");
   const all = useStore(app.buffers.store).all;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -166,7 +167,7 @@ const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
 
 export function Dialogs() {
   const app = useApp();
-  const { dialog: d, settings } = useAppState();
+  const { dialog: d, settings } = useAppPick("dialog", "settings");
   if (!d) return null;
   const close = () => app.closeDialog(d);
   if (d.kind === "confirm") return <Confirm d={d} close={close} />;
@@ -194,7 +195,7 @@ export function Dialogs() {
 
 export function Disconnected() {
   const app = useApp();
-  const { conn, everConnected, quit } = useAppState();
+  const { conn, everConnected, quit } = useAppPick("conn", "everConnected", "quit");
   const remote = useContext(RemoteContext);
   const buffers = useStore(app.buffers.store).all;
   const [copied, setCopied] = useState<boolean>();
@@ -261,7 +262,7 @@ const toastTime = 8000;
 export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {}) {
   const app = useApp();
   const [settings, setSettings] = useState(false);
-  const { toast } = useAppState();
+  const { toast } = useAppPick("toast");
   // The notice the pointer or focus is on. A notice that goes while held
   // fires no leave or blur, so the hold is kept with the notice it was for.
   const [heldFor, setHeldFor] = useState<typeof toast>();

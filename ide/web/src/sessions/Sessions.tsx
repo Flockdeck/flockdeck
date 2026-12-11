@@ -4,7 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, Segmented } from "../controls/index.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
-import { useApp, useAppState, useKeys } from "../app/ctx.ts";
+import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { resume, sessionMenu } from "./actions.ts";
 import { ago, checkoutName, dot, needsLine, otherFolders, stateLine, waiting } from "./model.ts";
 import { day } from "../app/time.ts";
@@ -12,6 +12,7 @@ import { arrowFocus } from "../app/arrows.ts";
 
 function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => void; onMenu: (e: Event) => void }) {
   const app = useApp();
+  useAppPick("sessions", "conn");
   const s = p.session;
   const parent = app.state.sessions?.find((x) => x.id === s.parentId);
   const offline = app.state.conn.status !== "connected";
@@ -42,7 +43,7 @@ function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => voi
 
 function Earlier() {
   const app = useApp();
-  const { projectId, conn } = useAppState();
+  const { projectId, conn } = useAppPick("projectId", "conn");
   const [list, setList] = useState<EarlierConversation[]>();
   // Read again after Resume or Fork: the host leaves out a conversation that
   // is open, and one offered again would be resumed twice.
@@ -94,7 +95,7 @@ function Earlier() {
  */
 function useClosedProjects(wanted: boolean): Project[] | undefined {
   const app = useApp();
-  const { projects, conn } = useAppState();
+  const { projects, conn } = useAppPick("projects", "conn");
   const [closed, setClosed] = useState<Project[]>();
   useEffect(() => {
     if (!wanted || app.readOnly) return;
@@ -113,7 +114,7 @@ function useClosedProjects(wanted: boolean): Project[] | undefined {
 export function SessionsTool() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions, projects: listed } = useAppState();
+  const { sessions, projects: listed } = useAppPick("sessions", "projects", "conn", "projectId", "layout");
   const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
   const menu = useMenu();
@@ -204,7 +205,7 @@ export function SessionsTool() {
 export function NeedsYou() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions = [], conn } = useAppState();
+  const { sessions = [], conn } = useAppPick("sessions", "conn");
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 10_000);
