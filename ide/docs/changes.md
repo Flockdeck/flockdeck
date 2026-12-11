@@ -70,6 +70,11 @@ Fixes:
 - A reconnect no longer downloads every open file again. A file that
   has not changed comes back as unchanged, so with 20 files of 50 KB
   open a reconnect takes 8 KB instead of 1 MB.
+- Review opens sooner over the relay. On the phone it read each changed
+  file's diff after the one before, so 20 changed files took 3.1 s on a
+  link with 150 ms round trips; it now reads eight at a time and takes
+  0.3 s. On the desk, the merge card is read with the checks instead of
+  after them.
 
 ## v1.0.11 (11 December 2026)
 

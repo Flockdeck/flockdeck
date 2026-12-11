@@ -8,7 +8,11 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { until, window } from "./dom.ts";
+import { h } from "preact";
+import { App } from "../src/app/ctx.ts";
+import { ReviewTool } from "../src/review/Review.tsx";
+import { Review as PhoneReview } from "../src/phone/review/Review.tsx";
+import { mount, until, window } from "./dom.ts";
 import { slowLink } from "./latency.ts";
 
 after(() => window.happyDOM.close());
@@ -111,4 +115,30 @@ test("a reconnect does not send the open files again when they have not changed"
   // Before, each file came again: a megabyte.
   assert.ok(link.received - from < 20_000, `${link.received - from} bytes on reconnecting with 20 files of 50 KB open`);
   assert.ok(Object.values(app.buffers.store.get().all).every((b) => b.status === "ready" && b.text.length === 50_000));
+});
+
+test("Review reads the merge preview with the checks, not after them", { timeout: 20000 }, async (t) => {
+  const { link, app } = await slowWindow(t, { stored: true });
+  await until(() => ready(app), 5000);
+  const from = performance.now();
+  const view = await mount(h(App.Provider, { value: app }, h(ReviewTool, {})));
+  t.after(() => view.unmount());
+  await until(() => link.sent.some((s) => s.at >= from && s.method === "vcs.mergePreview"), 5000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  // Before: the checks, then the preview and the checks again, in two round trips.
+  assert.deepEqual(link.since(from), { calls: 2, waves: 1 });
+});
+
+test("the phone's Review reads its diffs several at a time", { timeout: 20000 }, async (t) => {
+  const { link, app } = await slowWindow(t, { stored: true, changes: 20, px: 390 });
+  await until(() => ready(app), 5000);
+  const from = performance.now();
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneReview, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  const diffs = () => link.sent.filter((s) => s.at >= from && s.method === "vcs.diff");
+  await until(() => diffs().length >= 20, 10000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  // Before, one after another: 20 round trips for 20 changed files.
+  const waves = link.since(from, link.sent.filter((s) => s.method !== "vcs.diff").map((s) => s.method)).waves;
+  assert.ok(waves <= 4, `${waves} round trips for 20 diffs`);
 });

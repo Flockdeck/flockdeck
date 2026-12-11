@@ -8,6 +8,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Card, Checkbox, ErrorText, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
+import { eachAtOnce } from "../../app/reads.ts";
 import { useChecks } from "../../review/use.ts";
 import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
@@ -137,6 +138,10 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
   );
 }
 
+// The diffs read at once, well within the requests the host lets a
+// connection have in flight.
+const diffsAtOnce = 8;
+
 function Changes(p: { onOpen: (path: string) => void }) {
   const app = useApp();
   const openTab = useOpen();
@@ -149,16 +154,18 @@ function Changes(p: { onOpen: (path: string) => void }) {
     if (!s) return;
     let current = true;
     void (async () => {
-      const next: Record<string, DiffResult> = {};
-      for (const c of s.changes) {
+      const read = new Map<string, DiffResult>();
+      // Several at once: over the relay each is a round trip.
+      await eachAtOnce(s.changes, diffsAtOnce, async (c) => {
+        if (!current) return;
         try {
-          next[c.path] = await app.transport.call("vcs.diff", { projectId: projectId!, checkout, path: c.path, staged: false });
+          read.set(c.path, await app.transport.call("vcs.diff", { projectId: projectId!, checkout, path: c.path, staged: false }));
         } catch {
           // the row is shown without a count
         }
-        if (!current) return;
-      }
-      setDiffs(next);
+      });
+      // In the list's order, whichever came back first.
+      if (current) setDiffs(Object.fromEntries(s.changes.flatMap((c) => (read.has(c.path) ? [[c.path, read.get(c.path)!]] : []))));
     })();
     return () => {
       current = false;
