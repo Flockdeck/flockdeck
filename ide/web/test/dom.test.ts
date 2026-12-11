@@ -17,6 +17,7 @@ import type { Remote } from "../src/net/remote/connect.ts";
 import type { Machine } from "../src/net/remote/vault.ts";
 import type { Trouble } from "../src/net/remote/connect.ts";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
+import { Connecting } from "../src/phone/app/Offline.tsx";
 import { UsageButton } from "../src/usage/Usage.tsx";
 import { Dialog, Tab as TabControl } from "../src/controls/index.ts";
 import { useMenu } from "../src/app/bits.tsx";
@@ -365,6 +366,16 @@ test("a tap that opens the remote page goes straight to the only machine, and wi
   t.after(() => two.unmount());
   await until(() => !!two.root.textContent?.includes("One of these machines needs you"));
   assert.equal(heading(two.root), "Flockdeck");
+});
+
+test("before its first connection a remote phone names the machine it is opening", async (t) => {
+  const host = new FakeHost();
+  host.down = true;
+  const app = new Controller(createClient(host.connect, { backoff: [600_000] }), memoryStorage(), 400, "build-01");
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(Connecting, {})));
+  t.after(() => view.unmount());
+  assert.equal(view.root.querySelector("b")?.textContent, "Connecting to build-01...");
 });
 
 test("a finished pairing that cannot open its machine says so, and offers the list and another try", async (t) => {

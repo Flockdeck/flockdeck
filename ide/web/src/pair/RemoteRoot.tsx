@@ -271,7 +271,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
       remoteConnect(remote, machine, (is) => trouble.set({ is })),
       { backoff: remote.secure.backoff() },
     );
-    return { trouble, app: new Controller(transport, localStorage, innerWidth) };
+    return { trouble, app: new Controller(transport, localStorage, innerWidth, machine.name) };
   }, [machine.id]);
   useEffect(() => {
     const stop = retryOnReturn(window, () => live.app.transport.retryNow());
