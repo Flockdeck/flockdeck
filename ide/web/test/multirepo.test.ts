@@ -419,3 +419,13 @@ test("a diff of a repository's file takes its sides from that repository's statu
   const asked = x.host.calls.slice(from).filter((c) => c.method === "vcs.diff").at(-1)!.params as { checkout: string; staged: boolean; unstaged: boolean };
   assert.deepEqual([asked.checkout, asked.staged, asked.unstaged], ["/o/api", true, false], "api's README.md has only staged changes");
 });
+
+test("with Changes closed, a change in the repository git works on still reads its status again", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.app.setRepo("web");
+  await x.app.refreshStatus();
+  x.host.repoChanges.set("/o/web", []);
+  x.host.emit("vcs.changed", { projectId: x.p.id, repo: "web", checkout: "/o/web" });
+  await until(() => typeof x.app.state.status === "object" && x.app.state.status.changes.length === 0, 5000);
+});

@@ -270,13 +270,13 @@ export class Controller {
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
         // In a folder of repositories, only those holding the files are read again.
         if (this.state.checkout === "") this.repoReads.paths(e.paths);
-        if (!this.grouped()) this.#git.refreshStatusSoon();
+        if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
         this.forecast.soon();
       }),
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.repoReads.checkout(e);
-        if (!this.grouped()) this.#git.refreshStatusSoon();
+        if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
         this.forecast.changed(e.projectId);
       }),
       transport.on("vcs.repos", (e) => {
@@ -684,6 +684,15 @@ export class Controller {
   }
 
   #showingAll = 0;
+
+  /**
+   * Whether git's status comes from the reads of every repository, which run
+   * while Changes shows them all. With Changes closed it is read on its own,
+   * as the changed-line marks and the tabs' conflict marks still need it.
+   */
+  #statusFromReads(): boolean {
+    return this.grouped() && this.#showingAll > 0;
+  }
 
   /** A view of every repository's changes is shown until the function returned is called. */
   showAllRepos(): () => void {
