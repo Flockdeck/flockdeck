@@ -1,9 +1,10 @@
 // Files, sessions, actions, text in files and find in terminal.
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { plural, visible } from "../app/text.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
+import { ToolHeader } from "../app/bits.tsx";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
@@ -141,9 +142,23 @@ function FindInTerminal({ focus }: { focus: boolean }) {
 // A search waits this long after the last key.
 const typingPause = 200;
 
+/** Search, as the popup. */
 export function CommandBox() {
+  return <Search docked={false} />;
+}
+
+/** Search as a pane, which stays open after a result is chosen and keeps its query. */
+export function SearchPane() {
+  return <Search docked />;
+}
+
+function Search({ docked }: { docked: boolean }) {
   const app = useApp();
-  const { command, projectId, checkout, sessions = [], conn } = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "panes", "dockActive");
+  const picked = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "panes", "dockActive");
+  const { projectId, checkout, sessions = [], conn } = picked;
+  // The pane is not opened with a search: the popup's request is the popup's.
+  const command = docked ? undefined : picked.command;
+  const ids = useId();
   const [query, setQuery] = useState(command?.query ?? "");
   const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
   const [at, setAt] = useState(0);
@@ -159,9 +174,10 @@ export function CommandBox() {
   const box = useRef<HTMLDivElement>(null);
   const nav = useStore(app.nav.store);
   const opener = useMemo(() => document.activeElement as HTMLElement | null, []);
-  const close = () => app.store.set({ command: undefined });
+  const close = () => !docked && app.store.set({ command: undefined });
 
   useEffect(() => {
+    if (docked) return;
     if (!command?.find) field.current?.focus();
     // What opened the search can be gone: "Find in terminal" in a session menu
     // closes with the menu.
@@ -295,9 +311,9 @@ export function CommandBox() {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    // The search is modal: Tab stays among its filters, and Esc still reaches it.
-    trapTab(e, box.current);
-    if (e.key === "Escape") close();
+    // The popup is modal: Tab stays among its filters, and Esc still reaches it.
+    if (!docked) trapTab(e, box.current);
+    if (e.key === "Escape" && !docked) close();
     else if (e.key === "ArrowDown") setAt(Math.min(selected + 1, list.length - 1));
     else if (e.key === "ArrowUp") setAt(Math.max(selected - 1, 0));
     else if (e.key === "Enter" && e.target === field.current) choose(list[selected]);
@@ -320,71 +336,83 @@ export function CommandBox() {
   else if (list.length === 0 && !query && (chip === "Recent files" || chip === "Recent locations")) note = "Nothing yet. Files and places you open are listed here.";
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
+  const body = (
+    <>
+      <input
+        ref={field}
+        class="input input-query"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls={ids + "-results"}
+        aria-activedescendant={list.length ? `${ids}-${selected}` : undefined}
+        aria-label="Go to file, symbol, session or action"
+        placeholder="Go to file, symbol, session or action"
+        value={query}
+        onInput={(e) => {
+          setQuery(e.currentTarget.value);
+          setAt(0);
+        }}
+      />
+      <div class="command-chips">
+        <Segmented label="Filter" value={chip} onChange={(c) => (setChip(c), setAt(0))} options={[...chips, ...lists.filter((l) => l === chip)].map((c) => ({ value: c, label: c }))} />
+        {text && (
+          <>
+            <label class="check">
+              <input type="checkbox" checked={caseSensitive} onChange={(e) => setCase(e.currentTarget.checked)} />
+              <span>Match case</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.currentTarget.checked)} />
+              <span>Whole word</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.currentTarget.checked)} />
+              <span>Regex</span>
+            </label>
+            <MaskField class="input command-mask" mask={mask} onMask={setMask} />
+            {!app.readOnly && (
+              <Button small variant="link" onClick={() => (close(), app.open({ kind: "replace", query, caseSensitive, wholeWord, regex }))}>
+                Replace...
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+      {/* The options are read one at a time: how many there are, or why there are none, is said here. */}
+      <Announce text={note ?? `${plural(list.length, "result")}.`} />
+      {note && <Placeholder>{note}</Placeholder>}
+      {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {names.error}</Placeholder>}
+      <div class="command-results" role="listbox" id={ids + "-results"}>
+        {list.map((row, i) => (
+          <button
+            key={row.kind + row.label + row.detail}
+            id={`${ids}-${i}`}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-selected={i === selected}
+            class={"command-row" + (i === selected ? " is-selected" : "")}
+            onClick={() => choose(row)}
+          >
+            <span class="muted">{row.kind}</span>
+            <span class="ellipsis">{row.label}</span>
+            <span class="muted ellipsis">{row.detail}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+  if (docked)
+    return (
+      <section class="command command-docked" aria-label="Search" onKeyDown={onKeyDown} ref={box}>
+        <ToolHeader title="Search" />
+        {body}
+      </section>
+    );
   return (
     <div class="scrim command-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div class="command" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={onKeyDown} ref={box}>
-        <input
-          ref={field}
-          class="input input-query"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="command-results"
-          aria-activedescendant={list.length ? "command-" + selected : undefined}
-          aria-label="Go to file, symbol, session or action"
-          placeholder="Go to file, symbol, session or action"
-          value={query}
-          onInput={(e) => {
-            setQuery(e.currentTarget.value);
-            setAt(0);
-          }}
-        />
-        <div class="command-chips">
-          <Segmented label="Filter" value={chip} onChange={(c) => (setChip(c), setAt(0))} options={[...chips, ...lists.filter((l) => l === chip)].map((c) => ({ value: c, label: c }))} />
-          {text && (
-            <>
-              <label class="check">
-                <input type="checkbox" checked={caseSensitive} onChange={(e) => setCase(e.currentTarget.checked)} />
-                <span>Match case</span>
-              </label>
-              <label class="check">
-                <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.currentTarget.checked)} />
-                <span>Whole word</span>
-              </label>
-              <label class="check">
-                <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.currentTarget.checked)} />
-                <span>Regex</span>
-              </label>
-              <MaskField class="input command-mask" mask={mask} onMask={setMask} />
-              {!app.readOnly && (
-                <Button small variant="link" onClick={() => (close(), app.open({ kind: "replace", query, caseSensitive, wholeWord, regex }))}>
-                  Replace...
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-        {/* The options are read one at a time: how many there are, or why there are none, is said here. */}
-        <Announce text={note ?? `${plural(list.length, "result")}.`} />
-        {note && <Placeholder>{note}</Placeholder>}
-        {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {names.error}</Placeholder>}
-        <div class="command-results" role="listbox" id="command-results">
-          {list.map((row, i) => (
-            <button
-              key={row.kind + row.label + row.detail}
-              id={"command-" + i}
-              type="button"
-              role="option"
-              tabIndex={-1}
-              aria-selected={i === selected}
-              class={"command-row" + (i === selected ? " is-selected" : "")}
-              onClick={() => choose(row)}
-            >
-              <span class="muted">{row.kind}</span>
-              <span class="ellipsis">{row.label}</span>
-              <span class="muted ellipsis">{row.detail}</span>
-            </button>
-          ))}
-        </div>
+        {body}
         <FindInTerminal focus={command?.find === true} />
       </div>
     </div>

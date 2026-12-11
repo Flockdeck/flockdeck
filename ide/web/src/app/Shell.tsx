@@ -199,7 +199,7 @@ export function Shell() {
       <ViewOnly />
       <Offline />
       <div class="middle">
-        <Stripe />
+        <Stripe side="left" />
         <div class="work">
           <div class="work-top">
             {!none && <DockArea area="left" />}
@@ -218,6 +218,7 @@ export function Shell() {
           </div>
           <DockArea area="bottom" />
         </div>
+        <Stripe side="right" />
       </div>
       <Floats />
       <PaneLayer />

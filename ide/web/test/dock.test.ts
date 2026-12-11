@@ -29,8 +29,10 @@ import {
   serialPanes,
   setRatio,
   show,
+  stripeSpot,
   toggle,
 } from "../src/dock/model.ts";
+import { Stripe } from "../src/app/ToolWindow.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -244,4 +246,71 @@ test("dragging a pane's head shows where it would land, drops it there, and Esc 
   await pointer("pointerup", 990, 100);
   assert.deepEqual(app.state.panes.place.files, { at: "right", half: 0 });
   assert.ok(view.root.querySelector('.dock-area-right [data-pane="files"]'));
+});
+
+test("a pane's stripe button is on the side the pane is on: a side's at the top, the bottom's at the foot", () => {
+  assert.deepEqual(stripeSpot({ at: "left", half: 1 }, "bottom"), { side: "left", group: "top" });
+  assert.deepEqual(stripeSpot({ at: "right", half: 0 }, "bottom"), { side: "right", group: "top" });
+  assert.deepEqual(stripeSpot({ at: "bottom", half: 0 }, "top"), { side: "left", group: "bottom" });
+  assert.deepEqual(stripeSpot({ at: "bottom", half: 1 }, "top"), { side: "right", group: "bottom" });
+  assert.deepEqual(stripeSpot({ at: "editor" }, "top"), { side: "left", group: "top" }, "in the editor, where it always was");
+  assert.deepEqual(stripeSpot({ at: "float" }, "bottom"), { side: "left", group: "bottom" });
+});
+
+test("moving a pane to the right moves its stripe button to a stripe at the right", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, [h(Stripe, { side: "left" }), h(Stripe, { side: "right" })]));
+  t.after(() => view.unmount());
+  const stripeOf = (name: string) => view.root.querySelector(`.stripe[aria-label^="${name}"]`)?.closest(".stripe-bar");
+  assert.equal(view.root.querySelector(".stripe-right"), null, "no right stripe while nothing is there");
+  assert.ok(stripeOf("Structure")?.classList.contains("stripe-left"));
+  await settled(() => app.movePane("structure", { at: "right", half: 0 }));
+  assert.ok(stripeOf("Structure")?.classList.contains("stripe-right"));
+  await settled(() => app.movePane("terminal", { at: "bottom", half: 1 }));
+  const right = [...view.root.querySelectorAll(".stripe-right .stripe")].map((b) => b.getAttribute("aria-label")!.split(" (")[0]);
+  assert.deepEqual(right, ["Structure", "Terminal"], "the bottom's right half has its buttons at the foot of the right stripe");
+  await settled(() => view.root.querySelector<HTMLButtonElement>('.stripe-right [aria-label^="Structure"]')!.click());
+  assert.ok(!isShown(app.state.panes, "structure"), "the button still hides its pane");
+  await settled(() => view.root.querySelector<HTMLButtonElement>('.stripe-right [aria-label^="Structure"]')!.click());
+  assert.ok(isShown(app.state.panes, "structure"), "and shows it");
+});
+
+test("Search docked as a pane stays open on a choice and keeps its query; the popup still closes", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  app.movePane("search", { at: "right", half: 0 });
+  const view = await mount(h(App.Provider, { value: app }, [h(DockArea, { area: "right" }), h(PaneLayer, {})]));
+  t.after(() => view.unmount());
+  const pane = view.root.querySelector('[data-pane="search"]')!;
+  assert.ok(pane.querySelector('[aria-label="Options for Search"]'), "a pane head, to drag it by and for its Options");
+  const input = pane.querySelector<HTMLInputElement>("input[role=combobox]")!;
+  await settled(() => {
+    input.value = "move files to right bottom";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await until(() => !!pane.querySelector(".command-row"));
+  await settled(() => input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event));
+  assert.deepEqual(app.state.panes.place.files, { at: "right", half: 1 }, "the action ran");
+  assert.ok(isShown(app.state.panes, "search"), "and Search stays open");
+  assert.equal(view.root.querySelector<HTMLInputElement>('[data-pane="search"] input[role=combobox]')!.value, "move files to right bottom", "with its query");
+
+  // The popup is the same search and still closes on a choice.
+  app.store.set({ command: { chip: "Actions" } });
+  const popup = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => popup.unmount());
+  assert.ok(popup.root.querySelector('[role=dialog][aria-label="Search"]'));
+  await settled(() => popup.root.querySelector<HTMLButtonElement>(".command-row")!.click());
+  assert.equal(app.state.command, undefined);
+});
+
+test("Replace in files opens in its pane wherever it is, with the search it was opened with", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  app.movePane("replace", { at: "bottom", half: 1 });
+  app.hidePane("replace");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  await settled(() => app.open({ kind: "replace", query: "needle" }));
+  assert.equal(find(app.state.layout, tabId({ kind: "replace" })), undefined, "not a tab while it is docked");
+  const pane = view.root.querySelector('.dock-area-bottom [data-pane="replace"]')!;
+  assert.ok(pane.querySelector('[aria-label="Options for Replace in files"]'), "a page docked outside the editor gets a pane head");
+  await until(() => [...pane.querySelectorAll<HTMLInputElement>("input")].some((i) => i.value === "needle"));
 });

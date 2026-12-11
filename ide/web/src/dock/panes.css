@@ -86,3 +86,27 @@
   color: var(--tx);
   font-weight: 700;
 }
+
+/* The stripe at the right, for panes docked there. */
+.stripe-bar.stripe-right {
+  border-right: 0;
+  border-left: 1px solid var(--ln);
+}
+
+/* Search as a pane: it fills the pane, and its results take the height left. */
+.command.command-docked {
+  position: static;
+  transform: none;
+  flex: 1;
+  width: auto;
+  max-height: none;
+  min-height: 0;
+  padding: 0 var(--s-8) var(--s-8);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.command-docked .command-results {
+  flex: 1;
+  max-height: none;
+}

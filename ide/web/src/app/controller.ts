@@ -101,6 +101,8 @@ export interface State {
   reviewCheckout: string;
   /** What the Problems pane shows. */
   dockView: ResultsView;
+  /** The search Replace in files was last opened with. */
+  replaceSearch: Extract<Tab, { kind: "replace" }>;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
   signinTerm: string | undefined;
@@ -212,7 +214,7 @@ export class Controller {
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
-      dockView: "problems", dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
@@ -798,7 +800,9 @@ export class Controller {
   }
 
   open(tab: Tab): void {
-    // Settings, Worktrees and Run configurations moved out of the editor open where they are.
+    // Its pane, wherever it is, shows the search it was opened with.
+    if (tab.kind === "replace") this.store.set({ replaceSearch: tab });
+    // Settings, Worktrees, Run configurations and Replace in files moved out of the editor open where they are.
     const pane = paneOfTab(tab);
     if (pane && this.state.panes.place[pane].at !== "editor") return this.showPane(pane);
     tab = this.gitTab(tab);

@@ -1,9 +1,10 @@
-// A pane in the editor is a tab. Settings, Worktrees and Run configurations
-// were tabs before they could move, and keep their own kinds of tab.
+// A pane in the editor is a tab. Settings, Worktrees, Run configurations and
+// Replace in files were tabs before they could move, and keep their own
+// kinds of tab.
 import type { Tab } from "../app/layout.ts";
 import type { PaneId } from "./model.ts";
 
-const ownTab = (p: PaneId): p is "settings" | "trees" | "runs" => p === "settings" || p === "trees" || p === "runs";
+const ownTab = (p: PaneId): p is "settings" | "trees" | "runs" | "replace" => p === "settings" || p === "trees" || p === "runs" || p === "replace";
 
 /** The tab a pane is in the editor. */
 export const paneTab = (p: PaneId): Tab => (ownTab(p) ? { kind: p } : { kind: "pane", pane: p });

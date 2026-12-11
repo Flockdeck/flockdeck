@@ -2,7 +2,7 @@
 // editor as a tab, or a floating window. As plain values, as the editor's
 // layout is, so that each move is a function of the one before.
 
-export const paneIds = ["files", "sessions", "needs", "changes", "review", "structure", "team", "terminal", "results", "tests", "debug", "settings", "trees", "runs"] as const;
+export const paneIds = ["files", "sessions", "needs", "changes", "review", "structure", "team", "terminal", "results", "tests", "debug", "search", "replace", "settings", "trees", "runs"] as const;
 export type PaneId = (typeof paneIds)[number];
 
 export const paneNames: Record<PaneId, string> = {
@@ -17,6 +17,8 @@ export const paneNames: Record<PaneId, string> = {
   results: "Problems",
   tests: "Tests",
   debug: "Debug",
+  search: "Search",
+  replace: "Replace in files",
   settings: "Settings",
   trees: "Worktrees",
   runs: "Run configurations",
@@ -64,6 +66,8 @@ export const homes: Record<PaneId, Place> = {
   results: bottom,
   tests: bottom,
   debug: bottom,
+  search: bottom,
+  replace: editor,
   settings: editor,
   trees: editor,
   runs: editor,
@@ -231,5 +235,27 @@ export function dropBox(place: Place, work: Box): Box {
       return half({ ...work, top: work.bottom - low }, place.half, "x");
     default:
       return { left: work.left + side, top: work.top, right: work.right - side, bottom: work.bottom - low };
+  }
+}
+
+export type StripeSide = "left" | "right";
+export type StripeGroup = "top" | "bottom";
+
+/**
+ * Where a pane's stripe button is: on the side of the window the pane is
+ * on, at the top for a side's panes and at the foot for the bottom's, the
+ * bottom's right half on the right. A pane in the editor or floating keeps
+ * its button at the left, in the group given.
+ */
+export function stripeSpot(place: Place, group: StripeGroup): { side: StripeSide; group: StripeGroup } {
+  switch (place.at) {
+    case "left":
+      return { side: "left", group: "top" };
+    case "right":
+      return { side: "right", group: "top" };
+    case "bottom":
+      return { side: place.half === 0 ? "left" : "right", group: "bottom" };
+    default:
+      return { side: "left", group };
   }
 }

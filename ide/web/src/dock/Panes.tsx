@@ -5,7 +5,7 @@
 import { Fragment } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Splitter } from "../app/bits.tsx";
+import { Splitter, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { activeTab, fitGroups, groupsAllowed, isSmall } from "../app/layout.ts";
@@ -21,7 +21,8 @@ import { TeamTool } from "../team/TeamTab.tsx";
 import { Dock } from "../term/TerminalView.tsx";
 import { TestsDock } from "../testing/TestsDock.tsx";
 import { Trees } from "../trees/Trees.tsx";
-import { RunsTab, SettingsTab } from "../app/views.ts";
+import { ReplaceTab, RunsTab, SettingsTab } from "../app/views.ts";
+import { SearchPane } from "../search/CommandBox.tsx";
 import { PaneHosts } from "./hosts.ts";
 import { dropBox, dropPlace, floatRect, occupant, paneNames, placeLabel, samePlace, type Area, type Box, type PaneId, type Place, type Rect } from "./model.ts";
 import { paneOfTab } from "./tabs.ts";
@@ -70,6 +71,10 @@ function PaneView({ pane }: { pane: PaneId }) {
       return <TestsDock />;
     case "debug":
       return <DebugDock />;
+    case "search":
+      return <SearchPane />;
+    case "replace":
+      return <ReplacePane />;
     case "settings":
       return <SettingsTab />;
     case "trees":
@@ -77,6 +82,16 @@ function PaneView({ pane }: { pane: PaneId }) {
     case "runs":
       return <RunsTab />;
   }
+}
+
+// Panes that are pages in the editor, with no head of their own: outside it,
+// they get one, to drag them by and for their Options.
+const pageLike = new Set<PaneId>(["settings", "trees", "runs", "replace"]);
+
+/** Replace in files, with the search it was last opened with. */
+function ReplacePane() {
+  const { replaceSearch } = useAppPick("replaceSearch");
+  return <ReplaceTab key={JSON.stringify(replaceSearch)} tab={replaceSearch} />;
 }
 
 /** The panes in sight now: in a dock area, floating, or the open tab of an editor group. */
@@ -95,6 +110,7 @@ function usePanesInSight(): PaneId[] {
 /** Draws each pane in sight once, into its own element, wherever that element is. */
 export function PaneLayer() {
   const app = useApp();
+  const { panes } = useAppPick("panes");
   const inSight = usePanesInSight();
   // Keyed by pane, so that a change in their order, as a move makes, draws none again.
   return (
@@ -103,6 +119,7 @@ export function PaneLayer() {
         <Fragment key={p}>
           {createPortal(
             <PaneContext.Provider value={p}>
+              {pageLike.has(p) && panes.place[p].at !== "editor" && <ToolHeader title={paneNames[p]} />}
               <PaneView pane={p} />
             </PaneContext.Provider>,
             hosts(app).of(p),

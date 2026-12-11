@@ -20,6 +20,14 @@ Features:
   state, such as a terminal's output, since it is not drawn again. Each
   device keeps its layout, and Reset layout, in Options, Search and
   Settings, puts the panes back.
+- A pane's stripe button follows the pane: panes at the right have their
+  buttons in a stripe at the right edge of the window, and the bottom's
+  panes have theirs at the foot of the stripe on their side.
+- Search and Replace in files are panes too. Search as a pane stays open
+  after a result is picked and keeps its query; Ctrl+P and Shift twice
+  still open it as a popup. Replace in files opens in its pane wherever
+  that is. Settings, Worktrees, Run configurations and Replace in files
+  have a pane head, with Options, when they are outside the editor.
 - The sessions running when the host stops start again the next time it
   starts, whatever stopped it: Quit Flockdeck in Settings, Ctrl+C,
   SIGTERM or SIGHUP, signing out, shutting down the computer, an update or
