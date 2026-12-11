@@ -112,9 +112,13 @@ on_path() {
 # over two minutes to give up on, and one that stalled over five, before
 # GitHub was tried. -t 2 is one retry, and -T 15 gives up on a connection that
 # stops sending for 15 seconds. BusyBox's wget takes both too.
+#
+# curl follows a redirect only to https, so a redirect cannot move a download
+# off TLS. The first address is the script's own https one, or the mirror
+# FLOCKDECK_DOWNLOAD names.
 fetch() {
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 -o "$2" "$1"
+		curl -fsSL --proto-redir =https --retry 2 --connect-timeout 15 --max-time 300 -o "$2" "$1"
 	elif command -v wget >/dev/null 2>&1; then
 		wget -q -t 2 -T 15 -O "$2" "$1"
 	else

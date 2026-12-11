@@ -39,6 +39,7 @@ type releases struct {
 	onSite   map[string]bool // versions the site has; GitHub has every one
 	down     bool            // the site drops every connection
 	stalled  bool            // the site takes every connection and never answers
+	offTLS   bool            // the site redirects every archive to /plain/, over http
 	tampered bool            // the site serves an archive its checksums do not describe
 	forged   string          // a place that serves a tampered archive, and checksums to match it
 	latest   string          // what dl.flockdeck.ai's latest.json names; "" answers with nothing
@@ -94,8 +95,8 @@ func newReleases(t *testing.T) *releases {
 func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 	r.mu.Lock()
 	r.asked = append(r.asked, req.URL.Path)
-	onSite, down, stalled, tampered, forged, latest, ghLatest, program :=
-		r.onSite, r.down, r.stalled, r.tampered, r.forged, r.latest, r.ghLatest, r.program
+	onSite, down, stalled, offTLS, tampered, forged, latest, ghLatest, program :=
+		r.onSite, r.down, r.stalled, r.offTLS, r.tampered, r.forged, r.latest, r.ghLatest, r.program
 	r.mu.Unlock()
 	archiveOf := func(name string) []byte { return installArchive(name, program) }
 
@@ -104,6 +105,9 @@ func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 		rest = strings.TrimPrefix(rest, defaultRepo[len("https://github.com/"):]+"/releases/download/")
 	}
 	switch {
+	case place == "dl" && offTLS && rest != "latest.json":
+		http.Redirect(w, req, r.srv.URL+"/plain/"+rest, http.StatusFound)
+		return
 	case place == "dl" && down:
 		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
 			conn.Close()
@@ -518,6 +522,41 @@ func toolsDir(t *testing.T, home string, extra ...string) string {
 		}
 	}
 	return tools
+}
+
+// A redirect is followed only to https: one that would move the download to
+// plain http is refused like a site that is down, and GitHub asked instead.
+// The test server is http, so any redirect from it is off TLS.
+func TestInstallShFollowsNoRedirectOffTLS(t *testing.T) {
+	sh := installShRunner(t)
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("no curl")
+	}
+	dir, _ := generate(t)
+	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newReleases(t)
+	r.offTLS = true
+	home := t.TempDir()
+	path := filepath.Join(home, "install.sh")
+	if err := os.WriteFile(path, []byte(pointAt(t, string(shipped), r, shAddresses)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(home, "bin")
+	cmd := exec.Command(sh, path)
+	cmd.Env = append(installEnv(r, nil), "HOME="+home, "FLOCKDECK_INSTALL_DIR="+bin, "PATH="+toolsDir(t, home, "curl"))
+	out, err := cmd.CombinedOutput()
+	if got, _ := os.ReadFile(installedExe(bin)); err != nil || string(got) != "flockdeck v9.9.9" {
+		t.Fatalf("the script exited %v and installed %q\n%s", err, got, out)
+	}
+	if plain := r.askedOf("plain"); len(plain) > 0 {
+		t.Errorf("curl followed the redirect to http: %v\n%s", plain, out)
+	}
+	if served := r.servedFrom(); !slices.Equal(served, []string{"gh"}) {
+		t.Errorf("the archive was served from %v; want gh alone\n%s", served, out)
+	}
 }
 
 // A site that is down, or that takes the connection and then sends nothing,
