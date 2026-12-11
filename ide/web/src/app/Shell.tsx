@@ -2,7 +2,7 @@
 // floating panes and status bar.
 import { useEffect } from "preact/hooks";
 import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
-import { toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
+import { cycleRegion, escapesToEditor, focusEditor, toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
 import { Loading, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
@@ -16,7 +16,8 @@ import { fileKey } from "../files/buffers.ts";
 import { DebugKeys } from "../debug/DebugDock.tsx";
 import { DockArea, DropTargets, Floats, PaneLayer } from "../dock/Panes.tsx";
 import { FirstOpen } from "../projects/ProjectsTab.tsx";
-import { CommandBox } from "../search/CommandBox.tsx";
+import { CommandBox, goToLine } from "../search/CommandBox.tsx";
+import { inDesktopWindow } from "../devices/model.ts";
 import { findQuery } from "../search/search.ts";
 import { Offline } from "../devices/Offline.tsx";
 import { RemoteChip, Sealed, ViewOnly } from "../devices/Remote.tsx";
@@ -32,6 +33,7 @@ function useShortcuts() {
   useEffect(() => {
     const twice = doubleShift();
     const mac = isMac();
+    const desktopWindow = inDesktopWindow();
     const onKey = (e: KeyboardEvent) => {
       if (app.state.recording) return;
       if (twice.press(e, e.timeStamp)) {
@@ -40,10 +42,11 @@ function useShortcuts() {
       }
       const target = e.target as HTMLElement;
       const focus: Focus = target.closest?.(".term") ? "terminal" : target.closest?.("[data-editor]") ? "editor" : "other";
-      const action = actionFor(e, focus, mac, changedOn(app.state.settings, mac));
+      const action = actionFor(e, focus, mac, changedOn(app.state.settings, mac), desktopWindow);
       if (!action) return;
       // Overlays and fields handle their own Esc.
       if (action.type === "escape") {
+        if (escapesToEditor(target)) focusEditor();
         if (app.state.width === "narrow") (app.hideArea("left"), app.hideArea("right"));
         return;
       }
@@ -59,6 +62,10 @@ function useShortcuts() {
       else if (action.type === "problems") app.toggleDockView("problems");
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
+      else if (action.type === "region") cycleRegion(action.step);
+      else if (action.type === "goToLine") {
+        if (app.activeTab()?.kind === "file") goToLine(app);
+      }
       else if (action.type === "settings") app.openSettings();
       else if (action.type === "rerun") void app.runs.rerun();
       else if (action.type === "runToCursor") void app.debug.runToCursor();

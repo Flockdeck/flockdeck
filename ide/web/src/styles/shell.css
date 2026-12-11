@@ -1580,3 +1580,15 @@ button.status-item.is-offscreen {
 .forecast-mark {
   cursor: pointer;
 }
+
+/* The Notifications dialog's recent notices: a short list that scrolls. */
+.recent-notices-list {
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.recent-notices-list li {
+  padding: var(--s-2) 0;
+}

@@ -10,6 +10,27 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The session header's "Press Esc" is now "Interrupt". Its tooltip says
+  it sends Esc to Claude, which stops its turn.
+- A file path in a terminal, such as src/app.ts:12:5, opens in the
+  editor at that line and column with Ctrl+click (Cmd+click on a Mac),
+  when it is a file of the project. A session's terminal looks in the
+  session's checkout first, which in a folder of several repositories is
+  its repository.
+- The Notifications dialog, from the status bar, lists the last 30
+  notices this window showed, with their times. One about a session opens
+  that session.
+- F6 and Shift+F6 move the focus between the toolbar, the stripes, the
+  panes, the editor, floating panes and the status bar, back to where it
+  was in each. They work from a terminal too. In the editor, Shift+F6
+  stays Rename.
+- Esc in a pane outside the editor puts the focus back in the editor, as
+  in JetBrains IDEs. A field or an open menu keeps its own Esc.
+- In the installed app, Ctrl+G (Cmd+L on a Mac) is Go to line. In a
+  browser, type a colon and the line number in Search.
+- A window with a mouse keeps the desk layout however narrow it is, such
+  as a 1280 by 720 screen at 200% zoom. Touch screens under 700 px wide
+  still get the phone layout.
 - Web addresses in a terminal open in a new browser tab with Ctrl+click
   (Cmd+click on a Mac), and so do links a program writes as links.
 - Go to line: the line and column in the status bar, and "Go to line" in
