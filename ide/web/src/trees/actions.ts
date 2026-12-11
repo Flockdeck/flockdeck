@@ -34,6 +34,8 @@ export function treeActions(app: Controller, c: TreeContext) {
   const again = () => app.forecast.load(projectId);
   const here = (w: Worktree, sessions = c.sessions) => sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === w.path);
   const isBranch = (w: Worktree) => !w.main && !w.prunable;
+  /** A worktree by its branch, as the overlap and merge order name it. */
+  const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
   // The project folder's branch, which a worktree's branch is rebased onto.
   const projectBranch = list.worktrees.find((w) => w.main)?.branch ?? "";
   const onto = branches.includes(projectBranch) ? projectBranch : "";
@@ -137,5 +139,5 @@ export function treeActions(app: Controller, c: TreeContext) {
       },
     });
 
-  return { stale, prune, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
+  return { stale, prune, nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
 }

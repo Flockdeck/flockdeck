@@ -13,8 +13,9 @@ import { MergeCard } from "../../review/merge/MergeCard.tsx";
 import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
-import { StaleBehind, behindText, stateText } from "../../trees/model.ts";
+import { StaleBehind, behindText, orderText, stateText } from "../../trees/model.ts";
 import { treeActions, useBranches } from "../../trees/actions.ts";
+import { NewWorktree } from "../../trees/NewWorktree.tsx";
 import { checksLine } from "./checksLine.ts";
 import { aheadBehind, visible } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
@@ -79,15 +80,17 @@ function Merges() {
       {merging.map((w) => (
         <MergeCard key={w.path} checkout={w.path} />
       ))}
-      {trees.length > 0 && <h2 class="phone-heading">Worktrees</h2>}
+      {act && <h2 class="phone-heading">Worktrees</h2>}
       {act &&
         trees.map((w) => {
           const behind = behindText(w, act.projectBranch);
+          const order = list.order?.find((o) => o.path === w.path);
           return (
             <div key={w.path} class="phone-summary phone-tree">
               <b>{checkoutName({ checkout: w.path })}</b>
               <span class="muted">{stateText(w)}</span>
               {behind && <span class={w.behind! >= StaleBehind ? "is-waiting" : "muted"}>{behind}</span>}
+              {order && <span class={order.clean ? "muted" : "is-waiting"}>{orderText(order, act.nameOf, act.projectBranch)}</span>}
               <div class="phone-actions">
                 {act.rebases(w) && (
                   <Button disabledReason={act.rebaseBlocked(w)} onClick={() => act.rebase(w)}>
@@ -102,6 +105,7 @@ function Merges() {
           );
         })}
       {error && <ErrorText>{error}</ErrorText>}
+      {act && list && <NewWorktree projectId={projectId!} list={list} branches={branches} act={act} class="phone-actions phone-new-tree" />}
     </>
   );
 }

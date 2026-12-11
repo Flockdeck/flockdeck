@@ -83,3 +83,9 @@
 .phone-tree .phone-actions button {
   min-height: var(--target-phone);
 }
+.phone-new-tree {
+  padding-block: var(--s-8);
+}
+.phone-new-tree > * {
+  min-height: var(--target-phone);
+}

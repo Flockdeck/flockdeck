@@ -37,8 +37,7 @@ export function Trees() {
     sessions,
     fail: (m) => action.setError(m),
   });
-  const { here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove } = act;
-  const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
+  const { nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove } = act;
   // What a row offers, for its buttons and its menu alike. A merged, clean
   // branch with nothing running in it is there to be removed, not opened.
   const opensSession = (w: Worktree) => !w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0);
