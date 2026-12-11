@@ -21,6 +21,9 @@ Fixes:
   starts on a line of its own, and a write that fails is taken back.
 - The audit log does the same: an entry written after a write the disk
   cut short is no longer lost with it.
+- A save or any other write the disk has no room for now says "the disk
+  is full; free some space, then try again", not "something went wrong".
+  The text stays in the editor, and the file on disk is the old one.
 
 ## v1.0.10 (11 December 2026)
 
