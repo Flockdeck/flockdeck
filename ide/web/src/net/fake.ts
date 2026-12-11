@@ -110,6 +110,8 @@ export class FakeHost {
   operation: "cherry-pick" | "revert" | "rebase" | undefined;
   /** Where vcs.reset last moved the branch, and how. */
   resetTo: { commit: string; mode: string } | undefined;
+  /** Commits on the upstream already, refused by vcs.rebase until it is told to rewrite them. */
+  pushedCommits = 0;
   /** Local branches for vcs.refs, beside branches; merged unless listed in unmerged. */
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
@@ -1015,13 +1017,16 @@ export class FakeHost {
       case "vcs.reset":
         this.resetTo = { commit: p.commit, mode: p.mode };
         return {};
+      case "vcs.rebase":
+        if (this.pushedCommits > 0 && !p.rewrite) throw new HostError("conflict", `${this.pushedCommits} of these commits are on origin/main already`, "rewrite");
+      // falls through
       case "vcs.cherryPick":
       case "vcs.revertCommit":
       case "vcs.integrate":
       case "vcs.unstash": {
         if (method === "vcs.unstash" && !p.keep) this.stashList = this.stashList.filter((s) => s.id !== p.id);
         if (this.stopOn.length === 0) return {};
-        this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.revertCommit" ? "revert" : method === "vcs.integrate" && p.rebase ? "rebase" : undefined;
+        this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.revertCommit" ? "revert" : (method === "vcs.integrate" && p.rebase) || method === "vcs.rebase" ? "rebase" : undefined;
         if (method === "vcs.integrate" && !p.rebase) this.merging = "Merge branch '" + p.branch + "'";
         const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
         this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));

@@ -11,6 +11,7 @@ import { useOpen } from "../app/open.ts";
 import { plural, visible } from "../app/text.ts";
 import { BranchPick } from "./BranchPick.tsx";
 import { cherryPick, newBranch, resetTo, revertCommit } from "./branchops.ts";
+import { rebaseRange } from "./rebaseplan.ts";
 import { errorText } from "../app/errors.ts";
 import { byline, logHeading, shortId } from "./model.ts";
 
@@ -73,6 +74,9 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
           ...(c.parents.length > 1 ? [] : [{ label: "Revert commit", run: () => void revertCommit(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) }]),
           // Only the checkout's own log starts at HEAD, which the reset must still be at.
           ...(tab.ref || tab.path || c.id === page.commits[0]!.id ? [] : [{ label: "Reset branch to here...", run: () => resetTo(app, base, c.id, page.commits[0]!.id) }]),
+          ...(tab.ref || tab.path || !rebaseRange(page.commits, c.id)
+            ? []
+            : [{ label: "Rebase the commits after this...", run: () => app.store.set({ dialog: { kind: "rebase", checkout: base.checkout, onto: c.id, head: page.commits[0]!.id, commits: rebaseRange(page.commits, c.id)! } }) }]),
         ]),
   ];
   return (

@@ -3,6 +3,7 @@ import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
+import type { RebaseSpec } from "../gitlog/Rebase.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
 import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
@@ -40,6 +41,7 @@ export type DialogSpec =
   // A name to give: what the field is called and the button default to a rename's.
   | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
   | { kind: "branches" }
+  | ({ kind: "rebase" } & RebaseSpec)
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
   | { kind: "help" };

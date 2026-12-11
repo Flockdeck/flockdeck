@@ -15,7 +15,7 @@ import { inDesktopWindow, lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural } from "./text.ts";
-import { BranchesDialog } from "./views.ts";
+import { BranchesDialog, RebaseDialog } from "./views.ts";
 import { EditsPreview } from "../editor/lsp/Preview.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
@@ -176,6 +176,7 @@ export function Dialogs() {
   if (d.kind === "rename") return <Rename d={d} close={close} />;
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
   if (d.kind === "branches") return <BranchesDialog close={close} />;
+  if (d.kind === "rebase") return <RebaseDialog spec={d} close={close} />;
   if (d.kind === "edits") return <EditsPreview d={d} close={close} />;
   return (
     <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>

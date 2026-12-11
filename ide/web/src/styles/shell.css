@@ -311,6 +311,25 @@ p {
   gap: var(--s-8);
   margin-top: var(--s-8);
 }
+.rebase-steps {
+  max-height: 55vh;
+  overflow-y: auto;
+  margin: var(--s-8) 0;
+  padding-left: var(--s-16);
+}
+.rebase-step {
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--bl);
+}
+.rebase-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+.rebase-step.is-dropped .rebase-head .grow {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
 .compare-notes {
   flex: none;
   margin: 0;
