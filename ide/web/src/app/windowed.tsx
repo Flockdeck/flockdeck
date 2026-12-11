@@ -24,6 +24,23 @@ export interface WindowControl {
   reveal(index: number, then?: (row: HTMLElement) => void): void;
 }
 
+// How many drawn rows are measured for the height of all of them.
+const sampled = 30;
+
+/**
+ * The height of a row, from the heights of some drawn ones: the most common,
+ * the smaller when two are as common. A row that is not like the others, such
+ * as an error under a folder or a name being typed with its error shown, is
+ * not taken for all of them.
+ */
+export function rowHeightOf(heights: readonly number[]): number | undefined {
+  const counts = new Map<number, number>();
+  for (const h of heights) if (h > 0) counts.set(Math.round(h * 2) / 2, (counts.get(Math.round(h * 2) / 2) ?? 0) + 1);
+  let best: number | undefined;
+  for (const [h, n] of counts) if (best === undefined || n > counts.get(best)! || (n === counts.get(best) && h < best)) best = h;
+  return best;
+}
+
 interface Range {
   from: number;
   to: number;
@@ -119,21 +136,28 @@ export function Windowed(p: {
     box.addEventListener("scroll", update, { passive: true });
     box.addEventListener("focusin", onFocus);
     addEventListener("resize", update);
+    // A panel resized with nothing else drawn again, such as by dragging
+    // the edge of a tool window, shows more or fewer rows.
+    const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+    resized?.observe(box);
     return () => {
       box.removeEventListener("scroll", update);
       box.removeEventListener("focusin", onFocus);
       removeEventListener("resize", update);
+      resized?.disconnect();
     };
   }, [long, p.scroller.current]);
 
-  // A row drawn now gives the height of all of them; the window follows it.
+  // The rows drawn now give the height of all of them; the window follows it.
   // Measured for a short list too, so that one growing long draws the right
   // rows at once rather than a first screenful.
   useLayoutEffect(() => {
-    let first = start.current?.nextElementSibling;
-    while (first && !(first as HTMLElement).dataset.row) first = first.nextElementSibling;
-    const h = first?.getBoundingClientRect().height ?? 0;
-    if (h > 0 && Math.abs(h - height.current) > 0.5) height.current = h;
+    const heights: number[] = [];
+    for (let el = start.current?.nextElementSibling; el && heights.length < sampled; el = el.nextElementSibling) {
+      if ((el as HTMLElement).dataset.row !== undefined) heights.push(el.getBoundingClientRect().height);
+    }
+    const h = rowHeightOf(heights);
+    if (h !== undefined && Math.abs(h - height.current) > 0.5) height.current = h;
     update();
     const want = afterDraw.current;
     const row = want && drawnRow(want.key);

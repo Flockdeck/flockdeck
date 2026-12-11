@@ -8,7 +8,7 @@ import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { Windowed, drawnRows, indexOf, rowsInView, type WindowControl } from "../src/app/windowed.tsx";
+import { Windowed, drawnRows, indexOf, rowHeightOf, rowsInView, type WindowControl } from "../src/app/windowed.tsx";
 import { useRef, useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { FileTree } from "../src/files/Tree.tsx";
@@ -245,4 +245,68 @@ test("a revealed row is the one asked for, though rows are added before it is dr
   });
   await settled();
   assert.equal(got, "n900");
+});
+
+test("a row's height is the most common of those drawn, not the first row's", () => {
+  assert.equal(rowHeightOf([60, 28, 28, 28]), 28, "an error row first");
+  assert.equal(rowHeightOf([28, 60]), 28, "the smaller of two as common");
+  assert.equal(rowHeightOf([0, 28.2, 27.9]), 28);
+  assert.equal(rowHeightOf([]), undefined);
+});
+
+// Overrides one of the prototype's properties until the test ends.
+function override<K extends keyof HTMLElement>(t: { after(f: () => unknown): void }, name: K, value: PropertyDescriptor) {
+  const proto = window.HTMLElement.prototype as unknown as HTMLElement;
+  const was = Object.getOwnPropertyDescriptor(proto, name);
+  Object.defineProperty(proto, name, { configurable: true, ...value });
+  t.after(() => (was ? Object.defineProperty(proto, name, was) : delete (proto as Partial<HTMLElement>)[name]));
+}
+
+test("a first row taller than the rest does not size the list", { timeout: 20000 }, async (t) => {
+  t.after(layout());
+  const rect = (window.HTMLElement.prototype as unknown as HTMLElement).getBoundingClientRect;
+  override(t, "getBoundingClientRect", {
+    value(this: HTMLElement) {
+      const r = rect.call(this);
+      return this.dataset.row === "0" ? { ...r, height: 90 } : r;
+    },
+  });
+  const names = Array.from({ length: 1000 }, (_, i) => `n${i}`);
+  const view = await mount(h(Names, { names, control: { current: undefined }, set: {} }));
+  t.after(() => view.unmount());
+  await settled();
+  const box = view.root.querySelector<HTMLElement>(".tool-body")!;
+  const drawn = [...box.querySelectorAll<HTMLElement>("[data-row]")].map((r) => Number(r.dataset.row));
+  const end = box.lastElementChild as HTMLElement;
+  assert.equal(end.style.height, `${(1000 - Math.max(...drawn) - 1) * rowHeight}px`);
+});
+
+test("a list redraws when its scroller is resized with nothing else drawn again", { timeout: 20000 }, async (t) => {
+  t.after(layout());
+  let tall = viewHeight;
+  override(t, "clientHeight", {
+    get(this: HTMLElement) {
+      return this.classList.contains("tool-body") ? tall : 0;
+    },
+  });
+  const observers: (() => void)[] = [];
+  const real = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(readonly f: () => void) {}
+    observe() {
+      observers.push(this.f);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  t.after(() => (globalThis.ResizeObserver = real));
+  const names = Array.from({ length: 1000 }, (_, i) => `n${i}`);
+  const view = await mount(h(Names, { names, control: { current: undefined }, set: {} }));
+  t.after(() => view.unmount());
+  await settled();
+  const drawn = (name: string) => [...view.root.querySelectorAll("button")].some((b) => b.textContent === name);
+  assert.ok(!drawn("n120"), "far down is not drawn at first");
+  tall = 4000;
+  await settled(() => observers.forEach((f) => f()));
+  assert.ok(drawn("n120"), "the rows the taller scroller shows are drawn");
 });
