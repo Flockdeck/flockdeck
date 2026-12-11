@@ -17,17 +17,20 @@ import { compare, readAtRef, readWorking, refLabel, type Side } from "./model.ts
 export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" }> }) {
   const app = useApp();
   const open = useOpen();
-  const { treeTick } = useAppPick("treeTick", "projectId");
+  const { treeTick, projectId } = useAppPick("treeTick", "projectId");
   const file = app.fileRef(tab);
   const buffer = useStore(app.buffers.store).all[fileKey(file)];
   // Unsaved text is the working copy as the editor has it.
   const unsaved: Side | undefined = buffer?.status === "ready" ? { kind: "text", text: buffer.text } : undefined;
-  const at = useLoad(async () => (tab.ref ? readAtRef(app.transport, file, tab.ref) : undefined), [tab.path, tab.checkout, tab.ref]);
+  const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);
+  // A branch moves with a commit in any of the project's checkouts; a commit does not.
+  const at = useLoad(async () => (tab.ref ? readAtRef(app.transport, file, tab.ref) : undefined), [tab.path, tab.checkout, tab.ref], {
+    follow: (again) => (isBranch ? [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] : []),
+  });
   const disk = useLoad(() => (unsaved ? Promise.resolve(undefined) : readWorking(app.transport, file)), [tab.path, tab.checkout, !!unsaved, treeTick]);
   const working = unsaved ?? disk.value;
 
   const name = baseOf(tab.path);
-  const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);
   const pick = (
     <BranchPick
       label={`Compare ${name} with`}

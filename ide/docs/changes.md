@@ -106,6 +106,9 @@ Fixes:
   came back after and replaced the list with the unfiltered commits.
 - Stash this file... names the file in its dialog and in what it says
   after. It said "1 checked file", though the file need not be checked.
+- A comparison of a file or the working tree with a branch is read again
+  when a commit moves that branch, in any of the project's checkouts. It
+  kept showing the branch as it was when the tab opened.
 
 ## v1.0.10 (11 December 2026)
 

@@ -190,6 +190,9 @@ test("the working tree against a branch lists the files that differ, each openin
   assert.match(tab.root.textContent!, /renamed from old\.txt/);
   await settled(() => button(tab.root, "a.txt").click());
   assert.deepEqual(app.activeTab(), { kind: "compareRef", path: "a.txt", checkout: "", ref: "main" });
+  // A commit that moves the branch, in any of the project's checkouts, reads it again.
+  host.emit("vcs.changed", { projectId, checkout: "/work/orchard-wt/other" });
+  await until(() => sent(host, "vcs.worktreeDiff").length === 2);
 });
 
 test("a patch from the clipboard is checked, then applied only once the files it changes are confirmed", { timeout: 20000 }, async (t) => {
