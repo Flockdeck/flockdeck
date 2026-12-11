@@ -7,7 +7,7 @@ import { Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
-import { branchFiles, fileStatText, mergeChecksText, runOf, selfMerge, status, type DiffFile } from "./model.ts";
+import { branchFiles, fileStatText, mergeChecksText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
 import { MaxReviewFiles, type ReviewFile } from "../../../proto/ts/proto.ts";
 import type { Hunk } from "./undo.ts";
 import { useChecks, useMerge } from "./use.ts";
@@ -147,6 +147,7 @@ function ReviewFileView(p: {
   undo?: (h: Hunk) => void;
 }) {
   const app = useApp();
+  const { width } = useAppPick("width");
   const { file: rf, lines: f } = p;
   const commenting = !!p.undo;
   const hunks = useMemo(() => (f ? hunksOf(f) : []), [f]);
@@ -154,13 +155,14 @@ function ReviewFileView(p: {
     <section>
       <div class="diff-hunk diff-file-head">
         <span class="grow">{rf.from ? `${visible(rf.from)} → ${visible(rf.path)}` : visible(rf.path)}</span>
-        <span class="muted">{fileStatText(rf)}</span>
+        <span class="muted diff-file-stat">{fileStatText(rf)}</span>
         {p.viewed && <Checkbox label="Viewed" name={`${visible(rf.path)} viewed`} checked={p.viewed.on} onChange={p.viewed.set} />}
       </div>
       {rf.cut && (
         <div class="review-cut">
           <span class="muted">Too large to show here.</span>
-          {rf.rel && (
+          {/* The phone has no Compare tab to open. */}
+          {rf.rel && width !== "phone" && (
             <Button small variant="link" onClick={() => app.open({ kind: "compareRef", path: rf.rel, checkout: p.checkout, ref: p.compareWith })}>
               Open it in Compare
             </Button>
@@ -205,9 +207,9 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
   // Another checkout's diff reads its own marks.
   const viewed = marks.key === key ? marks.marks : readViewed(app.storage, key);
-  const files = useMemo(() => branchFiles(merge?.diff ?? ""), [merge?.diff]);
-  const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
-  const uncommitted = useMemo(() => new Map(branchFiles(merge?.uncommitted ?? "").map((f) => [f.path, f])), [merge?.uncommitted]);
+  const paired = useMemo(() => pairFiles(merge?.diffFiles ?? [], branchFiles(merge?.diff ?? "")), [merge?.diffFiles, merge?.diff]);
+  const files = useMemo(() => paired.filter((f): f is DiffFile => !!f), [paired]);
+  const uncommitted = useMemo(() => pairFiles(merge?.uncommittedFiles ?? [], branchFiles(merge?.uncommitted ?? "")), [merge?.uncommittedFiles, merge?.uncommitted]);
   const mark = (f: DiffFile, on: boolean) => {
     const r = setViewed(app.storage, key, viewed, f, on);
     setMarks({ key, marks: r.marks });
@@ -245,16 +247,16 @@ export function BranchDiff({ checkout }: { checkout: string }) {
             merge.diffFiles.length === 0 && <Placeholder>No differences from {visible(merge.into)}</Placeholder>
           )}
           {!selfMerge(merge) &&
-            merge.diffFiles.map((rf) => {
-              const f = byPath.get(rf.path);
+            merge.diffFiles.map((rf, i) => {
+              const f = paired[i];
               return (
                 <ReviewFileView
                   key={rf.path}
                   file={rf}
-                  lines={rf.cut ? undefined : f}
+                  lines={f}
                   compareWith={merge.intoCommit}
                   checkout={checkout}
-                  viewed={f && !rf.cut ? { on: isViewed(viewed, f), set: (on) => mark(f, on) } : undefined}
+                  viewed={f ? { on: isViewed(viewed, f), set: (on) => mark(f, on) } : undefined}
                   undo={app.whyReadOnly ? undefined : (hunk) => askUndoHunk(app, projectId!, checkout, merge, rf.path, hunk)}
                 />
               );
@@ -263,15 +265,16 @@ export function BranchDiff({ checkout }: { checkout: string }) {
           {merge.uncommittedHidden && (
             <>
               <h3 class="review-group">Not committed yet</h3>
-              <Placeholder>{merge.uncommittedHidden}</Placeholder>
+              {/* It names the setting, which the repository's config holds. */}
+              <Placeholder>{visible(merge.uncommittedHidden)}</Placeholder>
             </>
           )}
           {merge.uncommittedFiles.length > 0 && (
             <>
               {/* The agent's work in progress: shown, but neither undone nor commented on, as it may change any moment. */}
               <h3 class="review-group">Not committed yet</h3>
-              {merge.uncommittedFiles.map((rf) => (
-                <ReviewFileView key={rf.path} file={rf} lines={rf.cut ? undefined : uncommitted.get(rf.path)} compareWith={merge.commit} checkout={checkout} />
+              {merge.uncommittedFiles.map((rf, i) => (
+                <ReviewFileView key={rf.path} file={rf} lines={uncommitted[i]} compareWith={merge.commit} checkout={checkout} />
               ))}
               {merge.uncommittedCut && <Placeholder>Only the first {MaxReviewFiles} files are listed.</Placeholder>}
             </>
