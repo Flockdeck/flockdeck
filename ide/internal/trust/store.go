@@ -103,11 +103,15 @@ const (
 	NoticePending  = "pending"
 	NoticeVerified = "verified"
 	NoticeRole     = "role"
+	NoticeEmail    = "email" // a device paired by email
 )
 
 type listData struct {
 	Devices []*device `json:"devices"`
 	Notices []Notice  `json:"notices,omitempty"`
+	// EmailPairingOff is the email pairing setting turned off. It is on
+	// unless turned off.
+	EmailPairingOff bool `json:"emailPairingOff,omitempty"`
 }
 
 // Route is one entry of the relay's route set (section 8.4).
@@ -122,6 +126,8 @@ type Relay interface {
 	OpenRendezvous(ctx context.Context, hash string, ttl time.Duration) error
 	CloseRendezvous(ctx context.Context) error
 	SetRoutes(ctx context.Context, routes []Route) error
+	// EmailPairingChanged has the email pairing setting sent to the relay.
+	EmailPairingChanged()
 }
 
 // Options configures a Store.

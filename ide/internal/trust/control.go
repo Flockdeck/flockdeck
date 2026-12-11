@@ -94,6 +94,8 @@ type Request struct {
 	IDs         []string   `json:"ids,omitempty"`
 	// Confirm is what the person typed to delete the account.
 	Confirm string `json:"confirm,omitempty"`
+	// EmailPairing is "on" or "off" to set it, or "" to ask.
+	EmailPairing string `json:"emailPairing,omitempty"`
 }
 
 // Reply is the answer to a remote command.
@@ -113,6 +115,8 @@ type Reply struct {
 	// remove, and Deleted with Yes how many desktops went.
 	Deletable *Deletable `json:"deletable,omitempty"`
 	Deleted   int        `json:"deleted,omitempty"`
+	// EmailPairing answers email-pairing with the setting as it now is.
+	EmailPairing *bool `json:"emailPairing,omitempty"`
 }
 
 // Deletable is the relay account the commands would delete. Email is masked.
@@ -238,6 +242,18 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		return r, err
 	case "role":
 		return r, s.SetRole(q.ID, q.Role, Shell)
+	case "email-pairing":
+		var err error
+		switch q.EmailPairing {
+		case "on", "off":
+			err = s.SetEmailPairing(q.EmailPairing == "on", Shell)
+		case "":
+		default:
+			return r, errors.New(`email pairing is "on" or "off"`)
+		}
+		on := s.EmailPairing()
+		r.EmailPairing = &on
+		return r, err
 	case "revoke":
 		res, err := s.Revoke(q.ID, Shell)
 		if len(res.Removed) > 0 {

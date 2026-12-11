@@ -72,7 +72,19 @@ func Dial(ctx context.Context, raw net.Conn, id *Identity, host PublicKeys, timi
 // DialPair opens flockdeck-pair/1 and checks the host against the link's
 // fingerprint (section 5.2 steps 2 to 5). If they differ it returns ErrHostKey
 // with nothing of the pairing sent. The caller sends the pairing messages.
-func DialPair(ctx context.Context, raw net.Conn, id *Identity, link Fingerprint, timing Timing) (_ *Conn, err error) {
+func DialPair(ctx context.Context, raw net.Conn, id *Identity, link Fingerprint, timing Timing) (*Conn, error) {
+	return dialPair(ctx, raw, id, timing, func(host PublicKeys) bool { return host.Fingerprint() == link })
+}
+
+// DialEmailPair opens flockdeck-pair/1 to a host the relay named for a
+// pairing by email. With no link there is no fingerprint to check the host
+// against: its keys are the returned Conn's Peer, which the device pins and
+// shows the safety code of, for the user to compare with the host's.
+func DialEmailPair(ctx context.Context, raw net.Conn, id *Identity, timing Timing) (*Conn, error) {
+	return dialPair(ctx, raw, id, timing, func(PublicKeys) bool { return true })
+}
+
+func dialPair(ctx context.Context, raw net.Conn, id *Identity, timing Timing, hostOK func(PublicKeys) bool) (_ *Conn, err error) {
 	timing = timing.withDefaults()
 	ic := &idleConn{Conn: raw}
 	defer func() {
@@ -100,7 +112,7 @@ func DialPair(ctx context.Context, raw net.Conn, id *Identity, link Fingerprint,
 		return nil, err
 	}
 	host := PublicKeys{MLDSA: mk, Ed25519: ed}
-	if host.Fingerprint() != link {
+	if !hostOK(host) {
 		return nil, ErrHostKey
 	}
 	if !stop() {

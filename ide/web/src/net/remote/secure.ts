@@ -50,6 +50,8 @@ export interface Secure {
   backoff(): Delays;
   dial(options: DialOptions & { host: HostKeys }): Dialing;
   dialPair(options: DialOptions & { fingerprint: Bytes }): Dialing;
+  /** flockdeck-pair/1 to a host the relay named for a pairing by email: its keys are the channel's host. */
+  dialEmailPair(options: DialOptions): Dialing;
 }
 
 export const codeOf = (error: unknown): string => (error as { code?: string } | undefined)?.code ?? "protocol";

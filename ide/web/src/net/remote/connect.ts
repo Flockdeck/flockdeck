@@ -1,7 +1,7 @@
 // The remote transport's socket: flockdeck/1 inside a relay tunnel, one
 // protocol frame to a message. net/client.ts runs on it as on a WebSocket.
 import type { Connect, SocketHandlers } from "../client.ts";
-import { RelayError, type OpenTunnel, type Tunnel } from "./relay.ts";
+import { RelayError, type AskRelay, type OpenTunnel, type Tunnel } from "./relay.ts";
 import { codeOf, type Channel, type Dialing, type Secure } from "./secure.ts";
 import type { Machine, Vault } from "./vault.ts";
 
@@ -12,6 +12,8 @@ export interface Remote {
   secure: Secure;
   vault: Vault;
   tunnels: OpenTunnel;
+  /** The relay's email-pair socket (channel.md 8.3). */
+  ask: AskRelay;
 }
 
 /** Opens a tunnel on the machine's route and flockdeck/1 inside it. */

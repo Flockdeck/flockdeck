@@ -1,0 +1,159 @@
+// Pairing by an emailed link (ide/docs/channel.md section 5.7). The device asks
+// the relay for a link bound to a secret it keeps; the link, opened here, names
+// the desktops that allow it, and each one is paired over flockdeck-pair/1 with
+// a new identity whose fingerprint the relay passes on.
+import { carry, type Remote } from "../net/remote/connect.ts";
+import { RelayError } from "../net/remote/relay.ts";
+import type { Channel } from "../net/remote/secure.ts";
+import { cleanName, toBase64url } from "../net/remote/text.ts";
+import { hostId, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
+
+/** What the page says once a link has been asked for. */
+export const linkSentText = "If that address belongs to a Flockdeck account, a link is on its way. Open it on this device within 10 minutes.";
+
+/** What an emailed link that opens nothing says. */
+export const emailLinkGone = "This link no longer works. Ask for a new one on this device.";
+
+/** What a refused request or link says, from the relay's close code. */
+export function emailRelayText(e: unknown): string {
+  if (e instanceof UnsupportedBrowser) return e.message;
+  if (e instanceof RelayError) {
+    if (e.code === 4008) return "Too many links were asked for. Try again later.";
+    if (e.code === 4004) return emailLinkGone;
+    if (e.code === 4010) return "Pairing by email is not available. Pair with the link from flockdeck remote pair.";
+  }
+  return "The relay could not be reached. Check the connection and try again.";
+}
+
+/**
+ * Asks the relay to mail a link for this device to email. The answer is the
+ * same whether the address has an account or not.
+ */
+export async function askForLink(remote: Remote, email: string): Promise<void> {
+  const bind = crypto.getRandomValues(new Uint8Array(32));
+  // Kept first: the link may be opened in another tab before this one hears back.
+  await remote.vault.keepBind(bind);
+  const reply = await remote.ask({ request: { email: email.trim(), bind: toBase64url(bind) } });
+  if (reply.type !== "sent") throw new Error("unexpected reply");
+}
+
+export type DesktopState =
+  | { step: "pairing" }
+  | { step: "done"; id: string; code: string[] }
+  /** This device has a pin for it already, which stays as it is. */
+  | { step: "known"; id: string }
+  | { step: "failed" };
+
+export interface Desktop {
+  name: string;
+  state: DesktopState;
+}
+
+export type EmailState = { step: "opening" } | { step: "failed"; reason: string } | { step: "desktops"; desktops: Desktop[] };
+
+export interface EmailPairing {
+  readonly state: EmailState;
+  watch(listener: (s: EmailState) => void): () => void;
+  stop(): void;
+}
+
+const encode = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
+const decode = (b: Uint8Array): Record<string, unknown> => {
+  const v: unknown = JSON.parse(new TextDecoder().decode(b));
+  return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+};
+const text = (v: unknown): string => {
+  if (typeof v !== "string" || v === "") throw new Error("unexpected reply");
+  return v;
+};
+
+/** Opens the emailed link code and pairs with every desktop it names. */
+export function openEmailLink(remote: Remote, code: string, deviceName: string): EmailPairing {
+  const listeners = new Set<(s: EmailState) => void>();
+  const channels = new Set<Channel>();
+  let state: EmailState = { step: "opening" };
+  let stopped = false;
+  const set = (next: EmailState) => {
+    if (stopped) return;
+    state = next;
+    listeners.forEach((l) => l(next));
+  };
+  const name = cleanName(deviceName, "unnamed device");
+
+  const pairOne = async (session: string, host: string): Promise<DesktopState> => {
+    const identity = await remote.vault.newIdentity(remote.secure, name);
+    const seed = await remote.vault.open(identity.seed);
+    const mine = remote.secure.publicKeys(seed, identity.edPublic);
+    const tunnel = await remote.tunnels("email-pair/connect", { session, host, fingerprint: toBase64url(mine.fingerprint) });
+    const channel = await carry(
+      tunnel,
+      remote.secure.dialEmailPair({
+        seed,
+        ed25519Public: identity.edPublic,
+        sign: remote.vault.sign(identity),
+        send: (b) => tunnel.send(b),
+        close: () => tunnel.close(),
+      }),
+    );
+    channels.add(channel);
+    try {
+      const id = hostId(channel.host.fingerprint);
+      // Closed before the request, so the desktop adds nothing.
+      if (await remote.vault.machine(id)) return { step: "known", id };
+      await channel.write(encode({ pair: { name } }));
+      const pending = decode(await channel.read()).pending as Record<string, unknown> | undefined;
+      const routeToken = text(pending?.routeToken);
+      const record: Machine = {
+        ...identity,
+        id,
+        name: cleanName(pending!.machine),
+        host: { mldsa: channel.host.mldsa, ed25519: channel.host.ed25519 },
+        routeId: text(pending!.routeId),
+        token: await remote.vault.seal(new TextEncoder().encode(routeToken)),
+      };
+      if (!decode(await channel.read()).verified) return { step: "failed" };
+      await remote.vault.promote(record);
+      return { step: "done", id, code: remote.secure.safetyCode(channel.host, mine) };
+    } finally {
+      channel.close();
+      channels.delete(channel);
+    }
+  };
+
+  const run = async () => {
+    const bind = await remote.vault.bind();
+    if (!bind) return set({ step: "failed", reason: emailLinkGone });
+    const reply = await remote.ask({ open: { link: code, bind: toBase64url(bind) } });
+    const session = text(reply.session);
+    const listed = Array.isArray(reply.desktops) ? (reply.desktops as { id?: unknown; name?: unknown }[]) : [];
+    const desktops: Desktop[] = listed.map((d) => ({ name: cleanName(d.name, "unnamed desktop"), state: { step: "pairing" } }));
+    set({ step: "desktops", desktops });
+    await Promise.all(
+      listed.map(async (d, i) => {
+        let result: DesktopState;
+        try {
+          result = await pairOne(session, text(d.id));
+        } catch {
+          result = { step: "failed" };
+        }
+        desktops[i] = { ...desktops[i]!, state: result };
+        set({ step: "desktops", desktops: [...desktops] });
+      }),
+    );
+  };
+  void run().catch((e: unknown) => set({ step: "failed", reason: emailRelayText(e) }));
+
+  return {
+    get state() {
+      return state;
+    },
+    watch(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    stop() {
+      stopped = true;
+      channels.forEach((c) => c.close());
+    },
+  };
+}

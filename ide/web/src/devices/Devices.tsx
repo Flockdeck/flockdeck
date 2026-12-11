@@ -1,15 +1,16 @@
 // The device list: read, rename, verify, change roles, revoke and pair. The
 // dialogs are shared with the phone companion's More tab.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Device } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { Banner, Button, Dialog, Input, Placeholder, ErrorText } from "../controls/index.ts";
+import { Banner, Button, Dialog, Input, Placeholder, ErrorText, Switch } from "../controls/index.ts";
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { cascade, deviceName, dismiss, noticeText, unseen, who } from "./model.ts";
+import { cascade, deviceName, dismiss, emailPairingAtComputer, emailPairingText, noticeText, ownerOnly, unseen, who } from "./model.ts";
+import { RemoteContext } from "./Remote.tsx";
 
 export type Asked =
   | { kind: "revoke"; device: Device }
@@ -256,6 +257,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
         </span>
       </div>
       {error && <Banner tone="error" title={error} />}
+      {list && <EmailPairing on={list.emailPairing} owner={owner} onChanged={() => void devs.load()} />}
       <AfterRevoke devs={devs} onRevoke={(device) => onAsk({ kind: "revoke", device })} />
       {!list ? (
         !error && <Placeholder>Loading...</Placeholder>
@@ -308,6 +310,33 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
         </table>
       )}
       {owner && devices.length > 0 && <p class="muted">Verifying a device or making it an owner asks you to confirm.</p>}
+    </div>
+  );
+}
+
+/**
+ * "Allow pairing by email" (channel.md 5.7). An Owner turns it off from
+ * anywhere; it is turned on only at the computer, which the host checks too.
+ */
+function EmailPairing({ on, owner, onChanged }: { on: boolean; owner: boolean; onChanged: () => void }) {
+  const app = useApp();
+  const remote = useContext(RemoteContext) !== undefined;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const set = (to: boolean) => {
+    setSaving(true);
+    setError(undefined);
+    app.transport.call("devices.setEmailPairing", { on: to }).then(
+      () => (setSaving(false), onChanged()),
+      (e: Error) => (setSaving(false), setError(e.message)),
+    );
+  };
+  const reason = !owner ? ownerOnly : remote && !on ? emailPairingAtComputer : undefined;
+  return (
+    <div class="devices-email">
+      <Switch label="Allow pairing by email" checked={on} saving={saving} disabledReason={reason} onChange={set} />
+      <span class="muted">{emailPairingText(on, app.machine)}</span>
+      {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
 }

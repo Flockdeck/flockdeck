@@ -22,9 +22,10 @@ import (
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
 type fakeRelay struct {
-	mu         sync.Mutex
-	rendezvous string
-	routes     []Route
+	mu           sync.Mutex
+	rendezvous   string
+	routes       []Route
+	emailChanges int
 }
 
 func (r *fakeRelay) OpenRendezvous(_ context.Context, hash string, _ time.Duration) error {
@@ -39,6 +40,12 @@ func (r *fakeRelay) CloseRendezvous(context.Context) error {
 	defer r.mu.Unlock()
 	r.rendezvous = ""
 	return nil
+}
+
+func (r *fakeRelay) EmailPairingChanged() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.emailChanges++
 }
 
 func (r *fakeRelay) SetRoutes(_ context.Context, routes []Route) error {
