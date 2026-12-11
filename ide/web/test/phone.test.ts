@@ -297,6 +297,25 @@ test("the phone commits what is checked and keeps a rejected push", async () => 
   app.transport.close();
 });
 
+test("the phone's Review reads each diff once, and names the folder of files that share a name", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "src/index.ts": "a", "web/index.ts": "b", "index.ts": "c", "main.go": "d" });
+  host.changes.set(
+    p.id,
+    ["src/index.ts", "web/index.ts", "index.ts", "main.go"].map((path) => ({ path, index: " ", worktree: "M", conflict: false })),
+  );
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined })));
+  t.after(() => view.unmount());
+  await until(() => host.calls.filter((c) => c.method === "vcs.diff").length === 4);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(host.calls.filter((c) => c.method === "vcs.diff").length, 4, "each diff read once");
+  const rows = [...view.root.querySelectorAll(".phone-change-name b")].map((b) => b.textContent);
+  assert.deepEqual(rows, ["index.ts src", "index.ts web", "index.ts top folder", "main.go"]);
+});
+
 test("the phone's Push opens the push plan, and after an amend offers only force with lease", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "a" });
