@@ -615,6 +615,9 @@ func Register(srv *api.Server, t *Team, record func(ctx context.Context, action,
 // and this is "".
 func helperRepo(project proto.Project, parent proto.Session, named string) (string, error) {
 	if named != "" {
+		if _, err := files.RepoDir(project.Root, named); err != nil {
+			return "", fmt.Errorf("%q is not a repository of this project folder", named)
+		}
 		return named, nil
 	}
 	if !sameFolder(parent.Checkout, project.Root) {

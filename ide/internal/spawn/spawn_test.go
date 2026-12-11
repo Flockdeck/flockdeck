@@ -922,6 +922,17 @@ func TestAHelpersWorktreeIsOfARepositoryOfTheFolder(t *testing.T) {
 	if got, err := spawn(parent, SpawnArgs{Repo: "api"}); err != nil || got.Repo != "" || got.Checkout != root {
 		t.Fatalf("sharing the folder: %+v, %v", got.CheckoutParams, err)
 	}
+	// A name that is not a repository of the folder is refused before the
+	// user is asked or git runs in it.
+	started := len(f.started)
+	for _, repo := range []string{"../" + filepath.Base(root), "libs", "missing", "api/.git", filepath.Join(root, "api")} {
+		if _, err := spawn(parent, SpawnArgs{Worktree: "bad", Repo: repo}); err == nil {
+			t.Errorf("repo %q was taken", repo)
+		}
+	}
+	if len(f.started) != started {
+		t.Errorf("helpers started with a bad repo: %+v", f.started[started:])
+	}
 	// A session in a repository's own checkout makes its worktree there.
 	inRepo := parent
 	inRepo.Checkout = filepath.Join(root, "web")
