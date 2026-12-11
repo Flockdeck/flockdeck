@@ -95,10 +95,18 @@ func DesktopEntry(configHome string) File {
 			for _, a := range c.Args {
 				words = append(words, desktopQuote(a))
 			}
+			// TryExec skips the entry once the program is gone, as after the
+			// package is removed. It takes the path unquoted.
 			return []byte("[Desktop Entry]\nType=Application\nName=Flockdeck\nComment=Start the Flockdeck host in the background\n" +
-				"Exec=" + strings.Join(words, " ") + "\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
+				"TryExec=" + desktopEscape(c.Program) + "\nExec=" + strings.Join(words, " ") + "\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
 		},
 	}
+}
+
+// desktopEscape is s as a desktop entry string value: a backslash doubled,
+// and a line break, which would end the value, escaped.
+func desktopEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "\n", `\n`, "\t", `\t`, "\r", `\r`).Replace(s)
 }
 
 // desktopQuote is s as one argument of an Exec line, quoted as the Desktop

@@ -9,8 +9,12 @@ type Values interface {
 	Delete(name string) error
 }
 
-// runValue is the value Flockdeck keeps in the Run key.
-const runValue = "Flockdeck"
+// runPath is the current user's Run key, and runValue the value Flockdeck
+// keeps in it. The Windows uninstaller removes the value too.
+const (
+	runPath  = `Software\Microsoft\Windows\CurrentVersion\Run`
+	runValue = "Flockdeck"
+)
 
 // RunKey is a login item kept as a value of the current user's Run key
 // (HKCU\Software\Microsoft\Windows\CurrentVersion\Run), which Windows starts
