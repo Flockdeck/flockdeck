@@ -19,7 +19,15 @@ export type Action =
   | { type: "evaluate" }
   | { type: "settings" }
   | { type: "help" }
+  | { type: "goToLine" }
   | { type: "escape" };
+
+/**
+ * Go to line's key, in the installed app's window only: Ctrl+G, or Cmd+L on
+ * a Mac, as in JetBrains IDEs. In a browser tab the browser has them (find
+ * next, the address bar), and ":" in Search does the same.
+ */
+export const goToLineKey = (mac: boolean) => (mac ? "Mod+KeyL" : "Mod+KeyG");
 
 export interface Key {
   code: string;
@@ -34,9 +42,10 @@ export interface Key {
 export type Focus = "terminal" | "editor" | "other";
 
 /** What a key press means, or undefined to leave it where it is. */
-export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings = {}): Action | undefined {
+export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings = {}, desktopWindow = false): Action | undefined {
   const combo = comboOf(e, mac);
   if (focus === "editor" && editorKeyList.some((k) => editorKeyOf(k, mac) === combo)) return undefined;
+  if (desktopWindow && focus !== "terminal" && combo === goToLineKey(mac)) return { type: "goToLine" };
   const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed, mac) === combo);
   if (hit) {
     if (focus === "terminal" && !hit.terminal) return undefined;

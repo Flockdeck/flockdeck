@@ -10,6 +10,8 @@ Flockdeck/flockdeck.
 
 Features:
 
+- In the installed app, Ctrl+G (Cmd+L on a Mac) is Go to line. In a
+  browser, type a colon and the line number in Search.
 - A window with a mouse keeps the desk layout however narrow it is, such
   as a 1280 by 720 screen at 200% zoom. Touch screens under 700 px wide
   still get the phone layout.
