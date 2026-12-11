@@ -57,6 +57,9 @@ Fixes:
 - TODO keeps up while a session writes files without pause. Each change
   put the next search off again, so a log written every few hundred
   milliseconds kept the list as it was until the writing stopped.
+- With several sessions waiting, answering the one the notice names brings
+  back a notice for one still waiting. The window shows one notice at a
+  time, so the earlier ones were lost.
 
 ## v1.0.10 (11 December 2026)
 

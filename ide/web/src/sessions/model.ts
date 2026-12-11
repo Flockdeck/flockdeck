@@ -54,6 +54,9 @@ export function crumbPath(project: { name: string; root: string } | undefined, c
 export const waiting = (sessions: Session[]) =>
   sessions.filter((s) => s.state === "waiting").sort((a, b) => a.stateSince.localeCompare(b.stateSince));
 
+/** What a notice says of a waiting session. */
+export const waitingText = (s: Session) => `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}`;
+
 /** The waiting session one step on from the current one, going round. */
 export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
   const list = waiting(sessions);
