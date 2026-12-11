@@ -8,6 +8,7 @@ import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import { methodRoles } from "../../proto/ts/proto.ts";
 import { Search } from "../src/phone/files/Search.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
 import { SessionBranch } from "../src/sessions/SessionTab.tsx";
@@ -71,4 +72,32 @@ test("the phone names the branches that can land first, as Worktrees does", { ti
   t.after(() => view.unmount());
   await until(() => view.root.querySelectorAll(".phone-tree").length === 2);
   assert.match(view.root.textContent!, /Can land first, breaking no other branch: beta\./);
+});
+
+// A remote desk is this window through the relay: the host gates each call
+// by the device's role from this table alone, as at the machine. Changing a
+// role changes who can do the action, on every device at once.
+test("each host method a v1.0.11 action calls needs the same role from every device", () => {
+  const used = {
+    // Read by a watcher too.
+    "vcs.branchSummary": "watch",
+    "checks.get": "watch",
+    "vcs.branches": "watch",
+    "files.search": "watch",
+    // An owner's.
+    "vcs.worktrees.list": "owner",
+    "vcs.worktrees.create": "owner",
+    "vcs.worktrees.remove": "owner",
+    "vcs.worktrees.ignored": "owner",
+    "vcs.worktrees.prune": "owner",
+    "vcs.integrate": "owner",
+    "vcs.mergePreview": "owner",
+    "vcs.merge": "owner",
+    "vcs.undoHunk": "owner",
+    "vcs.resolve": "owner",
+    "review.markSent": "owner",
+    "review.resolveComments": "owner",
+    "files.replace": "owner",
+  } as const;
+  assert.deepEqual(Object.fromEntries(Object.keys(used).map((m) => [m, methodRoles[m as keyof typeof methodRoles]])), used);
 });
