@@ -1,0 +1,112 @@
+/* A place a pane shows in, and the element the pane is drawn into, which
+   moves between places. */
+.pane,
+.pane-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.pane {
+  position: relative;
+}
+/* A pane's head is where it is dragged from. */
+.pane .tool-head,
+.pane .dock-head {
+  cursor: grab;
+}
+.pane .tool-head :is(button, input, select, a, [role="tab"]),
+.pane .dock-head :is(button, input, select, a, [role="tab"]) {
+  cursor: pointer;
+}
+.pane-options {
+  flex: none;
+}
+
+.dock-area {
+  position: relative;
+}
+.dock-area-bottom {
+  display: flex;
+  flex: none;
+  max-height: 60%;
+  min-height: 96px;
+}
+.dock-area-right > .split-x.split-inside {
+  left: 0;
+  right: auto;
+}
+.dock-area-right.is-over {
+  inset: 0 0 0 auto;
+  border-right: 0;
+  border-left: 1px solid var(--pop);
+}
+
+.pane-float {
+  position: fixed;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  min-height: 160px;
+  background: var(--bg);
+  border: 1px solid var(--pop);
+  border-radius: var(--r-pop);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.pane-float .tool-head,
+.pane-float .dock-head {
+  cursor: move;
+}
+.pane-float-size {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+
+.drop-targets {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+.drop-target {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bl);
+  border-radius: var(--r-pop);
+  background: color-mix(in srgb, var(--res) 70%, transparent);
+  color: var(--tx);
+  font-weight: 700;
+}
+
+/* The stripe at the right, for panes docked there. */
+.stripe-bar.stripe-right {
+  border-right: 0;
+  border-left: 1px solid var(--ln);
+}
+
+/* Search as a pane: it fills the pane, and its results take the height left. */
+.command.command-docked {
+  position: static;
+  transform: none;
+  flex: 1;
+  width: auto;
+  max-height: none;
+  min-height: 0;
+  padding: 0 var(--s-8) var(--s-8);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.command-docked .command-results {
+  flex: 1;
+  max-height: none;
+}

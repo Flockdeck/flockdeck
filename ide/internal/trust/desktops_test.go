@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 )
@@ -35,6 +36,10 @@ func (f *fakeDesktops) DeleteAccount(_ context.Context, confirm string) (int, er
 	f.confirmed = append(f.confirmed, confirm)
 	return 2, nil
 }
+func (f *fakeDesktops) JoinCode(ctx context.Context) (string, time.Time, error) {
+	f.local = IsLocal(ctx)
+	return "ABCD-EFGH", time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC), nil
+}
 
 // Remove without yes names what it would remove, so the command can ask; with
 // yes it removes, as this computer. A command holding host.lock has no relay
@@ -55,7 +60,21 @@ func TestDesktopCommands(t *testing.T) {
 	if err != nil || !r.Left || len(f.removed) != 1 || !f.local {
 		t.Fatal(r, err, f.removed, f.local)
 	}
-	for _, op := range []string{"desktops", "remove", "delete-account"} {
+	// A join code is made as this computer, which only the commands are.
+	f.local = false
+	r, err = c.Do(ctx, "join-code", Request{PID: 7})
+	if err != nil || r.JoinCode == nil || r.JoinCode.Code != "ABCD-EFGH" || !f.local {
+		t.Fatal(r, err, f.local)
+	}
+	// Not where a session, or a device watching one, could read it.
+	c.InTerminal = func(pid int) bool { return pid == 7 }
+	if _, err := c.Do(ctx, "join-code", Request{PID: 7}); !errors.Is(err, ErrCodeInTerminal) {
+		t.Fatal(err)
+	}
+	if _, err := c.Do(ctx, "join-code", Request{}); !errors.Is(err, ErrCodeInTerminal) {
+		t.Fatal("a command that did not say who it is:", err)
+	}
+	for _, op := range []string{"desktops", "remove", "delete-account", "join-code"} {
 		if _, err := (&Control{}).Do(ctx, op, Request{Yes: true}); !errors.Is(err, ErrNoHost) {
 			t.Error(op, err)
 		}

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ResultsDock } from "../src/editor/lsp/Results.tsx";
+import { DockArea, PaneLayer } from "../src/dock/Panes.tsx";
 import { todoWords } from "../src/todo/model.ts";
 import { byFile } from "../src/files/byfile.ts";
 import { focusResultsSoon } from "../src/app/dockfocus.ts";
@@ -49,7 +50,8 @@ test("the view lists the checkout's items, opens one at its line, and follows ch
 test("TODO from the search box puts the focus on the view's tab, after the search box has given it back", { timeout: 20000 }, async (t) => {
   const { app, done } = await fakeDesk();
   t.after(done);
-  const view = await mount(h(App.Provider, { value: app }, h(ResultsDock, {})));
+  // In its place, as the window draws it: the focus is looked for in the Problems pane.
+  const view = await mount(h(App.Provider, { value: app }, [h(DockArea, { area: "bottom" }), h(PaneLayer, {})]));
   t.after(() => view.unmount());
   const before = document.createElement("button");
   document.body.append(before);

@@ -17,6 +17,10 @@ import (
 // it.
 var ErrLinkInTerminal = errors.New("pairing links are not shown in IDE terminals; run this over SSH or in a console outside the IDE")
 
+// ErrCodeInTerminal refuses a join code there for the same reason: it puts a
+// desktop on the account.
+var ErrCodeInTerminal = errors.New("join codes are not shown in IDE terminals; run this over SSH or in a console outside the IDE")
+
 // ControlPath is where the running host serves the remote commands.
 const ControlPath = "/api/remote/"
 
@@ -115,6 +119,7 @@ type Reply struct {
 	// remove, and Deleted with Yes how many desktops went.
 	Deletable *Deletable `json:"deletable,omitempty"`
 	Deleted   int        `json:"deleted,omitempty"`
+	JoinCode  *JoinCode  `json:"joinCode,omitempty"`
 	// EmailPairing answers email-pairing with the setting as it now is.
 	EmailPairing *bool `json:"emailPairing,omitempty"`
 }
@@ -147,6 +152,14 @@ type Desktops interface {
 	Deletable(ctx context.Context) (Deletable, error)
 	// DeleteAccount deletes the account once confirm is what was typed.
 	DeleteAccount(ctx context.Context, confirm string) (desktops int, err error)
+	// JoinCode makes a one-time code that puts another desktop on the account.
+	JoinCode(ctx context.Context) (code string, expires time.Time, err error)
+}
+
+// JoinCode is a one-time code for another desktop, and when it expires.
+type JoinCode struct {
+	Code    string    `json:"code"`
+	Expires time.Time `json:"expires"`
 }
 
 // ErrNoHost is the answer to a command that only a running host can do.
@@ -282,9 +295,12 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		return r, s.Err()
 	case "seen":
 		return r, s.SeeNotices(q.IDs)
-	case "desktops", "remove", "delete-account":
+	case "desktops", "remove", "delete-account", "join-code":
 		if c.Desktops == nil {
 			return r, ErrNoHost
+		}
+		if op == "join-code" && (q.PID <= 0 || (c.InTerminal != nil && c.InTerminal(q.PID))) {
+			return r, ErrCodeInTerminal
 		}
 		return c.desktops(Local(ctx), op, q)
 	}
@@ -322,6 +338,12 @@ func (c *Control) desktops(ctx context.Context, op string, q Request) (Reply, er
 	switch {
 	case op == "desktops":
 		r.Desktops, err = c.Desktops.Desktops(ctx)
+	case op == "join-code":
+		var j JoinCode
+		j.Code, j.Expires, err = c.Desktops.JoinCode(ctx)
+		if err == nil {
+			r.JoinCode = &j
+		}
 	case op == "delete-account" && !q.Yes:
 		var d Deletable
 		d, err = c.Desktops.Deletable(ctx)

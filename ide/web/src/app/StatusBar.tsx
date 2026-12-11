@@ -12,10 +12,11 @@ import { LanguageStatus } from "../editor/lsp/Results.tsx";
 import { NotificationsButton } from "../notify/Notifications.tsx";
 import { waiting } from "../sessions/model.ts";
 import { shared } from "../trees/model.ts";
+import { goToLine } from "../search/CommandBox.tsx";
 
 export function StatusBar() {
   const app = useApp();
-  const { conn, width, projectId, relayDown, layout } = useAppPick("conn", "width", "projectId", "relayDown", "layout");
+  const { conn, width, projectId, relayDown, layout, fullIde } = useAppPick("conn", "width", "projectId", "relayDown", "layout", "fullIde");
   const setup = setupStep(useContext(RemoteContext) !== undefined, layout);
   // Counts, not the sessions or the status: most of their events change none.
   const { queue, offscreenId, offscreenName, overlaps, working, conflicts } = useSelect(app.store, (st) => {
@@ -33,10 +34,17 @@ export function StatusBar() {
     };
   });
   const clashes = useSelect(app.forecast.store, (f) => (f.projectId === projectId ? clashCount(f.list) : 0));
+  // The way back from Open the full IDE on a phone.
+  const phoneLayout = width === "phone" && fullIde && (
+    <button type="button" class="status-item" onClick={() => app.store.set({ fullIde: false })}>
+      Phone layout
+    </button>
+  );
   if (conn.status !== "connected") {
     const seen = conn.status === "disconnected" ? conn.lastSeen : undefined;
     return (
       <footer class="statusbar">
+        {phoneLayout}
         <span class="is-bad">Disconnected</span>
         {seen && <span>last seen {seen.toLocaleTimeString()}</span>}
       </footer>
@@ -46,6 +54,7 @@ export function StatusBar() {
   const wide = width === "wide" || width === "full";
   return (
     <footer class="statusbar">
+      {phoneLayout}
       {relayDown && <span class="is-bad">{relayDown === "refused" ? "Relay refused" : "Relay offline"}</span>}
       {setup && <span>{setup}</span>}
       {offscreenId && width !== "medium" && !small && (
@@ -79,7 +88,7 @@ export function StatusBar() {
       <LanguageStatus />
       <NotificationsButton />
       <DevicesButton />
-      {wide && app.activeTab()?.kind === "file" && <Caret />}
+      {!small && app.activeTab()?.kind === "file" && <Caret />}
       {wide && app.activeTab()?.kind === "file" && <span>UTF-8</span>}
       {!small && <span>{app.machine}</span>}
     </footer>
@@ -92,7 +101,7 @@ function Caret() {
   const { cursor } = useAppPick("cursor");
   if (!cursor) return null;
   return (
-    <button type="button" class="status-item" onClick={() => app.store.set({ command: { chip: "Everything" } })}>
+    <button type="button" class="status-item" title="Go to line" onClick={() => goToLine(app)}>
       Ln {cursor.line}, Col {cursor.col}
     </button>
   );

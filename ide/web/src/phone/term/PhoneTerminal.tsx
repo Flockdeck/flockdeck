@@ -41,6 +41,18 @@ export function PhoneTerminal(p: { session: Session }) {
   // With no card to answer, the controls offer the dialog's own choices.
   const asking = p.session.state === "waiting" && p.session.waitingFor === "permission" && openCount(requests, p.session.id) === 0;
   const timedOut = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "timedOut";
+  const sessionTools = !app.watchOnly && (
+    <>
+      <OwnerButton variant="link" onClick={() => rename(app, p.session)}>
+        Rename
+      </OwnerButton>
+      {!whyNoEnd(p.session) && (
+        <OwnerButton variant="link" onClick={() => end(app, p.session)}>
+          End session
+        </OwnerButton>
+      )}
+    </>
+  );
 
   return (
     <div class="phone-term">
@@ -68,26 +80,17 @@ export function PhoneTerminal(p: { session: Session }) {
           {!app.watchOnly && <Button onClick={() => restart(app, p.session)}>Resume</Button>}
         </div>
       )}
-      {held && id && (
+      {held && id ? (
         <Controls
           t={held}
           session={p.session}
           asking={asking}
           send={(data) => app.transport.call("term.input", { id, data })}
           onError={setError}
+          tools={sessionTools}
         />
-      )}
-      {!app.watchOnly && (
-        <div class="phone-term-tools">
-          <OwnerButton variant="link" onClick={() => rename(app, p.session)}>
-            Rename
-          </OwnerButton>
-          {!whyNoEnd(p.session) && (
-            <OwnerButton variant="link" onClick={() => end(app, p.session)}>
-              End session
-            </OwnerButton>
-          )}
-        </div>
+      ) : (
+        sessionTools && <div class="phone-term-tools">{sessionTools}</div>
       )}
     </div>
   );

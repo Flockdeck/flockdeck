@@ -1,4 +1,5 @@
 // Editor groups and their tabs, as plain values. At most three groups.
+import type { PaneId } from "../dock/model.ts";
 
 export type Tab =
   | { kind: "file"; path: string; checkout: string; line?: number; col?: number }
@@ -37,6 +38,8 @@ export type Tab =
   | { kind: "conflict"; path: string; checkout: string }
   | { kind: "history"; path: string; checkout: string }
   | { kind: "folderHistory"; path: string; checkout: string }
+  /** A pane moved into the editor. */
+  | { kind: "pane"; pane: PaneId }
   /** The search it was opened with, if any. */
   | { kind: "replace"; query?: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean };
 
@@ -89,6 +92,8 @@ export function tabId(t: Tab): string {
     case "sessionInfo":
     case "branchSummary":
       return `${t.kind}:${t.sessionId}`;
+    case "pane":
+      return `${t.kind}:${t.pane}`;
     default:
       return t.kind;
   }
@@ -220,7 +225,27 @@ export type Width = "wide" | "full" | "medium" | "narrow" | "phone";
 /** Where there is room for one editor group and no tool window beside it. */
 export const isSmall = (width: Width) => width === "narrow" || width === "phone";
 
-export function widthClass(px: number): Width {
+/** The window's size, and whether its pointer is a finger. */
+export interface Viewport {
+  width: number;
+  height: number;
+  touch: boolean;
+}
+
+export const viewportOf = (w: Pick<Window, "innerWidth" | "innerHeight" | "matchMedia">): Viewport => ({
+  width: w.innerWidth,
+  height: w.innerHeight,
+  touch: !!w.matchMedia?.("(pointer: coarse)").matches,
+});
+
+// A touch screen whose short side is under this is a phone, whichever way it is turned.
+const phoneSide = 600;
+
+/** The layout a window gets: by its width, except that a phone turned on its side stays a phone. */
+export function widthClass(view: number | Viewport): Width {
+  const v = typeof view === "number" ? { width: view, height: view, touch: false } : view;
+  if (v.touch && Math.min(v.width, v.height) < phoneSide) return "phone";
+  const px = v.width;
   if (px >= 1920) return "wide";
   if (px >= 1440) return "full";
   if (px >= 1100) return "medium";

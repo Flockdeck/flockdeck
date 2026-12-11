@@ -24,8 +24,10 @@ import { Templates } from "../templates/model.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
+import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
+import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
@@ -36,7 +38,14 @@ import { RepoReads, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
 import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, severalRepos, type GitFile } from "../repos/repos.ts";
 
-export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
+/** The panes that were tool windows, which the stripe shows and hides. */
+export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
+/** What the Problems pane shows. */
+export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookmarks";
+/** A view of the panes that were at the bottom: the Problems pane's views, and the panes of their own. */
+export type DockView = ResultsView | Extract<PaneId, "terminal" | "debug" | "tests">;
+
+const panesKey = "flockdeck.panes";
 
 export interface Toast {
   title: string;
@@ -94,14 +103,14 @@ export interface State {
   statusError: string | undefined;
   layout: Layout;
   width: Width;
-  tool: Tool | undefined;
+  /** Where each pane lives and which show, saved on this device. */
+  panes: Panes;
   /** The checkout the Review tool window is about. */
   reviewCheckout: string;
-  toolWidth: number | undefined;
-  dockOpen: boolean;
-  /** What the dock shows. */
-  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "bookmarks" | "debug" | "tests";
-  dockHeight: number;
+  /** What the Problems pane shows. */
+  dockView: ResultsView;
+  /** The search Replace in files was last opened with. */
+  replaceSearch: Extract<Tab, { kind: "replace" }>;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
   signinTerm: string | undefined;
@@ -145,12 +154,30 @@ export interface State {
   relayDown: "unreachable" | "refused" | undefined;
   /** This window quit the host. Cleared when a host answers again. */
   quit: boolean;
+  /** On a phone, the desktop window was chosen over the phone layout. */
+  fullIde: boolean;
 }
 
 /** The CLI does the signing in; Flockdeck never sees the password. */
 export const signInCommand = "claude auth login";
 
 const layoutKey = (id: string) => "flockdeck.layout." + id;
+
+/**
+ * The panes as this device left them. Before panes could move, the sizes
+ * were saved alone and Files showed on start. A narrow window starts with
+ * none showing, since they would cover the editor.
+ */
+function loadPanes(storage: Storage, small: boolean): Panes {
+  const saved = storage.getItem(panesKey);
+  if (saved !== null) {
+    const ps = parsePanes(saved);
+    return small ? { ...ps, shown: [] } : ps;
+  }
+  const sizes = (parseJSON(storage.getItem("flockdeck.sizes")) ?? {}) as { toolWidth?: number; dockHeight?: number; dockOpen?: boolean };
+  const ps = defaultPanes(small ? [] : sizes.dockOpen ? ["files", "terminal"] : ["files"]);
+  return setSize(setSize(ps, "left", sizes.toolWidth), "bottom", sizes.dockHeight);
+}
 
 export class Controller {
   readonly store: Store<State>;
@@ -185,23 +212,21 @@ export class Controller {
   readonly windowId = crypto.randomUUID();
 
   /** machine names the machine until its hello does, as a remote device knows it from pairing. */
-  constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440, machine?: string) {
+  constructor(transport: Transport, storage: Storage = memoryStorage(), px: number | Viewport = 1440, machine?: string) {
     this.transport = transport;
     this.#machine = machine;
     this.storage = storage;
     this.buffers = new Buffers(transport);
     this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
-    const sizes = (parseJSON(this.storage.getItem("flockdeck.sizes")) ?? {}) as { toolWidth?: number; dockHeight?: number; dockOpen?: boolean };
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "", repos: undefined, repo: "", changesRepo: undefined, repoStatus: {}, collapsedRepos: new Set(),
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
-      tool: isSmall(width) ? undefined : "files",
-      reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
-      dockOpen: isSmall(width) ? false : (sizes.dockOpen ?? false),
-      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
+      panes: loadPanes(storage, isSmall(width)),
+      reviewCheckout: "",
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
-      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
+      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
     const readOnly = () => this.readOnly;
@@ -536,7 +561,10 @@ export class Controller {
   }
 
   #enter(id: string | undefined): Promise<void> {
-    const layout = id ? parseLayout(this.storage.getItem(layoutKey(id))) : emptyLayout();
+    const saved = id ? parseLayout(this.storage.getItem(layoutKey(id))) : emptyLayout();
+    // A pane moved out of the editor since is not a tab there any more.
+    const moved = paneIds.filter((p) => this.state.panes.place[p].at !== "editor").map((p) => tabId(paneTab(p)));
+    const layout = moved.reduce(closeTab, saved);
     // First, so the files of the new layout count for its own project.
     this.nav.enter(id);
     // The checkout Review shows is a folder of the project that was open.
@@ -793,8 +821,8 @@ export class Controller {
   openSettings(page?: string): void {
     if (page) this.store.set({ settingsPage: page });
     this.open({ kind: "settings" });
-    // Settings uses the full width, so close the default Files window.
-    if (this.state.tool === "files") this.store.set({ tool: undefined });
+    // Settings in the editor uses the full width, so close the default Files pane.
+    if (this.state.panes.place.settings.at === "editor") this.#setPanes(hide(this.state.panes, "files"));
   }
 
   /* Git */
@@ -904,6 +932,11 @@ export class Controller {
   }
 
   open(tab: Tab): void {
+    // Its pane, wherever it is, shows the search it was opened with.
+    if (tab.kind === "replace") this.store.set({ replaceSearch: tab });
+    // Settings, Worktrees, Run configurations and Replace in files moved out of the editor open where they are.
+    const pane = paneOfTab(tab);
+    if (pane && this.state.panes.place[pane].at !== "editor") return this.showPane(pane);
     tab = this.gitTab(tab);
     if (tab.kind === "file") {
       // A file of a repository's own folder is the file of the project folder that Files shows.
@@ -912,7 +945,8 @@ export class Controller {
       this.nav.opening(this.#here(), tab);
     }
     this.setLayout(openTab(this.state.layout, tab, groupsAllowed(this.state.width)));
-    if (this.state.width === "narrow") this.store.set({ tool: undefined });
+    // In a narrow window the side panes cover the editor.
+    if (this.state.width === "narrow") this.#setPanes(hideArea(hideArea(this.state.panes, "left"), "right"));
   }
 
   /** Whether claude.status was asked, or is being asked, since the last sign-in. */
@@ -1298,38 +1332,95 @@ export class Controller {
   }
 
   showTool(tool: Tool, toggle = true): void {
-    this.store.set((s) => ({ tool: toggle && s.tool === tool ? undefined : tool }));
+    if (toggle) this.togglePane(tool);
+    else this.showPane(tool);
   }
 
-  resize(px: number): void {
+  resize(px: number | Viewport): void {
     const width = widthClass(px);
     if (width === this.state.width) return;
-    this.store.set(isSmall(width) ? { width, tool: undefined, dockOpen: false } : { width });
+    this.store.set({ width });
+    // A window made narrow closes its panes, which would cover the editor.
+    if (isSmall(width)) this.#setPanes({ ...this.state.panes, shown: [] });
   }
 
-  setSizes(patch: { toolWidth?: number | undefined; dockHeight?: number; dockOpen?: boolean }): void {
-    this.store.set(patch.toolWidth === undefined ? patch : { ...patch, toolWidth: clamp(patch.toolWidth, 200, 480) });
-    const { toolWidth, dockHeight, dockOpen } = this.state;
-    this.storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
+  /* Panes */
+
+  #setPanes(panes: Panes): void {
+    if (panes === this.state.panes) return;
+    this.store.set({ panes });
+    this.storage.setItem(panesKey, serialPanes(panes));
   }
 
-  /** Opens the dock on view. */
-  showDock(view: State["dockView"]): void {
+  /** Whether a pane is in sight: showing in its area or floating, or a tab of the editor. */
+  paneShown(p: PaneId): boolean {
+    return this.state.panes.place[p].at === "editor" ? !!find(this.state.layout, tabId(paneTab(p))) : isShown(this.state.panes, p);
+  }
+
+  /** Shows a pane where it lives: in its dock area, floating, or as a tab of the editor. */
+  showPane(p: PaneId): void {
+    if (this.state.panes.place[p].at === "editor") this.open(paneTab(p));
+    else this.#setPanes(show(this.state.panes, p));
+  }
+
+  hidePane(p: PaneId): void {
+    if (this.state.panes.place[p].at === "editor") this.#closeIfOpen(tabId(paneTab(p)));
+    else this.#setPanes(hide(this.state.panes, p));
+  }
+
+  togglePane(p: PaneId): void {
+    if (this.paneShown(p)) this.hidePane(p);
+    else this.showPane(p);
+  }
+
+  /** Hides the panes of a dock area. */
+  hideArea(area: Area): void {
+    this.#setPanes(hideArea(this.state.panes, area));
+  }
+
+  /** Moves a pane to a place and shows it there. Into the editor it becomes a tab; out of it, its tab closes. */
+  movePane(p: PaneId, place: PanePlace): void {
+    if (this.state.panes.place[p].at === "editor") this.#closeIfOpen(tabId(paneTab(p)));
+    this.#setPanes(moveTo(this.state.panes, p, place));
+    if (place.at === "editor") this.open(paneTab(p));
+  }
+
+  /** Puts every pane back where it started, with Files showing, and closes the tabs of panes moved into the editor. */
+  resetLayout(): void {
+    for (const p of paneIds) if (paneTab(p).kind === "pane") this.#closeIfOpen(tabId(paneTab(p)));
+    this.#setPanes(defaultPanes(isSmall(this.state.width) ? [] : ["files"]));
+  }
+
+  setPaneSize(area: Area, px: number | undefined): void {
+    this.#setPanes(setSize(this.state.panes, area, px === undefined || area === "bottom" ? px : clamp(px, 200, 480)));
+  }
+
+  setPaneRatio(area: Area, share: number): void {
+    this.#setPanes(setRatio(this.state.panes, area, share));
+  }
+
+  setPaneFloat(p: PaneId, r: Rect): void {
+    this.#setPanes(setFloat(this.state.panes, p, r));
+  }
+
+  /** Shows view: a view of the Problems pane, or the terminal, Debug or Tests. */
+  showDock(view: DockView): void {
+    if (view === "terminal" || view === "debug" || view === "tests") return this.showPane(view);
     this.store.set({ dockView: view });
-    this.setSizes({ dockOpen: true });
+    this.showPane("results");
   }
 
-  /** Opens the dock on view, or hides it when it already shows view. */
-  toggleDockView(view: State["dockView"]): void {
-    if (this.state.dockOpen && this.state.dockView === view) this.setSizes({ dockOpen: false });
+  /** Shows view, or hides it when it shows already. */
+  toggleDockView(view: DockView): void {
+    const pane = view === "terminal" || view === "debug" || view === "tests" ? view : "results";
+    if (this.paneShown(pane) && (pane !== "results" || this.state.dockView === view)) this.hidePane(pane);
     else this.showDock(view);
   }
 
-  /** Shows or hides the terminal; from the results it goes back to it. */
+  /** Shows or hides the terminal, with a shell in it. */
   async toggleDock(): Promise<void> {
-    const open = !this.state.dockOpen || this.state.dockView !== "terminal";
-    this.store.set({ dockView: "terminal" });
-    this.setSizes({ dockOpen: open });
+    const open = !this.paneShown("terminal");
+    this.togglePane("terminal");
     if (open && this.state.dockTerms.length === 0) await this.openShell();
   }
 

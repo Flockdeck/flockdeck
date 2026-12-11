@@ -165,6 +165,12 @@ export function General() {
         </div>
       </div>
 
+      <h3>Layout</h3>
+      <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. This device keeps the layout.</p>
+      <div>
+        <Button onClick={() => app.resetLayout()}>Reset layout</Button>
+      </div>
+
       <h3>Keys</h3>
       <Fixed label="Keymap" value="JetBrains style" />
       <p class="muted">{isMac() ? "These are the keys on a Mac. Windows and Linux keep their own." : "These are the keys on Windows and Linux. A Mac keeps its own."}</p>

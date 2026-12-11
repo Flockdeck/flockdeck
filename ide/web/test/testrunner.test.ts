@@ -73,7 +73,7 @@ test("a go test configuration runs into a tree, and a failure's file opens at it
   const realOpen = app.open.bind(app);
   app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
   await app.tests.start(unit!);
-  assert.equal(app.state.dockView, "tests");
+  assert.ok(app.paneShown("tests"));
   await until(() => app.tests.store.get().summary?.state === "done");
   assert.equal(countsText(app.tests.store.get().summary), "2 passed, 2 failed, 1 skipped");
   const view = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));

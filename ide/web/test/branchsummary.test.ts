@@ -48,7 +48,7 @@ test("on the phone, a session row's Branch shows the same summary, and Review go
   const { host } = setup();
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector('[aria-label="What Fixes did on its branch"]'));
   await settled(() => (view.root.querySelector('[aria-label="What Fixes did on its branch"]') as HTMLButtonElement).click());

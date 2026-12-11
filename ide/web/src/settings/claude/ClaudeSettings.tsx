@@ -72,8 +72,7 @@ export function ClaudeSettings() {
 
   // The host's own terminal, where Claude asks for what it needs.
   const run = async (command: string) => {
-    app.store.set({ dockView: "terminal" });
-    app.setSizes({ dockOpen: true });
+    app.showPane("terminal");
     const id = await app.openShell();
     if (id) await app.attempt(() => app.transport.call("term.input", { id, data: command + "\r" }));
   };

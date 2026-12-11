@@ -10,6 +10,33 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Web addresses in a terminal open in a new browser tab with Ctrl+click
+  (Cmd+click on a Mac), and so do links a program writes as links.
+- Go to line: the line and column in the status bar, and "Go to line" in
+  Search, open Search with a colon typed, ready for the line number. The
+  status bar shows the caret's line and column in a 1280 px window too.
+- Settings has a search, which narrows its sections to those with a
+  matching setting and names the settings that match.
+- Two open files with the same name show their folders in their tabs, and
+  a file tab shows its path on hover.
+- Panes move. Files, Sessions, Changes, Review, Structure, Team, the
+  terminal, Problems, Tests, Debug, Settings, Worktrees and Run
+  configurations can each sit at the left, right or bottom, in the
+  editor as a tab, or float. Drag a pane by its head, with the place it
+  would land highlighted, or use Move to in its Options menu, or the
+  "Move ... to ..." commands in Search. Two panes share a side or the
+  bottom, split with a line that resizes them. A moved pane keeps its
+  state, such as a terminal's output, since it is not drawn again. Each
+  device keeps its layout, and Reset layout, in Options, Search and
+  Settings, puts the panes back.
+- A pane's stripe button follows the pane: panes at the right have their
+  buttons in a stripe at the right edge of the window, and the bottom's
+  panes have theirs at the foot of the stripe on their side.
+- Search and Replace in files are panes too. Search as a pane stays open
+  after a result is picked and keeps its query; Ctrl+P and Shift twice
+  still open it as a popup. Replace in files opens in its pane wherever
+  that is. Settings, Worktrees, Run configurations and Replace in files
+  have a pane head, with Options, when they are outside the editor.
 - In a project folder of several repositories, Changes shows every
   repository in a group of its own, the repository of the file open first,
   each as soon as it is read; a change reads only its own repository again,
@@ -122,6 +149,14 @@ Features:
   `flockdeck remote enable` and `flockdeck remote status` print it with
   its code in a terminal. A join code for another desktop comes with a QR
   code of the code, for a phone to carry it there.
+- `flockdeck remote join-code` makes a one-time code that puts another
+  desktop on this relay account, as Settings does. It prints the code,
+  when it expires, the command to run on the other desktop, and the code
+  as a QR code. Like a pairing link, it is not shown in an IDE terminal.
+- On the phone, the Sessions tab says how many sessions are waiting for
+  an answer, from whichever tab is open.
+- The phone's Open the full IDE has a way back: Phone layout, in the
+  status bar.
 - The remote page with no machine paired says to scan the code shown in
   Flockdeck on the desktop, under Settings > Remote and account > Pair a
   device.
@@ -138,6 +173,24 @@ Features:
 
 Fixes:
 
+- An action in Search that opens Search again, such as Find in files,
+  now shows its own filter and query in place of what was typed.
+- A screen reader hears a session's state as it changes, such as when it
+  starts waiting, and the project and branch pickers in the toolbar say
+  what they are and that they open a menu.
+- A session that ended with no terminal offers Resume once, not twice.
+- On the phone, a notice is as wide as the screen and sits just above the
+  tab bar, within the thumb's reach. At 320 px it was cut off.
+- On an iPhone, the screen keyboard no longer hides the field being typed
+  in. While the keyboard is up, the tab bar and the terminal's tools make
+  room for what is typed.
+- A phone turned on its side keeps the phone layout and the open screen.
+  A touch screen whose short side is under 600 px is a phone either way
+  up; a desktop browser of any size still gets the desktop window.
+- The phone's Review reads each file's diff once as it opens, not twice,
+  and two changed files with the same name show their folders, dimmed.
+- The phone terminal's Rename and End session share the row of its other
+  tools, which leaves the terminal a line more.
 - A Watch device no longer sees actions it cannot take, such as Fetch,
   Commit, Revert, Rename and New session, in buttons or menus. Checkboxes
   and switches, which also show a setting, stay and are disabled. Wherever

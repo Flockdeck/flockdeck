@@ -1,5 +1,4 @@
 // The dock's Find usages, Problems, TODO and Bookmarks views, and the status bar's language items.
-import type { ComponentChildren } from "preact";
 import { Tab } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
@@ -42,7 +41,7 @@ function useProblems() {
   return { count, usages, hierarchy, broken, counts: errorCounts(problems, projectId, checkout) };
 }
 
-export function ResultsDock(p: { children?: ComponentChildren }) {
+export function ResultsDock() {
   const app = useApp();
   const { dockView } = useAppPick("dockView");
   const { count, usages, hierarchy } = useProblems();
@@ -50,7 +49,6 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
   const named = usages?.kind && placeNames[usages.kind];
   return (
     <section class="dock" aria-label="Results">
-      {p.children}
       <DockHead title={dockView === "usages" ? (named ? named[1] : "Find usages") : dockView === "hierarchy" ? "Hierarchy" : dockView === "todo" ? "TODO" : dockView === "bookmarks" ? "Bookmarks" : "Problems"} hide="Hide results" terminal>
         <div class="tabs" role="tablist">
           {usages && (

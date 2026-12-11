@@ -65,7 +65,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
       await app.transport.call("vcs.resolve", { ...params, path: tab.path, take: take || undefined });
       app.buffers.forget(key);
       app.setLayout(closeTab(app.state.layout, tabId(tab)));
-      app.store.set({ tool: "changes" });
+      app.showPane("changes");
       await app.refreshStatus();
       onResolved?.();
     });

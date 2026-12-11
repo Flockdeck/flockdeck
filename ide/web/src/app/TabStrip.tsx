@@ -6,13 +6,14 @@ import type { Controller } from "./controller.ts";
 import { useApp, useAppPick } from "./ctx.ts";
 import { groupsAllowed, tabId, type Tab } from "./layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf, dirOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
 import { reviewTitle } from "../review/model.ts";
 import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
 import { askRenameFile } from "../files/move.ts";
 import { visible } from "./text.ts";
+import { paneNames } from "../dock/model.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
   const app = useApp();
@@ -85,7 +86,20 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Settings" };
     case "log":
       return { title: "Host log" };
+    case "pane":
+      return { title: paneNames[tab.pane] };
   }
+}
+
+/**
+ * A file tab's folder, when another file of the same name is open beside it,
+ * and its path to show on hover.
+ */
+export function fileTabNames(tab: Tab, strip: readonly Tab[]): { hint?: string; tooltip?: string } {
+  if (tab.kind !== "file") return {};
+  const name = visible(baseOf(tab.path));
+  const twin = strip.some((t) => t.kind === "file" && t.path !== tab.path && visible(baseOf(t.path)) === name);
+  return { hint: twin ? visible(dirOf(tab.path)) || "top folder" : undefined, tooltip: visible(tab.path) };
 }
 
 /**
@@ -134,6 +148,7 @@ export function GroupTab(p: { tab: Tab; group: number; index: number; selected: 
     <div role="none" ref={wrap} class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={open}>
       <TabControl
         title={t.title}
+        {...fileTabNames(p.tab, app.state.layout.groups[p.group]?.tabs ?? [])}
         selected={p.selected}
         focusedGroup={p.focused}
         waiting={t.waiting}
@@ -152,7 +167,7 @@ export function MergedTab({ tab, selected, strip }: { tab: Tab; selected: boolea
   const t = useTabTitle(tab);
   return (
     <div role="none" class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={(e) => menu.open(e, tabMenu(app, tab, strip))}>
-      <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
+      <TabControl title={t.title} {...fileTabNames(tab, strip)} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
       {menu.node}
     </div>
   );

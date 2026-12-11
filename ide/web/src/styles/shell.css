@@ -255,6 +255,12 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tab-hint {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mu);
+}
 .tab-wrap {
   display: flex;
 }

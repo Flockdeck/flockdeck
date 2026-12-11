@@ -36,7 +36,10 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       <div class="session-head">
         <div class="session-line">
           <b class="ellipsis">{s.name}</b>
-          <span class={"session-state " + (s.state === "waiting" ? "is-waiting" : "muted")}>{stateLine(s)}</span>
+          {/* Said as it changes, so that a session that starts waiting is heard. */}
+          <span role="status" class={"session-state " + (s.state === "waiting" ? "is-waiting" : "muted")}>
+            {stateLine(s)}
+          </span>
           <span class="grow" />
           {usage && <span class="muted session-usage">{usage}</span>}
           <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" onClick={(e) => menu.open(e, sessionMenu(app, s))}>
@@ -86,7 +89,8 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           </OwnerButton>
         </div>
       )}
-      {s.state === "exited" && (
+      {/* With no terminal, the place of the terminal already offers Resume. */}
+      {s.state === "exited" && s.termId && (
         <Banner tone="error" title="Claude exited">
           <span>The conversation is saved. The running turn is lost.</span>
           <OwnerButton small onClick={() => restart(app, s)}>
