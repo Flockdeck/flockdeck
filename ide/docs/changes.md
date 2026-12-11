@@ -6,6 +6,13 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+Fixes:
+
+- The host no longer keeps a note for every checkout git ever ran in for
+  as long as it runs; each goes a few seconds after git finishes there.
+
 ## v1.0.10 (11 December 2026)
 
 Security fixes:

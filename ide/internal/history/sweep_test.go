@@ -186,9 +186,15 @@ func TestAQuietCheckoutIsSweptLessOften(t *testing.T) {
 	if got := rounds(4); !slices.Equal(got, []int{0, 1, 2, 3}) {
 		t.Errorf("while a shell command ran, rounds swept %v", got)
 	}
+	f.Git(dir, nil)()
+	f.now = f.now.Add(gitFor)
 	f.sweepDue(nil)
 	if len(f.plans) != 0 || len(f.swept) != 0 {
 		t.Error("a checkout no longer open keeps its plan")
+	}
+	// Each checkout git ran in once is not kept for the life of the host.
+	if len(f.gitTill) != 0 {
+		t.Errorf("a git run that ended long ago is still kept: %v", f.gitTill)
 	}
 }
 
