@@ -165,7 +165,7 @@ func (m *Manager) StatusLine(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too large", http.StatusRequestEntityTooLarge)
 		return
 	}
-	id, launchID := r.URL.Query().Get("session"), r.Header.Get("Flockdeck-Launch")
+	id, launchID := r.URL.Query().Get("session"), r.Header.Get(api.LaunchHeader)
 	m.mu.Lock()
 	s, err := m.find(id)
 	current := err == nil && launchID != "" && s.LaunchID == launchID && s.State != proto.StateExited
@@ -194,9 +194,12 @@ func RunStatusLine(ctx context.Context, args []string, stdin io.Reader, stdout, 
 	if fs.Parse(args) != nil {
 		return 0
 	}
-	token := os.Getenv(envToken)
-	if validID(*id) && token != "" && api.LoopbackEndpoint(*endpoint) {
-		post(ctx, *endpoint+"?session="+*id, token, os.Getenv(envLaunch), payload)
+	if host, ok := api.ToHost(*endpoint, *id); ok && host.HasToken() {
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		if res, err := host.Post(ctx, "", payload); err == nil {
+			res.Body.Close()
+		}
+		cancel()
 	}
 	command, err := base64.RawURLEncoding.DecodeString(*then)
 	if err != nil || len(command) == 0 {
@@ -221,20 +224,4 @@ func RunStatusLine(ctx context.Context, args []string, stdin io.Reader, stdout, 
 		return 1
 	}
 	return 0
-}
-
-func post(ctx context.Context, url, token, launchID string, payload []byte) {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Flockdeck-Launch", launchID)
-	// No proxy: the token must not leave this computer.
-	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
-	if res, err := client.Do(req); err == nil {
-		res.Body.Close()
-	}
 }
