@@ -61,6 +61,36 @@ Flockdeck/flockdeck.
   the working copy" to do the same at that commit. A file the branch lacks, a
   file renamed since, and binary files are each said.
 
+- On a phone, a file opened from Files has Local history and Git history
+  buttons. What they open stacks on top, and Back returns to the file.
+- The git log has a branch picker: this checkout's log, or a local
+  branch's, which opens as its own tab. A watching device can use it.
+- On a touch screen, a long press opens the app's menu in fields, on links
+  and on selections. iPhone and iPad show their own edit menu instead.
+- Screen readers hear more: what Replace in files found and changed, each
+  commit and copy in the git log, and each hunk's and comment's buttons by
+  name. The focus stays in place after acting on a hunk, a comment or a
+  desktop.
+- The app starts faster. Views, the terminal, the editor and each editor
+  language load when first shown, and the host sends the app compressed to
+  a browser that accepts it. The first script is about a sixth of its
+  former size.
+- When one of the host's own files, such as its project list or sessions, is
+  damaged, the host moves it aside with the time in its name and starts
+  without it, instead of not starting. The log names each one, and the Run
+  configurations tab says where its file went.
+- When a pairing link can't be copied or doesn't work, the message says
+  why and what to do.
+
+Security fixes:
+
+- Listing what a helper changed no longer runs a clean filter that the
+  repository's own git configuration names. It compares commits only while
+  one is set, and a pipe left in the checkout can no longer hold up a
+  helper.
+- A language server's answer of more than 4 MB, or with far more items than
+  any real server sends, is refused before it is read.
+
 An idle host does less:
 
 - Watched folders are polled only while a window or device has them open,
