@@ -12,6 +12,7 @@ import { Histories } from "../src/phone/files/Histories.tsx";
 import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { whenText } from "../src/gitlog/model.ts";
+import { BranchPick } from "../src/gitlog/BranchPick.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Role } from "../../proto/ts/proto.ts";
@@ -206,4 +207,21 @@ test("a page that Load more asked for before the filter changed is not added to 
   await settled();
   await settled();
   assert.deepEqual(shown(), ["Change 2"]);
+});
+
+test("a branch pick lists a branch made after it showed, on a device that only watches too", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.role = "watch";
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchPick, { label: "Branch", value: "", first: "This checkout", onPick: () => {} })));
+  t.after(() => view.unmount());
+  const names = () => [...view.root.querySelectorAll("option")].map((o) => o.textContent);
+  await until(() => names().includes("main"));
+  host.branches.push("idea");
+  host.emit("vcs.changed", { projectId: p.id });
+  await until(() => names().includes("idea"));
 });

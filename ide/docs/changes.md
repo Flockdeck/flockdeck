@@ -153,6 +153,8 @@ Fixes:
   its confirmation and the checks name a commit as the git log does.
 - The phone's review counts the project's checks as the desk does, by
   check rather than by run, so the two always agree.
+- The branch pick in the git log and the comparisons lists a branch made
+  while it is open, without opening it again.
 
 ## v1.0.10 (11 December 2026)
 
