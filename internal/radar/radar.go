@@ -11,6 +11,7 @@ package radar
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
@@ -54,8 +55,8 @@ func parseConflicts(out string, commits ...string) []string {
 // Region is one place where a merge conflicts: the file, the line in it on
 // side a where the region starts, and what each side has there.
 type Region struct {
-	Path        string
-	Line        int
+	Path         string
+	Line         int
 	Ours, Theirs string
 }
 
@@ -78,12 +79,17 @@ func Explain(ctx context.Context, dir string, s *gitx.Scratch, a, b string) (pat
 	}
 	paths = parseConflicts(out, a, b)
 	tree, _, _ := strings.Cut(out, "\x00")
+	texts, err := gitx.ScratchBlobs(ctx, dir, s, tree, paths[:min(len(paths), maxExplainedFiles)], maxExplainedBytes)
+	if err != nil {
+		// The files are still named; only where in them is not.
+		return paths, nil, false, nil
+	}
 	for i, p := range paths {
 		if i == maxExplainedFiles || len(regions) >= maxRegions {
 			break
 		}
-		text, err := gitx.ScratchBlob(ctx, dir, s, tree, p, maxExplainedBytes)
-		if err != nil {
+		text, ok := texts[p]
+		if !ok {
 			continue
 		}
 		for _, r := range markedRegions(p, text) {
@@ -110,10 +116,23 @@ func markedRegions(path, text string) []Region {
 	)
 	state, line := outside, 0
 	var r Region
+	// A side keeps what fits under maxSideText, cut on a whole character:
+	// one line of a minified file may be the whole megabyte.
 	keep := func(side *string, l string) {
-		if len(*side) < maxSideText {
-			*side += l + "\n"
+		add := l + "\n"
+		if room := maxSideText - len(*side); len(add) > room {
+			add = add[:max(room, 0)]
+			// Drop a character the cut left part of.
+			for i := len(add) - 1; i >= 0 && i >= len(add)-utf8.UTFMax; i-- {
+				if utf8.RuneStart(add[i]) {
+					if !utf8.FullRuneInString(add[i:]) {
+						add = add[:i]
+					}
+					break
+				}
+			}
 		}
+		*side += add
 	}
 	for _, l := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 		l = strings.TrimSuffix(l, "\r")

@@ -17,9 +17,9 @@ export function ConflictRegions({ merge }: { merge: MergeState }) {
             {visible(r.path)}, line {r.line}
           </b>
           <span class="muted">{visible(merge.into)} has</span>
-          <pre>{r.ours || "(nothing)"}</pre>
+          <pre>{visible(r.ours) || "(nothing)"}</pre>
           <span class="muted">{visible(merge.branch)} has</span>
-          <pre>{r.theirs || "(nothing)"}</pre>
+          <pre>{visible(r.theirs) || "(nothing)"}</pre>
         </div>
       ))}
       {regions.length === MaxConflictRegions && <span class="muted">Only the first {plural(MaxConflictRegions, "region")} are shown.</span>}
