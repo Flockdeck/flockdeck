@@ -95,6 +95,9 @@ Fixes:
   repository that set rebase.updateRefs had git move every other branch
   pointing into the rebased commits too, a copy kept as a backup among
   them.
+- A conflict region whose side is one long line, as in a minified file, is
+  cut at 2000 bytes like any other. The cut was checked before a line was
+  added, so the whole line was kept.
 
 ## v1.0.10 (11 December 2026)
 
