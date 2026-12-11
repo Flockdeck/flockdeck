@@ -128,7 +128,8 @@ func main() {
 		// The same hostile answer to every method whose answer the host caps:
 		// more empty objects than the largest of their caps allows.
 		if strings.Contains(docs[uri], "hostile-many") && slices.Contains([]string{"textDocument/codeAction", "textDocument/rename",
-			"textDocument/inlayHint", "textDocument/signatureHelp", "textDocument/prepareRename"}, m.Method) {
+			"textDocument/inlayHint", "textDocument/signatureHelp", "textDocument/prepareRename",
+			"textDocument/completion", "textDocument/foldingRange"}, m.Method) {
 			many := make([]any, 500_000)
 			for i := range many {
 				many[i] = map[string]any{}

@@ -48,6 +48,20 @@ var answerLimits = map[string]answerLimit{
 	"textDocument/prepareRename": {bytes: 64 << 10, values: 64},
 }
 
+// defaultAnswer bounds every other method: completion, hover, folding,
+// formatting and any added later. A big completion list (some 15,000 items
+// of four to eight values and a few hundred bytes each) or the edits that
+// reformat a whole file of MaxLSPText come to about a third of it.
+var defaultAnswer = answerLimit{bytes: 12 << 20, values: 300_000}
+
+// limitOf is the bound on method's answer.
+func limitOf(method string) answerLimit {
+	if l, ok := answerLimits[method]; ok {
+		return l
+	}
+	return defaultAnswer
+}
+
 var errAnswerTooLarge = api.Errorf(proto.CodeTooLarge, "the language server's answer is too large")
 
 // tooManyValues reports whether the JSON in b holds more than max objects
@@ -269,7 +283,7 @@ func (c *rpc) call(ctx context.Context, method string, params, result any) error
 		if result == nil || len(m.Result) == 0 {
 			return nil
 		}
-		if l, ok := answerLimits[method]; ok && (len(m.Result) > l.bytes || tooManyValues(m.Result, l.values)) {
+		if l := limitOf(method); len(m.Result) > l.bytes || tooManyValues(m.Result, l.values) {
 			return errAnswerTooLarge
 		}
 		return json.Unmarshal(m.Result, result)

@@ -998,6 +998,9 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 		"inlay hints":    func() error { _, err := r.m.InlayHints(ctx, whole); return err },
 		"signature help": func() error { _, err := r.m.SignatureHelp(ctx, at("main.go")); return err },
 		"prepare rename": func() error { _, err := r.m.PrepareRename(ctx, at("main.go")); return err },
+		// Methods without a limit of their own take the default one.
+		"completion": func() error { _, err := r.m.Completion(ctx, at("main.go")); return err },
+		"folding":    func() error { _, err := r.m.Folds(ctx, in("main.go")); return err },
 	} {
 		if err := ask(); apitest.CodeOf(err) != proto.CodeTooLarge {
 			t.Errorf("%s: %v", name, err)
