@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // StaleStat sets the modification time of files in dir an hour back, so the
@@ -26,6 +28,7 @@ func StaleStat(t testing.TB, dir string, files ...string) (unchanged func()) {
 	}
 	cmd := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-path", "index")
 	cmd.Dir = dir
+	sysproc.NoWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("git rev-parse: %v", err)
