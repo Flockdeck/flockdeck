@@ -2,6 +2,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
+import { EditorView } from "@codemirror/view";
 import { alignedLine, hasMarkers, hunks, keep, panes, sideName } from "../src/conflict/model.ts";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -173,4 +174,12 @@ test("a side's name from the marker line shows its hidden characters spelled out
   assert.equal(sideName(h, "ours"), "main\\u{202e}");
   assert.equal(sideName(h, "theirs"), "feature");
   assert.equal(sideName(undefined, "theirs"), "theirs");
+});
+
+test("typing in the merge editor's result keeps the file's line endings", { timeout: 20000 }, async (t) => {
+  const file = "a\r\n<<<<<<< HEAD\r\nmine\r\n=======\r\ntheirs\r\n>>>>>>> other\r\nlone\rcr and\nlf\r\n";
+  const { app, view } = await conflictTab(t, file);
+  const mid = EditorView.findFromDOM(view.root.querySelectorAll<HTMLElement>(".merge-pane .cm-editor")[1]!)!;
+  mid.dispatch({ changes: { from: 0, insert: "Z" }, userEvent: "input.type" });
+  assert.equal(bufferText(app), "Z" + file, "only the character typed changes");
 });
