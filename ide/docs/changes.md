@@ -89,6 +89,9 @@ Flockdeck/flockdeck.
 
 Security fixes:
 
+- A status line set by a project's own `.claude` settings is no longer run
+  by Flockdeck; only the user's own is. With usage reading on, a cloned
+  repository's status line command could run before the folder was trusted.
 - Listing what a helper changed no longer runs a clean filter that the
   repository's own git configuration names. It compares commits only while
   one is set, and a pipe left in the checkout can no longer hold up a
@@ -106,10 +109,6 @@ An idle host does less:
 - Language servers are told of changes on disk less often while nothing
   changes, down to every 5 minutes. A request still checks the disk first.
 
-Security fixes:
-
-- A status line set by a project's own `.claude` settings is no longer run
-  by Flockdeck; only the user's own is.
 
 ## v1.0.5 (10 December 2026)
 
