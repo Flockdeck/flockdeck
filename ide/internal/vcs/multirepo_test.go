@@ -1,6 +1,7 @@
 package vcs
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -152,5 +153,52 @@ func TestABranchMergesIntoAProjectFolderInsideItsRepository(t *testing.T) {
 	into, err := Main(resolve, proto.CheckoutParams{ProjectID: "p", Checkout: tree}, tree)
 	if err != nil || into != project {
 		t.Fatalf("a branch merges into %q, %v; want the project folder %q", into, err, project)
+	}
+}
+
+// A project that is one repository costs no more than it did: its folder is
+// not looked through again every repoRescan, which for one repository runs
+// git twice, while a folder of repositories still is.
+func TestRefWatcherLooksAgainOnlyThroughAFolderOfRepositories(t *testing.T) {
+	work, _ := repos(t)
+	folder := gittest.MultiRepo(t)
+	looked := map[string]int{}
+	clock := time.Now()
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
+	w.now = func() time.Time { return clock }
+	w.find = func(root string) []proto.Repo {
+		looked[root]++
+		return files.Repos(root)
+	}
+	w.Track("one", work)
+	w.Track("many", folder)
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	w.Track("one", work)
+	if looked[work] != 1 {
+		t.Errorf("the folder of a project that is one repository was looked through %d times", looked[work])
+	}
+	if looked[folder] != 2 {
+		t.Errorf("the folder of repositories was looked through %d times, want 2", looked[folder])
+	}
+}
+
+// A repository that leaves the folder is reported as gone, by vcs.repos, and
+// not also as one whose branches moved.
+func TestRefWatcherReportsNoMoveForARepositoryThatWent(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	var moved []proto.CheckoutParams
+	var regrouped []string
+	clock := time.Now()
+	w := NewRefWatcher(func(r proto.CheckoutParams) { moved = append(moved, r) }, func(id string) { regrouped = append(regrouped, id) })
+	w.now = func() time.Time { return clock }
+	w.Track("p", root)
+	if err := os.RemoveAll(filepath.Join(root, "web")); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	if !slices.Equal(regrouped, []string{"p"}) || len(moved) != 0 {
+		t.Fatalf("after web went: regrouped %v, moved %v", regrouped, moved)
 	}
 }
