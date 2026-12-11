@@ -2,6 +2,7 @@ package claude
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -26,13 +27,31 @@ var startupPrompts = []string{
 // Claude's questions before it starts. Spaces are ignored, as a screen may
 // move the cursor between words instead of writing one.
 func showsStartupPrompt(text string) bool {
-	flat := strings.Join(strings.Fields(text), "")
-	for _, p := range startupPrompts {
-		if strings.Contains(flat, strings.Join(strings.Fields(p), "")) {
+	flat := withoutSpace(text)
+	for _, p := range startupFlat {
+		if strings.Contains(flat, p) {
 			return true
 		}
 	}
 	return false
+}
+
+// startupFlat is startupPrompts without their white space.
+var startupFlat = func() []string {
+	out := make([]string, len(startupPrompts))
+	for i, p := range startupPrompts {
+		out[i] = withoutSpace(p)
+	}
+	return out
+}()
+
+func withoutSpace(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // heldAtStartup marks a launch that is still starting as waiting on a startup
