@@ -97,6 +97,10 @@ Fixes:
   key drew every file's row again; now no row is drawn for a key, or for
   a status read that leaves the row as it was.
 
+- With Structure open, typing no longer redraws it for each key: it is
+  drawn again when typing pauses, or when the caret reaches another
+  symbol.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no
