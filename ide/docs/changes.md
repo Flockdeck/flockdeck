@@ -223,6 +223,8 @@ Fixes:
   name in its tooltip, so the search field keeps its place.
 - With no project open, the phone's Review and Files say to open one in
   Start.
+- After Replace in files, the focus goes to what was replaced. The Replace
+  button goes with the preview, and the focus was left on the page.
 
 ## v1.0.10 (11 December 2026)
 
