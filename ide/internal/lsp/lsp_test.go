@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -228,6 +229,33 @@ func TestAnswersFromTheServer(t *testing.T) {
 		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
 		return len(s.Files) == 0
 	})
+}
+
+// Problems are kept for so many files, and a file with none makes room.
+func TestProblemsAreKeptForAtMostSoManyFiles(t *testing.T) {
+	was := maxDiagnosticFiles
+	maxDiagnosticFiles = 1
+	t.Cleanup(func() { maxDiagnosticFiles = was })
+	r := newRig(t, Options{})
+	r.write("b.go", "")
+	files := func() []string {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		var out []string
+		for _, f := range s.Files {
+			out = append(out, f.Path)
+		}
+		return out
+	}
+	r.sync("main.go", "oops")
+	until(t, "main.go's problem", func() bool { return slices.Equal(files(), []string{"main.go"}) })
+	r.sync("b.go", "oops")
+	r.hover("b.go") // the server has answered since it published
+	if got := files(); !slices.Equal(got, []string{"main.go"}) {
+		t.Fatalf("over the cap: %v", got)
+	}
+	r.sync("main.go", "fine")
+	r.sync("b.go", "oops again")
+	until(t, "b.go's problem", func() bool { return slices.Equal(files(), []string{"b.go"}) })
 }
 
 func TestTellsTheServerWhatChangedOnDisk(t *testing.T) {

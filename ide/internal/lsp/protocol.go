@@ -15,6 +15,11 @@ const (
 	maxDiagMessage = 1000
 )
 
+// maxDiagnosticFiles is the most files a server's problems are kept for; a
+// file past it is left out until one of the others has none. A variable for
+// the tests.
+var maxDiagnosticFiles = 2000
+
 type rawDiagnostic struct {
 	Range    proto.LSPRange  `json:"range"`
 	Severity int             `json:"severity,omitempty"`
@@ -214,6 +219,9 @@ func (m *Manager) onNotify(s *server, gen int, method string, params json.RawMes
 		}
 		delete(s.diags, path)
 	} else {
+		if _, had := s.diags[path]; !had && len(s.diags) >= maxDiagnosticFiles {
+			return
+		}
 		s.diags[path] = list
 	}
 	m.opts.Broadcast("lsp.diagnostics", s.fileDiagnostics(path, list))

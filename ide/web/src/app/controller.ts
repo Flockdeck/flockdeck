@@ -854,6 +854,12 @@ export class Controller {
     this.setSizes({ dockOpen: true });
   }
 
+  /** Shows a results view in the dock, or hides the dock if it shows it. */
+  toggleResults(view: "problems" | "todo"): void {
+    if (this.state.dockOpen && this.state.dockView === view) this.setSizes({ dockOpen: false });
+    else this.showResults(view);
+  }
+
   /** Shows or hides the terminal; from the results it goes back to it. */
   async toggleDock(): Promise<void> {
     const open = !this.state.dockOpen || this.state.dockView !== "terminal";

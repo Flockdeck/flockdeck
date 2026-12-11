@@ -12,7 +12,7 @@ import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, inde
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
-import { intelligence, lspCommands, refreshHints, setDiagnostics, symbolsAt, type Crumb, type Intelligence } from "./lsp/extension.ts";
+import { intelligence, lspCommands, problemCommands, refreshHints, setDiagnostics, symbolsAt, type Crumb, type Intelligence } from "./lsp/extension.ts";
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
@@ -145,6 +145,7 @@ export const editorCommands = {
   extendSelection,
   shrinkSelection,
   toggleBreakpoint: breakpointMarks.toggleAtCaret,
+  ...problemCommands,
   runTest: runTestAtCaret,
   debugTest: debugTestAtCaret,
   ...lspCommands,

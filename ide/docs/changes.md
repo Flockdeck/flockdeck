@@ -78,6 +78,11 @@ Security fixes:
   with supertypes and subtypes, and Quick documentation (Ctrl+Alt+Q, Ctrl+J
   on a Mac), the hover card at the caret. They are in the editor's context
   menu too.
+- The Problems tool window (Alt+6, Cmd+Option+6 on a Mac) lists every
+  problem the language servers have reported for the checkout, by file,
+  with Errors, Warnings and Information to pick which are shown. A click
+  goes to the line. In the editor, F2 and Shift+F2 go to the next and
+  previous error or warning in the file.
 
 ## v1.0.7 (11 December 2026)
 

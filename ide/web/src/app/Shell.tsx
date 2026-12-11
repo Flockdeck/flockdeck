@@ -57,6 +57,7 @@ function useShortcuts() {
       e.stopPropagation();
       if (action.type === "commandBox") app.store.set({ command: { chip: action.chip } });
       else if (action.type === "dock") void toggleDockWithFocus(app);
+      else if (action.type === "problems") app.toggleResults("problems");
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
       else if (action.type === "rerun") void app.runs.rerun();

@@ -45,6 +45,8 @@ interface LspState {
   problems: Record<string, FileProblems>;
   usages: Usages | undefined;
   hierarchy: Hierarchy | undefined;
+  /** The severities the Problems view lists. */
+  problemsShown: readonly Severity[];
 }
 
 const extensions = /\.(go|ts|tsx|mts|cts|js|jsx|mjs|cjs|py|pyi)$/i;
@@ -108,7 +110,7 @@ export function applyEdits(text: string, edits: LSPTextEdit[]): string {
 }
 
 export class Lsp {
-  readonly store: Store<LspState> = createStore<LspState>({ servers: {}, problems: {}, usages: undefined, hierarchy: undefined });
+  readonly store: Store<LspState> = createStore<LspState>({ servers: {}, problems: {}, usages: undefined, hierarchy: undefined, problemsShown: ["errors", "warnings"] });
   #transport: Transport;
   #buffers: Buffers;
   #mayAsk: () => boolean;
@@ -371,6 +373,43 @@ export interface EditPreview {
 }
 
 /** "TypeScript: 1 error" for each language with errors in this checkout. */
+/** The severities the Problems view tells apart: errors, warnings, and information with hints. */
+export type Severity = "errors" | "warnings" | "info";
+
+export const severityOf = (d: LSPDiagnostic): Severity => (d.severity === 1 ? "errors" : d.severity === 2 ? "warnings" : "info");
+
+/** The most problems the Problems view lists; the counts are of all of them. */
+export const maxProblemsShown = 1000;
+
+/**
+ * The checkout's problems of the severities shown, by file in path order and
+ * by place in each, at most maxProblemsShown; cut says some were left out.
+ * The counts are of every severity, shown or not.
+ */
+export function problemGroups(problems: LspState["problems"], projectId: string, checkout: string, shown: ReadonlySet<Severity>) {
+  const counts: Record<Severity, number> = { errors: 0, warnings: 0, info: 0 };
+  const files = Object.values(problems)
+    .filter((f) => f.ref.projectId === projectId && f.ref.checkout === checkout)
+    .sort((a, b) => a.ref.path.localeCompare(b.ref.path));
+  const groups: { ref: FileRef; list: LSPDiagnostic[] }[] = [];
+  let listed = 0;
+  let cut = false;
+  for (const f of files) {
+    for (const d of f.list) counts[severityOf(d)]++;
+    const list = f.list.filter((d) => shown.has(severityOf(d))).sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
+    if (!list.length) continue;
+    const room = maxProblemsShown - listed;
+    if (room <= 0) {
+      cut = true;
+      continue;
+    }
+    if (list.length > room) cut = true;
+    groups.push({ ref: f.ref, list: list.slice(0, room) });
+    listed += Math.min(list.length, room);
+  }
+  return { groups, counts, cut };
+}
+
 export function errorCounts(problems: LspState["problems"], projectId: string, checkout: string): { language: string; errors: number }[] {
   const counts: Record<string, number> = {};
   for (const f of Object.values(problems)) {

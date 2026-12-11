@@ -9,6 +9,7 @@ export type Action =
   | { type: "toggleBookmark" }
   | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" | "structure" }
   | { type: "dock" }
+  | { type: "problems" }
   | { type: "waiting"; step: 1 | -1 }
   | { type: "save" }
   | { type: "replace" }
@@ -60,6 +61,8 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "dock" };
       case "replace":
         return { type: "replace" };
+      case "problems":
+        return { type: "problems" };
       case "rerun":
         return { type: "rerun" };
       case "runToCursor":

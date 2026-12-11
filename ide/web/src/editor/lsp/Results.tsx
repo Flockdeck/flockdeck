@@ -1,13 +1,13 @@
 // The dock's Find usages, Problems and TODO views, and the status bar's language items.
 import type { ComponentChildren } from "preact";
-import { Button, Placeholder, Tab } from "../../controls/index.ts";
+import { Button, Tab } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
-import { fileKey } from "../../files/buffers.ts";
 import { plural } from "../../app/text.ts";
 import { TodoView } from "../../todo/TodoView.tsx";
 import { HierarchyView } from "./Hierarchy.tsx";
+import { ProblemsView } from "./Problems.tsx";
 
 function Row(p: { path: string; checkout: string; line: number; col: number; text: string; external?: boolean }) {
   const app = useApp();
@@ -37,13 +37,13 @@ function useProblems() {
     .sort((a, b) => a.ref.path.localeCompare(b.ref.path));
   const count = mine.reduce((n, f) => n + f.list.filter((d) => d.severity <= 2).length, 0);
   const broken = Object.values(servers).filter((s) => s.projectId === projectId && (s.checkout ?? "") === checkout && s.state === "failed");
-  return { mine, count, usages, hierarchy, broken, counts: errorCounts(problems, projectId, checkout) };
+  return { count, usages, hierarchy, broken, counts: errorCounts(problems, projectId, checkout) };
 }
 
 export function ResultsDock(p: { children?: ComponentChildren }) {
   const app = useApp();
   const { dockView } = useAppPick("dockView");
-  const { mine, count, usages, hierarchy } = useProblems();
+  const { count, usages, hierarchy } = useProblems();
   const files = new Set(usages?.locations.map((l) => l.path)).size;
   const named = usages?.kind && placeNames[usages.kind];
   return (
@@ -81,13 +81,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
         )}
         {dockView === "hierarchy" && <HierarchyView />}
         {dockView === "todo" && <TodoView />}
-        {dockView === "problems" && count === 0 && <Placeholder>No problems</Placeholder>}
-        {dockView === "problems" &&
-          mine.flatMap((f) =>
-            f.list
-              .filter((d) => d.severity <= 2)
-              .map((d) => <Row key={`${fileKey(f.ref)}:${d.range.start.line}:${d.range.start.character}:${d.message}`} path={f.ref.path} checkout={f.ref.checkout} line={d.range.start.line} col={d.range.start.character} text={d.message} />),
-          )}
+        {dockView === "problems" && <ProblemsView />}
       </div>
     </section>
   );

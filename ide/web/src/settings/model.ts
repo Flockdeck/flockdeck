@@ -23,7 +23,7 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
-  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun" | "runToCursor" | "evaluate"
+  | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun" | "runToCursor" | "evaluate"
   | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "bookmarks";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
@@ -53,6 +53,7 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Cmd+7 picks the seventh tab in Chrome, so Cmd+Shift+7, which neither
   // Chrome, Firefox nor macOS uses.
   { id: "structure", label: "Structure", keys: "Alt+Digit7", mac: "Mod+Shift+Digit7", terminal: true },
+  { id: "problems", label: "Problems", keys: "Alt+Digit6", mac: "Mod+Alt+Digit6", terminal: true },
   { id: "dock", label: "Show or hide terminal", keys: "Alt+Digit0", mac: "Mod+Alt+Digit0", terminal: true },
   // Cmd+Option+J and K open the browsers' consoles.
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", mac: "Mod+Alt+BracketRight", terminal: true },
@@ -151,7 +152,7 @@ export type EditorKey =
   | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
   | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
-  | "toggleBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest";
+  | "toggleBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -202,6 +203,10 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   { id: "previousConflict", label: "Previous merge conflict", keys: "Mod+Shift+F7" },
   // The JetBrains keys for the test at the caret. Ctrl, not Cmd, on a Mac,
   // as there: Cmd+Shift+R reloads the page and Cmd+Shift+D bookmarks tabs.
+  // F2 and Shift+F2 as in JetBrains editors; F2 renames in the file tree,
+  // which has its own focus.
+  { id: "nextProblem", label: "Next problem in the file", keys: "F2" },
+  { id: "previousProblem", label: "Previous problem in the file", keys: "Shift+F2" },
   { id: "runTest", label: "Run the test the caret is in", keys: "Mod+Shift+F10", mac: "Ctrl+Shift+KeyR" },
   { id: "debugTest", label: "Debug the test the caret is in", keys: "Mod+Shift+F9", mac: "Ctrl+Shift+KeyD" },
 ];

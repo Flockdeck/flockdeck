@@ -1417,3 +1417,54 @@ button.status-item.is-offscreen {
   color: var(--mu);
   cursor: pointer;
 }
+
+/* The dock's Problems view */
+.problems-filters {
+  display: flex;
+  gap: var(--s-12);
+  padding-bottom: var(--s-4);
+}
+.problems-filters label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+.problems,
+.problems ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.problems ul {
+  padding-left: var(--s-16);
+}
+.problems-file {
+  display: flex;
+  gap: var(--s-8);
+  width: 100%;
+  min-height: var(--target);
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.problems-file:hover {
+  background: var(--hov);
+}
+.problems-mark {
+  flex: none;
+  width: 1.2em;
+  text-align: center;
+}
+.problems-errors {
+  color: var(--bad);
+}
+.problems-warnings {
+  color: var(--y);
+}
+.problems-info {
+  color: var(--mu);
+}

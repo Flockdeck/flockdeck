@@ -101,6 +101,23 @@ const diagnostics = StateField.define<{ list: LSPDiagnostic[]; marks: Decoration
   provide: (f) => EditorView.decorations.from(f, (v) => v.marks),
 });
 
+/** Moves the caret to the next or previous error or warning in the file, round from the end; false with none. */
+const problemStep =
+  (step: 1 | -1): Command =>
+  (view) => {
+    const starts: number[] = [];
+    const marks = view.state.field(diagnostics, false)?.marks;
+    for (let it = marks?.iter(); it?.value; it.next()) if (!it.value.spec.widget && starts.at(-1) !== it.from) starts.push(it.from);
+    if (!starts.length) return false;
+    const at = view.state.selection.main.head;
+    const to = step === 1 ? (starts.find((p) => p > at) ?? starts[0]!) : (starts.findLast((p) => p < at) ?? starts.at(-1)!);
+    view.dispatch({ selection: { anchor: to }, scrollIntoView: true });
+    return true;
+  };
+
+/** The editor keys that step between the file's problems. */
+export const problemCommands = { nextProblem: problemStep(1), previousProblem: problemStep(-1) };
+
 /* Quick fixes */
 
 const setFixes = StateEffect.define<Tooltip | null>();
