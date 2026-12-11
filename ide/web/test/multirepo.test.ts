@@ -12,7 +12,9 @@ import { Review } from "../src/phone/review/Review.tsx";
 import { treeActions } from "../src/trees/actions.ts";
 import { loadScriptOffers } from "../src/runs/scripts.ts";
 import { gitFile, projectFile, repoFolder, repoOfPath, severalRepos } from "../src/repos/repos.ts";
-import type { Repo, WorktreeList } from "../../proto/ts/proto.ts";
+import type { Repo, StatusResult, WorktreeList } from "../../proto/ts/proto.ts";
+import { createStore } from "../src/app/store.ts";
+import { RepoReads, repoChanges, type RepoReadsState, type RepoReadsWindow } from "../src/repos/reads.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
@@ -346,4 +348,40 @@ test("with ten repositories at 470 ms a status, the first group shows after one 
   assert.ok(first < 1500, `first group after ${first} ms`);
   assert.ok(all < 10 * 470, `all ten after ${all} ms`);
   assert.equal(statusOrder(x, from).length, 1);
+});
+
+test("one status read of a repository runs at a time, and a change during it reads the repository again after", async () => {
+  const replies: Array<(s: StatusResult) => void> = [];
+  const store = createStore<RepoReadsState>({ projectId: "p", repos, repo: "api", repoStatus: {}, collapsedRepos: new Set() });
+  const call = () => new Promise<StatusResult>((resolve) => replies.push(resolve));
+  const reads = new RepoReads({ store, transport: { call } as RepoReadsWindow["transport"], root: () => "/o", shown: () => true, read: () => {} });
+  const status = (path: string): StatusResult => ({ checkout: { path: "/o/api", branch: "main", projectId: "p", dirty: true, ahead: 0, behind: 0 }, head: "h", changes: [change(path)] });
+  reads.read("api");
+  reads.changed("api");
+  assert.equal(replies.length, 1, "a second read of the same repository started before the first was answered, and could be answered first");
+  replies[0]!(status("before.go"));
+  await until(() => replies.length === 2);
+  replies[1]!(status("after.go"));
+  await until(() => !store.get().repoStatus["api"]!.reading);
+  assert.deepEqual(store.get().repoStatus["api"]!.status!.changes.map((c) => c.path), ["after.go"]);
+  assert.ok(!store.get().repoStatus["api"]!.stale);
+});
+
+test("a commit or a push reads its repository again even when its group is closed", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.repoAhead.set("/o/api", 1);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status && !r.reading).length === 3);
+  x.app.toggleRepo("api");
+  x.app.store.set({ commitMessage: "Both" });
+  await x.app.commitAll(repoChanges(x.app.repoReads.order(), x.app.state.repoStatus));
+  await until(() => !x.app.state.repoStatus["api"]!.reading);
+  assert.deepEqual(x.app.state.repoStatus["api"]!.status!.changes, [], "the closed group still lists what was committed, and a second Commit would send it again");
+
+  await until(() => x.app.reposTo("push").includes("api"));
+  await x.app.gitAll("push");
+  await until(() => !x.app.state.repoStatus["api"]!.reading);
+  assert.ok(!x.app.reposTo("push").includes("api"), "a closed repository just pushed is still counted as one to push");
 });

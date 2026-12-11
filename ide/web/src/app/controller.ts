@@ -724,7 +724,7 @@ export class Controller {
         const err = e as HostError;
         failed.push(`${visible(repo)}: ${err.code === "conflict" ? "the branch moved since it was shown. Check the changes and commit again." : withDetail(err)}`);
       }
-      this.repoReads.changed(repo);
+      this.repoReads.actedOn(repo);
     }
     if (done.size > 0) rememberMessage(this.storage, projectId, message);
     const unchecked = new Set([...this.state.unchecked].filter((k) => !done.has(k)));
@@ -759,7 +759,7 @@ export class Controller {
       } catch (e) {
         failed.push(`${visible(repo)}: ${withDetail(e)}`);
       }
-      this.repoReads.changed(repo);
+      this.repoReads.actedOn(repo);
     }
     this.store.set({ gitBusy: undefined, gitError: failed.length > 0 ? failed.join("\n") : undefined });
     const n = repos.length - failed.length;
