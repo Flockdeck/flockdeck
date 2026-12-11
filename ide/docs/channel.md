@@ -333,10 +333,13 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.resolve` | Owner | |
 | `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told) |
 | `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts` |
-| `vcs.refs` | Owner | Local branches, with `merged` (HEAD holds all its commits), `upstream` and the `worktree` of another checkout that has it, and remote-tracking branches |
+| `vcs.refs` | Owner | Local branches, with `merged` (HEAD holds all its commits), `upstream` and the `worktree` of another checkout that has it, remote-tracking branches, and `tags`, newest first, with the commit each names |
 | `vcs.switch` | Owner | Checks out a local branch, or with `remote` a remote-tracking one as a new local branch that tracks it. Changes in the working tree are carried across; git refuses when one would be written over |
 | `vcs.branchCreate` | Owner | At `from` (a commit or branch) or HEAD; with `switch` it is checked out |
 | `vcs.branchRename` | Owner | |
+| `vcs.tagCreate` | Owner | A lightweight tag on `commit`, or an annotated one when `message` is set. Names are checked as branch names are |
+| `vcs.tagPush` | Owner | Sends the tag to the remote a push of the branch goes to |
+| `vcs.tagDelete` | Owner | Deletes the local tag; with `remote`, deletes it on the remote first |
 | `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused |
 | `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
 | `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |

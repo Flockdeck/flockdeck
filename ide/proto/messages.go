@@ -1077,6 +1077,44 @@ type RefList struct {
 	Current string        `json:"current"` // empty when detached
 	Local   []LocalBranch `json:"local"`
 	Remote  []string      `json:"remote"`
+	// Tags are the newest MaxTags tags first; MoreTags says there are more.
+	Tags     []Tag `json:"tags"`
+	MoreTags bool  `json:"moreTags,omitempty"`
+}
+
+// Tag is a local tag and the commit it names. An annotated tag has Subject,
+// the first line of its message.
+type Tag struct {
+	Name      string `json:"name"`
+	Commit    string `json:"commit"`
+	Annotated bool   `json:"annotated,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+}
+
+// MaxTags is the most tags RefList lists.
+const MaxTags = 1000
+
+// TagCreateParams tags Commit as Name: an annotated tag with Message when it
+// has one, a lightweight one otherwise.
+type TagCreateParams struct {
+	CheckoutParams
+	Name    string `json:"name"`
+	Commit  string `json:"commit"`
+	Message string `json:"message,omitempty"`
+}
+
+// TagParams names a local tag, to push.
+type TagParams struct {
+	CheckoutParams
+	Name string `json:"name"`
+}
+
+// TagDeleteParams deletes local tag Name, and with Remote deletes it on the
+// remote first.
+type TagDeleteParams struct {
+	CheckoutParams
+	Name   string `json:"name"`
+	Remote bool   `json:"remote,omitempty"`
 }
 
 // LocalBranch is one local branch. Merged says HEAD holds all its commits.

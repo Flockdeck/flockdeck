@@ -318,6 +318,18 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 		func(ctx context.Context, dir string, p proto.BranchDeleteParams) (proto.Empty, error) {
 			return empty(DeleteBranch(ctx, dir, p.Name, p.Force))
 		})
+	handle(srv, resolve, h, "vcs.tagCreate", noFiles[proto.TagCreateParams], target[proto.TagCreateParams],
+		func(ctx context.Context, dir string, p proto.TagCreateParams) (proto.Empty, error) {
+			return empty(CreateTag(ctx, dir, p))
+		})
+	handle(srv, resolve, h, "vcs.tagPush", noFiles[proto.TagParams], target[proto.TagParams],
+		func(ctx context.Context, dir string, p proto.TagParams) (proto.GitOutput, error) {
+			return PushTag(ctx, dir, p.Name)
+		})
+	handle(srv, resolve, h, "vcs.tagDelete", noFiles[proto.TagDeleteParams], target[proto.TagDeleteParams],
+		func(ctx context.Context, dir string, p proto.TagDeleteParams) (proto.GitOutput, error) {
+			return DeleteTag(ctx, dir, p.Name, p.Remote)
+		})
 	handle(srv, resolve, h, "vcs.cherryPick",
 		func(ctx context.Context, dir string, p proto.ShowParams) []string {
 			return Touched(ctx, dir, p.Commit+"^!")

@@ -1093,6 +1093,8 @@ export interface RefList {
   current: string;
   local: LocalBranch[];
   remote: string[];
+  tags: Tag[];
+  moreTags?: boolean;
 }
 
 export interface RefusedFile {
@@ -1477,6 +1479,28 @@ export interface SwitchParams extends CheckoutParams {
   remote?: boolean;
 }
 
+export interface Tag {
+  name: string;
+  commit: string;
+  annotated?: boolean;
+  subject?: string;
+}
+
+export interface TagCreateParams extends CheckoutParams {
+  name: string;
+  commit: string;
+  message?: string;
+}
+
+export interface TagDeleteParams extends CheckoutParams {
+  name: string;
+  remote?: boolean;
+}
+
+export interface TagParams extends CheckoutParams {
+  name: string;
+}
+
 export interface TeamState {
   helpers: Helper[];
   pending: SpawnRequest[];
@@ -1783,6 +1807,9 @@ export interface Methods {
   "vcs.reset": { params: ResetParams; result: Empty };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
   "vcs.rebase": { params: RebaseParams; result: OperationResult };
+  "vcs.tagCreate": { params: TagCreateParams; result: Empty };
+  "vcs.tagPush": { params: TagParams; result: GitOutput };
+  "vcs.tagDelete": { params: TagDeleteParams; result: GitOutput };
   "vcs.stashes": { params: CheckoutParams; result: StashList };
   "vcs.stash": { params: StashParams; result: Empty };
   "vcs.unstash": { params: StashIDParams; result: OperationResult };
@@ -2000,6 +2027,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.reset": "owner",
   "vcs.integrate": "owner",
   "vcs.rebase": "owner",
+  "vcs.tagCreate": "owner",
+  "vcs.tagPush": "owner",
+  "vcs.tagDelete": "owner",
   "vcs.stashes": "owner",
   "vcs.stash": "owner",
   "vcs.unstash": "owner",
