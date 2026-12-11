@@ -319,7 +319,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `requests.list` | Watch | |
 | `requests.answer` | Owner | |
 | `vcs.repos` | Watch | The repositories of the project: the folder itself when it is in one, otherwise each folder up to three levels down that holds a `.git` folder, with its `path` and current `branch`. Hidden folders, package and build folders such as `node_modules` and `vendor`, linked worktrees, submodules and links are not looked in. At most 200, read again every 15 seconds |
-| `vcs.status` | Watch | |
+| `vcs.status` | Watch | `ahead` and `behind` against the branch's upstream. A branch with no upstream that a push would publish has `newBranch`, and `ahead` counts its commits the remote does not have, as `vcs.pushPlan` does |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
 | `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so. `author` and `text` keep commits whose author or message holds them, as plain text in any case: one line of at most 200 bytes each. A `path` that is a folder is not followed through renames |
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |

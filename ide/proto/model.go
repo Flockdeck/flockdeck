@@ -26,6 +26,10 @@ type Checkout struct {
 	Dirty     bool   `json:"dirty"`
 	Ahead     int    `json:"ahead"`
 	Behind    int    `json:"behind"`
+	// NewBranch is a branch with no upstream that a push would publish, to
+	// its remote under the same name, setting the upstream. Ahead is then its
+	// commits that remote does not have.
+	NewBranch bool `json:"newBranch,omitempty"`
 }
 
 // SessionState is what a Claude session is doing. It is "unknown" after a host

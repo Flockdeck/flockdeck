@@ -259,6 +259,7 @@ export interface Checkout {
   dirty: boolean;
   ahead: number;
   behind: number;
+  newBranch?: boolean;
 }
 
 export interface CheckoutParams {

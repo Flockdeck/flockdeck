@@ -254,6 +254,8 @@ export class FakeHost {
   repoChanges = new Map<string, Change[]>();
   /** Commits each repository's folder has to push. */
   repoAhead = new Map<string, number>();
+  /** The repository folders whose branch has no upstream yet: a push publishes it. */
+  repoNewBranch = new Set<string>();
   /** Methods answered only after this many ms, as a host running git would. */
   took = new Map<string, number>();
   /** Every request received, newest last. */
@@ -556,7 +558,7 @@ export class FakeHost {
       if (this.repos) {
         const { repo, checkout } = inRepo();
         const changes = this.repoChanges.get(checkout) ?? [];
-        return { checkout: { path: checkout, branch: repo.branch, projectId: p.projectId, dirty: changes.length > 0, ahead: this.repoAhead.get(checkout) ?? 0, behind: 0 }, head: "h-" + repo.path, changes };
+        return { checkout: { path: checkout, branch: repo.branch, projectId: p.projectId, dirty: changes.length > 0, ahead: this.repoAhead.get(checkout) ?? 0, behind: 0, ...(this.repoNewBranch.has(checkout) ? { newBranch: true } : {}) }, head: "h-" + repo.path, changes };
       }
       return {
         checkout: {
@@ -1259,7 +1261,9 @@ export class FakeHost {
         return this.pushPlan;
       case "vcs.push":
         if (this.repos) {
-          this.repoAhead.delete(inRepo().checkout);
+          const { checkout } = inRepo();
+          this.repoAhead.delete(checkout);
+          if (!p.noUpstream) this.repoNewBranch.delete(checkout);
           return { output: "" };
         }
         if (this.pushRisk && p.confirm !== this.pushRisk) throw new HostError("conflict", "this push needs confirmation: " + this.pushRisk, this.pushRisk);

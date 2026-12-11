@@ -14,8 +14,8 @@ export function sizeText(bytes: number): string {
 
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
-export const aheadBehind = ({ ahead, behind }: Pick<Checkout, "ahead" | "behind">) =>
-  [ahead ? `${ahead} ahead` : "", behind ? `${behind} behind` : ""].filter(Boolean).join(", ") || "up to date";
+export const aheadBehind = ({ ahead, behind, newBranch }: Pick<Checkout, "ahead" | "behind" | "newBranch">) =>
+  [newBranch ? "new branch" : "", ahead ? `${ahead} ahead` : "", behind ? `${behind} behind` : ""].filter(Boolean).join(", ") || "up to date";
 
 /**
  * An error as text, with the detail the host sent under it. A git error's
