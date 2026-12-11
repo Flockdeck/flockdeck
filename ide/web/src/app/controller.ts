@@ -4,6 +4,7 @@ import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
+import type { TodoScope } from "../todo/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
@@ -129,6 +130,8 @@ export interface State {
   toast: Toast | undefined;
   /** The notices this window has shown, newest first. */
   notices: Notice[];
+  /** Which files the TODO view lists. */
+  todoScope: TodoScope;
   /** The file Files is asked to show and select; n tells one ask from the next. */
   selectInFiles: { path: string; n: number } | undefined;
   /** What Claude is waiting on, and what was recently. */
@@ -229,7 +232,7 @@ export class Controller {
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
-      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [], selectInFiles: undefined,
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });

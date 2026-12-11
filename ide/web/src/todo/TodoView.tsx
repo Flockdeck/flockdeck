@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SearchHit } from "../../../proto/ts/proto.ts";
 import { MaxSearchResults } from "../../../proto/ts/proto.ts";
-import { Announce, ErrorText, Placeholder } from "../controls/index.ts";
+import { Announce, ErrorText, Placeholder, Segmented } from "../controls/index.ts";
+import { inScope, noTodos, todoScopes } from "./model.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { plural, visible } from "../app/text.ts";
 import { todoSearch, type SearchState } from "../search/search.ts";
@@ -45,7 +46,7 @@ function searchAgain(start: (done: () => void) => { cancel(): void }) {
 
 export function TodoView() {
   const app = useApp();
-  const { projectId = "", checkout, treeTick } = useAppPick("projectId", "checkout", "treeTick");
+  const { projectId = "", checkout, treeTick, todoScope, status } = useAppPick("projectId", "checkout", "treeTick", "todoScope", "status", "layout");
   const [found, setFound] = useState<{ hits: SearchHit[]; state: SearchState }>({ hits: [], state: "running" });
   // What the view last said: a search after a change on disk that finds the same says nothing.
   const said = useRef("");
@@ -67,23 +68,31 @@ export function TodoView() {
     ticks.current = treeTick;
   }, [treeTick]);
   if (!projectId) return <Placeholder>Open a project to see its TODO items.</Placeholder>;
-  const { hits, state } = found;
+  const shownTab = app.activeTab();
+  const file = shownTab?.kind === "file" && shownTab.checkout === checkout ? shownTab.path : undefined;
+  const changedFiles = new Set(typeof status === "object" ? status.changes.map((c) => c.path) : []);
+  const all = found.hits;
+  const hits = inScope(all, todoScope, file, changedFiles);
+  const { state } = found;
   const files = byFile(hits);
-  const count = `${hits.length >= MaxSearchResults ? "First " : ""}${plural(hits.length, "item")} in ${plural(files.length, "file")}`;
-  if (state === "done") said.current = hits.length ? count + "." : "No TODO items.";
+  const count = `${all.length >= MaxSearchResults ? "First " : ""}${plural(hits.length, "item")} in ${plural(files.length, "file")}`;
+  if (state === "done") said.current = hits.length ? count + "." : noTodos(todoScope) + ".";
   const announce = <Announce text={said.current} />;
+  const scope = <Segmented label="Show TODO items of" value={todoScope} options={todoScopes} onChange={(s) => app.store.set({ todoScope: s })} />;
   if (typeof state === "object") return <ErrorText>{state.error}</ErrorText>;
   if (state === "done" && hits.length === 0) {
     return (
       <>
         {announce}
-        <Placeholder>No TODO items</Placeholder>
+        {scope}
+        <Placeholder>{noTodos(todoScope)}</Placeholder>
       </>
     );
   }
   return (
     <>
       {announce}
+      {scope}
       <div>
         {count}
         {state === "running" && <span class="muted"> Searching...</span>}

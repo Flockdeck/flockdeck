@@ -10,6 +10,8 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The TODO view lists the items of the whole project, the current file
+  or the changed files.
 - Completion shows the chosen item's documentation beside the list, when
   the language server sends it with the items.
 - Copy reference, in the editor's menu and in Search, copies the file's
