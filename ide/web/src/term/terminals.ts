@@ -48,7 +48,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
   });
   // Drag to scroll, and pastes without control keys. The listeners go with the element.
-  watchTouch(element, term);
+  const touch = watchTouch(element, term);
   cleanPastes(element, term);
   const fit = new FitAddon();
   const search = new SearchAddon();
@@ -259,6 +259,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       if (back) search.findPrevious(query, found);
       else search.findNext(query, found);
     },
+    selectByTouch: (on) => touch.select(on),
     onMatches(listener) {
       const d = search.onDidChangeResults((r) => listener(r.resultIndex, r.resultCount));
       return () => d.dispose();

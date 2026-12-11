@@ -18,6 +18,8 @@ import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
 import { UpdateRow } from "../src/phone/more/UpdateRow.tsx";
 import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
+import { Controls } from "../src/phone/term/Controls.tsx";
+import { FakeTerm } from "../src/phone/term/fake.ts";
 import { Cards } from "../src/phone/cards/Cards.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 
@@ -105,7 +107,7 @@ test("the phone's field for Claude keeps the lines of a paste, and leaves case a
   (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
   const app = new Controller(createClient(host.connect), memoryStorage());
   await settle();
-  const html = render(h(App.Provider, { value: app }, h(PhoneTerminal, { session: s })));
+  const html = render(h(App.Provider, { value: app }, h(Controls, { t: new FakeTerm(), session: s, asking: false, send: async () => {}, onError: () => {} })));
   // A one-line field drops the line breaks of what is pasted into it.
   const field = /<textarea[^>]*aria-label="Type to Claude"[^>]*>/.exec(html)?.[0] ?? "";
   assert.ok(field, "the field is a text area");

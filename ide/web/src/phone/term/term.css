@@ -4,6 +4,13 @@
   display: flex;
   flex-direction: column;
 }
+.phone-term-screen {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .phone-term-box {
   position: relative;
   flex: 1;
@@ -15,6 +22,11 @@
   /* The drag is the terminal's own: see term/touch.ts. */
   touch-action: none;
   inset: var(--s-4) var(--s-6);
+}
+.phone-latest {
+  position: absolute;
+  right: var(--s-8);
+  bottom: var(--s-8);
 }
 .phone-term-ended {
   display: flex;
@@ -39,6 +51,14 @@
   font-family: var(--mono);
   touch-action: manipulation;
 }
+.phone-keys .phone-key-ctrl {
+  font-family: inherit;
+}
+.phone-keys .phone-key-ctrl[aria-pressed="true"] {
+  border-color: var(--bl);
+  background: var(--bl);
+  color: var(--on-bl);
+}
 .phone-keys button:disabled {
   color: var(--mu);
 }
@@ -55,8 +75,23 @@
   resize: none;
   field-sizing: content;
 }
+.phone-find {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  padding: var(--s-4) var(--s-6) 0;
+}
+.phone-find .input {
+  flex: 1;
+  min-width: 0;
+}
+.phone-find .muted {
+  font-size: 12px;
+  white-space: nowrap;
+}
 .phone-term-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s-8);
   padding: 0 var(--s-12);
 }
