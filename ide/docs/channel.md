@@ -248,7 +248,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
 | `files.tree` | Watch | |
 | `files.read` | Watch | |
-| `files.search` | Watch | |
+| `files.search` | Watch | Lines matching a query, as a stream of hits. `mask` is comma-separated globs, `!` to leave files out, at most 32 in 1000 bytes; past that it is refused with `invalid` |
 | `files.names` | Watch | |
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
 | `files.write` | Owner | |
@@ -265,7 +265,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `history.folder` | Watch | The files under a folder with versions kept, deleted ones included |
 | `history.read` | Watch | One version, as a stream like `files.read`'s |
 | `history.restore` | Owner | Keeps the file as it is, then writes the version back |
-| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
+| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file. It takes the same `mask` as `files.search` |
 | `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason. Local history keeps each file picked before, and each file changed after |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
