@@ -183,7 +183,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void }) {
   // A name more than one changed file has, which the row tells apart by folder.
   const shared = useMemo(() => {
     const seen = new Map<string, number>();
-    for (const c of s?.changes ?? []) seen.set(baseOf(c.path), (seen.get(baseOf(c.path)) ?? 0) + 1);
+    for (const name of (s?.changes ?? []).map((c) => visible(baseOf(c.path)))) seen.set(name, (seen.get(name) ?? 0) + 1);
     return new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
   }, [status]);
   const lines = useMemo(
@@ -239,7 +239,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void }) {
                 <span class="phone-change-name">
                   <b>
                     {visible(baseOf(c.path))}
-                    {shared.has(baseOf(c.path)) && <span class="phone-change-dir"> {visible(dirOf(c.path)) || "top folder"}</span>}
+                    {shared.has(visible(baseOf(c.path))) && <span class="phone-change-dir"> {visible(dirOf(c.path)) || "top folder"}</span>}
                   </b>
                   <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : fileLines && counts(fileLines))}</span>
                 </span>
