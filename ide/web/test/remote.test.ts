@@ -352,7 +352,7 @@ test("an expired pairing is deleted once the machine answers, and kept while the
 });
 
 test("while the relay cannot be reached the polls space out up to a minute, and close up once the machine answers", async (t) => {
-  const answers = [...Array<Error>(7).fill(new RelayError(4004)), codeError("pending")];
+  const answers = [...Array<Error>(6).fill(new RelayError(4004)), new RelayError(4008), codeError("pending")];
   let dials = 0;
   const rig = fakeRemote(async () => Promise.reject(answers[dials++]), async () => fakeChannel().channel);
   const timers = fakeLater();
@@ -408,6 +408,7 @@ test("a relay or version failure deletes nothing", async () => {
   for (const [error, trouble] of [
     [new RelayError(4001), "refused"],
     [new RelayError(4004), "unreachable"],
+    [new RelayError(4008), "limit"],
     [codeError("version"), "version"],
   ] as const) {
     const rig = fakeRemote(async () => Promise.reject(error), async () => fakeChannel().channel);
@@ -494,9 +495,10 @@ test("revoking takes what the device added or verified", () => {
   assert.deepEqual(unseen(notices, storage).map((n) => n.id), ["n2"]);
 });
 
-test("an open window that is refused says so, and not that sessions are running", () => {
+test("an open window that is refused, or held back by a relay limit, says so and not that sessions are running", () => {
   assert.equal(lostText("pc", "refused", 2), "pc refused this device. If it was revoked, forget pc here and pair it again. Reconnecting, attempt 2.");
   assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
+  assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");
   assert.match(lostText("pc", "version", 1), /^This page and pc run different versions of Flockdeck\. Reload the page\./);
 });
 

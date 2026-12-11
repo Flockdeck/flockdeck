@@ -9,6 +9,7 @@ import { widthClass } from "../app/layout.ts";
 import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
+import { limitText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
@@ -300,7 +301,9 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
         ? [`${name} refused this device`, "If this device was revoked, pair it again. Still retrying."]
         : is === "pending"
           ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
-          : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, ""];
+          : is === "limit"
+            ? [`Cannot reach ${name}`, `${limitText} Trying again.`]
+            : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, ""];
   const ask = asking && (
     <Dialog
       title={asking.title}
@@ -337,7 +340,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable") && widthClass(innerWidth) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "limit") && widthClass(innerWidth) === "phone";
   if (!everConnected && !plain)
     return (
       <>

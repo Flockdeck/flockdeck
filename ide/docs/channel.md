@@ -224,6 +224,7 @@ The TLS alert that reports a refused ALPN is not authenticated, so a relay can f
 | ALPN refused | "Update this page to continue", then retry with backoff |
 | Host closes during or just after the handshake | The machine refused this device |
 | Relay says the host is not connected | Machine unreachable, retry with backoff |
+| Relay says a limit is reached (close 4008, 8.6) | Too many connections right now, retry with backoff |
 
 A device must never delete its keys because of an error. A relay can cause any of these. Keys go only when the user chooses "Forget this machine".
 
