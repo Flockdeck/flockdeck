@@ -225,6 +225,10 @@ Fixes:
   Start.
 - After Replace in files, the focus goes to what was replaced. The Replace
   button goes with the preview, and the focus was left on the page.
+- Enter in the new branch name makes the worktree, on Worktrees and on the
+  phone's Review, as Create worktree does.
+- When no role can start helpers, Start a team says to tick "Can start
+  helpers" on a role under Roles.
 
 ## v1.0.10 (11 December 2026)
 
