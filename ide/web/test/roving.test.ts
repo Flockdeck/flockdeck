@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ToolWindow } from "../src/app/ToolWindow.tsx";
-import { toolShortcut } from "../src/app/dockfocus.ts";
+import { toolShortcut, worktreesShortcut } from "../src/app/dockfocus.ts";
+import { Trees } from "../src/trees/Trees.tsx";
 import { placeTabStop, typeAheadTarget } from "../src/app/roving.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -73,4 +74,21 @@ test("a tool window's shortcut moves the focus in, and again from inside hides i
   await settled(() => toolShortcut(x.app, "files"));
   assert.equal(x.app.state.tool, "files");
   await until(() => !!document.activeElement?.closest("aside.tool"));
+});
+
+test("Worktrees' shortcut moves the focus into its tab, and again from there gives it back and leaves the tab open", { timeout: 20000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  const view = await mount(h(App.Provider, { value: x.app }, h(Trees, {})));
+  t.after(() => view.unmount());
+  const before = document.createElement("button");
+  document.body.append(before);
+  t.after(() => before.remove());
+  before.focus();
+  await settled(() => worktreesShortcut(x.app));
+  assert.equal(x.app.activeTab()?.kind, "trees");
+  await until(() => !!document.activeElement?.closest(".worktrees"));
+  await settled(() => worktreesShortcut(x.app));
+  assert.ok(document.activeElement === before);
+  assert.equal(x.app.activeTab()?.kind, "trees");
 });

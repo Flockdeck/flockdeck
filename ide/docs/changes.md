@@ -16,6 +16,8 @@ Flockdeck/flockdeck.
 - A tool window's shortcut (Files, Sessions, Changes, Team, Structure) moves
   the focus into the window it shows. Pressed again while the focus is
   there, it hides the window and puts the focus back where it was.
+  Worktrees' shortcut moves the focus into its tab, and pressed again there
+  puts the focus back and leaves the tab open.
 - On a Mac, Back and Forward are Cmd+[ and Cmd+], and Structure is
   Cmd+Shift+7, so Option keeps typing characters such as the en dash. A
   shortcut that works from a terminal can use Cmd on a Mac.

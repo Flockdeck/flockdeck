@@ -101,24 +101,39 @@ export function toolShortcut(app: Controller, tool: ToolKey): void {
   if (active && active !== document.body && !inTool) beforeTool = active;
   if (tool === "team") app.showTeam();
   else if (!shown) app.showTool(tool, false);
-  focusToolSoon();
+  focusSoon("aside.tool", ".tool-body");
 }
 
 /**
- * Focuses the tool window once its view is drawn, which can take a moment
- * for one loaded on first use: its list's Tab stop, or else the first
- * control in its body, or else in the window. Waits for up to a second.
+ * Worktrees' shortcut. Worktrees is a tab, not a tool window, so pressed again
+ * from inside it puts the focus back where it was and leaves the tab open.
  */
-function focusToolSoon(): void {
+export function worktreesShortcut(app: Controller): void {
+  const active = document.activeElement as HTMLElement | null;
+  if (active?.closest(".worktrees")) {
+    restoreTarget(beforeTool, editorFocus())?.focus();
+    return;
+  }
+  if (active && active !== document.body) beforeTool = active;
+  app.open({ kind: "trees" });
+  focusSoon(".worktrees", ".worktrees");
+}
+
+/**
+ * Focuses a view once it is drawn, which can take a moment for one loaded on
+ * first use: its list's Tab stop, or else the first control in its body, or
+ * else in the view. Waits for up to a second.
+ */
+function focusSoon(view: string, bodyOf: string): void {
   const stop = performance.now() + 1000;
   const look = () => {
-    const tool = document.querySelector<HTMLElement>("aside.tool");
-    const body = tool?.querySelector<HTMLElement>(".tool-body");
-    const inBody = body?.querySelector<HTMLElement>('[tabindex="0"]') ?? [...(body?.querySelectorAll<HTMLElement>(focusable) ?? [])].find((el) => el.tabIndex >= 0);
+    const tool = document.querySelector<HTMLElement>(view);
+    const body = tool?.matches(bodyOf) ? tool : tool?.querySelector<HTMLElement>(bodyOf);
+    const inBody = body?.querySelector<HTMLElement>('[tabindex="0"]') ?? [...(body?.querySelectorAll<HTMLElement>(focusable) ?? [])].find((el) => !el.matches('[tabindex="-1"]'));
     if (inBody) return inBody.focus();
     if (performance.now() < stop) return void requestAnimationFrame(look);
     // Nothing in the body to focus, such as an empty list: a control of the window will do.
-    [...(tool?.querySelectorAll<HTMLElement>(focusable) ?? [])].find((el) => el.tabIndex >= 0 && !el.closest(".split"))?.focus();
+    [...(tool?.querySelectorAll<HTMLElement>(focusable) ?? [])].find((el) => !el.matches('[tabindex="-1"]') && !el.closest(".split"))?.focus();
   };
   look();
 }
