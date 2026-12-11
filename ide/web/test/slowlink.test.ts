@@ -14,6 +14,7 @@ import { ReviewTool } from "../src/review/Review.tsx";
 import { Review as PhoneReview } from "../src/phone/review/Review.tsx";
 import { mount, until, window } from "./dom.ts";
 import { slowLink } from "./latency.ts";
+import { fileKey } from "../src/files/buffers.ts";
 
 after(() => window.happyDOM.close());
 
@@ -61,7 +62,9 @@ test("a window that reconnects reads everything again in one round trip after he
   await until(() => app.state.conn.status === "connected", 5000);
   await link.quiet();
   // The open file is told to its language server once it is read.
-  assert.equal(link.since(from, ["lsp.sync"]).waves, 2, "hello, then the reads");
+  assert.equal(link.since(from, ["lsp.sync", "files.read"]).waves, 2, "hello, then the reads");
+  // The open file is checked once more after the watch is there.
+  assert.equal(link.since(from, ["lsp.sync"]).waves, 3);
   for (const m of ["projects.list", "sessions.list", "vcs.status", "files.read"]) {
     assert.ok(link.sent.some((s) => s.at >= from && s.method === m), `${m} is read again`);
   }
@@ -160,4 +163,22 @@ test("a stored project that is still listed says why its reads failed", { timeou
   host.files.delete(p.id); // listed, but its reads fail
   await until(() => said.length >= 2, 5000);
   assert.equal(app.state.projectId, p.id);
+});
+
+test("a file changed between its read and the watch starting is read again", { timeout: 20000 }, async (t) => {
+  const { host, p, link, app } = await slowWindow(t, { stored: true });
+  await until(() => ready(app), 5000);
+  const ref = { projectId: p.id, checkout: "", path: "a.ts" };
+  await app.buffers.open(ref);
+  const key = fileKey(ref);
+  host.disconnect();
+  await until(() => app.state.conn.status !== "connected", 5000);
+  host.holding.add("files.watch");
+  const reads = link.sent.filter((s) => s.method === "files.read").length;
+  await until(() => app.state.conn.status === "connected", 5000);
+  await until(() => host.calls.filter((c) => c.method === "files.read").length > reads, 5000);
+  // Changed with no event, as the host's watch was not yet there to see it.
+  host.files.get(p.id)!.set("a.ts", { text: "changed\n", version: 99 });
+  host.release();
+  await until(() => app.buffers.get(key)?.text === "changed\n", 5000);
 });

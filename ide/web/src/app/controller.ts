@@ -395,9 +395,10 @@ export class Controller {
         if (now) for (const s of before) if (!now.some((x) => x.id === s.id)) this.#gone(s.id, s.termId);
       };
       // What was open is read again: the open folders, and each open file
-      // in case it changed on disk while this window was away.
-      this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
-      for (const key of Object.keys(this.buffers.store.get().all)) void this.buffers.changedOnDisk(key);
+      // in case it changed on disk while this window was away. Read with the
+      // watch, not after it, for the first screen; read once more after it,
+      // as a change between a read and the watch starting has no event.
+      this.#readOpenAgain();
       await Promise.all([
         opened(),
         sessions(),
@@ -535,9 +536,21 @@ export class Controller {
       this.debug.load(projectId ?? ""),
       this.tests.load(projectId ?? ""),
       projectId && this.lsp.load(projectId, checkout),
-      projectId && !this.watchOnly && this.transport.call("files.watch", { projectId, checkout }).catch((e) => this.#failed("Reload the page to see changes on disk", e)),
+      projectId &&
+        !this.watchOnly &&
+        this.transport.call("files.watch", { projectId, checkout }).then(
+          () => this.#readOpenAgain(),
+          (e) => this.#failed("Reload the page to see changes on disk", e),
+        ),
       projectId && this.refreshStatus(),
     ]);
+  }
+
+  // Reads the open folders and files again; a file that has not changed
+  // comes back as the same.
+  #readOpenAgain(): void {
+    this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
+    for (const key of Object.keys(this.buffers.store.get().all)) void this.buffers.changedOnDisk(key);
   }
 
   refreshStatus(): Promise<void> {
