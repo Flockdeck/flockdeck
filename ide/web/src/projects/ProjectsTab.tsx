@@ -10,6 +10,16 @@ import { waiting } from "../sessions/model.ts";
 import { raiseText } from "../devices/model.ts";
 import { visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { beside, refocusWhenGone } from "../controls/opener.ts";
+
+/**
+ * For a button whose row goes once it has done its work, as Close and Reopen
+ * do: the focus moves to the nearest control left, not the top of the page.
+ */
+function focusNearOnceGone(): void {
+  const from = document.activeElement;
+  if (from instanceof HTMLElement && from !== document.body) refocusWhenGone(from, ...beside(from));
+}
 
 /** A field for a folder's path, and Open. The phone's Start uses it too. */
 export function OpenFolder(p: { label: string }) {
@@ -81,12 +91,13 @@ function RecentlyClosed() {
                   small
                   label={`Reopen ${x.name}`}
                   busyLabel={opening.busy === x.id ? "Opening..." : undefined}
-                  onClick={() =>
+                  onClick={() => {
+                    focusNearOnceGone();
                     void opening.run(async () => {
                       const failed = await app.openProject(x.root);
                       if (failed) throw new Error(failed);
-                    }, x.id)
-                  }
+                    }, x.id);
+                  }}
                 >
                   Reopen
                 </OwnerButton>
@@ -147,10 +158,17 @@ export function ProjectsTab() {
                 <SessionCount sessions={sessions.filter((s) => s.projectId === x.id && s.state !== "exited")} />
               </td>
               <td class="table-actions">
-                <OwnerButton small onClick={() => rename(x.id, x.name)}>
+                <OwnerButton small label={`Rename ${x.name}`} onClick={() => rename(x.id, x.name)}>
                   Rename
                 </OwnerButton>
-                <OwnerButton small onClick={() => void app.closeProject(x.id)}>
+                <OwnerButton
+                  small
+                  label={`Close ${x.name}`}
+                  onClick={() => {
+                    focusNearOnceGone();
+                    void app.closeProject(x.id);
+                  }}
+                >
                   Close
                 </OwnerButton>
               </td>
