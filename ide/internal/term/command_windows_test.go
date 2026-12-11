@@ -28,6 +28,31 @@ func TestBatchFileArgumentsCannotRunCommands(t *testing.T) {
 	}
 }
 
+// cmd.exe reads & and ^ in the batch file's own path as commands unless the
+// path is quoted, and a path holds them only when it has no space to make
+// syscall.EscapeArg quote it.
+func TestABatchFileRunsFromAFolderNamedWithCmdsCharacters(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a&b^c(d)")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ran := filepath.Join(t.TempDir(), "ran")
+	bat := filepath.Join(dir, "x.cmd")
+	if err := os.WriteFile(bat, []byte("@echo ran>\""+ran+"\"\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager()
+	defer m.CloseAll()
+	tm, err := m.Start(Spec{Dir: t.TempDir(), Argv: []string{bat, "plain"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, tm)
+	if _, err := os.Stat(ran); err != nil {
+		t.Errorf("the batch file did not run: exit %d", tm.ExitCode())
+	}
+}
+
 func TestNPMShimRunsNodeOnItsScript(t *testing.T) {
 	dir := t.TempDir()
 	shim := filepath.Join(dir, "tool.cmd")
