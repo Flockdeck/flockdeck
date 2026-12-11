@@ -24,7 +24,12 @@ export function placeTabStop(box: HTMLElement, item: string, last: string | unde
     (last === undefined ? undefined : items.find((el) => itemKey(el) === last)) ??
     items.find((el) => ["aria-current", "aria-selected", "aria-pressed"].some((a) => el.getAttribute(a) === "true")) ??
     items[0];
-  for (const el of all) el.tabIndex = el === stop ? 0 : -1;
+  // Only rows whose stop changes are written: a folder of thousands of rows
+  // places the stop again on every row added.
+  for (const el of all) {
+    const want = el === stop ? "0" : "-1";
+    if (el.getAttribute("tabindex") !== want) el.setAttribute("tabindex", want);
+  }
   return stop;
 }
 
