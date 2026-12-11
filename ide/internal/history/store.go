@@ -120,33 +120,7 @@ func (s *DiskStore) appendLine(l line) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(s.logPath(), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	// A write the disk had no room for may have left part of a line. This
-	// one starts on a line of its own, or it would be read as that one's
-	// end and lost with it.
-	end := fi.Size()
-	if last := make([]byte, 1); end > 0 {
-		if _, err := f.ReadAt(last, end-1); err != nil {
-			return err
-		}
-		if last[0] != '\n' {
-			b = append([]byte{'\n'}, b...)
-		}
-	}
-	if _, err := f.Write(append(b, '\n')); err != nil {
-		// What part of it was written goes, so the log ends with a whole line.
-		_ = f.Truncate(end)
-		return err
-	}
-	return f.Close()
+	return store.AppendLine(s.logPath(), b)
 }
 
 // Add keeps data, if it is new, then the entry.

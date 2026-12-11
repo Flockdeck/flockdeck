@@ -19,6 +19,8 @@ Fixes:
 - After the disk ran out of room during a local history write, the next
   version recorded could be lost along with the cut-short one. Each now
   starts on a line of its own, and a write that fails is taken back.
+- The audit log does the same: an entry written after a write the disk
+  cut short is no longer lost with it.
 
 ## v1.0.10 (11 December 2026)
 
