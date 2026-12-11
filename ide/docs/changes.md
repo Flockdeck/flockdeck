@@ -90,6 +90,9 @@ Fixes:
   every tab of every editor group again, only when a file becomes saved
   or unsaved.
 
+- A minimised window stops asking the host for its sessions' memory and
+  processor use every two seconds, and asks again when it is shown.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no
