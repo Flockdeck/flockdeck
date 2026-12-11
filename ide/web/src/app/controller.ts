@@ -4,6 +4,7 @@ import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
+import type { TodoScope } from "../todo/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
@@ -28,7 +29,7 @@ import { createStore, type Store } from "./store.ts";
 import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
@@ -129,6 +130,10 @@ export interface State {
   toast: Toast | undefined;
   /** The notices this window has shown, newest first. */
   notices: Notice[];
+  /** Which files the TODO view lists. */
+  todoScope: TodoScope;
+  /** The file Files is asked to show and select; n tells one ask from the next. */
+  selectInFiles: { path: string; n: number } | undefined;
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
   /** What this window answered, by request id. */
@@ -227,7 +232,7 @@ export class Controller {
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
-      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [],
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
@@ -1080,24 +1085,63 @@ export class Controller {
 
   /** Closes a tab, asking first if it holds unsaved text. A session keeps running. */
   close(id: string): void {
+    this.closeTabs([id]);
+  }
+
+  /** Closes tabs, asking once about those that hold unsaved text and closing the rest at once. */
+  closeTabs(ids: readonly string[]): void {
+    const asks: { id: string; key: string }[] = [];
+    for (const id of ids) {
+      const held = this.#tabHeld(id);
+      const b = held && this.buffers.get(held);
+      if (b && isDirty(b)) asks.push({ id, key: held! });
+      else this.#shut(id);
+    }
+    if (asks.length) this.store.set({ dialog: { kind: "unsaved", keys: asks.map((a) => a.key), then: () => asks.forEach((a) => this.#shut(a.id)) } });
+  }
+
+  /** Whether a tab holds text not yet saved. */
+  unsaved(tab: Tab): boolean {
+    const held = this.#heldOnlyBy(tab);
+    const b = held && this.buffers.get(held);
+    return !!b && isDirty(b);
+  }
+
+  /** Shows a file in Files, its folders opened and its row selected, in the checkout it is of. */
+  selectInFiles(file: { path: string; checkout: string }): void {
+    if (file.checkout !== this.state.checkout) this.setCheckout(file.checkout);
+    this.showPane("files");
+    this.store.set({ selectInFiles: { path: file.path, n: (this.state.selectInFiles?.n ?? 0) + 1 } });
+  }
+
+  pinTab(id: string, on: boolean): void {
+    this.setLayout(pinTab(this.state.layout, id, on));
+  }
+
+  /** Puts the tabs of a group into the group beside it, or with all, every group's into one. */
+  unsplit(group: number | "all"): void {
+    this.setLayout(group === "all" ? unsplitAll(this.state.layout) : unsplit(this.state.layout, group));
+  }
+
+  #tabHeld(id: string): string | undefined {
+    const at = find(this.state.layout, id);
+    return at && this.#heldOnlyBy(this.state.layout.groups[at.group]!.tabs[at.index]!);
+  }
+
+  #shut(id: string): void {
     const at = find(this.state.layout, id);
     if (!at) return;
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
     const held = this.#heldOnlyBy(tab);
-    const shut = () => {
-      if (held) this.buffers.forget(held);
-      dropClipboard(id);
-      const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
-      if (signinTerm) {
-        this.store.set({ signinTerm: undefined });
-        this.#dropTerminal(signinTerm);
-        void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
-      }
-      this.setLayout(closeTab(this.state.layout, id));
-    };
-    const b = held && this.buffers.get(held);
-    if (b && isDirty(b)) return this.store.set({ dialog: { kind: "unsaved", keys: [held!], then: shut } });
-    shut();
+    if (held) this.buffers.forget(held);
+    dropClipboard(id);
+    const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
+    if (signinTerm) {
+      this.store.set({ signinTerm: undefined });
+      this.#dropTerminal(signinTerm);
+      void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
+    }
+    this.setLayout(closeTab(this.state.layout, id));
   }
 
   /**

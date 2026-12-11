@@ -72,6 +72,12 @@ function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone
   );
 }
 
+/** The folders that hold a path, outermost first: a/b/c.ts is in a and a/b. */
+export const foldersOf = (path: string): string[] => {
+  const parts = path.split("/").slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+};
+
 export function FileTree() {
   const app = useApp();
   // Only what the tree shows: a caret move or a keystroke elsewhere does not
@@ -149,6 +155,25 @@ export function FileTree() {
     setEdit(undefined);
     void load("");
   }, [root, treeTick]);
+
+  // Select in Files: the file's folders are opened and read, then its row is selected.
+  const asked = useSelect(app.store, (s) => s.selectInFiles);
+  const focusRow = useRef<(path: string) => void>(undefined);
+  const selecting = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!asked) return;
+    const folders = foldersOf(asked.path);
+    selecting.current = asked.path;
+    setOpen((o) => new Set([...o, ...folders]));
+    void Promise.all(folders.filter((f) => !Array.isArray(dirs[f])).map((f) => load(f)));
+  }, [asked?.n]);
+  useEffect(() => {
+    const path = selecting.current;
+    if (!path) return;
+    if (!["", ...foldersOf(path)].every((f) => Array.isArray(dirs[f]))) return;
+    selecting.current = undefined;
+    focusRow.current?.(path);
+  });
 
   const rowWindow = useRef<WindowControl>(undefined);
   if (!project) return <ToolHeader title="Files" />;
@@ -321,6 +346,7 @@ export function FileTree() {
     if (index < 0) return find();
     rowWindow.current?.reveal(index, find);
   };
+  focusRow.current = focusPath;
   everyRow.current = {
     count: lines.length,
     name: (i) => {

@@ -166,7 +166,10 @@ func initParams(s *server, program string) any {
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				// Plain text only: no snippets, and edits beside the one at
 				// the place (auto-imports) are not asked for.
-				"completion": map[string]any{"completionItem": map[string]any{"snippetSupport": false}},
+				"completion": map[string]any{"completionItem": map[string]any{
+					"snippetSupport":      false,
+					"documentationFormat": []string{"plaintext", "markdown"},
+				}},
 				"codeAction": map[string]any{
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": actionKinds}},
 					"resolveSupport":           map[string]any{"properties": []string{"edit"}},

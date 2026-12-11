@@ -265,7 +265,7 @@ export function completionSource(on: () => Intelligence | undefined) {
     if (!found || found.items.length === 0 || ctx.aborted) return null;
     const from = word?.from ?? ctx.pos;
     const options = found.items.map((it): Completion => {
-      const option: Completion = { label: it.label, ...(it.detail ? { detail: it.detail } : {}) };
+      const option: Completion = { label: it.label, ...(it.detail ? { detail: it.detail } : {}), ...(it.doc ? { info: () => completionDoc(it.doc!) } : {}) };
       const e = it.edit;
       if (!e) return { ...option, apply: it.text };
       // The server's own start, which may be before the word (a "fmt." it
@@ -281,6 +281,14 @@ export function completionSource(on: () => Intelligence | undefined) {
     });
     return { from, options, ...(found.incomplete ? {} : { validFor: /^[\w$]*$/ }) };
   };
+}
+
+/** A completion item's documentation, shown beside the list while the item is chosen. */
+export function completionDoc(doc: string): HTMLElement {
+  const dom = document.createElement("div");
+  dom.className = "lsp-card lsp-completion-doc";
+  dom.textContent = plain(doc);
+  return dom;
 }
 
 const asker = Facet.define<() => Intelligence | undefined, () => Intelligence | undefined>({

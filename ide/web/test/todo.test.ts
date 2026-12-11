@@ -7,7 +7,7 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ResultsDock } from "../src/editor/lsp/Results.tsx";
 import { DockArea, PaneLayer } from "../src/dock/Panes.tsx";
-import { todoWords } from "../src/todo/model.ts";
+import { inScope, todoWords } from "../src/todo/model.ts";
 import { byFile } from "../src/files/byfile.ts";
 import { focusResultsSoon } from "../src/app/dockfocus.ts";
 import { fakeDesk } from "./fakedesk.ts";
@@ -82,4 +82,30 @@ test("the view catches up while files keep changing, without waiting for them to
     seen = view.root.textContent!.includes("2 items in 1 file");
   }
   assert.ok(seen, "the view still shows the items from before the writing began");
+});
+
+test("the view lists the items of the project, the file on screen, or the changed files", { timeout: 20000 }, async (t) => {
+  assert.deepEqual(inScope([{ path: "a" }, { path: "b" }], "file", "b", new Set()), [{ path: "b" }]);
+  assert.deepEqual(inScope([{ path: "a" }, { path: "b" }], "changed", undefined, new Set(["a"])), [{ path: "a" }]);
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  host.files.get(p.id)!.set("main.go", { text: "// TODO: one\n", version: 1 });
+  host.files.get(p.id)!.set("run.py", { text: "# TODO two\n", version: 1 });
+  host.changes.set(p.id, [{ path: "run.py", status: "M" } as never]);
+  await settled(() => app.refreshStatus());
+  await settled(() => app.openFile("main.go"));
+  app.showDock("todo");
+  const view = await mount(h(App.Provider, { value: app }, h(ResultsDock, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("2 items in 2 files"));
+  const pick = (label: string) => settled(() => [...view.root.querySelectorAll<HTMLButtonElement>('[aria-label="Show TODO items of"] button')].find((b) => b.textContent === label)!.click());
+  await pick("Current file");
+  assert.match(view.root.textContent!, /1 item in 1 file/);
+  assert.match(view.root.textContent!, /main\.go/);
+  await pick("Changed files");
+  assert.match(view.root.textContent!, /run\.py/);
+  assert.doesNotMatch(view.root.textContent!, /main\.go/);
+  await settled(() => app.close(app.activeTabId()!));
+  await pick("Current file");
+  assert.match(view.root.textContent!, /No TODO items in the current file/);
 });
