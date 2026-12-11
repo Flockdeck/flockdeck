@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useAction } from "../../app/action.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, ErrorText } from "../../controls/index.ts";
 import "./cards.css";
 import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
@@ -21,7 +21,7 @@ const seenBy = new WeakMap<object, Set<string>>();
 
 export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void }) {
   const app = useApp();
-  const { requests, answers } = useAppState();
+  const { requests, answers } = useAppPick("requests", "answers", "conn");
   let seen = seenBy.get(app);
   if (!seen) seenBy.set(app, (seen = new Set()));
   for (const r of requests) {
@@ -77,7 +77,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
 
 function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
   const app = useApp();
-  const { answers, conn } = useAppState();
+  const { answers, conn } = useAppPick("answers", "conn");
   const r = p.request;
   const c = card(r, p.session.checkout);
   const [reason, setReason] = useState("");

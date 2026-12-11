@@ -4,7 +4,7 @@ import { Fragment } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
@@ -21,7 +21,7 @@ import type { DiffLineAt } from "../../review/draftComments.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
-  const { status, statusError, projectId, conn } = useAppState();
+  const { status, statusError, projectId, conn } = useAppPick("status", "statusError", "projectId", "conn", "projects");
   useEffect(() => {
     if (conn.status === "connected") void app.refreshStatus();
   }, [projectId, conn.status]);
@@ -44,7 +44,7 @@ export function Review(p: { onOpen: (path: string) => void }) {
 /** A merge card for each working tree with a branch of its own to merge. */
 function Merges() {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId", "conn");
   const skip = app.watchOnly;
   const checks = useLoad(
     () => app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).catch(() => undefined),
@@ -88,7 +88,7 @@ function Merges() {
 
 function Changes(p: { onOpen: (path: string) => void }) {
   const app = useApp();
-  const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, checkout } = useAppState();
+  const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, checkout } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "conn");
   const [shown, setShown] = useState<string>();
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
   const s = typeof status === "object" ? status : undefined;

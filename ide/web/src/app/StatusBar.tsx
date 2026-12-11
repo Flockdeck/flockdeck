@@ -1,6 +1,6 @@
 // The line along the bottom of the window: what needs attention, and where the cursor is.
 import { useContext } from "preact/hooks";
-import { useApp, useAppState } from "./ctx.ts";
+import { useApp, useAppPick } from "./ctx.ts";
 import { isSmall } from "./layout.ts";
 import { plural } from "./text.ts";
 import { setupStep } from "../claude/setup.ts";
@@ -13,7 +13,7 @@ import { shared } from "../trees/model.ts";
 
 export function StatusBar() {
   const app = useApp();
-  const { conn, sessions = [], status, cursor, width, projectId, relayDown, layout } = useAppState();
+  const { conn, sessions = [], status, cursor, width, projectId, relayDown, layout } = useAppPick("conn", "sessions", "status", "cursor", "width", "projectId", "relayDown", "layout");
   const setup = setupStep(useContext(RemoteContext) !== undefined, layout);
   if (conn.status !== "connected") {
     const seen = conn.status === "disconnected" ? conn.lastSeen : undefined;

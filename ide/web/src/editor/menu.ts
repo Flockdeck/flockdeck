@@ -60,9 +60,9 @@ export function editorItems(
     const at = posAt(state.doc, pos);
     if (word) {
       items.push(
-        { label: "Go to definition", hint: key("Mod+KeyB"), separated: true, run: () => on.definition(at, word) },
-        { label: "Find usages", hint: key("Alt+F7"), run: () => on.usages(at, word) },
-        { label: "Rename...", hint: key("Shift+F6"), disabled: locked, run: () => on.rename(at, word) },
+        { label: "Go to definition", hint: key(editorKey("definition")), separated: true, run: () => on.definition(at, word) },
+        { label: "Find usages", hint: key(editorKey("usages")), run: () => on.usages(at, word) },
+        { label: "Rename...", hint: key(editorKey("rename")), disabled: locked, run: () => on.rename(at, word) },
       );
     }
     items.push({ label: "Reformat code", hint: key(editorKey("format")), separated: !word, disabled: locked, run: () => void formatCode(view) });

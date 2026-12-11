@@ -4,7 +4,7 @@ import { useEffect } from "preact/hooks";
 import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
@@ -23,7 +23,9 @@ const amendText = (last: LastCommit) =>
 
 export function ChangesTool() {
   const app = useApp();
-  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppState();
+  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
+    "status", "statusError", "projectId", "checkout", "sessions", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
+  );
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
   const menu = useMenu();

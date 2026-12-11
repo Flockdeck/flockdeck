@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
-import { useApp, useAppState, useEpoch } from "../../app/ctx.ts";
+import { useApp, useAppPick, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
 import { attachToSession, restart } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
@@ -17,7 +17,7 @@ const sizeKey = "flockdeck.phone.textSize";
 
 export function PhoneTerminal(p: { session: Session }) {
   const app = useApp();
-  const { conn, everConnected, requests } = useAppState();
+  const { conn, everConnected, requests } = useAppPick("conn", "everConnected", "requests");
   const box = useRef<HTMLDivElement>(null);
   const held = useRef<Held>(undefined);
   const picker = useRef<HTMLInputElement>(null);

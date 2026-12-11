@@ -1,6 +1,6 @@
 // What the review views read. Each reads it again after a check or a commit.
 import type { ChecksState, MergeState } from "../../../proto/ts/proto.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { stoppedWorking, vcsTouches } from "./model.ts";
 
@@ -8,7 +8,7 @@ type At = { projectId: string; checkout: string };
 
 function useReview<T>(checkout: string, skip: boolean, read: (at: At) => Promise<T>) {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId", "projects", "sessions");
   const at = { projectId: projectId!, checkout };
   return useLoad(() => read(at), [projectId, checkout], {
     skip: skip || !projectId,

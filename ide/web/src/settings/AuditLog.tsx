@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import type { AuditEntry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, ErrorText } from "../controls/index.ts";
-import { useApp } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { DeviceDialog, useDevices, type Asked } from "../devices/Devices.tsx";
 import { deviceName, who } from "../devices/model.ts";
@@ -12,6 +12,7 @@ import { actions, matches, revocable, whatText, whenText } from "./audit.ts";
 
 export function AuditLog() {
   const app = useApp();
+  useAppPick("conn");
   const devs = useDevices();
   const { devices, owner } = devs;
   const [asked, setAsked] = useState<Asked>();

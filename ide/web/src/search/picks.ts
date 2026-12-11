@@ -1,5 +1,8 @@
-// Which matches of a replace preview are replaced.
-import type { ReplacePick, ReplacePreview } from "../../../proto/ts/proto.ts";
+// Which matches of a replace preview are replaced, and the shape of one change on a line.
+import type { ReplaceMatch, ReplacePick, ReplacePreview } from "../../../proto/ts/proto.ts";
+
+/** One change on a line: the text around it, what goes and what comes. */
+export type LineChange = Pick<ReplaceMatch, "line" | "before" | "text" | "with" | "after">;
 
 /** The matches the user took out, as "path#index". All others are picked. */
 export type Unpicked = ReadonlySet<string>;

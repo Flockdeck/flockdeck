@@ -114,7 +114,7 @@ test("the file tree has its own menu, by right click and by keyboard, and its re
   t.after(() => view.unmount());
   const row = async () => {
     for (let i = 0; i < 100; i++) {
-      const r = [...view.root.querySelectorAll<HTMLElement>("button")].find((x) => x.textContent?.includes("a.txt"));
+      const r = [...view.root.querySelectorAll<HTMLElement>("[role=treeitem]")].find((x) => x.textContent?.includes("a.txt"));
       if (r) return r;
       await settled();
     }

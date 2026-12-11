@@ -2,12 +2,23 @@ import { createContext } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Controller, State } from "./controller.ts";
 import { latest } from "./latest.ts";
-import { useStore } from "./store.ts";
+import { useSelect } from "./store.ts";
 import { bindingOf, changedOn, comboLabel, onMac, type Shortcut } from "../settings/model.ts";
 
 export const App = createContext<Controller>(null as unknown as Controller);
 export const useApp = (): Controller => useContext(App);
-export const useAppState = (): State => useStore(useApp().store);
+/**
+ * The named parts of the window's state, drawn again only when one of them
+ * changes. Components read the state through this, never the whole store:
+ * the whole store changes with every caret move (test/appstate.test.ts).
+ */
+export function useAppPick<K extends keyof State>(...keys: K[]): Pick<State, K> {
+  return useSelect(useApp().store, (s) => {
+    const picked = {} as Pick<State, K>;
+    for (const k of keys) picked[k] = s[k];
+    return picked;
+  });
+}
 
 /** Whether this much time has passed, so quick loads do not flash. */
 export function useDelayed(ms = 300): boolean {
@@ -74,7 +85,7 @@ export const nextEpoch = (epoch: number, was: State["conn"], now: State["conn"])
 
 /** The keys an action has now, as written on screen. */
 export function useKeys() {
-  const { settings } = useAppState();
+  const { settings } = useAppPick("settings");
   return (id: Shortcut) => comboLabel(bindingOf(id, changedOn(settings)), isMac());
 }
 

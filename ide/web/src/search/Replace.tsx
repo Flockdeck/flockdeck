@@ -4,12 +4,13 @@ import { useState } from "preact/hooks";
 import type { ReplacePreview, ReplacePreviewParams, ReplaceResult } from "../../../proto/ts/proto.ts";
 import { MaxReplaceMatches } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { plural } from "../app/text.ts";
 import { Announce, Button, Checkbox, ErrorText, Input, Placeholder } from "../controls/index.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
+import { MatchText } from "./MatchText.tsx";
 import "./replace.css";
 
 type Asked = Omit<ReplacePreviewParams, "projectId" | "checkout">;
@@ -33,7 +34,7 @@ function saidText(shown: { asked: Asked; preview: ReplacePreview } | undefined, 
 
 export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) {
   const app = useApp();
-  const { projectId, checkout } = useAppState();
+  const { projectId, checkout } = useAppPick("projectId", "checkout", "conn");
   const [query, setQuery] = useState(tab.query ?? "");
   const [replacement, setReplacement] = useState("");
   const [caseSensitive, setCase] = useState(tab.caseSensitive ?? false);
@@ -130,13 +131,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
                 {f.matches.map((m, i) => (
                   <div class="replace-match" key={i}>
                     <Checkbox label={`Line ${m.line} of ${f.path}`} hideLabel checked={!held && !unpicked.has(keys[i]!)} disabled={held} onChange={(on) => toggle([keys[i]!], on)} />
-                    <span class="replace-line muted">{m.line}</span>
-                    <code class="replace-text">
-                      {m.before}
-                      <del>{m.text}</del>
-                      <ins>{m.with}</ins>
-                      {m.after}
-                    </code>
+                    <MatchText m={m} />
                   </div>
                 ))}
               </section>

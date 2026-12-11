@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { useRoles } from "../../team/state.ts";
 import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
 import { branchError, checkoutName, efforts, imageTypes, models, permissionModes, setupURL, termSize } from "../model.ts";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
-  const { projectId, checkout, status, conn } = useAppState();
+  const { projectId, checkout, status, conn } = useAppPick("projectId", "checkout", "status", "conn", "projects");
   const git = typeof status === "object";
   const [where, setWhere] = useState<"worktree" | "shared">("worktree");
   const [branch, setBranch] = useState("");

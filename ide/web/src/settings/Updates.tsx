@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { Row } from "./Row.tsx";
 import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine } from "./model.ts";
 import { versionName } from "../app/text.ts";
@@ -12,7 +12,7 @@ type Asking = { what: "restart" | "install"; version?: string } | { what: "quit"
 
 export function Updates() {
   const app = useApp();
-  const { settings, conn, sessions } = useAppState();
+  const { settings, conn, sessions } = useAppPick("settings", "conn", "sessions");
   const [status, setStatus] = useState<UpdateStatus>();
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");

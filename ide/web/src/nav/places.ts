@@ -1,6 +1,8 @@
 // Places in files, as plain values: where Back and Forward go, the files and
 // places seen last, and bookmarks.
 
+import { parseJSON } from "../app/storage.ts";
+
 /** A caret position in a file of a checkout. Line and col count from 1. */
 export interface Place {
   checkout: string;
@@ -85,12 +87,7 @@ const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) 
 export function parsePlaces(text: string | null, lines: false, max: number): FilePlace[];
 export function parsePlaces(text: string | null, lines: true, max: number): Place[];
 export function parsePlaces(text: string | null, lines: boolean, max: number): FilePlace[] {
-  let v: unknown;
-  try {
-    v = JSON.parse(text ?? "[]");
-  } catch {
-    return [];
-  }
+  const v = parseJSON(text);
   if (!Array.isArray(v)) return [];
   const out: FilePlace[] = [];
   for (const p of v) {

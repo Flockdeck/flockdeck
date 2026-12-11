@@ -319,7 +319,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.codeActions` | Owner | |
+| `lsp.prepareRename` | Owner | |
 | `lsp.rename` | Owner | |
+| `lsp.signatureHelp` | Owner | |
+| `lsp.inlayHints` | Owner | |
 | `lsp.completion` | Owner | |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |

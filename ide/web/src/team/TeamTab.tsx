@@ -1,10 +1,10 @@
 // The team of a project: who started whom, what a
 // finished helper answered, the roles, and starting a team.
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { StateDot, ToolHeader } from "../app/bits.tsx";
 import { dot, termSize } from "../sessions/model.ts";
@@ -13,6 +13,7 @@ import { nodeLine, tree, type Node } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
+import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 
 // The role a team starts with, if the project has one of this name.
@@ -20,6 +21,7 @@ const managerRole = "manager";
 
 function Results({ node }: { node: Node }) {
   const app = useApp();
+  useAppPick("conn");
   const team = useTeam();
   // Only an Owner may read what a helper returned.
   const results = useLoad(
@@ -46,7 +48,7 @@ function Results({ node }: { node: Node }) {
 /** The roles of a project and the nodes of its team. */
 function useNodes() {
   const app = useApp();
-  const { sessions = [], projectId } = useAppState();
+  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn");
   const team = useTeam();
   const roles = useRoles([team], app.watchOnly);
   const nodes = projectId ? tree(sessions, team?.helpers ?? [], projectId) : [];
@@ -63,8 +65,11 @@ function NodeDot({ node, sessions }: { node: Node; sessions: Session[] }) {
 /** The Team tool window. Arrows move in it. */
 export function TeamTool() {
   const app = useApp();
+  useAppPick("conn");
   const { nodes, roleName, sessions } = useNodes();
   const why = app.whyReadOnly;
+  const lines = useRef<HTMLDivElement>(null);
+  useRoving(lines, ".team-line");
   const arrows = (e: KeyboardEvent) => {
     const items = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-line");
     if (arrowFocus(e.key, items, e.target)) e.preventDefault();
@@ -72,13 +77,14 @@ export function TeamTool() {
   return (
     <>
       <ToolHeader title="Team" />
-      <div class="tool-body" onKeyDown={arrows}>
+      <div class="tool-body" ref={lines} onKeyDown={arrows}>
         {nodes.length === 0 && <Placeholder>No helpers yet</Placeholder>}
         {nodes.map((n) => (
           <button
             key={n.id}
             type="button"
             class="row team-line"
+            data-key={n.id}
             style={{ paddingLeft: `${10 + 16 * n.depth}px` }}
             disabled={!n.open}
             onClick={() => app.openSession(n.id)}
@@ -109,6 +115,7 @@ export function TeamTool() {
 
 export function TeamTab() {
   const app = useApp();
+  useAppPick("conn");
   const { team, roles, nodes, roleName, projectId, sessions } = useNodes();
   const [picked, setPicked] = useState<string>();
   const [task, setTask] = useState("");
@@ -127,6 +134,8 @@ export function TeamTab() {
       app.openSession(s.id);
     });
 
+  const graph = useRef<HTMLDivElement>(null);
+  useRoving(graph, ".team-node");
   const arrows = (e: KeyboardEvent) => {
     const items = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-node");
     if (arrowFocus(e.key, items, e.target)) e.preventDefault();
@@ -141,10 +150,10 @@ export function TeamTab() {
           </div>
         ))}
         {nodes.length === 0 && <Placeholder>No helpers yet</Placeholder>}
-        <div onKeyDown={arrows}>
+        <div ref={graph} onKeyDown={arrows}>
           {nodes.map((n) => (
             <div key={n.id} class={n.depth ? "team-branch" : undefined} style={n.depth > 1 ? { marginLeft: `${(n.depth - 1) * 44}px` } : undefined}>
-              <button type="button" class="team-node" aria-pressed={n.id === withResults?.id} onClick={() => setPicked(n.id)} onDblClick={() => n.open && app.openSession(n.id)}>
+              <button type="button" class="team-node" data-key={n.id} aria-pressed={n.id === withResults?.id} onClick={() => setPicked(n.id)} onDblClick={() => n.open && app.openSession(n.id)}>
                 <NodeDot node={n} sessions={sessions} />
                 <span>
                   <b>{n.name}</b>

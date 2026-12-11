@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { Placeholder } from "../../controls/index.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
@@ -22,7 +22,7 @@ export function Search(p: {
   file?: ComponentChildren;
 }) {
   const app = useApp();
-  const { projectId, treeTick } = useAppState();
+  const { projectId, treeTick } = useAppPick("projectId", "treeTick");
   const buffers = useStore(app.buffers.store).all;
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; state: SearchState }>();
   const query = p.query.trim();

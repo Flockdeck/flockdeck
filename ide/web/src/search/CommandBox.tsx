@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { plural } from "../app/text.ts";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
@@ -121,7 +121,7 @@ const typingPause = 200;
 
 export function CommandBox() {
   const app = useApp();
-  const { command, projectId, checkout, sessions = [], conn } = useAppState();
+  const { command, projectId, checkout, sessions = [], conn } = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "dockOpen", "dockActive");
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
   const [at, setAt] = useState(0);

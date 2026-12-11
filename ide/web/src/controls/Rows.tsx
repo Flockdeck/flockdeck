@@ -11,19 +11,29 @@ export function TreeRow(p: {
   onKeyDown?: (e: KeyboardEvent) => void;
   children: ComponentChildren;
 }) {
+  // A treeitem, as the WAI-ARIA tree pattern has it: a button cannot take that
+  // role, so Enter and Space choose it here. The tree it is in, with
+  // useRoving, decides which row is the Tab stop.
   return (
-    <button
-      type="button"
+    <div
+      role="treeitem"
+      tabIndex={-1}
       class={"row tree-row" + (p.selected ? " is-selected" : "")}
       style={{ paddingLeft: `${10 + 12 * p.depth}px` }}
+      aria-level={p.depth + 1}
       aria-expanded={p.expanded}
       aria-current={p.selected ? "true" : undefined}
       data-path={p.path}
       onClick={p.onClick}
-      onKeyDown={p.onKeyDown}
+      onKeyDown={(e) => {
+        p.onKeyDown?.(e);
+        if (e.defaultPrevented || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        p.onClick?.();
+      }}
     >
       {p.children}
-    </button>
+    </div>
   );
 }
 

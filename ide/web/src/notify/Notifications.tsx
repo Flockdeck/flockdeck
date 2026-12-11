@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { Button, Dialog, Switch } from "../controls/index.ts";
 import { PushDevices } from "./PushDevices.tsx";
 
@@ -7,7 +7,7 @@ const cannot = "This browser cannot show notifications from this page.";
 
 export function NotificationSettings() {
   const app = useApp();
-  const { notify } = useAppState();
+  const { notify } = useAppPick("notify");
   const [permission, setPermission] = useState(() => app.notifier.permission());
   const [said, setSaid] = useState<string>();
 

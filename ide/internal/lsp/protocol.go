@@ -46,7 +46,7 @@ type workspaceEdit struct {
 // capabilities are the requests a server said it answers, of those that
 // clients need not assume.
 type capabilities struct {
-	formatting, rangeFormatting, folding, symbols bool
+	formatting, rangeFormatting, folding, symbols, prepareRename, signatureHelp, inlayHints bool
 }
 
 func (c *capabilities) UnmarshalJSON(b []byte) error {
@@ -55,6 +55,9 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		RangeFormatting json.RawMessage `json:"documentRangeFormattingProvider"`
 		Folding         json.RawMessage `json:"foldingRangeProvider"`
 		Symbols         json.RawMessage `json:"documentSymbolProvider"`
+		Rename          json.RawMessage `json:"renameProvider"`
+		SignatureHelp   json.RawMessage `json:"signatureHelpProvider"`
+		InlayHints      json.RawMessage `json:"inlayHintProvider"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
@@ -64,7 +67,15 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		s := string(v)
 		return s != "" && s != "false" && s != "null"
 	}
-	*c = capabilities{formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding), symbols: offered(raw.Symbols)}
+	// Rename is true or its options; only the options can offer prepareRename.
+	var rename struct {
+		Prepare bool `json:"prepareProvider"`
+	}
+	_ = json.Unmarshal(raw.Rename, &rename)
+	*c = capabilities{
+		formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding), symbols: offered(raw.Symbols),
+		prepareRename: rename.Prepare, signatureHelp: offered(raw.SignatureHelp), inlayHints: offered(raw.InlayHints),
+	}
 	return nil
 }
 
@@ -103,9 +114,15 @@ func initParams(s *server, program string) any {
 				"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"definition":         map[string]any{},
 				"references":         map[string]any{},
-				"rename":             map[string]any{},
-				"formatting":         map[string]any{},
-				"rangeFormatting":    map[string]any{},
+				"rename":             map[string]any{"prepareSupport": true},
+				// Plain labels with the parameters' places in them.
+				"signatureHelp": map[string]any{"signatureInformation": map[string]any{
+					"documentationFormat":  []string{"plaintext", "markdown"},
+					"parameterInformation": map[string]any{"labelOffsetSupport": true},
+				}},
+				"inlayHint":       map[string]any{},
+				"formatting":      map[string]any{},
+				"rangeFormatting": map[string]any{},
 				// Whole lines, as the editor folds them.
 				"foldingRange": map[string]any{"lineFoldingOnly": true},
 				// A tree, so a file's structure shows what holds what.
@@ -114,7 +131,7 @@ func initParams(s *server, program string) any {
 				// the place (auto-imports) are not asked for.
 				"completion": map[string]any{"completionItem": map[string]any{"snippetSupport": false}},
 				"codeAction": map[string]any{
-					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}},
+					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": actionKinds}},
 					"resolveSupport":           map[string]any{"properties": []string{"edit"}},
 					"dataSupport":              true,
 				},

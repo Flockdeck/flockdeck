@@ -11,7 +11,7 @@ export const defaults: Settings = {
   updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
   history: { keepDays: 30, maxMB: 256 },
-  editor: { foldGutter: true },
+  editor: { foldGutter: true, inlayHints: false },
   todo: ["TODO", "FIXME", "HACK", "XXX"],
 };
 
@@ -128,7 +128,7 @@ export function comboOf(e: Pressed, mac: boolean): string | undefined {
   return pressedCombo(e, mac);
 }
 
-const symbols: Record<string, string> = { Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]" };
+const symbols: Record<string, string> = { Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Period: "." };
 
 export function comboLabel(combo: string, mac: boolean): string {
   const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
@@ -141,7 +141,9 @@ export function comboLabel(combo: string, mac: boolean): string {
  * editor's, also where the app gives one of them to an action (Alt+J, Next
  * session that needs you).
  */
-export type EditorKey = "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format";
+export type EditorKey =
+  | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format"
+  | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -157,6 +159,15 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // Cmd+Option+L on a Mac is Chrome's Downloads and Ctrl+Option is
   // VoiceOver's, so Ctrl+Shift+L, which no browser or macOS binds.
   { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL", mac: "Ctrl+Shift+KeyL" },
+  { id: "definition", label: "Go to definition", keys: "Mod+KeyB" },
+  { id: "usages", label: "Find usages", keys: "Alt+F7" },
+  { id: "rename", label: "Rename the symbol at the caret", keys: "Shift+F6" },
+  // Option+Enter, as in JetBrains IDEs, also works on a Mac, but no Mac
+  // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
+  // system's cancel key), so Ctrl+Enter, which no browser binds.
+  { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
+  // Ctrl+P, the JetBrains key, is Search here.
+  { id: "signatureHelp", label: "Show the parameters of the call", keys: "Mod+Shift+Space" },
 ];
 
 /** The keys of one of the editor's own actions, on this platform. */
@@ -192,10 +203,12 @@ export const editorKey = (id: EditorKey, mac = onMac()) => editorKeyOf(editorKey
  *   Ctrl+Z, X and M, and Ctrl+Option is VoiceOver's, so the editor's own Mac
  *   keys use Ctrl or Ctrl+Shift: Reformat is Ctrl+Shift+L, since
  *   Cmd+Option+L shows Chrome's downloads.
+ * - Cmd+. is Stop in Chrome's Mac menu (IDC_STOP in accelerators_cocoa.mm)
+ *   and cancels in macOS dialogs. Firefox's table was not read again for it.
  * - Safari's source was not read; the rules hold it to the same list.
  */
 const browser =
-  /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Minus|Equal)$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+  /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Minus|Equal)$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Mod\+Period$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 

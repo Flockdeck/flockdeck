@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Chip, Placeholder, Switch } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useStats } from "../sessions/stats.ts";
 import { chipText, context, cost, resets, spent, windowName } from "./model.ts";
 import "./usage.css";
@@ -10,7 +10,7 @@ import "./usage.css";
 /** back gives the focus to the chip that opened it. */
 function Popover({ close, back }: { close: () => void; back: () => void }) {
   const app = useApp();
-  const { usage, sessions = [] } = useAppState();
+  const { usage, sessions = [] } = useAppPick("usage", "sessions", "conn");
   const stats = useStats();
   const saving = useAction();
   const box = useRef<HTMLDivElement>(null);
@@ -101,7 +101,7 @@ function Popover({ close, back }: { close: () => void; back: () => void }) {
 }
 
 export function UsageButton() {
-  const { usage, width } = useAppState();
+  const { usage, width } = useAppPick("usage", "width");
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   return (
