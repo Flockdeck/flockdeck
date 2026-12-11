@@ -85,6 +85,9 @@ Fixes:
 - A JavaScript test file picked to run again is refused when its path,
   once tidied, starts with "-", so it cannot reach node or vitest as an
   option.
+- The file mask of Find and Replace in files reads `[0-9]` and `[!0-9]`
+  as one character of a class, or not of it, instead of as the text
+  itself. A backwards range such as `[9-0]` is refused, naming the glob.
 
 ## v1.0.11 (11 December 2026)
 

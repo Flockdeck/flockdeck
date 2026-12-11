@@ -20,11 +20,12 @@ const writeMask = (storage: Storage, projectId: string, mask: string): void => s
 /**
  * The mask that takes every file under dir, a path from the top of the
  * project, or undefined if a mask cannot say it: a mask splits at commas,
- * trims spaces and reads a leading ! as leaving out.
+ * trims spaces, reads a leading ! as leaving out, and *, ? and [ as
+ * wildcards.
  */
 export function folderMask(dir: string): string | undefined {
   const mask = dir.replace(/^\/+|\/+$/g, "") + "/";
-  if (mask === "/" || mask.includes(",") || mask.startsWith("!") || /^\s|\s\/|\/\s/.test(mask)) return undefined;
+  if (mask === "/" || /[,*?[]/.test(mask) || mask.startsWith("!") || /^\s|\s\/|\/\s/.test(mask)) return undefined;
   return new TextEncoder().encode(mask).length <= MaxMaskBytes ? mask : undefined;
 }
 

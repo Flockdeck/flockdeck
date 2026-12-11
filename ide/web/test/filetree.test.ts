@@ -269,6 +269,7 @@ test("Find in folder opens Find in files on the folder's files, and leaves the p
   assert.equal(folderMask(""), undefined, "the top is every file, no mask");
   assert.equal(folderMask("a,b"), undefined, "a comma would split the mask");
   assert.equal(folderMask("!x"), undefined, "a leading ! would leave the folder out");
+  assert.equal(folderMask("logs[1]"), undefined, "[ ] would be a class of characters");
   assert.equal(folderMask("x".repeat(MaxMaskBytes)), undefined);
 
   const { app, view } = await setup(t);
