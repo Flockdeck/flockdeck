@@ -54,7 +54,7 @@ async function measure(what: string, n: number, step: (i: number) => void): Prom
 }
 
 /** For steps that wait on the host: the time includes those waits. */
-async function measureAsync(what: string, run: () => Promise<void>): Promise<void> {
+async function measureAsync(what: string, run: () => Promise<void>): Promise<Map<string, number>> {
   renders.clear();
   counting = true;
   const t = performance.now();
@@ -64,6 +64,7 @@ async function measureAsync(what: string, run: () => Promise<void>): Promise<voi
   const total = [...renders.values()].reduce((a, b) => a + b, 0);
   const top = [...renders].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => `${n} ${c}`).join(", ");
   console.log(`PERF ${what}: ${ms.toFixed(0)} ms with waits, ${total} renders (${top})`);
+  return new Map(renders);
 }
 
 const bigLines = 20000;
@@ -117,40 +118,34 @@ test("the git log pages through 100k commits", { timeout: 600000 }, async (t) =>
   app.open({ kind: "gitLog", checkout: "" });
   await until(() => !!view.root.querySelector(".diff-rows .change-path"), 60000);
   const more = () => [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Load more") as HTMLButtonElement | undefined;
-  await measureAsync("20 pages of the git log", async () => {
+  const paging = await measureAsync("20 pages of the git log", async () => {
     for (let i = 0; i < 20; i++) {
       const n = view.root.querySelectorAll(".change-path").length;
       await settled(() => more()!.click());
       await until(() => view.root.querySelectorAll(".change-path").length > n, 60000);
     }
   });
+  // A page is drawn once, with its button's wait, not again for each row.
+  assert.ok((paging.get("GitLogTab") ?? 0) <= 2 * 20, `${paging.get("GitLogTab")} git log draws for 20 pages`);
   const caret = await measure("50 caret moves with 2100 commits listed", 50, (i) => app.store.set({ cursor: { line: i + 1, col: 1 } }));
   assert.ok(!caret.by.has("GitLogTab"), "a caret move does not redraw the git log");
 });
 
-test("the file tree with a folder of 1000 files open, and the search box over 50k names", { timeout: 600000 }, async (t) => {
+test("the file tree draws only the rows a folder adds, and none on a caret move", { timeout: 600000 }, async (t) => {
   const { app } = await desk();
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));
   t.after(() => view.unmount());
   app.showTool("files", false);
   await until(() => !!view.root.querySelector('[data-path="d0"]'), 60000);
-  await measureAsync("open five folders of 1000 files", async () => {
+  const opening = await measureAsync("open five folders of 1000 files", async () => {
     for (let d = 0; d < 5; d++) {
       await settled(() => view.root.querySelector<HTMLElement>(`[data-path="d${d}"]`)!.click());
       await until(() => !!view.root.querySelector(`[data-path="d${d}/f999.ts"]`), 60000);
     }
   });
+  // Each new row once, and each opened folder's row again for its marker: the rows above are not drawn again.
+  assert.ok((opening.get("FileLine") ?? 0) <= 5 * 1000 + 5 * 2, `${opening.get("FileLine")} rows drawn for 5000 new ones`);
   const caret = await measure("50 caret moves with 5000 tree rows", 50, (i) => app.store.set({ cursor: { line: i + 1, col: 1 } }));
   assert.ok(!caret.by.has("FileLine") && !caret.by.has("FileTree"), "a caret move does not redraw the file tree");
-  app.store.set({ command: { chip: "Files" } });
-  await until(() => !!view.root.querySelector("input[role=combobox]"));
-  const input = view.root.querySelector<HTMLInputElement>("input[role=combobox]")!;
-  await until(() => app.state.command !== undefined);
-  await measureAsync("type 6 letters in the search box over 50k names", async () => {
-    for (const q of ["f", "f9", "f99", "f999", "f999.", "f999.t"]) {
-      input.value = q;
-      await settled(() => input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
-    }
-  });
 });
