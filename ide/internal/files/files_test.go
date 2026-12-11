@@ -520,6 +520,26 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 
 // A worktree removed through vcs.worktrees.remove stayed in the watcher until
 // its project was closed.
+// files.changed goes to every client of the checkout, watching devices
+// included, so a folder inside git's own is never watched, even after the
+// owner lists it: its file names (refs, branches) would reach them.
+func TestWatchNeverReportsInsideGit(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, ".git/refs/heads/main", "1")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Seen(c, ".git/refs/heads")
+	put(t, dir, ".git/refs/heads/secret-branch", "2")
+	w.Poll()
+	for _, p := range got {
+		if strings.HasPrefix(p, ".git/") {
+			t.Errorf("reported %s", p)
+		}
+	}
+}
+
 func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
 	tree := filepath.Join(t.TempDir(), "tree")
 	put(t, tree, "a.txt", "a")
