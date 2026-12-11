@@ -42,8 +42,9 @@ func TestEveryLinkedFileCarriesItsFingerprint(t *testing.T) {
 	for _, m := range cssURL.FindAllStringSubmatch(string(css), -1) {
 		refs = append(refs, m[1])
 	}
-	// Asked for by name, whatever a page says: see servedByName.
-	byName := map[string]bool{"favicon.ico": true, "favicon.svg": true, "apple-touch-icon.png": true}
+	// Asked for by name, whatever a page says: see servedByName. A feed reader
+	// keeps the feed's address and asks for it again, so it keeps its name.
+	byName := map[string]bool{"favicon.ico": true, "favicon.svg": true, "apple-touch-icon.png": true, "releases.atom": true}
 	checked := 0
 	for _, ref := range refs {
 		if elsewhere.MatchString(ref) || byName[ref] {
