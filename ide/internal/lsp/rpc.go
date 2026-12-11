@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"io"
 	"strconv"
 	"strings"
@@ -63,28 +64,6 @@ func limitOf(method string) answerLimit {
 }
 
 var errAnswerTooLarge = api.Errorf(proto.CodeTooLarge, "the language server's answer is too large")
-
-// tooManyValues reports whether the JSON in b holds more than max objects
-// and arrays, counted without decoding it. Brackets inside strings are text.
-func tooManyValues(b []byte, max int) bool {
-	n, quoted, escaped := 0, false, false
-	for _, c := range b {
-		switch {
-		case escaped:
-			escaped = false
-		case quoted:
-			escaped = c == '\\'
-			quoted = c != '"'
-		case c == '"':
-			quoted = true
-		case c == '{' || c == '[':
-			if n++; n > max {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 type message struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -283,7 +262,7 @@ func (c *rpc) call(ctx context.Context, method string, params, result any) error
 		if result == nil || len(m.Result) == 0 {
 			return nil
 		}
-		if l := limitOf(method); len(m.Result) > l.bytes || tooManyValues(m.Result, l.values) {
+		if l := limitOf(method); len(m.Result) > l.bytes || jsonbound.TooManyValues(m.Result, l.values) {
 			return errAnswerTooLarge
 		}
 		return json.Unmarshal(m.Result, result)
