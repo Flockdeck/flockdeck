@@ -67,3 +67,10 @@ test("at 320px a file's counts stay on one line, and a cut file's note wraps", (
   assert.match(ruleOf("src/review/review.css", ".diff-file-stat"), /white-space: nowrap/);
   assert.match(ruleOf("src/review/review.css", ".review-cut"), /flex-wrap: wrap/);
 });
+
+test("with only uncommitted work, the diff says no commits differ yet, above that work", { timeout: 20000 }, async (t) => {
+  const { view } = await branchDiff(t, { uncommitted: "diff --git a/w.txt b/w.txt\n@@ -1 +1 @@\n-old\n+in progress\n" });
+  await until(() => view.root.textContent!.includes("Not committed yet"));
+  assert.match(view.root.textContent!, /No commits differ from main yet\.Not committed yet/);
+  assert.doesNotMatch(view.root.textContent!, /No differences/);
+});
