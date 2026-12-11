@@ -214,6 +214,44 @@ test("commits are reordered, reworded and dropped in the rebase dialog, and push
   await until(() => view.root.textContent!.includes("Rebase in progress"));
 });
 
+test("the Push dialog lists what goes, and replaces rewritten commits only with a lease, after a warning", { timeout: 20000 }, async (t) => {
+  const { host, view, projectId } = await setup(t);
+  const old = "c".repeat(40);
+  const info = (id: string, subject: string) => ({ id, parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject });
+  host.pushPlan = { branch: "main", remote: "origin", target: "main", commits: [info(id, "A change, amended")], replaced: [info(old, "A change")], lease: old };
+  const openPush = async () => {
+    await settled(() => button(view.root, "Push...").click());
+    await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("As of the last fetch"));
+  };
+  await openPush();
+  const d = dialog(view.root);
+  assert.ok(d.textContent!.includes("This replaces commits on origin/main"));
+  assert.ok(d.querySelector('[aria-label="Commits the push replaces on origin/main"]')!.textContent!.includes("A change"));
+  assert.ok(d.querySelector('[aria-label="Commits the push sends"]')!.textContent!.includes("A change, amended"));
+  assert.ok(![...d.querySelectorAll("button")].some((b) => b.textContent === "Push"), "a plain push is not offered");
+  host.pushRisk = "push.followTags sends tags with the push";
+  await settled(() => button(d, "Force push with lease").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Push anyway"));
+  await settled(() => button(dialog(view.root), "Push anyway").click());
+  assert.deepEqual(
+    sent(host, "vcs.push").map((p) => [p.lease, p.confirm]),
+    [[old, undefined], [old, "push.followTags sends tags with the push"]],
+  );
+
+  host.pushRisk = undefined;
+  host.pushPlan = { branch: "idea", remote: "origin", target: "idea", newBranch: true, commits: [info(id, "A change")], replaced: [] };
+  await openPush();
+  assert.ok(dialog(view.root).textContent!.includes("a branch the remote does not have yet"));
+  await settled(() => dialog(view.root).querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await settled(() => button(dialog(view.root), "Push").click());
+  assert.deepEqual(sent(host, "vcs.push").at(-1), { projectId, checkout: "", noUpstream: true });
+
+  host.pushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
+  await openPush();
+  assert.ok(dialog(view.root).textContent!.includes("No new commits to send"));
+  assert.equal(button(dialog(view.root), "Push").disabled, true);
+});
+
 test("only a straight line of ordinary commits from HEAD is offered for a rebase", () => {
   const c = (id: string, ...parents: string[]) => ({ id, parents, author: "", email: "", date: "", subject: id });
   assert.deepEqual(rebaseRange([c("b", "a"), c("a", "o"), c("o")], "o")?.map((x) => x.id), ["b", "a"]);

@@ -11,7 +11,7 @@ import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting, termSize } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
-import { Git, noCommit, type GitAction } from "../changes/git.ts";
+import { Git, noCommit, type GitAction, type PushOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
 import { Debug } from "../debug/debug.ts";
@@ -41,6 +41,7 @@ export type DialogSpec =
   // A name to give: what the field is called and the button default to a rename's.
   | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
   | { kind: "branches" }
+  | { kind: "push" }
   | ({ kind: "rebase" } & RebaseSpec)
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
@@ -451,8 +452,8 @@ export class Controller {
   /* Git */
 
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
-  git(what: GitAction, confirm?: string): Promise<boolean> {
-    return this.#git.run(what, confirm);
+  git(what: GitAction, push?: PushOptions): Promise<boolean> {
+    return this.#git.run(what, push);
   }
 
   /** Takes a change's staged part out of the index. The file is not touched. */

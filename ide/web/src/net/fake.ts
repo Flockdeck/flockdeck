@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -110,6 +110,7 @@ export class FakeHost {
   operation: "cherry-pick" | "revert" | "rebase" | undefined;
   /** Where vcs.reset last moved the branch, and how. */
   resetTo: { commit: string; mode: string } | undefined;
+  pushPlan: PushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
   /** Commits on the upstream already, refused by vcs.rebase until it is told to rewrite them. */
   pushedCommits = 0;
   /** Local branches for vcs.refs, beside branches; merged unless listed in unmerged. */
@@ -952,6 +953,8 @@ export class FakeHost {
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
+      case "vcs.pushPlan":
+        return this.pushPlan;
       case "vcs.push":
         if (this.pushRisk && p.confirm !== this.pushRisk) throw new HostError("conflict", "this push needs confirmation: " + this.pushRisk, this.pushRisk);
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);

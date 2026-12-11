@@ -311,6 +311,17 @@ p {
   gap: var(--s-8);
   margin-top: var(--s-8);
 }
+.push-warning {
+  border-left: 3px solid var(--bad);
+  padding: var(--s-4) var(--s-8);
+  margin: var(--s-8) 0;
+}
+.push-commits {
+  max-height: 30vh;
+  overflow-y: auto;
+  margin: var(--s-8) 0;
+  padding-left: var(--s-16);
+}
 .rebase-steps {
   max-height: 55vh;
   overflow-y: auto;
