@@ -1,7 +1,7 @@
 // The run configurations of a project: each runs its command in a shell of the dock.
 import { useState } from "preact/hooks";
 import type { RunConfig } from "../../../proto/ts/proto.ts";
-import { Button, Dialog, Input, Placeholder } from "../controls/index.ts";
+import { Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppState, useKeys } from "../app/ctx.ts";
 
@@ -55,7 +55,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
 
 export function RunsTab() {
   const app = useApp();
-  const { runs, lastRun, projectId } = useAppState();
+  const { runs, runsUnreadable, lastRun, projectId } = useAppState();
   const keys = useKeys();
   const [editing, setEditing] = useState<RunConfig>();
   const why = app.whyReadOnly;
@@ -66,6 +66,16 @@ export function RunsTab() {
       <p class="muted">
         Each runs its command in a new terminal, in the checkout open now. {keys("rerun")} runs the last one again.
       </p>
+      {runsUnreadable && (
+        <Banner tone="warning" title="Your run configurations could not be read">
+          <p>
+            Flockdeck started without them. The file is kept at <code>{runsUnreadable}</code>.
+          </p>
+          <Button small onClick={() => void app.runs.told()}>
+            OK
+          </Button>
+        </Banner>
+      )}
       {runs.length === 0 ? (
         <Placeholder>No run configurations yet.</Placeholder>
       ) : (

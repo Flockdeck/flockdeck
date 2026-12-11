@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 // The JSON-RPC a language server speaks on its stdin and stdout.
@@ -22,6 +25,43 @@ const (
 )
 
 var errGone = errors.New("lsp: the language server has stopped")
+
+// answerLimit bounds what call decodes of one answer: its bytes, and its
+// values, each object or array. An answer may be up to maxMessage, and a list
+// of empty objects decodes to many times its size, so the methods whose lists
+// the host cuts to a few hundred anyway refuse more than a real server sends.
+type answerLimit struct{ bytes, values int }
+
+var answerLimits = map[string]answerLimit{
+	"textDocument/documentSymbol": {bytes: 4 << 20, values: 150_000},
+	"workspace/symbol":            {bytes: 4 << 20, values: 50_000},
+	"textDocument/references":     {bytes: 4 << 20, values: 50_000},
+	"textDocument/definition":     {bytes: 4 << 20, values: 50_000},
+}
+
+var errAnswerTooLarge = api.Errorf(proto.CodeTooLarge, "the language server's answer is too large")
+
+// tooManyValues reports whether the JSON in b holds more than max objects
+// and arrays, counted without decoding it. Brackets inside strings are text.
+func tooManyValues(b []byte, max int) bool {
+	n, quoted, escaped := 0, false, false
+	for _, c := range b {
+		switch {
+		case escaped:
+			escaped = false
+		case quoted:
+			escaped = c == '\\'
+			quoted = c != '"'
+		case c == '"':
+			quoted = true
+		case c == '{' || c == '[':
+			if n++; n > max {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 type message struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -219,6 +259,9 @@ func (c *rpc) call(ctx context.Context, method string, params, result any) error
 		}
 		if result == nil || len(m.Result) == 0 {
 			return nil
+		}
+		if l, ok := answerLimits[method]; ok && (len(m.Result) > l.bytes || tooManyValues(m.Result, l.values)) {
+			return errAnswerTooLarge
 		}
 		return json.Unmarshal(m.Result, result)
 	case <-c.done:

@@ -976,6 +976,7 @@ export interface RunConfig {
 
 export interface RunList {
   runs: RunConfig[];
+  unreadable?: string;
 }
 
 export interface RunParams {
@@ -1306,6 +1307,7 @@ export interface Methods {
   "runs.save": { params: RunSaveParams; result: RunConfig };
   "runs.delete": { params: RunParams; result: Empty };
   "runs.start": { params: RunStartParams; result: Terminal };
+  "runs.told": { params: Empty; result: Empty };
   "sessions.list": { params: Empty; result: SessionList };
   "sessions.start": { params: SessionStartParams; result: Session };
   "sessions.preview": { params: SessionStartParams; result: SessionPreview };
@@ -1469,6 +1471,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "runs.save": "owner",
   "runs.delete": "owner",
   "runs.start": "owner",
+  "runs.told": "owner",
   "sessions.list": "watch",
   "sessions.start": "owner",
   "sessions.preview": "owner",

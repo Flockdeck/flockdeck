@@ -43,7 +43,7 @@ type Store struct {
 // Open reads the keys in dir.
 func Open(dir string) (*Store, error) {
 	s := &Store{path: filepath.Join(dir, "keys.json")}
-	if _, err := statefile.Load(s.path, &s.list); err != nil {
+	if _, _, err := statefile.Recover(s.path, &s.list); err != nil {
 		return nil, err
 	}
 	return s, nil

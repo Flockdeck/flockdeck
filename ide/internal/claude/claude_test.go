@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"io"
 	"log"
 	"net/http"
@@ -853,4 +854,19 @@ func TestParseClipsTheToolCallID(t *testing.T) {
 	if len(e.ToolUseID) > maxString+8 {
 		t.Errorf("id kept at %d bytes", len(e.ToolUseID))
 	}
+}
+
+// A damaged sessions.json is moved aside, kept, and the host starts with no
+// sessions.
+func TestADamagedSessionsFileIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	movedAside := statefiletest.Damage(t, filepath.Join(dir, "sessions.json"))
+	m, err := New(Options{StateDir: dir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 0 {
+		t.Errorf("sessions %v", got)
+	}
+	movedAside()
 }

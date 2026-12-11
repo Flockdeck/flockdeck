@@ -43,8 +43,13 @@ func Register(srv *api.Server, b *Book, d Deps) {
 			for i := range list {
 				list[i].Command = ""
 			}
+			return proto.RunList{Runs: list}, nil
 		}
-		return proto.RunList{Runs: list}, nil
+		return proto.RunList{Runs: list, Unreadable: b.Unreadable()}, nil
+	}))
+	srv.Handle("runs.told", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
+		b.Told()
+		return proto.Empty{}, nil
 	}))
 	srv.Handle("runs.save", api.Func(func(ctx context.Context, _ *api.Conn, p proto.RunSaveParams) (proto.RunConfig, error) {
 		if err := project(p.ProjectID); err != nil {

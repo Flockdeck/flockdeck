@@ -266,10 +266,11 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `term.input` | Owner | |
 | `term.resize` | Owner | |
 | `term.close` | Owner | |
-| `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands, which can hold a secret |
+| `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
 | `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Every change sends `runs.changed` with the project |
 | `runs.delete` | Owner | An id already gone is ignored |
 | `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
+| `runs.told` | Owner | The person has been told that the run configurations could not be read: `runs.list` stops giving `unreadable` |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
@@ -314,15 +315,15 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |
 | `lsp.hover` | Owner | |
-| `lsp.definition` | Owner | |
-| `lsp.references` | Owner | |
+| `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.codeActions` | Owner | |
 | `lsp.rename` | Owner | |
 | `lsp.completion` | Owner | |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
-| `lsp.symbols` | Owner | A file's structure: its symbols as a tree (`textDocument/documentSymbol`) |
-| `lsp.workspaceSymbols` | Owner | The checkout's symbols matching a query (`workspace/symbol`), at most `limit`, within 10 seconds |
+| `lsp.symbols` | Owner | A file's structure: its symbols as a tree (`textDocument/documentSymbol`). A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.workspaceSymbols` | Owner | The checkout's symbols matching a query (`workspace/symbol`), at most `limit`, within 10 seconds. A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.restart` | Owner | |
 | `checks.get` | Watch | |
 | `checks.allow` | Owner | |

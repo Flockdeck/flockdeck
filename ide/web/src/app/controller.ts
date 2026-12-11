@@ -72,6 +72,8 @@ export interface State {
   dockActive: string | undefined;
   /** The project's run configurations. */
   runs: RunConfig[];
+  /** Where the host moved run configurations it could not read, until the person has seen it. */
+  runsUnreadable: string | undefined;
   lastRun: LastRun | undefined;
   command: { chip: string; find?: boolean } | undefined;
   dialog: DialogSpec | undefined;
@@ -145,7 +147,7 @@ export class Controller {
       tool: isSmall(width) ? undefined : "files",
       reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: isSmall(width) ? false : (sizes.dockOpen ?? false),
-      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, runs: [], lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
+      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
     });

@@ -246,9 +246,62 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 	if err := p.Close(a.ID); err != nil || len(p.List()) != 0 {
 		t.Errorf("close: %v", err)
 	}
-	put(t, state, "config.json", `{`)
-	if _, err := OpenProjects(state); err == nil {
-		t.Error("a damaged config was read as empty")
+}
+
+// A damaged config.json, or one whose project list is damaged, is moved
+// aside and kept, and the host starts with no projects: the next save does
+// not write over it.
+func TestADamagedConfigIsSetAside(t *testing.T) {
+	for name, text := range map[string]string{"not JSON": "{", "a damaged list": `{"projects": 3, "theme": "dark"}`} {
+		state := t.TempDir()
+		path := filepath.Join(state, "config.json")
+		put(t, state, "config.json", text)
+		p, err := OpenProjects(state)
+		if err != nil || len(p.List()) != 0 {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s: still in place", name)
+		}
+		kept, _ := filepath.Glob(path + ".damaged-*")
+		if len(kept) != 1 || get(t, state, filepath.Base(kept[0])) != text {
+			t.Errorf("%s: kept %v", name, kept)
+		}
+	}
+}
+
+// A closed project is kept so that opening its folder again gives it back.
+// Once it falls off the closed list it is forgotten, and whoever kept things
+// under its id is told.
+func TestAProjectPastTheClosedListIsForgotten(t *testing.T) {
+	p, err := OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var forgotten []string
+	p.WhenForgotten(func(id string) { forgotten = append(forgotten, id) })
+	var first string
+	for i := range maxClosed + 1 {
+		dir := filepath.Join(t.TempDir(), fmt.Sprint("p", i))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		x, err := p.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = x.ID
+		}
+		if err := p.Close(x.ID); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && (!p.Known(first) || len(forgotten) != 0) {
+			t.Fatal("a closed project was forgotten at once")
+		}
+	}
+	if len(forgotten) != 1 || forgotten[0] != first || p.Known(first) {
+		t.Errorf("forgotten %v, want %s", forgotten, first)
 	}
 }
 

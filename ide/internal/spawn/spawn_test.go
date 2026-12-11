@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"io"
 	"maps"
 	"net/http/httptest"
@@ -704,4 +705,15 @@ func TestGitRunsNoFilterTheRepositoryNames(t *testing.T) {
 	if !slices.Contains(files, "b.txt") {
 		t.Errorf("files %v leave out the committed b.txt", files)
 	}
+}
+
+// A damaged roles.json is moved aside, kept, and the default roles are used.
+func TestADamagedRolesFileIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	movedAside := statefiletest.Damage(t, filepath.Join(dir, "roles.json"))
+	r, err := OpenRoles(dir)
+	if err != nil || len(r.List()) != len(defaultRoles()) {
+		t.Fatal(err)
+	}
+	movedAside()
 }

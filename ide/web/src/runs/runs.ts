@@ -16,7 +16,7 @@ export interface LastRun {
 
 /** What run configurations need from the window. */
 export interface RunsWindow {
-  readonly store: Store<Pick<State, "projectId" | "checkout" | "runs" | "lastRun" | "dockTerms" | "dockActive">>;
+  readonly store: Store<Pick<State, "projectId" | "checkout" | "runs" | "runsUnreadable" | "lastRun" | "dockTerms" | "dockActive">>;
   readonly transport: Pick<Transport, "call">;
   readOnly(): boolean;
   attempt(action: () => Promise<unknown>): Promise<boolean>;
@@ -41,8 +41,16 @@ export class Runs {
     const { store, transport } = this.#w;
     if (!projectId) return store.set({ runs: [] });
     await this.#w.attempt(async () => {
-      const { runs } = await transport.call("runs.list", { projectId });
-      if (store.get().projectId === projectId) store.set({ runs });
+      const { runs, unreadable } = await transport.call("runs.list", { projectId });
+      if (store.get().projectId === projectId) store.set({ runs, runsUnreadable: unreadable });
+    });
+  }
+
+  /** Tells the host the person has seen that the configurations could not be read. */
+  async told(): Promise<void> {
+    await this.#w.attempt(async () => {
+      await this.#w.transport.call("runs.told", {});
+      this.#w.store.set({ runsUnreadable: undefined });
     });
   }
 

@@ -156,7 +156,7 @@ func New(o Options) (*Manager, error) {
 	}
 	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor}
 	var saved []proto.Session
-	found, err := statefile.Load(m.savedPath(), &saved)
+	found, _, err := statefile.Recover(m.savedPath(), &saved)
 	if err != nil {
 		return nil, err
 	}

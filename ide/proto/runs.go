@@ -25,6 +25,10 @@ type RunConfig struct {
 // Watch connection gets them without their commands, which can hold a secret.
 type RunList struct {
 	Runs []RunConfig `json:"runs"`
+	// Unreadable is set, for an Owner, when the host could not read the
+	// configurations it kept: they start empty, and the file was moved here.
+	// runs.told forgets it.
+	Unreadable string `json:"unreadable,omitempty"`
 }
 
 // RunSaveParams adds a run configuration to a project, or replaces the one

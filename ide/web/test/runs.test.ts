@@ -93,3 +93,20 @@ test("a watching device sees the names, and neither the commands nor a way to ru
   assert.doesNotMatch(view.root.textContent!, /secret/);
   assert.ok(button(view.root, "Run").disabled);
 });
+
+test("configurations the host could not read are said once, with where the file is kept", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.runsUnreadable = "/home/me/.config/flockdeck-ide/runs.json.damaged-20261210-150405.000";
+  await app.runs.load(app.state.projectId!);
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent!, /could not be read.*runs\.json\.damaged-20261210/);
+  await settled(() => button(view.root, "OK").click());
+  await settle();
+  assert.ok(host.calls.some((c) => c.method === "runs.told"));
+  assert.doesNotMatch(view.root.textContent!, /could not be read/);
+  await app.runs.load(app.state.projectId!);
+  await settled();
+  assert.doesNotMatch(view.root.textContent!, /could not be read/, "said again");
+});

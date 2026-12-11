@@ -48,7 +48,7 @@ type Drafts struct {
 // Open reads the drafts kept in dir.
 func Open(dir string) (*Drafts, error) {
 	d := &Drafts{path: filepath.Join(dir, "reviews.json")}
-	if _, err := statefile.Load(d.path, &d.list); err != nil {
+	if _, _, err := statefile.Recover(d.path, &d.list); err != nil {
 		return nil, err
 	}
 	return d, nil
