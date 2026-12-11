@@ -248,6 +248,32 @@ func TestContinueRefusesACommandTheHostDidNotWrite(t *testing.T) {
 	}
 }
 
+// A todo list too long to read whole is refused, not checked as far as it
+// was read, which would miss a command after the cut.
+func TestContinueRefusesATodoListTooLongToCheck(t *testing.T) {
+	work, _ := repos(t)
+	head := git(t, work, "rev-parse", "HEAD")
+	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	gitDir := git(t, work, "rev-parse", "--absolute-git-dir")
+	todo := filepath.Join(t.TempDir(), "todo")
+	write(t, filepath.Dir(todo), "todo", "break\n")
+	if err := gitx.WriteIndexWithTodo(work, todo, "rebase", "--interactive", head); err != nil {
+		t.Fatal(err)
+	}
+	padding := strings.Repeat("# a comment git skips\n", maxSequencerFile/22+1)
+	write(t, filepath.Join(gitDir, "rebase-merge"), "git-rebase-todo", padding+"exec echo ran > '"+ran+"'\n")
+	_, err := Continue(ctx, work)
+	if _, serr := os.Stat(ran); serr == nil {
+		t.Fatal("the command after the cut ran")
+	}
+	if e := code(t, err, proto.CodeConflict); e == nil || !strings.Contains(e.Message, "larger than Flockdeck reads") {
+		t.Error(err)
+	}
+	if err := Abort(ctx, work); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The host's own todo, with the amend that sets a new message, goes on after
 // a stop for conflicts.
 func TestARewordThatStopsForAConflictIsContinued(t *testing.T) {

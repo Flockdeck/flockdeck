@@ -6,6 +6,8 @@ package vcs
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,6 +57,31 @@ func gitPathExists(ctx context.Context, dir, name string) bool {
 	}
 	_, err = os.Stat(path)
 	return err == nil
+}
+
+// readGitFile reads a file git keeps for dir: a bisect's start point, a
+// prepared message, a todo list. Anything that writes .git can write these, so
+// a file over max bytes is refused whole rather than read in part, where a
+// check of it could miss what comes after the cut. A missing file's error
+// wraps fs.ErrNotExist.
+func readGitFile(ctx context.Context, dir, name string, max int) (string, error) {
+	path, err := gitPath(ctx, dir, name)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
+	switch {
+	case err != nil:
+		return "", err
+	case len(b) > max:
+		return "", coded(proto.CodeConflict, fmt.Sprintf("git's %s is larger than Flockdeck reads; finish this in a terminal", name))
+	}
+	return string(b), nil
 }
 
 // gitPath is where git keeps name for dir, as an absolute path.
