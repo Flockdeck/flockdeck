@@ -174,13 +174,18 @@ test("the merge editor on a 19,400-line file of 200 conflicts: moving between bl
     return at.call(this, h);
   };
   t.after(() => (EditorView.prototype.lineBlockAtHeight = at));
+  // The browser keeps less than was put near a short pane's end: theirs stops at 30,000.
+  let kept = 0;
+  Object.defineProperty(right!.scrollDOM, "scrollTop", { configurable: true, get: () => kept, set: (v: number) => (kept = Math.min(v, 30000)) });
   const scrolling = await measureAsync("20 scrolls of the result, each echoed by the other panes a frame later", async () => {
     for (let i = 1; i <= 20; i++) {
-      mid!.scrollDOM.scrollTop = i * 1000;
+      const before = [left!, right!].map((v) => v.scrollDOM.scrollTop);
+      mid!.scrollDOM.scrollTop = i * 2000;
       mid!.scrollDOM.dispatchEvent(new window.Event("scroll") as unknown as Event);
       await new Promise((r) => window.requestAnimationFrame(r));
-      for (const v of [left!, right!]) v.scrollDOM.dispatchEvent(new window.Event("scroll") as unknown as Event);
-      assert.equal(mid!.scrollDOM.scrollTop, i * 1000, "an echo moved the pane scrolled");
+      // A pane the browser moved says so; one it did not, as theirs held at its end, does not.
+      for (const [n, v] of [left!, right!].entries()) if (v.scrollDOM.scrollTop !== before[n]) v.scrollDOM.dispatchEvent(new window.Event("scroll") as unknown as Event);
+      assert.equal(mid!.scrollDOM.scrollTop, i * 2000, "an echo moved the pane scrolled");
     }
   });
   console.log(`PERF scrolling: ${heights.calls} top lines found`);

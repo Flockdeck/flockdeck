@@ -191,16 +191,19 @@ export function MergeEditor(props: MergeEditorProps) {
       const src = v[from];
       const was = placed.current[from];
       delete placed.current[from];
-      if (quiet.current || was === src.scrollDOM.scrollTop) return;
+      // Within a pixel: the browser may round what was put to device pixels.
+      if (quiet.current || (was !== undefined && Math.abs(was - src.scrollDOM.scrollTop) < 1)) return;
       const top = src.state.doc.lineAt(src.lineBlockAtHeight(src.scrollDOM.scrollTop).from).number;
       for (const to of allPanes) {
         if (to === from) continue;
         const dst = v[to];
         const line = Math.min(alignedLine(laid.current, from, top, to), dst.state.doc.lines);
         const at = dst.lineBlockAt(dst.state.doc.line(line).from).top;
-        if (dst.scrollDOM.scrollTop === at) continue;
-        placed.current[to] = at;
+        const before = dst.scrollDOM.scrollTop;
         dst.scrollDOM.scrollTop = at;
+        // What the browser kept, which near a short pane's end is less than
+        // was put; unmoved, it sends no event to wait for.
+        if (dst.scrollDOM.scrollTop !== before) placed.current[to] = dst.scrollDOM.scrollTop;
       }
     };
     const listeners = allPanes.map((pane) => {
