@@ -113,6 +113,10 @@ Fixes:
   link with 150 ms round trips; it now reads eight at a time and takes
   0.3 s. On the desk, the merge card is read with the checks instead of
   after them.
+- The host answers sooner after a start with a long local history. It
+  read and pruned the whole history before it answered anyone: 50,000
+  saved versions held the window back 0.2 s. It now reads them after it
+  can answer, and a file saved meanwhile waits for them.
 
 ## v1.0.11 (11 December 2026)
 

@@ -23,7 +23,7 @@ const (
 // only the folders a client has open; this finds a change made anywhere in
 // the checkout, as by a shell. It says whether it found a change.
 func (b *Book) Sweep(dir string) bool {
-	b.mu.Lock()
+	b.lock()
 	busy := b.gitBusyLocked(dir)
 	b.mu.Unlock()
 	if busy {
@@ -34,7 +34,7 @@ func (b *Book) Sweep(dir string) bool {
 	if err != nil {
 		return false
 	}
-	b.mu.Lock()
+	b.lock()
 	before := b.swept[dir]
 	seen := map[string]string{}
 	var changed []string
@@ -74,7 +74,7 @@ func (b *Book) nudgeLocked(dir string) {
 // there, later when not.
 func (b *Book) sweepDue(open []string) {
 	for _, dir := range open {
-		b.mu.Lock()
+		b.lock()
 		p := b.plans[dir]
 		if p == nil {
 			p = &sweepPlan{every: sweepEvery}
@@ -86,7 +86,7 @@ func (b *Book) sweepDue(open []string) {
 			continue
 		}
 		found := b.Sweep(dir)
-		b.mu.Lock()
+		b.lock()
 		now := b.o.Now()
 		shell := slices.ContainsFunc(b.shells[dir], func(r shellRun) bool { return !now.After(r.until()) })
 		if found || shell {
@@ -97,7 +97,7 @@ func (b *Book) sweepDue(open []string) {
 		p.next = now.Add(p.every)
 		b.mu.Unlock()
 	}
-	b.mu.Lock()
+	b.lock()
 	for dir := range b.plans {
 		if !slices.Contains(open, dir) {
 			delete(b.plans, dir)

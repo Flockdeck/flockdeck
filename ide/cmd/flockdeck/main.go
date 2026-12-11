@@ -474,5 +474,5 @@ func openHistory(dir string, prefs *settings.Store, logger *log.Logger) (*histor
 			}
 			return history.Limits{Age: time.Duration(s.History.KeepDays) * 24 * time.Hour, Bytes: int64(s.History.MaxMB) << 20}
 		},
-	})
+	}), nil
 }

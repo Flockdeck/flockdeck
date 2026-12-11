@@ -870,12 +870,9 @@ func TestABashCallsChangesAreCreditedToItsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := history.NewFakeSource()
-	book, err := history.Open(history.Options{Store: store, Source: src, Now: time.Now, Limits: func() history.Limits {
+	book := history.Open(history.Options{Store: store, Source: src, Now: time.Now, Limits: func() history.Limits {
 		return history.Limits{Age: time.Hour, Bytes: 1 << 30}
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	f.o.History = book
 	s := f.start(t, proto.SessionStartParams{})
 	apply := func(p string) {

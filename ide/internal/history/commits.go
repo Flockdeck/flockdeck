@@ -68,7 +68,7 @@ func (b *Book) MadeBy(ids []string, session string) {
 	if session == "" || len(ids) == 0 {
 		return
 	}
-	b.mu.Lock()
+	b.lock()
 	defer b.mu.Unlock()
 	now := b.o.Now()
 	for _, id := range ids {
@@ -86,7 +86,7 @@ func (b *Book) MadeBy(ids []string, session string) {
 // CommitSession is the session that made a commit, or "" when that is not
 // known.
 func (b *Book) CommitSession(id string) string {
-	b.mu.Lock()
+	b.lock()
 	defer b.mu.Unlock()
 	return b.made[id].Session
 }
@@ -103,7 +103,7 @@ func (b *Book) pruneCommitsLocked(age time.Duration) {
 }
 
 func (b *Book) saveCommitsLocked() {
-	if b.o.Commits != nil {
+	if b.o.Commits != nil && b.off == nil {
 		b.failed("saving which session made each commit", b.o.Commits.Save(b.made))
 	}
 }
@@ -112,7 +112,7 @@ func (b *Book) saveCommitsLocked() {
 // to the session whose shell command made them. It asks git only while a
 // session's command is remembered there.
 func (b *Book) sweepCommits(dir string) {
-	b.mu.Lock()
+	b.lock()
 	runs := slices.Clone(b.shells[dir])
 	since, seen := b.reflogSeen[dir]
 	b.mu.Unlock()
@@ -136,7 +136,7 @@ func (b *Book) sweepCommits(dir string) {
 			latest = m.Moved
 		}
 	}
-	b.mu.Lock()
+	b.lock()
 	b.reflogSeen[dir] = latest
 	b.mu.Unlock()
 	for name, ids := range byName {
