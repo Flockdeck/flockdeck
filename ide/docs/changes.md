@@ -6,7 +6,21 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## Unreleased
+## v1.0.7 (11 December 2026)
+
+Security fixes:
+
+- Merging, and the new branch, stash, cherry-pick and rebase actions, no
+  longer run a checkout filter, merge driver or signing program that the
+  repository's own git configuration names. They are refused with the
+  setting named, and the same programs in your own global configuration
+  are still used.
+- Commit and Amend no longer run a signing program that the repository's
+  own configuration names.
+- A watching device can no longer stop the notifications other devices get
+  for a session that waits, by saying it has the session on screen.
+- A language server's answer to rename, a quick fix, signature help or
+  inlay hints is size-checked before it is read, as other answers were.
 
 - In the editor: sticky lines keep the first lines of the blocks you scroll
   into at the top (a setting under Editor), each name in the breadcrumb goes
