@@ -12,7 +12,8 @@ Features:
 
 - Replace in files has Undo replace. It puts each file back as local
   history kept it just before the replace, and leaves alone a file written
-  since, saying so.
+  since, saying so, whatever wrote it: a session, a terminal, a formatter
+  or git.
 - The Projects tab lists the ten projects closed most recently, with
   Reopen, and the notice after Close has Undo. Reopening a folder brings
   back its sessions.
@@ -34,8 +35,9 @@ Features:
   changed.
 - More run marks in the editor's gutter. func main in a Go program runs
   or debugs the folder's go run configuration, which the first click
-  makes if there is none. Each test in a node --test or vitest file runs
-  that test alone in the test runner, with the project's node --test or
+  makes if there is none, however an existing one writes its folder. Each
+  test in a node --test or vitest file runs that test alone, named with
+  its suites as the runner names it, with the project's node --test or
   vitest configuration, before any run has listed it; Ctrl+Shift+F10
   (Ctrl+Shift+R on a Mac) runs the one the caret is in.
 - Paste from history: Ctrl+Shift+V (Cmd+Shift+V on a Mac) in the editor
@@ -61,6 +63,23 @@ Features:
   Go; if, for, try and a block in TypeScript and JavaScript; if, for,
   try and with in Python; and brackets and quotes in any file. Their
   fields fill in with Tab, as a live template's do.
+- Choose folder..., beside the folder path where a project is opened,
+  picks the folder instead of typing it. The desktop app opens the
+  system's folder dialog; a browser, a remote window and the phone list
+  the computer's folders from the home folder. Only an owner device can
+  list them, and Flockdeck's own state folder is never listed.
+- Settings shows a new pairing link with its QR code, for the other
+  device's camera, as `flockdeck remote pair` does in a terminal.
+- A new session in a new worktree starts with its branch named
+  `session-1`, or the next number no branch has, so Start session works
+  at once. The name can be changed. The phone's Start does the same, in
+  place of a name made from the first message.
+- The first screen takes `~` for the home folder in a typed path, and
+  lists the projects closed most recently with Reopen. Sign in to Claude
+  shows there until the computer's Claude Code says it is signed in.
+- A phone page whose access token no longer works, after the host
+  started again, asks for the new address the host printed, as the
+  desk's window does. It offered only Reload, which kept the old token.
 
 Fixes:
 
@@ -142,10 +161,13 @@ Fixes:
 - A phone or browser paired with a desktop whose Flockdeck Remote trial
   or subscription has ended says so, and to subscribe in Flockdeck on the
   desktop under Settings > Remote and account. It said the machine could
-  not be reached and to check that it was on.
+  not be reached and to check that it was on. It offers no Retry, which
+  could not help: it keeps trying by itself and connects once the account
+  has a trial or subscription again.
 - When the relay restarts, the host tries again every 0.5 to 1.5 s for
   about a minute, instead of backing off towards a minute between tries,
-  so it is back within seconds of the relay.
+  so it is back within seconds of the relay. A relay that keeps dropping
+  the host soon after it connects gets the longer waits again.
 - The remote client asks for its channel code while its script loads,
   which saves one round trip before the machine list shows.
 - The Remote account calls each machine a desktop throughout Settings and
@@ -153,6 +175,38 @@ Fixes:
 - The host does less for a session's output and for its check of
   branches every 2 seconds. A chunk of output cost a quarter of the time,
   and on Windows a check of 500 branches took 0.76 ms instead of 27 ms.
+- Replace in files wrote to the checkout the preview was made in only
+  while the window stayed there. Moving to another project or worktree
+  with the preview open sent its replace, and its undo, to the new one.
+- A run mark in a file opened from another worktree ran its test,
+  program or debug session in that worktree. It ran in the window's. A
+  renamed file's run marks follow its new name without waiting for an
+  edit.
+- Screen readers: the editor's menus (Surround with, Paste from history,
+  Refactor This, quick fixes) are named for what they list, and every
+  menu takes Home and End. A disabled button stays in the Tab order with
+  its reason read as its description. The file tree's note on a folder
+  listed only in part, or that could not be read, is a tree item; it now
+  says Search finds the other entries. A conflict's buttons say "for
+  conflict N", as the page counts them.
+- Close and Reopen in Projects leave the focus on the nearest control,
+  not at the top of the page, and each row's Rename and Close name the
+  project.
+- With Claude Code missing, a session says to install it and restart
+  Flockdeck. `flockdeck serve` with a host already running says to run
+  flockdeck with no command to open it, and a port in use says to pick
+  another with --addr or leave it out. The usage text says `flockdeck
+  remote` lists the remote commands.
+- Restart says open sessions start again once Flockdeck is back. A page
+  with no valid access token, or a refused one, says to open the address
+  Flockdeck printed or run flockdeck with no command. A project whose
+  folder was moved or deleted says so in the file tree, and to put it
+  back or close the project.
+- Clearer words: the phone's Resume and Fork say "Not connected", or to
+  wait for the other resume, instead of "Not available now"; a detached
+  HEAD with no changes says "No changes"; Stash gives Commit's reason
+  while an operation is in progress; and the relay-refused banner says
+  "On that desktop".
 - The remote client shows sooner on a phone's first visit. The page now
   starts downloading the channel's 1.8 MB module as it opens, instead of
   two scripts later, which saves two round trips, 0.3 s on a link with
