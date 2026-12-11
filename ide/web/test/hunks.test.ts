@@ -1,4 +1,4 @@
-// Staging, unstaging and reverting one hunk of a diff.
+// Staging, unstaging and reverting one hunk of a diff, or lines picked in it.
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
-import { hunkActions, sidesOf } from "../src/changes/diff.ts";
+import { hunkActions, pickedByHunk, sideBySide, sidesOf } from "../src/changes/diff.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Change } from "../../proto/ts/proto.ts";
@@ -92,4 +92,59 @@ test("once a hunk is staged and its button is gone, the focus goes to the hunk n
   assert.ok(!last.isConnected, "the button acted on is still there");
   const now = document.activeElement as HTMLElement;
   assert.ok(now.getAttribute("aria-label") === "Stage hunk 1 of 1", now.outerHTML);
+});
+
+test("picked lines are told apart by hunk, as vcs.hunk names them", () => {
+  const rows = sideBySide("@@ -1,2 +1,2 @@\n-a\n-b\n+A\n+B\n@@ -9 +9,2 @@\n c\n+d\n");
+  assert.deepEqual(pickedByHunk(rows, new Set(["old:2", "new:1", "new:10", "new:9"])), [
+    [
+      { side: "new", line: 1 },
+      { side: "old", line: 2 },
+    ],
+    [{ side: "new", line: 10 }],
+  ]);
+});
+
+test("lines picked in a hunk are staged without the rest, and Revert asks with how many", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await diffTab(t, change(".", "M"));
+  const pick = (label: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".diff-pick")].find((b) => b.getAttribute("aria-label") === label)!;
+  await settled(() => pick("Added line 9").click());
+  assert.equal(pick("Added line 9").getAttribute("aria-pressed"), "true");
+  const hunk2 = [...view.root.querySelectorAll(".diff-hunk")][1]!;
+  assert.deepEqual(
+    [...hunk2.querySelectorAll("button")].map((b) => [b.textContent, b.getAttribute("aria-label")]),
+    [
+      ["Stage 1 line", "Stage 1 picked line of hunk 2 of 2"],
+      ["Revert 1 line...", "Revert 1 picked line of hunk 2 of 2"],
+    ],
+  );
+  // The first hunk, with nothing picked, still acts on all of it.
+  assert.equal(view.root.querySelector(".diff-hunk button")!.textContent, "Stage");
+  await settled(() => (hunk2.querySelectorAll("button")[1] as HTMLButtonElement).click());
+  const dialog = app.state.dialog;
+  assert.ok(dialog?.kind === "confirm" && dialog.title === "Revert 1 picked line?");
+  await settled(() => pick("Added line 9").click());
+  await settled(() => pick("Removed line 9").click());
+  await settled(() => (hunk2.querySelector("button") as HTMLButtonElement).click());
+  const sent = host.calls.find((c) => c.method === "vcs.hunk")!.params;
+  assert.deepEqual([sent.action, sent.hunk, sent.lines], ["stage", 1, [{ side: "old", line: 9 }]]);
+});
+
+test("a staged diff picks lines to unstage, and a Watch device is offered none", { timeout: 20000 }, async (t) => {
+  const { view } = await diffTab(t, change("M", "."));
+  assert.ok(view.root.querySelectorAll(".diff-pick").length > 0, "a staged diff picks lines to unstage");
+  const watch = new FakeHost();
+  watch.role = "watch";
+  const p = watch.addProject("orchard", "/work/orchard", { "a.txt": "x\n" });
+  watch.changes.set(p.id, [change(".", "M")]);
+  watch.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n");
+  const app = new Controller(createClient(watch.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  await app.refreshStatus();
+  const shown = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.txt", checkout: "" } })));
+  t.after(() => shown.unmount());
+  await settled();
+  assert.ok(shown.root.querySelector(".diff-row"), "the diff is shown");
+  assert.equal(shown.root.querySelectorAll(".diff-pick").length, 0);
 });

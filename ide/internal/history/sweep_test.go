@@ -216,7 +216,7 @@ func TestTheSweepRunsNoFilterTheRepositoryNames(t *testing.T) {
 	if _, statErr := os.Stat(marker); statErr == nil {
 		t.Fatal("the sweep ran the repository's clean filter")
 	}
-	var unsafe *gitx.UnsafeReadConfigError
+	var unsafe *gitx.UnsafeConfigError
 	if !errors.As(err, &unsafe) {
 		t.Errorf("err %v, want the setting named", err)
 	}

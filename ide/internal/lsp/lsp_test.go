@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -228,6 +229,33 @@ func TestAnswersFromTheServer(t *testing.T) {
 		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
 		return len(s.Files) == 0
 	})
+}
+
+// Problems are kept for so many files, and a file with none makes room.
+func TestProblemsAreKeptForAtMostSoManyFiles(t *testing.T) {
+	was := maxDiagnosticFiles
+	maxDiagnosticFiles = 1
+	t.Cleanup(func() { maxDiagnosticFiles = was })
+	r := newRig(t, Options{})
+	r.write("b.go", "")
+	files := func() []string {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		var out []string
+		for _, f := range s.Files {
+			out = append(out, f.Path)
+		}
+		return out
+	}
+	r.sync("main.go", "oops")
+	until(t, "main.go's problem", func() bool { return slices.Equal(files(), []string{"main.go"}) })
+	r.sync("b.go", "oops")
+	r.hover("b.go") // the server has answered since it published
+	if got := files(); !slices.Equal(got, []string{"main.go"}) {
+		t.Fatalf("over the cap: %v", got)
+	}
+	r.sync("main.go", "fine")
+	r.sync("b.go", "oops again")
+	until(t, "b.go's problem", func() bool { return slices.Equal(files(), []string{"b.go"}) })
 }
 
 func TestTellsTheServerWhatChangedOnDisk(t *testing.T) {
@@ -582,12 +610,52 @@ func plainRig(t *testing.T) *rig {
 	return newRig(t, Options{Program: func(string, string) (string, []string, bool) { return fake(), []string{"-plain"}, true }})
 }
 
+// Implementations, type definitions, and a level of each hierarchy, whose
+// next level is asked with the server's own item sent back.
+func TestNavigation(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "one\ntwo")
+	impl, err := r.m.locations(ctx, at("main.go"), "textDocument/implementation")
+	if err != nil || len(impl.Locations) != 1 || impl.Locations[0].Path != "other.go" || impl.Locations[0].Preview != "func Thing() {}" {
+		t.Fatal(impl, err)
+	}
+	typ, err := r.m.locations(ctx, at("main.go"), "textDocument/typeDefinition")
+	if err != nil || len(typ.Locations) != 1 || typ.Locations[0].Preview != "two" {
+		t.Fatal(typ, err)
+	}
+	for kind, want := range map[string]string{
+		proto.LSPCallers: "Thing callHierarchy/incomingCalls", proto.LSPCallees: "Thing callHierarchy/outgoingCalls",
+		proto.LSPSupertypes: "Shape typeHierarchy/supertypes", proto.LSPSubtypes: "Shape typeHierarchy/subtypes",
+	} {
+		h, err := r.m.Hierarchy(ctx, proto.LSPHierarchyParams{LSPPositionParams: at("main.go"), Kind: kind})
+		if err != nil || h.Item == nil || h.Item.Location.Path != "main.go" || len(h.Items) == 0 {
+			t.Fatalf("%s: %+v %v", kind, h, err)
+		}
+		if it := h.Items[0]; it.Name != want || it.Kind != "function" || it.Detail != "pkg" || it.Location.Path != "other.go" || it.Location.Preview != "func Thing() {}" {
+			t.Errorf("%s: %+v", kind, it)
+		}
+		if kind == proto.LSPSubtypes && (len(h.Items) != 2 || !h.Items[1].Location.External) {
+			t.Errorf("outside the checkout: %+v", h.Items)
+		}
+	}
+	if _, err := r.m.Hierarchy(ctx, proto.LSPHierarchyParams{LSPPositionParams: at("main.go"), Kind: "parents"}); apitest.CodeOf(err) != proto.CodeInvalid {
+		t.Errorf("an unknown kind: %v", err)
+	}
+}
+
 func TestAServerThatCannotFormatSaysSo(t *testing.T) {
 	r := plainRig(t)
 	r.sync("main.go", "one\n")
 	_, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 4})
 	if apitest.CodeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "does not format code") {
 		t.Fatalf("got %v", err)
+	}
+	if _, err := r.m.locations(context.Background(), at("main.go"), "textDocument/implementation"); !strings.Contains(fmt.Sprint(err), "does not find implementations") {
+		t.Errorf("implementations: %v", err)
+	}
+	if _, err := r.m.Hierarchy(context.Background(), proto.LSPHierarchyParams{LSPPositionParams: at("main.go"), Kind: proto.LSPCallers}); !strings.Contains(fmt.Sprint(err), "does not show call hierarchies") {
+		t.Errorf("calls: %v", err)
 	}
 }
 
@@ -998,6 +1066,9 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 		"inlay hints":    func() error { _, err := r.m.InlayHints(ctx, whole); return err },
 		"signature help": func() error { _, err := r.m.SignatureHelp(ctx, at("main.go")); return err },
 		"prepare rename": func() error { _, err := r.m.PrepareRename(ctx, at("main.go")); return err },
+		// Methods without a limit of their own take the default one.
+		"completion": func() error { _, err := r.m.Completion(ctx, at("main.go")); return err },
+		"folding":    func() error { _, err := r.m.Folds(ctx, in("main.go")); return err },
 	} {
 		if err := ask(); apitest.CodeOf(err) != proto.CodeTooLarge {
 			t.Errorf("%s: %v", name, err)
@@ -1006,25 +1077,5 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 	r.sync("main.go", "a\nb\nc\nd\ne\n")
 	if got, err := r.m.Symbols(context.Background(), in("main.go")); err != nil || len(got.Symbols) == 0 {
 		t.Errorf("after: %+v %v", got, err)
-	}
-}
-
-// Objects and arrays are counted without decoding, and brackets inside
-// strings, escaped quotes included, are text.
-func TestTooManyValuesCountsOnlyObjectsAndArrays(t *testing.T) {
-	for _, c := range []struct {
-		json string
-		max  int
-		want bool
-	}{
-		{`[{},{}]`, 3, false},
-		{`[{},{},{}]`, 3, true},
-		{`[{"name":"{[{[{["}]`, 2, false},
-		{`[{"name":"a\"{{{{"}]`, 2, false},
-		{`[{"name":"a\\"},{}]`, 2, true},
-	} {
-		if got := tooManyValues([]byte(c.json), c.max); got != c.want {
-			t.Errorf("%s at most %d: %v", c.json, c.max, got)
-		}
 	}
 }

@@ -12,14 +12,18 @@ import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, inde
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
-import { intelligence, lspCommands, refreshHints, setDiagnostics, symbolsAt, type Crumb, type Intelligence } from "./lsp/extension.ts";
+import { intelligence, lspCommands, problemCommands, refreshHints, setDiagnostics, symbolsAt, type Crumb, type Intelligence } from "./lsp/extension.ts";
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
+import { liveTemplates } from "../templates/expand.ts";
+import type { LiveTemplate } from "../../../proto/ts/proto.ts";
+import { debugTestAtCaret, runTestAtCaret, testMarks } from "./testmarks.ts";
+import { breakpointGutter, breakpoints as breakpointMarks, setLooks, setStopped, stoppedField } from "./breakpoints.ts";
+import type { Look } from "./linemarks.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
-import { editorBuffer } from "../files/buffers.ts";
 import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
@@ -49,6 +53,15 @@ const theme = EditorView.theme(
     ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
     ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
     ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
+    ".cm-breakpoints .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
+    ".cm-breakpoint": { color: "var(--bad)", fontSize: "0.8em" },
+    // A breakpoint the debugger did not take, such as on a line with no code.
+    ".cm-breakpoint.cm-bp-off": { color: "transparent", WebkitTextStroke: "1px var(--bad)" },
+    // A breakpoint with a condition or hit count.
+    ".cm-breakpoint.cm-bp-if::after": { content: '"?"', fontSize: "0.7em", verticalAlign: "super" },
+    ".cm-tests .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
+    ".cm-test-run": { color: "var(--ok)", fontSize: "0.75em" },
+    ".cm-stopped": { backgroundColor: "var(--sel)", boxShadow: "inset 3px 0 0 var(--y)" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 4px" },
   },
   { dark: true },
@@ -61,6 +74,8 @@ export const look: Extension = [theme, syntaxHighlighting(highlight)];
 // through a box, so a kept state reports to whichever component shows it now.
 interface Box {
   current: CodeEditorProps;
+  /** Shows a menu of the component that shows the editor now. */
+  showMenu?: (at: { x: number; y: number }, items: MenuItem[]) => void;
 }
 interface Kept {
   state: EditorState;
@@ -84,6 +99,20 @@ interface CodeEditorProps {
   bookmarks?: readonly number[] | undefined;
   /** Called with the bookmarked lines when edits here move them. */
   onBookmarks?: (lines: number[]) => void;
+  /** The lines with a breakpoint, counted from 1; none given, no breakpoint gutter. */
+  breakpoints?: readonly number[] | undefined;
+  /** Called with the breakpoint lines when a click, a key or an edit changes them. */
+  onBreakpoints?: (lines: number[]) => void;
+  /** How breakpoints that are not plain look: hollow, conditional or logging. */
+  breakpointLooks?: readonly { line: number; look: Look }[] | undefined;
+  /** A right-click on a line of the breakpoint gutter. */
+  onBreakpointMenu?: (line: number) => void;
+  /** For a test file: running or debugging a test function, and the items of its run mark's menu. */
+  tests?: { run(test: string, how: "run" | "debug"): void; items(test: string): MenuItem[] } | undefined;
+  /** The person's live templates; none given, Tab writes only the editor's own. */
+  templates?: readonly LiveTemplate[] | undefined;
+  /** The line the program stopped on, if it is in this file. */
+  stopped?: number | undefined;
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
   intelligence?: Intelligence | undefined;
@@ -119,6 +148,10 @@ export const editorCommands = {
   moveLineDown,
   extendSelection,
   shrinkSelection,
+  toggleBreakpoint: breakpointMarks.toggleAtCaret,
+  ...problemCommands,
+  runTest: runTestAtCaret,
+  debugTest: debugTestAtCaret,
   ...lspCommands,
 };
 
@@ -126,6 +159,13 @@ const writable = new Compartment();
 const annotations = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 const gutter = new Compartment();
+const debugMarks = new Compartment();
+const testRuns = new Compartment();
+const testsIn = (box: Box) =>
+  testMarks({
+    run: (test, how) => box.current.tests?.run(test, how),
+    menu: (test, at) => box.showMenu?.(at, box.current.tests?.items(test) ?? []),
+  });
 const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
 const sticky = new Compartment();
 const stickyOn = (on: boolean) => (on ? stickyLines : []);
@@ -143,6 +183,10 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
     extensions: [
       // Keep the file's line endings.
       EditorState.lineSeparator.of(eolOf(p.text)),
+      // Breakpoints left of the line numbers, as in JetBrains editors.
+      debugMarks.of(p.breakpoints ? breakpointGutter((line) => box.current.onBreakpointMenu?.(line)) : []),
+      stoppedField,
+      testRuns.of(p.tests ? testsIn(box) : []),
       lineNumbers(),
       bookmarkGutter,
       codeFolding(),
@@ -163,7 +207,20 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       search({ top: true }),
       indentUnit.of(indentOf(p.text)),
       EditorState.tabSize.of(4),
-      editorKeys(editorCommands, isMac()),
+      editorKeys(
+        {
+          ...editorCommands,
+          // The keyboard's way to the breakpoint dialog the gutter's right-click opens.
+          editBreakpoint: (v) => {
+            const open = box.current.onBreakpointMenu;
+            if (!open || !box.current.breakpoints) return false;
+            open(v.state.doc.lineAt(v.state.selection.main.head).number);
+            return true;
+          },
+        },
+        isMac(),
+      ),
+      liveTemplates(() => ({ path: box.current.path, mine: box.current.templates ?? [] })),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       syntaxOf(p.path),
       intelligence(() => box.current.intelligence),
@@ -176,6 +233,12 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
           const was = bookmarkLines(u.startState);
           const now = bookmarkLines(u.state);
           if (was.join() !== now.join()) box.current.onBookmarks?.(now);
+        }
+        // A click, Ctrl+F8 or an edit moved them; one set from the props is not told back.
+        const fromProps = u.transactions.some((tr) => tr.effects.some((e) => e.is(breakpointMarks.set)));
+        if (!fromProps && u.state.field(breakpointMarks.field, false) && u.startState.field(breakpointMarks.field, false)) {
+          const now = breakpointMarks.lines(u.state);
+          if (breakpointMarks.lines(u.startState).join() !== now.join()) box.current.onBreakpoints?.(now);
         }
         if (u.selectionSet || u.docChanged || u.focusChanged) {
           const head = u.state.selection.main.head;
@@ -197,6 +260,7 @@ export function CodeEditor(props: CodeEditorProps) {
   const view = useRef<EditorView>(undefined);
   const latest = useRef<Box>({ current: props });
   latest.current.current = props;
+  latest.current.showMenu = menu.show;
 
   useEffect(() => {
     const old = buffers.editors.get(props.id) as Kept | undefined;
@@ -204,6 +268,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const usable = old && old.state.sliceDoc() === props.text;
     const box = usable ? old.box : latest.current;
     box.current = props;
+    box.showMenu = menu.show;
     latest.current = box;
     const v = new EditorView({ state: usable ? old.state : create(box, markers, stuck), parent: host.current! });
     view.current = v;
@@ -213,7 +278,7 @@ export function CodeEditor(props: CodeEditorProps) {
     return () => {
       live = false;
       // Not for a file that was closed, which is why the editor is going.
-      if (buffers.get(editorBuffer(props.id))) buffers.editors.set(props.id, { state: v.state, box });
+      if (buffers.get(props.id)) buffers.editors.set(props.id, { state: v.state, box });
       v.destroy();
     };
   }, [props.id]);
@@ -240,6 +305,28 @@ export function CodeEditor(props: CodeEditorProps) {
     const lines = props.bookmarks ?? [];
     if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: setBookmarks.of(lines) });
   }, [props.id, (props.bookmarks ?? []).join()]);
+
+  useEffect(() => {
+    const v = view.current!;
+    const lines = props.breakpoints;
+    const on = !!v.state.field(breakpointMarks.field, false);
+    if (!lines) return void (on && v.dispatch({ effects: debugMarks.reconfigure([]) }));
+    if (!on) v.dispatch({ effects: debugMarks.reconfigure(breakpointGutter((line) => latest.current.current.onBreakpointMenu?.(line))) });
+    if (breakpointMarks.lines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: breakpointMarks.set.of(lines) });
+  }, [props.id, props.breakpoints === undefined, (props.breakpoints ?? []).join()]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: testRuns.reconfigure(props.tests ? testsIn(latest.current) : []) });
+  }, [props.id, !props.tests]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: setLooks.of(props.breakpointLooks ?? []) });
+  }, [props.id, JSON.stringify(props.breakpointLooks ?? [])]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: setStopped.of(props.stopped) });
+    if (props.stopped) view.current!.dispatch({ effects: EditorView.scrollIntoView(view.current!.state.doc.line(Math.min(props.stopped, view.current!.state.doc.lines)).from, { y: "center" }) });
+  }, [props.id, props.stopped]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });

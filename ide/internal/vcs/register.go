@@ -120,7 +120,10 @@ func readOf(p any) (path string, read int) {
 	return "", 0
 }
 
-func same(p proto.CheckoutParams) proto.CheckoutParams { return p }
+// target is the checkout of a request whose params embed CheckoutParams.
+func target[P interface{ Target() proto.CheckoutParams }](p P) proto.CheckoutParams {
+	return p.Target()
+}
 
 // forWatch takes out of an answer what a Watch device is not told: which
 // operation is under way, beyond a merge, which it was always told of.
@@ -147,11 +150,11 @@ func Register(srv *api.Server, resolve resolver, h History) {
 	if h == nil {
 		h = noHistory{}
 	}
-	handle(srv, resolve, h, "vcs.status", nil, same,
+	handle(srv, resolve, h, "vcs.status", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, p proto.CheckoutParams) (proto.StatusResult, error) {
 			return Status(ctx, p.ProjectID, dir)
 		})
-	handle(srv, resolve, h, "vcs.diff", nil, func(p proto.DiffParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.diff", nil, target[proto.DiffParams],
 		func(ctx context.Context, dir string, p proto.DiffParams) (proto.DiffResult, error) {
 			if p.Commit != "" {
 				return CommitDiff(ctx, dir, p.Commit, p.Path)
@@ -166,7 +169,7 @@ func Register(srv *api.Server, resolve resolver, h History) {
 			}
 			return Diff(ctx, dir, p.Path, SinceCommit)
 		})
-	handle(srv, resolve, h, "vcs.log", nil, func(p proto.LogParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.log", nil, target[proto.LogParams],
 		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
 			res, err := Log(ctx, dir, p)
 			for i := range res.Commits {
@@ -174,11 +177,11 @@ func Register(srv *api.Server, resolve resolver, h History) {
 			}
 			return res, err
 		})
-	handle(srv, resolve, h, "vcs.blame", nil, func(p proto.PathParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.blame", nil, target[proto.PathParams],
 		func(ctx context.Context, dir string, p proto.PathParams) (proto.BlameResult, error) {
 			return Blame(ctx, dir, p.Path)
 		})
-	handle(srv, resolve, h, "vcs.show", nil, func(p proto.ShowParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.show", nil, target[proto.ShowParams],
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {
 			res, err := Show(ctx, dir, p.Commit)
 			res.Session = h.CommitSession(res.ID)
@@ -201,45 +204,48 @@ func Register(srv *api.Server, resolve resolver, h History) {
 		}
 		return res, sendFile(ctx, c, data, &res)
 	}))
-	paths := func(p proto.PathsParams) proto.CheckoutParams { return p.CheckoutParams }
-	handle(srv, resolve, h, "vcs.stage", byName[proto.PathsParams], paths,
+	handle(srv, resolve, h, "vcs.stage", byName[proto.PathsParams], target[proto.PathsParams],
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Stage(ctx, dir, p.Paths)
 		})
-	handle(srv, resolve, h, "vcs.hunk", byName[proto.HunkParams], func(p proto.HunkParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.hunk", byName[proto.HunkParams], target[proto.HunkParams],
 		func(ctx context.Context, dir string, p proto.HunkParams) (proto.Empty, error) {
 			return proto.Empty{}, ApplyHunk(ctx, dir, p)
 		})
-	handle(srv, resolve, h, "vcs.revert", byName[proto.PathsParams], paths,
+	handle(srv, resolve, h, "vcs.revert", byName[proto.PathsParams], target[proto.PathsParams],
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Revert(ctx, dir, p.Paths)
 		})
-	handle(srv, resolve, h, "vcs.unstage", byName[proto.PathsParams], paths,
+	handle(srv, resolve, h, "vcs.unstage", byName[proto.PathsParams], target[proto.PathsParams],
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Unstage(ctx, dir, p.Paths)
 		})
-	handle(srv, resolve, h, "vcs.commit", byName[proto.CommitParams], func(p proto.CommitParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.commit", byName[proto.CommitParams], target[proto.CommitParams],
 		func(ctx context.Context, dir string, p proto.CommitParams) (proto.CommitResult, error) {
 			if p.Amend {
 				return Amend(ctx, dir, p.Paths, p.Message, p.ExpectedHead)
 			}
 			return Commit(ctx, dir, p.Paths, p.Message, p.ExpectedHead)
 		})
-	handle(srv, resolve, h, "vcs.lastCommit", nil, same,
+	handle(srv, resolve, h, "vcs.lastCommit", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.LastCommit, error) {
 			return LastCommitOf(ctx, dir)
 		})
-	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], same, output(Fetch))
-	handle(srv, resolve, h, "vcs.pull", byName[proto.CheckoutParams], same, output(Pull))
-	handle(srv, resolve, h, "vcs.push", byName[proto.PushParams], func(p proto.PushParams) proto.CheckoutParams { return p.CheckoutParams },
-		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
-			return Push(ctx, dir, p.Confirm)
+	handle(srv, resolve, h, "vcs.pushPlan", nil, target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.PushPlan, error) {
+			return PlanPush(ctx, dir)
 		})
-	handle(srv, resolve, h, "vcs.conflicts", nil, same,
+	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Fetch))
+	handle(srv, resolve, h, "vcs.pull", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Pull))
+	handle(srv, resolve, h, "vcs.push", byName[proto.PushParams], target[proto.PushParams],
+		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
+			return Push(ctx, dir, p)
+		})
+	handle(srv, resolve, h, "vcs.conflicts", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.ConflictList, error) {
 			return Conflicts(ctx, dir)
 		})
-	handle(srv, resolve, h, "vcs.resolve", byName[proto.ResolveParams], func(p proto.ResolveParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.resolve", byName[proto.ResolveParams], target[proto.ResolveParams],
 		func(ctx context.Context, dir string, p proto.ResolveParams) (proto.Empty, error) {
 			return proto.Empty{}, Resolve(ctx, dir, p.Path, p.Take)
 		})
@@ -275,7 +281,7 @@ func noFiles[P any](context.Context, string, P) []string { return nil }
 // moves the checkout keeps first the files it may write over.
 func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 	empty := func(err error) (proto.Empty, error) { return proto.Empty{}, err }
-	handle(srv, resolve, h, "vcs.refs", nil, same,
+	handle(srv, resolve, h, "vcs.refs", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.RefList, error) {
 			return Refs(ctx, dir)
 		})
@@ -287,7 +293,7 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 			}
 			return Touched(ctx, dir, "HEAD", kind+p.Branch)
 		},
-		func(p proto.SwitchParams) proto.CheckoutParams { return p.CheckoutParams },
+		target[proto.SwitchParams],
 		func(ctx context.Context, dir string, p proto.SwitchParams) (proto.Empty, error) {
 			return empty(Switch(ctx, dir, p.Branch, p.Remote))
 		})
@@ -298,17 +304,17 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 			}
 			return Touched(ctx, dir, "HEAD", p.From)
 		},
-		func(p proto.BranchCreateParams) proto.CheckoutParams { return p.CheckoutParams },
+		target[proto.BranchCreateParams],
 		func(ctx context.Context, dir string, p proto.BranchCreateParams) (proto.Empty, error) {
 			return empty(CreateBranch(ctx, dir, p.Name, p.From, p.Switch))
 		})
 	handle(srv, resolve, h, "vcs.branchRename", noFiles[proto.BranchRenameParams],
-		func(p proto.BranchRenameParams) proto.CheckoutParams { return p.CheckoutParams },
+		target[proto.BranchRenameParams],
 		func(ctx context.Context, dir string, p proto.BranchRenameParams) (proto.Empty, error) {
 			return empty(RenameBranch(ctx, dir, p.Name, p.To))
 		})
 	handle(srv, resolve, h, "vcs.branchDelete", noFiles[proto.BranchDeleteParams],
-		func(p proto.BranchDeleteParams) proto.CheckoutParams { return p.CheckoutParams },
+		target[proto.BranchDeleteParams],
 		func(ctx context.Context, dir string, p proto.BranchDeleteParams) (proto.Empty, error) {
 			return empty(DeleteBranch(ctx, dir, p.Name, p.Force))
 		})
@@ -316,9 +322,30 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 		func(ctx context.Context, dir string, p proto.ShowParams) []string {
 			return Touched(ctx, dir, p.Commit+"^!")
 		},
-		func(p proto.ShowParams) proto.CheckoutParams { return p.CheckoutParams },
+		target[proto.ShowParams],
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
 			return CherryPick(ctx, dir, p.Commit)
+		})
+	handle(srv, resolve, h, "vcs.revertCommit",
+		func(ctx context.Context, dir string, p proto.ShowParams) []string {
+			return Touched(ctx, dir, p.Commit+"^!")
+		},
+		target[proto.ShowParams],
+		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
+			return RevertCommit(ctx, dir, p.Commit)
+		})
+	handle(srv, resolve, h, "vcs.rebase",
+		func(ctx context.Context, dir string, p proto.RebaseParams) []string {
+			return Touched(ctx, dir, p.Onto, "HEAD")
+		},
+		func(p proto.RebaseParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.RebaseParams) (proto.OperationResult, error) {
+			return Rebase(ctx, dir, p)
+		})
+	handle(srv, resolve, h, "vcs.reset", noFiles[proto.ResetParams],
+		target[proto.ResetParams],
+		func(ctx context.Context, dir string, p proto.ResetParams) (proto.Empty, error) {
+			return empty(Reset(ctx, dir, p.Commit, p.Mode, p.ExpectedHead))
 		})
 	handle(srv, resolve, h, "vcs.integrate",
 		func(ctx context.Context, dir string, p proto.IntegrateParams) []string {
@@ -327,37 +354,36 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 			}
 			return Touched(ctx, dir, "HEAD...refs/heads/"+p.Branch)
 		},
-		func(p proto.IntegrateParams) proto.CheckoutParams { return p.CheckoutParams },
+		target[proto.IntegrateParams],
 		func(ctx context.Context, dir string, p proto.IntegrateParams) (proto.OperationResult, error) {
 			return Integrate(ctx, dir, p.Branch, p.Rebase)
 		})
-	handle(srv, resolve, h, "vcs.continue", changed[proto.CheckoutParams], same,
+	handle(srv, resolve, h, "vcs.continue", changed[proto.CheckoutParams], target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.OperationResult, error) {
 			return Continue(ctx, dir)
 		})
-	handle(srv, resolve, h, "vcs.abort", changed[proto.CheckoutParams], same,
+	handle(srv, resolve, h, "vcs.abort", changed[proto.CheckoutParams], target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {
 			return empty(Abort(ctx, dir))
 		})
-	handle(srv, resolve, h, "vcs.stashes", nil, same,
+	handle(srv, resolve, h, "vcs.stashes", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.StashList, error) {
 			return Stashes(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.stash", changed[proto.StashParams],
-		func(p proto.StashParams) proto.CheckoutParams { return p.CheckoutParams },
+		target[proto.StashParams],
 		func(ctx context.Context, dir string, p proto.StashParams) (proto.Empty, error) {
 			return empty(Stash(ctx, dir, p.Message, p.Untracked))
 		})
-	stashID := func(p proto.StashIDParams) proto.CheckoutParams { return p.CheckoutParams }
 	handle(srv, resolve, h, "vcs.unstash",
 		func(ctx context.Context, dir string, p proto.StashIDParams) []string {
 			return Touched(ctx, dir, p.ID+"^1", p.ID)
 		},
-		stashID,
+		target[proto.StashIDParams],
 		func(ctx context.Context, dir string, p proto.StashIDParams) (proto.OperationResult, error) {
 			return Unstash(ctx, dir, p.ID, p.Keep)
 		})
-	handle(srv, resolve, h, "vcs.stashDrop", noFiles[proto.StashIDParams], stashID,
+	handle(srv, resolve, h, "vcs.stashDrop", noFiles[proto.StashIDParams], target[proto.StashIDParams],
 		func(ctx context.Context, dir string, p proto.StashIDParams) (proto.Empty, error) {
 			return empty(DropStash(ctx, dir, p.ID))
 		})

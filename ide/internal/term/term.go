@@ -245,6 +245,10 @@ func (t *Term) gone() error {
 	return &proto.Error{Code: proto.CodeNotFound, Message: "the process in " + t.title + " has ended"}
 }
 
+// Print shows text in the terminal as if the process wrote it; nothing is
+// typed into the process.
+func (t *Term) Print(text string) { t.out.publish([]byte(text)) }
+
 // Write types into the terminal. It can block while the process is not reading.
 func (t *Term) Write(p []byte) (int, error) {
 	select {

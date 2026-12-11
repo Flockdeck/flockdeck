@@ -230,20 +230,6 @@ func runCapture(parent context.Context, timeout time.Duration, dir string, args 
 	return out.String(), errText, nil
 }
 
-// runWithInput is runCapture with input given to git on stdin, for what is too
-// long to go on its command line: Windows allows one of about 32,000
-// characters, and a commit message an agent wrote past that failed to start
-// git at all ("The filename or extension is too long") after everything had
-// already been staged.
-func runWithInput(timeout time.Duration, dir, input string, args ...string) (string, string, error) {
-	var out bytes.Buffer
-	errText, err := runTo(context.Background(), timeout, dir, strings.NewReader(input), &out, args...)
-	if err != nil {
-		return "", "", err
-	}
-	return out.String(), errText, nil
-}
-
 // output is where runTo puts what git writes to stdout. It is read back only
 // for an error message, when git explained itself there instead of on stderr.
 type output interface {

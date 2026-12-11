@@ -10,13 +10,20 @@ import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
 
-/** Whether the operation under way is finished by a commit, which takes everything staged. */
+/** Whether the operation under way is finished by a commit, which takes everything staged: any but a rebase. */
 export const committedWhole = (s: StatusResult): boolean => {
   const op = underWay(s);
-  return op === "merge" || op === "cherry-pick";
+  return op !== undefined && op !== "rebase";
 };
 
 export type GitAction = "fetch" | "pull" | "push";
+
+/** How a push goes: confirm repeats a settings risk the host asked about; lease and noUpstream are vcs.push's. */
+export interface PushOptions {
+  confirm?: string;
+  lease?: string;
+  noUpstream?: boolean;
+}
 
 // Changes that arrive together are read once.
 const statusDelay = 250;
@@ -93,7 +100,7 @@ export class Git {
   }
 
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
-  async run(what: GitAction, confirm?: string): Promise<boolean> {
+  async run(what: GitAction, push: PushOptions = {}): Promise<boolean> {
     const { store, transport } = this.#w;
     const { projectId, checkout, gitBusy } = store.get();
     if (!projectId || gitBusy) return false;
@@ -102,7 +109,7 @@ export class Git {
     store.set({ gitBusy: what, gitError: undefined });
     let done = false;
     try {
-      await transport.call(`vcs.${what}`, what === "push" && confirm ? { ...base, confirm } : base);
+      await transport.call(`vcs.${what}`, what === "push" ? { ...base, ...push } : base);
       done = true;
       if (what !== "fetch" && here()) store.set({ pushRejected: undefined });
     } catch (e) {
@@ -120,7 +127,7 @@ export class Git {
             busy: "Pushing...",
             danger: true,
             run: async () => {
-              if (here()) await this.run("push", risk);
+              if (here()) await this.run("push", { ...push, confirm: risk });
             },
           },
         });

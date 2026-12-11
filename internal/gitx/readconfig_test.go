@@ -85,7 +85,7 @@ func TestARepositoryThatConfiguresAProgramIsNotReadWithIt(t *testing.T) {
 		m := marker(t)
 		set(t, dir, m)
 
-		var unsafe *UnsafeReadConfigError
+		var unsafe *UnsafeConfigError
 		if err := UnsafeReadConfig(context.Background(), dir); !errors.As(err, &unsafe) {
 			t.Errorf("%s: UnsafeReadConfig = %v", name, err)
 		}
@@ -100,7 +100,7 @@ func TestARepositoryThatConfiguresAProgramIsNotReadWithIt(t *testing.T) {
 }
 
 func TestTheKeyInAReadRefusalIsShownCleaned(t *testing.T) {
-	text := (&UnsafeReadConfigError{Key: "filter.ev\x1b[31m\nil‮.clean"}).Error()
+	text := (&UnsafeConfigError{Key: "filter.ev\x1b[31m\nil‮.clean"}).Error()
 	for _, r := range text {
 		if r < ' ' || r == 0x7f || r == '‮' {
 			t.Fatalf("a control or override character reached the words: %q", text)
@@ -274,7 +274,7 @@ func TestARepositoryThatRunsAProgramWhenWrittenIsNotWritten(t *testing.T) {
 		if err := UnsafeReadConfig(context.Background(), dir); err != nil {
 			t.Errorf("%s: a read was refused: %v", name, err)
 		}
-		var unsafe *UnsafeReadConfigError
+		var unsafe *UnsafeConfigError
 		if err := UnsafeWriteConfig(context.Background(), dir); !errors.As(err, &unsafe) || unsafe.Key != set[0] {
 			t.Errorf("%s: UnsafeWriteConfig = %v", name, err)
 		}

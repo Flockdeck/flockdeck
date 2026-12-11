@@ -272,6 +272,28 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `runs.delete` | Owner | An id already gone is ignored |
 | `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
 | `runs.told` | Owner | The person has been told that the run configurations could not be read: `runs.list` stops giving `unreadable` |
+| `debug.start` | Owner | Debugs a run configuration whose command is `go run` or `go test`, as the window showed it, under Delve in a new terminal; one session a project, a new one ending the last (debug.md) |
+| `debug.startTest` | Owner | Debugs one test function of the package in a folder of the checkout, as `dlv test` with `-test.run '^Name$'` |
+| `debug.stop` | Owner | Ends the session and its program |
+| `debug.continue` | Owner | Continues a stopped thread |
+| `debug.next` | Owner | Steps over |
+| `debug.stepIn` | Owner | Steps into |
+| `debug.stepOut` | Owner | Steps out |
+| `debug.pause` | Owner | Stops the running program where it is; in Go every goroutine stops, and the thread named, if any, is the one shown |
+| `debug.runTo` | Owner | Runs a stopped thread to a line, through a breakpoint set until the next stop |
+| `debug.threads` | Owner | The stopped program's threads, or goroutines |
+| `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context; one that starts with `call` or `dlv` is refused |
+| `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
+| `debug.scopes` | Owner | A frame's scopes |
+| `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
+| `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
+| `debug.breakpoints` | Owner | The project's breakpoints, by file, with those a running session could not place |
+| `tests.start` | Owner | Runs a run configuration whose command is `go test`, as the window showed it, with `-json` (tests.md), all of it or only the tests picked (at most 200); one run a project, a new one ending the last. The `tests.changed` event, which Watch connections get too, carries only the counts and state |
+| `tests.startOne` | Owner | Runs one test, or subtest, of the package in a folder of the checkout, as `go test -json` with a `-run` for it alone |
+| `tests.stop` | Owner | Ends a run and what it started |
+| `tests.status` | Owner | The project's latest run: at most 5000 packages, tests and subtests, and each package's folder in the checkout |
+| `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |
+| `debug.setBreakpoints` | Owner | Sets one file's breakpoints, at most 500 a project, each with an optional condition, hit count or log message, and hands them to a running session; a condition or `{expression}` of a log message follows the rule for `debug.evaluate` |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
@@ -292,13 +314,14 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
-| `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed |
+| `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed. With `lines`, only those added and removed lines of the hunk |
 | `vcs.revert` | Owner | |
 | `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
 | `vcs.fetch` | Owner | |
 | `vcs.pull` | Owner | |
-| `vcs.push` | Owner | |
+| `vcs.pushPlan` | Owner | What a push would send and where, from the last fetch: `commits`, and `replaced` with `lease` when the remote branch has commits the branch no longer has |
+| `vcs.push` | Owner | `lease` from the plan replaces the remote branch with force-with-lease; there is no plain force. `noUpstream` skips setting a new branch's upstream |
 | `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
 | `vcs.worktrees.list` | Owner | |
 | `vcs.worktrees.create` | Owner | |
@@ -316,6 +339,9 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.branchRename` | Owner | |
 | `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused |
 | `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
+| `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |
+| `vcs.rebase` | Owner | Interactive: every commit after `onto`, reordered, reworded, squashed, fixed up or dropped. Stops with `conflicts` as `vcs.integrate` does. Refused with `conflict` and detail `rewrite` for commits on the upstream until `rewrite` is set |
+| `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
 | `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. Stops with `conflicts` |
 | `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
 | `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too. Refused with `conflict` when there is nothing to stash |
@@ -331,6 +357,9 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.hover` | Owner | |
 | `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.implementation` | Owner | Where the interface, method or type at a place is implemented, at most 200 places; `unavailable` from a server that cannot say |
+| `lsp.typeDefinition` | Owner | Where the type of what is at a place is defined |
+| `lsp.hierarchy` | Owner | One level of the call hierarchy (`callers`, `callees`) or type hierarchy (`supertypes`, `subtypes`) of what is at a place, at most 200 items; a deeper level is asked at an item's own place |
 | `lsp.codeActions` | Owner | |
 | `lsp.prepareRename` | Owner | |
 | `lsp.rename` | Owner | |
@@ -382,6 +411,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `settings.get` | Owner | |
 | `settings.set` | Owner | |
 | `settings.setModel` | Owner | |
+| `templates.list` | Owner | The person's live templates, kept on the host in templates.json, never read from a repository. The `templates.changed` event carries nothing, so Watch connections learn nothing of them |
+| `templates.set` | Owner | Replaces them: at most 200, each an abbreviation of at most 30 letters, digits or `_`, for Go, TypeScript, Python or every language, and a body of at most 4096 bytes of plain text |
 | `keys.list` | Owner | |
 | `keys.set` | Owner | |
 | `keys.remove` | Owner | |

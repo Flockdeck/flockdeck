@@ -48,6 +48,10 @@ type CheckoutParams struct {
 	Checkout  string `json:"checkout,omitempty"` // empty means the project root
 }
 
+// Target is the working tree a request names. A params type that embeds
+// CheckoutParams has it too, so code can take the checkout of any of them.
+func (p CheckoutParams) Target() CheckoutParams { return p }
+
 // PathParams names a path inside a checkout. Paths in the API are relative to
 // the checkout, use forward slashes and may not leave it.
 type PathParams struct {
@@ -371,7 +375,7 @@ type StatusResult struct {
 	// MergeMessage is the message git prepared for the merge under way.
 	MergeMessage string `json:"mergeMessage,omitempty"`
 	// Operation is the git operation under way that stopped part way: a
-	// merge, a cherry-pick or a rebase. Only an Owner is told.
+	// merge, a cherry-pick, a revert or a rebase. Only an Owner is told.
 	Operation Operation `json:"operation,omitempty"`
 }
 
@@ -381,8 +385,28 @@ type Operation string
 const (
 	OperationMerge      Operation = "merge"
 	OperationCherryPick Operation = "cherry-pick"
+	OperationRevert     Operation = "revert"
 	OperationRebase     Operation = "rebase"
 )
+
+// ResetMode is what a reset leaves of the commits it takes off the branch:
+// their changes staged (soft) or in the working tree only (mixed). The
+// working tree is never changed.
+type ResetMode string
+
+const (
+	ResetSoft  ResetMode = "soft"
+	ResetMixed ResetMode = "mixed"
+)
+
+// ResetParams moves the checkout's branch back to Commit, which HEAD must
+// hold. It is refused with a conflict when HEAD is no longer ExpectedHead.
+type ResetParams struct {
+	CheckoutParams
+	Commit       string    `json:"commit"`
+	Mode         ResetMode `json:"mode"`
+	ExpectedHead string    `json:"expectedHead"`
+}
 
 // DiffParams asks for the diff of one path: HEAD to the working tree, with
 // Staged HEAD to the index, and with Unstaged the index to the working tree.
@@ -513,12 +537,21 @@ const (
 
 // HunkParams stages, unstages or reverts one hunk of a path's diff: Hunk counts
 // the diff's "@@" headings from 0, and Version is the diff's, refused with a
-// conflict when the diff has changed since.
+// conflict when the diff has changed since. With Lines, only those added and
+// removed lines of the hunk are acted on, and the rest are left as they are.
 type HunkParams struct {
 	PathParams
 	Action  HunkAction `json:"action"`
 	Hunk    int        `json:"hunk"`
 	Version string     `json:"version"`
+	Lines   []DiffLine `json:"lines,omitempty"`
+}
+
+// DiffLine is one line of a diff: an added line by its number in the file as
+// changed, a removed one by its number in the file before.
+type DiffLine struct {
+	Side DiffSide `json:"side"`
+	Line int      `json:"line"`
 }
 
 // DiffSide says which file of a diff a line number counts in: the file as
@@ -582,10 +615,38 @@ type PathsParams struct {
 
 // PushParams pushes the checkout's branch. Confirm repeats the detail of the
 // conflict a push was refused with, to push all the same.
+//
+// Lease, the full id the push plan gave, replaces the remote branch only if it
+// is still at that commit (git push --force-with-lease); there is no plain
+// force. NoUpstream leaves a branch's first push without setting its upstream.
 type PushParams struct {
 	CheckoutParams
-	Confirm string `json:"confirm,omitempty"`
+	Confirm    string `json:"confirm,omitempty"`
+	Lease      string `json:"lease,omitempty"`
+	NoUpstream bool   `json:"noUpstream,omitempty"`
 }
+
+// PushPlan is what a push of the checked-out branch would do, as of the last
+// fetch. It goes to Target on Remote; NewBranch is a branch with no upstream
+// yet, whose push sets one. Commits are what it sends, newest first, and
+// Replaced the commits on the remote branch that the branch no longer has,
+// as after an amend or a rebase: a push then replaces the remote branch, with
+// Lease the commit it must still be at. More and MoreReplaced say there are
+// more than MaxPushPlanCommits of each.
+type PushPlan struct {
+	Branch       string       `json:"branch"`
+	Remote       string       `json:"remote"`
+	Target       string       `json:"target"`
+	NewBranch    bool         `json:"newBranch,omitempty"`
+	Commits      []CommitInfo `json:"commits"`
+	More         bool         `json:"more,omitempty"`
+	Replaced     []CommitInfo `json:"replaced"`
+	MoreReplaced bool         `json:"moreReplaced,omitempty"`
+	Lease        string       `json:"lease,omitempty"`
+}
+
+// MaxPushPlanCommits is the most commits of each kind a push plan lists.
+const MaxPushPlanCommits = 50
 
 // CommitParams commits Paths. ExpectedHead is the HEAD that was shown; a moved
 // head is a conflict.
@@ -1057,6 +1118,42 @@ type BranchDeleteParams struct {
 	CheckoutParams
 	Name  string `json:"name"`
 	Force bool   `json:"force,omitempty"`
+}
+
+// RebaseAction is what an interactive rebase does with one commit.
+type RebaseAction string
+
+// Rebase actions. Squash and fixup fold a commit into the one before it;
+// squash adds its message to that commit's, fixup drops it.
+const (
+	RebasePick   RebaseAction = "pick"
+	RebaseReword RebaseAction = "reword"
+	RebaseSquash RebaseAction = "squash"
+	RebaseFixup  RebaseAction = "fixup"
+	RebaseDrop   RebaseAction = "drop"
+)
+
+// RebaseStep is one commit of an interactive rebase. Message is the message
+// of the commit a pick or reword makes, with whatever is squashed or fixed up
+// into it; a reword needs one, and a pick with squashes and none takes the
+// messages joined.
+type RebaseStep struct {
+	Commit  string       `json:"commit"`
+	Action  RebaseAction `json:"action"`
+	Message string       `json:"message,omitempty"`
+}
+
+// RebaseParams rebases the checkout's branch interactively onto Onto, a commit
+// HEAD holds: Steps are every commit after Onto, each once, in their new order,
+// oldest first. It is refused with a conflict when HEAD is not ExpectedHead,
+// and, with Detail "rewrite", when a commit is on the branch's upstream
+// already, unless Rewrite says to go ahead.
+type RebaseParams struct {
+	CheckoutParams
+	Onto         string       `json:"onto"`
+	Steps        []RebaseStep `json:"steps"`
+	ExpectedHead string       `json:"expectedHead"`
+	Rewrite      bool         `json:"rewrite,omitempty"`
 }
 
 // IntegrateParams merges local branch Branch into the checkout's branch, or

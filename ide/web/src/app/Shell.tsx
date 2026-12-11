@@ -13,6 +13,8 @@ import { StatusBar } from "./StatusBar.tsx";
 import { Stripe, ToolWindow } from "./ToolWindow.tsx";
 import { fileKey } from "../files/buffers.ts";
 import { ResultsDock } from "../editor/lsp/Results.tsx";
+import { DebugDock, DebugKeys } from "../debug/DebugDock.tsx";
+import { TestsDock } from "../testing/TestsDock.tsx";
 import { FirstOpen } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
 import { Offline } from "../devices/Offline.tsx";
@@ -36,7 +38,7 @@ function useShortcuts() {
     const mac = isMac();
     const onKey = (e: KeyboardEvent) => {
       if (app.state.recording) return;
-      if (twice(e, e.timeStamp)) {
+      if (twice.press(e, e.timeStamp)) {
         app.store.set({ command: { chip: "Everything" } });
         return;
       }
@@ -55,9 +57,12 @@ function useShortcuts() {
       e.stopPropagation();
       if (action.type === "commandBox") app.store.set({ command: { chip: action.chip } });
       else if (action.type === "dock") void toggleDockWithFocus(app);
+      else if (action.type === "problems") app.toggleDockView("problems");
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
       else if (action.type === "rerun") void app.runs.rerun();
+      else if (action.type === "runToCursor") void app.debug.runToCursor();
+      else if (action.type === "evaluate") app.debug.askEvaluate(window.getSelection()?.toString() ?? "");
       else if (action.type === "go") app.nav.go(action.step);
       else if (action.type === "toggleBookmark") app.nav.toggleBookmark();
       else if (action.type === "replace") {
@@ -69,9 +74,12 @@ function useShortcuts() {
       } else if (action.tool === "worktrees") worktreesShortcut(app);
       else toolShortcut(app, action.tool);
     };
+    const onPointer = () => twice.click();
     window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onPointer, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onPointer, true);
     };
   }, []);
 }
@@ -216,7 +224,7 @@ export function Shell() {
           </div>
           {dockOpen && (
             <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>
-              {dockView === "terminal" ? <Dock>{handle}</Dock> : <ResultsDock>{handle}</ResultsDock>}
+              {dockView === "terminal" ? <Dock>{handle}</Dock> : dockView === "debug" ? <DebugDock>{handle}</DebugDock> : dockView === "tests" ? <TestsDock>{handle}</TestsDock> : <ResultsDock>{handle}</ResultsDock>}
             </div>
           )}
         </div>
@@ -228,6 +236,7 @@ export function Shell() {
       <Dialogs />
       <Disconnected />
       <Toast />
+      <DebugKeys />
     </div>
   );
 }

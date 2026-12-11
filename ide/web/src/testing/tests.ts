@@ -1,0 +1,259 @@
+// The test runner, for the open project: its latest run's packages, tests
+// and subtests, the output of the one chosen, and running them again. The
+// host runs go test and keeps the run; a Watch window has only the counts.
+import type { RunConfig, TestNode, TestOutput, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
+import { createStore, type Store } from "../app/store.ts";
+import type { Transport } from "../net/transport.ts";
+
+export interface TestsView {
+  /** The latest run's state and counts, as every window gets them. */
+  summary: TestSummary | undefined;
+  /** The latest run in full, for an Owner. */
+  tree: TestTree | undefined;
+  /** The node chosen, and its output. */
+  chosen: number | undefined;
+  output: TestOutput | undefined;
+  /** Whether tests that passed are listed. */
+  passedShown: boolean;
+}
+
+/** What the test runner needs from the window. */
+export interface TestsWindow {
+  readonly transport: Pick<Transport, "call">;
+  /** The open project and checkout. */
+  here(): { projectId: string; checkout: string };
+  /** The project's run configurations. */
+  runs(): readonly RunConfig[];
+  watchOnly(): boolean;
+  readOnly(): boolean;
+  attempt(action: () => Promise<unknown>): Promise<boolean>;
+  say(text: string): void;
+  /** Shows the dock's Tests view. */
+  showTests(): void;
+}
+
+const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true });
+
+export class Tests {
+  readonly store: Store<TestsView> = createStore(empty());
+  #w: TestsWindow;
+  #project = "";
+  // A read of the run is under way, and another change came in meanwhile.
+  #reading = false;
+  #again = false;
+
+  constructor(w: TestsWindow) {
+    this.#w = w;
+  }
+
+  /** Reads the project's latest run. */
+  async load(projectId: string): Promise<void> {
+    this.#project = projectId;
+    this.store.set(empty());
+    if (!projectId || this.#w.watchOnly()) return;
+    await this.#w.attempt(() => this.#read());
+  }
+
+  /** A run of some project changed. */
+  async changed(s: TestSummary): Promise<void> {
+    if (s.projectId !== this.#project) return;
+    const was = this.store.get().summary;
+    if (was?.run !== s.run) this.store.set({ chosen: undefined, output: undefined });
+    this.store.set({ summary: s });
+    if (this.#w.watchOnly()) return;
+    if (this.#reading) return void (this.#again = true);
+    this.#reading = true;
+    try {
+      do {
+        this.#again = false;
+        await this.#read();
+      } while (this.#again);
+    } finally {
+      this.#reading = false;
+    }
+  }
+
+  async #read(): Promise<void> {
+    const projectId = this.#project;
+    const tree = await this.#w.transport.call("tests.status", { projectId });
+    if (this.#project !== projectId) return;
+    this.store.set({ tree, summary: tree.summary.run ? tree.summary : undefined });
+    const chosen = this.store.get().chosen;
+    if (chosen !== undefined) await this.#readOutput(chosen);
+  }
+
+  /** Runs a go test run configuration as shown, all of it. */
+  async start(run: RunConfig, only?: TestPick[]): Promise<void> {
+    if (this.#w.readOnly()) return;
+    const { projectId, checkout } = this.#w.here();
+    await this.#w.attempt(async () => {
+      await this.#w.transport.call("tests.start", { projectId, checkout, id: run.id, command: run.command, ...(only && { only }) });
+      this.#w.showTests();
+    });
+  }
+
+  /** Runs one test, or subtest, of the package in a folder of the checkout. */
+  async startOne(dir: string, test: string): Promise<void> {
+    if (this.#w.readOnly()) return;
+    const { projectId, checkout } = this.#w.here();
+    await this.#w.attempt(async () => {
+      await this.#w.transport.call("tests.startOne", { projectId, checkout, dir, test });
+      this.#w.showTests();
+    });
+  }
+
+  /** Runs the latest run again, all of it or the tests picked. */
+  async rerun(picks?: TestPick[]): Promise<void> {
+    const tree = this.store.get().tree;
+    if (!tree?.summary.run) return;
+    if (!tree.config) {
+      const test = picks?.length === 1 ? picks[0]!.test : picks ? undefined : tree.summary.title;
+      return test && tree.dir !== undefined ? this.startOne(tree.dir, test) : this.#w.say("Pick one test to run it again.");
+    }
+    const run = this.#w.runs().find((r) => r.id === tree.config);
+    if (!run) return this.#w.say("That run configuration is gone.");
+    await this.start(run, picks);
+  }
+
+  /** Runs again the tests that failed in the latest run. */
+  async rerunFailed(): Promise<void> {
+    const picks = failedPicks(this.store.get().tree?.nodes ?? []);
+    if (!picks.length) return this.#w.say("No test failed.");
+    await this.rerun(picks);
+  }
+
+  async stop(): Promise<void> {
+    const s = this.store.get().summary;
+    if (s?.state !== "running") return;
+    await this.#w.attempt(() => this.#w.transport.call("tests.stop", { projectId: this.#project, run: s.run }));
+  }
+
+  /** Shows a node's output: 0 is what go test wrote outside the packages. */
+  async choose(node: number): Promise<void> {
+    this.store.set({ chosen: node, output: undefined });
+    await this.#w.attempt(() => this.#readOutput(node));
+  }
+
+  async #readOutput(node: number): Promise<void> {
+    const tree = this.store.get().tree;
+    if (!tree?.summary.run) return;
+    const output = await this.#w.transport.call("tests.output", { projectId: this.#project, run: tree.summary.run, node });
+    if (this.store.get().chosen === node && this.store.get().tree?.summary.run === tree.summary.run) this.store.set({ output });
+  }
+
+  showPassed(on: boolean): void {
+    this.store.set({ passedShown: on });
+  }
+}
+
+/** A node as a rerun names it: its package, and its test if it is one. */
+export const pickOf = (n: TestNode): TestPick => (n.test ? { package: n.package, test: n.test } : { package: n.package });
+
+/**
+ * The failed tests to run again: each failed test none of whose subtests
+ * failed, so a table test reruns only its failed rows, and each failed
+ * package with no failed test, as one that did not build.
+ */
+export function failedPicks(nodes: readonly TestNode[]): TestPick[] {
+  const failedChild = new Set(nodes.filter((n) => n.state === "fail" && n.parent).map((n) => n.parent));
+  return nodes.filter((n) => n.state === "fail" && !failedChild.has(n.id)).map(pickOf);
+}
+
+/** How a node is named in the tree: a package by its path, a subtest by its own part. */
+export const nodeName = (n: TestNode): string => (n.test ? n.test.slice(n.test.lastIndexOf("/") + 1) : n.package);
+
+/** An elapsed time, as the tree shows it. */
+export const elapsedText = (ms: number): string => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`);
+
+/** What the counts say: "3 passed, 1 failed". */
+export function countsText(s: TestSummary | undefined): string {
+  if (!s) return "No tests have run. Run a go test configuration from Run configurations, or a test from its func.";
+  const c = s.counts;
+  const parts = [c.passed && `${c.passed} passed`, c.failed && `${c.failed} failed`, c.skipped && `${c.skipped} skipped`, c.running && `${c.running} running`].filter(Boolean);
+  const said = parts.length ? parts.join(", ") : "No tests";
+  if (s.state === "running") return said;
+  if (s.state === "stopped") return `Stopped. ${said}`;
+  return s.exitCode && !c.failed ? `${said}. go test ended with exit code ${s.exitCode}` : said;
+}
+
+/** A file and line named in a test's output, and where it is in the text. */
+export interface Place {
+  from: number;
+  to: number;
+  path: string;
+  line: number;
+}
+
+/**
+ * The files and lines a test's output names, as go test and the testing
+ * package write them: a bare name is in the package's folder, a path with a
+ * folder starts from where go test ran. Paths are relative to the checkout;
+ * an absolute path, or one that leaves the checkout, is not linked.
+ */
+export function places(text: string, pkgDir: string | undefined, folder: string): Place[] {
+  const out: Place[] = [];
+  for (const m of text.matchAll(/(?<![\w./\\-])((?:\.{0,2}\/)?[\w.\-/]*\.go):(\d+)(?::\d+)?/g)) {
+    const name = m[1]!;
+    const from = name.includes("/") ? folder : pkgDir;
+    if (from === undefined || name.startsWith("/")) continue;
+    const path = joined(from, name);
+    if (path === undefined) continue;
+    out.push({ from: m.index!, to: m.index! + m[0].length, path, line: Number(m[2]) });
+  }
+  return out;
+}
+
+// A relative path joined to a folder of the checkout, or undefined if it leaves it.
+function joined(dir: string, name: string): string | undefined {
+  const parts: string[] = [];
+  for (const p of [...dir.split("/"), ...name.split("/")]) {
+    if (p === "" || p === ".") continue;
+    if (p === "..") {
+      if (!parts.length) return undefined;
+      parts.pop();
+    } else parts.push(p);
+  }
+  return parts.join("/");
+}
+
+/** Whether a run configuration can run in the test runner. */
+export function whyNoTests(run: RunConfig): string | undefined {
+  return /^\s*go\s+test(\s|$)/.test(run.command) ? undefined : "Only a go test command runs in the test runner.";
+}
+
+/** The test function a line of a _test.go file declares, if one. */
+export function testFuncOf(line: string): string | undefined {
+  const name = /^func ((?:Test|Fuzz|Example)\w*)\(/.exec(line)?.[1];
+  return name === "TestMain" ? undefined : name;
+}
+
+/** The folder of a file of the checkout: "" for one at the top. */
+const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
+/** What the editor of a _test.go file offers for its test functions. */
+export function testActions(app: { tests: Pick<Tests, "startOne">; debug: { startTest(dir: string, test: string): Promise<void> } }, path: string) {
+  const run = (test: string, how: "run" | "debug") => void (how === "run" ? app.tests.startOne(folderOf(path), test) : app.debug.startTest(folderOf(path), test));
+  return {
+    run,
+    items: (test: string) => [
+      { label: `Run ${test}`, run: () => run(test, "run") },
+      { label: `Debug ${test}`, run: () => run(test, "debug") },
+    ],
+  };
+}
+
+/** The nodes to list, depth first, each with its depth; with passed hidden, a passed node is left out with what is under it. */
+export function listed(nodes: readonly TestNode[], passedShown: boolean): { node: TestNode; depth: number }[] {
+  const under = new Map<number, TestNode[]>();
+  for (const n of nodes) under.set(n.parent ?? 0, [...(under.get(n.parent ?? 0) ?? []), n]);
+  const out: { node: TestNode; depth: number }[] = [];
+  const walk = (parent: number, depth: number) => {
+    for (const n of under.get(parent) ?? []) {
+      if (!passedShown && n.state === "pass") continue;
+      out.push({ node: n, depth });
+      walk(n.id, depth + 1);
+    }
+  };
+  walk(0, 0);
+  return out;
+}

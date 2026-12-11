@@ -34,7 +34,9 @@ export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
-export type Operation = "merge" | "cherry-pick" | "rebase";
+export type Operation = "merge" | "cherry-pick" | "revert" | "rebase";
+export type ResetMode = "soft" | "mixed";
+export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AccountDeleted {
@@ -247,6 +249,146 @@ export interface CreateParams extends PathParams {
   kind: EntryKind;
 }
 
+export interface DebugBreakpoint {
+  line: number;
+  condition?: string;
+  hits?: string;
+  log?: string;
+}
+
+export interface DebugBreakpoints {
+  files: DebugFileBreakpoints[];
+}
+
+export interface DebugEvaluateParams {
+  session: string;
+  frame: number;
+  expression: string;
+}
+
+export interface DebugFileBreakpoints {
+  path: string;
+  breakpoints: DebugBreakpoint[];
+  unplaced?: DebugUnplaced[];
+}
+
+export interface DebugFrame {
+  id: number;
+  name: string;
+  path?: string;
+  source?: string;
+  line: number;
+  col: number;
+}
+
+export interface DebugFrameParams {
+  session: string;
+  frame: number;
+}
+
+export interface DebugRunToParams {
+  session: string;
+  thread: number;
+  path: string;
+  line: number;
+}
+
+export interface DebugScope {
+  name: string;
+  ref: number;
+}
+
+export interface DebugScopes {
+  scopes: DebugScope[];
+}
+
+export interface DebugSessionParams {
+  session: string;
+}
+
+export interface DebugSetBreakpointsParams {
+  projectId: string;
+  path: string;
+  breakpoints: DebugBreakpoint[];
+}
+
+export interface DebugStack {
+  frames: DebugFrame[];
+}
+
+export interface DebugStartParams extends CheckoutParams {
+  id: string;
+  command: string;
+  cols: number;
+  rows: number;
+  replace?: string;
+}
+
+export interface DebugStartTestParams extends CheckoutParams {
+  dir: string;
+  test: string;
+  cols: number;
+  rows: number;
+  replace?: string;
+}
+
+export interface DebugStarted {
+  session: string;
+  terminal: Terminal;
+}
+
+export interface DebugState {
+  session: string;
+  projectId: string;
+  checkout?: string;
+  run: string;
+  state: string;
+  thread?: number;
+  reason?: string;
+  path?: string;
+  line?: number;
+  error?: string;
+  exitCode?: number;
+}
+
+export interface DebugThread {
+  id: number;
+  name: string;
+}
+
+export interface DebugThreadParams {
+  session: string;
+  thread: number;
+}
+
+export interface DebugThreads {
+  threads: DebugThread[];
+}
+
+export interface DebugUnplaced {
+  line: number;
+  message?: string;
+}
+
+export interface DebugVariable {
+  name: string;
+  value: string;
+  type?: string;
+  ref?: number;
+  indexed?: number;
+}
+
+export interface DebugVariables {
+  variables: DebugVariable[];
+}
+
+export interface DebugVariablesParams {
+  session: string;
+  ref: number;
+  start?: number;
+  count?: number;
+}
+
 export interface DeleteAccountParams {
   confirm: string;
 }
@@ -301,6 +443,11 @@ export interface DeviceNotice {
   device: string;
   by: string;
   at: string;
+}
+
+export interface DiffLine {
+  side: DiffSide;
+  line: number;
 }
 
 export interface DiffParams extends PathParams {
@@ -469,6 +616,7 @@ export interface HunkParams extends PathParams {
   action: HunkAction;
   hunk: number;
   version: string;
+  lines?: DiffLine[];
 }
 
 export interface IDParams {
@@ -581,6 +729,23 @@ export interface LSPFormatParams extends PathParams {
   range?: LSPRange;
   tabSize: number;
   insertSpaces: boolean;
+}
+
+export interface LSPHierarchy {
+  item?: LSPHierarchyItem;
+  items: LSPHierarchyItem[];
+  truncated: boolean;
+}
+
+export interface LSPHierarchyItem {
+  name: string;
+  kind?: string;
+  detail?: string;
+  location: LSPLocation;
+}
+
+export interface LSPHierarchyParams extends LSPPositionParams {
+  kind: string;
 }
 
 export interface LSPHover {
@@ -712,6 +877,18 @@ export interface LineRange {
   line: number;
   endLine: number;
   lines: string[];
+}
+
+export interface LiveTemplate {
+  abbr: string;
+  language?: string;
+  description?: string;
+  body: string;
+}
+
+export interface LiveTemplates {
+  templates: LiveTemplate[];
+  unreadable?: string;
 }
 
 export interface LocalBranch {
@@ -857,6 +1034,20 @@ export interface PushKinds {
 
 export interface PushParams extends CheckoutParams {
   confirm?: string;
+  lease?: string;
+  noUpstream?: boolean;
+}
+
+export interface PushPlan {
+  branch: string;
+  remote: string;
+  target: string;
+  newBranch?: boolean;
+  commits: CommitInfo[];
+  more?: boolean;
+  replaced: CommitInfo[];
+  moreReplaced?: boolean;
+  lease?: string;
 }
 
 export interface PushSetParams {
@@ -883,6 +1074,19 @@ export interface ReadResult {
   stream: number;
   version: string;
   size: number;
+}
+
+export interface RebaseParams extends CheckoutParams {
+  onto: string;
+  steps: RebaseStep[];
+  expectedHead: string;
+  rewrite?: boolean;
+}
+
+export interface RebaseStep {
+  commit: string;
+  action: RebaseAction;
+  message?: string;
 }
 
 export interface RefList {
@@ -1000,6 +1204,12 @@ export interface RequestAnswerParams {
 
 export interface RequestList {
   requests: PendingRequest[];
+}
+
+export interface ResetParams extends CheckoutParams {
+  commit: string;
+  mode: ResetMode;
+  expectedHead: string;
 }
 
 export interface ResolveParams extends CheckoutParams {
@@ -1322,6 +1532,78 @@ export interface TerminalSettings {
   screenReader: boolean;
 }
 
+export interface TestCounts {
+  passed: number;
+  failed: number;
+  skipped: number;
+  running: number;
+}
+
+export interface TestNode {
+  id: number;
+  parent?: number;
+  package: string;
+  test?: string;
+  state: string;
+  elapsed?: number;
+}
+
+export interface TestOutput {
+  text: string;
+  cut?: boolean;
+}
+
+export interface TestOutputParams {
+  projectId: string;
+  run: string;
+  node: number;
+}
+
+export interface TestPick {
+  package: string;
+  test?: string;
+}
+
+export interface TestRunParams {
+  projectId: string;
+  run: string;
+}
+
+export interface TestStartOneParams extends CheckoutParams {
+  dir: string;
+  test: string;
+}
+
+export interface TestStartParams extends CheckoutParams {
+  id: string;
+  command: string;
+  only?: TestPick[];
+}
+
+export interface TestStarted {
+  run: string;
+}
+
+export interface TestSummary {
+  projectId: string;
+  run: string;
+  state: string;
+  counts: TestCounts;
+  title?: string;
+  checkout?: string;
+  exitCode?: number;
+}
+
+export interface TestTree {
+  summary: TestSummary;
+  config?: string;
+  dir?: string;
+  folder: string;
+  nodes: TestNode[];
+  dirs?: Record<string, string>;
+  cut?: boolean;
+}
+
 export interface TreeResult {
   entries: Entry[];
   truncated: boolean;
@@ -1430,6 +1712,28 @@ export interface Methods {
   "runs.delete": { params: RunParams; result: Empty };
   "runs.start": { params: RunStartParams; result: Terminal };
   "runs.told": { params: Empty; result: Empty };
+  "debug.start": { params: DebugStartParams; result: DebugStarted };
+  "debug.stop": { params: DebugSessionParams; result: Empty };
+  "debug.continue": { params: DebugThreadParams; result: Empty };
+  "debug.next": { params: DebugThreadParams; result: Empty };
+  "debug.stepIn": { params: DebugThreadParams; result: Empty };
+  "debug.stepOut": { params: DebugThreadParams; result: Empty };
+  "debug.pause": { params: DebugThreadParams; result: Empty };
+  "debug.runTo": { params: DebugRunToParams; result: Empty };
+  "debug.threads": { params: DebugSessionParams; result: DebugThreads };
+  "debug.startTest": { params: DebugStartTestParams; result: DebugStarted };
+  "tests.start": { params: TestStartParams; result: TestStarted };
+  "tests.startOne": { params: TestStartOneParams; result: TestStarted };
+  "tests.stop": { params: TestRunParams; result: Empty };
+  "tests.status": { params: ProjectParams; result: TestTree };
+  "tests.output": { params: TestOutputParams; result: TestOutput };
+  "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
+  "debug.stack": { params: DebugThreadParams; result: DebugStack };
+  "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
+  "debug.variables": { params: DebugVariablesParams; result: DebugVariables };
+  "debug.status": { params: ProjectParams; result: DebugState };
+  "debug.breakpoints": { params: ProjectParams; result: DebugBreakpoints };
+  "debug.setBreakpoints": { params: DebugSetBreakpointsParams; result: DebugBreakpoints };
   "sessions.list": { params: Empty; result: SessionList };
   "sessions.start": { params: SessionStartParams; result: Session };
   "sessions.preview": { params: SessionStartParams; result: SessionPreview };
@@ -1456,6 +1760,7 @@ export interface Methods {
   "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
+  "vcs.pushPlan": { params: CheckoutParams; result: PushPlan };
   "vcs.push": { params: PushParams; result: GitOutput };
   "vcs.branches": { params: ProjectParams; result: BranchList };
   "vcs.worktrees.list": { params: ProjectParams; result: WorktreeList };
@@ -1474,7 +1779,10 @@ export interface Methods {
   "vcs.branchRename": { params: BranchRenameParams; result: Empty };
   "vcs.branchDelete": { params: BranchDeleteParams; result: Empty };
   "vcs.cherryPick": { params: ShowParams; result: OperationResult };
+  "vcs.revertCommit": { params: ShowParams; result: OperationResult };
+  "vcs.reset": { params: ResetParams; result: Empty };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
+  "vcs.rebase": { params: RebaseParams; result: OperationResult };
   "vcs.stashes": { params: CheckoutParams; result: StashList };
   "vcs.stash": { params: StashParams; result: Empty };
   "vcs.unstash": { params: StashIDParams; result: OperationResult };
@@ -1489,6 +1797,9 @@ export interface Methods {
   "lsp.hover": { params: LSPPositionParams; result: LSPHover };
   "lsp.definition": { params: LSPPositionParams; result: LSPLocations };
   "lsp.references": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.implementation": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.typeDefinition": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.hierarchy": { params: LSPHierarchyParams; result: LSPHierarchy };
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
   "lsp.prepareRename": { params: LSPPositionParams; result: LSPPrepareRename };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
@@ -1540,6 +1851,8 @@ export interface Methods {
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };
+  "templates.list": { params: Empty; result: LiveTemplates };
+  "templates.set": { params: LiveTemplates; result: LiveTemplates };
   "keys.list": { params: Empty; result: KeyList };
   "keys.set": { params: KeySetParams; result: KeyList };
   "keys.remove": { params: KeyParams; result: KeyList };
@@ -1567,10 +1880,14 @@ export interface Events {
   "term.resized": TermResized;
   "review.changed": CheckoutParams;
   "runs.changed": ProjectParams;
+  "debug.state": DebugState;
+  "debug.breakpointsChanged": ProjectParams;
+  "tests.changed": TestSummary;
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
   "settings.changed": Settings;
+  "templates.changed": Empty;
   "host.notice": HostNotice;
   "host.update": UpdateStatus;
 }
@@ -1612,6 +1929,28 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "runs.delete": "owner",
   "runs.start": "owner",
   "runs.told": "owner",
+  "debug.start": "owner",
+  "debug.stop": "owner",
+  "debug.continue": "owner",
+  "debug.next": "owner",
+  "debug.stepIn": "owner",
+  "debug.stepOut": "owner",
+  "debug.pause": "owner",
+  "debug.runTo": "owner",
+  "debug.threads": "owner",
+  "debug.startTest": "owner",
+  "tests.start": "owner",
+  "tests.startOne": "owner",
+  "tests.stop": "owner",
+  "tests.status": "owner",
+  "tests.output": "owner",
+  "debug.evaluate": "owner",
+  "debug.stack": "owner",
+  "debug.scopes": "owner",
+  "debug.variables": "owner",
+  "debug.status": "owner",
+  "debug.breakpoints": "owner",
+  "debug.setBreakpoints": "owner",
   "sessions.list": "watch",
   "sessions.start": "owner",
   "sessions.preview": "owner",
@@ -1638,6 +1977,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.lastCommit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
+  "vcs.pushPlan": "owner",
   "vcs.push": "owner",
   "vcs.branches": "watch",
   "vcs.worktrees.list": "owner",
@@ -1656,7 +1996,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.branchRename": "owner",
   "vcs.branchDelete": "owner",
   "vcs.cherryPick": "owner",
+  "vcs.revertCommit": "owner",
+  "vcs.reset": "owner",
   "vcs.integrate": "owner",
+  "vcs.rebase": "owner",
   "vcs.stashes": "owner",
   "vcs.stash": "owner",
   "vcs.unstash": "owner",
@@ -1671,6 +2014,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.hover": "owner",
   "lsp.definition": "owner",
   "lsp.references": "owner",
+  "lsp.implementation": "owner",
+  "lsp.typeDefinition": "owner",
+  "lsp.hierarchy": "owner",
   "lsp.codeActions": "owner",
   "lsp.prepareRename": "owner",
   "lsp.rename": "owner",
@@ -1722,6 +2068,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "settings.get": "owner",
   "settings.set": "owner",
   "settings.setModel": "owner",
+  "templates.list": "owner",
+  "templates.set": "owner",
   "keys.list": "owner",
   "keys.set": "owner",
   "keys.remove": "owner",

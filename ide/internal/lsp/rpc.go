@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"io"
 	"strconv"
 	"strings"
@@ -48,29 +49,21 @@ var answerLimits = map[string]answerLimit{
 	"textDocument/prepareRename": {bytes: 64 << 10, values: 64},
 }
 
-var errAnswerTooLarge = api.Errorf(proto.CodeTooLarge, "the language server's answer is too large")
+// defaultAnswer bounds every other method: completion, hover, folding,
+// formatting and any added later. A big completion list (some 15,000 items
+// of four to eight values and a few hundred bytes each) or the edits that
+// reformat a whole file of MaxLSPText come to about a third of it.
+var defaultAnswer = answerLimit{bytes: 12 << 20, values: 300_000}
 
-// tooManyValues reports whether the JSON in b holds more than max objects
-// and arrays, counted without decoding it. Brackets inside strings are text.
-func tooManyValues(b []byte, max int) bool {
-	n, quoted, escaped := 0, false, false
-	for _, c := range b {
-		switch {
-		case escaped:
-			escaped = false
-		case quoted:
-			escaped = c == '\\'
-			quoted = c != '"'
-		case c == '"':
-			quoted = true
-		case c == '{' || c == '[':
-			if n++; n > max {
-				return true
-			}
-		}
+// limitOf is the bound on method's answer.
+func limitOf(method string) answerLimit {
+	if l, ok := answerLimits[method]; ok {
+		return l
 	}
-	return false
+	return defaultAnswer
 }
+
+var errAnswerTooLarge = api.Errorf(proto.CodeTooLarge, "the language server's answer is too large")
 
 type message struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -269,7 +262,7 @@ func (c *rpc) call(ctx context.Context, method string, params, result any) error
 		if result == nil || len(m.Result) == 0 {
 			return nil
 		}
-		if l, ok := answerLimits[method]; ok && (len(m.Result) > l.bytes || tooManyValues(m.Result, l.values)) {
+		if l := limitOf(method); len(m.Result) > l.bytes || jsonbound.TooManyValues(m.Result, l.values) {
 			return errAnswerTooLarge
 		}
 		return json.Unmarshal(m.Result, result)

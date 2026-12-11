@@ -1,13 +1,14 @@
 package term
 
 import (
+	"bytes"
 	"regexp"
 	"runtime"
 	"testing"
 )
 
 // A run configuration's command is typed into a new shell of the project,
-// which stays listed under it; Close ends only the project's own shells.
+// which stays listed under it; Print and Close reach only the project's own shells.
 func TestRunnerTypesTheCommandIntoAProjectShell(t *testing.T) {
 	m := NewManager()
 	defer m.CloseAll()
@@ -31,7 +32,14 @@ func TestRunnerTypesTheCommandIntoAProjectShell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readUntil(t, attach(tm), regexp.MustCompile("got-42"))
+	out := attach(tm)
+	readUntil(t, out, regexp.MustCompile("got-42"))
+	// Print shows text in the project's own shell only.
+	r.Print("p2", info.ID, "not-mine\r\n")
+	r.Print("p1", info.ID, "printed-note\r\n")
+	if got := bytes.Join(readUntil(t, out, regexp.MustCompile("printed-note")), nil); bytes.Contains(got, []byte("not-mine")) {
+		t.Error("another project printed in the shell")
+	}
 
 	r.Close("p2", info.ID)
 	if _, err := m.Get(info.ID); err != nil {

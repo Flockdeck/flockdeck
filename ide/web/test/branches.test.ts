@@ -1,5 +1,5 @@
-// The Branches popup, cherry-pick from the git log, the stash, and the card for
-// an operation under way.
+// The Branches popup, cherry-pick, revert and reset from the git log, the
+// stash, and the card for an operation under way.
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { StashesTab } from "../src/gitlog/Stashes.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import { rebaseRange } from "../src/gitlog/rebaseplan.ts";
 import type { Role } from "../../proto/ts/proto.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
@@ -128,6 +129,148 @@ test("a branch is made from a commit in the git log, and a cherry-pick that stop
   assert.equal(sent(host, "vcs.abort").length, 1);
 });
 
+test("a commit is reverted from the git log, and the branch is reset to an older one after a question", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  const older = "b".repeat(40);
+  host.commits = [host.commits[0]!, { id: older, parents: [], author: "Ada", email: "ada@example.com", date: "2026-02-01T10:00:00Z", subject: "Older" }];
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  const offered = async (row: number) => {
+    await settled(() => log.root.querySelectorAll(".change")[row]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    return [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  };
+  // HEAD itself is not offered: a reset to it would change nothing.
+  assert.ok(!(await offered(0)).some((b) => b.textContent === "Reset branch to here..."));
+  await settled(() => (document.activeElement as HTMLElement | null)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  const reset = (await offered(1)).find((b) => b.textContent === "Reset branch to here...")!;
+  await settled(() => reset.click());
+  assert.ok(dialog(view.root).textContent!.includes("Your files are not changed"));
+  await settled(() => button(dialog(view.root), "Reset and keep staged").click());
+  assert.deepEqual(sent(host, "vcs.reset").map((p) => [p.commit, p.mode, p.expectedHead]), [[older, "soft", id]]);
+
+  host.stopOn = ["a.txt"];
+  const revert = (await offered(1)).find((b) => b.textContent === "Revert commit")!;
+  await settled(() => revert.click());
+  assert.deepEqual(sent(host, "vcs.revertCommit").map((p) => p.commit), [older]);
+  await until(() => view.root.textContent!.includes("Revert in progress"));
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
+});
+
+test("commits are reordered, reworded and dropped in the rebase dialog, and pushed ones are rewritten only after a second question", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  const [c1, c2, c3, base] = ["1", "2", "3", "0"].map((n) => n.repeat(40)) as [string, string, string, string];
+  const commit = (id: string, parent: string, subject: string) => ({ id, parents: [parent], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject });
+  host.commits = [commit(c3, c2, "Three"), commit(c2, c1, "Two"), commit(c1, base, "One"), { ...commit(base, "", "Base"), parents: [] }];
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  const offered = async (row: number) => {
+    await settled(() => log.root.querySelectorAll(".change")[row]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    return [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  };
+  assert.ok(!(await offered(0)).some((b) => b.textContent === "Rebase the commits after this..."));
+  await settled(() => (document.activeElement as HTMLElement | null)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  const start = (await offered(3)).find((b) => b.textContent === "Rebase the commits after this...")!;
+  await settled(() => start.click());
+  await until(() => !!view.root.querySelector(".rebase-steps"));
+  const field = <T extends HTMLElement>(label: string) => {
+    const l = [...dialog(view.root).querySelectorAll("label")].find((x) => x.textContent === label);
+    assert.ok(l, "no field " + label);
+    return document.getElementById(l.htmlFor) as T;
+  };
+  const choose = (label: string, value: string) =>
+    settled(() => {
+      const el = field<HTMLSelectElement>(label);
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const subjects = () => [...view.root.querySelectorAll(".rebase-step .rebase-head .grow")].map((e) => e.textContent!.slice(9));
+  assert.deepEqual(subjects(), ["One", "Two", "Three"]);
+  assert.ok(dialog(view.root).textContent!.includes("Nothing would change"));
+
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Move Three earlier"]')!.click());
+  assert.deepEqual(subjects(), ["One", "Three", "Two"]);
+  assert.equal(dialog(view.root).querySelector("[role=status]")!.textContent, "Moved Three to 2 of 3.");
+  // Moved to the top, its Up is disabled, so the focus goes to its Down.
+  const up = view.root.querySelector<HTMLButtonElement>('[aria-label="Move Three earlier"]')!;
+  up.focus();
+  await settled(() => up.click());
+  assert.deepEqual(subjects(), ["Three", "One", "Two"]);
+  // assert.ok, not assert.equal: a failing equal prints both elements whole.
+  assert.ok(document.activeElement === view.root.querySelector('[aria-label="Move Three later"]'), "the focus is not on Down but on " + (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.className ?? document.activeElement?.tagName));
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Move Three later"]')!.click());
+  host.bodies.set(c1, "One\n\nWith a body");
+  await choose("What to do with One", "reword");
+  await until(() => field<HTMLTextAreaElement>("New message for One").value === "One\n\nWith a body");
+  const message = field<HTMLTextAreaElement>("New message for One");
+  message.value = "One, again";
+  await settled(() => message.dispatchEvent(new Event("input", { bubbles: true })));
+  await choose("What to do with Two", "drop");
+
+  host.pushedCommits = 1;
+  host.stopOn = ["a.txt"];
+  await settled(() => button(dialog(view.root), "Rebase").click());
+  await until(() => dialog(view.root).textContent!.includes("Rewrite commits that are pushed?"));
+  assert.ok(dialog(view.root).textContent!.includes("1 of these commits are on origin/main already"));
+  await settled(() => button(dialog(view.root), "Rewrite them").click());
+  const calls = sent(host, "vcs.rebase");
+  assert.deepEqual(calls.map((p) => p.rewrite), [undefined, true]);
+  assert.deepEqual(calls[1]!.steps, [
+    { commit: c1, action: "reword", message: "One, again" },
+    { commit: c3, action: "pick" },
+    { commit: c2, action: "drop" },
+  ]);
+  assert.deepEqual([calls[1]!.onto, calls[1]!.expectedHead], [base, c3]);
+  await until(() => view.root.textContent!.includes("Rebase in progress"));
+});
+
+test("the Push dialog lists what goes, and replaces rewritten commits only with a lease, after a warning", { timeout: 20000 }, async (t) => {
+  const { host, view, projectId } = await setup(t);
+  const old = "c".repeat(40);
+  const info = (id: string, subject: string) => ({ id, parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject });
+  host.pushPlan = { branch: "main", remote: "origin", target: "main", commits: [info(id, "A change, amended")], replaced: [info(old, "A change")], lease: old };
+  const openPush = async () => {
+    await settled(() => button(view.root, "Push...").click());
+    await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("As of the last fetch"));
+  };
+  await openPush();
+  const d = dialog(view.root);
+  assert.ok(d.textContent!.includes("This replaces commits on origin/main"));
+  assert.ok(d.querySelector('[aria-label="Commits the push replaces on origin/main"]')!.textContent!.includes("A change"));
+  assert.ok(d.querySelector('[aria-label="Commits the push sends"]')!.textContent!.includes("A change, amended"));
+  assert.ok(![...d.querySelectorAll("button")].some((b) => b.textContent === "Push"), "a plain push is not offered");
+  host.pushRisk = "push.followTags sends tags with the push";
+  await settled(() => button(d, "Force push with lease").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Push anyway"));
+  await settled(() => button(dialog(view.root), "Push anyway").click());
+  assert.deepEqual(
+    sent(host, "vcs.push").map((p) => [p.lease, p.confirm]),
+    [[old, undefined], [old, "push.followTags sends tags with the push"]],
+  );
+
+  host.pushRisk = undefined;
+  host.pushPlan = { branch: "idea", remote: "origin", target: "idea", newBranch: true, commits: [info(id, "A change")], replaced: [] };
+  await openPush();
+  assert.ok(dialog(view.root).textContent!.includes("a branch the remote does not have yet"));
+  await settled(() => dialog(view.root).querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await settled(() => button(dialog(view.root), "Push").click());
+  assert.deepEqual(sent(host, "vcs.push").at(-1), { projectId, checkout: "", noUpstream: true });
+
+  host.pushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
+  await openPush();
+  assert.ok(dialog(view.root).textContent!.includes("No new commits to send"));
+  assert.equal(button(dialog(view.root), "Push").disabled, true);
+});
+
+test("only a straight line of ordinary commits from HEAD is offered for a rebase", () => {
+  const c = (id: string, ...parents: string[]) => ({ id, parents, author: "", email: "", date: "", subject: id });
+  assert.deepEqual(rebaseRange([c("b", "a"), c("a", "o"), c("o")], "o")?.map((x) => x.id), ["b", "a"]);
+  assert.equal(rebaseRange([c("m", "a", "x"), c("a", "o"), c("o")], "o"), undefined);
+  assert.equal(rebaseRange([c("b", "x"), c("a", "o"), c("o")], "o"), undefined);
+  assert.equal(rebaseRange([c("b", "a"), c("a")], "b"), undefined);
+});
+
 test("a rebase under way is continued from its card, and the commit box waits for it", { timeout: 20000 }, async (t) => {
   const { host, app, view } = await setup(t);
   host.operation = "rebase";
@@ -166,7 +309,7 @@ test("a Watch device is offered no branch, stash or cherry-pick actions", { time
   await settled();
   await settled(() => log.root.querySelector(".change")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const labels = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
-  assert.ok(labels.length > 0 && !labels.some((l) => /Cherry-pick|New branch/.test(l!)), String(labels));
+  assert.ok(labels.length > 0 && !labels.some((l) => /Cherry-pick|New branch|Revert|Reset/.test(l!)), String(labels));
 });
 
 test("a branch name that would reorder itself is shown with the character spelled out, and sent as it is", { timeout: 20000 }, async (t) => {

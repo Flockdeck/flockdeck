@@ -10,7 +10,8 @@ import { FakeHost } from "../src/net/fake.ts";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { TreeRow } from "../src/controls/index.ts";
-import { renamedIn, treeKey } from "../src/files/ops.ts";
+import { renamedIn } from "../src/files/ops.ts";
+import { treeKey } from "../src/app/arrows.ts";
 import { tabId } from "../src/app/layout.ts";
 
 const s = (name: string, checkout: string, filesTouched: string[], state = "idle") => ({ name, checkout, filesTouched, state }) as unknown as Session;

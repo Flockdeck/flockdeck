@@ -1,18 +1,23 @@
-// Resolve a merge conflict: each side of one block, and the file
-// itself, editable, below.
+// Resolve a merge conflict in the merge editor: yours, the result and theirs
+// side by side, with the block's original above when git wrote it.
 import { useState } from "preact/hooks";
-import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
+import { plural } from "../app/text.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
-import { CodeEditor } from "../editor/views.ts";
-import { conflictEditor, fileKey } from "../files/buffers.ts";
-import { hasMarkers, hunks, keep } from "./model.ts";
+import { MergeEditor } from "../editor/views.ts";
+import { fileKey } from "../files/buffers.ts";
+import { hasMarkers, hunks, keep, sideName, type Kept } from "./model.ts";
+import { BlockColumns } from "./BlockColumns.tsx";
+import { comboLabel, editorKey, onMac } from "../settings/model.ts";
 import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
+
+const tookText: Record<Kept, string> = { ours: "Took yours", theirs: "Took theirs", both: "Kept both", base: "Kept the original" };
 
 export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
   const app = useApp();
@@ -21,6 +26,11 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];
   const [at, setAt] = useState(0);
+  // Counts the asks to put the caret on block at.
+  const [go, setGo] = useState(0);
+  // What a screen reader is told of a side taken. The banner, an alert, says
+  // which conflict is current.
+  const [said, setSaid] = useState("");
   const saving = useAction();
   const why = app.whyReadOnly;
   const params = { projectId: projectId!, checkout: tab.checkout };
@@ -49,6 +59,21 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       app.setLayout(closeTab(app.state.layout, tabId(tab)));
       app.store.set({ tool: "changes" });
       await app.refreshStatus();
+    });
+
+  // Taking one side whole drops the other's changes, those git merged without a
+  // conflict too, and any edits made here.
+  const takeWhole = (side: "ours" | "theirs") =>
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: side === "ours" ? `Take your ${baseOf(tab.path)} whole?` : `Take their ${baseOf(tab.path)} whole?`,
+        text: `The file becomes ${side === "ours" ? "yours" : "theirs"} as it was before, and the conflict is resolved. ${side === "ours" ? "Their" : "Your"} changes to it are dropped, including those git merged without a conflict, and so are edits made here.`,
+        action: side === "ours" ? "Take yours" : "Take theirs",
+        busy: "Resolving...",
+        danger: true,
+        run: async () => void (await done(side)),
+      },
     });
 
   const remove = () =>
@@ -114,81 +139,84 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     return buffer?.status === "error" ? <Banner tone="error" title="Cannot open file">{buffer.error}</Banner> : <Loading text="Opening..." />;
   }
 
-  const take = (side: "ours" | "theirs" | "both") => app.buffers.replace(key, keep(app.buffers.get(key)!.text, hunk!, side));
+  const takeIn = (block: number, side: Kept) => {
+    const now = app.buffers.get(key)!.text;
+    const h = hunks(now)[block];
+    if (!h) return;
+    const next = keep(now, h, side);
+    app.buffers.replace(key, next);
+    const left = hunks(next).length;
+    setSaid(`${tookText[side]} for conflict ${block + 1}. ${left ? `${plural(left, "conflict")} left.` : "No conflicts are left: Apply resolves the file."}`);
+  };
+  const show = (block: number) => {
+    setAt(block);
+    setGo((g) => g + 1);
+  };
+  const names: [string, string] = [sideName(found[0], "ours"), sideName(found[0], "theirs")];
+
   return (
-    <div class="file-tab">
+    <div class="file-tab merge-editor">
       <Banner tone="error" title="Merge conflict">
         <span>
-          {baseOf(tab.path)} changed on both sides.{hunk ? ` ${n + 1} of ${found.length}.` : " No markers are left."}
+          {baseOf(tab.path)} changed on both sides.{hunk ? ` Conflict ${n + 1} of ${found.length}.` : " No markers are left."}
         </span>
         {found.length > 1 && (
           <>
-            <Button small disabledReason={n === 0 ? "This is the first" : undefined} onClick={() => setAt(n - 1)}>
+            <Button small label={`Previous conflict (${comboLabel(editorKey("previousConflict"), onMac())})`} onClick={() => show(n === 0 ? found.length - 1 : n - 1)}>
               Previous
             </Button>
-            <Button small disabledReason={n === found.length - 1 ? "This is the last" : undefined} onClick={() => setAt(n + 1)}>
+            <Button small label={`Next conflict (${comboLabel(editorKey("nextConflict"), onMac())})`} onClick={() => show(n === found.length - 1 ? 0 : n + 1)}>
               Next
             </Button>
           </>
         )}
+        {/* The keyboard's way to the gutter's buttons; with the original shown, its columns have them. */}
+        {hunk && hunk.base === undefined && (
+          <>
+            <Button small label={`Take yours for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "ours")}>
+              Take yours
+            </Button>
+            <Button small label={`Keep both for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "both")}>
+              Keep both
+            </Button>
+            <Button small label={`Take theirs for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "theirs")}>
+              Take theirs
+            </Button>
+          </>
+        )}
+        <Button small disabledReason={why ?? busy} onClick={() => takeWhole("ours")}>
+          Take yours whole...
+        </Button>
+        <Button small disabledReason={why ?? busy} onClick={() => takeWhole("theirs")}>
+          Take theirs whole...
+        </Button>
       </Banner>
       {failed}
-      {hunk && (
-        <div class="conflict-sides">
-          {(["ours", "theirs"] as const).map((side) => (
-            <div class="conflict-side" key={side}>
-              <div class="conflict-bar">
-                <span>
-                  {(side === "ours" ? hunk.oursName : hunk.theirsName) || side} ({side === "ours" ? "yours" : "theirs"})
-                </span>
-                <Button small disabledReason={why ?? unsure} onClick={() => take(side)}>
-                  Keep
-                </Button>
-              </div>
-              {hunk.ambiguous ? (
-                <pre>Not shown: see the result below.</pre>
-              ) : (
-                <pre class="conflict-lines">
-                  {(side === "ours" ? hunk.ours : hunk.theirs)
-                    .replace(/\r?\n$/, "")
-                    .split("\n")
-                    .map((l, i) => (
-                      <div key={i}>
-                        <span class="diff-num">{hunk.line + i}</span>
-                        {l}
-                      </div>
-                    ))}
-                </pre>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {hunk?.base !== undefined && <BlockColumns hunk={hunk} n={n} take={(side) => takeIn(n, side)} why={why ?? unsure} />}
+      <MergeEditor
+        key={key}
+        path={tab.path}
+        text={text}
+        names={names}
+        current={n}
+        go={go}
+        readOnly={app.readOnly}
+        onChange={(t) => app.buffers.edit(key, t)}
+        onTake={(block, side) => takeIn(block, side)}
+        onCurrent={setAt}
+      />
+      <Announce text={said} />
       <div class="conflict-bar">
-        <span>Result, editable</span>
-        <Button small disabledReason={why ?? (!hunk ? "No block is left" : unsure)} onClick={() => take("both")}>
-          Keep both
-        </Button>
+        <span class="grow muted">{hunk ? "The gutter beside each conflict takes yours (»), both (+) or theirs («)." : "No conflict markers are left."}</span>
         <Button
           small
           variant="primary"
           disabledReason={why ?? busy ?? (hasMarkers(text) ? "Conflict markers remain" : undefined)}
           onClick={() => void done("")}
         >
-          Mark resolved
+          Apply
         </Button>
       </div>
-      <CodeEditor
-        key={key}
-        id={key + conflictEditor}
-        path={tab.path}
-        text={text}
-        revision={buffer!.revision}
-        readOnly={app.readOnly}
-        line={hunk?.line}
-        onChange={(t) => app.buffers.edit(key, t)}
-        onCursor={() => {}}
-      />
     </div>
   );
 }

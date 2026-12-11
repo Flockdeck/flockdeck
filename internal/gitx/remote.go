@@ -8,9 +8,18 @@ import (
 	"strings"
 )
 
+// PushOptions change what Push does. Lease, a full commit id, replaces the
+// remote branch only if it is still at that commit (git push
+// --force-with-lease); there is no plain force. NoUpstream leaves a branch's
+// first push without setting its upstream.
+type PushOptions struct {
+	Lease      string
+	NoUpstream bool
+}
+
 // Push sends the current branch to its remote, setting the upstream the first
 // time so a new worktree's branch does not need a separate command.
-func Push(dir string) (string, error) {
+func Push(dir string, o PushOptions) (string, error) {
 	branch := CurrentBranch(dir)
 	if branch == "" {
 		return "", errDetached
@@ -35,7 +44,20 @@ func Push(dir string) (string, error) {
 		}
 		// The full ref: a tag of the same name makes the short one ambiguous,
 		// and git refuses it as a refspec that "matches more than one".
-		args = append(args, "--set-upstream", remote, "refs/heads/"+branch)
+		if !o.NoUpstream {
+			args = append(args, "--set-upstream")
+		}
+		args = append(args, remote, "refs/heads/"+branch)
+	}
+	if o.Lease != "" {
+		if !fullID(o.Lease) {
+			return "", &gitError{"a force push needs the full id of the commit the remote branch is expected at"}
+		}
+		_, name, ok := PushTarget(dir)
+		if !ok {
+			return "", &gitError{"could not tell which remote branch this push replaces"}
+		}
+		args = append(args, "--force-with-lease=refs/heads/"+name+":"+o.Lease)
 	}
 	// A commit that records a submodule's new commit, pushed while that commit
 	// is on no remote of the submodule's, points everyone who fetches it at a
@@ -53,6 +75,9 @@ func Push(dir string) (string, error) {
 	// git's own explanation of a rejected push is the part cut from a toast,
 	// leaving "failed to push some refs" and nothing about what to do. The
 	// "[rejected]" beside the ref is git's marker for it rather than prose.
+	if err != nil && o.Lease != "" && strings.Contains(err.Error(), "stale info") {
+		return "", &gitError{"push refused: the remote branch has moved since it was last fetched, so it was not replaced. Fetch, look at what is there, and push again."}
+	}
 	if err != nil && strings.Contains(err.Error(), "[rejected]") {
 		if remote != "" {
 			// A first push, turned away because the name is already taken
@@ -262,10 +287,10 @@ func Remotes(dir string) []string {
 	return names
 }
 
-// pushDest is where a push of the checked-out branch would go: the remote the
+// PushTarget is where a push of the checked-out branch would go: the remote the
 // branch tracks, else the one Push would pick, and the branch name there. ok is
 // false when there is no branch or no remote.
-func pushDest(dir string) (remote, name string, ok bool) {
+func PushTarget(dir string) (remote, name string, ok bool) {
 	branch := CurrentBranch(dir)
 	if branch == "" {
 		return "", "", false
@@ -321,7 +346,7 @@ func configValues(dir, key string) ([]string, error) {
 // those are not looked at then.
 func PushSettingsRisk(dir string) string {
 	branch := CurrentBranch(dir)
-	remote, _, ok := pushDest(dir)
+	remote, _, ok := PushTarget(dir)
 	if branch == "" || !ok {
 		return ""
 	}
@@ -389,4 +414,17 @@ func PushSettingsRisk(dir string) string {
 		return "a git setting that decides what a push sends could not be read"
 	}
 	return ""
+}
+
+// fullID says whether id is a whole commit id, SHA-1 or SHA-256, in lower case.
+func fullID(id string) bool {
+	if len(id) != 40 && len(id) != 64 {
+		return false
+	}
+	for _, r := range id {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }

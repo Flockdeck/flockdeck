@@ -3,6 +3,7 @@ import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
+import type { RebaseSpec } from "../gitlog/Rebase.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
 import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
@@ -10,9 +11,12 @@ import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting, termSize } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
-import { Git, noCommit, type GitAction } from "../changes/git.ts";
+import { Git, noCommit, type GitAction, type PushOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
+import { Debug } from "../debug/debug.ts";
+import { Tests } from "../testing/tests.ts";
+import { Templates } from "../templates/model.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
@@ -39,8 +43,12 @@ export type DialogSpec =
   // A name to give: what the field is called and the button default to a rename's.
   | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
   | { kind: "branches" }
+  | { kind: "push" }
+  | ({ kind: "rebase" } & RebaseSpec)
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
+  // A breakpoint's condition, hit count and log message, set from its dot.
+  | { kind: "breakpoint"; path: string; line: number }
   | { kind: "help" };
 
 export interface Cursor {
@@ -68,7 +76,7 @@ export interface State {
   toolWidth: number | undefined;
   dockOpen: boolean;
   /** What the dock shows. */
-  dockView: "terminal" | "usages" | "problems" | "todo";
+  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "debug" | "tests";
   dockHeight: number;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
@@ -139,6 +147,9 @@ export class Controller {
   readonly #shells: Shells;
   readonly runs: Runs;
   readonly nav: Nav;
+  readonly debug: Debug;
+  readonly tests: Tests;
+  readonly templates: Templates;
 
   /** Names this window to the host, for as long as the page is open. */
   readonly windowId = crypto.randomUUID();
@@ -174,9 +185,26 @@ export class Controller {
     this.nav = new Nav({ storage, here: () => this.#here(), show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))), say });
     this.runs = new Runs({
       store, transport, readOnly, attempt, say,
-      showDock: () => (this.store.set({ dockView: "terminal" }), this.setSizes({ dockOpen: true })),
-      dropTerminal: (id) => this.#dropTerminal(id),
+      showDock: () => this.showDock("terminal"),
+      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
       showList: () => this.open({ kind: "runs" }),
+    });
+    this.debug = new Debug({
+      transport, readOnly, attempt, say, storage: this.storage,
+      caret: () => this.#here(),
+      here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
+      watchOnly: () => this.watchOnly,
+      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
+      showDebug: () => this.showDock("debug"),
+      show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
+    });
+    this.templates = new Templates(transport);
+    this.tests = new Tests({
+      transport, readOnly, attempt, say,
+      here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
+      runs: () => this.state.runs,
+      watchOnly: () => this.watchOnly,
+      showTests: () => this.showDock("tests"),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
@@ -185,6 +213,10 @@ export class Controller {
         else if (n.kind === "updateReady") this.say(n.message);
       }),
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
+      transport.on("templates.changed", () => void this.templates.load().catch(() => undefined)),
+      transport.on("debug.state", (e) => void this.debug.changed(e)),
+      transport.on("debug.breakpointsChanged", (e) => void this.debug.breakpointsChanged(e.projectId)),
+      transport.on("tests.changed", (e) => void this.tests.changed(e)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
       transport.on("request.opened", (r) => this.#requests.changed(r)),
@@ -219,6 +251,12 @@ export class Controller {
 
   #dropTerminal(id: string | undefined): void {
     if (id) this.#termGone.forEach((l) => l(id));
+  }
+
+  /** Puts a terminal in the dock and shows it there, in place of earlier. */
+  #dockTerminal(t: Terminal, earlier: string | undefined): void {
+    this.store.set((s) => ({ dockTerms: [...s.dockTerms.filter((x) => x.id !== earlier), t], dockActive: t.id }));
+    if (earlier) this.#dropTerminal(earlier);
   }
 
   get state(): State {
@@ -278,7 +316,7 @@ export class Controller {
         () => this.store.set({ usage: undefined }),
       );
       // Only an owner may read them; a watcher keeps the defaults.
-      if (!this.watchOnly) await this.#settings.read();
+      if (!this.watchOnly) await Promise.all([this.#settings.read(), this.templates.load().catch((e) => this.#failed("Your live templates could not be read", e))]);
       await this.#requests.load();
       if (id !== this.state.projectId) this.#enter(id);
       else await this.#watchProject();
@@ -384,6 +422,8 @@ export class Controller {
     const { projectId, checkout } = this.state;
     await this.#shells.load(projectId ?? "");
     await this.runs.load(projectId ?? "");
+    await this.debug.load(projectId ?? "");
+    await this.tests.load(projectId ?? "");
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) {
@@ -430,8 +470,8 @@ export class Controller {
   /* Git */
 
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
-  git(what: GitAction, confirm?: string): Promise<boolean> {
-    return this.#git.run(what, confirm);
+  git(what: GitAction, push?: PushOptions): Promise<boolean> {
+    return this.#git.run(what, push);
   }
 
   /** Takes a change's staged part out of the index. The file is not touched. */
@@ -813,9 +853,16 @@ export class Controller {
     this.storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
   }
 
-  showResults(view: "usages" | "problems" | "todo"): void {
+  /** Opens the dock on view. */
+  showDock(view: State["dockView"]): void {
     this.store.set({ dockView: view });
     this.setSizes({ dockOpen: true });
+  }
+
+  /** Opens the dock on view, or hides it when it already shows view. */
+  toggleDockView(view: State["dockView"]): void {
+    if (this.state.dockOpen && this.state.dockView === view) this.setSizes({ dockOpen: false });
+    else this.showDock(view);
   }
 
   /** Shows or hides the terminal; from the results it goes back to it. */

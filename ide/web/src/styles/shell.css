@@ -311,6 +311,36 @@ p {
   gap: var(--s-8);
   margin-top: var(--s-8);
 }
+.push-warning {
+  border-left: 3px solid var(--bad);
+  padding: var(--s-4) var(--s-8);
+  margin: var(--s-8) 0;
+}
+.push-commits {
+  max-height: 30vh;
+  overflow-y: auto;
+  margin: var(--s-8) 0;
+  padding-left: var(--s-16);
+}
+.rebase-steps {
+  max-height: 55vh;
+  overflow-y: auto;
+  margin: var(--s-8) 0;
+  padding-left: var(--s-16);
+}
+.rebase-step {
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--bl);
+}
+.rebase-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+.rebase-step.is-dropped .rebase-head .grow {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
 .compare-notes {
   flex: none;
   margin: 0;
@@ -1205,4 +1235,235 @@ button.status-item.is-offscreen {
 .btn-link[aria-pressed="true"] {
   color: var(--tx);
   text-decoration: underline;
+}
+/* The sign of a changed line, which picks it for its hunk's action. */
+.diff-pick {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.diff-pick:hover,
+.diff-pick.is-on {
+  outline: 1px solid var(--bl);
+  outline-offset: -1px;
+}
+
+/* The dock's Debug view */
+.debug-steps {
+  display: flex;
+  gap: var(--s-4);
+  margin-left: var(--s-12);
+}
+.debug-state {
+  margin-left: var(--s-12);
+  font-size: var(--fs-2);
+}
+.debug-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.debug-frames ul,
+.debug-vars,
+.debug-vars ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.debug-frames {
+  flex: none;
+  width: 280px;
+  overflow: auto;
+  border-right: 1px solid var(--ln);
+}
+.debug-frames button,
+.debug-var {
+  display: flex;
+  gap: var(--s-8);
+  width: 100%;
+  padding: 2px var(--s-8);
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.debug-frames button {
+  justify-content: space-between;
+}
+.debug-frames button.on {
+  background: var(--sel);
+}
+.debug-frames button:hover,
+.debug-var[aria-expanded]:hover {
+  background: var(--hov);
+}
+.debug-var:not([aria-expanded]) {
+  cursor: default;
+}
+.debug-vars {
+  flex: 1;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+}
+.debug-vars ul ul {
+  padding-left: var(--s-16);
+}
+.debug-row {
+  display: flex;
+  align-items: center;
+}
+.debug-watch-input {
+  width: 100%;
+  margin: var(--s-4) 0;
+}
+.debug-twisty {
+  width: 1ch;
+  color: var(--mu);
+}
+.debug-value {
+  color: var(--str);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.debug-thread {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-8);
+}
+.debug-thread select {
+  flex: 1;
+  min-width: 0;
+}
+.debug-evaluate {
+  border-bottom: 1px solid var(--ln);
+  margin-bottom: var(--s-4);
+}
+.debug-evaluate input {
+  flex: 1;
+  margin: var(--s-4) 0;
+}
+.debug-bp-form {
+  display: grid;
+  gap: var(--s-8);
+}
+
+/* The dock's Tests view */
+.tests-passed {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  font-size: var(--fs-2);
+}
+.tests-list {
+  width: 360px;
+}
+.tests-mark {
+  display: inline-block;
+  width: 1.2em;
+  text-align: center;
+}
+.tests-pass {
+  color: var(--ok);
+}
+.tests-fail {
+  color: var(--bad);
+}
+.tests-skip,
+.tests-stopped,
+.tests-running {
+  color: var(--mu);
+}
+.tests-cut {
+  padding: var(--s-4) var(--s-8);
+}
+.tests-output pre {
+  margin: 0;
+  padding: var(--s-4) var(--s-8);
+  white-space: pre-wrap;
+}
+
+/* The dock's call and type hierarchy */
+.hierarchy-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+.hierarchy,
+.hierarchy ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hierarchy ul {
+  padding-left: var(--s-16);
+}
+.hierarchy-row {
+  display: flex;
+  align-items: center;
+}
+.hierarchy-twisty {
+  flex: none;
+  width: 2ch;
+  border: none;
+  background: none;
+  color: var(--mu);
+  cursor: pointer;
+}
+
+/* The dock's Problems view */
+.problems-filters {
+  display: flex;
+  gap: var(--s-12);
+  padding-bottom: var(--s-4);
+}
+.problems-filters label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+.problems,
+.problems ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.problems ul {
+  padding-left: var(--s-16);
+}
+.problems-file {
+  display: flex;
+  gap: var(--s-8);
+  width: 100%;
+  min-height: var(--target);
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.problems-file:hover {
+  background: var(--hov);
+}
+.problems-mark {
+  flex: none;
+  width: 1.2em;
+  text-align: center;
+}
+.problems-errors {
+  color: var(--bad);
+}
+.problems-warnings {
+  color: var(--y);
+}
+.problems-info {
+  color: var(--mu);
 }

@@ -1,0 +1,167 @@
+// The test runner in the window: a go test run configuration run into a tree
+// of packages, tests and subtests, the output of the one chosen with its
+// files linked, reruns, and the run mark beside a test function.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { EditorView } from "@codemirror/view";
+import { EditorState } from "@codemirror/state";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { App } from "../src/app/ctx.ts";
+import { FileTab } from "../src/files/FileTabs.tsx";
+import { TestsDock } from "../src/testing/TestsDock.tsx";
+import { countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoTests } from "../src/testing/tests.ts";
+import { testAtCaret } from "../src/editor/testmarks.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { mount, settled, until, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const testFile = ["package a", "", 'import "testing"', "", "func TestOK(t *testing.T) {}", "", "func helper() {}", "", "func TestTable(t *testing.T) {", "\tt.Run(\"empty\", nil)", "}", "", "func TestMain(m *testing.M) {}"].join("\n");
+
+async function setUp(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner") {
+  const host = new FakeHost();
+  host.role = role;
+  const p = host.addProject("orchard", "/work/orchard", { "a/a_test.go": testFile, "main.go": "package main" });
+  host.runs.set(p.id, [
+    { id: "u", name: "unit", command: "go test ./..." },
+    { id: "s", name: "server", command: "go run ./cmd/server" },
+  ]);
+  host.tests.results = [
+    { package: "example.com/m/a", state: "fail", elapsed: 400 },
+    { package: "example.com/m/a", test: "TestOK", state: "pass", elapsed: 250, output: "=== RUN   TestOK\n" },
+    { package: "example.com/m/a", test: "TestTable", state: "fail", elapsed: 10 },
+    { package: "example.com/m/a", test: "TestTable/empty", state: "fail", output: "    a_test.go:12: got 1, want 2\n" },
+    { package: "example.com/m/a", test: "TestTable/full", state: "pass" },
+    { package: "example.com/m/a", test: "TestLater", state: "skip" },
+    { package: "example.com/m/b", state: "fail", output: "b/b.go:3:2: undefined: x\n" },
+  ];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  return { app, host, p };
+}
+
+test("a go test configuration runs into a tree, and a failure's file opens at its line", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  const [unit, server] = app.state.runs;
+  assert.equal(whyNoTests(unit!), undefined);
+  assert.ok(whyNoTests(server!));
+  const opened: unknown[] = [];
+  const realOpen = app.open.bind(app);
+  app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
+  await app.tests.start(unit!);
+  assert.equal(app.state.dockView, "tests");
+  await until(() => app.tests.store.get().summary?.state === "done");
+  assert.equal(countsText(app.tests.store.get().summary), "2 passed, 2 failed, 1 skipped");
+  const view = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => view.unmount());
+  const rows = () => [...view.root.querySelectorAll("[aria-label=Tests] li button")].map((b) => b.textContent!.replace(/\s+/g, " ").trim());
+  await until(() => rows().length === 8);
+  assert.deepEqual(rows(), ["All output", "✗failed: example.com/m/a400 ms", "✓passed: TestOK250 ms", "✗failed: TestTable10 ms", "✗failed: empty", "✓passed: full", "–skipped: TestLater", "✗failed: example.com/m/b"]);
+  // One Tab stop, and Down moves to the next test.
+  const nodes = [...view.root.querySelectorAll<HTMLButtonElement>(".tests-node")];
+  assert.deepEqual(nodes.map((n) => n.getAttribute("tabindex")).filter((x) => x === "0").length, 1);
+  nodes[1]!.focus();
+  await settled(() => nodes[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
+  assert.ok(document.activeElement === nodes[2], "Down did not move to the next test");
+  await settled(() => (view.root.querySelectorAll<HTMLButtonElement>("[aria-label=Tests] li button")[4]!).click());
+  await until(() => !!view.root.querySelector("[aria-label=Output] a"));
+  const link = view.root.querySelector<HTMLAnchorElement>("[aria-label=Output] a")!;
+  assert.equal(link.textContent, "a_test.go:12");
+  await settled(() => link.click());
+  assert.deepEqual(opened.at(-1), { kind: "file", path: "a/a_test.go", checkout: "", line: 12 });
+  assert.equal(host.tests.started.length, 1);
+});
+
+test("Rerun failed runs only the failed rows and the package that did not build, and passed tests can be hidden", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  await app.tests.start(app.state.runs[0]!);
+  await until(() => app.tests.store.get().summary?.state === "done");
+  const nodes = app.tests.store.get().tree!.nodes;
+  assert.deepEqual(failedPicks(nodes), [{ package: "example.com/m/a", test: "TestTable/empty" }, { package: "example.com/m/b" }]);
+  assert.deepEqual(listed(nodes, false).map((x) => [x.node.test ?? x.node.package, x.depth]), [["example.com/m/a", 0], ["TestTable", 1], ["TestTable/empty", 2], ["TestLater", 1], ["example.com/m/b", 0]]);
+  await app.tests.rerunFailed();
+  await until(() => host.tests.started.length === 2 && app.tests.store.get().summary?.state === "done");
+  assert.deepEqual(host.tests.started[1], { config: "u", only: [{ package: "example.com/m/a", test: "TestTable/empty" }, { package: "example.com/m/b" }] });
+  assert.deepEqual(app.tests.store.get().tree!.nodes.map((n) => n.test ?? n.package), ["example.com/m/a", "TestTable", "TestTable/empty", "example.com/m/b"]);
+});
+
+test("a run can be stopped, and what was running shows as stopped", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  host.tests.hang = true;
+  await app.tests.start(app.state.runs[0]!);
+  await until(() => app.tests.store.get().summary?.counts.running === 5);
+  await app.tests.stop();
+  await until(() => app.tests.store.get().summary?.state === "stopped");
+  assert.ok(app.tests.store.get().tree!.nodes.every((n) => n.state === "stopped"));
+  assert.match(countsText(app.tests.store.get().summary), /^Stopped\./);
+});
+
+test("a test file has a run mark beside each test function, which runs or debugs that test", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a/a_test.go", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-editor"));
+  const marks = [...view.root.querySelectorAll(".cm-tests .cm-gutterElement:not([style*=hidden]) .cm-test-run")];
+  assert.deepEqual(marks.map((m) => m.getAttribute("title")), ["Run or debug TestOK", "Run or debug TestTable"]);
+  marks[1]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+  await until(() => !!view.root.querySelector("[role=menu]"));
+  const items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  assert.deepEqual(items.map((i) => i.textContent), ["Run TestTable", "Debug TestTable"]);
+  await settled(() => items[0]!.click());
+  await until(() => app.tests.store.get().summary?.state === "done");
+  assert.deepEqual(host.tests.started[0], { dir: "a", only: [{ package: "", test: "TestTable" }] });
+  assert.deepEqual(app.tests.store.get().tree!.nodes.map((n) => n.test ?? n.package), ["example.com/m/a", "TestTable", "TestTable/empty", "TestTable/full"]);
+
+  // Ctrl+Shift+F9 debugs the test the caret is in.
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.line(10).from } }));
+  const key = new KeyboardEvent("keydown", { code: "F9", key: "F9", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
+  Object.defineProperty(key, "getModifierState", { value: () => false });
+  await settled(() => editor.contentDOM.dispatchEvent(key));
+  await until(() => host.debug.tested.length === 1);
+  assert.deepEqual(host.debug.tested[0], { dir: "a", test: "TestTable" });
+  await until(() => app.state.dockTerms.some((x) => x.title === "Debug: TestTable"));
+});
+
+test("a watching window has no run marks and no test runner", { timeout: 20000 }, async (t) => {
+  const { app } = await setUp(t, "watch");
+  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a/a_test.go", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-editor"));
+  assert.equal(view.root.querySelector(".cm-tests"), null);
+  assert.equal(app.tests.store.get().tree, undefined);
+});
+
+test("which lines declare tests, and which test the caret is in", () => {
+  assert.equal(testFuncOf("func TestParse(t *testing.T) {"), "TestParse");
+  assert.equal(testFuncOf("func ExampleParse() {"), "ExampleParse");
+  assert.equal(testFuncOf("func FuzzParse(f *testing.F) {"), "FuzzParse");
+  assert.equal(testFuncOf("func TestMain(m *testing.M) {"), undefined);
+  assert.equal(testFuncOf("func (s *Suite) TestX(t *testing.T) {"), undefined);
+  assert.equal(testFuncOf("func helper() {"), undefined);
+  const at = (line: number) => {
+    const s = EditorState.create({ doc: testFile });
+    return testAtCaret(s.update({ selection: { anchor: s.doc.line(line).from } }).state);
+  };
+  assert.equal(at(10), "TestTable");
+  assert.equal(at(5), "TestOK");
+  assert.equal(at(7), undefined);
+  assert.equal(at(1), undefined);
+});
+
+test("the files and lines a test's output names, within the checkout", () => {
+  const text = "    a_test.go:12: got 1\n./b/b.go:3:2: undefined\n../../x.go:1: out\n/abs/c.go:4: abs\nsee notgo.txt:3";
+  assert.deepEqual(
+    places(text, "pkg/a", "pkg").map((p) => [text.slice(p.from, p.to), p.path, p.line]),
+    [["a_test.go:12", "pkg/a/a_test.go", 12], ["./b/b.go:3:2", "pkg/b/b.go", 3]],
+  );
+  assert.deepEqual(places("x_test.go:3: no package folder", undefined, ""), []);
+  assert.equal(elapsedText(250), "250 ms");
+  assert.equal(elapsedText(1500), "1.50 s");
+  assert.equal(countsText(undefined).startsWith("No tests have run."), true);
+});

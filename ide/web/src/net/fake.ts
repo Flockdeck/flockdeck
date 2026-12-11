@@ -3,11 +3,13 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
+import { FakeDebug } from "./fakedebug.ts";
+import { FakeTests } from "./faketests.ts";
 
 interface FakeFile {
   text: string;
@@ -76,8 +78,28 @@ export class FakeHost {
   commitFiles = new Map<string, CommitFile[]>();
   /** What vcs.blame answers, by path. */
   blames = new Map<string, BlameResult>();
+  /** The person's live templates. */
+  templates: LiveTemplate[] = [];
   /** Run configurations, by project. */
   runs = new Map<string, RunConfig[]>();
+  readonly debug = new FakeDebug({
+    run: (projectId, id) => this.runs.get(projectId)?.find((r) => r.id === id),
+    terminal: (projectId, title, cols, rows, text) => {
+      const t = this.#terminal(title, cols, rows, text);
+      this.#shells.set(t.id, projectId);
+      return t;
+    },
+    print: (id, text) => {
+      const t = this.terminals.get(id);
+      if (t) t.output += text;
+    },
+    closeTerminal: (id) => this.terminals.delete(id),
+    emit: (event, data) => this.emit(event, data),
+  });
+  readonly tests = new FakeTests({
+    run: (projectId, id) => this.runs.get(projectId)?.find((r) => r.id === id),
+    emit: (event, data) => this.emit(event, data),
+  });
   /**
    * Files as a branch or commit has them, by ref and then by their name now.
    * from is their name at the ref after a rename. A ref not here names no
@@ -96,7 +118,14 @@ export class FakeHost {
   /** The message of a merge under way, if there is one. */
   merging: string | undefined;
   /** An operation under way other than a merge, told to an Owner only. */
-  operation: "cherry-pick" | "rebase" | undefined;
+  operation: "cherry-pick" | "revert" | "rebase" | undefined;
+  /** Where vcs.reset last moved the branch, and how. */
+  resetTo: { commit: string; mode: string } | undefined;
+  /** Whole commit messages by id, for vcs.show; the subject otherwise. */
+  bodies = new Map<string, string>();
+  pushPlan: PushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
+  /** Commits on the upstream already, refused by vcs.rebase until it is told to rewrite them. */
+  pushedCommits = 0;
   /** Local branches for vcs.refs, beside branches; merged unless listed in unmerged. */
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
@@ -374,6 +403,8 @@ export class FakeHost {
         ...(this.operation && this.role === "owner" && { operation: this.operation }),
       };
     };
+    if (method.startsWith("debug.")) return this.debug.answer(method, p);
+    if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
       case "hello":
         link.greeted = true;
@@ -503,6 +534,15 @@ export class FakeHost {
       // falls through
       case "lsp.references":
         return { locations: [{ path: p.path, external: false, range: { start: { line: 1, character: 2 }, end: { line: 1, character: 4 } }, preview: "the line" }], truncated: false };
+      case "lsp.implementation":
+        return { locations: [5, 7].map((line) => ({ path: p.path, external: false, range: { start: { line, character: 0 }, end: { line, character: 4 } }, preview: `implementation ${line}` })), truncated: false };
+      case "lsp.typeDefinition":
+        return { locations: [{ path: p.path, external: false, range: { start: { line: 2, character: 0 }, end: { line: 2, character: 4 } }, preview: "the type" }], truncated: false };
+      case "lsp.hierarchy": {
+        // What is at line n has one item under it, at line n + 1.
+        const at = (line: number, name: string) => ({ name, kind: "function", location: { path: p.path, external: false, range: { start: { line, character: 0 }, end: { line, character: 4 } }, preview: `line ${line}` } });
+        return { item: at(p.line, `f${p.line}`), items: [at(p.line + 1, `${p.kind} f${p.line + 1}`)], truncated: false };
+      }
       case "lsp.codeActions": {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
         return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };
@@ -761,6 +801,15 @@ export class FakeHost {
         after.push(() => this.touch(p.projectId, p.path, v.text));
         return {};
       }
+      case "templates.list":
+        return { templates: this.templates };
+      case "templates.set": {
+        const list = p.templates as LiveTemplate[];
+        if (list.some((t) => !/^[A-Za-z_]\w*$/.test(t.abbr))) throw new HostError("invalid", "an abbreviation is a letter or _, then letters, digits or _, at most 30");
+        this.templates = list;
+        after.push(() => this.emit("templates.changed", {}));
+        return { templates: list };
+      }
       case "settings.get":
         return this.settings;
       case "settings.set": {
@@ -884,7 +933,7 @@ export class FakeHost {
       case "vcs.show": {
         const c = this.commits.find((x) => x.id.startsWith(p.commit));
         if (!c) throw new HostError("not_found", "no commit called " + p.commit);
-        return { ...c, body: c.subject, files: this.commitFiles.get(c.id) ?? [] };
+        return { ...c, body: this.bodies.get(c.id) ?? c.subject, files: this.commitFiles.get(c.id) ?? [] };
       }
       case "vcs.hunk":
         return {};
@@ -936,6 +985,8 @@ export class FakeHost {
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
+      case "vcs.pushPlan":
+        return this.pushPlan;
       case "vcs.push":
         if (this.pushRisk && p.confirm !== this.pushRisk) throw new HostError("conflict", "this push needs confirmation: " + this.pushRisk, this.pushRisk);
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
@@ -998,12 +1049,19 @@ export class FakeHost {
         if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
         this.branches = this.branches.filter((b) => b !== p.name);
         return {};
+      case "vcs.reset":
+        this.resetTo = { commit: p.commit, mode: p.mode };
+        return {};
+      case "vcs.rebase":
+        if (this.pushedCommits > 0 && !p.rewrite) throw new HostError("conflict", `${this.pushedCommits} of these commits are on origin/main already`, "rewrite");
+      // falls through
       case "vcs.cherryPick":
+      case "vcs.revertCommit":
       case "vcs.integrate":
       case "vcs.unstash": {
         if (method === "vcs.unstash" && !p.keep) this.stashList = this.stashList.filter((s) => s.id !== p.id);
         if (this.stopOn.length === 0) return {};
-        this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.integrate" && p.rebase ? "rebase" : undefined;
+        this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.revertCommit" ? "revert" : (method === "vcs.integrate" && p.rebase) || method === "vcs.rebase" ? "rebase" : undefined;
         if (method === "vcs.integrate" && !p.rebase) this.merging = "Merge branch '" + p.branch + "'";
         const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
         this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));

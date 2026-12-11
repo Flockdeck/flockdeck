@@ -24,6 +24,7 @@ export type Tab =
   | { kind: "compare"; path: string; checkout: string }
   /** The file at a branch or commit beside the working copy. No ref until one is picked. */
   | { kind: "compareRef"; path: string; checkout: string; ref?: string }
+  | { kind: "fileAt"; path: string; checkout: string; ref: string }
   | { kind: "conflict"; path: string; checkout: string }
   | { kind: "history"; path: string; checkout: string }
   | { kind: "folderHistory"; path: string; checkout: string }
@@ -61,6 +62,8 @@ export function tabId(t: Tab): string {
       return `${t.kind}:${t.checkout}:${t.ref ?? ""}:${t.path ?? ""}`;
     case "commit":
       return `${t.kind}:${t.checkout}:${t.commit}`;
+    case "fileAt":
+      return `${t.kind}:${t.checkout}:${t.path}@${t.ref}`;
     case "review":
     case "merge":
     case "stashes":

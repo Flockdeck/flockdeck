@@ -53,10 +53,7 @@ func stashRef(ctx context.Context, dir, id string) (string, error) {
 // Stash puts the changes under the checkout aside, and with untracked its
 // untracked files too, leaving it as the last commit has it.
 func Stash(ctx context.Context, dir, message string, untracked bool) error {
-	if err := writesFiles(ctx, dir); err != nil {
-		return err
-	}
-	if err := idle(ctx, dir); err != nil {
+	if err := startsOperation(ctx, dir); err != nil {
 		return err
 	}
 	if strings.ContainsFunc(message, func(r rune) bool { return r < ' ' }) {
@@ -89,10 +86,7 @@ func Stash(ctx context.Context, dir, message string, untracked bool) error {
 // dropped, but only when it applied without conflicts.
 func Unstash(ctx context.Context, dir, id string, keep bool) (proto.OperationResult, error) {
 	var none proto.OperationResult
-	if err := writesFiles(ctx, dir); err != nil {
-		return none, err
-	}
-	if err := idle(ctx, dir); err != nil {
+	if err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	// Checked against the list, and then applied by id, which a stash made
@@ -100,7 +94,7 @@ func Unstash(ctx context.Context, dir, id string, keep bool) (proto.OperationRes
 	if _, err := stashRef(ctx, dir, id); err != nil {
 		return none, err
 	}
-	res, err := stopped(ctx, dir, gitx.WriteIndex(dir, "", "stash", "apply", id))
+	res, err := mayConflict(ctx, dir, "stash", "apply", id)
 	if err != nil || keep || len(res.Conflicts) > 0 {
 		return res, err
 	}

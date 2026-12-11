@@ -310,6 +310,9 @@ func messageFile(message string) (string, error) {
 // A file that is not in the last commit for another reason (added, copied or
 // the new name of a rename) is only taken out of the index: it stays on disk.
 func Revert(ctx context.Context, dir string, paths []string) error {
+	if err := writesFiles(ctx, dir); err != nil {
+		return err
+	}
 	st, changes, err := selected(ctx, dir, paths)
 	if err != nil {
 		return err
@@ -349,7 +352,6 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 		spec string
 		args []string
 	}{
-		// Writing files runs any smudge filter, which only local config can name (a clone ships none), for an owner.
 		{deleted.String(), []string{"restore", "--worktree"}},
 		{added.String(), []string{"rm", "--cached", "--force", "--quiet"}},
 		{staged.String(), []string{"restore", "--source=HEAD", "--staged"}},

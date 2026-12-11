@@ -1,0 +1,534 @@
+package debug
+
+import (
+	"context"
+	"io"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/debug/fakedap"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+type fakeRuns map[string]proto.RunConfig
+
+func (r fakeRuns) Get(_, id string) (proto.RunConfig, error) {
+	if c, ok := r[id]; ok {
+		return c, nil
+	}
+	return proto.RunConfig{}, api.Errorf(proto.CodeNotFound, "gone")
+}
+
+// adapterTerminals stands in for a shell running dlv: it connects to the
+// address in the typed command and serves a fake adapter there, as this
+// process, which is under the "shell" it reports.
+type adapterTerminals struct {
+	t       *testing.T
+	adapter *fakedap.Adapter
+	typed   []string
+	printed []string
+	mu      sync.Mutex
+}
+
+func (a *adapterTerminals) Print(_, _, text string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.printed = append(a.printed, text)
+}
+
+// at is plain breakpoints on lines.
+func at(lines ...int) []proto.DebugBreakpoint {
+	out := make([]proto.DebugBreakpoint, len(lines))
+	for i, l := range lines {
+		out[i].Line = l
+	}
+	return out
+}
+
+func (a *adapterTerminals) Launch(project, dir, title, command string, cols, rows int) (proto.Terminal, int, error) {
+	a.mu.Lock()
+	a.typed = append(a.typed, command)
+	a.mu.Unlock()
+	_, addr, _ := strings.Cut(command, "--client-addr=")
+	addr = strings.Trim(addr, "'")
+	network := "tcp"
+	if path, ok := strings.CutPrefix(addr, "unix:"); ok {
+		network, addr = "unix", path
+	}
+	go func() {
+		conn, err := net.Dial(network, addr)
+		if err != nil {
+			a.t.Error(err)
+			return
+		}
+		a.adapter.Serve(conn)
+	}()
+	return proto.Terminal{ID: "t1", Title: title}, os.Getppid(), nil
+}
+
+func (a *adapterTerminals) Close(string, string) {}
+
+type fixture struct {
+	g      *Debugger
+	terms  *adapterTerminals
+	states chan proto.DebugState
+	dir    string
+	file   string
+}
+
+func newFixture(t *testing.T, command string) *fixture {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "main.go")
+	bps, err := OpenBreakpoints(BreakpointFile(filepath.Join(t.TempDir(), "breakpoints.json")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{dir: dir, file: file, states: make(chan proto.DebugState, 64)}
+	f.terms = &adapterTerminals{t: t, adapter: &fakedap.Adapter{Path: file, Lines: 20}}
+	f.g = New(Deps{
+		Runs:        fakeRuns{"r1": {ID: "r1", Name: "server", Command: command}},
+		Breakpoints: bps,
+		Resolve:     func(proto.CheckoutParams) (string, error) { return dir, nil },
+		Folder:      func(dir, p string) (string, error) { return filepath.Join(dir, p), nil },
+		Terminals:   f.terms,
+		Record:      func(context.Context, string, string) {},
+		// The event is checked to say nothing of where the program is, and the
+		// tests read the state in full from debug.status.
+		Broadcast: func(event string, data any) {
+			e, ok := data.(proto.DebugState)
+			if !ok {
+				return
+			}
+			if e.Path != "" || e.Line != 0 || e.Reason != "" || e.Error != "" || e.ExitCode != nil || e.Thread != 0 {
+				t.Errorf("the debug.state event says more than the state: %+v", e)
+			}
+			if full := f.g.Status(e.ProjectID); full.Session == e.Session && full.State == e.State {
+				e = full
+			}
+			f.states <- e
+		},
+		Log: log.New(io.Discard, "", 0),
+	})
+	t.Cleanup(f.g.Close)
+	return f
+}
+
+// until waits for a state the test expects, skipping others.
+func (f *fixture) until(t *testing.T, state string) proto.DebugState {
+	t.Helper()
+	for {
+		select {
+		case s := <-f.states:
+			if s.State == state {
+				return s
+			}
+			if s.State == proto.DebugEnded {
+				t.Fatalf("ended while waiting for %s: %+v", state, s)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no %s state", state)
+		}
+	}
+}
+
+func (f *fixture) start(t *testing.T, command string) proto.DebugStarted {
+	t.Helper()
+	started, err := f.g.Start(context.Background(), proto.DebugStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "r1", Command: command, Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return started
+}
+
+func TestABreakpointStopsTheProgramAndItSteps(t *testing.T) {
+	command := "go run -tags dev ./cmd/server -port 8080"
+	f := newFixture(t, command)
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(12, 5)}); err != nil {
+		t.Fatal(err)
+	}
+	started := f.start(t, command)
+	stop := f.until(t, proto.DebugStopped)
+	if stop.Path != "main.go" || stop.Line != 5 || stop.Reason != "breakpoint" || stop.Thread != 1 {
+		t.Fatalf("stopped %+v", stop)
+	}
+	var launch, setBps map[string]any
+	for _, r := range f.terms.adapter.Requests() {
+		switch r.Command {
+		case "launch":
+			launch = r.Arguments
+		case "setBreakpoints":
+			setBps = r.Arguments
+		}
+	}
+	if launch["mode"] != "debug" || launch["program"] != "./cmd/server" || launch["buildFlags"] != "-tags dev" || launch["cwd"] != f.dir {
+		t.Errorf("launched with %v", launch)
+	}
+	if setBps["source"].(map[string]any)["path"] != f.file {
+		t.Errorf("breakpoints sent for %v", setBps["source"])
+	}
+
+	ctx := context.Background()
+	s, err := f.g.session(started.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.step(ctx, "next", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Line != 6 || got.Reason != "step" {
+		t.Fatalf("after step over: %+v", got)
+	}
+	if err := s.step(ctx, "stepIn", 1); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.DebugStopped)
+	stack, err := s.stack(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stack.Frames) != 3 || stack.Frames[0].Name != "main.inner" || stack.Frames[1].Line != 6 || stack.Frames[0].Path != "main.go" {
+		t.Fatalf("stack %+v", stack.Frames)
+	}
+	if outside := stack.Frames[2]; outside.Path != "" || outside.Source != "proc.go" {
+		t.Errorf("a frame outside the checkout: %+v", outside)
+	}
+	if err := s.step(ctx, "stepOut", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Line != 7 {
+		t.Fatalf("after step out: %+v", got)
+	}
+	if err := s.step(ctx, "continue", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Line != 12 {
+		t.Fatalf("after continue: %+v", got)
+	}
+	if err := s.step(ctx, "continue", 1); err != nil {
+		t.Fatal(err)
+	}
+	end := f.until(t, proto.DebugEnded)
+	if end.Error != "" || end.ExitCode == nil || *end.ExitCode != 0 {
+		t.Errorf("ended %+v", end)
+	}
+	if _, err := f.g.session(started.Session); err == nil {
+		t.Error("an ended session is still there")
+	}
+}
+
+func TestVariablesAreFetchedOnePageAtATime(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)}); err != nil {
+		t.Fatal(err)
+	}
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	ctx := context.Background()
+	scopes, err := s.scopes(ctx, 1)
+	if err != nil || len(scopes.Scopes) != 1 {
+		t.Fatalf("scopes %+v %v", scopes, err)
+	}
+	locals, err := s.variables(ctx, proto.DebugVariablesParams{Ref: scopes.Scopes[0].Ref})
+	if err != nil || len(locals.Variables) != 3 {
+		t.Fatalf("locals %+v %v", locals, err)
+	}
+	items := locals.Variables[1]
+	if items.Name != "items" || items.Indexed != 250 || items.Ref == 0 {
+		t.Fatalf("items %+v", items)
+	}
+	page, err := s.variables(ctx, proto.DebugVariablesParams{Ref: items.Ref, Start: 200, Count: 500})
+	if err != nil || len(page.Variables) != 50 || page.Variables[0].Name != "[200]" {
+		t.Fatalf("a page from 200: %d %v", len(page.Variables), err)
+	}
+	last := f.terms.adapter.Requests()
+	if args := last[len(last)-1].Arguments; args["filter"] != "indexed" || args["count"] != float64(proto.MaxDebugVariables) {
+		t.Errorf("asked for %v", args)
+	}
+}
+
+func TestABreakpointSetWhileRunningReachesTheAdapter(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(2)})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(2, 9)}); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := f.g.session(started.Session)
+	s.step(context.Background(), "continue", 1)
+	if got := f.until(t, proto.DebugStopped); got.Line != 9 {
+		t.Fatalf("stopped %+v", got)
+	}
+}
+
+func TestStopEndsTheSessionAndAStartReplacesOne(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(4)})
+	first := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	f.terms.adapter = &fakedap.Adapter{Path: f.file, Lines: 20}
+	second := f.start(t, command)
+	if got := f.until(t, proto.DebugEnded); got.Session != first.Session {
+		t.Fatalf("ended %+v", got)
+	}
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(second.Session)
+	s.stop()
+	if got := f.until(t, proto.DebugEnded); got.Session != second.Session {
+		t.Fatalf("ended %+v", got)
+	}
+}
+
+func TestStartRefusesWhatItShouldNotRun(t *testing.T) {
+	f := newFixture(t, "go run . | tee out")
+	for _, p := range []proto.DebugStartParams{
+		{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "r1", Command: "go run ."},           // changed since shown
+		{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "r1", Command: "go run . | tee out"}, // not a plain go command
+		{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "gone", Command: "go run ."},
+	} {
+		if _, err := f.g.Start(context.Background(), p); err == nil {
+			t.Errorf("%+v was started", p)
+		}
+	}
+	if len(f.terms.typed) != 0 {
+		t.Errorf("typed %q", f.terms.typed)
+	}
+}
+
+func TestAnAdapterThatIsNotUnderTheShellIsRefused(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.checkPeer = func(net.Conn, int) error { return io.ErrUnexpectedEOF }
+	f.start(t, command)
+	if got := f.until(t, proto.DebugEnded); got.Error == "" {
+		t.Fatalf("ended %+v", got)
+	}
+	for _, r := range f.terms.adapter.Requests() {
+		t.Errorf("the adapter was sent %s", r.Command)
+	}
+}
+
+func TestWatchesAreEvaluatedInTheWatchContextAndCannotCall(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	ctx := context.Background()
+	got, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: 1, Expression: "  items "})
+	if err != nil || got.Name != "items" || got.Indexed != 250 || got.Ref == 0 {
+		t.Fatalf("items: %+v, %v", got, err)
+	}
+	if _, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: 1, Expression: "nope"}); err == nil {
+		t.Error("an unknown name had a value")
+	}
+	for _, expr := range []string{"call f()", "CALL f()", "call", "dlv config", "Dlv help", "", strings.Repeat("x", proto.MaxDebugExpression+1)} {
+		if _, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: 1, Expression: expr}); err == nil {
+			t.Errorf("%q was evaluated", expr)
+		}
+	}
+	for _, expr := range []string{"caller", "dlvx", "calls[0]"} {
+		if err := watchable(expr); err != nil {
+			t.Errorf("%q was refused: %v", expr, err)
+		}
+	}
+	evaluated := 0
+	for _, r := range f.terms.adapter.Requests() {
+		if r.Command == "evaluate" {
+			evaluated++
+			if r.Arguments["context"] != "watch" {
+				t.Errorf("evaluated in %v", r.Arguments["context"])
+			}
+		}
+	}
+	if evaluated != 2 {
+		t.Errorf("the adapter was asked %d times", evaluated)
+	}
+}
+
+// Pause stops the program by the thread named, or else by its first.
+func TestPauseStopsTheRunningProgram(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	ctx := context.Background()
+	threads, err := s.threads(ctx)
+	if want := []proto.DebugThread{{ID: 1, Name: "main"}, {ID: 2, Name: "worker"}}; err != nil || !reflect.DeepEqual(threads.Threads, want) {
+		t.Fatalf("threads %+v, %v", threads, err)
+	}
+	if err := s.pause(ctx, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Reason != "pause" || got.Thread != 2 {
+		t.Fatalf("stopped %+v", got)
+	}
+	if err := s.pause(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Thread != 1 {
+		t.Fatalf("with no thread named, stopped %+v", got)
+	}
+}
+
+// A line the adapter cannot place is shown as such while the session runs,
+// and one it moves is moved in the store.
+func TestUnplacedAndMovedBreakpoints(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.terms.adapter.Moves = map[int]int{4: 5}
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(4, 30)})
+	started := f.start(t, command)
+	if got := f.until(t, proto.DebugStopped); got.Line != 5 {
+		t.Fatalf("stopped %+v", got)
+	}
+	want := proto.DebugBreakpoints{Files: []proto.DebugFileBreakpoints{{Path: "main.go", Breakpoints: at(5, 30), Unplaced: []proto.DebugUnplaced{{Line: 30, Message: "no code at this line"}}}}}
+	if got := f.g.Breakpoints("p"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("breakpoints %+v", got)
+	}
+	s, _ := f.g.session(started.Session)
+	s.stop()
+	f.until(t, proto.DebugEnded)
+	if got := f.g.Breakpoints("p").Files[0]; got.Unplaced != nil {
+		t.Errorf("unplaced after the end: %+v", got)
+	}
+}
+
+// A condition and a hit count go to the adapter, which stops only when they
+// hold; a condition it cannot parse is listed with its reason.
+func TestConditionsAndHitCounts(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.terms.adapter.Repeat = 3
+	ctx := context.Background()
+	bps := []proto.DebugBreakpoint{{Line: 3, Condition: "false"}, {Line: 5, Hits: "2"}, {Line: 7, Condition: "nope"}}
+	if _, err := f.g.SetBreakpoints(ctx, proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: bps}); err != nil {
+		t.Fatal(err)
+	}
+	started := f.start(t, command)
+	if got := f.until(t, proto.DebugStopped); got.Line != 5 {
+		t.Fatalf("stopped %+v", got)
+	}
+	file := f.g.Breakpoints("p").Files[0]
+	if want := []proto.DebugUnplaced{{Line: 7, Message: "could not parse the condition"}}; !reflect.DeepEqual(file.Unplaced, want) {
+		t.Errorf("unplaced %+v", file.Unplaced)
+	}
+	var sent []any
+	for _, r := range f.terms.adapter.Requests() {
+		if r.Command == "setBreakpoints" {
+			sent = r.Arguments["breakpoints"].([]any)
+		}
+	}
+	if want := []any{
+		map[string]any{"line": 3.0, "condition": "false"},
+		map[string]any{"line": 5.0, "hitCondition": "2"},
+		map[string]any{"line": 7.0, "condition": "nope"},
+	}; !reflect.DeepEqual(sent, want) {
+		t.Errorf("sent %v", sent)
+	}
+	s, _ := f.g.session(started.Session)
+	if err := s.step(ctx, "continue", 1); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.DebugEnded)
+}
+
+// A logpoint stops nowhere: its message goes to the terminal, with only text
+// and line breaks.
+func TestLogpointsWriteToTheTerminal(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	bps := []proto.DebugBreakpoint{{Line: 4, Log: "n is {n}"}, {Line: 6, Log: "a\x1b]52;c;eA==\x07b"}}
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: bps}); err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, command)
+	f.until(t, proto.DebugEnded)
+	f.terms.mu.Lock()
+	defer f.terms.mu.Unlock()
+	if want := []string{"n is 3\r\n", "a]52;c;eA==b\r\n"}; !reflect.DeepEqual(f.terms.printed, want) {
+		t.Errorf("printed %q", f.terms.printed)
+	}
+}
+
+// Run to cursor stops at the line through a breakpoint that is gone again at
+// the stop; a line with no code is refused and changes nothing.
+func TestRunToALine(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	ctx := context.Background()
+	f.g.SetBreakpoints(ctx, proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	lastSent := func() []any {
+		var sent []any
+		for _, r := range f.terms.adapter.Requests() {
+			if r.Command == "setBreakpoints" {
+				sent = r.Arguments["breakpoints"].([]any)
+			}
+		}
+		return sent
+	}
+	if err := s.runTo(ctx, proto.DebugRunToParams{Thread: 1, Path: "main.go", Line: 50}); err == nil {
+		t.Error("ran to a line with no code")
+	}
+	if got := len(lastSent()); got != 1 {
+		t.Errorf("after a refused run, the adapter has %d breakpoints", got)
+	}
+	if err := s.runTo(ctx, proto.DebugRunToParams{Thread: 1, Path: "../x.go", Line: 2}); err == nil {
+		t.Error("ran to a file outside the checkout")
+	}
+	if err := s.runTo(ctx, proto.DebugRunToParams{Thread: 1, Path: "main.go", Line: 8}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Line != 8 {
+		t.Fatalf("ran to %+v", got)
+	}
+	if want := []any{map[string]any{"line": 3.0}}; !reflect.DeepEqual(lastSent(), want) {
+		t.Errorf("after the stop the adapter has %v", lastSent())
+	}
+	if got := f.g.Breakpoints("p").Files[0].Breakpoints; !reflect.DeepEqual(got, at(3)) {
+		t.Errorf("the store has %v", got)
+	}
+}
+
+// One test from the editor is debugged as dlv test in its folder, with a -run
+// for it alone; a name that is not a test function is refused.
+func TestDebuggingOneTest(t *testing.T) {
+	f := newFixture(t, "go test ./...")
+	ctx := context.Background()
+	for _, name := range []string{"helper", "TestX$|.*", ""} {
+		if _, err := f.g.StartTest(ctx, proto.DebugStartTestParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Dir: "pkg", Test: name}); err == nil {
+			t.Errorf("%q was debugged", name)
+		}
+	}
+	if _, err := f.g.StartTest(ctx, proto.DebugStartTestParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Dir: "pkg", Test: "TestParse", Cols: 80, Rows: 24}); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.DebugEnded)
+	var launch map[string]any
+	for _, r := range f.terms.adapter.Requests() {
+		if r.Command == "launch" {
+			launch = r.Arguments
+		}
+	}
+	if launch["mode"] != "test" || launch["program"] != "." || launch["cwd"] != filepath.Join(f.dir, "pkg") || !reflect.DeepEqual(launch["args"], []any{"-test.run", "^TestParse$"}) {
+		t.Errorf("launched with %v", launch)
+	}
+}

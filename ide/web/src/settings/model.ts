@@ -23,7 +23,7 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
-  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun"
+  | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun" | "runToCursor" | "evaluate"
   | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "bookmarks";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
@@ -53,6 +53,7 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Cmd+7 picks the seventh tab in Chrome, so Cmd+Shift+7, which neither
   // Chrome, Firefox nor macOS uses.
   { id: "structure", label: "Structure", keys: "Alt+Digit7", mac: "Mod+Shift+Digit7", terminal: true },
+  { id: "problems", label: "Problems", keys: "Alt+Digit6", mac: "Mod+Alt+Digit6", terminal: true },
   { id: "dock", label: "Show or hide terminal", keys: "Alt+Digit0", mac: "Mod+Alt+Digit0", terminal: true },
   // Cmd+Option+J and K open the browsers' consoles.
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", mac: "Mod+Alt+BracketRight", terminal: true },
@@ -60,6 +61,11 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
   { id: "rerun", label: "Run the last configuration again", keys: "Alt+F10", mac: "Mod+F10", terminal: true },
+  // The JetBrains keys. Alt+F8 resizes the window on some Linux desktops,
+  // where it can be moved in Settings. A Mac default is never Option alone,
+  // and Cmd+F8 sets a breakpoint, so evaluate is Cmd+Option+F8 there.
+  { id: "runToCursor", label: "Run to cursor", keys: "Alt+F9", mac: "Mod+F9", terminal: false },
+  { id: "evaluate", label: "Evaluate expression", keys: "Alt+F8", mac: "Mod+Alt+F8", terminal: false },
   // Cmd+[ and Cmd+] are Back and Forward in JetBrains IDEs, and in the
   // browser's menu, which a page that handles them first keeps them from.
   { id: "back", label: "Back", keys: "Alt+Minus", mac: "Mod+BracketLeft", terminal: false },
@@ -144,7 +150,9 @@ export function comboLabel(combo: string, mac: boolean): string {
 export type EditorKey =
   | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format"
   | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
-  | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection";
+  | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
+  | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
+  | "toggleBreakpoint" | "editBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -162,6 +170,17 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL", mac: "Ctrl+Shift+KeyL" },
   { id: "definition", label: "Go to definition", keys: "Mod+KeyB" },
   { id: "usages", label: "Find usages", keys: "Alt+F7" },
+  // The JetBrains keys with Ctrl+Alt, which AltGr is not: the editor lets
+  // AltGr type. On a Mac Cmd+Option+B is Chrome's, so Ctrl+Shift there.
+  { id: "implementation", label: "Go to implementations", keys: "Mod+Alt+KeyB", mac: "Ctrl+Shift+KeyI" },
+  // Ctrl+Shift+B, the JetBrains key, shows Chrome's bookmarks bar.
+  { id: "typeDefinition", label: "Go to type definition", keys: "Mod+Alt+Shift+KeyB", mac: "Ctrl+Shift+KeyB" },
+  { id: "callHierarchy", label: "Call hierarchy", keys: "Mod+Alt+KeyH", mac: "Ctrl+Shift+KeyH" },
+  // Ctrl+H, the JetBrains key, is the browser's history, and on a Mac the
+  // editor's Backspace.
+  { id: "typeHierarchy", label: "Type hierarchy", keys: "Mod+Alt+Shift+KeyH", mac: "Ctrl+Shift+KeyT" },
+  // Ctrl+Q, the JetBrains key, quits Firefox on Linux. Ctrl+J on a Mac, as there.
+  { id: "quickDoc", label: "Quick documentation", keys: "Mod+Alt+KeyQ", mac: "Ctrl+KeyJ" },
   { id: "rename", label: "Rename the symbol at the caret", keys: "Shift+F6" },
   // Option+Enter, as in JetBrains IDEs, also works on a Mac, but no Mac
   // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
@@ -177,6 +196,20 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // Left work everywhere. On a Mac, Option+Up and Down as in JetBrains IDEs.
   { id: "extendSelection", label: "Extend the selection", keys: "Alt+Shift+ArrowRight", mac: "Alt+ArrowUp", also: ["Mod+KeyW"] },
   { id: "shrinkSelection", label: "Shrink the selection", keys: "Alt+Shift+ArrowLeft", mac: "Alt+ArrowDown", also: ["Mod+Shift+KeyW"] },
+  { id: "toggleBreakpoint", label: "Set or clear a breakpoint on the line", keys: "Mod+F8" },
+  { id: "editBreakpoint", label: "Edit the line's breakpoint: condition, hit count or log message", keys: "Mod+Shift+F8" },
+  // F7, the JetBrains key, steps into while a program is stopped, from
+  // anywhere in the window; with Ctrl (Cmd on a Mac) the debugger lets it by.
+  { id: "nextConflict", label: "Next merge conflict", keys: "Mod+F7" },
+  { id: "previousConflict", label: "Previous merge conflict", keys: "Mod+Shift+F7" },
+  // The JetBrains keys for the test at the caret. Ctrl, not Cmd, on a Mac,
+  // as there: Cmd+Shift+R reloads the page and Cmd+Shift+D bookmarks tabs.
+  // F2 and Shift+F2 as in JetBrains editors; F2 renames in the file tree,
+  // which has its own focus.
+  { id: "nextProblem", label: "Next problem in the file", keys: "F2" },
+  { id: "previousProblem", label: "Previous problem in the file", keys: "Shift+F2" },
+  { id: "runTest", label: "Run the test the caret is in", keys: "Mod+Shift+F10", mac: "Ctrl+Shift+KeyR" },
+  { id: "debugTest", label: "Debug the test the caret is in", keys: "Mod+Shift+F9", mac: "Ctrl+Shift+KeyD" },
 ];
 
 /** The keys of one of the editor's own actions, on this platform. */

@@ -79,3 +79,28 @@ test("Go to symbol searches the checkout's symbols and opens the file at the one
   await settled(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   assert.deepEqual(app.activeTab(), { kind: "file", path: "a.go", checkout: "", line: 3, col: 2 });
 });
+
+test("Everything finds settings, and symbols once a server of the checkout runs", { timeout: 30000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.go": "func Inlay() {}\n" });
+  const at = { start: { line: 0, character: 5 }, end: { line: 0, character: 10 } };
+  host.symbols.set("a.go", [{ name: "Inlay", kind: "function", range: at, selection: at }]);
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  app.store.set({ command: { chip: "Everything" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  const input = view.root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+  const rows = () => [...view.root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "");
+  input.value = "inlay";
+  await settled(() => input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
+  await until(() => rows().some((r) => r.includes("Inlay hints")));
+  assert.ok(!rows().some((r) => r.includes("Symbol")), "symbols were asked for with no server running");
+  await settled(() => app.lsp.store.set({ servers: { go: { projectId: p.id, checkout: "", language: "go", state: "running", server: "fake" } } }));
+  await until(() => rows().some((r) => r.includes("Symbol") && r.includes("a.go:1")));
+  const setting = [...view.root.querySelectorAll<HTMLElement>(".command-row")].find((r) => r.textContent!.includes("Inlay hints"))!;
+  await settled(() => setting.click());
+  assert.equal(app.activeTab()?.kind, "settings");
+});

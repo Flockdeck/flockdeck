@@ -23,7 +23,7 @@ import type { Controller } from "../app/controller.ts";
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
   last.pushed.length > 0
-    ? `Replaces "${last.subject}", which is already on ${last.pushed.join(", ")}. Push will then be refused there; only a force push from a terminal replaces it.`
+    ? `Replaces "${last.subject}", which is already on ${last.pushed.join(", ")}. A plain push is then refused there; Push... offers to replace it with force with lease.`
     : `Replaces "${last.subject}".`;
 
 export function ChangesTool() {
@@ -136,6 +136,9 @@ export function ChangesTool() {
               }
             >
               Pull, then push
+            </Button>
+            <Button small disabledReason={why} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
+              Push...
             </Button>
           </Card>
         )}
@@ -286,8 +289,8 @@ export function ChangesTool() {
           <Button disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
             Pull
           </Button>
-          <Button disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => void app.git("push")}>
-            Push
+          <Button disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
+            Push...
           </Button>
         </div>
       </div>
@@ -315,7 +318,7 @@ function stash(app: Controller, base: Base): void {
   });
 }
 
-/** The merge, cherry-pick or rebase under way, with its way out and, for a rebase, its way on. */
+/** The merge, cherry-pick, revert or rebase under way, with its way out and, for a rebase, its way on. */
 function OperationCard({ op, branch, base }: { op: Operation; branch: string; base: Base }) {
   const app = useApp();
   const why = app.whyReadOnly;

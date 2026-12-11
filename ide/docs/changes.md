@@ -6,6 +6,110 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## v1.0.8 (11 December 2026)
+
+Security fixes:
+
+- Continuing a rebase, cherry-pick or revert no longer runs a command or
+  merge strategy that something in the repository wrote into git's own
+  files. It is refused, naming what was found, and Abort still works.
+  Continue on a rebase came in v1.0.7.
+- Reverting a hunk, picked lines or a whole file, and taking yours or
+  theirs in a conflict, no longer run a checkout filter that the
+  repository's own git configuration names.
+- Every language server answer, completion and hover included, is
+  size-checked before it is read, not only those with their own limit.
+
+- The git log's commit menu has Revert commit, which adds a commit that
+  undoes it, and in the checkout's own log "Reset branch to here...", which
+  moves the branch back to that commit after a question and leaves the
+  files as they are, with the undone changes unstaged or staged. A revert
+  that stops for conflicts is resolved and committed like a cherry-pick.
+- In a file's diff from Changes, the + or - beside a changed line picks it.
+  A hunk with lines picked stages, unstages or reverts only those lines.
+- A file's git log has "Show the file at this commit", which opens the file
+  read only as that commit had it.
+- The conflict tab is a merge editor: yours, the result and theirs side by
+  side, kept beside each other by block as they scroll. The gutter beside
+  each block takes yours, both or theirs into the result, which can also be
+  edited. Ctrl+F7 and Ctrl+Shift+F7 (Cmd on a Mac) go to the next and
+  previous block. When git wrote what both sides started from, the block
+  also shows yours, the original and theirs in columns, each with Keep.
+  "Take yours whole..." and "Take theirs whole..." resolve the file with one
+  side after a question, and Apply resolves it once no marker is left.
+- A debugger for Go. A run configuration whose command is `go run` or
+  `go test` has Debug beside Run, which runs it under Delve (`dlv`) in a
+  terminal of the dock. A click left of a line number, or Ctrl+F8, sets a
+  breakpoint, kept for the project. The Debug view has Continue (F9), Step
+  over (F8), Step into (F7), Step out (Shift+F8) and Stop, the call stack,
+  the frame's variables, read as you open them, and watches. Pause stops
+  a running program. A breakpoint Delve cannot place, such as on a line
+  with no code, shows hollow. Owner devices only.
+- In the debugger: a right-click on a breakpoint's dot gives it a
+  condition, a hit count, or a log message, which makes it a logpoint that
+  writes to the debug terminal instead of stopping. A condition Delve
+  cannot read shows hollow, with the reason as the dot's tooltip. Run to
+  cursor (Alt+F9, Cmd+F9 on a Mac) runs to the caret's line. Evaluate
+  (Alt+F8, Cmd+Option+F8 on a Mac) reads an expression in the frame shown.
+  A stopped program's goroutines can be chosen from a list, to see their
+  frames and step them.
+- Interactive rebase from the git log: "Rebase the commits after this..."
+  opens a dialog that reorders the commits after that one and picks,
+  rewords, squashes, fixes up or drops each. Commits already on the
+  upstream are rewritten only after a second question. A stop for
+  conflicts shows the rebase card.
+- Push in Changes is "Push...", a dialog that shows the commits a push
+  sends and where, and for a new branch whether to track it as the
+  upstream. After an amend or a rebase of pushed commits it warns that
+  the push replaces commits on the remote and offers only a force push
+  with lease, which is refused if the remote branch moved since the last
+  fetch.
+- A test runner for Go. A run configuration whose command is `go test` has
+  Test, which runs it with `-json` into the Tests view of the dock: each
+  package, test and subtest with whether it passed, failed or was skipped,
+  and how long it took. Choosing one shows its output, where a file and
+  line such as `a_test.go:12` opens the editor there. Rerun runs the run,
+  or the test chosen, again, and Rerun failed runs again each test with a
+  failure, or a single failed subtest on its own. Each `func TestX` of a
+  `_test.go` file has a run mark in the gutter to run or debug that test,
+  and Ctrl+Shift+F10 and Ctrl+Shift+F9 (Ctrl+Shift+R and Ctrl+Shift+D on a
+  Mac) run and debug the test the caret is in. Owner devices only.
+- More ways round the code with a language server: Go to implementations
+  (Ctrl+Alt+B, Ctrl+Shift+I on a Mac), Go to type definition
+  (Ctrl+Alt+Shift+B, Ctrl+Shift+B on a Mac), Call hierarchy (Ctrl+Alt+H,
+  Ctrl+Shift+H on a Mac), whose callers or callees open a level at a time
+  in the dock, Type hierarchy (Ctrl+Alt+Shift+H, Ctrl+Shift+T on a Mac),
+  with supertypes and subtypes, and Quick documentation (Ctrl+Alt+Q, Ctrl+J
+  on a Mac), the hover card at the caret. They are in the editor's context
+  menu too.
+- The Problems tool window (Alt+6, Cmd+Option+6 on a Mac) lists every
+  problem the language servers have reported for the checkout, by file,
+  with Errors, Warnings and Information to pick which are shown. A click
+  goes to the line. In the editor, F2 and Shift+F2 go to the next and
+  previous error or warning in the file.
+- Live templates. Type an abbreviation and press Tab to write a template,
+  then Tab and Shift+Tab move between its fields. Go has iferr, forr, test
+  and main, and TypeScript fn and test. Add your own in Settings, Live
+  templates, for one language or every language; they are kept on the host,
+  never read from a repository, and yours come before the editor's own.
+- Search (Shift twice) also finds settings, each opening its page, and
+  symbols once a language server of the checkout is running. A click
+  between the two Shift presses no longer counts as Shift twice.
+- The Debug view's frames, variables and watches, the Tests list, Problems
+  and the call and type hierarchies are each one Tab stop, moved round with
+  the arrow keys: Right opens an item and Left closes it or goes to the one
+  above. Delete on a watch stops watching it. Ctrl+Shift+F8 (Cmd+Shift+F8
+  on a Mac) opens the breakpoint dialog for the caret's line, and the debug
+  status says the file and line it stopped at. A screen reader hears each
+  test's result and each problem's severity.
+- The merge editor's banner takes yours, theirs or both for the current
+  conflict, the keyboard's way to the gutter's buttons, and a screen reader
+  hears each side taken and how many conflicts are left. Moving a commit in
+  the rebase dialog is said, and the focus stays on the commit when it
+  reaches the top or the bottom. The Live templates page puts the focus in
+  the form when it opens, and back on the list when it closes or a template
+  is removed.
+
 ## v1.0.7 (11 December 2026)
 
 Security fixes:

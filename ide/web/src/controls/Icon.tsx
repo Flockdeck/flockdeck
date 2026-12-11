@@ -8,6 +8,9 @@ const paths = {
   structure: "M3 3h10M6 8h7M6 13h7M3.500 3v10h2M3.500 8h2",
   terminal: "M2 3h12v10H2zM4 6l2 2-2 2M8 10.500h4",
   todo: "M3 3h10v10H3zM5.500 8l2 2 3-4",
+  problems: "M8 2.500l6 11H2zM8 6.500v3.500M8 11.500v.500",
+  tests: "M4.500 3v10l8.500-5z",
+  debug: "M5 6h6v4.500a3 3 0 0 1-6 0zM8 6V3.500M3 8h2M11 8h2M3 12h2.500M10.500 12H13",
   settings: "M8 5.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM8 1.500v2M8 12.500v2M1.500 8h2M12.500 8h2",
 };
 

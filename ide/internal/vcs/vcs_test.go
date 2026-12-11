@@ -274,7 +274,7 @@ func TestPushRejectedThenPull(t *testing.T) {
 	write(t, other, "theirs.txt", "t\n")
 	git(t, other, "add", "-A")
 	git(t, other, "commit", "-m", "theirs")
-	if _, err := Push(ctx, other, ""); err != nil {
+	if _, err := Push(ctx, other, proto.PushParams{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -294,7 +294,7 @@ func TestPushRejectedThenPull(t *testing.T) {
 	if _, err := Commit(ctx, work, []string{"a.txt"}, "mine", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Push(ctx, work, "")
+	_, err := Push(ctx, work, proto.PushParams{})
 	if pe := code(t, err, proto.CodeGit); !strings.Contains(pe.Message, "rejected") || pe.Detail == "" {
 		t.Errorf("rejected push: %+v", pe)
 	}
@@ -334,7 +334,7 @@ func TestNotARepositoryAndNoRemote(t *testing.T) {
 	if _, err := Commit(ctx, dir, []string{"f"}, "first", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, err = Push(ctx, dir, "")
+	_, err = Push(ctx, dir, proto.PushParams{})
 	code(t, err, proto.CodeGit)
 }
 

@@ -3,6 +3,8 @@ package vcs
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -45,6 +47,111 @@ func hunkPatch(diff string, n int) (string, bool) {
 	return "", false
 }
 
+// diffRow is one line of a hunk's body, with its "No newline" marker if it has
+// one, and its number on its side.
+type diffRow struct {
+	text, marker string
+	at           proto.DiffLine
+}
+
+// pickLines keeps of a one-hunk patch only the added and removed lines picked,
+// for a patch applied forward (stage) or in reverse (unstage, revert). A line
+// not picked stays as it is: one that is there before the patch is applied
+// becomes context, and one that is not is left out. Within a run of changes
+// the removed and added lines are paired in order, as the side-by-side diff
+// shows them, so that a line kept as context stays in its row. git apply is
+// told to count the hunk's lines again.
+func pickLines(patch string, picked []proto.DiffLine, reverse bool) (string, error) {
+	lines := strings.SplitAfter(patch, "\n")
+	at := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "@@") })
+	var old, now int
+	if at < 0 || !hunkStarts(lines[at], &old, &now) {
+		return "", coded(proto.CodeInvalid, "the hunk heading cannot be read")
+	}
+	var out strings.Builder
+	for _, l := range lines[:at+1] {
+		out.WriteString(l)
+	}
+	if len(picked) > len(lines) {
+		return "", coded(proto.CodeInvalid, "more lines are picked than the hunk has")
+	}
+	want := make(map[proto.DiffLine]bool, len(picked))
+	for _, l := range picked {
+		want[l] = true
+	}
+	found := 0
+	// emit writes one line as kept, as context, or not at all.
+	emit := func(r diffRow, sign byte) {
+		if want[r.at] {
+			found++
+			out.WriteString(r.text + r.marker)
+			return
+		}
+		// What the patch starts from is the old side going forward and the
+		// new side in reverse; a line there that is not picked stays.
+		if (sign == '-') != reverse {
+			out.WriteString(" " + r.text[1:] + r.marker)
+		}
+	}
+	var removed, added []diffRow
+	flush := func() {
+		for i := range max(len(removed), len(added)) {
+			if i < len(removed) {
+				emit(removed[i], '-')
+			}
+			if i < len(added) {
+				emit(added[i], '+')
+			}
+		}
+		removed, added = nil, nil
+	}
+	var last *diffRow
+	for _, l := range lines[at+1:] {
+		if l == "" {
+			continue
+		}
+		switch l[0] {
+		case '-':
+			removed = append(removed, diffRow{text: l, at: proto.DiffLine{Side: proto.SideOld, Line: old}})
+			last = &removed[len(removed)-1]
+			old++
+		case '+':
+			added = append(added, diffRow{text: l, at: proto.DiffLine{Side: proto.SideNew, Line: now}})
+			last = &added[len(added)-1]
+			now++
+		case '\\':
+			// "No newline at end of file" goes with the line before it.
+			if last != nil {
+				last.marker = l
+			} else {
+				out.WriteString(l)
+			}
+		default:
+			flush()
+			out.WriteString(l)
+			last = nil
+			old++
+			now++
+		}
+	}
+	flush()
+	if found != len(picked) {
+		return "", coded(proto.CodeInvalid, "a line picked is not an added or removed line of the hunk")
+	}
+	return out.String(), nil
+}
+
+// hunkStarts reads the first old and new line numbers of a "@@" heading.
+func hunkStarts(heading string, old, now *int) bool {
+	i := strings.Index(heading, " +")
+	if i < 0 {
+		return false
+	}
+	_, err1 := fmt.Sscanf(heading, "@@ -%d", old)
+	_, err2 := fmt.Sscanf(heading[i:], " +%d", now)
+	return err1 == nil && err2 == nil
+}
+
 // ApplyHunk stages, unstages or reverts one hunk of a path's diff, as the
 // client was shown it: a diff that has changed since is refused.
 func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
@@ -54,7 +161,10 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 	case proto.HunkUnstage:
 		side, args = Staged, []string{"apply", "--cached", "--reverse"}
 	case proto.HunkRevert:
-		// Writing the file runs any smudge filter, which only local config can name (a clone ships none), for an owner.
+		// Only this one writes the file, and with it any smudge filter.
+		if err := writesFiles(ctx, dir); err != nil {
+			return err
+		}
 		args = []string{"apply", "--reverse"}
 	default:
 		return coded(proto.CodeInvalid, "not a hunk action: "+string(p.Action))
@@ -90,6 +200,12 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 	patch, ok := hunkPatch(text, p.Hunk)
 	if !ok {
 		return coded(proto.CodeInvalid, "the diff of "+p.Path+" has no such hunk")
+	}
+	if len(p.Lines) > 0 {
+		if patch, err = pickLines(patch, p.Lines, p.Action != proto.HunkStage); err != nil {
+			return err
+		}
+		args = append(args, "--recount")
 	}
 	prefix, err := repo(ctx, dir)
 	if err != nil {

@@ -14,7 +14,7 @@ import { formatCode } from "./lsp/format.ts";
 export function editorItems(
   view: EditorView,
   pos: number,
-  on: Pick<Intelligence, "definition" | "usages" | "rename"> | undefined,
+  on: Pick<Intelligence, "goTo" | "usages" | "hierarchy" | "rename"> | undefined,
   say: (text: string) => void,
   file: readonly MenuItem[] = [],
 ): MenuItem[] {
@@ -60,8 +60,12 @@ export function editorItems(
     const at = posAt(state.doc, pos);
     if (word) {
       items.push(
-        { label: "Go to definition", hint: key(editorKey("definition")), separated: true, run: () => on.definition(at, word) },
+        { label: "Go to definition", hint: key(editorKey("definition")), separated: true, run: () => on.goTo("definitions", at, word) },
+        { label: "Go to type definition", hint: key(editorKey("typeDefinition")), run: () => on.goTo("typeDefinitions", at, word) },
+        { label: "Go to implementations", hint: key(editorKey("implementation")), run: () => on.goTo("implementations", at, word) },
         { label: "Find usages", hint: key(editorKey("usages")), run: () => on.usages(at, word) },
+        { label: "Call hierarchy", hint: key(editorKey("callHierarchy")), run: () => on.hierarchy(at, "calls") },
+        { label: "Type hierarchy", hint: key(editorKey("typeHierarchy")), run: () => on.hierarchy(at, "types") },
         { label: "Rename...", hint: key(editorKey("rename")), disabled: locked, run: () => on.rename(at, word) },
       );
     }

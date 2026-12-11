@@ -1,0 +1,348 @@
+// The dock's Debug view: the step bar, the stopped program's threads and the
+// shown thread's frames, then for the frame shown Evaluate, the watches and
+// the variables, each expanded only when clicked. Names and values come from
+// the program, so control and bidirectional characters in them are shown,
+// not obeyed.
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import type { DebugThread, DebugVariable } from "../../../proto/ts/proto.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
+import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
+import { useStore } from "../app/store.ts";
+import { visible } from "../app/text.ts";
+import { useRoving } from "../app/roving.ts";
+import { listKeyDown, treeKeyDown } from "../app/arrows.ts";
+import { Button, Placeholder } from "../controls/index.ts";
+import { maxWatches, stateText, type Step } from "./debug.ts";
+import { DockHead } from "../app/DockHead.tsx";
+
+/** A page of an array or slice's elements. */
+const page = 100;
+
+const steps: { how: Step; text: string; key: string }[] = [
+  { how: "continue", text: "Continue", key: "F9" },
+  { how: "next", text: "Step over", key: "F8" },
+  { how: "stepIn", text: "Step into", key: "F7" },
+  { how: "stepOut", text: "Step out", key: "Shift+F8" },
+];
+
+export function DebugDock(p: { children?: ComponentChildren }) {
+  const app = useApp();
+  const { runs, settings } = useAppPick("runs", "settings");
+  const runToKey = comboLabel(bindingOf("runToCursor", changedOn(settings)), isMac());
+  const { status, frame, stop } = useStore(app.debug.store);
+  const name = runs.find((r) => r.id === status?.run)?.name;
+  const stopped = status?.state === "stopped";
+  const live = !!status && status.state !== "ended";
+  const notStopped = stopped ? undefined : "The program is not stopped";
+  return (
+    <section class="dock" aria-label="Debug">
+      {p.children}
+      <DockHead title={name ? `Debug: ${name}` : "Debug"} hide="Hide debug" terminal>
+        <div class="debug-steps" role="toolbar" aria-label="Step">
+          {steps.map((s) => (
+            <Button key={s.how} small label={`${s.text} (${s.key})`} disabledReason={notStopped} onClick={() => void app.debug.step(s.how)}>
+              {s.text}
+            </Button>
+          ))}
+          <Button small label={`Run to cursor (${runToKey})`} disabledReason={notStopped} onClick={() => void app.debug.runToCursor()}>
+            Run to cursor
+          </Button>
+          <Button small label="Pause" disabledReason={status?.state === "running" ? undefined : "The program is not running"} onClick={() => void app.debug.pause()}>
+            Pause
+          </Button>
+          <Button small variant="danger" disabledReason={live ? undefined : "Nothing is being debugged"} onClick={() => void app.debug.stop()}>
+            Stop
+          </Button>
+        </div>
+        <span class="debug-state muted" role="status">
+          {stateText(status)}
+        </span>
+      </DockHead>
+      {stopped ? (
+        <div class="debug-body">
+          <div class="debug-frames">
+            <Threads key={stop} />
+            <Frames />
+          </div>
+          {frame !== undefined && (
+            <div class="debug-vars">
+              <Evaluate frame={frame} stop={stop} />
+              <Variables key={`${stop}:${frame}`} frame={frame} />
+            </div>
+          )}
+        </div>
+      ) : (
+        <Placeholder>{status?.state === "running" ? "The program is running. It stops at a breakpoint." : stateText(status)}</Placeholder>
+      )}
+    </section>
+  );
+}
+
+/** The shown thread's frames: one Tab stop, Up and Down moving through them. */
+function Frames() {
+  const app = useApp();
+  const { frames, frame } = useStore(app.debug.store);
+  const framesBox = useRef<HTMLUListElement>(null);
+  useRoving(framesBox, ".debug-frame");
+  return (
+    <ul aria-label="Frames" ref={framesBox}>
+      {frames.map((f) => (
+        <li key={f.id}>
+          <button
+            type="button"
+            class={f.id === frame ? "debug-frame on" : "debug-frame"}
+            data-key={String(f.id)}
+            aria-current={f.id === frame ? "true" : undefined}
+            onKeyDown={(e) => listKeyDown(e, framesBox.current, ".debug-frame")}
+            onClick={() => app.debug.selectFrame(f.id)}
+          >
+            <span>{visible(f.name)}</span>
+            <span class="muted">
+              {visible(f.path || f.source || "")}:{f.line}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The stopped program's threads, or goroutines, to choose the one shown. Read again at each stop. */
+function Threads() {
+  const app = useApp();
+  const { thread } = useStore(app.debug.store);
+  const [threads, setThreads] = useState<DebugThread[]>();
+  useEffect(() => {
+    app.debug.threads().then((t) => setThreads(t.threads), () => setThreads([]));
+  }, []);
+  if (!threads || threads.length < 2) return null;
+  return (
+    <label class="debug-thread">
+      <span class="muted">Thread</span>
+      <select class="input" value={String(thread)} onChange={(e) => void app.debug.selectThread(Number(e.currentTarget.value))}>
+        {threads.map((t) => (
+          <option key={t.id} value={String(t.id)}>
+            {visible(t.name)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** An expression read once in the frame shown, and read again at each stop; Alt+F8 fills and focuses it. */
+function Evaluate(p: { frame: number; stop: number }) {
+  const app = useApp();
+  const { evaluating } = useStore(app.debug.store);
+  const [typed, setTyped] = useState("");
+  const [asked, setAsked] = useState("");
+  const [got, setGot] = useState<{ v?: DebugVariable; error?: string; n: number }>({ n: 0 });
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!evaluating) return;
+    if (evaluating.text) setTyped(evaluating.text);
+    field.current?.focus();
+  }, [evaluating?.n]);
+  useEffect(() => {
+    if (!asked) return;
+    let gone = false;
+    app.debug.evaluate(p.frame, asked).then(
+      (v) => !gone && setGot((g) => ({ v, n: g.n + 1 })),
+      (e: Error) => !gone && setGot((g) => ({ error: e.message, n: g.n + 1 })),
+    );
+    return () => void (gone = true);
+  }, [asked, p.frame, p.stop]);
+  return (
+    <div class="debug-evaluate">
+      <div class="debug-row">
+        <input
+          ref={field}
+          type="text"
+          class="input"
+          aria-label="Evaluate"
+          placeholder="Evaluate: type an expression, then Enter"
+          value={typed}
+          onInput={(e) => setTyped(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") setAsked(typed.trim());
+          }}
+        />
+        <Button small variant="link" disabledReason={asked ? undefined : "Evaluate an expression first"} onClick={() => app.debug.addWatch(asked)}>
+          Watch
+        </Button>
+      </div>
+      {asked && (
+        <VarTree label="Result">
+          <Node key={got.n} v={got.v ?? { name: asked, value: got.error ?? "Reading..." }} failed={!!got.error} />
+        </VarTree>
+      )}
+    </div>
+  );
+}
+
+/** A frame's watches, then its scopes, the first one open. */
+function Variables(p: { frame: number }) {
+  const app = useApp();
+  const [scopes, setScopes] = useState<{ name: string; ref: number }[]>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    app.debug.scopes(p.frame).then((s) => setScopes(s.scopes), (e: Error) => setError(e.message));
+  }, []);
+  if (error) return <Placeholder>{error}</Placeholder>;
+  if (!scopes) return <Placeholder>Reading the variables...</Placeholder>;
+  return (
+    <>
+      <Watches frame={p.frame} />
+      <VarTree label="Variables">
+        {scopes.map((s, i) => (
+          <Node key={s.ref} v={{ name: s.name, value: "", ref: s.ref }} open={i === 0} />
+        ))}
+      </VarTree>
+    </>
+  );
+}
+
+/** The watch expressions, read in the frame shown, and a field to add one. */
+function Watches(p: { frame: number }) {
+  const app = useApp();
+  const { watches } = useStore(app.debug.store);
+  const [typed, setTyped] = useState("");
+  return (
+    <>
+      <VarTree label="Watches">
+        {watches.map((w) => (
+          <Watch key={w} frame={p.frame} expression={w} />
+        ))}
+      </VarTree>
+      <div class="debug-watch-add">
+        <input
+          type="text"
+          class="input debug-watch-input"
+          aria-label="Add a watch"
+          placeholder={watches.length < maxWatches ? "Add a watch: type an expression, then Enter" : `At most ${maxWatches} watches`}
+          disabled={watches.length >= maxWatches}
+          value={typed}
+          onInput={(e) => setTyped(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            app.debug.addWatch(typed);
+            setTyped("");
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
+/**
+ * Variables, watches or a result: one Tab stop, the arrow keys moving round
+ * it, Right opening an item and Left closing it or going to the one above.
+ */
+function VarTree(p: { label: string; children: ComponentChildren }) {
+  const box = useRef<HTMLUListElement>(null);
+  useRoving(box, ".debug-var");
+  return (
+    <ul class="debug-tree" aria-label={p.label} ref={box}>
+      {p.children}
+    </ul>
+  );
+}
+
+function Watch(p: { frame: number; expression: string }) {
+  const app = useApp();
+  const [got, setGot] = useState<DebugVariable>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    app.debug.evaluate(p.frame, p.expression).then(setGot, (e: Error) => setError(e.message));
+  }, []);
+  const v = got ?? { name: p.expression, value: error ?? "Reading..." };
+  return <Node v={v} remove={() => app.debug.removeWatch(p.expression)} failed={!!error} />;
+}
+
+/** One variable: its children read when it is opened, an array's a page at a time. */
+function Node(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed?: boolean }) {
+  const app = useApp();
+  const [open, setOpen] = useState(!!p.open);
+  const [children, setChildren] = useState<DebugVariable[]>();
+  const [error, setError] = useState<string>();
+  const indexed = p.v.indexed ?? 0;
+  const more = async () => {
+    try {
+      const start = children?.length ?? 0;
+      const got = await app.debug.variables(p.v.ref!, indexed ? { start, count: page } : undefined);
+      setChildren([...(children ?? []), ...got.variables]);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    if (open && !children && p.v.ref) void more();
+  }, [open]);
+  const parent = !!p.v.ref;
+  return (
+    <li>
+      <div class="debug-row">
+        <button
+          type="button"
+          class="debug-var"
+          data-key={`${p.v.name}:${p.v.ref ?? ""}`}
+          aria-expanded={parent ? open : undefined}
+          aria-keyshortcuts={p.remove ? "Delete" : undefined}
+          onClick={() => parent && setOpen(!open)}
+          onKeyDown={(e) => {
+            if (e.key === "Delete" && p.remove) return (e.preventDefault(), p.remove());
+            treeKeyDown(e, (e.currentTarget as HTMLElement).closest(".debug-tree"), ".debug-var", { parent, open, toggle: () => setOpen(!open) });
+          }}
+        >
+          <span class="debug-twisty">{parent ? (open ? "▾" : "▸") : ""}</span>
+          <span>{visible(p.v.name)}</span>
+          {p.v.value && <span class={p.failed ? "muted" : "debug-value"}> {visible(p.v.value)}</span>}
+          {p.v.type && <span class="muted"> {visible(p.v.type)}</span>}
+        </button>
+        {p.remove && (
+          // Delete on the watch does the same from the keyboard, so this is not a Tab stop of its own.
+          <button type="button" class="icon-btn debug-unwatch" tabIndex={-1} aria-label={`Stop watching ${visible(p.v.name)}`} onClick={p.remove}>
+            ×
+          </button>
+        )}
+      </div>
+      {open && parent && (
+        <ul>
+          {error && <li class="muted">{error}</li>}
+          {!children && !error && <li class="muted">Reading...</li>}
+          {children?.map((c, i) => (
+            // Go shows a shadowed variable under the same name, so the place keys it too.
+            <Node key={`${i}:${c.name}`} v={c} />
+          ))}
+          {children && indexed > children.length && (
+            <li>
+              <Button small variant="link" onClick={() => void more()}>
+                Show {Math.min(page, indexed - children.length)} more of {indexed}
+              </Button>
+            </li>
+          )}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** F9, F8, F7 and Shift+F8 step the stopped program from anywhere in the window. */
+export function DebugKeys() {
+  const app = useApp();
+  useEffect(() => {
+    const keys: Record<string, Step> = { F9: "continue", F8: "next", F7: "stepIn", "Shift+F8": "stepOut" };
+    const down = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const how = keys[(e.shiftKey ? "Shift+" : "") + e.key];
+      if (!how || app.debug.store.get().status?.state !== "stopped") return;
+      e.preventDefault();
+      e.stopPropagation();
+      void app.debug.step(how);
+    };
+    window.addEventListener("keydown", down, true);
+    return () => window.removeEventListener("keydown", down, true);
+  }, [app]);
+  return null;
+}

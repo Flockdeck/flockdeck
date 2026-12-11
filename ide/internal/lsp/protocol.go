@@ -15,6 +15,11 @@ const (
 	maxDiagMessage = 1000
 )
 
+// maxDiagnosticFiles is the most files a server's problems are kept for; a
+// file past it is left out until one of the others has none. A variable for
+// the tests.
+var maxDiagnosticFiles = 2000
+
 type rawDiagnostic struct {
 	Range    proto.LSPRange  `json:"range"`
 	Severity int             `json:"severity,omitempty"`
@@ -47,6 +52,7 @@ type workspaceEdit struct {
 // clients need not assume.
 type capabilities struct {
 	formatting, rangeFormatting, folding, symbols, prepareRename, signatureHelp, inlayHints bool
+	implementation, typeDefinition, callHierarchy, typeHierarchy                            bool
 }
 
 func (c *capabilities) UnmarshalJSON(b []byte) error {
@@ -58,6 +64,10 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		Rename          json.RawMessage `json:"renameProvider"`
 		SignatureHelp   json.RawMessage `json:"signatureHelpProvider"`
 		InlayHints      json.RawMessage `json:"inlayHintProvider"`
+		Implementation  json.RawMessage `json:"implementationProvider"`
+		TypeDefinition  json.RawMessage `json:"typeDefinitionProvider"`
+		CallHierarchy   json.RawMessage `json:"callHierarchyProvider"`
+		TypeHierarchy   json.RawMessage `json:"typeHierarchyProvider"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
@@ -75,6 +85,8 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 	*c = capabilities{
 		formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding), symbols: offered(raw.Symbols),
 		prepareRename: rename.Prepare, signatureHelp: offered(raw.SignatureHelp), inlayHints: offered(raw.InlayHints),
+		implementation: offered(raw.Implementation), typeDefinition: offered(raw.TypeDefinition),
+		callHierarchy: offered(raw.CallHierarchy), typeHierarchy: offered(raw.TypeHierarchy),
 	}
 	return nil
 }
@@ -207,6 +219,9 @@ func (m *Manager) onNotify(s *server, gen int, method string, params json.RawMes
 		}
 		delete(s.diags, path)
 	} else {
+		if _, had := s.diags[path]; !had && len(s.diags) >= maxDiagnosticFiles {
+			return
+		}
 		s.diags[path] = list
 	}
 	m.opts.Broadcast("lsp.diagnostics", s.fileDiagnostics(path, list))

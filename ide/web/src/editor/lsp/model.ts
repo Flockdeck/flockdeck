@@ -1,6 +1,6 @@
 // What the language servers know, as the window holds it. The editor's buffers
 // are sent to the host as they change; errors come back as events.
-import { MaxLSPText, type LSPAction, type LSPInlayHint, type LSPPrepareRename, type LSPSignatureHelp, type LSPDiagnostic, type LSPFileDiagnostics, type LSPFold, type LSPLocation, type LSPPosition, type LSPRange, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
+import { MaxLSPText, type LSPAction, type LSPInlayHint, type LSPHierarchyItem, type LSPPrepareRename, type LSPSignatureHelp, type LSPDiagnostic, type LSPFileDiagnostics, type LSPFold, type LSPLocation, type LSPPosition, type LSPRange, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../../app/store.ts";
 import type { LineChange } from "../../search/picks.ts";
 import { fileKey, isDirty, type Buffers, type FileRef } from "../../files/buffers.ts";
@@ -13,13 +13,30 @@ interface FileProblems {
 }
 
 export interface Usages {
-  /** Usages of a name, or the places it is defined when there are several. */
-  kind?: "definitions";
+  /** Usages of a name, or, when there are several, the places it is defined or implemented, or its type is defined. */
+  kind?: Places;
   query: string;
   checkout: string;
   locations: LSPLocation[];
   truncated: boolean;
 }
+
+/** The kinds of place a name can be gone to. */
+export type Places = "definitions" | "implementations" | "typeDefinitions";
+
+const placesMethod = { definitions: "lsp.definition", implementations: "lsp.implementation", typeDefinitions: "lsp.typeDefinition" } as const;
+
+/** A call or type hierarchy, shown from the function or type at its root. */
+export interface Hierarchy {
+  kind: LSPHierarchyKind;
+  projectId: string;
+  checkout: string;
+  root: LSPHierarchyItem;
+  items: LSPHierarchyItem[];
+  truncated: boolean;
+}
+
+export type LSPHierarchyKind = "callers" | "callees" | "supertypes" | "subtypes";
 
 interface LspState {
   /** By server key: project, checkout and language. */
@@ -27,6 +44,9 @@ interface LspState {
   /** By file key. */
   problems: Record<string, FileProblems>;
   usages: Usages | undefined;
+  hierarchy: Hierarchy | undefined;
+  /** The severities the Problems view lists. */
+  problemsShown: readonly Severity[];
 }
 
 const extensions = /\.(go|ts|tsx|mts|cts|js|jsx|mjs|cjs|py|pyi)$/i;
@@ -90,7 +110,7 @@ export function applyEdits(text: string, edits: LSPTextEdit[]): string {
 }
 
 export class Lsp {
-  readonly store: Store<LspState> = createStore<LspState>({ servers: {}, problems: {}, usages: undefined });
+  readonly store: Store<LspState> = createStore<LspState>({ servers: {}, problems: {}, usages: undefined, hierarchy: undefined, problemsShown: ["errors", "warnings"] });
   #transport: Transport;
   #buffers: Buffers;
   #mayAsk: () => boolean;
@@ -202,20 +222,30 @@ export class Lsp {
     return this.#transport.call("lsp.hover", await this.#at(ref, p));
   }
 
-  async definition(ref: FileRef, p: LSPPosition) {
-    return this.#transport.call("lsp.definition", await this.#at(ref, p));
+  /**
+   * Where a name is defined or implemented, or its type defined. One place is
+   * returned to go to; several (an overload, the implementations of an
+   * interface method) are listed with the usages instead, and none is
+   * returned.
+   */
+  async places(kind: Places, ref: FileRef, p: LSPPosition, query: string): Promise<{ to?: LSPLocation; listed: boolean }> {
+    const r = await this.#transport.call(placesMethod[kind], await this.#at(ref, p));
+    if (r.locations.length <= 1) return { ...(r.locations[0] ? { to: r.locations[0] } : {}), listed: false };
+    this.store.set({ usages: { kind, query, checkout: ref.checkout, locations: r.locations, truncated: r.truncated } });
+    return { listed: true };
   }
 
-  /**
-   * Where a name is defined. One place is returned to go to; several (an
-   * overload, the implementations of an interface method) are listed with the
-   * usages instead, and none is returned.
-   */
-  async definitions(ref: FileRef, p: LSPPosition, query: string): Promise<{ to?: LSPLocation; listed: boolean }> {
-    const r = await this.definition(ref, p);
-    if (r.locations.length <= 1) return { ...(r.locations[0] ? { to: r.locations[0] } : {}), listed: false };
-    this.store.set({ usages: { kind: "definitions", query, checkout: ref.checkout, locations: r.locations, truncated: r.truncated } });
-    return { listed: true };
+  /** One level of a hierarchy at a place: what is there, and the items under it. */
+  async hierarchyAt(ref: FileRef, p: LSPPosition, kind: LSPHierarchyKind) {
+    return this.#transport.call("lsp.hierarchy", { ...(await this.#at(ref, p)), kind });
+  }
+
+  /** Shows the hierarchy of what is at a place in the dock; false when nothing there has one. */
+  async showHierarchy(ref: FileRef, p: LSPPosition, kind: LSPHierarchyKind): Promise<boolean> {
+    const h = await this.hierarchyAt(ref, p, kind);
+    if (!h.item) return false;
+    this.store.set({ hierarchy: { kind, projectId: ref.projectId, checkout: ref.checkout, root: h.item, items: h.items, truncated: h.truncated } });
+    return true;
   }
 
   async usages(ref: FileRef, p: LSPPosition, query: string): Promise<Usages> {
@@ -343,6 +373,43 @@ export interface EditPreview {
 }
 
 /** "TypeScript: 1 error" for each language with errors in this checkout. */
+/** The severities the Problems view tells apart: errors, warnings, and information with hints. */
+export type Severity = "errors" | "warnings" | "info";
+
+export const severityOf = (d: LSPDiagnostic): Severity => (d.severity === 1 ? "errors" : d.severity === 2 ? "warnings" : "info");
+
+/** The most problems the Problems view lists; the counts are of all of them. */
+export const maxProblemsShown = 1000;
+
+/**
+ * The checkout's problems of the severities shown, by file in path order and
+ * by place in each, at most maxProblemsShown; cut says some were left out.
+ * The counts are of every severity, shown or not.
+ */
+export function problemGroups(problems: LspState["problems"], projectId: string, checkout: string, shown: ReadonlySet<Severity>) {
+  const counts: Record<Severity, number> = { errors: 0, warnings: 0, info: 0 };
+  const files = Object.values(problems)
+    .filter((f) => f.ref.projectId === projectId && f.ref.checkout === checkout)
+    .sort((a, b) => a.ref.path.localeCompare(b.ref.path));
+  const groups: { ref: FileRef; list: LSPDiagnostic[] }[] = [];
+  let listed = 0;
+  let cut = false;
+  for (const f of files) {
+    for (const d of f.list) counts[severityOf(d)]++;
+    const list = f.list.filter((d) => shown.has(severityOf(d))).sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
+    if (!list.length) continue;
+    const room = maxProblemsShown - listed;
+    if (room <= 0) {
+      cut = true;
+      continue;
+    }
+    if (list.length > room) cut = true;
+    groups.push({ ref: f.ref, list: list.slice(0, room) });
+    listed += Math.min(list.length, room);
+  }
+  return { groups, counts, cut };
+}
+
 export function errorCounts(problems: LspState["problems"], projectId: string, checkout: string): { language: string; errors: number }[] {
   const counts: Record<string, number> = {};
   for (const f of Object.values(problems)) {

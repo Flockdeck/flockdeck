@@ -18,6 +18,8 @@ import { baseOf } from "./ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
+import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
+import { testActions } from "../testing/tests.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural } from "../app/text.ts";
 
@@ -91,6 +93,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   );
 }
 
+
 /** The file's place, then the functions and types the cursor is in; a click on one goes to its name. */
 function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
   const app = useApp();
@@ -124,19 +127,26 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
         return undefined;
       }
     },
-    definition(at, word) {
+    goTo(kind, at, word) {
+      const what = { definitions: "definition", implementations: "implementation", typeDefinitions: "type definition" }[kind];
       void app.attempt(async () => {
-        const { to, listed } = await app.lsp.definitions(ref, at, word);
-        if (listed) return app.showResults("usages");
-        if (!to) return app.say("No definition found");
-        if (to.external) return app.say(`The definition is outside the project: ${to.path}`);
+        const { to, listed } = await app.lsp.places(kind, ref, at, word);
+        if (listed) return app.showDock("usages");
+        if (!to) return app.say(`No ${what} found`);
+        if (to.external) return app.say(`The ${what} is outside the project: ${to.path}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
+      });
+    },
+    hierarchy(at, kind) {
+      void app.attempt(async () => {
+        if (!(await app.lsp.showHierarchy(ref, at, kind === "calls" ? "callers" : "supertypes"))) return app.say(kind === "calls" ? "No function here to show the calls of" : "No type here to show the hierarchy of");
+        app.showDock("hierarchy");
       });
     },
     usages(at, word) {
       void app.attempt(async () => {
         await app.lsp.usages(ref, at, word);
-        app.showResults("usages");
+        app.showDock("usages");
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),
@@ -302,6 +312,8 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const { key, buffer } = useBuffer(tab);
   const problems = useStore(app.lsp.store).problems[key]?.list;
   const marks = useStore(app.nav.store).bookmarks;
+  const debugging = useStore(app.debug.store);
+  const { mine: templates } = useStore(app.templates.store);
   const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
@@ -358,6 +370,13 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           readOnly={app.readOnly}
           bookmarks={bookmarks}
           onBookmarks={(lines) => app.nav.moveBookmarks(tab, lines)}
+          breakpoints={app.watchOnly ? undefined : (debugging.breakpoints[tab.path] ?? []).map((b) => b.line)}
+          onBreakpoints={(lines) => void app.debug.setLines(tab.path, lines)}
+          breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
+          onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
+          templates={templates}
+          tests={tab.path.endsWith("_test.go") && !app.watchOnly && !app.readOnly ? testActions(app, tab.path) : undefined}
+          stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}
           onJumped={() => app.landed(tab)}

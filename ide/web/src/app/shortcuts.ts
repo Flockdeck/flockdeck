@@ -9,10 +9,13 @@ export type Action =
   | { type: "toggleBookmark" }
   | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" | "structure" }
   | { type: "dock" }
+  | { type: "problems" }
   | { type: "waiting"; step: 1 | -1 }
   | { type: "save" }
   | { type: "replace" }
   | { type: "rerun" }
+  | { type: "runToCursor" }
+  | { type: "evaluate" }
   | { type: "help" }
   | { type: "escape" };
 
@@ -58,8 +61,14 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "dock" };
       case "replace":
         return { type: "replace" };
+      case "problems":
+        return { type: "problems" };
       case "rerun":
         return { type: "rerun" };
+      case "runToCursor":
+        return { type: "runToCursor" };
+      case "evaluate":
+        return { type: "evaluate" };
       case "waitingNext":
         return { type: "waiting", step: 1 };
       case "waitingPrev":
@@ -74,16 +83,24 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
   return undefined;
 }
 
-/** Reports the second of two Shift presses with nothing in between. */
-export function doubleShift(window = 400): (e: Key, time: number) => boolean {
+/**
+ * Reports the second of two Shift presses with nothing in between: no other
+ * key, and no click, so Shift+click to select and click again is not one.
+ */
+export function doubleShift(window = 400): { press(e: Key, time: number): boolean; click(): void } {
   let last = -Infinity;
-  return (e, time) => {
-    if (e.key !== "Shift" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) {
+  return {
+    press(e, time) {
+      if (e.key !== "Shift" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) {
+        last = -Infinity;
+        return false;
+      }
+      const twice = time - last <= window;
+      last = twice ? -Infinity : time;
+      return twice;
+    },
+    click() {
       last = -Infinity;
-      return false;
-    }
-    const twice = time - last <= window;
-    last = twice ? -Infinity : time;
-    return twice;
+    },
   };
 }

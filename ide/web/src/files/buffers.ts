@@ -47,12 +47,6 @@ export function unsavedPaths(all: Record<string, Buffer>, projectId: string | un
     .sort();
 }
 
-/** The suffix of the id of a conflict tab's editor, which holds the same buffer. */
-export const conflictEditor = "\nconflict";
-
-/** The buffer an editor id shows: its file's key, without the conflict suffix. */
-export const editorBuffer = (id: string) => (id.endsWith(conflictEditor) ? id.slice(0, -conflictEditor.length) : id);
-
 const params = (r: FileRef) => ({ projectId: r.projectId, checkout: r.checkout, path: r.path });
 
 /** A file's bytes as text, or undefined when they are not UTF-8 text. */
@@ -140,7 +134,6 @@ export class Buffers {
 
   forget(key: string): void {
     this.editors.delete(key);
-    this.editors.delete(key + conflictEditor);
     this.store.set((s) => {
       const all = { ...s.all };
       delete all[key];

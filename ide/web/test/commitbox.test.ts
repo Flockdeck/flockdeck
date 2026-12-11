@@ -46,7 +46,7 @@ test("Amend fills in the last message, warns when it was pushed, and replaces th
 
   await settled(() => amendBox().click());
   assert.equal(box().value, "first\n\nwith a body");
-  assert.match(view.root.textContent ?? "", /Replaces "first", which is already on origin\/main\. Push will then be refused there; only a force push from a terminal replaces it\./);
+  assert.match(view.root.textContent ?? "", /Replaces "first", which is already on origin\/main\. A plain push is then refused there; Push\.\.\. offers to replace it with force with lease\./);
   // Said into a live region that was there before it, so a screen reader reads it.
   assert.match(view.root.querySelector(".commit [role=status]")?.textContent ?? "", /^Replaces "first", which is already on origin\/main\./);
   // With no file checked, an amend changes only the message.
