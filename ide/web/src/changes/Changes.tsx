@@ -28,6 +28,8 @@ import { BisectCard } from "../gitlog/Bisect.tsx";
 import { applyClipboardPatch, copyPatch } from "./patch.ts";
 import type { Controller } from "../app/controller.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { RepoPicker } from "../repos/RepoPicker.tsx";
+import { severalRepos } from "../repos/repos.ts";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -55,9 +57,11 @@ function sameEdits(a: readonly Session[], b: readonly Session[]): boolean {
 
 export function ChangesTool() {
   const app = useApp();
-  const { status, statusError, projectId, checkout, pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
-    "status", "statusError", "projectId", "checkout", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
+  const { status, statusError, projectId, repos, pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
+    "status", "statusError", "projectId", "checkout", "repos", "repo", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
   );
+  // In a project folder that holds repositories, the one picked.
+  const checkout = app.gitCheckout();
   const sessions = useSelect(app.store, (s) => s.sessions ?? [], sameEdits);
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
@@ -75,9 +79,14 @@ export function ChangesTool() {
     void app.refreshStatus();
   }, [projectId, checkout]);
 
-  const header = <ToolHeader title="Changes" />;
+  const header = (
+    <ToolHeader title="Changes">
+      <RepoPicker />
+    </ToolHeader>
+  );
   if (!app.project) return header;
-  if (status === "nogit") {
+  // A folder of repositories is not one itself; which it holds is read first.
+  if (status === "nogit" && repos !== undefined && !severalRepos(repos)) {
     return (
       <>
         {header}
@@ -88,7 +97,7 @@ export function ChangesTool() {
       </>
     );
   }
-  if (!status) {
+  if (!status || status === "nogit") {
     return (
       <>
         {header}
@@ -104,7 +113,7 @@ export function ChangesTool() {
   const why = app.whyReadOnly;
 
   const unsaved = checked.filter((c) => {
-    const b = app.buffers.get(fileKey({ ...base, path: c.path }));
+    const b = app.buffers.get(fileKey({ projectId: base.projectId, ...app.projectFile(checkout, c.path) }));
     return b && isDirty(b);
   });
 

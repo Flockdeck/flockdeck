@@ -1,7 +1,7 @@
 // Comments on a diff: where each one shows, the prompt that sends the drafts
 // to a session, and what a sent one says of its sending.
 import type { DiffSide, LineRange, ReviewComment, Session } from "../../../proto/ts/proto.ts";
-import { sameCheckout } from "./model.ts";
+import { sameCheckout } from "../repos/repos.ts";
 import { clock, day } from "../app/time.ts";
 import { visible } from "../app/text.ts";
 

@@ -34,7 +34,8 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   }, [looking]);
   const look = (view: HistoryView) => {
     opened.current = view.kind;
-    setLooking(view);
+    // In a folder of repositories, a git view is of the one that holds the file.
+    setLooking(app.gitTab(view) as HistoryView);
   };
   useEffect(() => {
     if (connected && projectId) void app.buffers.open(ref);
