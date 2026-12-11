@@ -146,6 +146,7 @@ function ReviewFileView(p: {
   undo?: (h: Hunk) => void;
 }) {
   const app = useApp();
+  const { width } = useAppPick("width");
   const { file: rf, lines: f } = p;
   const commenting = !!p.undo;
   const hunks = useMemo(() => (f ? hunksOf(f) : []), [f]);
@@ -159,7 +160,8 @@ function ReviewFileView(p: {
       {rf.cut && (
         <div class="review-cut">
           <span class="muted">Too large to show here.</span>
-          {rf.rel && (
+          {/* The phone has no Compare tab to open. */}
+          {rf.rel && width !== "phone" && (
             <Button small variant="link" onClick={() => app.open({ kind: "compareRef", path: rf.rel, checkout: p.checkout, ref: p.compareWith })}>
               Open it in Compare
             </Button>
