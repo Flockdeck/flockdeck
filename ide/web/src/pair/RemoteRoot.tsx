@@ -386,7 +386,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable" || is === "limit") && widthClass(innerWidth) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "limit" || is === "lapsed") && widthClass(innerWidth) === "phone";
   if (!everConnected && !plain)
     return (
       <>

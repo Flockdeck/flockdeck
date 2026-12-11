@@ -11,7 +11,7 @@ export interface Tunnel {
 }
 
 export class RelayError extends Error {
-  /** The WebSocket close code: 4001 route not accepted, 4004 not connected, 4008 limit. */
+  /** The WebSocket close code: 4001 route not accepted, 4003 the account's trial or subscription has ended, 4004 not connected, 4008 limit. */
   code: number;
   constructor(code: number) {
     super("the relay closed the connection with " + code);

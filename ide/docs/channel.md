@@ -680,7 +680,7 @@ The host authenticates with the host credential it got when it registered with t
 
 For each `open`, the host dials `GET /host/tunnels/<tunnel>` (WebSocket) within 10 seconds. The relay joins it to the waiting device socket. A tunnel id is single use and valid only for that host.
 
-A second control connection for a host replaces the first, which is closed with 4002. Close code 4001 means the credential is no longer accepted: stop retrying. For other closes the host reconnects with exponential backoff from 1 second to 60 seconds, with jitter. After a reconnect it sends its full route set (8.4).
+A second control connection for a host replaces the first, which is closed with 4002. Close code 4001 means the credential is no longer accepted: stop retrying. For other closes the host reconnects with exponential backoff from 1 second to 60 seconds, with jitter. A relay that is restarting closes the control connection with 1001 (going away) and answers new ones with 503 and the code `restarting` until it is back. After either, the host tries every 1 to 2 seconds, with jitter, for about a minute, then backs off as before; it does this once per outage. After a reconnect it sends its full route set (8.4).
 
 What the relay says is advice. `routeId` and `pair` do not decide anything on the host: the TLS ALPN, certificate and secret do. The relay never supplies the client origin or the relying party id (section 1).
 
@@ -703,7 +703,7 @@ A route is the relay's permission for one device to reach one host. The host cre
 | `PUT /host/routes` `{"routes":[{"routeId":"…","hash":"<SHA-384 of token>"}]}` | host | Replaces the host's whole route set. Streams on a route no longer listed are closed at once |
 | `GET /connect` (WebSocket) | device | First message, text: `{"routeId":"…","token":"…"}` |
 
-Answers on the device socket: `{"type":"ready"}`, or close 4001 (route not accepted), 4004 (host not connected), 4008 (limit reached).
+Answers on the device socket: `{"type":"ready"}`, or close 4001 (route not accepted), 4003 (the account's trial or subscription has ended), 4004 (host not connected), 4008 (limit reached). A client that does not know 4003 treats it as 4004.
 
 A route token only opens a tunnel. Someone holding it without the device's identity keys gets as far as a TLS handshake the host refuses.
 

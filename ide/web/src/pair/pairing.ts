@@ -131,7 +131,7 @@ function core(remote: Remote, options: PairOptions) {
       const trouble = troubleOf(e);
       if (trouble === "host_key") return set({ step: "wrongHost" });
       if (trouble === "version") return set({ step: "outdated" });
-      const unreached = trouble === "unreachable" || trouble === "limit";
+      const unreached = trouble === "unreachable" || trouble === "limit" || trouble === "lapsed";
       if (expired) {
         // The machine answered and the pairing has expired, so the keys are of no use.
         // An unreachable relay says nothing: the pairing may have been verified in time.

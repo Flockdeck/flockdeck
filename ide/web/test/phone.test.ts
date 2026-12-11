@@ -378,6 +378,11 @@ test("a phone that the machine refused says to pair again if revoked, one on ano
   assert.match(offText, /^Last seen .*\. Check that it is on and online\.$/);
   // A relay limit is not the machine being off.
   assert.deepEqual(unreachableText("jim-pc", seen, "limit"), ["Cannot reach jim-pc", "Too many connections right now. Trying again."]);
+  // Nor is an account whose trial or subscription has ended.
+  assert.deepEqual(unreachableText("jim-pc", seen, "lapsed"), [
+    "Cannot reach jim-pc",
+    "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account.",
+  ]);
 });
 
 test("the phone keeps clear of the notch and status bar when added to the home screen", () => {

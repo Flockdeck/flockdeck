@@ -158,9 +158,9 @@ export function Remote() {
       <JoinCodeRow state={state} />
       {code.enter && (
         <>
-          <Input label="Join code from another computer (optional)" value={join} onInput={setJoin} disabled={readOnly} />
+          <Input label="Join code from another desktop (optional)" value={join} onInput={setJoin} disabled={readOnly} />
           <Input label="Invite (optional)" value={invite} onInput={setInvite} disabled={readOnly} />
-          <p class="muted">Used when you turn remote access on, if this computer has no account yet. A join code adds it to the account that made the code.</p>
+          <p class="muted">Used when you turn remote access on, if this desktop has no account yet. A join code adds it to the account that made the code.</p>
         </>
       )}
       <Row label="Pair a device">

@@ -140,13 +140,18 @@ func (h *Host) call(ctx context.Context, method, path string, body any) (retryAf
 	if resp.StatusCode/100 == 2 {
 		return 0, nil
 	}
+	return retryAfterOf(resp), fmt.Errorf("%s %s: the relay answered %d %q", method, path, resp.StatusCode, relayCode(resp))
+}
+
+// relayCode is the code in a host-API error answer (section 8), or "".
+func relayCode(resp *http.Response) string {
 	var e struct {
 		Error struct {
 			Code string `json:"code"`
 		} `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&e)
-	return retryAfterOf(resp), fmt.Errorf("%s %s: the relay answered %d %q", method, path, resp.StatusCode, e.Error.Code)
+	return e.Error.Code
 }
 
 // retryAfterOf is a 429's Retry-After, at most five minutes.

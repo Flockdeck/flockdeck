@@ -31,14 +31,14 @@ test("the account shows what 1.0 has: no sign-on, pairing by email, browsers or 
   for (const gone of ["Single sign-on", "Pair by email", "browser", "Manage account", "Sign in", "Send invite", "Invite by email"]) {
     assert.ok(!text().includes(gone), `still shows ${gone}`);
   }
-  assert.ok(text().includes("2 computers"), text());
+  assert.ok(text().includes("2 desktops"), text());
   assert.equal(root.querySelectorAll("a[target=_blank]").length, 0);
 });
 
 test("a desktop is removed after a yes, and only it, and the focus goes on to the next row", async (t) => {
   const { host, root, text } = await open(t);
   assert.ok(text().includes("build-01"), text());
-  assert.ok(text().includes("This computer"), text());
+  assert.ok(text().includes("This desktop"), text());
   const row = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("lab-02"))!;
   // Each row's Remove says which desktop it removes.
   assert.ok(button(row as HTMLElement, "Remove").getAttribute("aria-label") === "Remove lab-02");
@@ -91,7 +91,7 @@ test("the account is deleted only once delete is typed, and the page says what g
   const { root, text } = await open(t, host);
   button(root, "Delete account").focus();
   await settled(() => button(root, "Delete account").click());
-  assert.ok(text().includes("The relay account for j***@example.com is deleted, with its 2 computers"), text());
+  assert.ok(text().includes("The relay account for j***@example.com is deleted, with its 2 desktops"), text());
   assert.ok(text().includes("Paired devices are kept."), text());
   assert.ok(button(dialog(), "Delete account").disabled);
   const field = dialog().querySelector("input")!;
@@ -119,6 +119,6 @@ test("a device cannot delete the account, and the button says where to", async (
   host.remote = { ...host.remote, local: false, account: { ...host.remote.account!, subscribed: false } };
   const { root } = await open(t, host);
   const b = button(root, "Delete account");
-  assert.ok(b.disabled && b.title === "Delete the account from a computer on the account", b.title);
+  assert.ok(b.disabled && b.title === "Delete the account from a desktop on the account", b.title);
   assert.equal(called(host, "remote.deleteAccount").length, 0);
 });

@@ -36,9 +36,9 @@ const remoteUsage = `usage: flockdeck remote <command>
   revoke <device>               remove a device and those it added
   list                          the paired devices
   notices [--seen]              recent device changes; --seen marks them read
-  desktops                      the computers on the relay account
+  desktops                      the desktops on the relay account
   remove [desktop]              take a desktop off the account, or this
-                                computer if none is named; what it added stays
+                                one if none is named; what it added stays
   delete-account                delete the relay account and take every
                                 desktop off it; cancel a subscription first
 `
