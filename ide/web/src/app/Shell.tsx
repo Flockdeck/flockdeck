@@ -1,8 +1,9 @@
-// The window: toolbar, stripe, tool window, editor groups, dock and status bar.
+// The window: toolbar, stripe, the dock areas around the editor groups, the
+// floating panes and status bar.
 import { useEffect } from "preact/hooks";
 import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
 import { toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
-import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
+import { Loading, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
@@ -10,11 +11,10 @@ import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
 import { EditorArea } from "./EditorArea.tsx";
 import { StatusBar } from "./StatusBar.tsx";
-import { Stripe, ToolWindow } from "./ToolWindow.tsx";
+import { Stripe } from "./ToolWindow.tsx";
 import { fileKey } from "../files/buffers.ts";
-import { ResultsDock } from "../editor/lsp/Results.tsx";
-import { DebugDock, DebugKeys } from "../debug/DebugDock.tsx";
-import { TestsDock } from "../testing/TestsDock.tsx";
+import { DebugKeys } from "../debug/DebugDock.tsx";
+import { DockArea, DropTargets, Floats, PaneLayer } from "../dock/Panes.tsx";
 import { FirstOpen } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
 import { findQuery } from "../search/search.ts";
@@ -23,13 +23,8 @@ import { RemoteChip, Sealed, ViewOnly } from "../devices/Remote.tsx";
 import { checkoutName } from "../sessions/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { UsageButton } from "../usage/Usage.tsx";
-import { Dock } from "../term/TerminalView.tsx";
 import { plural, visible } from "./text.ts";
 import { useSelect, useStore } from "./store.ts";
-
-// The smallest the dock can be dragged to, in px, and the largest share of the window's height.
-const minDock = 96;
-const maxDockShare = 0.6;
 
 function useShortcuts() {
   const app = useApp();
@@ -49,7 +44,7 @@ function useShortcuts() {
       if (!action) return;
       // Overlays and fields handle their own Esc.
       if (action.type === "escape") {
-        if (app.state.width === "narrow" && app.state.tool) app.store.set({ tool: undefined });
+        if (app.state.width === "narrow") (app.hideArea("left"), app.hideArea("right"));
         return;
       }
       // A modal dialog owns the keyboard.
@@ -160,9 +155,7 @@ function Toolbar() {
 
 export function Shell() {
   const app = useApp();
-  const { conn, everConnected, projects, command, dockOpen, dockView, dockHeight, projectId, layout } = useAppPick(
-    "conn", "everConnected", "projects", "command", "dockOpen", "dockView", "dockHeight", "projectId", "layout",
-  );
+  const { conn, everConnected, projects, command, projectId, layout } = useAppPick("conn", "everConnected", "projects", "command", "projectId", "layout");
   useShortcuts();
 
   // A window that was connected stays, with its unsaved text, under a dialog.
@@ -199,17 +192,6 @@ export function Shell() {
   const hostTab = front === "projects" || front === "settings" || front === "log";
   // Signing in comes before there is a project to open.
   const signingIn = layout.groups.some((g) => g.tabs.some((t) => t.kind === "signin" || t.kind === "signinHelp"));
-  const handle = dockOpen && (
-    <Splitter
-      inside
-      axis="y"
-      label="Terminal height"
-      now={dockHeight}
-      min={minDock}
-      max={innerHeight * maxDockShare}
-      onDrag={(d) => app.setSizes({ dockHeight: Math.max(minDock, Math.min(app.state.dockHeight - d, innerHeight * maxDockShare)) })}
-    />
-  );
   return (
     <div class="shell">
       <Toolbar />
@@ -220,7 +202,7 @@ export function Shell() {
         <Stripe />
         <div class="work">
           <div class="work-top">
-            {!none && <ToolWindow />}
+            {!none && <DockArea area="left" />}
             {!projects ? (
               <main class="groups">
                 <Placeholder>Loading...</Placeholder>
@@ -232,14 +214,14 @@ export function Shell() {
             ) : (
               <EditorArea key={projectId} />
             )}
+            {!none && <DockArea area="right" />}
           </div>
-          {dockOpen && (
-            <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>
-              {dockView === "terminal" ? <Dock>{handle}</Dock> : dockView === "debug" ? <DebugDock>{handle}</DebugDock> : dockView === "tests" ? <TestsDock>{handle}</TestsDock> : <ResultsDock>{handle}</ResultsDock>}
-            </div>
-          )}
+          <DockArea area="bottom" />
         </div>
       </div>
+      <Floats />
+      <PaneLayer />
+      <DropTargets />
       <StatusBar />
       <NavSaid />
       {command && <CommandBox />}

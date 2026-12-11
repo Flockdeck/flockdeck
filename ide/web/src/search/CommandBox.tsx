@@ -22,6 +22,8 @@ import { heldLine } from "../files/buffers.ts";
 import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
 import { baseOf, dirOf } from "../files/ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
+import { paneIds, paneNames, places, samePlace } from "../dock/model.ts";
+import { moveAndFocus } from "../dock/Options.tsx";
 
 const label = (id: Shortcut) => shortcutList.find((s) => s.id === id)!.label;
 
@@ -64,6 +66,11 @@ function actions(app: Controller): Row[] {
     for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.runs.start(r), r.command);
   }
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
+  add("Reset layout", () => app.resetLayout());
+  for (const p of paneIds) {
+    const here = app.state.panes.place[p];
+    for (const x of places) if (!samePlace(x.place, here)) add(`Move ${paneNames[p]} to ${x.label}`, () => moveAndFocus(app, p, x.place));
+  }
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
   add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
   add(label("settings"), () => app.openSettings(), keys("settings"));
@@ -87,8 +94,8 @@ function findTarget(app: Controller): { id: string; kind: "claude" | "shell" } |
   const tab = app.activeTab();
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
   if (s?.termId) return { id: s.termId, kind: "claude" };
-  const { dockOpen, dockActive } = app.state;
-  return dockOpen && dockActive ? { id: dockActive, kind: "shell" } : undefined;
+  const { dockActive } = app.state;
+  return app.paneShown("terminal") && dockActive ? { id: dockActive, kind: "shell" } : undefined;
 }
 
 function FindInTerminal({ focus }: { focus: boolean }) {
@@ -136,7 +143,7 @@ const typingPause = 200;
 
 export function CommandBox() {
   const app = useApp();
-  const { command, projectId, checkout, sessions = [], conn } = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "dockOpen", "dockActive");
+  const { command, projectId, checkout, sessions = [], conn } = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "panes", "dockActive");
   const [query, setQuery] = useState(command?.query ?? "");
   const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
   const [at, setAt] = useState(0);

@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
-import { ToolWindow } from "../src/app/ToolWindow.tsx";
+import { DockArea, PaneLayer } from "../src/dock/Panes.tsx";
 import { toolShortcut, worktreesShortcut } from "../src/app/dockfocus.ts";
 import { Trees } from "../src/trees/Trees.tsx";
 import { placeTabStop, typeAheadTarget } from "../src/app/roving.ts";
@@ -51,7 +51,7 @@ test("type-ahead goes to the next name with the letters typed, round to the top"
 test("a tool window's shortcut moves the focus in, and again from inside hides it and gives the focus back", { timeout: 20000 }, async (t) => {
   const x = await fakeDesk();
   t.after(x.done);
-  const view = await mount(h(App.Provider, { value: x.app }, h(ToolWindow, {})));
+  const view = await mount(h(App.Provider, { value: x.app }, [h(DockArea, { area: "left" }), h(PaneLayer, {})]));
   t.after(() => view.unmount());
   const before = document.createElement("button");
   document.body.append(before);
@@ -59,12 +59,12 @@ test("a tool window's shortcut moves the focus in, and again from inside hides i
   before.focus();
 
   await settled(() => toolShortcut(x.app, "files"));
-  assert.equal(x.app.state.tool, "files");
+  assert.equal(x.app.paneShown("files"), true);
   await until(() => !!document.activeElement?.closest("aside.tool"));
   assert.ok(document.activeElement?.classList.contains("tree-row"), "the tree's Tab stop has the focus");
 
   await settled(() => toolShortcut(x.app, "files"));
-  assert.equal(x.app.state.tool, undefined);
+  assert.equal(x.app.paneShown("files"), false);
   await until(() => document.activeElement === before);
 
   // Shown already, with the focus elsewhere: the shortcut moves the focus in and leaves it shown.
@@ -72,7 +72,7 @@ test("a tool window's shortcut moves the focus in, and again from inside hides i
   await until(() => !!document.activeElement?.closest("aside.tool"));
   before.focus();
   await settled(() => toolShortcut(x.app, "files"));
-  assert.equal(x.app.state.tool, "files");
+  assert.equal(x.app.paneShown("files"), true);
   await until(() => !!document.activeElement?.closest("aside.tool"));
 });
 

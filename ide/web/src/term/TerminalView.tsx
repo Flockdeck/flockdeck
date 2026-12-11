@@ -1,8 +1,7 @@
 // A terminal on screen, and the terminal dock with its shell tabs.
-import type { ComponentChildren } from "preact";
 import { Button, Placeholder, Tab } from "../controls/index.ts";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
-import { useMenu } from "../app/bits.tsx";
+import { PaneOptions, useMenu } from "../app/bits.tsx";
 import { toggleDockWithFocus } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { lazy } from "../app/lazy.tsx";
@@ -11,7 +10,7 @@ import { OwnerButton } from "../app/owner.tsx";
 /** A terminal. Its code, with xterm.js, loads the first time one shows. */
 export const TerminalView = lazy(() => import("./Terminal.tsx").then((m) => m.TerminalView), "Loading terminal...");
 
-export function Dock(p: { children?: ComponentChildren }) {
+export function Dock() {
   const keys = useKeys();
   const app = useApp();
   const { dockTerms, dockActive } = useAppPick("dockTerms", "dockActive", "conn");
@@ -20,7 +19,6 @@ export function Dock(p: { children?: ComponentChildren }) {
   const active = dockTerms.find((t) => t.id === dockActive) ?? dockTerms[0];
   return (
     <section class="dock" aria-label="Terminal">
-      {p.children}
       {menu.node}
       <div class="dock-head">
         <h2>Terminal</h2>
@@ -49,6 +47,7 @@ export function Dock(p: { children?: ComponentChildren }) {
         <Button small variant="link" onClick={() => app.store.set({ command: { chip: "Everything", find: true } })}>
           Find in terminal
         </Button>
+        <PaneOptions />
         <button type="button" class="icon-btn" aria-label={`Hide terminal (${keys("dock")})`} onClick={() => void toggleDockWithFocus(app)}>
           ×
         </button>

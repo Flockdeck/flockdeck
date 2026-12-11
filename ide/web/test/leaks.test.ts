@@ -5,7 +5,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller, type State, type Tool } from "../src/app/controller.ts";
+import { Controller, type DockView, type Tool } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Shell } from "../src/app/Shell.tsx";
@@ -79,7 +79,7 @@ test("opening and closing each tool window, dock view and kind of tab 100 times 
   await settled();
   const now = holdings(app);
   const tools: Tool[] = ["files", "sessions", "needs", "changes", "team", "review", "structure"];
-  const docks: State["dockView"][] = ["usages", "hierarchy", "problems", "todo", "bookmarks", "debug", "tests", "terminal"];
+  const docks: DockView[] = ["usages", "hierarchy", "problems", "todo", "bookmarks", "debug", "tests", "terminal"];
   const tabs: Tab[] = [
     { kind: "file", path: "b/c.ts", checkout: "" },
     { kind: "session", sessionId: s.id },
@@ -92,8 +92,8 @@ test("opening and closing each tool window, dock view and kind of tab 100 times 
     await settled(close);
   };
   const views = [
-    ...tools.map((tool) => ({ name: `the ${tool} tool`, open: () => app.showTool(tool, false), close: () => app.store.set({ tool: undefined }) })),
-    ...docks.map((dock) => ({ name: `the ${dock} dock`, open: () => app.showDock(dock), close: () => app.store.set({ dockOpen: false }) })),
+    ...tools.map((tool) => ({ name: `the ${tool} tool`, open: () => app.showTool(tool, false), close: () => app.hidePane(tool) })),
+    ...docks.map((dock) => ({ name: `the ${dock} dock`, open: () => app.showDock(dock), close: () => app.hidePane(dock === "debug" || dock === "tests" || dock === "terminal" ? dock : "results") })),
     ...tabs.map((tab) => ({ name: `a ${tab.kind} tab`, open: () => app.open(tab), close: () => app.close(tabId(tab)) })),
   ];
   for (const v of views) {

@@ -1,7 +1,11 @@
-// Where focus goes when the terminal dock or a tool window is shown or hidden
-// from the keyboard: into it, and back out to where it was.
+// Where focus goes when the terminal or another pane is shown or hidden from
+// the keyboard: into it, wherever it lives, and back out to where it was.
 import type { Controller } from "./controller.ts";
 import { focusable, usable } from "../controls/opener.ts";
+import type { PaneId } from "../dock/model.ts";
+
+/** The selector of the place a pane shows in. */
+export const paneSel = (p: PaneId) => `[data-pane="${p}"]`;
 
 interface Target {
   isConnected: boolean;
@@ -22,7 +26,7 @@ export function restoreTarget<T extends Target>(before: T | null | undefined, fa
  */
 export function focusResultsSoon(): void {
   requestAnimationFrame(() =>
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.dock [role="tablist"] [role="tab"][aria-selected="true"]')?.focus()),
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`${paneSel("results")} [role="tablist"] [role="tab"][aria-selected="true"]`)?.focus()),
   );
 }
 
@@ -30,10 +34,9 @@ let before: HTMLElement | null = null;
 
 /** Shows or hides the terminal dock, moving focus into the terminal when it opens and out of it when it closes. */
 export async function toggleDockWithFocus(app: Controller): Promise<void> {
-  const { dockOpen, dockView } = app.state;
-  const opening = !dockOpen || dockView !== "terminal";
+  const opening = !app.paneShown("terminal");
   const active = document.activeElement as HTMLElement | null;
-  const inDock = !!active?.closest(".dock");
+  const inDock = !!active?.closest(paneSel("terminal"));
   if (opening && active && !inDock) before = active;
   await app.toggleDock();
   if (opening) return void focusTerminal();
@@ -47,7 +50,7 @@ export async function toggleDockWithFocus(app: Controller): Promise<void> {
 function focusTerminal(): void {
   const stop = performance.now() + 1000;
   const look = () => {
-    const input = document.querySelector<HTMLElement>(".dock textarea.xterm-helper-textarea");
+    const input = document.querySelector<HTMLElement>(`${paneSel("terminal")} textarea.xterm-helper-textarea`);
     if (input) return input.focus();
     if (performance.now() < stop) requestAnimationFrame(look);
   };
@@ -69,18 +72,24 @@ export type ToolKey = "files" | "sessions" | "changes" | "team" | "structure";
  */
 export function toolShortcut(app: Controller, tool: ToolKey): void {
   const active = document.activeElement as HTMLElement | null;
-  const inTool = !!active?.closest("aside.tool");
-  const now = app.state.tool;
-  const shown = now === tool || (tool === "changes" && now === "review");
+  // Changes' shortcut also reaches Review, which took its place.
+  const pane: PaneId = tool === "changes" && app.paneShown("review") && !app.paneShown("changes") ? "review" : tool;
+  const inTool = !!active?.closest(paneSel(pane));
+  const shown = app.paneShown(pane);
   if (shown && inTool) {
-    app.store.set({ tool: undefined });
+    app.hidePane(pane);
     requestAnimationFrame(() => restoreTarget(beforeTool, editorFocus())?.focus());
     return;
   }
   if (active && active !== document.body && !inTool) beforeTool = active;
   if (tool === "team") app.showTeam();
-  else if (!shown) app.showTool(tool, false);
-  focusSoon("aside.tool", ".tool-body");
+  else if (!shown) app.showPane(pane);
+  focusPane(pane);
+}
+
+/** Puts the focus in a pane once it is drawn, wherever it lives. */
+export function focusPane(p: PaneId): void {
+  focusSoon(paneSel(p), ".tool-body");
 }
 
 /**

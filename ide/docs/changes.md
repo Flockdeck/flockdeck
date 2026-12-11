@@ -10,6 +10,16 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Panes move. Files, Sessions, Changes, Review, Structure, Team, the
+  terminal, Problems, Tests, Debug, Settings, Worktrees and Run
+  configurations can each sit at the left, right or bottom, in the
+  editor as a tab, or float. Drag a pane by its head, with the place it
+  would land highlighted, or use Move to in its Options menu, or the
+  "Move ... to ..." commands in Search. Two panes share a side or the
+  bottom, split with a line that resizes them. A moved pane keeps its
+  state, such as a terminal's output, since it is not drawn again. Each
+  device keeps its layout, and Reset layout, in Options, Search and
+  Settings, puts the panes back.
 - Replace in files has Undo replace. It puts each file back as local
   history kept it just before the replace, and leaves alone a file written
   since, saying so, whatever wrote it: a session, a terminal, a formatter

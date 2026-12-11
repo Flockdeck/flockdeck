@@ -13,6 +13,7 @@ import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/mo
 import { refLabel } from "../compare/model.ts";
 import { askRenameFile } from "../files/move.ts";
 import { visible } from "./text.ts";
+import { paneNames } from "../dock/model.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
   const app = useApp();
@@ -85,6 +86,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Settings" };
     case "log":
       return { title: "Host log" };
+    case "pane":
+      return { title: paneNames[tab.pane] };
   }
 }
 

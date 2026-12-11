@@ -27,7 +27,7 @@ const steps: { how: Step; text: string; key: string }[] = [
   { how: "stepOut", text: "Step out", key: "Shift+F8" },
 ];
 
-export function DebugDock(p: { children?: ComponentChildren }) {
+export function DebugDock() {
   const app = useApp();
   const { runs, settings } = useAppPick("runs", "settings");
   const runToKey = comboLabel(bindingOf("runToCursor", changedOn(settings)), isMac());
@@ -38,7 +38,6 @@ export function DebugDock(p: { children?: ComponentChildren }) {
   const notStopped = stopped ? undefined : "The program is not stopped";
   return (
     <section class="dock" aria-label="Debug">
-      {p.children}
       <DockHead title={name ? `Debug: ${name}` : "Debug"} hide="Hide debug" terminal>
         <div class="debug-steps" role="toolbar" aria-label="Step">
           {steps.map((s) => (

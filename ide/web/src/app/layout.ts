@@ -1,4 +1,5 @@
 // Editor groups and their tabs, as plain values. At most three groups.
+import type { PaneId } from "../dock/model.ts";
 
 export type Tab =
   | { kind: "file"; path: string; checkout: string; line?: number; col?: number }
@@ -37,6 +38,8 @@ export type Tab =
   | { kind: "conflict"; path: string; checkout: string }
   | { kind: "history"; path: string; checkout: string }
   | { kind: "folderHistory"; path: string; checkout: string }
+  /** A pane moved into the editor. */
+  | { kind: "pane"; pane: PaneId }
   /** The search it was opened with, if any. */
   | { kind: "replace"; query?: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean };
 
@@ -89,6 +92,8 @@ export function tabId(t: Tab): string {
     case "sessionInfo":
     case "branchSummary":
       return `${t.kind}:${t.sessionId}`;
+    case "pane":
+      return `${t.kind}:${t.pane}`;
     default:
       return t.kind;
   }
