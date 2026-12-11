@@ -62,7 +62,7 @@ import (
 // copied from that repository. When its notices change, copy them over the
 // ones here.
 //
-//go:embed assets/*.tmpl assets/*.md assets/site.css assets/install.sh assets/install.ps1 assets/shots/*.png assets/licences
+//go:embed assets/*.tmpl assets/*.md assets/site.css assets/site.js assets/install.sh assets/install.ps1 assets/shots/*.png assets/licences
 var assets embed.FS
 
 const (
