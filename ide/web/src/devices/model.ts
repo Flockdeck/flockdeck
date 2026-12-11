@@ -44,6 +44,10 @@ export function inDesktopWindow(search = globalThis.location?.search ?? ""): boo
 export const versionText = (machine: string) =>
   `This page and ${machine} run different versions of Flockdeck. Reload the page. If that does not help, update Flockdeck on ${machine}.`;
 
+/** How a device that can only watch comes to act. */
+export const raiseText = (machine: string) =>
+  `To act from this device, make it an owner: on ${machine} or an owner device, open Settings, then Devices, and choose Make owner.`;
+
 /** What a device the machine turned away can do about it. */
 export const refusedText = (machine: string) =>
   `${machine} refused this device. If it was revoked, forget ${machine} here and pair it again.`;

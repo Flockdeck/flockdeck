@@ -3,6 +3,7 @@ import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Banner, Button, Chip } from "../controls/index.ts";
+import { raiseText } from "./model.ts";
 import type { Trouble } from "../net/remote/connect.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
@@ -52,7 +53,7 @@ export function ViewOnly() {
   if (!remote || !app.watchOnly) return null;
   return (
     <Banner tone="info" title="Watch only">
-      <span class="grow">This device can watch. An owner device can raise its role.</span>
+      <span class="grow">{raiseText(app.machine)}</span>
       {app.state.width !== "phone" && (
         <Button variant="link" onClick={() => app.openSettings("devices")}>
           Devices

@@ -25,6 +25,7 @@ import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
+import { Review } from "../src/phone/review/Review.tsx";
 import { Adaptive } from "../src/phone/app/Adaptive.tsx";
 import { PushDevices } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -363,6 +364,20 @@ test("a tap that opens the remote page goes straight to the only machine, and wi
   t.after(() => two.unmount());
   await until(() => !!two.root.textContent?.includes("One of these machines needs you"));
   assert.equal(heading(two.root), "Flockdeck");
+});
+
+test("a watching phone sees the checks on the review tab, which it may read", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.role = "watch";
+  host.checks = { ...host.checks, present: true, runs: [{ projectId: p.id, commit: host.checks.commit, name: "test", command: "make test", exit: 0, startedAt: "", logFile: "test" }] };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 400);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes("1 check passed"));
 });
 
 test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {

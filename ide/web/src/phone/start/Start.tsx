@@ -9,13 +9,20 @@ import { upload } from "../../sessions/actions.ts";
 import { branchError, efforts, imageTypes, models, permissionModes, termSize } from "../../sessions/model.ts";
 import { optionsLine, startBlocked, suggestBranch } from "./rules.ts";
 import { withDetail } from "../../app/text.ts";
+import { raiseText } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
   const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
   const [mode, setMode] = useState<"new" | "resume">("new");
-  if (app.watchOnly) return <div class="phone-page">This device can only watch.</div>;
+  if (app.watchOnly)
+    return (
+      <div class="phone-page">
+        <p>This device can only watch.</p>
+        <p class="muted">{raiseText(app.machine)}</p>
+      </div>
+    );
   return (
     <div class="phone-page">
       <Segmented
