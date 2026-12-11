@@ -1689,3 +1689,50 @@ type StashIDParams struct {
 	ID   string `json:"id"`
 	Keep bool   `json:"keep,omitempty"`
 }
+
+// Shelf is changes put aside as a named patch, which the host keeps for the
+// project's repository, outside it. ID names it to the shelf methods.
+type Shelf struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Date  string   `json:"date"`
+	Files []string `json:"files"`
+}
+
+// ShelfList answers vcs.shelves, newest first.
+type ShelfList struct {
+	Shelves []Shelf `json:"shelves"`
+}
+
+// ShelveParams shelves whole files, Paths, and hunks of others, Hunks, as
+// one shelf called Name, then reverts them in the working tree. A whole file
+// is shelved as it differs from the last commit; a hunk as the unstaged diff
+// shows it.
+type ShelveParams struct {
+	CheckoutParams
+	Name  string      `json:"name"`
+	Paths []string    `json:"paths,omitempty"`
+	Hunks []ShelfHunk `json:"hunks,omitempty"`
+}
+
+// ShelfHunk is a hunk of a path's unstaged diff, as HunkParams names one.
+type ShelfHunk struct {
+	Path    string `json:"path"`
+	Hunk    int    `json:"hunk"`
+	Version string `json:"version"`
+}
+
+// ShelfIDParams names a shelf of the repository CheckoutParams names.
+type ShelfIDParams struct {
+	CheckoutParams
+	ID string `json:"id"`
+}
+
+// UnshelveResult is how a shelf went back into the working tree. With
+// Failed, the files that did not apply cleanly, the shelf is kept: a file
+// with conflicts has them marked in it, and one git could not merge at all
+// is left as it was.
+type UnshelveResult struct {
+	Files  []string `json:"files"`
+	Failed []string `json:"failed,omitempty"`
+}

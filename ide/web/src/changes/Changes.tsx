@@ -31,6 +31,7 @@ import { OwnerButton } from "../app/owner.tsx";
 import { RepoPicker } from "../repos/RepoPicker.tsx";
 import { AllChanges } from "../repos/AllChanges.tsx";
 import { severalRepos } from "../repos/repos.ts";
+import { ShelfList, shelve } from "./Shelf.tsx";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -145,7 +146,9 @@ export function ChangesTool() {
   const op = underWay(status);
   const position = aheadBehind(status.checkout);
 
-  // The tracked files a stash from c's menu takes: the checked ones, when c is one.
+  // The files c's menu acts on: the checked ones, when c is one.
+  const chosen = (c: Change) => (checked.length > 1 && !off.has(c.path) ? checked : [c]).filter((x) => !x.conflict).map((x) => x.path);
+  // The tracked files a stash from c's menu takes.
   const toStash = (c: Change) => (checked.length > 1 && !off.has(c.path) ? checked : [c]).filter((x) => x.index !== "?").map((x) => x.path);
   const items = (c: Change): MenuItem[] => [
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
@@ -165,6 +168,15 @@ export function ChangesTool() {
           },
         ]
       : []),
+    ...(c.conflict
+      ? []
+      : [
+          {
+            label: chosen(c).length > 1 ? `Shelve ${chosen(c).length} checked files...` : "Shelve this file...",
+            owner: true, disabled: !!why || !!op,
+            run: () => shelve(app, base, { paths: chosen(c) }),
+          },
+        ]),
     ...(c.index === "?"
       ? [{ label: "Add to .gitignore", owner: true, disabled: !!why, run: () => void app.attempt(() => ignore(app, { projectId: projectId!, checkout }, c.path, c.path.endsWith("/"))) }]
       : []),
@@ -261,6 +273,7 @@ export function ChangesTool() {
             />
           </div>
         )}
+        <ShelfList base={base} />
       </div>
       <div class="tool-foot commit">
         <textarea
@@ -361,6 +374,12 @@ export function ChangesTool() {
                 Stash...
               </OwnerButton>
               <Button onClick={() => app.open({ kind: "stashes", checkout })}>Stashes</Button>
+              <OwnerButton
+                disabledReason={op ? "Finish or abort the operation in progress first" : checked.filter((x) => !x.conflict).length === 0 ? "Check the files to shelve" : undefined}
+                onClick={() => shelve(app, base, { paths: checked.filter((x) => !x.conflict).map((x) => x.path) })}
+              >
+                Shelve...
+              </OwnerButton>
             </>
           )}
           <OwnerButton busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>

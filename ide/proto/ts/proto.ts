@@ -1699,6 +1699,33 @@ export interface SettingsPatch {
   todo?: string[];
 }
 
+export interface Shelf {
+  id: string;
+  name: string;
+  date: string;
+  files: string[];
+}
+
+export interface ShelfHunk {
+  path: string;
+  hunk: number;
+  version: string;
+}
+
+export interface ShelfIDParams extends CheckoutParams {
+  id: string;
+}
+
+export interface ShelfList {
+  shelves: Shelf[];
+}
+
+export interface ShelveParams extends CheckoutParams {
+  name: string;
+  paths?: string[];
+  hunks?: ShelfHunk[];
+}
+
 export interface ShowParams extends CheckoutParams {
   commit: string;
 }
@@ -1942,6 +1969,11 @@ export interface UndoHunkParams extends CheckoutParams {
   lines: string;
 }
 
+export interface UnshelveResult {
+  files: string[];
+  failed?: string[];
+}
+
 export interface UpdateStatus {
   current: string;
   versions: string[];
@@ -2154,6 +2186,11 @@ export interface Methods {
   "vcs.bisectStart": { params: BisectStartParams; result: BisectState };
   "vcs.bisectMark": { params: BisectMarkParams; result: BisectState };
   "vcs.stashDrop": { params: StashIDParams; result: Empty };
+  "vcs.shelves": { params: CheckoutParams; result: ShelfList };
+  "vcs.shelve": { params: ShelveParams; result: Shelf };
+  "vcs.unshelve": { params: ShelfIDParams; result: UnshelveResult };
+  "vcs.shelfDiff": { params: ShelfIDParams; result: DiffResult };
+  "vcs.shelfDrop": { params: ShelfIDParams; result: Empty };
   "review.comments": { params: CheckoutParams; result: ReviewCommentList };
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
   "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
@@ -2402,6 +2439,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.bisectStart": "owner",
   "vcs.bisectMark": "owner",
   "vcs.stashDrop": "owner",
+  "vcs.shelves": "owner",
+  "vcs.shelve": "owner",
+  "vcs.unshelve": "owner",
+  "vcs.shelfDiff": "owner",
+  "vcs.shelfDrop": "owner",
   "review.comments": "owner",
   "review.addComment": "owner",
   "review.editComment": "owner",

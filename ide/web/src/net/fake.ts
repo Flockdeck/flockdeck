@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -243,6 +243,10 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** The shelves, newest first, with the changes each took out of the list. */
+  shelfList: (Shelf & { took: Change[] })[] = [];
+  /** Set to have vcs.unshelve say these files did not apply. */
+  unshelveFails: string[] = [];
   /** The conflicted paths that are submodules. */
   submodules = new Set<string>();
   /** What vcs.worktreeDiff lists. */
@@ -1444,6 +1448,38 @@ export class FakeHost {
         return {};
       case "vcs.stashDrop":
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
+        return {};
+      case "vcs.shelves":
+        return { shelves: this.shelfList.map(({ took: _, ...s }) => s) };
+      case "vcs.shelve": {
+        const all = this.changes.get(p.projectId) ?? [];
+        const whole = p.paths ?? [];
+        const files = [...new Set([...whole, ...(p.hunks ?? []).map((h: { path: string }) => h.path)])].sort();
+        const shelf = { id: "sh" + this.#nextId++, name: p.name.trim(), date: "2026-12-11T10:00:00Z", files, took: all.filter((c) => whole.includes(c.path)) };
+        this.shelfList.unshift(shelf);
+        this.changes.set(p.projectId, all.filter((c) => !whole.includes(c.path)));
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        const { took: _, ...shown } = shelf;
+        return shown;
+      }
+      case "vcs.unshelve": {
+        const shelf = this.shelfList.find((s) => s.id === p.id);
+        if (!shelf) throw new HostError("not_found", "that shelf is not there any more");
+        if (this.unshelveFails.length > 0) return { files: shelf.files, failed: this.unshelveFails };
+        this.shelfList = this.shelfList.filter((s) => s !== shelf);
+        this.changes.set(p.projectId, [...(this.changes.get(p.projectId) ?? []), ...shelf.took]);
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        return { files: shelf.files };
+      }
+      case "vcs.shelfDiff": {
+        const shelf = this.shelfList.find((s) => s.id === p.id);
+        if (!shelf) throw new HostError("not_found", "that shelf is not there any more");
+        const diff = shelf.files.map((f) => `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -1 +1 @@\n-before\n+shelved\n`).join("");
+        return { diff, binary: false, truncated: false, version: "v" };
+      }
+      case "vcs.shelfDrop":
+        this.shelfList = this.shelfList.filter((s) => s.id !== p.id);
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
         return {};
       case "vcs.conflicts":
         return {

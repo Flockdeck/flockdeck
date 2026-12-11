@@ -1,0 +1,261 @@
+package vcs
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+const shelfProject = "p1"
+
+func shelfList(t *testing.T, store ShelfStore, repo string) []proto.Shelf {
+	t.Helper()
+	l, err := Shelves(store, shelfProject, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l.Shelves
+}
+
+// numbered is n lines, "line 1" to "line n", with line i as text where one
+// is given.
+func numbered(n int, swap map[int]string) string {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		if s, ok := swap[i]; ok {
+			b.WriteString(s + "\n")
+		} else {
+			b.WriteString("line " + string(rune('0'+i/10)) + string(rune('0'+i%10)) + "\n")
+		}
+	}
+	return b.String()
+}
+
+// Whole files, untracked ones too, and single hunks go on a shelf, come out
+// of the working tree, and come back as they were.
+func TestShelveAndUnshelveFilesAndHunks(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "big.txt", numbered(30, nil))
+	commitAll(t, work, "big")
+	store := OpenShelves(t.TempDir())
+	write(t, work, "a.txt", "two\n")
+	git(t, work, "add", "a.txt") // staged: a whole file goes from the last commit
+	write(t, work, "new file.txt", "fresh\nno newline")
+	write(t, work, "big.txt", numbered(30, map[int]string{2: "early", 28: "late"}))
+	diff, err := Diff(ctx, work, "big.txt", Unstaged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Shelve(ctx, work, store, shelfProject, "", proto.ShelveParams{
+		CheckoutParams: proto.CheckoutParams{ProjectID: shelfProject}, Name: "  Try later ",
+		Paths: []string{"a.txt", "new file.txt"},
+		Hunks: []proto.ShelfHunk{{Path: "big.txt", Hunk: 1, Version: diff.Version}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Name != "Try later" || !slices.Equal(s.Files, []string{"a.txt", "big.txt", "new file.txt"}) {
+		t.Fatalf("shelf %+v", s)
+	}
+	// Reverted: the files as the last commit has them, the other hunk kept.
+	if read(t, work, "a.txt") != "one\n" || read(t, work, "new file.txt") != "missing" || read(t, work, "big.txt") != numbered(30, map[int]string{2: "early"}) {
+		t.Fatalf("not reverted: %q %q %q", read(t, work, "a.txt"), read(t, work, "new file.txt"), read(t, work, "big.txt"))
+	}
+	wantStatus(t, work, ".M big.txt")
+	list := shelfList(t, store, "")
+	if len(list) != 1 || list[0].ID != s.ID || list[0].Date == "" {
+		t.Fatalf("list %+v", list)
+	}
+	shown, err := ShelfDiff(store, shelfProject, "", s.ID)
+	if err != nil || !strings.Contains(shown.Diff, "+late") || !strings.Contains(shown.Diff, "+++ b/new file.txt") || strings.Contains(shown.Diff, "+early") {
+		t.Fatalf("diff %q %v", shown.Diff, err)
+	}
+	res, err := Unshelve(ctx, work, store, shelfProject, "", s.ID)
+	if err != nil || len(res.Failed) != 0 {
+		t.Fatal(res, err)
+	}
+	if read(t, work, "a.txt") != "two\n" || read(t, work, "new file.txt") != "fresh\nno newline" || read(t, work, "big.txt") != numbered(30, map[int]string{2: "early", 28: "late"}) {
+		t.Fatalf("not back: %q %q %q", read(t, work, "a.txt"), read(t, work, "new file.txt"), read(t, work, "big.txt"))
+	}
+	if len(shelfList(t, store, "")) != 0 {
+		t.Error("a shelf that applied was kept")
+	}
+}
+
+// A shelf that conflicts with what was committed since is merged three
+// ways, its conflicts marked, and kept; one that cannot be merged at all
+// changes nothing.
+func TestUnshelveKeepsTheShelfOnConflict(t *testing.T) {
+	work, _ := repos(t)
+	store := OpenShelves(t.TempDir())
+	at := proto.CheckoutParams{ProjectID: shelfProject}
+	write(t, work, "a.txt", "mine\n")
+	s, err := Shelve(ctx, work, store, shelfProject, "", proto.ShelveParams{CheckoutParams: at, Name: "mine", Paths: []string{"a.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "a.txt", "theirs\n")
+	commitAll(t, work, "theirs")
+	res, err := Unshelve(ctx, work, store, shelfProject, "", s.ID)
+	if err != nil || !slices.Equal(res.Failed, []string{"a.txt"}) {
+		t.Fatal(res, err)
+	}
+	if text := read(t, work, "a.txt"); !strings.Contains(text, "<<<<<<<") || !strings.Contains(text, "mine") {
+		t.Errorf("conflict not marked: %q", text)
+	}
+	if len(shelfList(t, store, "")) != 1 {
+		t.Error("the shelf went despite the conflict")
+	}
+	git(t, work, "reset", "-q", "--hard")
+
+	write(t, work, "n.txt", "shelved\n")
+	n, err := Shelve(ctx, work, store, shelfProject, "", proto.ShelveParams{CheckoutParams: at, Name: "new", Paths: []string{"n.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "n.txt", "made again\n")
+	res, err = Unshelve(ctx, work, store, shelfProject, "", n.ID)
+	if err != nil || !slices.Equal(res.Failed, []string{"n.txt"}) {
+		t.Fatal(res, err)
+	}
+	if read(t, work, "n.txt") != "made again\n" || len(shelfList(t, store, "")) != 2 {
+		t.Error("a shelf that could not merge changed the file or went")
+	}
+}
+
+// What cannot be shelved is refused before anything changes.
+func TestShelveRefusals(t *testing.T) {
+	work, _ := repos(t)
+	store := OpenShelves(t.TempDir())
+	at := proto.CheckoutParams{ProjectID: shelfProject}
+	shelve := func(p proto.ShelveParams) error {
+		p.CheckoutParams = at
+		_, err := Shelve(ctx, work, store, shelfProject, "", p)
+		return err
+	}
+	write(t, work, "a.txt", "two\n")
+	code(t, shelve(proto.ShelveParams{Name: " ", Paths: []string{"a.txt"}}), proto.CodeInvalid)
+	code(t, shelve(proto.ShelveParams{Name: "two\nlines", Paths: []string{"a.txt"}}), proto.CodeInvalid)
+	code(t, shelve(proto.ShelveParams{Name: "none"}), proto.CodeInvalid)
+	code(t, shelve(proto.ShelveParams{Name: "x", Paths: []string{"../a.txt"}}), proto.CodeInvalid)
+	code(t, shelve(proto.ShelveParams{Name: "x", Hunks: []proto.ShelfHunk{{Path: "a.txt", Hunk: 0, Version: "old"}}}), proto.CodeConflict)
+	write(t, work, "b.bin", "\x00\x01")
+	code(t, shelve(proto.ShelveParams{Name: "x", Paths: []string{"b.bin"}}), proto.CodeInvalid)
+	if read(t, work, "a.txt") != "two\n" || len(shelfList(t, store, "")) != 0 {
+		t.Error("a refused shelve changed something")
+	}
+	// Ids are checked before they name a file.
+	if _, err := store.Get(shelfProject, "", "../x"); apitest.CodeOf(err) != proto.CodeNotFound {
+		t.Errorf("a climbing id: %v", err)
+	}
+	if _, err := store.List("../p", ""); apitest.CodeOf(err) != proto.CodeInvalid {
+		t.Errorf("a climbing project: %v", err)
+	}
+}
+
+// Each repository of a project has its own shelves, kept under the store's
+// folder whatever its path, and a project no longer kept takes them along.
+func TestShelvesArePerRepository(t *testing.T) {
+	state := t.TempDir()
+	store := OpenShelves(state)
+	for _, repo := range []string{"", "lib", "../../out"} {
+		if err := store.Put(shelfProject, repo, Shelved{Shelf: proto.Shelf{ID: "s1", Name: repo, Date: "2026-12-11T00:00:00Z", Files: []string{"a"}}, Patch: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := shelfList(t, store, "lib"); len(l) != 1 || l[0].Name != "lib" {
+		t.Fatalf("lib %+v", l)
+	}
+	err := filepath.WalkDir(state, func(path string, _ os.DirEntry, err error) error {
+		if rel, _ := filepath.Rel(filepath.Join(state, "shelf"), path); err == nil && path != state && !filepath.IsLocal(rel) {
+			t.Errorf("a shelf outside the store: %s", path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.Forget(shelfProject)
+	if len(shelfList(t, store, "")) != 0 || len(shelfList(t, store, "lib")) != 0 {
+		t.Error("a forgotten project's shelves were kept")
+	}
+}
+
+// In a checkout that is a subfolder of its repository, paths are the
+// checkout's.
+func TestShelveInASubfolder(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/s.txt", "one\n")
+	commitAll(t, work, "sub")
+	sub := filepath.Join(work, "sub")
+	store := OpenShelves(t.TempDir())
+	write(t, work, "sub/s.txt", "mine\n")
+	s, err := Shelve(ctx, sub, store, shelfProject, "", proto.ShelveParams{CheckoutParams: proto.CheckoutParams{ProjectID: shelfProject}, Name: "sub", Paths: []string{"s.txt"}})
+	if err != nil || read(t, work, "sub/s.txt") != "one\n" {
+		t.Fatal(err, read(t, work, "sub/s.txt"))
+	}
+	if res, err := Unshelve(ctx, sub, store, shelfProject, "", s.ID); err != nil || len(res.Failed) != 0 || read(t, work, "sub/s.txt") != "mine\n" {
+		t.Fatal(res, err, read(t, work, "sub/s.txt"))
+	}
+}
+
+// The methods are an Owner's, as the stash's are, and what they change is
+// kept in local history first.
+func TestShelfMethodsAreAnOwnersAndKeepFilesFirst(t *testing.T) {
+	work, _ := repos(t)
+	srv := api.New(api.Options{})
+	h := &gitHistory{before: map[string]string{}}
+	RegisterShelf(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, h, OpenShelves(t.TempDir()))
+	at := proto.CheckoutParams{ProjectID: shelfProject}
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	if e := watch.Call("vcs.shelves", at, &proto.ShelfList{}); e == nil || e.Code != proto.CodeForbidden {
+		t.Errorf("a watcher listed shelves: %v", e)
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	write(t, work, "a.txt", "two\n")
+	var s proto.Shelf
+	if e := owner.Call("vcs.shelve", proto.ShelveParams{CheckoutParams: at, Name: "x", Paths: []string{"a.txt"}}, &s); e != nil {
+		t.Fatal(e)
+	}
+	if h.before["a.txt"] != "two\n" {
+		t.Errorf("not kept first: %v", h.before)
+	}
+	var list proto.ShelfList
+	if e := owner.Call("vcs.shelves", at, &list); e != nil || len(list.Shelves) != 1 {
+		t.Fatal(list, e)
+	}
+	if e := owner.Call("vcs.shelfDrop", proto.ShelfIDParams{CheckoutParams: at, ID: s.ID}, &proto.Empty{}); e != nil {
+		t.Fatal(e)
+	}
+	if e := owner.Call("vcs.unshelve", proto.ShelfIDParams{CheckoutParams: at, ID: s.ID}, &proto.UnshelveResult{}); e == nil || e.Code != proto.CodeNotFound {
+		t.Errorf("a dropped shelf: %v", e)
+	}
+}
+
+// A folder of repositories keeps each one's shelves apart, and a
+// repository's worktrees share its shelves.
+func TestShelvesFollowTheRepository(t *testing.T) {
+	root := t.TempDir()
+	for _, r := range []string{"app", "lib"} {
+		dir := filepath.Join(root, r)
+		git(t, root, "init", "-q", "--initial-branch=main", r)
+		setup(t, dir)
+		write(t, dir, "a.txt", "one\n")
+		commitAll(t, dir, "first")
+	}
+	tree := filepath.Join(t.TempDir(), "tree")
+	git(t, filepath.Join(root, "lib"), "worktree", "add", "-q", "-b", "side", tree)
+	resolve := func(p proto.CheckoutParams) (string, error) { return root, nil }
+	for dir, want := range map[string]string{filepath.Join(root, "app"): "app", filepath.Join(root, "lib"): "lib", tree: "lib"} {
+		if got, err := shelfRepo(resolve, proto.CheckoutParams{ProjectID: shelfProject}, dir); err != nil || got != want {
+			t.Errorf("%s: %q %v, want %q", dir, got, err, want)
+		}
+	}
+}

@@ -1230,6 +1230,21 @@ button.status-item.is-offscreen {
 .changes-list {
   flex: 0 1 auto;
 }
+/* The shelf, under the changed files. */
+.shelf {
+  border-top: 1px solid var(--ln);
+  margin-top: var(--s-8);
+}
+.shelf-title {
+  margin: var(--s-8) var(--s-10) var(--s-4);
+  font-size: var(--fs-label);
+  color: var(--mu);
+}
+.shelf-diff {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0 var(--s-10) var(--s-8);
+}
 .tool-foot.commit,
 .tool-foot.changes-git {
   border-top: 1px solid var(--ln);

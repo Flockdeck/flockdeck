@@ -154,6 +154,11 @@ var Methods = []Method{
 	owner("vcs.bisectStart", BisectStartParams{}, BisectState{}),
 	owner("vcs.bisectMark", BisectMarkParams{}, BisectState{}),
 	owner("vcs.stashDrop", StashIDParams{}, Empty{}),
+	owner("vcs.shelves", CheckoutParams{}, ShelfList{}),
+	owner("vcs.shelve", ShelveParams{}, Shelf{}),
+	owner("vcs.unshelve", ShelfIDParams{}, UnshelveResult{}),
+	owner("vcs.shelfDiff", ShelfIDParams{}, DiffResult{}),
+	owner("vcs.shelfDrop", ShelfIDParams{}, Empty{}),
 
 	owner("review.comments", CheckoutParams{}, ReviewCommentList{}),
 	owner("review.addComment", AddCommentParams{}, ReviewCommentList{}),

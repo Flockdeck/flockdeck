@@ -16,6 +16,7 @@ import { shortId } from "../gitlog/model.ts";
 import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { usableButton } from "../controls/opener.ts";
+import { shelve } from "./Shelf.tsx";
 
 
 const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
@@ -184,6 +185,16 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
                       </OwnerButton>
                     );
                   })}
+                  {actions.includes("revert") && !(byHunk[n]?.length ?? 0) && (
+                    <OwnerButton
+                      small
+                      variant="link"
+                      label={`Shelve hunk ${n + 1} of ${hunkCount}`}
+                      onClick={() => shelve(app, { projectId: projectId!, checkout: tab.checkout }, { path: tab.path, hunks: [{ hunk: n, version: diff.version ?? "" }] })}
+                    >
+                      Shelve...
+                    </OwnerButton>
+                  )}
                 </div>
               );
             }

@@ -376,6 +376,11 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
 | `vcs.stashBranch` | Owner | Makes branch `name` at the commit stash `id` was made on, checks it out and applies the stash there, dropping it if it applied. Local history keeps the files it may write over |
 | `vcs.stashDrop` | Owner | |
+| `vcs.shelves` | Owner | The shelves of the checkout's repository, newest first, at most 200. The host keeps them in its state directory, `shelf/<project id>/<repository>/`, named by the repository's main working tree, so its worktrees share them and each repository of a folder of them has its own. A project no longer kept takes its shelves with it |
+| `vcs.shelve` | Owner | Puts whole files `paths`, untracked text files too, as they differ from the last commit, and `hunks` of other files' unstaged diffs, each named as `vcs.hunk` names one and refused with `conflict` when its `version` is old, on a shelf called `name` (one line, at most 200 bytes), then reverts them. At most 1000 files and hunks and 16 MiB of patch. The shelf is saved before anything is reverted. Local history keeps each file first |
+| `vcs.unshelve` | Owner | Applies a shelf to the working tree; when it applies as it is, the shelf is dropped. Otherwise git merges it three ways, marking conflicts in the files, and `failed` names the files that did not apply cleanly; the shelf is kept. Local history keeps each file first |
+| `vcs.shelfDiff` | Owner | A shelf's patch as a `DiffResult` |
+| `vcs.shelfDrop` | Owner | |
 | `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
 | `review.editComment` | Owner | |

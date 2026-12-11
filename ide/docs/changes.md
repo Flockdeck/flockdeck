@@ -10,6 +10,7 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Shelve and Unshelve: put checked files, untracked ones included, or single hunks of a diff on a named shelf that Flockdeck keeps for the repository, outside it. The Shelf list in Changes brings a shelf back with a three-way merge, shows its diff, and deletes it; a shelf that meets conflicts is kept, and the files are named.
 - Scratch files: notes and snippets that belong to a project but live outside its folder and git. Make one in any language from Search or the Scratches list at the foot of Files; they open with full editor features, language servers where the language supports loose files, and are kept across restarts.
 - Completion fetches an item's documentation when you choose it, from language servers that send it on request.
 - The TODO view lists the items of the whole project, the current file
