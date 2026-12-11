@@ -3,7 +3,7 @@
 // trail Back follows lasts as long as the page.
 import { createStore, type Store } from "../app/store.ts";
 import type { Storage } from "../app/storage.ts";
-import { emptyTrail, jumped, parsePlaces, putFirst, sameFile, sameLine, step, toggled, type FilePlace, type Place, type Trail } from "./places.ts";
+import { emptyTrail, jumped, maxBookmarks, maxPlaces, parsePlaces, putFirst, sameFile, sameLine, step, toggled, type FilePlace, type Place, type Trail } from "./places.ts";
 
 export interface NavState {
   trail: Trail;
@@ -44,9 +44,9 @@ export class Nav {
     const read = (k: string) => this.#w.storage.getItem(k + projectId);
     this.store.set({
       trail: emptyTrail(),
-      files: parsePlaces<FilePlace>(read(keys.files), false),
-      locations: parsePlaces<Place>(read(keys.locations), true),
-      bookmarks: parsePlaces<Place>(read(keys.bookmarks), true),
+      files: parsePlaces(read(keys.files), false, maxPlaces),
+      locations: parsePlaces(read(keys.locations), true, maxPlaces),
+      bookmarks: parsePlaces(read(keys.bookmarks), true, maxBookmarks),
     });
   }
 

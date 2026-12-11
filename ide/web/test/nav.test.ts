@@ -41,8 +41,25 @@ test("a bookmark goes on a line and comes off it, and damaged storage gives noth
   const marks = toggled(toggled([], at("a", 3, 7)), at("b", 1));
   assert.deepEqual(marks, [at("a", 3), at("b", 1)]);
   assert.deepEqual(toggled(marks, at("a", 3, 2)), [at("b", 1)]);
-  assert.deepEqual(parsePlaces("{", true), []);
-  assert.deepEqual(parsePlaces('[{"checkout":"","path":"a","line":0,"col":1},{"checkout":"","path":"b","line":2,"col":1},{"path":3}]', true), [at("b", 2)]);
+  assert.deepEqual(parsePlaces("{", true, maxPlaces), []);
+  assert.deepEqual(parsePlaces('{"length":5}', true, maxPlaces), []);
+  assert.deepEqual(parsePlaces('[{"checkout":"","path":"a","line":0,"col":1},{"checkout":"","path":"b","line":2,"col":1},{"path":3},null]', true, maxPlaces), [at("b", 2)]);
+});
+
+test("a stored list keeps at most its size, only a place's fields, and sane lines and paths", () => {
+  const many = JSON.stringify(Array.from({ length: 100_000 }, (_, i) => ({ checkout: "", path: `f${i}`, line: 1, col: 1, extra: "x".repeat(10) })));
+  const got = parsePlaces(many, true, maxPlaces);
+  assert.equal(got.length, maxPlaces);
+  assert.deepEqual(got[0], at("f0", 1));
+  const odd = [
+    { checkout: "", path: "far", line: 1e300, col: 1 },
+    { checkout: "", path: "x".repeat(5000), line: 1, col: 1 },
+    { checkout: "", path: "", line: 1, col: 1 },
+    { checkout: "", path: "ok", line: 2, col: 3 },
+  ];
+  const kept = parsePlaces(JSON.stringify(odd), true, maxPlaces);
+  assert.deepEqual(kept, [at("ok", 2, 3)]);
+  assert.deepEqual(Object.keys(parsePlaces('[{"checkout":"","path":"a","line":1,"col":1}]', false, maxPlaces)[0]!), ["checkout", "path"]);
 });
 
 test("the keys are Alt and Ctrl ones the browser does not keep, and they can be rebound", () => {
