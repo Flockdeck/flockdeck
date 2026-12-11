@@ -22,13 +22,23 @@ import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";
+import { Opener, useOpen } from "../../app/open.ts";
+import type { Tab } from "../../app/layout.ts";
+import { Histories, type HistoryView } from "../files/Histories.tsx";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
   const { status, statusError, projectId, conn } = useAppPick("status", "statusError", "projectId", "conn", "projects");
+  // Kept here, so that the diff is still open on coming back from a conflict.
+  const [diffOf, setDiffOf] = useState<string>();
+  const [shown, setShown] = useState<HistoryView>();
   useEffect(() => {
     if (conn.status === "connected") void app.refreshStatus();
   }, [projectId, conn.status]);
+
+  if (shown) return <Histories first={shown} back="Back to Review" onClose={() => setShown(undefined)} onOpenFile={p.onOpen} />;
+  // A conflicted file, from its row or a merge card, opens here.
+  const opener = (t: Tab) => (t.kind === "conflict" ? setShown(t) : app.open(t));
 
   let body;
   if (!app.project) body = <Placeholder>No project is open.</Placeholder>;
@@ -36,21 +46,22 @@ export function Review(p: { onOpen: (path: string) => void }) {
   else if (!status) body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
   else body = <Changes key={projectId} onOpen={p.onOpen} />;
   return (
-    <div class="phone-review">
-      <ProjectPick />
-      {typeof status === "object" && <StatusError />}
-      {body}
-      {typeof status === "object" && <Merges key={projectId} />}
-    </div>
+    <Opener.Provider value={opener}>
+      <div class="phone-review">
+        <ProjectPick />
+        {typeof status === "object" && <StatusError />}
+        {body}
+        {typeof status === "object" && <Merges key={projectId} diffOf={diffOf} setDiffOf={setDiffOf} />}
+      </div>
+    </Opener.Provider>
   );
 }
 
 /** A merge card for each working tree with a branch of its own to merge. */
-function Merges() {
+function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: (checkout: string | undefined) => void }) {
   const app = useApp();
   const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn");
   const [error, setError] = useState<string>();
-  const [diffOf, setDiffOf] = useState<string>();
   // A watching device may read the checks; listing worktrees is an owner's.
   const skip = app.watchOnly;
   const checks = useChecks("").value;
@@ -119,6 +130,7 @@ function Merges() {
 
 function Changes(p: { onOpen: (path: string) => void }) {
   const app = useApp();
+  const openTab = useOpen();
   const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, checkout } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "conn");
   const [shown, setShown] = useState<string>();
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
@@ -209,6 +221,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
                   {fileLines?.length === 0 && "No differences to show."}
                   {diff?.truncated && "\nDiff truncated."}
                 </pre>
+                {c.conflict && <Button onClick={() => openTab({ kind: "conflict", path: c.path, checkout })}>Resolve conflict</Button>}
                 <Button variant="link" onClick={() => p.onOpen(c.path)}>
                   Open file
                 </Button>

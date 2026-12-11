@@ -6,14 +6,15 @@ import { useApp } from "../../app/ctx.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Opener } from "../../app/open.ts";
 import { Button } from "../../controls/index.ts";
-import { CommitTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
+import { CommitTab, ConflictTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
 
 /** The views a phone shows here. */
-export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" }>;
+export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" | "conflict" }>;
 
-const isHistoryView = (t: Tab): t is HistoryView => t.kind === "history" || t.kind === "gitLog" || t.kind === "commit" || t.kind === "diff";
+const isHistoryView = (t: Tab): t is HistoryView =>
+  t.kind === "history" || t.kind === "gitLog" || t.kind === "commit" || t.kind === "diff" || t.kind === "conflict";
 
-export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFile: (path: string) => void }) {
+export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFile: (path: string) => void; back?: string }) {
   const app = useApp();
   const [stack, setStack] = useState<HistoryView[]>([p.first]);
   const top = stack[stack.length - 1]!;
@@ -31,7 +32,7 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
     <div class="phone-histories">
       <div class="phone-histories-bar" ref={bar}>
         <Button small variant="link" onClick={back}>
-          {stack.length > 1 ? "Back" : "Back to the file"}
+          {stack.length > 1 ? "Back" : (p.back ?? "Back to the file")}
         </Button>
       </div>
       <Opener.Provider value={open}>
@@ -41,6 +42,9 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
           <GitLogTab tab={top} />
         ) : top.kind === "commit" ? (
           <CommitTab tab={top} />
+        ) : top.kind === "conflict" ? (
+          // Resolved, the conflict has nothing more to show.
+          <ConflictTab tab={top} onResolved={back} />
         ) : (
           <DiffTab tab={top} />
         )}
