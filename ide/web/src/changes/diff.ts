@@ -1,5 +1,5 @@
 // A unified diff as two columns.
-import type { Change, HunkAction } from "../../../proto/ts/proto.ts";
+import type { Change, DiffLine, HunkAction } from "../../../proto/ts/proto.ts";
 
 export interface Cell {
   line: number;
@@ -64,6 +64,25 @@ export function sideBySide(diff: string): Row[] {
   }
   flush();
   return rows;
+}
+
+/** A changed line of a diff, as vcs.hunk names it. */
+export const diffLine = (sign: "-" | "+", cell: Cell): DiffLine => ({ side: sign === "+" ? "new" : "old", line: cell.line });
+
+/** A changed line as a key of a set of picked lines. */
+export const lineKey = (l: DiffLine) => `${l.side}:${l.line}`;
+
+/** The picked lines of each hunk of rows, by the hunk's place in the diff. */
+export function pickedByHunk(rows: Row[], picked: ReadonlySet<string>): DiffLine[][] {
+  const out: DiffLine[][] = [];
+  for (const r of rows) {
+    if (r.hunk !== undefined) out.push([]);
+    else
+      for (const [sign, cell] of [["-", r.left], ["+", r.right]] as const) {
+        if (cell?.changed && out.length > 0 && picked.has(lineKey(diffLine(sign, cell)))) out[out.length - 1]!.push(diffLine(sign, cell));
+      }
+  }
+  return out;
 }
 
 /** The numbers of the lines on disk that a unified diff added or changed. */
