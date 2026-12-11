@@ -703,7 +703,7 @@ A route is the relay's permission for one device to reach one host. The host cre
 | `PUT /host/routes` `{"routes":[{"routeId":"…","hash":"<SHA-384 of token>"}]}` | host | Replaces the host's whole route set. Streams on a route no longer listed are closed at once |
 | `GET /connect` (WebSocket) | device | First message, text: `{"routeId":"…","token":"…"}` |
 
-Answers on the device socket: `{"type":"ready"}`, or close 4001 (route not accepted), 4004 (host not connected), 4008 (limit reached).
+Answers on the device socket: `{"type":"ready"}`, or close 4001 (route not accepted), 4003 (the account's trial or subscription has ended), 4004 (host not connected), 4008 (limit reached). A client that does not know 4003 treats it as 4004.
 
 A route token only opens a tunnel. Someone holding it without the device's identity keys gets as far as a TLS handshake the host refuses.
 

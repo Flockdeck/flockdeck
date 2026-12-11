@@ -407,6 +407,7 @@ test("the connection sends the route first and stops for a changed host key", as
 test("a relay or version failure deletes nothing", async () => {
   for (const [error, trouble] of [
     [new RelayError(4001), "refused"],
+    [new RelayError(4003), "lapsed"],
     [new RelayError(4004), "unreachable"],
     [new RelayError(4008), "limit"],
     [codeError("version"), "version"],
@@ -499,6 +500,10 @@ test("an open window that is refused, or held back by a relay limit, says so and
   assert.equal(lostText("pc", "refused", 2), "pc refused this device. If it was revoked, forget pc here and pair it again. Reconnecting, attempt 2.");
   assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
   assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");
+  assert.equal(
+    lostText("pc", "lapsed", 2),
+    "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account. Reconnecting, attempt 2.",
+  );
   assert.match(lostText("pc", "version", 1), /^This page and pc run different versions of Flockdeck\. Reload the page\./);
 });
 
