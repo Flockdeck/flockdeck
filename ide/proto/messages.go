@@ -42,6 +42,21 @@ type ProjectOpenParams struct {
 	Path string `json:"path"`
 }
 
+// BrowseParams names a folder on the host to list; empty is the home folder.
+type BrowseParams struct {
+	Path string `json:"path,omitempty"`
+}
+
+// BrowseResult is the folders in Path, by name, for choosing a project
+// folder. Parent is empty at the top of a drive. Truncated means more folders
+// were there than were listed.
+type BrowseResult struct {
+	Path      string   `json:"path"`
+	Parent    string   `json:"parent,omitempty"`
+	Folders   []string `json:"folders"`
+	Truncated bool     `json:"truncated,omitempty"`
+}
+
 // CheckoutParams names a working tree.
 type CheckoutParams struct {
 	ProjectID string `json:"projectId"`

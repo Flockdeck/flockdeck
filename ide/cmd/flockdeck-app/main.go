@@ -44,11 +44,16 @@ func main() {
 		page = "<!doctype html><title>Flockdeck</title><body style=\"font:14px sans-serif;padding:24px\"><p>" +
 			html.EscapeString(err.Error()) + "</p>"
 	}
-	app := application.New(application.Options{
+	var app *application.App
+	app = application.New(application.Options{
 		Name:        "Flockdeck",
 		Description: "Flockdeck " + version,
 		Icon:        icon,
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// Choose folder... in the window opens the system's own dialog.
+		RawMessageHandler: func(w application.Window, message string, from *application.OriginInfo) {
+			onMessage(app, w, message, from)
+		},
 	})
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Flockdeck", Width: 1440, Height: 900, MinWidth: 700, MinHeight: 500,

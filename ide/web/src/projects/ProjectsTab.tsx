@@ -1,5 +1,7 @@
 // Open a folder, switch, rename and close.
 import { useEffect, useState } from "preact/hooks";
+import { FolderBrowser } from "./FolderBrowser.tsx";
+import { chooseNativeFolder, desktopPost } from "./folders.ts";
 import { Button, ErrorText, Input } from "../controls/index.ts";
 import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";
@@ -38,13 +40,28 @@ export function OpenFolder(p: { label: string }) {
     });
   };
   const why = app.whyReadOnly ?? (path.trim() ? undefined : "Enter a folder path");
+  const [browsing, setBrowsing] = useState(false);
+  // The desktop app's own dialog, or the host's folders when there is none
+  // or it could not open.
+  const choose = async () => {
+    const post = desktopPost();
+    const picked = post && (await chooseNativeFolder(post));
+    if (picked?.path) setPath(picked.path);
+    else if (!picked || picked.error) setBrowsing(true);
+  };
   return (
-    <form class="open-folder" onSubmit={submit}>
-      <Input label={p.label} value={path} onInput={setPath} error={opening.error} disabled={app.readOnly} />
-      <Button submit variant="primary" disabledReason={opening.busy ? undefined : why} busyLabel={opening.busy ? "Opening..." : undefined}>
-        Open
-      </Button>
-    </form>
+    <>
+      <form class="open-folder" onSubmit={submit}>
+        <Input label={p.label} value={path} onInput={setPath} error={opening.error} disabled={app.readOnly} />
+        <Button disabledReason={app.whyReadOnly} onClick={() => void choose()}>
+          Choose folder...
+        </Button>
+        <Button submit variant="primary" disabledReason={opening.busy ? undefined : why} busyLabel={opening.busy ? "Opening..." : undefined}>
+          Open
+        </Button>
+      </form>
+      {browsing && <FolderBrowser onChoose={(chosen) => (setPath(chosen), setBrowsing(false))} onCancel={() => setBrowsing(false)} />}
+    </>
   );
 }
 

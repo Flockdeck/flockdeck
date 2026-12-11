@@ -18,6 +18,7 @@ var Methods = []Method{
 
 	watch("projects.list", Empty{}, ProjectList{}),
 	owner("projects.open", ProjectOpenParams{}, Project{}),
+	owner("files.browse", BrowseParams{}, BrowseResult{}),
 	owner("projects.rename", RenameParams{}, Project{}),
 	owner("projects.close", IDParams{}, Empty{}),
 	owner("projects.closed", Empty{}, ProjectList{}),

@@ -194,6 +194,17 @@ export interface BranchSummary {
   filesCut?: boolean;
 }
 
+export interface BrowseParams {
+  path?: string;
+}
+
+export interface BrowseResult {
+  path: string;
+  parent?: string;
+  folders: string[];
+  truncated?: boolean;
+}
+
 export interface Change {
   path: string;
   from?: string;
@@ -1948,6 +1959,7 @@ export interface Methods {
   "hello": { params: HelloParams; result: HelloResult };
   "projects.list": { params: Empty; result: ProjectList };
   "projects.open": { params: ProjectOpenParams; result: Project };
+  "files.browse": { params: BrowseParams; result: BrowseResult };
   "projects.rename": { params: RenameParams; result: Project };
   "projects.close": { params: IDParams; result: Empty };
   "projects.closed": { params: Empty; result: ProjectList };
@@ -2189,6 +2201,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "hello": "watch",
   "projects.list": "watch",
   "projects.open": "owner",
+  "files.browse": "owner",
   "projects.rename": "owner",
   "projects.close": "owner",
   "projects.closed": "owner",

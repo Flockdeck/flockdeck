@@ -575,14 +575,26 @@ button.status-item.is-bad {
 }
 .open-folder {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--s-8);
   width: 100%;
   max-width: 900px;
 }
+/* On a narrow screen the buttons go under the field. */
 .open-folder .field {
-  flex: 1;
+  flex: 1 1 200px;
   text-align: left;
+}
+.folder-list {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.folder-at code {
+  overflow-wrap: anywhere;
 }
 .table {
   border-collapse: collapse;

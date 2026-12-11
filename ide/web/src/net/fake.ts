@@ -77,6 +77,9 @@ export class FakeHost {
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
+  /** The folders files.browse lists, by path, and the home folder it starts in. */
+  home = "/home/me";
+  folders: Record<string, string[]> = { "/": ["home"], "/home": ["me"], "/home/me": ["code", "notes"], "/home/me/code": ["app"], "/home/me/code/app": [], "/home/me/notes": [] };
   /** What claude.status says of the sign-in, and how often it was asked. */
   signedIn: boolean | undefined = true;
   claudeAsked = 0;
@@ -505,6 +508,12 @@ export class FakeHost {
         return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
+      case "files.browse": {
+        const path = p.path || this.home;
+        const folders = this.folders[path];
+        if (!folders) throw new HostError("not_found", "there is no folder at that path");
+        return { path, parent: path === "/" ? undefined : path.replace(/\/[^/]*$/, "") || "/", folders };
+      }
       case "projects.open": {
         const known = this.projects.find((x) => x.root === p.path);
         if (known) return known;

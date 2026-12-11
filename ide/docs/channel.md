@@ -243,6 +243,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `hello` | Watch | First request on every connection; the answer names the connection's role |
 | `projects.list` | Watch | |
 | `projects.open` | Owner | |
+| `files.browse` | Owner | The folders in `path`, or in the home folder with none, by name, with the `parent` folder, for choosing a project folder on a device with no folder dialog. Files are left out; at most 2000 folders, with `truncated` set past that. The state directory is left out, and refused as `projects.open` refuses it (6.6) |
 | `projects.rename` | Owner | |
 | `projects.close` | Owner | |
 | `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
