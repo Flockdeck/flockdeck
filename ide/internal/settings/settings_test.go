@@ -87,7 +87,7 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 	}
 	// Back and Forward default to Alt+- and Alt+=, and to Cmd+[ and Cmd+] on a
 	// Mac; those keys can be given.
-	if got, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"back": "Mod+BracketLeft", "forward": "Alt+Shift+Equal"}}); err != nil || got.Shortcuts["back"] != "Mod+BracketLeft" {
+	if got, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"back": "Mod+BracketLeft", "forward": "Alt+Shift+Equal", "files": "Mod+Alt+Digit1"}}); err != nil || got.Shortcuts["back"] != "Mod+BracketLeft" || got.Shortcuts["files"] != "Mod+Alt+Digit1" {
 		t.Errorf("minus and equal refused: %+v %v", got.Shortcuts, err)
 	}
 	if _, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{}}); err != nil {

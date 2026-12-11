@@ -8,6 +8,13 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- On a Mac, Option with a key types a character, so no shortcut uses Option
+  alone there any more. Files, Sessions, Changes, Worktrees and Team are
+  Cmd+Option+1 to 5, the terminal is Cmd+Option+0, and the next and previous
+  session that needs you are Cmd+Option+] and Cmd+Option+[. These work from a
+  terminal too. Run the last configuration again is Cmd+F10, Go to symbol is
+  Cmd+Option+O, and in the editor the occurrence keys are Ctrl+G,
+  Ctrl+Shift+G and Ctrl+Cmd+G. Windows and Linux keep their keys.
 - On a Mac, Back and Forward are Cmd+[ and Cmd+], and Structure is
   Cmd+Shift+7, so Option keeps typing characters such as the en dash. A
   shortcut that works from a terminal can use Cmd on a Mac.
