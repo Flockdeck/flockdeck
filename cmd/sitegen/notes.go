@@ -104,7 +104,9 @@ func versionOf(v string) (semver, bool) {
 
 // loadNotes reads the notes in dir of every stable release up to upTo, the
 // release the site is generated for, newest first, each dated by dates. A
-// pre-release lists the releases before it. The notes of a stable upTo have
+// pre-release lists the releases before it. A version is listed only if it
+// has notes: a tag that was never published as a release has none, and the
+// release that shipped its changes lists them. The notes of a stable upTo have
 // to be there: the release workflow refuses a tag without them.
 func loadNotes(dir, upTo string, dates tagDates) ([]published, error) {
 	limit, ok := versionOf(upTo)
@@ -163,9 +165,10 @@ func loadNotes(dir, upTo string, dates tagDates) ([]published, error) {
 var caveatHeading = regexp.MustCompile(`(?i)^(not tested|untested|known (issues|problems|limitations)|limitations|caveats)$`)
 
 // preOne is a mention of a version before 1.0, or of the product before it:
-// v0.9, 0.9.2, Flockdeck 0.9, "the earlier Flockdeck", "the old app". A
-// two-part number alone is a measurement, such as 0.5 s, and passes.
-var preOne = regexp.MustCompile(`(?i)\bv0\.[0-9]+|\b0\.[0-9]+\.[0-9]+\b|\bflockdeck 0\.[0-9]+|\b(earlier|old|previous) (flockdeck|app)\b`)
+// v0.9, 0.9.2, Flockdeck 0.9, "the earlier Flockdeck", "the old app", "before
+// Flockdeck 1.0". A two-part number alone is a measurement, such as 0.5 s, and
+// passes.
+var preOne = regexp.MustCompile(`(?i)\bv0\.[0-9]+|\b0\.[0-9]+\.[0-9]+\b|\bflockdeck 0\.[0-9]+|\b(earlier|old|previous) (flockdeck|app)\b|\bbefore (flockdeck )?1\.0\b`)
 
 // fitToPublish refuses notes the Releases page must not show: a section of
 // caveats, or a mention of what came before 1.0. The notes are the public
