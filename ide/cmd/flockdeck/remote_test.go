@@ -42,7 +42,7 @@ func TestRemoteCommandsRefuseClaudeAndPipes(t *testing.T) {
 	t.Setenv(term.Marker, "")
 	for _, marker := range claudeMarkers {
 		t.Setenv(marker, "1")
-		for _, args := range [][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}, {"remove"}, {"delete-account"}} {
+		for _, args := range [][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}, {"remove"}, {"delete-account"}, {"email-pairing", "on"}} {
 			if code, out := command(t, "", args...); code == 0 || !strings.Contains(out, "Claude Code") {
 				t.Error(marker, args, out)
 			}
@@ -101,6 +101,26 @@ func TestRemoteCommandsWithAndWithoutAHost(t *testing.T) {
 		if res.StatusCode != http.StatusForbidden {
 			t.Error(name, res.Status)
 		}
+	}
+}
+
+// Pairing by email is on to start with, turned off and on again here, and
+// shown; anything but on or off is refused.
+func TestRemoteEmailPairing(t *testing.T) {
+	unmarked(t)
+	for _, step := range []struct{ args, want string }{
+		{"", "is on"}, {"off", "is off"}, {"", "is off"}, {"ON", "is on"},
+	} {
+		args := []string{"email-pairing"}
+		if step.args != "" {
+			args = append(args, step.args)
+		}
+		if code, out := command(t, "", args...); code != 0 || !strings.Contains(out, step.want) {
+			t.Errorf("%v: %d %q, want %q", args, code, out, step.want)
+		}
+	}
+	if code, out := command(t, "", "email-pairing", "maybe"); code == 0 {
+		t.Errorf("maybe: %q", out)
 	}
 }
 

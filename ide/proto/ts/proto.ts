@@ -526,6 +526,7 @@ export interface DeviceList {
   devices: Device[];
   self: string;
   notices: DeviceNotice[];
+  emailPairing: boolean;
 }
 
 export interface DeviceNotice {
@@ -574,6 +575,10 @@ export interface EditorSettings {
   foldGutter: boolean;
   inlayHints: boolean;
   stickyLines: boolean;
+}
+
+export interface EmailPairingParams {
+  on: boolean;
 }
 
 export interface Empty {
@@ -2142,6 +2147,7 @@ export interface Methods {
   "devices.grantChallenge": { params: GrantChallengeParams; result: GrantChallenge };
   "devices.audit": { params: AuditParams; result: AuditList };
   "devices.auditDownload": { params: Empty; result: StreamResult };
+  "devices.setEmailPairing": { params: EmailPairingParams; result: Empty };
   "push.status": { params: Empty; result: PushStatus };
   "push.subscribe": { params: PushSubscribeParams; result: Empty };
   "push.unsubscribe": { params: Empty; result: Empty };
@@ -2384,6 +2390,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "devices.grantChallenge": "owner",
   "devices.audit": "owner",
   "devices.auditDownload": "owner",
+  "devices.setEmailPairing": "owner",
   "push.status": "watch",
   "push.subscribe": "watch",
   "push.unsubscribe": "watch",

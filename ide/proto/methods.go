@@ -211,6 +211,7 @@ var Methods = []Method{
 	owner("devices.grantChallenge", GrantChallengeParams{}, GrantChallenge{}),
 	owner("devices.audit", AuditParams{}, AuditList{}),
 	owner("devices.auditDownload", Empty{}, StreamResult{}),
+	owner("devices.setEmailPairing", EmailPairingParams{}, Empty{}),
 
 	watch("push.status", Empty{}, PushStatus{}),
 	watch("push.subscribe", PushSubscribeParams{}, Empty{}),

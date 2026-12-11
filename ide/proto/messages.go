@@ -969,6 +969,14 @@ type DeviceList struct {
 	Devices []Device       `json:"devices"`
 	Self    string         `json:"self"`
 	Notices []DeviceNotice `json:"notices"`
+	// EmailPairing is whether this machine takes devices paired by email.
+	EmailPairing bool `json:"emailPairing"`
+}
+
+// EmailPairingParams turns pairing by email on or off. On is taken only from
+// this computer; off from it or an Owner device.
+type EmailPairingParams struct {
+	On bool `json:"on"`
 }
 
 // RevokeResult is what devices.revoke did. Others were added, verified or

@@ -37,7 +37,7 @@ The host listens on no network port for this. Remote is off until `flockdeck rem
 | Network observer | Read or alter traffic | TLS to the relay, and TLS 1.3 end to end inside it | Sees that a device or host talks to a relay, when, and how much |
 | Recorder with a future quantum computer | Decrypt stored traffic | ML-KEM-1024 together with ECDH P-384 | See "AES-128" below |
 | Relay that forwards honestly but is curious | Read traffic | It only has ciphertext | Source addresses, times, byte counts, message sizes and timing (keystroke timing included), which host a device connects to |
-| Relay that attacks the channel | Impersonate either end, add a device, replay, drop to weaker algorithms | Both ends pin keys; only the host's list admits devices; fixed version and group; fresh exchange per connection | It can delay, drop and disconnect. It can see the host's public certificate by connecting |
+| Relay that attacks the channel | Impersonate either end, add a device, replay, drop to weaker algorithms | Both ends pin keys; only the host's list admits devices; fixed version and group; fresh exchange per connection | It can delay, drop and disconnect. It can see the host's public certificate by connecting. On a host with pairing by email on, see 5.7 |
 | Web host that serves changed client code | Read and send anything the browser can, and pair its own keys | Nothing in this protocol | See "Delivered code" |
 | Someone who sees the pairing link | Pair their own device first | The new device stays unverified until the owner compares safety codes and says yes | The real user's pairing fails and they must make a new link. An owner who says yes without comparing admits the attacker |
 | Someone who sends the user a pairing link of their own | Get the user to type into the attacker's machine | A link never replaces a stored pin, and a known name with a new fingerprint is warned about (5.5) | A first pairing pins whatever host the link names. The user has to know they made the link |
@@ -423,6 +423,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `devices.grantChallenge` | Owner | 6.4 |
 | `devices.audit` | Owner | |
 | `devices.auditDownload` | Owner | |
+| `devices.setEmailPairing` | Owner | Turns pairing by email (5.7) off; turning it on is taken only from a local connection |
 | `push.status` | Watch | Needs a device or the machine |
 | `push.subscribe` | Watch | Needs a device; the machine itself cannot subscribe |
 | `push.unsubscribe` | Watch | Needs a device; acts on the caller |
@@ -553,11 +554,24 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 
 The link in the mockup (`/pair#8K2M-QH7D`) is a sample and is too short to carry a secret and a SHA-384 fingerprint. The real link is the one in 5.1.
 
+### 5.7 Pairing by email
+
+A device can also pair through the relay account's verified email address, with no link from the host. The setting "Allow pairing by email" is on by default. `flockdeck remote email-pairing on|off`, and Settings > Remote and account, change it. It is turned on only at the computer (the shell or a local connection), and off there or from an Owner device with `devices.setEmailPairing`. It is kept in `devices.json`, and the host tells the relay on each control connection and after each change (8.2).
+
+1. The device makes a 32-byte binding secret, keeps it, and asks the relay for a link for the account's address (8.3). The relay mails `<client origin>/pair/email#<link code>` to an address that has an account, and answers the same for every address.
+2. Opened on that device, the page sends the link code with the binding secret. The relay answers with the account's connected hosts that have the setting on.
+3. For each host, the device makes a new identity (section 3) and asks the relay for a tunnel, stating its identity's fingerprint. The relay sends the host `open` with `emailPair` and that fingerprint (8.2).
+4. The host takes only `flockdeck-pair/1` on that tunnel, and only from a certificate and Ed25519 key whose fingerprint is the stated one, refused otherwise with the reason `stated_key`. The device takes the host's keys from the handshake; there is no link fingerprint to check them against.
+5. The device sends `{"pair":{"name":"…","passkey":{…}}}`, with no secret. With the setting on, the host stores the device verified, as Watch, with `addedBy` and `verifiedBy` `email`, records a notice of kind `email` and an audit line, registers its route, and replies `pending` with the route and then `verified` (5.2 steps 7 and 10). With the setting off it closes the connection and stores nothing.
+6. The device pins the host's keys and shows the safety code (5.3). The host lists the device as paired by email, with the same code.
+
+What this rests on. A link pairing carries the host's fingerprint from the host, so the device checks whom it reached, and the owner's comparison of codes is what admits the device. Pairing by email has neither: the relay states the device's key to the host, and the device takes the host's key from a connection the relay joins. So with the setting on, a relay that did not follow this protocol could pair a key of its own as a Watch device, or stand between a device and the host it pairs with, until the safety codes are compared. Comparing the safety code on the device with the one the host lists for it gives the same assurance as a link pairing. A host with the setting off takes no device this way, and the rest of this specification applies unchanged to a device paired by email once it is paired: it connects on `flockdeck/1` with its pinned keys, and is raised to Owner, revoked or listed as any other.
+
 ## 6. Device list, roles and revocation
 
 ### 6.1 The list
 
-The host's device list is the only authority. The relay cannot add a device: a route (8.4) lets bytes reach the host and nothing more.
+The host's device list is the only authority. The relay cannot add a device, except as a Watch device by email pairing on a host that has it on (5.7): a route (8.4) lets bytes reach the host and nothing more.
 
 Each entry in `devices.json` holds: id, name, role, both public keys, the passkey if any, `addedAt`, `expiresAt` (while pending), `verifiedAt`, `firstSeen` (first time it reached `ready`), `lastSeen`, `roleRaisedAt`, `addedBy` and `verifiedBy` (`shell` or a device id), the relay route id and the SHA-384 of the route token, and the push subscription if the device has one (8.8). The token itself is not kept: `PUT /host/routes` (8.4) needs only the hash. The file also holds the notices (6.5).
 
@@ -678,14 +692,16 @@ The host authenticates with the host credential it got when it registered with t
 |---|---|---|
 | relay | `{"type":"open","tunnel":"<id>","routeId":"…"}` | A device wants a connection |
 | relay | `{"type":"open","tunnel":"<id>","pair":true}` | Someone used the open rendezvous |
+| relay | `{"type":"open","tunnel":"<id>","emailPair":{"fingerprint":"…"}}` | A device pairing by email, with its identity's fingerprint (5.7) |
 | relay | `{"type":"closed","tunnel":"<id>"}` | Gone before the host answered |
 | host | `{"type":"reject","tunnel":"<id>"}` | The host will not take it |
+| host | `{"type":"emailPairing","on":true}` | Whether it takes devices paired by email; sent on each connection and after each change, by a host that can take them |
 
 For each `open`, the host dials `GET /host/tunnels/<tunnel>` (WebSocket) within 10 seconds. The relay joins it to the waiting device socket. A tunnel id is single use and valid only for that host.
 
 A second control connection for a host replaces the first, which is closed with 4002. Close code 4001 means the credential is no longer accepted: stop retrying. For other closes the host reconnects with exponential backoff from 1 second to 60 seconds, with jitter. A relay that is restarting closes the control connection with 1001 (going away) and answers new ones with 503 and the code `restarting` until it is back. After either, the host tries every half a second to one and a half seconds, spread at random, for about a minute, then backs off as before. It does this again only after a connection has stayed up for 60 seconds. After a reconnect it sends its full route set (8.4).
 
-What the relay says is advice. `routeId` and `pair` do not decide anything on the host: the TLS ALPN, certificate and secret do. The relay never supplies the client origin or the relying party id (section 1).
+What the relay says is advice. `routeId` and `pair` do not decide anything on the host: the TLS ALPN, certificate and secret do. `emailPair` decides which key a tunnel may pair, on a host that takes pairing by email (5.7). The relay never supplies the client origin or the relying party id (section 1).
 
 ### 8.3 Pairing rendezvous
 
@@ -696,6 +712,16 @@ What the relay says is advice. `routeId` and `pair` do not decide anything on th
 | `GET /pair` (WebSocket) | device | First message, text: `{"rendezvous":"…"}` |
 
 The relay consumes a rendezvous on its first use. If the host is connected it sends `open` with `pair`, and the device socket gets `{"type":"ready"}` once the host has dialled. Unknown, used and expired are the same answer (close 4004).
+
+Pairing by email (5.7) uses two more device sockets. Each takes one text message.
+
+| Call | First message | Answer |
+|---|---|---|
+| `GET /email-pair` | `{"request":{"email":"…","bind":"<32 bytes>"}}` | `{"type":"sent","expiresAt":"…"}` for every address, then a close. The link lasts 10 minutes |
+| `GET /email-pair` | `{"open":{"link":"…","bind":"<32 bytes>"}}` | `{"type":"desktops","session":"…","desktops":[{"id":"…","name":"…"}],"expiresAt":"…"}`. A link that is unknown, used, expired or sent with another `bind` is closed with 4004; three opens with another `bind` end it |
+| `GET /email-pair/connect` | `{"session":"…","host":"<id>","fingerprint":"<SHA-384>"}` | As `/connect`: `{"type":"ready"}` once the host has dialled, then tunnel bytes. Each host once per session |
+
+A relay that sends no mail closes `/email-pair` with 4010. The mail goes only to an address that has an account, and only after the answer. Requests count against the relay's limits on verification emails, for the client and for the address.
 
 ### 8.4 Routes and device connection
 
@@ -779,6 +805,8 @@ Channel, each refusal with its own test:
 - Fuzzing of the record and frame parsers for a fixed short time.
 
 Pairing and trust:
+
+- Pairing by email (5.7): with the setting off the device is refused and nothing is stored; a fresh host takes one, as Watch; a statement for another key is refused (`stated_key`); a pairing message with a secret is refused; only a local caller turns the setting on, an Owner device may turn it off and a Watch device may do neither; the setting survives a restart and reaches the relay on connect and on change. On the relay: a reused link, an expired link and a link opened with another binding are refused, and an unknown address gets the same answer as a known one and no mail.
 
 - Expired, reused and wrong secret; five wrong secrets; two connections with the right secret at once; fingerprint mismatch (secret not sent).
 - A new link removes older pending devices; a pending device times out, also across a restart.

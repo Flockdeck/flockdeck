@@ -36,6 +36,8 @@ const remoteUsage = `usage: flockdeck remote <command>
   revoke <device>               remove a device and those it added
   list                          the paired devices
   notices [--seen]              recent device changes; --seen marks them read
+  email-pairing [on|off]        whether a device can pair by an emailed link,
+                                as Watch; on by default
   desktops                      the desktops on the relay account
   remove [desktop]              take a desktop off the account, or this
                                 one if none is named; what it added stays
@@ -79,7 +81,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		origin = set.String("client-origin", "", "where the browser client is hosted, for your own hosting")
 	case "notices":
 		seen = set.Bool("seen", false, "acknowledge them")
-	case "disable", "status", "pair", "verify", "role", "revoke", "list", "desktops", "remove", "delete-account":
+	case "disable", "status", "pair", "verify", "role", "revoke", "list", "desktops", "remove", "delete-account", "email-pairing":
 	default:
 		fmt.Fprintf(stderr, "flockdeck: unknown remote command %q\n%s", op, remoteUsage)
 		return 2
@@ -88,7 +90,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return 2
 	}
 	rest = set.Args()
-	most := map[string]int{"verify": 1, "role": 2, "revoke": 1, "remove": 1}[op]
+	most := map[string]int{"verify": 1, "role": 2, "revoke": 1, "remove": 1, "email-pairing": 1}[op]
 	if len(rest) > most || (op == "role" && len(rest) != 2) {
 		fmt.Fprint(stderr, remoteUsage)
 		return 2
@@ -100,7 +102,8 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 
 	seenSet := op == "notices" && *seen
 	originSet := op == "enable" && *origin != ""
-	if err := refuseHere(op, seenSet || originSet); err != nil {
+	emailOn := op == "email-pairing" && len(rest) == 1 && strings.EqualFold(rest[0], "on")
+	if err := refuseHere(op, seenSet || originSet || emailOn); err != nil {
 		return fail(err)
 	}
 	terminal := isTerminal(stdin)
@@ -190,6 +193,25 @@ func (c *remoteCmd) run(ctx context.Context, op string, rest []string, q trust.R
 		return c.removeDesktop(ctx, strings.Join(rest, ""))
 	case "delete-account":
 		return c.deleteAccount(ctx)
+	case "email-pairing":
+		return c.emailPairing(ctx, strings.ToLower(strings.Join(rest, "")))
+	}
+	return nil
+}
+
+// emailPairing shows the email pairing setting, or sets it to to.
+func (c *remoteCmd) emailPairing(ctx context.Context, to string) error {
+	if to != "" && to != "on" && to != "off" {
+		return errors.New("email-pairing takes on or off")
+	}
+	r, err := c.do(ctx, "email-pairing", trust.Request{EmailPairing: to})
+	if err != nil {
+		return err
+	}
+	if r.EmailPairing != nil && *r.EmailPairing {
+		fmt.Fprintln(c.out, "Pairing by email is on. A device can pair with this computer, as Watch, by a link emailed to the account's address.")
+	} else {
+		fmt.Fprintln(c.out, "Pairing by email is off. Devices pair with this computer by the link from flockdeck remote pair.")
 	}
 	return nil
 }
