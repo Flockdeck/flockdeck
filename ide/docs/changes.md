@@ -50,6 +50,12 @@ Fixes:
   row's place in its folder or list, and the arrow keys, Home and End
   reach every row. Typing the start of a file's name in either list
   moves to that file, even when it is out of sight.
+- The phone and the remote client show their first screen sooner. The
+  window read its projects, sessions, settings and the open project one
+  after another, 13 round trips; it now sends them together, so on a
+  link with 150 ms round trips the project's changes show 0.5 s after
+  opening instead of 2.2 s. A reconnect reads everything again the same
+  way.
 
 ## v1.0.11 (11 December 2026)
 
