@@ -138,6 +138,11 @@ func headBranch(dir string) string {
 	if !ok {
 		return ""
 	}
+	// A repository that keeps its refs in reftable has the placeholder
+	// ".invalid" here, and only git can say its branch.
+	if ref == ".invalid" {
+		return gitx.CurrentBranch(dir)
+	}
 	return ref
 }
 

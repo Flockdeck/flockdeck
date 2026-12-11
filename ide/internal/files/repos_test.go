@@ -152,3 +152,20 @@ func TestAWorktreeIsFoundInAProjectOpenedThroughALink(t *testing.T) {
 		t.Fatalf("Checkout(%q) in a project opened at %q = %q, %v", tree, x.Root, got, err)
 	}
 }
+
+// A repository whose refs are kept in reftable has "refs/heads/.invalid" in
+// its .git/HEAD file, a name no branch can have, and that is not given as
+// its branch.
+func TestTheBranchOfAReftableRepositoryIsNotItsPlaceholder(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	git(t, filepath.Join(root, "web"), "config", "core.repositoryformatversion", "1")
+	git(t, filepath.Join(root, "web"), "config", "extensions.refStorage", "reftable")
+	if err := os.WriteFile(filepath.Join(root, "web", ".git", "HEAD"), []byte("ref: refs/heads/.invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range Repos(root) {
+		if r.Path == "web" && r.Branch == ".invalid" {
+			t.Fatalf("web's branch is %q", r.Branch)
+		}
+	}
+}
