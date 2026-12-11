@@ -20,6 +20,10 @@ Fixes:
   ending of a file written with CRLF, or a lone CR, to LF when it is
   saved.
 
+- A file whose read ends short of the size the host gave is not opened
+  for editing, so it cannot be saved over the whole file. Local history
+  versions and downloads are checked the same way.
+
 - Tags: the git log shows them beside their commits and makes a
   lightweight or annotated tag from a commit's menu, and Branches lists
   them, to push or delete. Deleting a tag on the remote asks twice.

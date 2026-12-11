@@ -29,14 +29,14 @@ export const entryLabel = (e: HistoryEntry, now?: Date) => `${whenLabel(e.at, no
 /** A kept version's text. */
 export async function readVersion(transport: Transport, ref: FileRef, id: string): Promise<string> {
   const r = await transport.call("history.read", { ...ref, id });
-  return asText(await readAll(transport.stream(r.stream))) ?? "";
+  return asText(await readAll(transport.stream(r.stream), r.size)) ?? "";
 }
 
 /** The file as it is now: empty when it is gone. */
 export async function readNow(transport: Transport, ref: FileRef): Promise<string> {
   try {
     const r = await transport.call("files.read", ref);
-    return asText(await readAll(transport.stream(r.stream))) ?? "";
+    return asText(await readAll(transport.stream(r.stream), r.size)) ?? "";
   } catch (e) {
     if (e instanceof HostError && e.code === "not_found") return "";
     throw e;

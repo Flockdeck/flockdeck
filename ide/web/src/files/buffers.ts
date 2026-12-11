@@ -88,7 +88,7 @@ export class Buffers {
   async #read(ref: FileRef): Promise<Read> {
     try {
       const r = await this.#transport.call("files.read", params(ref));
-      const text = asText(await readAll(this.#transport.stream(r.stream)));
+      const text = asText(await readAll(this.#transport.stream(r.stream), r.size));
       return text === undefined ? { kind: "binary", version: r.version } : { kind: "text", version: r.version, text };
     } catch (e) {
       if (e instanceof HostError && e.code === "not_found") return { kind: "gone" };
