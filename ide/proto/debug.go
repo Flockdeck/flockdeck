@@ -10,8 +10,11 @@ const (
 	MaxDebugVariables = 100
 	// MaxDebugFrames is the most frames one debug.stack returns.
 	MaxDebugFrames = 200
-	// MaxDebugExpression is the longest watch expression, in bytes.
+	// MaxDebugExpression is the longest watch expression, breakpoint condition
+	// or log message, in bytes.
 	MaxDebugExpression = 1000
+	// MaxDebugThreads is the most threads, or goroutines, debug.threads lists.
+	MaxDebugThreads = 1000
 )
 
 // DebugEvaluateParams evaluates a watch expression in a stopped frame.
@@ -111,13 +114,32 @@ type DebugVariables struct {
 	Variables []DebugVariable `json:"variables"`
 }
 
-// DebugFileBreakpoints is the lines of one file that have a breakpoint,
-// counted from 1, path relative to the checkout. Unplaced is those of them a
-// running session's debugger could not place, such as a line with no code.
+// DebugBreakpoint is a breakpoint on a line, counted from 1. It stops only
+// when Condition, if set, is true, and when the count of hits meets Hits, such
+// as "5", ">= 5" or "% 5". With Log set it stops nowhere: it writes the
+// message to the debug terminal, each {expression} in it replaced by its
+// value. Conditions and log parts follow the rule for watches.
+type DebugBreakpoint struct {
+	Line      int    `json:"line"`
+	Condition string `json:"condition,omitempty"`
+	Hits      string `json:"hits,omitempty"`
+	Log       string `json:"log,omitempty"`
+}
+
+// DebugUnplaced is a breakpoint a running session's debugger did not take,
+// such as one on a line with no code or with a condition that does not parse,
+// and the debugger's reason.
+type DebugUnplaced struct {
+	Line    int    `json:"line"`
+	Message string `json:"message,omitempty"`
+}
+
+// DebugFileBreakpoints is the breakpoints of one file, path relative to the
+// checkout, in line order.
 type DebugFileBreakpoints struct {
-	Path     string `json:"path"`
-	Lines    []int  `json:"lines"`
-	Unplaced []int  `json:"unplaced,omitempty"`
+	Path        string            `json:"path"`
+	Breakpoints []DebugBreakpoint `json:"breakpoints"`
+	Unplaced    []DebugUnplaced   `json:"unplaced,omitempty"`
 }
 
 // DebugBreakpoints is a project's breakpoints, which every checkout of it
@@ -126,11 +148,31 @@ type DebugBreakpoints struct {
 	Files []DebugFileBreakpoints `json:"files"`
 }
 
-// DebugSetBreakpointsParams sets the breakpoints of one file; no lines clears it.
+// DebugSetBreakpointsParams sets the breakpoints of one file; none clears it.
 type DebugSetBreakpointsParams struct {
-	ProjectID string `json:"projectId"`
-	Path      string `json:"path"`
-	Lines     []int  `json:"lines"`
+	ProjectID   string            `json:"projectId"`
+	Path        string            `json:"path"`
+	Breakpoints []DebugBreakpoint `json:"breakpoints"`
+}
+
+// DebugRunToParams runs a thread until it reaches a line of a file of the
+// checkout, or stops sooner at a breakpoint.
+type DebugRunToParams struct {
+	Session string `json:"session"`
+	Thread  int    `json:"thread"`
+	Path    string `json:"path"`
+	Line    int    `json:"line"`
+}
+
+// DebugThread is a thread of the program; in Go, a goroutine.
+type DebugThread struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// DebugThreads is a stopped program's threads, at most MaxDebugThreads.
+type DebugThreads struct {
+	Threads []DebugThread `json:"threads"`
 }
 
 // Debug session states.

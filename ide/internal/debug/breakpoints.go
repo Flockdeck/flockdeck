@@ -13,36 +13,36 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// Lines is a project's breakpoints: by path relative to the checkout, the
-// lines counted from 1, in order.
-type Lines map[string][]int
+// Files is a project's breakpoints: by path relative to the checkout, in
+// line order, one a line.
+type Files map[string][]proto.DebugBreakpoint
 
 // BreakpointStore keeps every project's breakpoints, by project id.
 type BreakpointStore interface {
-	Load() (map[string]Lines, error)
-	Save(map[string]Lines) error
+	Load() (map[string]Files, error)
+	Save(map[string]Files) error
 }
 
 // BreakpointFile is a BreakpointStore in one JSON file. A damaged one is set
 // aside and read as empty: breakpoints are easily set again.
 type BreakpointFile string
 
-func (f BreakpointFile) Load() (map[string]Lines, error) {
-	all := map[string]Lines{}
+func (f BreakpointFile) Load() (map[string]Files, error) {
+	all := map[string]Files{}
 	_, _, err := statefile.Recover(string(f), &all)
 	if all == nil {
-		all = map[string]Lines{}
+		all = map[string]Files{}
 	}
 	return all, err
 }
 
-func (f BreakpointFile) Save(all map[string]Lines) error { return statefile.Save(string(f), all) }
+func (f BreakpointFile) Save(all map[string]Files) error { return statefile.Save(string(f), all) }
 
 // Breakpoints holds the breakpoints of every project.
 type Breakpoints struct {
 	store BreakpointStore
 	mu    sync.Mutex
-	all   map[string]Lines
+	all   map[string]Files
 }
 
 // OpenBreakpoints reads what store keeps.
@@ -55,39 +55,47 @@ func OpenBreakpoints(store BreakpointStore) (*Breakpoints, error) {
 }
 
 // Of is a copy of a project's breakpoints.
-func (b *Breakpoints) Of(project string) Lines {
+func (b *Breakpoints) Of(project string) Files {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	out := Lines{}
-	for p, lines := range b.all[project] {
-		out[p] = slices.Clone(lines)
+	out := Files{}
+	for p, bps := range b.all[project] {
+		out[p] = slices.Clone(bps)
 	}
 	return out
 }
 
-// Set replaces the breakpoints of one file and returns the lines kept: in
-// order, each once.
-func (b *Breakpoints) Set(project, path string, lines []int) ([]int, error) {
+// Set replaces the breakpoints of one file and returns those kept: in line
+// order, the last of any on the same line.
+func (b *Breakpoints) Set(project, path string, bps []proto.DebugBreakpoint) ([]proto.DebugBreakpoint, error) {
 	clean, err := files.Clean(path)
 	// The API's paths use forward slashes on every system.
 	clean = filepath.ToSlash(clean)
 	if err != nil || clean == "" || clean == "." || slices.ContainsFunc(strings.Split(clean, "/"), func(s string) bool { return strings.EqualFold(s, ".git") }) {
 		return nil, api.Errorf(proto.CodeInvalid, "a breakpoint needs a file in the checkout")
 	}
-	lines = slices.Compact(slices.Sorted(slices.Values(lines)))
-	if len(lines) > 0 && lines[0] < 1 {
-		return nil, api.Errorf(proto.CodeInvalid, "a line is counted from 1")
+	byLine := map[int]proto.DebugBreakpoint{}
+	for _, bp := range bps {
+		kept, err := checked(bp)
+		if err != nil {
+			return nil, err
+		}
+		byLine[kept.Line] = kept
+	}
+	kept := make([]proto.DebugBreakpoint, 0, len(byLine))
+	for _, line := range slices.Sorted(maps.Keys(byLine)) {
+		kept = append(kept, byLine[line])
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	mine := maps.Clone(b.all[project])
 	if mine == nil {
-		mine = Lines{}
+		mine = Files{}
 	}
-	if len(lines) == 0 {
+	if len(kept) == 0 {
 		delete(mine, clean)
 	} else {
-		mine[clean] = lines
+		mine[clean] = kept
 	}
 	count := 0
 	for _, l := range mine {
@@ -106,7 +114,7 @@ func (b *Breakpoints) Set(project, path string, lines []int) ([]int, error) {
 		return nil, err
 	}
 	b.all = all
-	return lines, nil
+	return kept, nil
 }
 
 // Forget removes the breakpoints of projects known says are gone.
@@ -114,7 +122,7 @@ func (b *Breakpoints) Forget(known func(project string) bool) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	all := maps.Clone(b.all)
-	maps.DeleteFunc(all, func(project string, _ Lines) bool { return !known(project) })
+	maps.DeleteFunc(all, func(project string, _ Files) bool { return !known(project) })
 	if len(all) == len(b.all) {
 		return nil
 	}
@@ -126,10 +134,10 @@ func (b *Breakpoints) Forget(known func(project string) bool) error {
 }
 
 // listed is a project's breakpoints as the methods give them, by path.
-func listed(lines Lines, unplaced map[string][]int) proto.DebugBreakpoints {
+func listed(files Files, unplaced map[string][]proto.DebugUnplaced) proto.DebugBreakpoints {
 	out := proto.DebugBreakpoints{Files: []proto.DebugFileBreakpoints{}}
-	for _, p := range slices.Sorted(maps.Keys(lines)) {
-		out.Files = append(out.Files, proto.DebugFileBreakpoints{Path: p, Lines: lines[p], Unplaced: unplaced[p]})
+	for _, p := range slices.Sorted(maps.Keys(files)) {
+		out.Files = append(out.Files, proto.DebugFileBreakpoints{Path: p, Breakpoints: files[p], Unplaced: unplaced[p]})
 	}
 	return out
 }

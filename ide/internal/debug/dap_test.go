@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jmwri/flockdeck/ide/proto"
 	"net"
 	"path/filepath"
 	"reflect"
@@ -39,24 +40,44 @@ func TestTheClientRefusesReverseRequestsAndOversizedMessages(t *testing.T) {
 func TestBreakpointsAreKeptPerProjectInOrder(t *testing.T) {
 	file := BreakpointFile(filepath.Join(t.TempDir(), "breakpoints.json"))
 	b, _ := OpenBreakpoints(file)
-	if lines, err := b.Set("p", "cmd/main.go", []int{9, 3, 9}); err != nil || !reflect.DeepEqual(lines, []int{3, 9}) {
-		t.Fatalf("kept %v, %v", lines, err)
+	kept, err := b.Set("p", "cmd/main.go", []proto.DebugBreakpoint{{Line: 9}, {Line: 3}, {Line: 9, Condition: " i > 2 ", Hits: ">= 2"}})
+	if want := []proto.DebugBreakpoint{{Line: 3}, {Line: 9, Condition: "i > 2", Hits: ">= 2"}}; err != nil || !reflect.DeepEqual(kept, want) {
+		t.Fatalf("kept %v, %v", kept, err)
 	}
 	for _, path := range []string{"../x.go", ".git/config", "a/.git/hooks/x", ".GIT/x", ""} {
-		if _, err := b.Set("p", path, []int{1}); err == nil {
+		if _, err := b.Set("p", path, at(1)); err == nil {
 			t.Errorf("%q was taken", path)
 		}
 	}
-	if _, err := b.Set("p", "a.go", []int{0}); err == nil {
-		t.Error("line 0 was taken")
+	for _, bp := range []proto.DebugBreakpoint{
+		{Line: 0},
+		{Line: 1, Condition: "call f()"},
+		{Line: 1, Condition: "dlv config"},
+		{Line: 1, Hits: "five"},
+		{Line: 1, Hits: "=> 5"},
+		{Line: 1, Log: "n is {call f()}"},
+		{Line: 1, Log: "n is {n"},
+		{Line: 1, Log: "n is n}"},
+		{Line: 1, Log: "{}"},
+		{Line: 1, Log: strings.Repeat("x", proto.MaxDebugExpression+1)},
+	} {
+		if _, err := b.Set("p", "a.go", []proto.DebugBreakpoint{bp}); err == nil {
+			t.Errorf("%+v was taken", bp)
+		}
 	}
+	for _, bp := range []proto.DebugBreakpoint{{Line: 1, Hits: "% 3"}, {Line: 1, Hits: "7"}, {Line: 1, Log: "n is {n}, caller {caller}"}} {
+		if _, err := b.Set("p", "ok.go", []proto.DebugBreakpoint{bp}); err != nil {
+			t.Errorf("%+v was refused: %v", bp, err)
+		}
+	}
+	b.Set("p", "ok.go", nil)
 	again, _ := OpenBreakpoints(file)
-	if got := again.Of("p"); !reflect.DeepEqual(got, Lines{"cmd/main.go": {3, 9}}) || len(again.Of("q")) != 0 {
+	if got := again.Of("p"); !reflect.DeepEqual(got, Files{"cmd/main.go": kept}) || len(again.Of("q")) != 0 {
 		t.Errorf("after reopening: %v", got)
 	}
-	many := make([]int, 501)
+	many := make([]proto.DebugBreakpoint, 501)
 	for i := range many {
-		many[i] = i + 1
+		many[i].Line = i + 1
 	}
 	if _, err := b.Set("p", "big.go", many); err == nil || !strings.Contains(err.Error(), "500") {
 		t.Errorf("501 breakpoints: %v", err)

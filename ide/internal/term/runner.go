@@ -27,6 +27,14 @@ func (r Runner) Launch(project, dir, title, command string, cols, rows int) (pro
 	return t.Info(), t.PID(), nil
 }
 
+// Print shows text in a shell of the project, as its output. A terminal that
+// is gone, or is not one of the project's, is left.
+func (r Runner) Print(project, id, text string) {
+	if t, err := r.M.Get(id); err == nil && t.project == project {
+		t.Print(text)
+	}
+}
+
 // Close ends a shell of the project. A terminal that is gone, or is not one
 // of the project's shells, such as a session's, is left.
 func (r Runner) Close(project, id string) {

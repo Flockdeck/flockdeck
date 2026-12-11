@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -28,6 +29,7 @@ type session struct {
 	g        *Debugger
 	endpoint *endpoint
 	dir, at  string // the checkout, and the folder the program runs in
+	terminal string // the terminal the adapter and program run in
 
 	initialized chan struct{}
 	initOnce    sync.Once
@@ -38,8 +40,10 @@ type session struct {
 	stops int // counts stops and resumes, so a late stop does not win
 	ended bool
 	exit  *int
-	// unplaced is, by path, the breakpoint lines the adapter could not place.
-	unplaced map[string][]int
+	// unplaced is, by path, the breakpoints the adapter did not take.
+	unplaced map[string][]proto.DebugUnplaced
+	// runningTo is the file whose breakpoints have one added by runTo.
+	runningTo string
 }
 
 // run connects to the adapter, launches the program with the project's
@@ -108,8 +112,8 @@ func (s *session) launch(c *client, l GoLaunch) error {
 		return c.failure()
 	}
 	told := false
-	for path, lines := range s.g.d.Breakpoints.Of(s.state.ProjectID) {
-		changed, err := s.sendBreakpoints(ctx, c, path, lines)
+	for path, bps := range s.g.d.Breakpoints.Of(s.state.ProjectID) {
+		changed, err := s.sendBreakpoints(ctx, c, path, bps)
 		if err != nil {
 			s.g.d.Log.Printf("debug: breakpoints of %s: %v", path, err)
 		}
@@ -154,6 +158,17 @@ func (s *session) follow(c *client) {
 			go s.stopped(c, n, b.Reason, b.ThreadID)
 		case "continued":
 			s.resumed()
+		case "output":
+			// Program output goes straight to the terminal; what comes here in
+			// these categories is from logpoints. Delve's own notes are left.
+			var b struct {
+				Category string `json:"category"`
+				Output   string `json:"output"`
+			}
+			_ = json.Unmarshal(m.Body, &b)
+			if b.Category == "stdout" || b.Category == "stderr" {
+				s.printLog(b.Output)
+			}
 		case "exited":
 			var b struct {
 				ExitCode int `json:"exitCode"`
@@ -180,6 +195,13 @@ func (s *session) follow(c *client) {
 // stopped finds where the thread stopped and says so, unless the program has
 // moved on since.
 func (s *session) stopped(c *client, n int, reason string, thread int) {
+	s.mu.Lock()
+	to := s.runningTo
+	s.runningTo = ""
+	s.mu.Unlock()
+	if to != "" {
+		s.putBack(to)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), askWithin)
 	defer cancel()
 	var top struct {
@@ -414,53 +436,73 @@ func (s *session) variables(ctx context.Context, p proto.DebugVariablesParams) (
 
 // setBreakpoints hands a file's breakpoints to the adapter, once it is
 // connected, and says whether what the window shows changed.
-func (s *session) setBreakpoints(ctx context.Context, path string, lines []int) (bool, error) {
+func (s *session) setBreakpoints(ctx context.Context, path string, bps []proto.DebugBreakpoint) (bool, error) {
 	c, err := s.connected()
 	if err != nil {
 		return false, nil // they go with the launch
 	}
-	return s.sendBreakpoints(ctx, c, path, lines)
+	return s.sendBreakpoints(ctx, c, path, bps)
 }
 
-// sendBreakpoints sets one file's breakpoints in the adapter. A line it
-// moved, say to the next statement, is moved in the store, and one it could
-// not place is noted. It says whether either changed what the window shows.
-func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, lines []int) (bool, error) {
-	bps := make([]map[string]int, len(lines))
-	for i, l := range lines {
-		bps[i] = map[string]int{"line": l}
+// placed is the adapter's answer for one breakpoint.
+type placed struct {
+	Verified bool   `json:"verified"`
+	Line     int    `json:"line"`
+	Message  string `json:"message"`
+}
+
+// place sets one file's breakpoints in the adapter, which answers for each in
+// the order sent.
+func (s *session) place(ctx context.Context, c *client, path string, bps []proto.DebugBreakpoint) ([]placed, error) {
+	sent := make([]map[string]any, len(bps))
+	for i, bp := range bps {
+		b := map[string]any{"line": bp.Line}
+		for key, v := range map[string]string{"condition": bp.Condition, "hitCondition": bp.Hits, "logMessage": bp.Log} {
+			if v != "" {
+				b[key] = v
+			}
+		}
+		sent[i] = b
 	}
 	source := map[string]string{"path": filepath.Join(s.dir, filepath.FromSlash(path))}
 	var b struct {
-		Breakpoints []struct {
-			Verified bool `json:"verified"`
-			Line     int  `json:"line"`
-		} `json:"breakpoints"`
+		Breakpoints []placed `json:"breakpoints"`
 	}
-	if err := c.call(ctx, "setBreakpoints", map[string]any{"source": source, "breakpoints": bps}, &b); err != nil {
+	if err := c.call(ctx, "setBreakpoints", map[string]any{"source": source, "breakpoints": sent}, &b); err != nil {
+		return nil, err
+	}
+	return b.Breakpoints[:min(len(b.Breakpoints), len(bps))], nil
+}
+
+// sendBreakpoints sets one file's breakpoints in the adapter. A line it
+// moved, say to the next statement, is moved in the store, and one it did not
+// take is noted with its reason. It says whether either changed what the
+// window shows.
+func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, bps []proto.DebugBreakpoint) (bool, error) {
+	answers, err := s.place(ctx, c, path, bps)
+	if err != nil {
 		return false, err
 	}
-	var unplaced []int
-	placed := slices.Clone(lines)
-	moved := false
-	// The answer lists the breakpoints in the order they were sent.
-	for i, bp := range b.Breakpoints[:min(len(b.Breakpoints), len(lines))] {
+	var unplaced []proto.DebugUnplaced
+	moved := slices.Clone(bps)
+	changed := false
+	for i, a := range answers {
 		switch {
-		case !bp.Verified:
-			unplaced = append(unplaced, lines[i])
-		case bp.Line > 0 && bp.Line != lines[i]:
-			placed[i], moved = bp.Line, true
+		case !a.Verified:
+			unplaced = append(unplaced, proto.DebugUnplaced{Line: bps[i].Line, Message: cut(a.Message, maxName)})
+		case a.Line > 0 && a.Line != bps[i].Line:
+			moved[i].Line, changed = a.Line, true
 		}
 	}
-	if moved {
-		if _, err := s.g.d.Breakpoints.Set(s.state.ProjectID, path, placed); err != nil {
+	if changed {
+		if _, err := s.g.d.Breakpoints.Set(s.state.ProjectID, path, moved); err != nil {
 			s.g.d.Log.Printf("debug: moving breakpoints of %s: %v", path, err)
 		}
 	}
 	s.mu.Lock()
 	was := s.unplaced[path]
 	if s.unplaced == nil {
-		s.unplaced = map[string][]int{}
+		s.unplaced = map[string][]proto.DebugUnplaced{}
 	}
 	if len(unplaced) == 0 {
 		delete(s.unplaced, path)
@@ -468,35 +510,114 @@ func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, l
 		s.unplaced[path] = unplaced
 	}
 	s.mu.Unlock()
-	return moved || !slices.Equal(was, unplaced), nil
+	return changed || !slices.Equal(was, unplaced), nil
 }
 
-// unplacedLines is, by path, the breakpoints the adapter could not place.
-func (s *session) unplacedLines() map[string][]int {
+// unplacedLines is, by path, the breakpoints the adapter did not take.
+func (s *session) unplacedLines() map[string][]proto.DebugUnplaced {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := map[string][]int{}
-	for p, l := range s.unplaced {
-		out[p] = slices.Clone(l)
+	out := map[string][]proto.DebugUnplaced{}
+	for p, u := range s.unplaced {
+		out[p] = slices.Clone(u)
 	}
 	return out
 }
 
-// pause stops the running program, by its first thread.
-func (s *session) pause(ctx context.Context) error {
+// runTo continues a thread with a breakpoint added at a line, which goes again
+// at the next stop or the end, whichever comes first.
+func (s *session) runTo(ctx context.Context, p proto.DebugRunToParams) error {
+	path, err := files.Clean(p.Path)
+	path = filepath.ToSlash(path)
+	if err != nil || path == "" || path == "." || p.Line < 1 {
+		return api.Errorf(proto.CodeInvalid, "run to a line of a file in the checkout")
+	}
+	c, err := s.connected()
+	if err != nil {
+		return err
+	}
+	if s.current().State != proto.DebugStopped {
+		return api.Errorf(proto.CodeConflict, "the program is not stopped")
+	}
+	bps := s.g.d.Breakpoints.Of(s.state.ProjectID)[path]
+	if !slices.ContainsFunc(bps, func(b proto.DebugBreakpoint) bool { return b.Line == p.Line }) {
+		with := append(slices.Clone(bps), proto.DebugBreakpoint{Line: p.Line})
+		answers, err := s.place(ctx, c, path, with)
+		if err != nil {
+			return api.Errorf(proto.CodeUnavailable, "the debugger: %s", err.Error())
+		}
+		if a := answers[len(answers)-1:]; len(a) == 0 || !a[0].Verified {
+			s.putBack(path)
+			return api.Errorf(proto.CodeInvalid, "the program cannot stop at line %d", p.Line)
+		}
+		s.mu.Lock()
+		s.runningTo = path
+		s.mu.Unlock()
+	}
+	return s.step(ctx, "continue", p.Thread)
+}
+
+// putBack sets a file's breakpoints as kept again, after a run to a line.
+func (s *session) putBack(path string) {
+	c, err := s.connected()
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), askWithin)
+	defer cancel()
+	if _, err := s.place(ctx, c, path, s.g.d.Breakpoints.Of(s.state.ProjectID)[path]); err != nil {
+		s.g.d.Log.Printf("debug: putting back the breakpoints of %s: %v", path, err)
+	}
+}
+
+// threads is the stopped program's threads; in Go, its goroutines.
+func (s *session) threads(ctx context.Context) (proto.DebugThreads, error) {
 	var b struct {
 		Threads []struct {
-			ID int `json:"id"`
+			ID   int    `json:"id"`
+			Name string `json:"name"`
 		} `json:"threads"`
 	}
 	if err := s.ask(ctx, "threads", map[string]any{}, &b); err != nil {
-		return err
+		return proto.DebugThreads{}, err
 	}
-	thread := 1
-	if len(b.Threads) > 0 {
-		thread = b.Threads[0].ID
+	out := proto.DebugThreads{Threads: []proto.DebugThread{}}
+	for _, t := range b.Threads[:min(len(b.Threads), proto.MaxDebugThreads)] {
+		out.Threads = append(out.Threads, proto.DebugThread{ID: t.ID, Name: cut(t.Name, maxName)})
+	}
+	return out, nil
+}
+
+// pause stops the running program, by the thread named or else its first.
+// Delve stops every goroutine either way.
+func (s *session) pause(ctx context.Context, thread int) error {
+	if thread == 0 {
+		t, err := s.threads(ctx)
+		if err != nil {
+			return err
+		}
+		thread = 1
+		if len(t.Threads) > 0 {
+			thread = t.Threads[0].ID
+		}
 	}
 	return s.ask(ctx, "pause", map[string]any{"threadId": thread}, nil)
+}
+
+// printLog shows what a logpoint wrote in the session's terminal. Only text
+// and line breaks are shown, so a value cannot drive the terminal.
+func (s *session) printLog(text string) {
+	text = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' || !unicode.IsControl(r) {
+			return r
+		}
+		return -1
+	}, cut(text, maxValue))
+	if text == "" {
+		return
+	}
+	text = strings.ReplaceAll(strings.TrimSuffix(text, "\n"), "\n", "\r\n") + "\r\n"
+	s.g.d.Terminals.Print(s.state.ProjectID, s.terminal, text)
 }
 
 // evaluate reads a watch expression in a frame. It is asked in the watch
@@ -518,24 +639,3 @@ func (s *session) evaluate(ctx context.Context, p proto.DebugEvaluateParams) (pr
 	}
 	return proto.DebugVariable{Name: cut(expr, maxName), Value: cut(b.Result, maxValue), Type: cut(b.Type, maxName), Ref: b.Ref, Indexed: b.Indexed}, nil
 }
-
-// watchable refuses an expression that is empty, too long, or starts with the
-// word call or dlv, in any case.
-func watchable(expr string) error {
-	switch {
-	case expr == "":
-		return api.Errorf(proto.CodeInvalid, "type an expression to watch")
-	case len(expr) > proto.MaxDebugExpression:
-		return api.Errorf(proto.CodeTooLarge, "an expression is at most %d bytes", proto.MaxDebugExpression)
-	}
-	lower := strings.ToLower(expr)
-	for _, word := range []string{"call", "dlv"} {
-		rest, ok := strings.CutPrefix(lower, word)
-		if ok && (rest == "" || !identifier(rune(rest[0]))) {
-			return api.Errorf(proto.CodeInvalid, "a watch reads values; it cannot call a function or run a debugger command")
-		}
-	}
-	return nil
-}
-
-func identifier(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }

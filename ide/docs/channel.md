@@ -278,14 +278,16 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `debug.next` | Owner | Steps over |
 | `debug.stepIn` | Owner | Steps into |
 | `debug.stepOut` | Owner | Steps out |
-| `debug.pause` | Owner | Stops the running program where it is |
+| `debug.pause` | Owner | Stops the running program where it is; in Go every goroutine stops, and the thread named, if any, is the one shown |
+| `debug.runTo` | Owner | Runs a stopped thread to a line, through a breakpoint set until the next stop |
+| `debug.threads` | Owner | The stopped program's threads, or goroutines |
 | `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context; one that starts with `call` or `dlv` is refused |
 | `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
 | `debug.scopes` | Owner | A frame's scopes |
 | `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
 | `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
 | `debug.breakpoints` | Owner | The project's breakpoints, by file, with those a running session could not place |
-| `debug.setBreakpoints` | Owner | Sets one file's breakpoints, at most 500 a project, and hands them to a running session |
+| `debug.setBreakpoints` | Owner | Sets one file's breakpoints, at most 500 a project, each with an optional condition, hit count or log message, and hands them to a running session; a condition or `{expression}` of a log message follows the rule for `debug.evaluate` |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
