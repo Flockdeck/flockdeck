@@ -69,7 +69,18 @@ Features:
   the computer's folders from the home folder. Only an owner device can
   list them, and Flockdeck's own state folder is never listed.
 - Settings shows a new pairing link with its QR code, for the other
-  device's camera, as `flockdeck remote pair` does in a terminal.
+  device's camera, as `flockdeck remote pair` does in a terminal. The
+  code comes first, large, with Copy link after it and a countdown of its
+  10 minutes; once it expires, New code makes another. When a device
+  opens the link, the dialog moves on to checking its safety code.
+- While remote access is on, Settings > Remote and account shows the
+  remote page's address as a QR code, "Scan to open on your phone", and
+  `flockdeck remote enable` and `flockdeck remote status` print it with
+  its code in a terminal. A join code for another desktop comes with a QR
+  code of the code, for a phone to carry it there.
+- The remote page with no machine paired says to scan the code shown in
+  Flockdeck on the desktop, under Settings > Remote and account > Pair a
+  device.
 - A new session in a new worktree starts with its branch named
   `session-1`, or the next number no branch has, so Start session works
   at once. The name can be changed. The phone's Start does the same, in
