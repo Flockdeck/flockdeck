@@ -86,6 +86,8 @@ interface Box {
   current: CodeEditorProps;
   /** Shows a menu of the component that shows the editor now. */
   showMenu?: (at: { x: number; y: number }, items: MenuItem[]) => void;
+  /** The text this editor last gave the buffer: one that differs came from another view. */
+  sent?: string;
 }
 interface Kept {
   state: EditorState;
@@ -189,7 +191,10 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
   return EditorState.create({
     doc: p.text,
     extensions: [
-      bufferText(p.text, (text) => box.current.onChange(text)),
+      bufferText(p.text, (text) => {
+        box.sent = text;
+        box.current.onChange(text);
+      }),
       // Breakpoints left of the line numbers, as in JetBrains editors.
       debugMarks.of(p.breakpoints ? breakpointGutter((line) => box.current.onBreakpointMenu?.(line)) : []),
       stoppedField,
@@ -291,12 +296,16 @@ export function CodeEditor(props: CodeEditorProps) {
     };
   }, [props.id]);
 
+  // A new revision is text from disk or a change made for the editor; other
+  // text it did not send is an edit in another view of the file, such as a
+  // comparison beside it, and is shown here before it can be typed over.
   useEffect(() => {
     const v = view.current!;
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
     if (!syncText(v, props.text, fromOutside.of(true))) v.setState(create(latest.current, markers, stuck));
-  }, [props.revision]);
+    latest.current.sent = props.text;
+  }, [props.revision, props.text === latest.current.sent ? undefined : props.text]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: setDiagnostics.of(props.diagnostics ?? []) });

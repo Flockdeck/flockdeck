@@ -15,6 +15,9 @@ Fixes:
   stay keep their place, where the whole text was replaced and the caret
   went to the top. A bookmark or breakpoint moves with its line when lines
   are added or removed above it.
+- With a file's tab and a comparison of it open side by side, an edit in
+  one shows in the other. The file's tab kept its old text, and typing in
+  it then undid the edit made in the comparison.
 
 ## v1.0.10 (11 December 2026)
 
