@@ -5,6 +5,7 @@ package apitest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"testing"
 	"time"
@@ -123,3 +124,12 @@ func (h conn) Write(ctx context.Context, b []byte) error {
 }
 
 func (h conn) Close() error { return nil }
+
+// CodeOf is the code of the *proto.Error in err's chain, or empty.
+func CodeOf(err error) proto.Code {
+	var e *proto.Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}

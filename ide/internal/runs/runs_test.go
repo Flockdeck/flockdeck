@@ -7,19 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
-
-func codeOf(err error) proto.Code {
-	var e *proto.Error
-	if errors.As(err, &e) {
-		return e.Code
-	}
-	return ""
-}
 
 func open(t *testing.T, path string) *Book {
 	t.Helper()
@@ -51,7 +44,7 @@ func TestConfigurationsAreKeptPerProject(t *testing.T) {
 	if got := again.List("p1"); len(got) != 2 || got[0] != tests || got[1] != build {
 		t.Fatalf("after a restart %+v", got)
 	}
-	if _, err := b.Save("p1", proto.RunConfig{ID: "gone", Name: "x", Command: "y"}); codeOf(err) != proto.CodeNotFound {
+	if _, err := b.Save("p1", proto.RunConfig{ID: "gone", Name: "x", Command: "y"}); apitest.CodeOf(err) != proto.CodeNotFound {
 		t.Errorf("saving an unknown id: %v", err)
 	}
 	for range 2 {
@@ -91,7 +84,7 @@ func TestConfigurationsAreChecked(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := b.Save("p", proto.RunConfig{Name: "one more", Command: "x"}); codeOf(err) != proto.CodeTooLarge {
+	if _, err := b.Save("p", proto.RunConfig{Name: "one more", Command: "x"}); apitest.CodeOf(err) != proto.CodeTooLarge {
 		t.Errorf("past the limit: %v", err)
 	}
 }

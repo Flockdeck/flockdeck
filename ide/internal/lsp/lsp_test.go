@@ -3,7 +3,6 @@ package lsp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -436,14 +436,6 @@ func TestProblemsForAnOlderTextAreDropped(t *testing.T) {
 	}
 }
 
-func codeOf(err error) proto.Code {
-	var e *proto.Error
-	if errors.As(err, &e) {
-		return e.Code
-	}
-	return ""
-}
-
 func TestRenameIsEditsForTheClient(t *testing.T) {
 	r := newRig(t, Options{})
 	ctx := context.Background()
@@ -456,12 +448,12 @@ func TestRenameIsEditsForTheClient(t *testing.T) {
 		t.Fatalf("rename: %+v %v", a, err)
 	}
 	for name, code := range map[string]proto.Code{"none": proto.CodeNotFound, "far": proto.CodeInvalid, " ": proto.CodeInvalid, "a\nb": proto.CodeInvalid} {
-		if _, err := rename(name); codeOf(err) != code {
+		if _, err := rename(name); apitest.CodeOf(err) != code {
 			t.Errorf("%q: %v, want %s", name, err, code)
 		}
 	}
 	r.write("notes.txt", "x")
-	if _, err := r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("notes.txt"), NewName: "x"}); codeOf(err) != proto.CodeInvalid {
+	if _, err := r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("notes.txt"), NewName: "x"}); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Errorf("a file no server reads: %v", err)
 	}
 }
@@ -505,14 +497,14 @@ func TestFormatIsEditsForTheClient(t *testing.T) {
 		t.Fatalf("range: %+v %v", got, err)
 	}
 	back := proto.LSPRange{Start: rg.End, End: rg.Start}
-	if _, err := format(&back); codeOf(err) != proto.CodeInvalid {
+	if _, err := format(&back); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Errorf("a range that ends before it starts: %v", err)
 	}
-	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 0}); codeOf(err) != proto.CodeInvalid {
+	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 0}); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Errorf("no tab size: %v", err)
 	}
 	r.write("notes.txt", "x")
-	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("notes.txt"), TabSize: 4}); codeOf(err) != proto.CodeInvalid {
+	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("notes.txt"), TabSize: 4}); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Errorf("a file no server reads: %v", err)
 	}
 }
@@ -526,7 +518,7 @@ func TestAServerThatCannotFormatSaysSo(t *testing.T) {
 	r := plainRig(t)
 	r.sync("main.go", "one\n")
 	_, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 4})
-	if codeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "does not format code") {
+	if apitest.CodeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "does not format code") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -714,7 +706,7 @@ func TestRuffFormatsPython(t *testing.T) {
 	missing := newRig(t, Options{Program: func(name, _ string) (string, []string, bool) { return fake(), nil, name != "ruff" }})
 	missing.write("app.py", "x\n")
 	_, err = format(missing)
-	if codeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "ruff is not installed. Install it with: pip install ruff") {
+	if apitest.CodeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "ruff is not installed. Install it with: pip install ruff") {
 		t.Fatalf("without ruff: %v", err)
 	}
 }
@@ -886,7 +878,7 @@ func TestASymbolSearchGivesAtMostItsLimit(t *testing.T) {
 	if err != nil || len(two.Symbols) != 2 || !two.Truncated {
 		t.Fatal(two, err)
 	}
-	if _, err := search("Th", proto.MaxWorkspaceSymbols+1); codeOf(err) != proto.CodeInvalid {
+	if _, err := search("Th", proto.MaxWorkspaceSymbols+1); apitest.CodeOf(err) != proto.CodeInvalid {
 		t.Fatalf("a limit over the most: %v", err)
 	}
 	if none, err := search("  ", 0); err != nil || len(none.Symbols) != 0 {
@@ -921,7 +913,7 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 	r := newRig(t, Options{})
 	for _, text := range []string{"hostile-many\n", "hostile-long\n"} {
 		r.sync("main.go", text)
-		if _, err := r.m.Symbols(context.Background(), in("main.go")); codeOf(err) != proto.CodeTooLarge {
+		if _, err := r.m.Symbols(context.Background(), in("main.go")); apitest.CodeOf(err) != proto.CodeTooLarge {
 			t.Errorf("%s: %v", strings.TrimSpace(text), err)
 		}
 	}
