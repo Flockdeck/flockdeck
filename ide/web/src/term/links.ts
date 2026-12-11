@@ -31,21 +31,27 @@ export function urlsIn(line: string): Found[] {
   return found;
 }
 
-/** A web address over one or more rows: x and row from 0, end x included. */
-export interface Spanned {
-  url: string;
-  start: { x: number; row: number };
-  end: { x: number; row: number };
+/**
+ * The whole line row y (from 1) is part of, joined across the rows the
+ * terminal wrapped it over, as a long address or path in a session's output
+ * is, and the row it starts on (from 0).
+ */
+function wrappedLine(term: Terminal, y: number): { text: string; top: number } {
+  const buf = term.buffer.active;
+  let top = y - 1;
+  while (top > 0 && buf.getLine(top)?.isWrapped) top--;
+  let last = y - 1;
+  while (buf.getLine(last + 1)?.isWrapped) last++;
+  let text = "";
+  for (let r = top; r <= last; r++) text += buf.getLine(r)?.translateToString(r === last) ?? "";
+  return { text, top };
 }
 
-/**
- * The web addresses in rows that are one line wrapped at cols, as a long
- * address in a session's output is: each is found whole and placed on the
- * rows it covers.
- */
-export function urlsInRows(rows: string[], cols: number): Spanned[] {
-  const at = (i: number) => ({ x: i % cols, row: Math.floor(i / cols) });
-  return urlsIn(rows.join("")).map((f) => ({ url: f.url, start: at(f.start), end: at(f.end - 1) }));
+/** Where something found in a wrapped line is on the screen, or undefined when it is not on row y. */
+function rangeOn(f: Found, top: number, cols: number, y: number): IBufferRange | undefined {
+  const at = (i: number) => ({ x: (i % cols) + 1, y: top + Math.floor(i / cols) + 1 });
+  const range = { start: at(f.start), end: at(f.end - 1) };
+  return range.start.y <= y && y <= range.end.y ? range : undefined;
 }
 
 /** Whether a click is the one that opens a link: with Ctrl, or Cmd on a Mac. */
@@ -58,25 +64,18 @@ export function watchLinks(term: Terminal, mac: boolean, open = openTab): { disp
   const hint = mac ? "Cmd+click to open" : "Ctrl+click to open";
   const provider = term.registerLinkProvider({
     provideLinks(y, done) {
-      // The whole line row y is part of, across the rows the terminal wrapped it over.
-      const buf = term.buffer.active;
-      let top = y - 1;
-      while (top > 0 && buf.getLine(top)?.isWrapped) top--;
-      let last = y - 1;
-      while (buf.getLine(last + 1)?.isWrapped) last++;
-      const rows: string[] = [];
-      for (let r = top; r <= last; r++) rows.push(buf.getLine(r)?.translateToString(r === last) ?? "");
-      const found = urlsInRows(rows, term.cols).filter((f) => top + f.start.row <= y - 1 && y - 1 <= top + f.end.row);
-      const links = found.map((f) => {
-        const range: IBufferRange = { start: { x: f.start.x + 1, y: top + f.start.row + 1 }, end: { x: f.end.x + 1, y: top + f.end.row + 1 } };
-        return {
-          range,
-          text: f.url,
-          activate: (e: MouseEvent) => opens(e, mac) && open(f.url),
-          hover: (e: MouseEvent) => ((e.target as HTMLElement).title = hint),
-          leave: (e: MouseEvent) => ((e.target as HTMLElement).title = ""),
-        };
+      const { text, top } = wrappedLine(term, y);
+      const found = urlsIn(text).flatMap((f) => {
+        const range = rangeOn(f, top, term.cols, y);
+        return range ? [{ ...f, range }] : [];
       });
+      const links = found.map((f) => ({
+        range: f.range,
+        text: f.url,
+        activate: (e: MouseEvent) => opens(e, mac) && open(f.url),
+        hover: (e: MouseEvent) => ((e.target as HTMLElement).title = hint),
+        leave: (e: MouseEvent) => ((e.target as HTMLElement).title = ""),
+      }));
       done(links.length ? links : undefined);
     },
   });
@@ -122,13 +121,17 @@ export function watchFileLinks(term: Terminal, mac: boolean, resolve: (p: PathFo
   const hint = mac ? "Cmd+click to open in the editor" : "Ctrl+click to open in the editor";
   return term.registerLinkProvider({
     provideLinks(y, done) {
-      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
-      void Promise.all(pathsIn(line).map(async (f) => ({ f, open: await resolve(f).catch(() => undefined) }))).then((all) => {
-        const links = all.flatMap(({ f, open }) =>
+      const { text, top } = wrappedLine(term, y);
+      const on = pathsIn(text).flatMap((f) => {
+        const range = rangeOn(f, top, term.cols, y);
+        return range ? [{ f, range }] : [];
+      });
+      void Promise.all(on.map(async ({ f, range }) => ({ f, range, open: await resolve(f).catch(() => undefined) }))).then((all) => {
+        const links = all.flatMap(({ f, range, open }) =>
           open
             ? [
                 {
-                  range: { start: { x: f.start + 1, y }, end: { x: f.end, y } },
+                  range,
                   text: f.url,
                   activate: (e: MouseEvent) => opens(e, mac) && open(),
                   hover: (e: MouseEvent) => ((e.target as HTMLElement).title = hint),

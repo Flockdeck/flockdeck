@@ -11,7 +11,7 @@ import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { opens, urlsIn, urlsInRows, watchLinks } from "../src/term/links.ts";
+import { opens, urlsIn, watchFileLinks, watchLinks } from "../src/term/links.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
 import { StatusBar } from "../src/app/StatusBar.tsx";
 import { fileTabNames } from "../src/app/TabStrip.tsx";
@@ -89,7 +89,24 @@ test("a web address the terminal wrapped over rows is one link on each of its ro
     assert.equal(links?.[0]?.text, "https://example.com/oauth?code=123", `row ${y}`);
     assert.deepEqual(links[0]!.range, range);
   }
-  assert.deepEqual(urlsInRows(["ab https://x.y"], 80), [{ url: "https://x.y", start: { x: 3, row: 0 }, end: { x: 13, row: 0 } }]);
+});
+
+test("a file path the terminal wrapped over rows opens whole from either row", async () => {
+  const rows = ["error in src/component", "s/Panel.tsx:12 here"];
+  let provider: ILinkProvider | undefined;
+  const term = {
+    cols: 22,
+    registerLinkProvider: (p: ILinkProvider) => ((provider = p), { dispose() {} }),
+    buffer: { active: { getLine: (y: number) => (y < rows.length ? { isWrapped: y > 0, translateToString: () => rows[y]! } : undefined) } },
+  } as unknown as Terminal;
+  const asked: string[] = [];
+  watchFileLinks(term, false, async (f) => (asked.push(`${f.path}:${f.line}`), () => {}));
+  for (const y of [1, 2]) {
+    const links = await new Promise<ILink[] | undefined>((done) => provider!.provideLinks(y, done));
+    assert.equal(links?.[0]?.text, "src/components/Panel.tsx:12", `row ${y}`);
+    assert.deepEqual(links[0]!.range, { start: { x: 10, y: 1 }, end: { x: 14, y: 2 } });
+  }
+  assert.deepEqual(asked, ["src/components/Panel.tsx:12", "src/components/Panel.tsx:12"]);
 });
 
 test("Go to line, from Search or the caret in the status bar, opens Search ready for a line number", { timeout: 20000 }, async (t) => {
