@@ -82,7 +82,9 @@ Features:
   and a closed group is read when opened. Commit makes one commit in each
   repository with checked files, with the same message ("Commit to 2
   repositories"), and Pull and Push act on each repository with something
-  to pull or push. The Repository list picks one repository instead. The
+  to pull or push. A branch with no upstream counts its commits as ones to
+  push and shows as a new branch; Push publishes it with its upstream set,
+  as Push does for one repository. The Repository list picks one repository instead. The
   phone's Review groups them the same way.
 - A session working in a project folder of several repositories can start
   helpers in worktrees. The spawn tool's repo names the repository; without

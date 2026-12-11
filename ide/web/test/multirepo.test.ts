@@ -524,3 +524,22 @@ test("with Changes closed, a change in the repository git works on still reads i
   x.host.emit("vcs.changed", { projectId: x.p.id, repo: "web", checkout: "/o/web" });
   await until(() => typeof x.app.state.status === "object" && x.app.state.status.changes.length === 0, 5000);
 });
+
+test("grouped Push counts a new branch's commits, says it is new, and publishes it with the rest", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.repoAhead.set("/o/web", 1);
+  x.host.repoAhead.set("/o/api", 2);
+  x.host.repoNewBranch.add("/o/api");
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status && !r.reading).length === 3);
+  const line = (repo: string) => view.root.querySelector(`section.repo-group[aria-label="${repo}"] .list-line`)?.textContent;
+  assert.equal(line("api"), "main, new branch, 2 ahead, 1 change");
+  assert.equal(line("web"), "main, 1 ahead, 2 changes");
+  await settled(() => button(view.root, "Push 2 repositories").click());
+  await until(() => x.host.calls.filter((c) => c.method === "vcs.push").length === 2);
+  const pushes = x.host.calls.filter((c) => c.method === "vcs.push").map((c) => c.params as { checkout: string; noUpstream?: boolean });
+  assert.deepEqual(pushes.map((p) => [p.checkout, p.noUpstream]).sort(), [["/o/api", undefined], ["/o/web", undefined]], "the new branch is pushed with its upstream set");
+  await until(() => line("api") === "main, up to date, 1 change");
+});

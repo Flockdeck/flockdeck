@@ -38,7 +38,10 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 	if err != nil {
 		return res, gitFailed(err)
 	}
-	parseStatus(out, prefix, &res)
+	tracked := parseStatus(out, prefix, &res)
+	if !tracked && res.Checkout.Branch != "" && res.Head != "" {
+		res.Checkout.Ahead, res.Checkout.NewBranch = newBranchAhead(ctx, dir, res.Checkout.Branch)
+	}
 	// Everything that names a path, diff, stage, revert and commit included,
 	// starts from this list.
 	hidden := files.Shielded(dir)
@@ -59,8 +62,9 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 }
 
 // parseStatus reads `git status --porcelain=v2 --branch -z`, keeping the paths
-// under prefix and naming them from there.
-func parseStatus(out, prefix string, res *proto.StatusResult) {
+// under prefix and naming them from there. It says whether the branch tracks
+// one on a remote that git compared it with.
+func parseStatus(out, prefix string, res *proto.StatusResult) (tracked bool) {
 	records := strings.Split(out, "\x00")
 	for i := 0; i < len(records); i++ {
 		rec := records[i]
@@ -78,6 +82,7 @@ func parseStatus(out, prefix string, res *proto.StatusResult) {
 			case len(f) == 3 && f[1] == "branch.head" && f[2] != "(detached)":
 				res.Checkout.Branch = f[2]
 			case len(f) == 4 && f[1] == "branch.ab":
+				tracked = true
 				res.Checkout.Ahead, _ = strconv.Atoi(strings.TrimPrefix(f[2], "+"))
 				res.Checkout.Behind, _ = strconv.Atoi(strings.TrimPrefix(f[3], "-"))
 			}
@@ -118,6 +123,7 @@ func parseStatus(out, prefix string, res *proto.StatusResult) {
 		}
 		res.Changes = append(res.Changes, c)
 	}
+	return tracked
 }
 
 // find returns the change at path.
