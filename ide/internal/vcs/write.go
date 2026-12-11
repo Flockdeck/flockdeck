@@ -343,6 +343,7 @@ func amendedExpected(ctx context.Context, dir, commit, expected string) error {
 // nothingStaged reports whether none of the changes differs from HEAD in the
 // index. It is false when git cannot say.
 func nothingStaged(ctx context.Context, dir string, changes []proto.Change) bool {
+	// reads no working tree: --cached.
 	out, err := gitx.ReadOnly(ctx, dir, "diff", "--cached", "--name-only", "--no-renames", "--relative", "-z", "HEAD")
 	if err != nil {
 		return false
