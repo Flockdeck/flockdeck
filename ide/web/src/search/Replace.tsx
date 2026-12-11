@@ -11,6 +11,7 @@ import { Announce, Button, Checkbox, ErrorText, Input, Placeholder } from "../co
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
 import { MatchText } from "./MatchText.tsx";
+import { maskExample, useMask } from "./mask.ts";
 import "./replace.css";
 
 type Asked = Omit<ReplacePreviewParams, "projectId" | "checkout">;
@@ -40,6 +41,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const [caseSensitive, setCase] = useState(tab.caseSensitive ?? false);
   const [wholeWord, setWholeWord] = useState(tab.wholeWord ?? false);
   const [regex, setRegex] = useState(tab.regex ?? false);
+  const [mask, setMask] = useMask(projectId);
   const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview }>();
   const [unpicked, setUnpicked] = useState<Unpicked>(new Set());
   const [result, setResult] = useState<Outcome>();
@@ -47,7 +49,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const { busy, error } = action;
 
   const at = { projectId: projectId!, checkout };
-  const asked: Asked = { query, replacement, caseSensitive, wholeWord, regex };
+  const asked: Asked = { query, replacement, caseSensitive, wholeWord, regex, mask };
   const stale = shown && JSON.stringify(shown.asked) !== JSON.stringify(asked);
   const unsaved = shown ? unsavedIn(shown.preview, (path) => {
     const b = app.buffers.get(fileKey({ ...at, path }));
@@ -93,6 +95,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
       >
         <Input label="Find" value={query} onInput={setQuery} disabled={!!why} />
         <Input label={regex ? "Replace with ($1 is the first group)" : "Replace with"} value={replacement} onInput={setReplacement} disabled={!!why} />
+        <Input label={`File mask, such as ${maskExample} (! leaves files out)`} value={mask} onInput={setMask} disabled={!!why} />
         <div class="actions">
           <Checkbox label="Match case" checked={caseSensitive} onChange={setCase} />
           <Checkbox label="Whole word" checked={wholeWord} onChange={setWholeWord} />

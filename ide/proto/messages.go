@@ -172,6 +172,12 @@ type SearchParams struct {
 	// between word boundaries (ASCII letters, digits and _).
 	Regex     bool `json:"regex,omitempty"`
 	WholeWord bool `json:"wholeWord,omitempty"`
+	// Mask is the files to look in, as comma-separated globs, those that
+	// start with ! leaving files out: "*.go, !vendor/". A glob without a / is
+	// matched against the file's name, one with it against the path from the
+	// checkout's root, and one that ends in / takes the folder. ** crosses
+	// folders. Up to MaxMaskGlobs globs in MaxMaskBytes.
+	Mask string `json:"mask,omitempty"`
 }
 
 // SearchHit is one matching line. Col is the 1-based column of the first match

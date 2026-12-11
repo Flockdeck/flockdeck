@@ -900,6 +900,10 @@ button.status-item.is-bad {
   gap: var(--s-6);
   border: 0;
 }
+.command-mask {
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
 .command-chips .seg button {
   border: 1px solid var(--ln);
   border-radius: var(--r);

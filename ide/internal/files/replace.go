@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -32,13 +31,13 @@ const (
 )
 
 type replacer struct {
-	re    *regexp.Regexp
+	search
 	with  []byte
 	regex bool
 }
 
 func newReplacer(r Replacement) (*replacer, error) {
-	re, err := compile(r.Query)
+	s, err := compile(r.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +48,7 @@ func newReplacer(r Replacement) (*replacer, error) {
 	if r.Regex {
 		with = groupsTemplate(with)
 	}
-	return &replacer{re: re, with: []byte(with), regex: r.Regex}, nil
+	return &replacer{search: s, with: []byte(with), regex: r.Regex}, nil
 }
 
 // groupsTemplate reads $1 as group 1 followed by what comes after, as
@@ -150,7 +149,7 @@ func PreviewReplace(ctx context.Context, dir string, r Replacement) (proto.Repla
 	}
 	total := 0
 	var tooLarge error
-	err = eachTextFile(ctx, dir, nil, func(p string, data []byte) (bool, error) {
+	err = eachTextFile(ctx, dir, x.in(nil), func(p string, data []byte) (bool, error) {
 		f := proto.ReplaceFile{Path: p, Version: Version(data)}
 		n := 0
 		eachLine(data, func(line, _ []byte) {

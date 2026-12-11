@@ -272,6 +272,10 @@ export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = o
     return mac ? "This one works from a terminal, so it needs Option or Cmd." : "This one works from a terminal, so it needs Alt.";
   }
   if (combo === "Mod+KeyS" && id !== "save") return "Save uses that one.";
+  // Inside a file the editor's key comes first, so the shortcut would do
+  // nothing there. A default shares one on purpose, as Alt+J does.
+  const editor = combo !== defaultOf(id, mac) && editorKeyList.find((k) => editorKeyOf(k, mac) === combo);
+  if (editor) return `${editor.label}, in the editor, uses that one.`;
   const other = changed && clash(id, combo, changed, mac);
   if (other && refused(other.id, bindingOf(id, changed, mac), undefined, mac)) return `${other.label} uses that one, and cannot take ${action.label}'s keys in a swap.`;
   return undefined;
