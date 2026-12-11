@@ -10,6 +10,11 @@ Flockdeck/flockdeck.
 
 Features:
 
+- A session working in a project folder of several repositories can start
+  helpers in worktrees. The spawn tool's repo names the repository; without
+  it, the helper's worktree is of the repository holding the file the
+  session changed last. The question before a helper starts names the
+  repository.
 - The sessions running when the host stops start again the next time it
   starts, whatever stopped it: Quit Flockdeck in Settings, Ctrl+C,
   SIGTERM or SIGHUP, signing out, shutting down the computer, an update or

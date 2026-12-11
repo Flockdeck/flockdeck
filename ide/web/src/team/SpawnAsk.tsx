@@ -32,7 +32,7 @@ function Ask({ ask }: { ask: SpawnRequest }) {
         <dt>Task</dt>
         <dd class="spawn-task">{ask.task}</dd>
         <dt>Worktree</dt>
-        <dd>{ask.worktree ? `new, ${visible(ask.worktree)}` : "shares this folder"}</dd>
+        <dd>{ask.worktree ? `new, ${visible(ask.worktree)}${ask.repo ? ` of ${visible(ask.repo)}` : ""}` : "shares this folder"}</dd>
         <dt>Model</dt>
         <dd>{ask.model || "Claude's own default"}</dd>
         <dt>Role</dt>

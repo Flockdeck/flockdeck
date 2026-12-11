@@ -1699,6 +1699,7 @@ export interface SpawnRequest {
   projectId: string;
   task: string;
   worktree?: string;
+  repo?: string;
   model?: string;
   role: string;
   mode?: string;
