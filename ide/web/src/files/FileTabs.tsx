@@ -388,7 +388,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
           fileItems={({ start, end }) => [
             ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path),
-            lineHistoryItem((t) => app.open(t), tab.checkout, tab.path, start, end),
+            lineHistoryItem((t) => app.open(t), tab.checkout, tab.path, start, end, isDirty(buffer)),
             { label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), tab.checkout, tab.path)) },
             { label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) },
           ]}

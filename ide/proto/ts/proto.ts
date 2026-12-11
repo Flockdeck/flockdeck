@@ -920,6 +920,9 @@ export interface LineLogParams extends PathParams {
 }
 
 export interface LineLogResult {
+  start?: number;
+  end?: number;
+  uncommitted?: number;
   commits: LineChange[];
   truncated?: boolean;
 }

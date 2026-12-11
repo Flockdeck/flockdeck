@@ -3,6 +3,7 @@ package vcs
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,9 +18,10 @@ const maxLineLogRead = 4 << 20
 // lineLogTimeout bounds one line history. A variable so a test can shorten it.
 var lineLogTimeout = 10 * time.Second
 
-// LineLog is the commits that changed lines p.Start to p.End of a file, as
-// the last commit has them, newest first, each with its diff of just those
-// lines. git follows the lines up through the file's history as they move.
+// LineLog is the commits that changed lines p.Start to p.End of the file on
+// disk, newest first, each with its diff of just those lines. The lines are
+// placed in the last commit through the uncommitted changes, and git follows
+// them from there through the file's history as they move.
 func LineLog(ctx context.Context, dir string, p proto.LineLogParams) (proto.LineLogResult, error) {
 	res := proto.LineLogResult{Commits: []proto.LineChange{}}
 	if p.Start < 1 || p.End < p.Start {
@@ -27,6 +29,17 @@ func LineLog(ctx context.Context, dir string, p proto.LineLogParams) (proto.Line
 	}
 	if tracked, err := readsVersions(ctx, dir, p.Path, "follow"); err != nil || !tracked {
 		return res, err
+	}
+	changes, err := diffText(ctx, dir, p.Path, SinceCommit)
+	if errors.Is(err, gitx.ErrTooLarge) {
+		return res, coded(proto.CodeTooLarge, "the uncommitted changes to this file are too large to place these lines")
+	}
+	if err != nil {
+		return res, err
+	}
+	res.Start, res.End, res.Uncommitted = committedLines(changes, p.Start, p.End)
+	if res.Start == 0 {
+		return res, nil // every line asked for is uncommitted
 	}
 	head, err := resolveCommit(ctx, dir, "HEAD")
 	if err != nil {
@@ -37,7 +50,7 @@ func LineLog(ctx context.Context, dir string, p proto.LineLogParams) (proto.Line
 	layout := newCommitLayout()
 	args := append(append([]string(nil), logArgs...), layout.format(false), "--no-ext-diff", "--no-textconv",
 		"-n", strconv.Itoa(proto.MaxLineLogCommits+1),
-		"-L", strconv.Itoa(p.Start)+","+strconv.Itoa(p.End)+":"+p.Path, // -L reads a name, not a pathspec
+		"-L", strconv.Itoa(res.Start)+","+strconv.Itoa(res.End)+":"+p.Path, // -L reads a name, not a pathspec
 		head, "--")
 	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLineLogRead, args...)
 	switch {
@@ -59,4 +72,87 @@ func LineLog(ctx context.Context, dir string, p proto.LineLogParams) (proto.Line
 		res.Commits = append(res.Commits, proto.LineChange{CommitInfo: c, Diff: strings.TrimLeft(diff, "\n")})
 	}
 	return res, nil
+}
+
+// hunkHeading is a "@@" heading: each side's first line, and its count.
+var hunkHeading = regexp.MustCompile(`^@@ -(\d+)(,\d+)? \+(\d+)(,\d+)? @@`)
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
+}
+
+// committedLines places lines start to end of a file on disk in the file as
+// last committed, through the diff from the last commit to the disk: the
+// first and last of them that are committed, and how many are not. A line
+// the diff adds is not committed. With none committed, from and to are 0.
+func committedLines(diff string, start, end int) (from, to, uncommitted int) {
+	// delta is a committed line's number less its number on disk, as it
+	// stands after the hunks read so far.
+	delta, old, now := 0, 0, 0
+	inHunk := false
+	place := func(line, at int, committed bool) {
+		if line < start || line > end {
+			return
+		}
+		if !committed {
+			uncommitted++
+			return
+		}
+		if from == 0 {
+			from = at
+		}
+		to = at
+	}
+	// next is the first line on disk not yet placed.
+	next := start
+	flush := func(before int) {
+		for ; next < before && next <= end; next++ {
+			place(next, next+delta, true)
+		}
+	}
+	for text := range strings.SplitSeq(diff, "\n") {
+		if strings.HasPrefix(text, "@@") {
+			m := hunkHeading.FindStringSubmatch(text)
+			if m == nil {
+				continue
+			}
+			// A side of no lines is numbered by the line before it.
+			old, now = atoi(m[1]), atoi(m[3])
+			if m[2] == ",0" {
+				old++
+			}
+			if m[4] == ",0" {
+				now++
+			}
+			flush(now)
+			inHunk = true
+			continue
+		}
+		if !inHunk || text == "" {
+			continue
+		}
+		switch text[0] {
+		case ' ':
+			if now >= next {
+				place(now, old, true)
+				next = now + 1
+			}
+			old++
+			now++
+		case '-':
+			old++
+		case '+':
+			if now >= next {
+				place(now, 0, false)
+				next = now + 1
+			}
+			now++
+		default:
+			continue
+		}
+		delta = old - now
+	}
+	flush(end + 1)
+	return from, to, uncommitted
 }

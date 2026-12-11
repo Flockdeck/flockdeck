@@ -42,6 +42,8 @@ Security fixes:
   changed, by folder, where a changed file opens beside its namesake.
 - Show history for the selected lines, in the editor's menu, lists each
   commit that changed them, newest first, with what it did to those lines.
+  Uncommitted changes above them are allowed for, and lines that are not
+  committed yet are said to have no history.
 - The phone's Review has Push..., which opens the same Push dialog as the
   computer, with the force push with lease after an amend or rebase.
 - Run configurations lists the checkout's package.json scripts, each added

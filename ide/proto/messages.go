@@ -519,7 +519,7 @@ type CommitFile struct {
 }
 
 // LineLogParams asks for the history of lines Start to End of a file, counted
-// from 1 in the file as last committed.
+// from 1 in the file as it is on disk.
 type LineLogParams struct {
 	PathParams
 	Start int `json:"start"`
@@ -527,9 +527,15 @@ type LineLogParams struct {
 }
 
 // LineLogResult is the commits that changed the lines, newest first, each
-// with its diff of just those lines.
+// with its diff of just those lines. The lines are followed from where the
+// last commit has them, Start to End; Uncommitted counts the lines asked for
+// that are not committed, which have no history. With every line uncommitted,
+// Start and End are 0 and there are no commits.
 type LineLogResult struct {
-	Commits []LineChange `json:"commits"`
+	Start       int          `json:"start,omitempty"`
+	End         int          `json:"end,omitempty"`
+	Uncommitted int          `json:"uncommitted,omitempty"`
+	Commits     []LineChange `json:"commits"`
 	// Truncated is set when there were more commits, or more text, than sent.
 	Truncated bool `json:"truncated,omitempty"`
 }

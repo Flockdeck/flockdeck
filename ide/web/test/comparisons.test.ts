@@ -16,7 +16,7 @@ import { byFolder, compareTwo, compareWithClipboard, folderEntryTab, readClipboa
 import { selectedLines } from "../src/editor/lines.ts";
 import { FileTree } from "../src/files/Tree.tsx";
 import { LineHistoryTab } from "../src/gitlog/LineHistory.tsx";
-import { lineHistoryItem } from "../src/gitlog/model.ts";
+import { lineHistoryItem, lineHistoryNote } from "../src/gitlog/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { MaxFileSize } from "../../proto/ts/proto.ts";
@@ -51,6 +51,17 @@ test("the lines a selection covers, leaving out a line it only reaches the start
   assert.equal(item.label, "Show history for lines 2-3");
   item.run();
   assert.deepEqual(opened, [{ kind: "lineHistory", checkout: "", path: "a.go", start: 2, end: 3 }]);
+  const unsaved = lineHistoryItem(() => {}, "", "a.go", 2, 3, true);
+  assert.deepEqual([unsaved.disabled, unsaved.hint], [true, "Save first"], "the host counts the lines as saved");
+});
+
+test("a line history says where the last commit has the lines, and which have no history", () => {
+  const asked = { path: "src/a.go", start: 4, end: 6 };
+  assert.equal(lineHistoryNote(asked, { start: 4, end: 6, commits: [] }), "The commits that changed lines 4-6 of a.go, newest first: 0 commits.");
+  assert.equal(
+    lineHistoryNote(asked, { start: 2, end: 3, uncommitted: 1, commits: [] }),
+    "The commits that changed lines 4-6 of a.go, newest first: 0 commits. The last commit has them as lines 2-3. 1 of the lines is not committed, and has no history.",
+  );
 });
 
 test("a folder comparison's files, by folder, each opening beside its namesake or alone", () => {
@@ -166,9 +177,17 @@ test("the history of some lines lists each commit with its diff of them", { time
   await settled(() => app.open({ kind: "lineHistory", checkout: "", path: "a.go", start: 2, end: 2 }));
   await until(() => shown().includes("Rename the field"));
   assert.deepEqual(host.lineLogAsked, { start: 2, end: 2 });
-  assert.match(shown(), /The commits that changed line 2 of a\.go, counted in the file as last committed, newest first: 1 commit\./);
+  assert.match(shown(), /The commits that changed line 2 of a\.go, newest first: 1 commit\./);
   assert.deepEqual(
     [...view.root.querySelectorAll(".diff-row .diff-text")].map((x) => x.textContent),
     ["old line", "new line"],
   );
+});
+
+test("lines that are only uncommitted are said to have no history", { timeout: 20000 }, async (t) => {
+  const { host, app, shown } = await setup(t, { "a.go": "package a\n" });
+  host.lineLogs.set("a.go", { uncommitted: 2, commits: [] });
+  await settled(() => app.open({ kind: "lineHistory", checkout: "", path: "a.go", start: 1, end: 2 }));
+  await until(() => shown().includes("not committed"));
+  assert.equal(shown(), "Lines 1-2 of a.go are not committed yet, so there is no history to show.");
 });
