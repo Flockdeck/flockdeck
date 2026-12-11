@@ -4,6 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
+import { onFilesChanged } from "../../compare/follow.ts";
 import { useLoad } from "../../app/load.ts";
 import { Placeholder } from "../../controls/index.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
@@ -25,18 +26,19 @@ export function Search(p: {
   file?: ComponentChildren;
 }) {
   const app = useApp();
-  const { projectId, treeTick } = useAppPick("projectId", "treeTick");
+  const { projectId } = useAppPick("projectId");
   const buffers = useStore(app.buffers.store).all;
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; state: SearchState }>();
   const query = p.query.trim();
   // The project's mask, as the desk's search box keeps it.
   const [mask, setMask] = useMask(projectId);
 
-  // A failed read shows no names, and the text search still works.
+  // A failed read shows no names, and the text search still works. Changes
+  // on disk read the names again once a search needs them.
   const names = useLoad(
     () => app.transport.call("files.names", { projectId: projectId!, checkout: "" }).then((r) => r.paths, () => []),
-    [projectId, treeTick],
-    { skip: !projectId },
+    [projectId],
+    { skip: !projectId, paused: !query, follow: (again) => [onFilesChanged(app.transport, projectId, "", again)] },
   ).value;
 
   useEffect(() => {

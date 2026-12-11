@@ -12,7 +12,8 @@ import { ignore } from "./ignore.ts";
 import { applyFilePatch } from "../changes/patch.ts";
 import { useApp } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
-import { useCurrent, useSelect } from "../app/store.ts";
+import { shallowEqual, useCurrent, useSelect } from "../app/store.ts";
+import { coalesce, followGap } from "../app/reads.ts";
 import { memo } from "../app/memo.ts";
 import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -101,30 +102,46 @@ export function FileTree() {
   const shown = useRef<string | undefined>(undefined);
   const tree = useRef<HTMLDivElement>(null);
   useRoving(tree, ".tree-row");
-  const load = (dir: string) => {
-    if (!projectId) return;
-    app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
+  const load = (dir: string): Promise<void> => {
+    if (!projectId) return Promise.resolve();
+    return app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
       (r) => {
         if (shown.current !== root) return;
-        setDirs((d) => ({ ...d, [dir]: r.entries }));
+        setDirs((d) => {
+          const was = d[dir];
+          const entries = sameEntries(Array.isArray(was) ? was : undefined, r.entries);
+          return entries === was ? d : { ...d, [dir]: entries };
+        });
         setTruncated((t) => {
+          if (t.has(dir) === !!r.truncated) return t;
           const next = new Set(t);
           if (r.truncated) next.add(dir);
           else next.delete(dir);
           return next;
         });
       },
-      (e: Error) => shown.current === root && setDirs((d) => ({ ...d, [dir]: { error: e.message } })),
+      (e: Error) => {
+        if (shown.current === root) setDirs((d) => ({ ...d, [dir]: { error: e.message } }));
+      },
     );
   };
+  // A burst of changes on disk reads the open folders once, not once a change.
+  const opened = useCurrent(open);
+  const reader = useCurrent(load);
+  const reloads = useRef<ReturnType<typeof coalesce>>(undefined);
   useEffect(() => {
-    if (shown.current === root) return open.forEach(load);
+    const events = coalesce(() => Promise.all([...opened.current].map((dir) => reader.current(dir))), followGap);
+    reloads.current = events;
+    return events.stop;
+  }, [root]);
+  useEffect(() => {
+    if (shown.current === root) return reloads.current?.soon();
     shown.current = root;
     setDirs({});
     setOpen(new Set([""]));
     setTruncated(new Set());
     setEdit(undefined);
-    load("");
+    void load("");
   }, [root, treeTick]);
 
   if (!project) return <ToolHeader title="Files" />;
@@ -498,6 +515,20 @@ export function FileTree() {
       {menu.node}
     </>
   );
+}
+
+/**
+ * A folder's entries as read again, keeping the earlier objects of those that
+ * did not change, and the earlier list when none did: their rows are not drawn again.
+ */
+export function sameEntries(was: Entry[] | undefined, read: Entry[]): Entry[] {
+  if (!was) return read;
+  const old = new Map(was.map((e) => [e.name, e]));
+  const kept = read.map((e) => {
+    const o = old.get(e.name);
+    return o && shallowEqual(o, e) ? o : e;
+  });
+  return kept.length === was.length && kept.every((e, i) => e === was[i]) ? was : kept;
 }
 
 interface LineHandlers {

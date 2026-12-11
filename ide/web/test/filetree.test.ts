@@ -18,6 +18,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
+import { measureAsync } from "./renders.ts";
 
 after(() => window.happyDOM.close());
 
@@ -226,4 +227,35 @@ test("New file from a template makes a Go test file in the folder, with its pack
   await settled(() => button(dialog(view.root), "Create").click());
   await until(() => file("lib/parse_test.go") !== undefined);
   assert.match(file("lib/parse_test.go")!, /^package lib\n\nimport "testing"\n\nfunc TestParse/);
+});
+
+test("a burst of changes on disk reads each open folder at most twice and redraws only the rows that changed", { timeout: 60000 }, async (t) => {
+  const host = new FakeHost();
+  const files: Record<string, string> = {};
+  for (let d = 0; d < 3; d++) for (let f = 0; f < 20; f++) files[`d${d}/f${f}.ts`] = "x\n";
+  const project = host.addProject("orchard", "/work/orchard", files);
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: project.id, checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+  });
+  for (let d = 0; d < 3; d++) {
+    const folder = await row(view.root, `d${d}`);
+    await settled(() => folder.click());
+    await until(() => !!view.root.querySelector(`[data-path="d${d}/f19.ts"]`));
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  const reads = () => host.calls.filter((c) => c.method === "files.tree").length;
+  const before = reads();
+  const drawn = await measureAsync("10 changes on disk with 4 folders open", async () => {
+    for (let i = 0; i < 10; i++) host.touch(project.id, `d0/f${i}.ts`, "longer\n");
+    await new Promise((r) => setTimeout(r, 600));
+    await settled();
+  });
+  // Before, each change read all four folders and drew all 60 rows again.
+  assert.ok(reads() - before <= 2 * 4, `${reads() - before} folder reads for 10 changes`);
+  assert.equal(drawn.get("FileLine") ?? 0, 10, "only the ten files whose size changed are drawn again");
 });

@@ -76,6 +76,12 @@ Fixes:
   no longer part of the first file, so a phone fetches 86 KB compressed
   before its first screen instead of 119 KB.
 
+- The window keeps up while a session writes many files. The file tree
+  reads its open folders once for a burst of changes instead of once for
+  each, and draws again only the rows that changed; a file's history
+  reads again only when that file changes; and the phone's search reads
+  the project's file names only when a search needs them.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no
