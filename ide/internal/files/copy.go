@@ -12,11 +12,17 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// copied is one thing a copy makes, relative to the copy's source.
+// copied is one thing a copy makes, relative to the copy's source, with a
+// file's size when planned.
 type copied struct {
 	rel  string
 	dir  bool
 	mode fs.FileMode
+	size int64
+}
+
+var errNotPlain = func(p string) error {
+	return api.Errorf(proto.CodeInvalid, "%s is a link or a special file, which is not copied", p)
 }
 
 // Copy copies a file or folder inside the checkout to a place where nothing
@@ -55,6 +61,15 @@ func Copy(dir, from, to string) error {
 		}
 		if intoItself(a, b) {
 			return api.Errorf(proto.CodeInvalid, "a folder cannot be copied into itself")
+		}
+		// The source itself is not followed: a link there could lead into
+		// git's own folder, whose files would be copied out as plain ones.
+		src, err := root.Lstat(a)
+		if err != nil {
+			return fsError(err)
+		}
+		if !src.IsDir() && !src.Mode().IsRegular() {
+			return errNotPlain(filepath.ToSlash(a))
 		}
 		if _, err := root.Lstat(b); !errors.Is(err, fs.ErrNotExist) {
 			if err != nil {
@@ -95,7 +110,7 @@ func copyPlan(root *os.Root, from string) ([]copied, error) {
 			return err
 		}
 		if !d.IsDir() && !info.Mode().IsRegular() {
-			return api.Errorf(proto.CodeInvalid, "%s is a link or a special file, which is not copied", path.Join(filepath.ToSlash(from), rel))
+			return errNotPlain(path.Join(filepath.ToSlash(from), rel))
 		}
 		if len(plan) == proto.MaxCopyFiles {
 			return api.Errorf(proto.CodeTooLarge, "a copy is at most %d files and folders", proto.MaxCopyFiles)
@@ -103,7 +118,7 @@ func copyPlan(root *os.Root, from string) ([]copied, error) {
 		if size += info.Size(); size > proto.MaxCopySize {
 			return api.Errorf(proto.CodeTooLarge, "a copy is at most %d MB", proto.MaxCopySize>>20)
 		}
-		plan = append(plan, copied{rel: rel, dir: d.IsDir(), mode: info.Mode().Perm()})
+		plan = append(plan, copied{rel: rel, dir: d.IsDir(), mode: info.Mode().Perm(), size: info.Size()})
 		return nil
 	})
 	return plan, fsError(err)
@@ -124,7 +139,7 @@ func copyAll(root *os.Root, from, to string, plan []copied) error {
 		if c.dir {
 			err = root.Mkdir(dst, 0o755)
 		} else {
-			err = copyFile(root, src, dst, c.mode)
+			err = copyFile(root, src, dst, c)
 		}
 		if err != nil {
 			return fsError(err)
@@ -133,17 +148,28 @@ func copyAll(root *os.Root, from, to string, plan []copied) error {
 	return nil
 }
 
-func copyFile(root *os.Root, from, to string, mode fs.FileMode) error {
-	in, err := root.Open(from)
+// copyFile copies one planned file. What is there now must still be a plain
+// file no larger than planned: it may have changed since, and a FIFO would
+// block the copy while it holds the write lock. It is opened without
+// waiting, so a FIFO swapped in is seen by its Stat, not waited on.
+func copyFile(root *os.Root, from, to string, c copied) error {
+	in, err := root.OpenFile(from, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := root.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if fi, err := in.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return errNotPlain(filepath.ToSlash(from))
+	}
+	out, err := root.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, c.mode)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	n, err := io.Copy(out, io.LimitReader(in, c.size+1))
+	if err == nil && n > c.size {
+		err = api.Errorf(proto.CodeConflict, "%s grew while it was being copied", filepath.ToSlash(from))
+	}
+	if err != nil {
 		out.Close()
 		return err
 	}

@@ -81,6 +81,38 @@ func TestCopyRefusesALink(t *testing.T) {
 	}
 }
 
+// A link given as what to copy is not followed, to a folder or to git's own.
+func TestCopyRefusesALinkAsTheSource(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "d/a.txt", "a")
+	put(t, dir, ".git/config", "[core]")
+	for _, c := range []struct{ link, target string }{{"to-folder", "d"}, {"to-git", ".git"}} {
+		if err := os.Symlink(c.target, filepath.Join(dir, c.link)); err != nil {
+			t.Skip("links cannot be made here:", err)
+		}
+		wantCode(t, Copy(dir, c.link, c.link+"-copy"), proto.CodeInvalid)
+		if _, err := os.Lstat(filepath.Join(dir, c.link+"-copy")); !os.IsNotExist(err) {
+			t.Errorf("%s was copied: %v", c.link, err)
+		}
+	}
+}
+
+// A file that grew after the copy was planned is refused, not copied past
+// the size the plan counted.
+func TestCopyRefusesAFileThatGrew(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.txt", "abc")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	wantCode(t, copyFile(root, "a.txt", "b.txt", copied{rel: "a.txt", mode: 0o644, size: 2}), proto.CodeConflict)
+	if err := copyFile(root, "a.txt", "c.txt", copied{rel: "a.txt", mode: 0o644, size: 3}); err != nil || read(t, dir, "c.txt") != "abc" {
+		t.Errorf("a file as planned: %v", err)
+	}
+}
+
 func TestCreateStartsAFileWithItsContent(t *testing.T) {
 	dir := t.TempDir()
 	if err := Create(dir, "a.go", proto.KindFile, []byte("package a\n")); err != nil {
