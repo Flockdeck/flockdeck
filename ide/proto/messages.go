@@ -1012,6 +1012,9 @@ type StartPairingParams struct {
 type PairingLink struct {
 	URL       string `json:"url"`
 	ExpiresAt string `json:"expiresAt"`
+	// QR is the link as a QR code, one row per string, '1' for a dark square,
+	// with no quiet zone. Empty if the link was too long for one.
+	QR []string `json:"qr,omitempty"`
 }
 
 // VerifyParams answers for the pending device with this fingerprint. With Yes

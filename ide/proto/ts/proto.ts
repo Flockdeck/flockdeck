@@ -1140,6 +1140,7 @@ export interface Overlap {
 export interface PairingLink {
   url: string;
   expiresAt: string;
+  qr?: string[];
 }
 
 export interface PathParams extends CheckoutParams {

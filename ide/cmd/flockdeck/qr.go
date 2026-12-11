@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"rsc.io/qr"
+	"github.com/jmwri/flockdeck/ide/internal/qrcode"
 )
 
 // showsQR is a variable for tests. A code is drawn only on a terminal, where
@@ -19,17 +19,17 @@ var showsQR = func(w io.Writer) bool {
 // are the filled ones, so it reads the right way round on a dark terminal. It
 // uses no escape sequences, which an old Windows console would print.
 func drawQR(text string) (string, error) {
-	code, err := qr.Encode(text, qr.L)
+	rows, err := qrcode.Rows(text)
 	if err != nil {
 		return "", err
 	}
 	const quiet = 4
 	light := func(x, y int) bool {
 		x, y = x-quiet, y-quiet
-		return x < 0 || y < 0 || x >= code.Size || y >= code.Size || !code.Black(x, y)
+		return x < 0 || y < 0 || x >= len(rows) || y >= len(rows) || rows[y][x] == '0'
 	}
 	var b strings.Builder
-	side := code.Size + 2*quiet
+	side := len(rows) + 2*quiet
 	for y := 0; y < side; y += 2 {
 		for x := range side {
 			switch top, bottom := light(x, y), light(x, y+1); {

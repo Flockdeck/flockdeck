@@ -9,6 +9,7 @@ import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { Grant } from "../src/devices/Grant.tsx";
 import { grantReady } from "../src/devices/model.ts";
+import { qrPath } from "../src/devices/QRCode.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { granting } from "../src/net/remote/grant.ts";
@@ -35,6 +36,26 @@ test("a pairing link the browser will not copy says so", async (t) => {
   await settled(() => button(view.root, "Make link").click());
   await settled(() => button(view.root, "Copy").click());
   assert.match(view.root.textContent ?? "", /The browser did not allow copying/);
+});
+
+test("the pairing link dialog draws the host's QR code, square by square inside a quiet zone", async (t) => {
+  // Each row's dark runs are one rectangle, four squares in from the edge.
+  assert.equal(qrPath(["1101", "0011"]), "M4 4h2v1h-2zM7 4h1v1h-1zM6 5h2v1h-2z");
+  const rows = ["1111111", "1000001", "1011101", "1011101", "1011101", "1000001", "1111111"];
+  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  t.after(() => app.dispose());
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = (async (method: string, params: unknown) =>
+    method === "devices.startPairing" ? { url: "https://pair.example/#k", qr: rows } : call(method as never, params as never)) as typeof call;
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Grant, { ask: { kind: "link" }, onClose: () => {} })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Make link").click());
+  const svg = view.root.querySelector("svg.qr-code")!;
+  assert.equal(svg.getAttribute("aria-label"), "QR code of the pairing link");
+  assert.equal(svg.getAttribute("viewBox"), "0 0 15 15");
+  assert.equal(svg.querySelector("path")!.getAttribute("d"), qrPath(rows));
+  assert.match(view.root.textContent ?? "", /https:\/\/pair\.example\/#k/);
 });
 
 test("the passkey cannot be started until the codes are ticked, and Grant says what is missing", () => {

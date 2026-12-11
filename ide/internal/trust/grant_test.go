@@ -12,11 +12,13 @@ import (
 	"crypto/sha512"
 	"crypto/x509"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/qrcode"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -334,6 +336,10 @@ func TestGrantLinkAndVerify(t *testing.T) {
 	p := proto.StartPairingParams{Grant: g.prove(boss, "devices.startPairing", "", "", nil, forge{})}
 	if e := boss.conn.Call("devices.startPairing", p, &link); e != nil || link.URL == "" {
 		t.Fatal(e)
+	}
+	// The reply carries the link's QR code, for the dialog to draw.
+	if rows, _ := qrcode.Rows(link.URL); len(link.QR) == 0 || strings.Join(link.QR, "") != strings.Join(rows, "") {
+		t.Fatal("QR", link.QR)
 	}
 	// A device waiting to be verified, from a link made at the machine.
 	waiting := g.pairKeyed("New laptop", false)

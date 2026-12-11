@@ -67,6 +67,12 @@
     font-size: 16px;
   }
 }
+.qr-code {
+  display: block;
+  width: 200px;
+  max-width: 100%;
+  margin: 0 auto;
+}
 .devices-link {
   overflow-wrap: anywhere;
   user-select: all;
