@@ -14,6 +14,12 @@ Security fixes:
   the repository's own git configuration names. It is refused as a merge
   or rebase pull is.
 
+Fixes:
+
+- Typing in the merge editor's result no longer changes every line
+  ending of a file written with CRLF, or a lone CR, to LF when it is
+  saved.
+
 - Tags: the git log shows them beside their commits and makes a
   lightweight or annotated tag from a commit's menu, and Branches lists
   them, to push or delete. Deleting a tag on the remote asks twice.

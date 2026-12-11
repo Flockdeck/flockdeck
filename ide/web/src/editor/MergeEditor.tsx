@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Compartment, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, drawSelection, gutter, keymap, lineNumbers, type Command } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { look } from "./CodeEditor.tsx";
+import { eolOf, look } from "./CodeEditor.tsx";
 import { editorKeys } from "./keys.ts";
 import { highlight, readOnlyText } from "./readonly.ts";
 import { syntaxOf } from "./syntax.ts";
@@ -141,6 +141,8 @@ export function MergeEditor(props: MergeEditorProps) {
     const v: Record<Pane, EditorView> = {
       left: make("left", laid.current.left, readOnlyText(first.path, `Yours, ${first.names[0]}`)),
       mid: make("mid", first.text, [
+        // Keep the file's line endings, as the code editor does.
+        EditorState.lineSeparator.of(eolOf(first.text)),
         lineNumbers(),
         drawSelection(),
         history(),
@@ -151,7 +153,7 @@ export function MergeEditor(props: MergeEditorProps) {
         EditorView.contentAttributes.of({ "aria-label": "Result" }),
         EditorView.updateListener.of((u) => {
           if (quiet.current) return;
-          if (u.docChanged) latest.current.onChange(u.state.doc.toString());
+          if (u.docChanged) latest.current.onChange(u.state.sliceDoc());
           else if (u.selectionSet) {
             const block = blockAt(laid.current, "mid", u.state.doc.lineAt(u.state.selection.main.head).number);
             if (block !== undefined && block !== latest.current.current) latest.current.onCurrent(block);
