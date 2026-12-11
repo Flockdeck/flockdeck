@@ -1,6 +1,6 @@
 // Overlap between sessions that share a folder, from the files each one's hooks
 // reported. Overlap between working trees comes from the host, from git.
-import { MaxIgnoredPaths, type IgnoredFiles, type Session, type Worktree } from "../../../proto/ts/proto.ts";
+import { MaxIgnoredPaths, type IgnoredFiles, type MergeOrder, type Session, type Worktree } from "../../../proto/ts/proto.ts";
 import { plural, sizeText, visible } from "../app/text.ts";
 import { checkoutName } from "../sessions/model.ts";
 
@@ -50,6 +50,25 @@ export function behindText(w: Worktree, onto: string): string {
   if (w.main || w.prunable || !w.behind) return "";
   return `${plural(w.behind, "commit")} behind ${visible(onto)}${w.behind >= StaleBehind ? ", stale" : ""}`;
 }
+
+/**
+ * Where a worktree's branch stands for merging into the project's: whether it
+ * merges cleanly now, and which branches would then need a rebase. nameOf
+ * names a worktree by its path; "" when the branch was not compared.
+ */
+export function orderText(o: MergeOrder | undefined, nameOf: (path: string) => string, onto: string): string {
+  if (!o) return "";
+  if (!o.clean) return `conflicts with ${visible(onto)}: rebase it first`;
+  if (!o.breaks?.length) return "merges cleanly now";
+  const then = o.breaks.map((b) => `${visible(nameOf(b.path))} (${b.files.length === 1 ? b.files[0] : plural(b.files.length, "file")})`);
+  return `merges cleanly now; then ${then.join(", ")} ${o.breaks.length === 1 ? "needs" : "need"} a rebase`;
+}
+
+/**
+ * The branches that merge cleanly now and make no other conflict, so may land
+ * first, by path.
+ */
+export const landFirst = (order: readonly MergeOrder[]): string[] => order.filter((o) => o.clean && !o.breaks?.length).map((o) => o.path);
 
 /** The names a new worktree's branch cannot take: every branch, not only those with a worktree. */
 export const takenBranches = (worktrees: readonly Worktree[], branches: readonly string[]): string[] => [

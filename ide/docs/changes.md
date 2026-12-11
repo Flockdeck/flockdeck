@@ -28,6 +28,10 @@ Features:
 - Removing a merged worktree deletes its branch in the same step, and the
   dialog still names the ignored files that go with it. "Remove, keep
   branch" leaves the branch.
+- The Worktrees page gives each branch's place in the merge order:
+  whether it merges into the project's branch cleanly now, and which
+  other branches would need a rebase once it lands, with the files. It
+  names the branches that can land first without breaking another.
 
 Fixes:
 

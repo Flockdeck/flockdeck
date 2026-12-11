@@ -359,6 +359,25 @@ func MergeTree(ctx context.Context, dir string, s *Scratch, a, b string) (out st
 	return "", false, err
 }
 
+// MergedCommit is a commit in the scratch store of a and b merged, with both
+// as parents, for a later merge-tree against it: what the project would be
+// once b landed on a. ok is false, with no commit, when they conflict.
+func MergedCommit(ctx context.Context, dir string, s *Scratch, a, b string) (commit string, ok bool, err error) {
+	out, conflict, err := MergeTree(ctx, dir, s, a, b)
+	if err != nil || conflict {
+		return "", false, err
+	}
+	tree, _, _ := strings.Cut(out, "\x00")
+	if !startsWithTreeID(tree + "\x00") {
+		return "", false, fmt.Errorf("git merge-tree gave no tree: %q", out)
+	}
+	commit, err = runEnvOut(ctx, dir, s.env, "commit-tree", tree, "-p", a, "-p", b, "-m", "merge forecast")
+	if err != nil {
+		return "", false, err
+	}
+	return commit, true, nil
+}
+
 // startsWithTreeID says whether out begins with a 40 or 64 digit hex object
 // id followed by a NUL, which is how merge-tree -z starts an answer.
 func startsWithTreeID(out string) bool {

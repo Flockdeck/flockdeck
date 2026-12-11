@@ -1062,6 +1062,24 @@ type Overlap struct {
 type WorktreeList struct {
 	Worktrees []Worktree `json:"worktrees"`
 	Overlaps  []Overlap  `json:"overlaps"`
+	// Order is the merge order: one entry per unmerged branch compared.
+	Order []MergeOrder `json:"order"`
+}
+
+// MergeOrder is how one worktree's branch stands for merging into the
+// project folder's commit: Clean when it merges without a conflict now, and
+// Breaks, the other worktrees that merge cleanly now but would conflict
+// once this one has landed, each with the files it would conflict in.
+type MergeOrder struct {
+	Path   string      `json:"path"`
+	Clean  bool        `json:"clean"`
+	Breaks []MergeHurt `json:"breaks,omitempty"`
+}
+
+// MergeHurt is a worktree a merge would make conflict, and in which files.
+type MergeHurt struct {
+	Path  string   `json:"path"`
+	Files []string `json:"files"`
 }
 
 // WorktreeCreateParams makes a working tree on a new branch.

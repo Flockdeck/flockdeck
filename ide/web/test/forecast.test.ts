@@ -20,6 +20,7 @@ import { mount, settled, until, window } from "./dom.ts";
 after(() => window.happyDOM.close());
 
 const list: WorktreeList = {
+  order: [],
   worktrees: [
     { path: "/w/app", branch: "main", main: true },
     { path: "/w/login", branch: "fix-login" },
