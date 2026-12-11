@@ -1092,6 +1092,42 @@ type BranchDeleteParams struct {
 	Force bool   `json:"force,omitempty"`
 }
 
+// RebaseAction is what an interactive rebase does with one commit.
+type RebaseAction string
+
+// Rebase actions. Squash and fixup fold a commit into the one before it;
+// squash adds its message to that commit's, fixup drops it.
+const (
+	RebasePick   RebaseAction = "pick"
+	RebaseReword RebaseAction = "reword"
+	RebaseSquash RebaseAction = "squash"
+	RebaseFixup  RebaseAction = "fixup"
+	RebaseDrop   RebaseAction = "drop"
+)
+
+// RebaseStep is one commit of an interactive rebase. Message is the message
+// of the commit a pick or reword makes, with whatever is squashed or fixed up
+// into it; a reword needs one, and a pick with squashes and none takes the
+// messages joined.
+type RebaseStep struct {
+	Commit  string       `json:"commit"`
+	Action  RebaseAction `json:"action"`
+	Message string       `json:"message,omitempty"`
+}
+
+// RebaseParams rebases the checkout's branch interactively onto Onto, a commit
+// HEAD holds: Steps are every commit after Onto, each once, in their new order,
+// oldest first. It is refused with a conflict when HEAD is not ExpectedHead,
+// and, with Detail "rewrite", when a commit is on the branch's upstream
+// already, unless Rewrite says to go ahead.
+type RebaseParams struct {
+	CheckoutParams
+	Onto         string       `json:"onto"`
+	Steps        []RebaseStep `json:"steps"`
+	ExpectedHead string       `json:"expectedHead"`
+	Rewrite      bool         `json:"rewrite,omitempty"`
+}
+
 // IntegrateParams merges local branch Branch into the checkout's branch, or
 // with Rebase replays the checkout's commits onto it.
 type IntegrateParams struct {

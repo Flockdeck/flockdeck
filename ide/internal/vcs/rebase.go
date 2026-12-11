@@ -1,0 +1,210 @@
+package vcs
+
+// An interactive rebase, planned in the window and written out by the host.
+// git's todo list is a file the host writes, which git takes in place of the
+// editor it would open; a new message is a file too, given to git commit by
+// an exec line that names only that file. Nothing from the window reaches a
+// shell.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+// rebaseFiles is where git keeps the host's todo list and messages for a
+// rebase, so that they are there through stops.
+const rebaseFiles = "flockdeck-rebase"
+
+// Rebase runs an interactive rebase of the checkout's branch onto p.Onto, as
+// p.Steps say. It stops for conflicts as any rebase does, to be continued or
+// aborted.
+func Rebase(ctx context.Context, dir string, p proto.RebaseParams) (proto.OperationResult, error) {
+	var none proto.OperationResult
+	if err := startsOperation(ctx, dir); err != nil {
+		return none, err
+	}
+	if gitx.CurrentBranch(dir) == "" {
+		return none, coded(proto.CodeConflict, "check out a branch first: HEAD is detached")
+	}
+	head, err := line(ctx, dir, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return none, err
+	}
+	if p.ExpectedHead == "" || head != p.ExpectedHead {
+		return none, coded(proto.CodeConflict, "the branch has a new commit since the log was listed")
+	}
+	onto, err := commitOf(ctx, dir, p.Onto)
+	if err != nil {
+		return none, err
+	}
+	if _, err := gitx.ReadOnly(ctx, dir, "merge-base", "--is-ancestor", "--end-of-options", onto, head); err != nil {
+		return none, coded(proto.CodeInvalid, "the branch checked out does not hold that commit")
+	}
+	span := onto + ".." + head
+	if merges, err := line(ctx, dir, "rev-list", "--merges", "--end-of-options", span); err != nil {
+		return none, err
+	} else if merges != "" {
+		return none, coded(proto.CodeInvalid, "a merge commit is among these commits; rebase them from a terminal")
+	}
+	list, err := line(ctx, dir, "rev-list", "--reverse", "--end-of-options", span)
+	if err != nil {
+		return none, err
+	}
+	if err := checkSteps(outputLines(list), p.Steps); err != nil {
+		return none, err
+	}
+	if !p.Rewrite {
+		if n, up := onUpstream(ctx, dir, outputLines(list)); n > 0 {
+			return none, &proto.Error{Code: proto.CodeConflict, Detail: "rewrite",
+				Message: fmt.Sprintf("%d of these commits are on %s already: the rewritten branch can only replace it there by a force push", n, up)}
+		}
+	}
+	files, err := gitPath(ctx, dir, rebaseFiles)
+	if err != nil {
+		return none, err
+	}
+	if err := os.RemoveAll(files); err != nil {
+		return none, err
+	}
+	if err := os.MkdirAll(files, 0o700); err != nil {
+		return none, err
+	}
+	todo, err := writeTodo(ctx, dir, files, p.Steps)
+	if err != nil {
+		return none, err
+	}
+	// A full id, after --end-of-options.
+	args := withBase([]string{"rebase", "--interactive", "--no-autosquash", "--empty=keep", "--end-of-options", onto})
+	return stopped(ctx, dir, gitx.WriteIndexWithTodo(dir, todo, args...))
+}
+
+// checkSteps refuses steps that are not ids each once, in some order, with
+// actions that make sense where they are.
+func checkSteps(ids []string, steps []proto.RebaseStep) error {
+	if len(steps) != len(ids) {
+		return coded(proto.CodeInvalid, fmt.Sprintf("the rebase names %d commits, and the branch has %d after the one it starts from", len(steps), len(ids)))
+	}
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	kept := false
+	for _, s := range steps {
+		if !want[s.Commit] {
+			return coded(proto.CodeInvalid, "the rebase names a commit that is not on the branch after the one it starts from, or names one twice")
+		}
+		delete(want, s.Commit)
+		switch s.Action {
+		case proto.RebasePick:
+		case proto.RebaseReword:
+			if strings.TrimSpace(s.Message) == "" {
+				return coded(proto.CodeInvalid, "a reworded commit needs a message")
+			}
+		case proto.RebaseSquash, proto.RebaseFixup:
+			if !kept {
+				return coded(proto.CodeInvalid, "the first commit kept cannot be squashed or fixed up: there is none before it")
+			}
+			if s.Message != "" {
+				return coded(proto.CodeInvalid, "the message of a squash goes on the commit it is squashed into")
+			}
+		case proto.RebaseDrop:
+			if s.Message != "" {
+				return coded(proto.CodeInvalid, "a dropped commit has no message")
+			}
+		default:
+			return coded(proto.CodeInvalid, "not a rebase action: "+string(s.Action))
+		}
+		kept = kept || s.Action != proto.RebaseDrop
+	}
+	return nil
+}
+
+// onUpstream counts the commits of ids that the branch's upstream holds, and
+// names the upstream.
+func onUpstream(ctx context.Context, dir string, ids []string) (int, string) {
+	up := gitx.UpstreamOf(dir)
+	if up == "" {
+		return 0, ""
+	}
+	n := 0
+	for _, id := range ids {
+		if _, err := gitx.ReadOnly(ctx, dir, "merge-base", "--is-ancestor", "--end-of-options", id, "refs/remotes/"+up); err == nil {
+			n++
+		}
+	}
+	return n, up
+}
+
+// writeTodo writes git's todo list for steps under files, and a message file
+// for each commit whose message changes, and returns the todo's path. A pick
+// or reword starts a commit, and squashes and fixups after it are folded in
+// with fixup; the commit's new message, when it has one, is then set by git
+// commit --amend reading its file.
+func writeTodo(ctx context.Context, dir, files string, steps []proto.RebaseStep) (string, error) {
+	var todo strings.Builder
+	var head *proto.RebaseStep
+	var squashed []string
+	n := 0
+	finish := func() error {
+		if head == nil || (head.Message == "" && len(squashed) == 0) {
+			return nil
+		}
+		message := head.Message
+		if message == "" {
+			first, err := messageOf(ctx, dir, head.Commit)
+			if err != nil {
+				return err
+			}
+			message = strings.Join(append([]string{first}, squashed...), "\n\n")
+		}
+		n++
+		name := filepath.Join(files, fmt.Sprintf("message-%d", n))
+		if err := os.WriteFile(name, []byte(message), 0o600); err != nil {
+			return err
+		}
+		// The path is the host's own, under the repository's git folder.
+		if strings.ContainsAny(name, "'\n") {
+			return coded(proto.CodeInvalid, "the repository's folder name cannot be given to git in a rebase")
+		}
+		fmt.Fprintf(&todo, "exec git commit --amend --quiet --allow-empty --no-verify -F '%s'\n", filepath.ToSlash(name))
+		return nil
+	}
+	for i := range steps {
+		s := &steps[i]
+		switch s.Action {
+		case proto.RebasePick, proto.RebaseReword:
+			if err := finish(); err != nil {
+				return "", err
+			}
+			head, squashed = s, nil
+			fmt.Fprintf(&todo, "pick %s\n", s.Commit)
+		case proto.RebaseSquash:
+			m, err := messageOf(ctx, dir, s.Commit)
+			if err != nil {
+				return "", err
+			}
+			squashed = append(squashed, m)
+			fmt.Fprintf(&todo, "fixup %s\n", s.Commit)
+		case proto.RebaseFixup:
+			fmt.Fprintf(&todo, "fixup %s\n", s.Commit)
+		case proto.RebaseDrop:
+			fmt.Fprintf(&todo, "drop %s\n", s.Commit)
+		}
+	}
+	if err := finish(); err != nil {
+		return "", err
+	}
+	path := filepath.Join(files, "todo")
+	return path, os.WriteFile(path, []byte(todo.String()), 0o600)
+}
+
+// messageOf is a commit's message, without the blank lines around it.
+func messageOf(ctx context.Context, dir, id string) (string, error) {
+	return line(ctx, dir, "log", "-1", "--no-show-signature", "--format=%B", "--end-of-options", id)
+}

@@ -36,6 +36,7 @@ export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
 export type Operation = "merge" | "cherry-pick" | "revert" | "rebase";
 export type ResetMode = "soft" | "mixed";
+export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AccountDeleted {
@@ -996,6 +997,19 @@ export interface ReadResult {
   size: number;
 }
 
+export interface RebaseParams extends CheckoutParams {
+  onto: string;
+  steps: RebaseStep[];
+  expectedHead: string;
+  rewrite?: boolean;
+}
+
+export interface RebaseStep {
+  commit: string;
+  action: RebaseAction;
+  message?: string;
+}
+
 export interface RefList {
   current: string;
   local: LocalBranch[];
@@ -1608,6 +1622,7 @@ export interface Methods {
   "vcs.revertCommit": { params: ShowParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
+  "vcs.rebase": { params: RebaseParams; result: OperationResult };
   "vcs.stashes": { params: CheckoutParams; result: StashList };
   "vcs.stash": { params: StashParams; result: Empty };
   "vcs.unstash": { params: StashIDParams; result: OperationResult };
@@ -1808,6 +1823,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.revertCommit": "owner",
   "vcs.reset": "owner",
   "vcs.integrate": "owner",
+  "vcs.rebase": "owner",
   "vcs.stashes": "owner",
   "vcs.stash": "owner",
   "vcs.unstash": "owner",

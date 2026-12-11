@@ -330,6 +330,14 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
 			return RevertCommit(ctx, dir, p.Commit)
 		})
+	handle(srv, resolve, h, "vcs.rebase",
+		func(ctx context.Context, dir string, p proto.RebaseParams) []string {
+			return Touched(ctx, dir, p.Onto, "HEAD")
+		},
+		func(p proto.RebaseParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.RebaseParams) (proto.OperationResult, error) {
+			return Rebase(ctx, dir, p)
+		})
 	handle(srv, resolve, h, "vcs.reset", noFiles[proto.ResetParams],
 		target[proto.ResetParams],
 		func(ctx context.Context, dir string, p proto.ResetParams) (proto.Empty, error) {

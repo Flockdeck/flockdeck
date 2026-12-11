@@ -42,16 +42,25 @@ func operation(ctx context.Context, dir string) proto.Operation {
 }
 
 func gitPathExists(ctx context.Context, dir, name string) bool {
-	path, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--git-path", name)
+	path, err := gitPath(ctx, dir, name)
 	if err != nil {
 		return false
+	}
+	_, err = os.Stat(path)
+	return err == nil
+}
+
+// gitPath is where git keeps name for dir, as an absolute path.
+func gitPath(ctx context.Context, dir, name string) (string, error) {
+	path, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--git-path", name)
+	if err != nil {
+		return "", gitFailed(err)
 	}
 	path = strings.TrimSpace(path)
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(dir, path)
 	}
-	_, err = os.Stat(path)
-	return err == nil
+	return path, nil
 }
 
 // startsOperation checks a command that writes the working tree and must not
@@ -96,7 +105,13 @@ func stopped(ctx context.Context, dir string, err error) (proto.OperationResult,
 // ended. Each conflict block also holds the lines both sides started from, so
 // that the conflict view can show all three.
 func mayConflict(ctx context.Context, dir string, args ...string) (proto.OperationResult, error) {
-	return stopped(ctx, dir, gitx.WriteIndex(dir, "", append([]string{"-c", "merge.conflictStyle=diff3"}, args...)...))
+	return stopped(ctx, dir, gitx.WriteIndex(dir, "", withBase(args)...))
+}
+
+// withBase puts the setting that keeps the common ancestor in conflict blocks
+// ahead of a git command.
+func withBase(args []string) []string {
+	return append([]string{"-c", "merge.conflictStyle=diff3"}, args...)
 }
 
 // Abort puts the checkout back as it was before the operation under way.
