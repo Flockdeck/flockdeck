@@ -2,6 +2,8 @@ package vcs
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -148,22 +150,60 @@ func BisectStateOf(ctx context.Context, dir string) (proto.BisectState, error) {
 	return st, nil
 }
 
+// bisectStartPoint is where a bisect goes back to when it ends: the branch
+// or commit in BISECT_START, a file anything that writes .git can change, so
+// it is checked as a branch that exists or resolved to a full commit id, and
+// never handed to git as it is.
+func bisectStartPoint(ctx context.Context, dir string) (string, error) {
+	bad := coded(proto.CodeConflict, "the bisect's start point is not a branch or commit; end it in a terminal")
+	text, err := readGitFile(ctx, dir, "BISECT_START", maxBisectTerms)
+	if err != nil {
+		return "", bad
+	}
+	text = strings.TrimSpace(text)
+	if checkRefName(ctx, dir, "refs/heads/", text, "") == nil {
+		if _, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", "refs/heads/"+text); err == nil {
+			return text, nil
+		}
+	}
+	if refArg(text) != nil {
+		return "", bad
+	}
+	id, err := resolveCommit(ctx, dir, text)
+	if err != nil {
+		return "", bad
+	}
+	return id, nil
+}
+
+// readGitFile reads at most max bytes of a file git keeps for dir.
+func readGitFile(ctx context.Context, dir, name string, max int) (string, error) {
+	path, err := gitPath(ctx, dir, name)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	buf := make([]byte, max)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return string(buf[:n]), nil
+}
+
 // bisectTerms is the words a bisect uses for bad and good when they are not
 // those, from BISECT_TERMS, which only git and the person write; nil for
 // the usual ones.
 func bisectTerms(ctx context.Context, dir string) ([]string, error) {
-	path, err := gitPath(ctx, dir, "BISECT_TERMS")
-	if err != nil {
-		return nil, err
-	}
-	f, err := os.Open(path)
+	text, err := readGitFile(ctx, dir, "BISECT_TERMS", maxBisectTerms)
 	if err != nil {
 		return nil, nil
 	}
-	defer f.Close()
-	buf := make([]byte, maxBisectTerms)
-	n, _ := f.Read(buf)
-	lines := strings.Fields(string(buf[:n]))
+	lines := strings.Fields(text)
 	if len(lines) < 2 || (lines[0] == "bad" && lines[1] == "good") {
 		return nil, nil
 	}

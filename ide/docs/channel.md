@@ -341,7 +341,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.merge` | Owner | |
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
-| `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told), or ends a bisect, going back to where it started |
+| `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told), or ends a bisect, going back to where it started. That start point is read from git's file and must be a branch that exists or a commit; otherwise the end is refused with `conflict` |
 | `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts`. Refused with `conflict` when git's saved todo list has an `exec` line the host did not write, or the saved merge strategy is not one of git's own, and always for a bisect, which goes on by marking commits |
 | `vcs.bisect` | Owner | The bisect under way: the commit checked out (`current`), `bad`, `good` and `skipped`, how many commits are `remaining`, and once found `firstBad`. `terms` holds the words for bad and good when the bisect uses others; it is read from git's own files, shown and never replayed |
 | `vcs.bisectStart` | Owner | Starts a bisect between `bad` (HEAD when empty) and `good`, each resolved to a commit first, `good` before `bad`, and checks out the first commit to test. Refused while another operation is under way |
