@@ -17,6 +17,10 @@ export function perform(app: Controller, action: Exclude<Action, { type: "escape
   else if (action.type === "waiting") app.nextWaiting(action.step);
   else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
   else if (action.type === "region") cycleRegion(action.step);
+  else if (action.type === "selectInFiles") {
+    const tab = app.activeTab();
+    if (tab?.kind === "file") app.selectInFiles(tab);
+  }
   else if (action.type === "goToLine") {
     if (app.activeTab()?.kind === "file") goToLine(app);
   }

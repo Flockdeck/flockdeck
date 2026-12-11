@@ -28,6 +28,24 @@ Features:
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
   Window. Cmd+W closes the window.
+- The TODO view lists the items of the whole project, the current file
+  or the changed files.
+- Completion shows the chosen item's documentation beside the list, when
+  the language server sends it with the items.
+- Copy reference, in the editor's menu and in Search, copies the file's
+  path and the caret's line (src/app.ts:12), or the lines selected
+  (src/app.ts:3-5). Copy path is in the editor's and a file tab's menus
+  and in Search.
+- Select in Files (Alt+F1, Cmd+Option+F1 on a Mac), in the editor's and a
+  file tab's menus and in Search, shows the file in Files with its
+  folders opened and its row selected.
+- Unsplit, in a tab's menu and in Search, puts the tabs of its group into
+  the group beside it, and Unsplit all makes one group of them all.
+- Tabs can be pinned, from their menu or Search. A pinned tab comes first
+  in its group, has no close button, and stays when the others close. A
+  tab's menu, and Search, also have Close all, Close tabs to the right and
+  Close unmodified tabs. Closing several tabs asks once about those with
+  unsaved changes.
 - The session header's "Press Esc" is now "Interrupt". Its tooltip says
   it sends Esc to Claude, which stops its turn.
 - A file path in a terminal, such as src/app.ts:12:5, opens in the

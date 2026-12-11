@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { Icon } from "./Icon.tsx";
 
 /** A file tree row. Indent is 10px and 12px more for each level. */
 export function TreeRow(p: {
@@ -122,6 +123,8 @@ export function Tab(p: {
   hint?: string;
   /** The tab's full name, such as a file's path, shown on hover. */
   tooltip?: string;
+  /** Pinned: kept by Close others and Close all, and without a close button. */
+  pinned?: boolean;
   selected: boolean;
   /** Whether the tab's editor group has the focus. */
   focusedGroup?: boolean;
@@ -162,6 +165,12 @@ export function Tab(p: {
         <span class="tab-title" title={p.tooltip ?? p.title}>
           {p.title}
         </span>
+        {p.pinned && (
+          <>
+            <span class="sr">, pinned</span>
+            <Icon name="pin" />
+          </>
+        )}
         {p.hint && (
           <>
             <span class="sr">, </span>
@@ -175,7 +184,7 @@ export function Tab(p: {
           </>
         )}
       </button>
-      {p.onClose && (
+      {p.onClose && !p.pinned && (
         <button type="button" aria-hidden="true" tabIndex={-1} onClick={p.onClose}>
           ×
         </button>

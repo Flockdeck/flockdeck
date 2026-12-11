@@ -143,10 +143,18 @@ func (m *Manager) CodeActions(ctx context.Context, q proto.LSPRangeParams) (prot
 	return res, err
 }
 
+// The documentation passed on with completion items: so much of each, and
+// so much in all.
+const (
+	maxCompletionDoc  = 1000
+	maxCompletionDocs = 64 << 10
+)
+
 type completionItem struct {
-	Label      string `json:"label"`
-	Detail     string `json:"detail"`
-	InsertText string `json:"insertText"`
+	Label         string          `json:"label"`
+	Detail        string          `json:"detail"`
+	Documentation json.RawMessage `json:"documentation"`
+	InsertText    string          `json:"insertText"`
 	// 2 is a snippet, which was not asked for.
 	InsertTextFormat int `json:"insertTextFormat"`
 	TextEdit         *struct {
@@ -177,7 +185,7 @@ func (m *Manager) Completion(ctx context.Context, q proto.LSPPositionParams) (pr
 			_ = json.Unmarshal(raw, &list)
 		}
 		res.Incomplete = list.Incomplete
-		size := 0
+		size, docs := 0, 0
 		for _, it := range list.Items {
 			if it.Label == "" || it.InsertTextFormat == 2 {
 				continue
@@ -205,6 +213,12 @@ func (m *Manager) Completion(ctx context.Context, q proto.LSPPositionParams) (pr
 			if size += len(item.Label) + len(item.Detail) + 2*len(item.Text) + 120; size > maxResult || len(res.Items) == proto.MaxCompletions {
 				res.Incomplete = true
 				break
+			}
+			// The documentation goes with the first items, up to its own budget,
+			// so that it never leaves out an item.
+			if doc := cut(hoverText(it.Documentation), maxCompletionDoc); doc != "" && docs+len(doc) <= maxCompletionDocs {
+				item.Doc = doc
+				docs += len(doc)
 			}
 			res.Items = append(res.Items, item)
 		}

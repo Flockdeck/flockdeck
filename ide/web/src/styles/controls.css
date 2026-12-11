@@ -362,11 +362,13 @@
   color: var(--on-y);
 }
 
+/* Above floating panes (12), so that a dialog or Search covers them too, and
+   below toasts (15) and menus (20). */
 .scrim {
   position: fixed;
   inset: 0;
   background: var(--scrim);
-  z-index: 10;
+  z-index: 13;
 }
 .dialog {
   position: absolute;

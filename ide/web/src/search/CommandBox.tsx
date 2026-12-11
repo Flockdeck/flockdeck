@@ -4,10 +4,11 @@ import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { plural, visible } from "../app/text.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
-import { ToolHeader } from "../app/bits.tsx";
+import { copyOrSay, ToolHeader } from "../app/bits.tsx";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
-import { splitRight } from "../app/layout.ts";
+import { tabId } from "../app/layout.ts";
+import { tabLayoutItems } from "../app/TabStrip.tsx";
 import { focusResultsSoon } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
@@ -21,7 +22,7 @@ import { MaskField } from "./MaskField.tsx";
 import { useStore } from "../app/store.ts";
 import { heldLine } from "../files/buffers.ts";
 import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
-import { baseOf, dirOf } from "../files/ops.ts";
+import { baseOf, dirOf, reference } from "../files/ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { paneIds, paneNames, places, samePlace } from "../dock/model.ts";
 import { moveAndFocus } from "../dock/Options.tsx";
@@ -80,9 +81,17 @@ function actions(app: Controller): Row[] {
   add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app));
+  const shownFile = app.activeTab();
+  if (shownFile?.kind === "file") {
+    add(label("selectInFiles"), () => app.selectInFiles(shownFile), keys("selectInFiles"));
+    const line = app.state.cursor?.line ?? 1;
+    add("Copy reference", () => void copyOrSay(reference(shownFile.path, line), (t) => app.say(t)), "path:line");
+    add("Copy path", () => void copyOrSay(shownFile.path, (t) => app.say(t)));
+  }
   const id = app.activeTabId();
-  if (id) add("Split right", () => app.setLayout(splitRight(app.state.layout, id)));
   const tab = app.activeTab();
+  const strip = app.state.layout.groups.find((g) => g.tabs.some((t) => tabId(t) === id))?.tabs ?? [];
+  if (tab) for (const m of tabLayoutItems(app, tab, strip)) if (!m.disabled && m.label !== "Close") add(m.label, m.run);
   if (tab?.kind === "file") for (const m of fileHistoryItems((t) => app.open(t), tab.checkout, tab.path)) add(m.label, m.run, tab.path);
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
   if (s) for (const m of sessionMenu(app, s)) if (!m.disabled) add(m.label, m.run, s.name);

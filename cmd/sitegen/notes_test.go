@@ -56,7 +56,9 @@ func writeNotes(t *testing.T, files map[string]string) string {
 // without the title the release's heading replaces, and with their own
 // headings one level down. A pre-release lists the releases before it.
 func TestLoadNotesListsTheReleasesOut(t *testing.T) {
-	note := func(v string) string { return "# Flockdeck " + v + "\n\nAbout `" + v + "`.\n\n## What changed\n\n- A fix.\n" }
+	note := func(v string) string {
+		return "# Flockdeck " + v + "\n\nAbout `" + v + "`.\n\n## What changed\n\n- A fix.\n"
+	}
 	dir := writeNotes(t, map[string]string{
 		"v1.0.0.md": note("v1.0.0"), "v1.0.1.md": note("v1.0.1"), "v1.0.2.md": note("v1.0.2"),
 		"v1.0.10.md": note("v1.0.10"), "v1.1.0.md": note("v1.1.0"),

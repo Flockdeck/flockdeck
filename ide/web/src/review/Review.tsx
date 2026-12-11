@@ -26,7 +26,8 @@ import { ownerOnly } from "../devices/model.ts";
 
 export function ReviewTool() {
   const app = useApp();
-  const { reviewCheckout: checkout, projectId } = useAppPick("reviewCheckout", "projectId", "projects");
+  const { projectId } = useAppPick("reviewCheckout", "projectId", "projects", "repos", "repo", "checkout");
+  const checkout = app.reviewAt();
   return (
     <>
       <ToolHeader title="Review" />

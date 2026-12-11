@@ -1,8 +1,8 @@
 // The editor tab of a file and its compare view.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
-import { copy, Loading } from "../app/bits.tsx";
-import { useApp, useAppPick } from "../app/ctx.ts";
+import { copy, copyItem, Loading } from "../app/bits.tsx";
+import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useSelect, useStore } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
@@ -15,7 +15,7 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { useHeld } from "./held.ts";
 import { download, saveToBrowser } from "./download.ts";
-import { baseOf } from "./ops.ts";
+import { baseOf, reference } from "./ops.ts";
 import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
 import { compareWithClipboard } from "../compare/model.ts";
 import { bookmarksOf } from "../nav/places.ts";
@@ -349,6 +349,7 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
 
 export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
+  const keys = useKeys();
   useAppPick("projectId", "conn", "layout");
   const { key, buffer } = useBuffer(tab);
   const problems = useStore(app.lsp.store).problems[key]?.list;
@@ -427,6 +428,9 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           coverage={coverage}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
           fileItems={({ start, end }) => [
+            { label: "Select in Files", hint: keys("selectInFiles"), run: () => app.selectInFiles(tab) },
+            { ...copyItem("Copy reference", reference(tab.path, start, end), (t) => app.say(t)), separated: false },
+            { ...copyItem("Copy path", tab.path, (t) => app.say(t)), separated: false },
             ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path),
             lineHistoryItem((t) => app.open(t), tab.checkout, tab.path, start, end, isDirty(buffer)),
             { label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), tab.checkout, tab.path)) },
