@@ -319,7 +319,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
 | `vcs.fetch` | Owner | |
-| `vcs.pull` | Owner | |
+| `vcs.pull` | Owner | Fast-forwards only, unless `mode` is `merge` or `rebase`; a branch that has moved on too is refused with `conflict` and detail `diverged`. A merge or rebase that stops returns `conflicts` and stays under way |
 | `vcs.pushPlan` | Owner | What a push would send and where, from the last fetch: `commits`, and `replaced` with `lease` when the remote branch has commits the branch no longer has |
 | `vcs.push` | Owner | `lease` from the plan replaces the remote branch with force-with-lease; there is no plain force. `noUpstream` skips setting a new branch's upstream |
 | `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |

@@ -236,7 +236,10 @@ func Register(srv *api.Server, resolve resolver, h History) {
 			return PlanPush(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Fetch))
-	handle(srv, resolve, h, "vcs.pull", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Pull))
+	handle(srv, resolve, h, "vcs.pull", byName[proto.PullParams], target[proto.PullParams],
+		func(ctx context.Context, dir string, p proto.PullParams) (proto.PullResult, error) {
+			return Pull(ctx, dir, p.Mode)
+		})
 	handle(srv, resolve, h, "vcs.push", byName[proto.PushParams], target[proto.PushParams],
 		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
 			return Push(ctx, dir, p)

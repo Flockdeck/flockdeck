@@ -676,6 +676,29 @@ type CommitResult struct {
 	Commit string `json:"commit"`
 }
 
+// PullMode is how a pull brings in commits when the branch has moved on too.
+type PullMode string
+
+const (
+	PullMerge  PullMode = "merge"
+	PullRebase PullMode = "rebase"
+)
+
+// PullParams pulls the checkout's branch. With no Mode it only fast-forwards,
+// and a branch that has moved on as well is refused with a conflict whose
+// Detail is "diverged", to be asked again with a Mode.
+type PullParams struct {
+	CheckoutParams
+	Mode PullMode `json:"mode,omitempty"`
+}
+
+// PullResult is what git said, or the conflicts a merge or rebase stopped
+// with, left under way.
+type PullResult struct {
+	Output    string         `json:"output"`
+	Conflicts []ConflictFile `json:"conflicts,omitempty"`
+}
+
 // GitOutput is what git printed for a fetch, pull or push.
 type GitOutput struct {
 	Output string `json:"output"`

@@ -360,7 +360,7 @@ func TestRemoteCommandsGetTheLongerDeadline(t *testing.T) {
 		run  func() (string, error)
 	}{
 		{"fetch", func() (string, error) { return Fetch(repo) }},
-		{"pull", func() (string, error) { return Pull(repo) }},
+		{"pull", func() (string, error) { return Pull(repo, PullFastForward) }},
 	} {
 		_, err := tc.run()
 		if err == nil {
@@ -431,7 +431,7 @@ func TestRemoteFailuresSayWhatToDoNext(t *testing.T) {
 	mine := newRepo(t)
 	gitRun(t, mine, "remote", "add", "origin", origin)
 
-	if _, err := Pull(mine); err == nil || !strings.Contains(err.Error(), "push it first") {
+	if _, err := Pull(mine, PullFastForward); err == nil || !strings.Contains(err.Error(), "push it first") {
 		t.Errorf("pull with no upstream: %v", err)
 	}
 	gitRun(t, mine, "push", "-q", "-u", "origin", "main")
@@ -449,7 +449,7 @@ func TestRemoteFailuresSayWhatToDoNext(t *testing.T) {
 	if _, err := Push(mine, PushOptions{}); err == nil || !strings.Contains(err.Error(), "Pull them in, then push again") {
 		t.Errorf("rejected push: %v", err)
 	}
-	if _, err := Pull(mine); err == nil || !strings.Contains(err.Error(), "merge or rebase") {
+	if _, err := Pull(mine, PullFastForward); err == nil || !strings.Contains(err.Error(), "merge or rebase") {
 		t.Errorf("pull of diverged branches: %v", err)
 	}
 }
@@ -545,7 +545,7 @@ func TestPullWaitsOutAnotherGitsLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() { time.Sleep(time.Second); os.Remove(lock) }()
-	if _, err := Pull(mine); err != nil {
+	if _, err := Pull(mine, PullFastForward); err != nil {
 		t.Fatalf("a lock let go of should be waited out: %v", err)
 	}
 	if st := StatusOf(mine); st.Behind != 0 {

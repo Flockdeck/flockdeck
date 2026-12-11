@@ -36,6 +36,7 @@ export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
 export type Operation = "merge" | "cherry-pick" | "revert" | "rebase";
 export type ResetMode = "soft" | "mixed";
+export type PullMode = "merge" | "rebase";
 export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
 
@@ -1020,6 +1021,15 @@ export interface PruneResult {
   pruned: number;
 }
 
+export interface PullParams extends CheckoutParams {
+  mode?: PullMode;
+}
+
+export interface PullResult {
+  output: string;
+  conflicts?: ConflictFile[];
+}
+
 export interface PushDevice {
   id: string;
   name: string;
@@ -1783,7 +1793,7 @@ export interface Methods {
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
-  "vcs.pull": { params: CheckoutParams; result: GitOutput };
+  "vcs.pull": { params: PullParams; result: PullResult };
   "vcs.pushPlan": { params: CheckoutParams; result: PushPlan };
   "vcs.push": { params: PushParams; result: GitOutput };
   "vcs.branches": { params: ProjectParams; result: BranchList };

@@ -183,15 +183,30 @@ func pushRemote(dir, branch string) (string, error) {
 		strings.Join(remotes, ", "), remotes[0], branch)}
 }
 
-// Pull fast-forwards from the upstream. A merge that cannot fast-forward is
-// left for the user to resolve deliberately rather than started here.
+// PullMode is how Pull brings in commits when the branch has moved on as well:
+// PullFastForward refuses then, with ErrDiverged; PullMerge merges and
+// PullRebase replays the branch's commits on top. Either may stop for
+// conflicts, left under way for the caller to report.
+type PullMode string
+
+const (
+	PullFastForward PullMode = ""
+	PullMerge       PullMode = "merge"
+	PullRebase      PullMode = "rebase"
+)
+
+// ErrDiverged is a fast-forward pull refused because the branch and its
+// upstream have both moved on.
+var ErrDiverged = errors.New("diverged")
+
+// Pull brings the branch up to date with its upstream, as mode says.
 //
 // The two ways that commonly fails are told apart by asking the repository
 // rather than by reading git's words, which change with its language: a branch
 // with no upstream has nothing to pull from, and one that has moved on as well
 // as fallen behind cannot be fast-forwarded. Both used to arrive as git's
 // advice, cut down to the lines that did not say what to do.
-func Pull(dir string) (string, error) {
+func Pull(dir string, mode PullMode) (string, error) {
 	if CurrentBranch(dir) == "" {
 		return "", errDetached
 	}
@@ -200,7 +215,17 @@ func Pull(dir string) (string, error) {
 	} else if up == "" {
 		return "", &gitError{"this branch does not track anything on the remote yet, so there is nothing to pull; push it first to set that up"}
 	}
-	args := []string{"pull", "--ff-only"}
+	var args []string
+	switch mode {
+	case PullFastForward:
+		args = []string{"pull", "--ff-only"}
+	case PullMerge:
+		args = []string{"-c", "merge.conflictStyle=diff3", "pull", "--no-rebase", "--ff", "--no-edit"}
+	case PullRebase:
+		args = []string{"-c", "merge.conflictStyle=diff3", "pull", "--rebase=true"}
+	default:
+		return "", &gitError{"not a way to pull: " + string(mode)}
+	}
 	// A pull that brings in a teammate's bump of a submodule moves the commit
 	// recorded for it, and without this leaves the submodule's own checkout
 	// where it was. The file list then shows the submodule as changed, and the
@@ -211,12 +236,12 @@ func Pull(dir string) (string, error) {
 	if _, cerr := run(dir, "config", "--get", "submodule.recurse"); cerr != nil {
 		args = append(args, "--recurse-submodules")
 	}
-	return pullRun(dir, args)
+	return pullRun(dir, args, mode == PullFastForward)
 }
 
 // pullRun runs the pull command args and explains the two ways it commonly
 // fails.
-func pullRun(dir string, args []string) (string, error) {
+func pullRun(dir string, args []string, fastForward bool) (string, error) {
 	out, err := runVerbose(dir, args...)
 	if err != nil {
 		// Bringing the branch up to date writes the index, which an agent's
@@ -229,10 +254,10 @@ func pullRun(dir string, args []string) (string, error) {
 			out, err = runVerbose(dir, args...)
 		}
 	}
-	if err != nil {
+	if err != nil && fastForward {
 		if st := StatusOf(dir); st.Ahead > 0 && st.Behind > 0 {
-			return "", &gitError{fmt.Sprintf("this branch and %s have both moved on (%d commits here, %d there), "+
-				"so pulling cannot simply catch up: merge or rebase them in a terminal, then push", st.Upstream, st.Ahead, st.Behind)}
+			return "", fmt.Errorf("this branch and %s have both moved on (%d commits here, %d there), "+
+				"so pulling has to merge or rebase them: %w", st.Upstream, st.Ahead, st.Behind, ErrDiverged)
 		}
 	}
 	return out, err
