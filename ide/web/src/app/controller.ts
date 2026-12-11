@@ -357,29 +357,46 @@ export class Controller {
     void this.reload();
   }
 
+  // Over the relay each round trip is tens to hundreds of ms, so the reads
+  // that do not need each other's answers are sent together.
   async reload(): Promise<void> {
     await this.attempt(async () => {
-      const { projects } = await this.transport.call("projects.list", {});
       const wanted = this.state.projectId ?? this.storage.getItem("flockdeck.project") ?? undefined;
-      const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
-      this.store.set({ projects });
-      // A session ended while this window was away sent its event to no one.
-      const before = this.state.sessions ?? [];
-      await this.loadSessions();
-      const now = this.state.sessions;
-      if (now) for (const s of before) if (!now.some((x) => x.id === s.id)) this.#gone(s.id, s.termId);
-      await this.#checkSignIn();
-      await this.transport.call("usage.get", {}).then(
-        (usage) => this.store.set({ usage }),
-        () => this.store.set({ usage: undefined }),
-      );
-      // Only an owner may read them; a watcher keeps the defaults.
-      if (!this.watchOnly) await Promise.all([this.#settings.read(), this.templates.load().catch((e) => this.#failed("Your live templates could not be read", e))]);
-      await this.#requests.load();
-      if (id !== this.state.projectId) this.#enter(id);
-      else await this.#watchProject();
+      // The project open last is read while the list is on its way; the list
+      // then says whether it is still there.
+      const early = wanted === undefined ? undefined : this.#openProject(wanted);
+      // Its failure is said where it is awaited, if it is.
+      early?.catch(() => undefined);
+      const opened = async () => {
+        const { projects } = await this.transport.call("projects.list", {});
+        const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
+        this.store.set({ projects });
+        await (early && id === wanted ? early : this.#openProject(id));
+      };
+      const sessions = async () => {
+        // A session ended while this window was away sent its event to no one.
+        const before = this.state.sessions ?? [];
+        await this.loadSessions();
+        const now = this.state.sessions;
+        if (now) for (const s of before) if (!now.some((x) => x.id === s.id)) this.#gone(s.id, s.termId);
+      };
+      // What was open is read again: the open folders, and each open file
+      // in case it changed on disk while this window was away.
       this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
       for (const key of Object.keys(this.buffers.store.get().all)) void this.buffers.changedOnDisk(key);
+      await Promise.all([
+        opened(),
+        sessions(),
+        this.#checkSignIn(),
+        this.transport.call("usage.get", {}).then(
+          (usage) => this.store.set({ usage }),
+          () => this.store.set({ usage: undefined }),
+        ),
+        // Only an owner may read them; a watcher keeps the defaults.
+        this.watchOnly ? undefined : this.#settings.read(),
+        this.watchOnly ? undefined : this.templates.load().catch((e) => this.#failed("Your live templates could not be read", e)),
+        this.#requests.load(),
+      ]);
     });
   }
 
@@ -462,14 +479,19 @@ export class Controller {
     this.store.set(notify.inApp ? { notify } : { notify, toast: undefined });
   }
 
-  #enter(id: string | undefined): void {
+  /** Enters project id, or reads the open one again. */
+  #openProject(id: string | undefined): Promise<void> {
+    return id === this.state.projectId ? this.#watchProject() : this.#enter(id);
+  }
+
+  #enter(id: string | undefined): Promise<void> {
     const layout = id ? parseLayout(this.storage.getItem(layoutKey(id))) : emptyLayout();
     // First, so the files of the new layout count for its own project.
     this.nav.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.store.set({ projectId: id, checkout: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
-    void this.#watchProject();
+    return this.#watchProject();
   }
 
   // A host that restarted has no sign-in terminal, so the tab drops its old
@@ -489,19 +511,19 @@ export class Controller {
     this.#dropTerminal(id);
   }
 
+  // Each read stands alone, so they go together.
   async #watchProject(): Promise<void> {
     const { projectId, checkout } = this.state;
-    await this.#shells.load(projectId ?? "");
-    await this.runs.load(projectId ?? "");
-    await this.debug.load(projectId ?? "");
-    await this.tests.load(projectId ?? "");
     void this.forecast.load(projectId);
-    if (!projectId) return;
-    await this.lsp.load(projectId, checkout);
-    if (!this.watchOnly) {
-      await this.transport.call("files.watch", { projectId, checkout }).catch((e) => this.#failed("Reload the page to see changes on disk", e));
-    }
-    await this.refreshStatus();
+    await Promise.all([
+      this.#shells.load(projectId ?? ""),
+      this.runs.load(projectId ?? ""),
+      this.debug.load(projectId ?? ""),
+      this.tests.load(projectId ?? ""),
+      projectId && this.lsp.load(projectId, checkout),
+      projectId && !this.watchOnly && this.transport.call("files.watch", { projectId, checkout }).catch((e) => this.#failed("Reload the page to see changes on disk", e)),
+      projectId && this.refreshStatus(),
+    ]);
   }
 
   refreshStatus(): Promise<void> {
@@ -768,7 +790,7 @@ export class Controller {
   // The open project's files are let go, saved or not.
   #leaveFor(id: string | undefined): void {
     for (const key of Object.keys(this.buffers.store.get().all)) this.buffers.forget(key);
-    this.#enter(id);
+    void this.#enter(id);
   }
 
   #unsavedKeys(): string[] {

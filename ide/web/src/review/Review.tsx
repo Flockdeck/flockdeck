@@ -42,7 +42,16 @@ function Checks({ checkout }: { checkout: string }) {
   const [shown, setShown] = useState<{ name: string; output: CheckOutput }>();
   const at = { projectId: projectId!, checkout };
 
-  if (!checks) return error ? <div class="review-pad field-error">{error}</div> : <Loading text="Loading checks..." />;
+  // The merge card reads its preview while the checks are read, not after
+  // them: over the relay each is a round trip. Its key keeps it across.
+  if (!checks) {
+    return (
+      <div class="review-pad">
+        {error ? <div class="field-error">{error}</div> : <Loading text="Loading checks..." />}
+        <MergeCard key="merge" checkout={checkout} />
+      </div>
+    );
+  }
 
   const run = async () => {
     setError(undefined);
@@ -128,7 +137,7 @@ function Checks({ checkout }: { checkout: string }) {
           <pre class="output">{shown.output.text || "No output."}</pre>
         </>
       )}
-      <MergeCard checkout={checkout} />
+      <MergeCard key="merge" checkout={checkout} />
     </div>
   );
 }

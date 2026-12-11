@@ -104,7 +104,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return Names(ctx, dir, watchSkips(c, dir)...)
 	}))
 
-	read := api.Func(func(ctx context.Context, c *api.Conn, q proto.PathParams) (proto.ReadResult, error) {
+	read := api.Func(func(ctx context.Context, c *api.Conn, q proto.ReadParams) (proto.ReadResult, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err != nil {
 			return proto.ReadResult{}, err
@@ -143,6 +143,10 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		w.Seen(q.CheckoutParams, path.Dir(path.Clean(q.Path)))
 		// A file opened is kept as it is, so its first change can be undone.
 		keepOpened.add(dir, path.Clean(q.Path))
+		// The client has these bytes: a reconnect reads every open file again.
+		if q.Have != "" && q.Have == version {
+			return proto.ReadResult{Version: version, Size: int64(len(data)), Same: true}, nil
+		}
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
 			// A client that resets the stream has stopped wanting it.
 			_, _ = s.Write(data)

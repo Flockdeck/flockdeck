@@ -1,20 +1,42 @@
 package proto
 
-import "encoding/json"
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+)
 
 // Request is a control message from a client. ID is chosen by the client, is
-// never 0 and is echoed in the response.
+// never 0 and is echoed in the response. Have is the Digest of the answer the
+// client holds from the same method with the same params, if any.
 type Request struct {
 	ID     uint64          `json:"id"`
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params,omitempty"`
+	Have   string          `json:"have,omitempty"`
 }
 
-// Response answers a request with a result or an error, never both.
+// Response answers a request with a result or an error, never both. A result
+// of DigestFrom bytes or more that opens no stream carries its Digest; when
+// that is the request's Have, Same is set and the result is left out, as the
+// client holds it already.
 type Response struct {
 	ID     uint64          `json:"id"`
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  *Error          `json:"error,omitempty"`
+	Digest string          `json:"digest,omitempty"`
+	Same   bool            `json:"same,omitempty"`
+}
+
+// DigestFrom is the size from which a result carries a digest: below it, the
+// result costs less to send again than to compare.
+const DigestFrom = 1024
+
+// Digest names a result's JSON bytes: the first 16 bytes of their SHA-256, in
+// unpadded base64url.
+func Digest(result []byte) string {
+	sum := sha256.Sum256(result)
+	return base64.RawURLEncoding.EncodeToString(sum[:16])
 }
 
 // Notification is a control message the host sends unasked. Events are not

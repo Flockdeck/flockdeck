@@ -146,7 +146,14 @@ func deviceError(ctx context.Context, err error) error {
 
 // Backoff is the delay before a device retries (section 4.7). The zero value
 // is ready to use.
-type Backoff struct{ next time.Duration }
+type Backoff struct {
+	next time.Duration
+	// quick is how many tries are left at restartStep, after Restarting.
+	quick int
+	// restarted is whether this outage has had its quick tries, so a relay
+	// that stays down falls back to the doubling delay.
+	restarted bool
+}
 
 const (
 	backoffMin = time.Second
@@ -154,19 +161,43 @@ const (
 	// backoffSettled is how long a connection must stay ready before the delay
 	// starts again from the bottom.
 	backoffSettled = time.Minute
+	// A relay that is restarting is back within a few seconds to a minute, so
+	// for about a minute the tries come every half restartStep to one and a
+	// half, spread as the other delays are.
+	restartStep  = time.Second
+	restartTries = 60
 )
 
-// Delay is how long to wait before the next try, with jitter: between half
-// the current step and all of it, and never under a second.
+// Delay is how long to wait before the next try: between half the current
+// step and all of it, so that the devices and hosts a relay restart cut off
+// do not all come back in the same instant. The step starts at a second and
+// grows by half each time, so a relay back after a few seconds is found soon
+// after.
 func (b *Backoff) Delay() time.Duration {
+	if b.quick > 0 {
+		b.quick--
+		return restartStep/2 + rand.N(restartStep+1)
+	}
 	step := max(b.next, backoffMin)
-	b.next = min(step*2, backoffMax)
-	return max(step/2+rand.N(step/2+1), backoffMin)
+	b.next = min(step*3/2, backoffMax)
+	return step/2 + rand.N(step/2+1)
 }
 
 // Ended is told how long a connection stayed ready.
 func (b *Backoff) Ended(readyFor time.Duration) {
+	if readyFor > 0 {
+		b.restarted, b.quick = false, 0
+	}
 	if readyFor >= backoffSettled {
 		b.next = 0
+	}
+}
+
+// Restarting is told that the relay said it is restarting. The next tries,
+// for about a minute, come every second or two; after that, or once this
+// outage has had them, Delay doubles as before.
+func (b *Backoff) Restarting() {
+	if !b.restarted {
+		b.restarted, b.quick = true, restartTries
 	}
 }

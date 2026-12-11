@@ -10,7 +10,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 )
 
-// desktops prints the computers on the relay account, as devices are printed.
+// desktops prints the desktops on the relay account, as devices are printed.
 func (c *remoteCmd) desktops(ctx context.Context) error {
 	r, err := c.do(ctx, "desktops", trust.Request{})
 	if err != nil {
@@ -19,7 +19,7 @@ func (c *remoteCmd) desktops(ctx context.Context) error {
 	for _, d := range r.Desktops {
 		name := fmt.Sprintf("%q", d.Name)
 		if d.Self {
-			name += " (this computer)"
+			name += " (this desktop)"
 		}
 		state := "online"
 		switch {
@@ -47,7 +47,7 @@ func (c *remoteCmd) removeDesktop(ctx context.Context, ref string) error {
 	d := r.Desktops[0]
 	question := fmt.Sprintf("Remove %q from the account? The devices and desktops it added stay.", d.Name)
 	if d.Self {
-		question = fmt.Sprintf("Remove this computer (%q) from the account? Remote access turns off and its relay credential is deleted. Paired devices are kept.", d.Name)
+		question = fmt.Sprintf("Remove this desktop (%q) from the account? Remote access turns off and its relay credential is deleted. Paired devices are kept.", d.Name)
 	}
 	if !c.yes(question) {
 		fmt.Fprintln(c.out, "Nothing was removed.")
@@ -58,7 +58,7 @@ func (c *remoteCmd) removeDesktop(ctx context.Context, ref string) error {
 		return err
 	}
 	if r.Left {
-		fmt.Fprintln(c.out, "This computer is off the account and remote access is off. Paired devices are kept. To join an account again: flockdeck remote enable")
+		fmt.Fprintln(c.out, "This desktop is off the account and remote access is off. Paired devices are kept. To join an account again: flockdeck remote enable")
 		return nil
 	}
 	fmt.Fprintf(c.out, "Removed %q from the account.\n", d.Name)
@@ -87,7 +87,7 @@ func (c *remoteCmd) deleteAccount(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(c.out, "The account is deleted, with %s. Remote access is off on this computer, and paired devices are kept. To use remote access again: flockdeck remote enable\n", desktopCount(r.Deleted))
+	fmt.Fprintf(c.out, "The account is deleted, with %s. Remote access is off on this desktop, and paired devices are kept. To use remote access again: flockdeck remote enable\n", desktopCount(r.Deleted))
 	return nil
 }
 
@@ -100,7 +100,7 @@ func deleteAccountText(d trust.Deletable) string {
 	if d.Plan != "" {
 		whose += " (" + d.Plan + ")"
 	}
-	return fmt.Sprintf("%s is deleted, with its %s, this computer included. "+
+	return fmt.Sprintf("%s is deleted, with its %s, this desktop included. "+
 		"Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. "+
 		"Paired devices are kept. This cannot be undone.", whose, desktopCount(d.Desktops))
 }

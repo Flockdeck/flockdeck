@@ -64,7 +64,7 @@ func register(ctx context.Context, relayURL, name, join, invite, verification st
 		return "", fmt.Errorf("the relay would not register this machine (%d): %s", resp.StatusCode, printable(answer.Error))
 	}
 	if derr != nil || answer.Token == "" {
-		return "", errors.New("the relay registered this computer but sent no credential")
+		return "", errors.New("the relay registered this desktop but sent no credential")
 	}
 	return answer.Token, nil
 }

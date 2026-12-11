@@ -22,7 +22,7 @@ type Info struct {
 }
 
 // ErrNotRegistered is the answer when this computer has no credential at a relay.
-var ErrNotRegistered = errors.New("this computer is not registered with a relay")
+var ErrNotRegistered = errors.New("this desktop is not registered with a relay")
 
 // ErrBillingUnsupported is the answer of a relay with no billing, and of one
 // too old to have the route.

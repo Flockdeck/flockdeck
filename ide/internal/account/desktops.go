@@ -49,7 +49,7 @@ func failed(err error) error {
 	case err == nil, errors.As(err, &coded):
 		return err
 	case errors.Is(err, ErrNotRegistered):
-		return api.Errorf(proto.CodeConflict, "This computer is not on a relay account. Turn remote access on first.")
+		return api.Errorf(proto.CodeConflict, "This desktop is not on a relay account. Turn remote access on first.")
 	case errors.Is(err, ErrNoSuchDesktop):
 		return api.Errorf(proto.CodeNotFound, "That desktop is not on the account any more.")
 	case errors.Is(err, ErrSubscribed):
@@ -93,7 +93,7 @@ func (s *Service) RemoveDesktop(ctx context.Context, ref string, local bool) (le
 	}
 	time.AfterFunc(replyFirst, func() {
 		if err := s.leave(context.Background()); err != nil {
-			s.o.Log.Printf("remote: removing this computer from the account: %v", err)
+			s.o.Log.Printf("remote: removing this desktop from the account: %v", err)
 		}
 	})
 	return true, nil

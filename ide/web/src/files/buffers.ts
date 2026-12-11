@@ -65,7 +65,8 @@ export function asText(bytes: Uint8Array): string | undefined {
   }
 }
 
-type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; version: string } | { kind: "gone" };
+// same: the file is still at the version the window holds, and was not sent.
+type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; version: string } | { kind: "gone" } | { kind: "same" };
 
 export class Buffers {
   readonly store: Store<{ all: Record<string, Buffer> }> = createStore({ all: {} });
@@ -90,9 +91,10 @@ export class Buffers {
     if (b) this.store.set((s) => ({ all: { ...s.all, [key]: { ...b, ...patch } } }));
   }
 
-  async #read(ref: FileRef): Promise<Read> {
+  async #read(ref: FileRef, have?: string): Promise<Read> {
     try {
-      const r = await this.#transport.call("files.read", params(ref));
+      const r = await this.#transport.call("files.read", { ...params(ref), ...(have ? { have } : {}) });
+      if (r.same) return { kind: "same" };
       const text = asText(await readAll(this.#transport.stream(r.stream), r.size));
       return text === undefined ? { kind: "binary", version: r.version } : { kind: "text", version: r.version, text };
     } catch (e) {
@@ -210,7 +212,8 @@ export class Buffers {
     if (!before || before.status !== "ready" || before.saving) return;
     let r: Read;
     try {
-      r = await this.#read(before.ref);
+      // A reconnect reads every open file again; one that has not changed is not sent.
+      r = await this.#read(before.ref, before.version);
     } catch (e) {
       const err = e as HostError;
       // Other errors are not kept: the next change or save reports them.
@@ -222,6 +225,7 @@ export class Buffers {
     }
     const b = this.get(key); // the user may have typed while it was read
     if (!b || b.saving) return;
+    if (r.kind === "same") return b.version === before.version ? this.#patch(key, { disk: undefined }) : undefined;
     if (r.kind === "binary") {
       if (!isDirty(b)) return this.#patch(key, { status: "binary", disk: undefined });
       if (r.version === b.version) return this.#patch(key, { disk: undefined });

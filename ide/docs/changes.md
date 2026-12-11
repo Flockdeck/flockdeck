@@ -104,6 +104,31 @@ Fixes:
 - The file mask of Find and Replace in files reads `[0-9]` and `[!0-9]`
   as one character of a class, or not of it, instead of as the text
   itself. A backwards range such as `[9-0]` is refused, naming the glob.
+- The phone and the remote client show their first screen sooner. The
+  window read its projects, sessions, settings and the open project one
+  after another, 13 round trips; it now sends them together, so on a
+  link with 150 ms round trips the project's changes show 0.5 s after
+  opening instead of 2.2 s. A reconnect reads everything again the same
+  way.
+- After a relay restart, the phone, the remote client and the host come
+  back sooner and not all at once. Each waited exactly one second before
+  its first retry, then doubled the wait; the first retry now comes
+  after half a second to a second, and the wait grows by half each time,
+  so after a 3 second outage a device is back 0.8 s after the relay on
+  average instead of 2.3 s.
+- A reconnect, and git status read again after a change, cost little
+  over the relay. The host no longer sends a large answer the window
+  already has: with 10,000 changed files, a reconnect took 680 KB and
+  now takes 1.6 KB, and a status read that finds nothing new takes 125
+  bytes instead of 679 KB.
+- A reconnect no longer downloads every open file again. A file that
+  has not changed comes back as unchanged, so with 20 files of 50 KB
+  open a reconnect takes 8 KB instead of 1 MB.
+- Review opens sooner over the relay. On the phone it read each changed
+  file's diff after the one before, so 20 changed files took 3.1 s on a
+  link with 150 ms round trips; it now reads eight at a time and takes
+  0.3 s. On the desk, the merge card is read with the checks instead of
+  after them.
 
 ## v1.0.11 (11 December 2026)
 

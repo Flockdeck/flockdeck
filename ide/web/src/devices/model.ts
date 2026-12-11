@@ -64,6 +64,11 @@ export const refusedText = (machine: string) =>
 /** The relay turned the connection away at one of its limits (channel.md 8.6). */
 export const limitText = "Too many connections right now.";
 
+/** The relay turned the connection away because the machine's Flockdeck
+ * Remote account has no trial or subscription left (close 4003). */
+export const lapsedText =
+  "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account.";
+
 export function lostText(machine: string, trouble: Trouble, attempt: number | undefined, quit = false, inWindow = false): string {
   if (trouble === "version") return versionText(machine);
   const why = quit
@@ -75,7 +80,9 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
       ? refusedText(machine)
       : trouble === "limit"
         ? limitText
-        : "Your sessions are still running there.";
+        : trouble === "lapsed"
+          ? lapsedText
+          : "Your sessions are still running there.";
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }
 
@@ -121,5 +128,6 @@ export function unreachableText(machine: string, seen: Date | undefined, trouble
   if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
+  if (trouble === "lapsed") return [`Cannot reach ${machine}`, lapsedText];
   return [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }
