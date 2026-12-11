@@ -98,3 +98,62 @@ func TestTheLastCommitSaysWhereItWasPushed(t *testing.T) {
 	_, err = LastCommitOf(ctx, fresh)
 	code(t, err, proto.CodeNotFound)
 }
+
+// Something else commits between the check of the branch and the amend: git
+// amends that commit, so the branch goes back to it and the amend is refused,
+// with what it took in still staged.
+func TestAnAmendOfACommitThatArrivedMeanwhileIsUndone(t *testing.T) {
+	work, _ := repos(t)
+	shown := git(t, work, "rev-parse", "HEAD")
+	var agent string
+	committing = func(string) {
+		write(t, work, "agent.txt", "agent\n")
+		git(t, work, "add", "agent.txt")
+		git(t, work, "commit", "-qm", "the agent's commit", "--", "agent.txt")
+		agent = git(t, work, "rev-parse", "HEAD")
+	}
+	t.Cleanup(func() { committing = func(string) {} })
+	write(t, work, "a.txt", "mine\n")
+	_, err := Amend(ctx, work, []string{"a.txt"}, "reworded", shown)
+	code(t, err, proto.CodeConflict)
+	if got := git(t, work, "rev-parse", "HEAD"); got != agent {
+		t.Fatalf("HEAD is %s, want the agent's %s", got, agent)
+	}
+	if got := git(t, work, "log", "-1", "--format=%B"); got != "the agent's commit" {
+		t.Errorf("message %q", got)
+	}
+	wantStatus(t, work, "M. a.txt")
+}
+
+// A root commit, and a merge commit, are amended with their parents kept.
+func TestAmendKeepsTheParentsOfARootOrAMergeCommit(t *testing.T) {
+	root := t.TempDir()
+	git(t, root, "init", "-q", "-b", "main")
+	git(t, root, "config", "user.email", "t@example.com")
+	git(t, root, "config", "user.name", "t")
+	write(t, root, "a.txt", "a\n")
+	first := commitAll(t, root, "first")
+	if _, err := Amend(ctx, root, nil, "the first", first); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, root, "rev-list", "--count", "HEAD"); got != "1" {
+		t.Errorf("a root amend left %s commits", got)
+	}
+
+	work, _ := repos(t)
+	git(t, work, "checkout", "-q", "-b", "other")
+	write(t, work, "o.txt", "o\n")
+	commitAll(t, work, "other")
+	git(t, work, "checkout", "-q", "main")
+	write(t, work, "m.txt", "m\n")
+	commitAll(t, work, "main")
+	git(t, work, "merge", "-q", "--no-edit", "other")
+	merge := git(t, work, "rev-parse", "HEAD")
+	parents := git(t, work, "rev-parse", "HEAD^@")
+	if _, err := Amend(ctx, work, nil, "merged other", merge); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "rev-parse", "HEAD^@"); got != parents {
+		t.Errorf("parents %q, want %q", got, parents)
+	}
+}

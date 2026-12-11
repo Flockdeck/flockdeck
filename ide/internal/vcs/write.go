@@ -206,6 +206,7 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if amend {
 		args = append(args, "--amend")
 	}
+	committing(dir)
 	switch {
 	case inMerge:
 		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
@@ -230,7 +231,42 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		return res, gitFailed(err)
 	}
 	res.Commit = strings.TrimSpace(head)
+	if amend {
+		return res, amendedExpected(ctx, dir, res.Commit, expectedHead)
+	}
 	return res, nil
+}
+
+// committing is called just before git commit runs, for a test to move the
+// branch in the gap between checking it and committing.
+var committing = func(dir string) {}
+
+// amendedExpected checks that the amend that made commit replaced expected.
+// The branch is checked before git commit runs, and something else, such as
+// an agent in a terminal, may commit in between; git then amends that commit
+// instead. Then the branch is put back to the commit git replaced, if it has
+// not moved again, and the amend is refused: what it took in stays staged.
+func amendedExpected(ctx context.Context, dir, commit, expected string) error {
+	parents := func(rev string) string {
+		out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--end-of-options", rev+"^@")
+		if err != nil {
+			return "?" + rev
+		}
+		return strings.TrimSpace(out)
+	}
+	if parents(commit) == parents(expected) {
+		return nil
+	}
+	conflict := coded(proto.CodeConflict, "the branch had a new commit when the amend ran, so it amended that one instead")
+	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD@{1}")
+	replaced := strings.TrimSpace(out)
+	if err != nil || !commitID.MatchString(replaced) || parents(replaced) != parents(commit) {
+		return coded(proto.CodeConflict, "the branch had a new commit when the amend ran, so it amended that one instead: git reflog has the commit it replaced")
+	}
+	if err := gitx.WriteIndex(dir, "", "update-ref", "-m", "flockdeck: undo an amend of a commit that was not shown", "HEAD", replaced, commit); err != nil {
+		return coded(proto.CodeConflict, "the branch had a new commit when the amend ran, so it amended that one instead, and moved again: git reflog has the commit it replaced")
+	}
+	return conflict
 }
 
 // nothingStaged reports whether none of the changes differs from HEAD in the
