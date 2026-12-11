@@ -114,13 +114,13 @@ func Refs(ctx context.Context, dir string) (proto.RefList, error) {
 }
 
 // writesFiles checks what every command that writes the working tree needs:
-// a repository, and no setting of its own that makes git run a program when it
-// compares the working tree with the index, as all of them do.
+// a repository, and no setting of its own that makes git run a program as it
+// compares, writes or merges files or signs a commit.
 func writesFiles(ctx context.Context, dir string) error {
 	if _, err := repo(ctx, dir); err != nil {
 		return err
 	}
-	return gitFailed(gitx.UnsafeReadConfig(ctx, dir))
+	return gitFailed(gitx.UnsafeWriteConfig(ctx, dir))
 }
 
 // Switch checks out local branch name, or with remote the remote-tracking

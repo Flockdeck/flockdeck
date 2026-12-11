@@ -51,6 +51,11 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 	if s.Into, s.IntoCommit, err = at(ctx, into); err != nil {
 		return s, err
 	}
+	// The status read below, the prediction and the merge itself would run
+	// what into's own config names.
+	if err := gitx.UnsafeWriteConfig(ctx, into); err != nil {
+		return s, gitFailed(err)
+	}
 	count, err := line(ctx, from, "rev-list", "--count", s.IntoCommit+".."+s.Commit, "--")
 	if err != nil {
 		return s, err

@@ -257,3 +257,30 @@ func TestARepositoryWithoutAProgramToRunOnAReadIsReadAsBefore(t *testing.T) {
 		}
 	}
 }
+
+// A setting that runs a program only when git writes the working tree, merges
+// or commits is let through by a read and refused by a write. Git LFS's
+// standard filters pass both.
+func TestARepositoryThatRunsAProgramWhenWrittenIsNotWritten(t *testing.T) {
+	for name, set := range map[string][2]string{
+		"a smudge filter":     {"filter.evil.smudge", "cat"},
+		"a merge driver":      {"merge.evil.driver", "true"},
+		"a signing program":   {"gpg.program", "evil"},
+		"an ssh signing tool": {"gpg.ssh.program", "evil"},
+	} {
+		dir := newRepo(t)
+		gitRun(t, dir, "config", set[0], set[1])
+		if err := UnsafeReadConfig(context.Background(), dir); err != nil {
+			t.Errorf("%s: a read was refused: %v", name, err)
+		}
+		var unsafe *UnsafeReadConfigError
+		if err := UnsafeWriteConfig(context.Background(), dir); !errors.As(err, &unsafe) || unsafe.Key != set[0] {
+			t.Errorf("%s: UnsafeWriteConfig = %v", name, err)
+		}
+	}
+	dir := newRepo(t)
+	installLFSFilters(t, dir)
+	if err := UnsafeWriteConfig(context.Background(), dir); err != nil {
+		t.Errorf("the standard filters of Git LFS: %v", err)
+	}
+}

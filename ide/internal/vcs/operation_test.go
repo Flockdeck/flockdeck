@@ -171,3 +171,19 @@ func TestNothingThatWritesFilesRunsTheRepositorysCleanFilter(t *testing.T) {
 		t.Error("the clean filter ran")
 	}
 }
+
+// A smudge filter or a merge driver runs only as git writes or merges files,
+// which a status read lets through. Checking out, merging in and merging a
+// checkout are refused while the repository's own config names one.
+func TestASmudgeFilterOrMergeDriverStopsWhatWritesFiles(t *testing.T) {
+	for _, key := range []string{"filter.x.smudge", "merge.x.driver"} {
+		work, _ := diverged(t, "", "theirs\n")
+		git(t, work, "config", key, "cat")
+		code(t, Switch(ctx, work, "other", false), proto.CodeGit)
+		code(t, func() error { _, err := Integrate(ctx, work, "other", false); return err }(), proto.CodeGit)
+		code(t, func() error { _, err := MergePreview(ctx, work, work); return err }(), proto.CodeGit)
+		if st := status(t, work); st.Checkout.Branch != "main" {
+			t.Errorf("%s: on %q", key, st.Checkout.Branch)
+		}
+	}
+}

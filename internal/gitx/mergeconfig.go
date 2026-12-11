@@ -16,7 +16,10 @@ import (
 // signing program when a commit is made. Git LFS's filter is let through, but not
 // the settings that make it run a program of the repository's choosing while it
 // downloads (any lfs.* key but plain data, a credential helper, an ask-pass, an ssh
-// or proxy command). Hooks are turned off for every command (see configFor). These are refused before a merge is made or predicted.
+// or proxy command). Hooks are turned off for every command (see configFor).
+// UnsafeWriteConfig refuses these before a branch is checked out, merged,
+// rebased, cherry-picked or stashed; UnsafeReadConfig refuses the ones a read
+// runs.
 //
 // The person's own configuration, global and system, is not looked at: it is theirs.
 

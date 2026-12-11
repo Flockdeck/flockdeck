@@ -35,7 +35,8 @@ func Stashes(ctx context.Context, dir string) (proto.StashList, error) {
 }
 
 // stashRef is how git names the stash with commit id, stash@{n}, which holds
-// only until the list changes.
+// only until the list changes: it is asked for straight before the one command
+// that needs it, drop.
 func stashRef(ctx context.Context, dir, id string) (string, error) {
 	list, err := Stashes(ctx, dir)
 	if err != nil {
@@ -94,15 +95,16 @@ func Unstash(ctx context.Context, dir, id string, keep bool) (proto.OperationRes
 	if err := idle(ctx, dir); err != nil {
 		return none, err
 	}
-	ref, err := stashRef(ctx, dir, id)
-	if err != nil {
+	// Checked against the list, and then applied by id, which a stash made
+	// meanwhile does not move.
+	if _, err := stashRef(ctx, dir, id); err != nil {
 		return none, err
 	}
-	how := "pop"
-	if keep {
-		how = "apply"
+	res, err := stopped(ctx, dir, gitx.WriteIndex(dir, "", "stash", "apply", id))
+	if err != nil || keep || len(res.Conflicts) > 0 {
+		return res, err
 	}
-	return stopped(ctx, dir, gitx.WriteIndex(dir, "", "stash", how, ref))
+	return res, DropStash(ctx, dir, id)
 }
 
 // DropStash deletes stash id.
