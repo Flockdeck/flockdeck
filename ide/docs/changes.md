@@ -39,6 +39,17 @@ Security fixes:
   the frame's variables, read as you open them, and watches. Pause stops
   a running program. A breakpoint Delve cannot place, such as on a line
   with no code, shows hollow. Owner devices only.
+- Interactive rebase from the git log: "Rebase the commits after this..."
+  opens a dialog that reorders the commits after that one and picks,
+  rewords, squashes, fixes up or drops each. Commits already on the
+  upstream are rewritten only after a second question. A stop for
+  conflicts shows the rebase card.
+- Push in Changes is "Push...", a dialog that shows the commits a push
+  sends and where, and for a new branch whether to track it as the
+  upstream. After an amend or a rebase of pushed commits it warns that
+  the push replaces commits on the remote and offers only a force push
+  with lease, which is refused if the remote branch moved since the last
+  fetch.
 
 ## v1.0.7 (11 December 2026)
 
