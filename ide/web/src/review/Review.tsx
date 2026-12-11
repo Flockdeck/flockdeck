@@ -17,7 +17,6 @@ import { visible } from "../app/text.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
-import { visible } from "../app/text.ts";
 
 export function ReviewTool() {
   const app = useApp();

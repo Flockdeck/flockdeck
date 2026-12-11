@@ -211,6 +211,8 @@ test("undoing a hunk while a session runs in the worktree asks a second time", a
   assert.equal(host.calls.some((c) => c.method === "vcs.undoHunk"), false, "undone without the second confirmation");
   await settled(() => press("Undo anyway"));
   await until(() => host.calls.some((c) => c.method === "vcs.undoHunk"));
+});
+
 test("a branch summary says what the branch holds that the project folder does not", () => {
   const s = { branch: "side‮", commit: "c", into: "main", intoCommit: "m", total: 3, commits: [], files: [] };
   assert.equal(branchLine(s), "3 commits on side\\u{202e} that main does not have");
