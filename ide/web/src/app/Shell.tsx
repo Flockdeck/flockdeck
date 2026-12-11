@@ -170,7 +170,7 @@ export function Shell() {
     return (
       <div class="centre full">
         <h1>Open the address Flockdeck printed</h1>
-        <p class="muted">This window has no valid key. Open the address printed in the terminal that started Flockdeck.</p>
+        <p class="muted">This page has no valid access token. Open the address printed in the terminal that started Flockdeck, or run flockdeck with no command to open it.</p>
       </div>
     );
   }

@@ -124,9 +124,9 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
     return (
       <Frame nav={nav} title={app.machine}>
         <div class="phone-page">
-          <h1>{conn.status === "outdated" ? "Update this page" : "This window's key no longer works"}</h1>
+          <h1>{conn.status === "outdated" ? "Update this page" : "This page's access token no longer works"}</h1>
           <p>
-            {conn.status === "outdated" ? versionText(app.machine) : "Open the new address Flockdeck printed on the machine."}
+            {conn.status === "outdated" ? versionText(app.machine) : "Open the new address Flockdeck printed on the machine, or run flockdeck there with no command."}
           </p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload

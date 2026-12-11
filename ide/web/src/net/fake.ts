@@ -79,6 +79,8 @@ export class FakeHost {
   refuseToken = false;
   /** The most entries files.tree lists of a folder before it says the rest are left out. */
   treeLimit = Infinity;
+  /** Projects whose folder was deleted from the disk under them. */
+  gone = new Set<string>();
   projects: Project[] = [];
   #closed: Project[] = [];
   /** Files by project id and then path. A path ending in / is an empty folder. */
@@ -525,6 +527,7 @@ export class FakeHost {
         this.projects = this.projects.filter((x) => x.id !== p.id);
         return {};
       case "files.tree": {
+        if (this.gone.has(p.projectId)) throw new HostError("not_found", "there is nothing at that path");
         const prefix = p.path ? p.path + "/" : "";
         const entries = new Map<string, Entry>();
         for (const [path, f] of this.#project(p.projectId)) {

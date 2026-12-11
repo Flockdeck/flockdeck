@@ -25,7 +25,8 @@ import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
 import { useRoving, type AllRows } from "../app/roving.ts";
 import { Windowed, type WindowControl } from "../app/windowed.tsx";
-import { lineKey, treeLines, type Edit, type TreeLine } from "./treerows.ts";
+import { goneText, lineKey, treeLines, type Edit, type TreeLine } from "./treerows.ts";
+import { HostError } from "../net/transport.ts";
 import { plural, visible } from "../app/text.ts";
 import { folderMask } from "../search/mask.ts";
 
@@ -124,7 +125,9 @@ export function FileTree() {
         });
       },
       (e: Error) => {
-        if (shown.current === root) setDirs((d) => ({ ...d, [dir]: { error: e.message } }));
+        // The folder itself gone says so, with what to do; anything else is the host's own words.
+        const text = dir === "" && e instanceof HostError && e.code === "not_found" ? goneText(checkout || project?.root || "") : e.message;
+        if (shown.current === root) setDirs((d) => ({ ...d, [dir]: { error: text } }));
       },
     );
   };

@@ -254,7 +254,7 @@ export function Disconnected() {
     >
       {refused.current ? (
         <form onSubmit={(e) => (e.preventDefault(), connect())}>
-          <p>Flockdeck was restarted on that machine and this window's key no longer works. Paste the new address it printed.</p>
+          <p>Flockdeck was restarted on that machine, so this window's access token no longer works. Paste the new address it printed, or run flockdeck there with no command to open a new window.</p>
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
