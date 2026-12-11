@@ -4,7 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
+import { Button, TreeNote, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { compareWithClipboard } from "../compare/model.ts";
@@ -483,8 +483,18 @@ export function FileTree() {
 
   const line = (l: TreeLine): ComponentChildren => {
     if (l.kind === "loading") return <Loading key={lineKey(l)} text="Loading files..." />;
-    if (l.kind === "error") return <Placeholder key={lineKey(l)}>{l.text}</Placeholder>;
-    if (l.kind === "truncated") return <Placeholder key={lineKey(l)}>Not all of this folder is shown.</Placeholder>;
+    if (l.kind === "error")
+      return (
+        <TreeNote key={lineKey(l)} depth={l.depth}>
+          {l.text}
+        </TreeNote>
+      );
+    if (l.kind === "truncated")
+      return (
+        <TreeNote key={lineKey(l)} depth={l.depth}>
+          This folder has more entries than the tree lists. Search finds the others by name.
+        </TreeNote>
+      );
     if (l.kind === "new") return <NameRow key={lineKey(l)} depth={l.depth} initial="" siblings={siblings(l.dir)} onDone={done} />;
     if (l.kind === "rename") return <NameRow key={lineKey(l)} depth={l.depth} initial={baseOf(l.path)} siblings={siblings(l.dir)} onDone={done} />;
     const mark = marks.get(l.path);

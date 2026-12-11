@@ -10,7 +10,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Review } from "../src/phone/review/Review.tsx";
-import { button, mount, settled, until } from "./dom.ts";
+import { button, mount, settled, until, isOff } from "./dom.ts";
 
 async function phoneReview(t: { after(f: () => unknown): void }, files: Record<string, string>, conflicted: string, submodule = false) {
   const host = new FakeHost();
@@ -36,9 +36,9 @@ test("the phone resolves a text conflict block by block, then applies it and goe
   assert.match(view.root.textContent!, /b\\u\{202e\}\.txt changed on both sides/);
   assert.equal(view.root.querySelector(".merge-pane"), null, "no merge editor at 320px");
   assert.match(view.root.textContent!, /To edit the result by hand, resolve it on a computer\./);
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep yours for block 1"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep yours for conflict 1"]')!.click());
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 1);
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep both for block 1"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep both for conflict 1"]')!.click());
   const key = Object.keys(app.buffers.store.get().all)[0]!;
   assert.equal(app.buffers.get(key)!.text, "x\nmine\ny\nm2\nt2\n");
   await settled(() => button(view.root, "Apply").click());
@@ -118,7 +118,7 @@ test("a merge resolved to our side is committed or aborted from the phone's Revi
     box.value = "Merge side";
     box.dispatchEvent(new InputEvent("input", { bubbles: true }));
   });
-  assert.equal(button(view.root, "Commit").disabled, false);
+  assert.equal(isOff(button(view.root, "Commit")), false);
 
   await settled(() => button(view.root, "Abort merge").click());
   const dialog = view.root.querySelector<HTMLElement>('[role="dialog"]')!;

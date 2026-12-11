@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef } from "preact/hooks";
-import { beside, focusable, opener, refocusWhenGone } from "./opener.ts";
+import { beside, focusable, opener, refocusWhenGone, usable } from "./opener.ts";
 
 export function Banner(p: { tone: "info" | "warning" | "error"; title: string; children?: ComponentChildren }) {
   return (
@@ -52,7 +52,7 @@ export function Dialog(p: { title: string; onCancel: () => void; actions: Compon
     const back = opener();
     const el = box.current;
     const near = back ? beside(back, el) : [];
-    (el?.querySelector<HTMLElement>("[data-initial-focus]") ?? el?.querySelector<HTMLElement>(focusable) ?? el)?.focus();
+    (el?.querySelector<HTMLElement>("[data-initial-focus]") ?? [...(el?.querySelectorAll<HTMLElement>(focusable) ?? [])].find(usable) ?? el)?.focus();
     return () => {
       back?.focus();
       // A frame later, so that a caller that says where the focus goes is first.

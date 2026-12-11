@@ -12,7 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { picksOf } from "../src/search/picks.ts";
 import { ReplaceTab } from "../src/search/Replace.tsx";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -88,14 +88,14 @@ test("a preview is not replaced once the search has changed since", { timeout: 2
   t.after(() => view.unmount());
   await settled(() => button(view.root, "Preview").click());
   await until(() => view.root.textContent!.includes("1 match in 1 file"));
-  assert.ok(!button(view.root, "Replace 1").disabled);
+  assert.ok(!isOff(button(view.root, "Replace 1")));
   await settled(() => type(view.root, "Replace with", "new"));
-  assert.ok(button(view.root, "Replace 1").disabled);
+  assert.ok(isOff(button(view.root, "Replace 1")));
   // A new file mask is a new search too, and the preview reads only its files.
   await settled(() => button(view.root, "Preview").click());
-  await until(() => !button(view.root, "Replace 1").disabled);
+  await until(() => !isOff(button(view.root, "Replace 1")));
   await settled(() => type(view.root, "File mask, such as *.go, !vendor/ (! leaves files out)", "*.ts"));
-  assert.ok(button(view.root, "Replace 1").disabled);
+  assert.ok(isOff(button(view.root, "Replace 1")));
   await settled(() => button(view.root, "Preview").click());
   await until(() => host.calls.findLast((c) => c.method === "files.replacePreview")?.params.mask === "*.ts");
 });

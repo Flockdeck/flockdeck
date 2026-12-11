@@ -11,7 +11,7 @@ import { Dialogs } from "../src/app/Overlays.tsx";
 import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -72,7 +72,7 @@ test("a block shows yours, the original and theirs, and each can be kept", { tim
   const titles = [...view.root.querySelectorAll(".conflict-side .conflict-bar span")].map((s) => s.textContent);
   assert.deepEqual(titles, ["HEAD (yours)", "Before both changes", "other (theirs)"]);
   assert.deepEqual([...view.root.querySelectorAll(".conflict-lines")].map((p) => p.textContent), ["mine", "old", "yours"]);
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep the original for block 1"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep the original for conflict 1"]')!.click());
   const key = Object.keys(app.buffers.store.get().all)[0]!;
   assert.equal(app.buffers.get(key)!.text, "x\nold\n");
 });
@@ -135,7 +135,7 @@ test("the merge editor shows yours, the result and theirs, and the gutter takes 
   await until(() => panesText(view.root)[0] === "a|theirs|b|m2|c|");
   assert.match(view.root.textContent!, /Conflict 1 of 1\./);
   assert.equal(view.root.querySelector(".merge-editor [role=status]")!.textContent, "Took theirs for conflict 1. 1 conflict left.");
-  assert.equal(button(view.root, "Apply").getAttribute("aria-disabled") ?? String(button(view.root, "Apply").disabled), "true");
+  assert.ok(isOff(button(view.root, "Apply")));
   await settled(() => take("Keep both for conflict 1").click());
   assert.equal(bufferText(app), "a\ntheirs\nb\nm2\nt2\nc\n");
 });

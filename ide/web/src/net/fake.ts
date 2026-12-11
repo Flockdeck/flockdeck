@@ -77,6 +77,8 @@ export class FakeHost {
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
+  /** The most entries files.tree lists of a folder before it says the rest are left out. */
+  treeLimit = Infinity;
   projects: Project[] = [];
   #closed: Project[] = [];
   /** Files by project id and then path. A path ending in / is an empty folder. */
@@ -531,7 +533,7 @@ export class FakeHost {
           entries.set(name!, { name: name!, kind: rest.length ? "dir" : "file", size: rest.length ? 0 : f.text.length });
         }
         const sorted = [...entries.values()].sort((a, b) => Number(a.kind !== "dir") - Number(b.kind !== "dir") || a.name.localeCompare(b.name));
-        return { entries: sorted, truncated: false };
+        return { entries: sorted.slice(0, this.treeLimit), truncated: sorted.length > this.treeLimit };
       }
       case "files.download":
       case "files.read": {

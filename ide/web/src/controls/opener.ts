@@ -21,6 +21,16 @@ export function opener(): HTMLElement | undefined {
   return pressed?.isConnected ? pressed : undefined;
 }
 
+/**
+ * Whether el would act on a click: neither disabled nor aria-disabled. A
+ * Button with a reason is aria-disabled, and keeps the focus a keyboard
+ * gives it, but is not where the focus is put on the reader's behalf.
+ */
+export const usable = (el: Element): boolean => !el.matches(':disabled, [aria-disabled="true"]');
+
+/** A button that acts on a click, as a selector. */
+export const usableButton = 'button:not(:disabled):not([aria-disabled="true"])';
+
 // :not(:disabled) is :enabled, in a form the test DOM also understands.
 export const focusable = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
 
@@ -59,11 +69,11 @@ export function refocusWhenGone(el: Element, ...candidates: Parameters<typeof re
 
 /**
  * The controls next to el in the page's order, nearest first, after it and
- * then before it, leaving out those inside outside: where the focus goes when
- * el is gone.
+ * then before it, leaving out those inside outside and those disabled: where
+ * the focus goes when el is gone.
  */
 export function beside(el: Element, outside?: Element | null): HTMLElement[] {
-  const all = [...document.querySelectorAll<HTMLElement>(focusable)].filter((x) => !outside?.contains(x));
+  const all = [...document.querySelectorAll<HTMLElement>(focusable)].filter((x) => !outside?.contains(x) && (x === el || usable(x)));
   const at = all.indexOf(el as HTMLElement);
   return at < 0 ? [] : [...all.slice(at + 1, at + 21), ...all.slice(Math.max(0, at - 20), at).reverse()];
 }

@@ -11,6 +11,7 @@ import { operate } from "./ops.ts";
 import { shortId } from "./model.ts";
 import { actionLabels, moved, planOf, planProblem, stepsOf, type PlannedStep } from "./rebaseplan.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { usable } from "../controls/opener.ts";
 
 export interface RebaseSpec {
   checkout: string;
@@ -40,9 +41,9 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
     const row = refocus && steps.current?.querySelector<HTMLElement>(`[data-key="${refocus.id}"]`);
     const at = document.activeElement as HTMLButtonElement | null;
     // Only a focus the move lost is put back: one on another control stays.
-    const lost = !at || at === document.body || at.getAttribute("role") === "dialog" || at.disabled;
+    const lost = !at || at === document.body || at.getAttribute("role") === "dialog" || !usable(at);
     if (!row || !lost) return;
-    [...row.querySelectorAll<HTMLButtonElement>(".rebase-head button")].find((b) => !b.disabled)?.focus();
+    [...row.querySelectorAll<HTMLButtonElement>(".rebase-head button")].find(usable)?.focus();
   }, [refocus]);
   const move = (i: number, by: -1 | 1) => {
     const s = plan[i]!;

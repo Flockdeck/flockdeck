@@ -12,7 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "../src/review/draftComments.ts";
 import { whyNotSay } from "../src/sessions/say.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -153,7 +153,7 @@ test("a comment whose lines changed is listed as outdated, and a watch device se
   await until(() => !!view.root.querySelector(".diff-comment.is-outdated"));
   assert.match(view.root.querySelector(".diff-comment.is-outdated")!.textContent!, /a\.ts:1, outdated: these lines have changed since/);
   // No session works in the checkout.
-  assert.ok(button(view.root, "Send to session").disabled);
+  assert.ok(isOff(button(view.root, "Send to session")));
 
   host.role = "watch";
   const watcher = new Controller(createClient(host.connect), memoryStorage());

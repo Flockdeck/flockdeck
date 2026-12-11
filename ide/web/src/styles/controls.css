@@ -26,11 +26,11 @@
   background: var(--on-primary-bg);
   color: var(--on-primary-bad);
 }
-.btn:hover:enabled {
+.btn:hover:not([aria-disabled="true"]) {
   filter: brightness(1.2);
   text-decoration: underline;
 }
-.btn:disabled {
+.btn[aria-disabled="true"] {
   background: none;
   border-color: var(--frame);
   color: var(--mu);
@@ -43,11 +43,11 @@
   font-weight: 400;
   text-decoration: underline;
 }
-.btn-link:hover:enabled {
+.btn-link:hover:not([aria-disabled="true"]) {
   filter: none;
   color: #ffffff;
 }
-.btn-link:disabled {
+.btn-link[aria-disabled="true"] {
   text-decoration: none;
 }
 

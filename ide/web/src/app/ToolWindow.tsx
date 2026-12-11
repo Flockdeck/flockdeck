@@ -13,6 +13,7 @@ import { waiting } from "../sessions/model.ts";
 import { TeamTool } from "../team/TeamTab.tsx";
 import { ReviewTool } from "../review/Review.tsx";
 import { StructureTool } from "../structure/Structure.tsx";
+import { usableButton } from "../controls/opener.ts";
 
 // The tool window's width in px until it is dragged.
 const toolWidths = { medium: 220, review: 300, sessions: 320, other: 262 };
@@ -79,7 +80,7 @@ export function ToolWindow() {
     if (!narrow || !tool) return;
     // Over the editor: focus moves in, a click outside closes it.
     const opener = document.activeElement as HTMLElement | null;
-    box.current?.querySelector<HTMLElement>("button:enabled")?.focus();
+    box.current?.querySelector<HTMLElement>(usableButton)?.focus();
     const outside = (e: Event) => {
       const t = e.target as Element;
       if (!box.current?.contains(t) && !t.closest(".stripe-bar, .dialog, .menu")) app.store.set({ tool: undefined });

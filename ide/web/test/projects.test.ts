@@ -1,5 +1,5 @@
 // Opening a project: the first screen, the Projects tab and the phone's Start.
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
@@ -35,11 +35,11 @@ const typeInto = (field: HTMLInputElement, value: string) =>
 test("Open says what to type while the field is empty, and empties it once the folder is open", { timeout: 20000 }, async (t) => {
   const { host, app, root } = await screen(t, h(ProjectsTab, {}));
   const open = button(root, "Open");
-  assert.equal(open.disabled, true);
+  assert.equal(isOff(open), true);
   assert.equal(open.title, "Enter a folder path");
   const field = root.querySelector<HTMLInputElement>("input")!;
   await typeInto(field, "/work/orchard");
-  assert.equal(button(root, "Open").disabled, false);
+  assert.equal(isOff(button(root, "Open")), false);
   await settled(() => button(root, "Open").click());
   await until(() => host.projects.length === 1 && app.state.projectId === host.projects[0]!.id);
   assert.equal(root.querySelector<HTMLInputElement>("input")!.value, "");

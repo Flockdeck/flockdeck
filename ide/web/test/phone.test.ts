@@ -1,5 +1,5 @@
 // Imported first: it gives the components below a DOM.
-import { button, clipboard, mount, settled, until, window } from "./dom.ts";
+import { button, clipboard, mount, settled, until, window, isOff } from "./dom.ts";
 import { after, test } from "node:test";
 import { h } from "preact";
 import { unreachableText } from "../src/devices/model.ts";
@@ -182,7 +182,7 @@ test("with Select on, a drag selects on the phone, and Copy copies the selection
   const status = () => root.querySelector(".phone-term-tools [role=status]")?.textContent;
   await settled(() => button(root, "Select").click());
   assert.equal(term.touchSelects, true);
-  assert.equal(copy().disabled, true, "nothing is selected yet");
+  assert.equal(isOff(copy()), true, "nothing is selected yet");
   await settled(() => term.select("npm test"));
   const written = clipboard(t, async () => "");
   await settled(() => copy().click());
