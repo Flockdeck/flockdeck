@@ -1,0 +1,189 @@
+// What sits under a session's terminal on the phone: Claude's choices, the key
+// row, the field to type in and the tools.
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { Session } from "../../../../proto/ts/proto.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
+import { Button } from "../../controls/index.ts";
+import { attachToSession } from "../../sessions/actions.ts";
+import { imageTypes } from "../../sessions/model.ts";
+import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
+import { dialogChoices, type DialogChoice } from "../cards/model.ts";
+import { keyData, keys, nextSize, shortChoice, textSizes } from "./keys.ts";
+
+const sizeKey = "flockdeck.phone.textSize";
+
+/** The parts of a held terminal (term/held.ts) the phone's controls use. */
+export interface PhoneTerm {
+  /** Sizes the PTY to this window, as typing in it does. */
+  takeSize(): void;
+  setFontSize(px: number): void;
+  term: {
+    rows: number;
+    modes: { bracketedPasteMode: boolean; applicationCursorKeysMode: boolean };
+    buffer: { active: { baseY: number; getLine(y: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined } };
+    onWriteParsed(listener: () => void): { dispose(): void };
+  };
+}
+
+export function Controls(p: {
+  t: PhoneTerm;
+  session: Session;
+  /** Claude shows a permission dialog that no card answers. */
+  asking: boolean;
+  send: (data: string) => Promise<unknown>;
+  onError: (message: string | undefined) => void;
+}) {
+  const app = useApp();
+  const { conn } = useAppPick("conn");
+  const { t } = p;
+  const picker = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [size, setSize] = useState(() => {
+    const kept = Number(app.storage.getItem(sizeKey));
+    return textSizes.includes(kept) ? kept : textSizes[0]!;
+  });
+  useEffect(() => t.setFontSize(size), [t]);
+
+  // One PTY has one size, set by the last window to type.
+  const input = (data: string) => {
+    t.takeSize();
+    return p.send(data);
+  };
+  const write = async (data: string) => {
+    p.onError(undefined);
+    await input(data).catch((e: Error) => p.onError(e.message));
+  };
+
+  // The dialog's own choices are offered as buttons that press its keys.
+  const [choices, setChoices] = useState<DialogChoice[]>([]);
+  const dialog = () => {
+    const b = t.term.buffer.active;
+    const lines: string[] = [];
+    // A choice that wrapped at the phone's width is one line again.
+    for (let y = 0; y < t.term.rows; y++) {
+      const line = b.getLine(b.baseY + y);
+      const wraps = b.getLine(b.baseY + y + 1)?.isWrapped === true;
+      const text = line?.translateToString(!wraps) ?? "";
+      if (line?.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
+      else lines.push(text);
+    }
+    return dialogChoices(lines);
+  };
+  useEffect(() => {
+    if (!p.asking) return setChoices([]);
+    setChoices(dialog());
+    const off = t.term.onWriteParsed(() => setChoices(dialog()));
+    return () => off.dispose();
+  }, [p.asking, t]);
+
+  const online = conn.status === "connected";
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (!text || !online || sending) return;
+    p.onError(undefined);
+    setSending(true);
+    try {
+      await typePrompt(input, text, t.term.modes.bracketedPasteMode);
+      setText("");
+    } catch (e) {
+      if (e instanceof TypedNotSent) setText("");
+      p.onError((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <>
+      {!app.watchOnly && (
+        <>
+          {p.asking && choices.length > 0 && (
+            <div class="phone-term-dialog" role="group" aria-label="Claude's choices">
+              {choices.map((c, i) => (
+                <Button
+                  key={c.key}
+                  variant={i === 0 ? "primary" : "secondary"}
+                  disabledReason={online ? undefined : "Not connected"}
+                  // The screen is read again, so a dialog that has gone takes no key.
+                  onClick={() => dialog().some((x) => x.label === c.label) && void write(c.key)}
+                >
+                  {shortChoice(c.label)}
+                </Button>
+              ))}
+            </div>
+          )}
+          <div class="phone-keys" role="group" aria-label="Keys">
+            {keys.map((k) => (
+              <button
+                key={k.name}
+                type="button"
+                aria-label={k.name}
+                disabled={!online}
+                // The on-screen keyboard stays as it was.
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => void write(keyData(k.data, t.term.modes.applicationCursorKeysMode))}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+          <form class="phone-say" onSubmit={(e) => (e.preventDefault(), void send())}>
+            {/* A text area keeps the lines of what is pasted; Enter still sends. */}
+            <textarea
+              class="input"
+              rows={1}
+              aria-label="Type to Claude"
+              placeholder="Type to Claude"
+              enterkeyhint="send"
+              autocapitalize="off"
+              autocomplete="off"
+              spellcheck={false}
+              {...{ autocorrect: "off" }}
+              value={text}
+              onInput={(e) => setText(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+                e.preventDefault();
+                void send();
+              }}
+            />
+            <Button submit variant="primary" disabled={!text || !online} busyLabel={sending ? "Sending..." : undefined}>
+              Send
+            </Button>
+          </form>
+        </>
+      )}
+      <div class="phone-term-tools">
+        <Button
+          variant="link"
+          onClick={() => {
+            const next = nextSize(size);
+            setSize(next);
+            app.storage.setItem(sizeKey, String(next));
+            t.setFontSize(next);
+          }}
+        >
+          Text size
+        </Button>
+        {!app.watchOnly && (
+          <>
+            <Button variant="link" onClick={() => picker.current?.click()}>
+              Attach photo
+            </Button>
+            <input
+              ref={picker}
+              type="file"
+              hidden
+              accept={imageTypes.join(",")}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (file) void attachToSession(app, p.session, file);
+              }}
+            />
+          </>
+        )}
+      </div>
+    </>
+  );
+}
