@@ -246,8 +246,8 @@ func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, heads [
 // unless deleteBranch is set: then the tree must be on a branch, asked before
 // the folder goes, and the branch is deleted only as merged (git branch -d).
 // It gives the branch named for deletion once the folder has gone, and where
-// the branch was if it was deleted: an error with a branch but no commit is
-// a folder removed whose branch git kept.
+// the branch was: an error with a branch is a folder removed whose branch git
+// kept, so only no error means the branch went.
 func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBranch bool) (string, proto.BranchDeleted, error) {
 	var gone proto.BranchDeleted
 	trees, err := Worktrees(ctx, root, used)
