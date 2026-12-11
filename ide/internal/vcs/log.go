@@ -2,6 +2,8 @@ package vcs
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"regexp"
 	"strconv"
@@ -19,18 +21,27 @@ const (
 	maxCommitFiles = 2000
 )
 
-// commitFormat is a commit's fields for parseCommits: each record starts with
-// recordSep and its fields are split by fieldSep. With body, the whole message
-// comes last.
-const (
-	recordSep = "\x1e"
-	fieldSep  = "\x1f"
-)
+// commitLayout is how a log is written for parseCommits to read: each record
+// starts with record and its fields are split by field. With body, the whole
+// message comes last.
+//
+// A name, a subject and a message are other people's text and may hold any
+// byte but NUL, the control characters once used as separators included: a
+// subject with them in made up commits of its own in a log, and threw out its
+// paging. So each separator ends in a value nobody can know in advance.
+type commitLayout struct{ record, field string }
 
-func commitFormat(body bool) string {
-	f := "--format=" + recordSep + "%H" + fieldSep + "%P" + fieldSep + "%an" + fieldSep + "%ae" + fieldSep + "%aI" + fieldSep + "%s"
+func newCommitLayout() commitLayout {
+	nonce := make([]byte, 12)
+	_, _ = rand.Read(nonce) // never fails
+	n := hex.EncodeToString(nonce)
+	return commitLayout{record: "\x1e" + n + "\x1e", field: "\x1f" + n + "\x1f"}
+}
+
+func (l commitLayout) format(body bool) string {
+	f := "--format=" + l.record + "%H" + l.field + "%P" + l.field + "%an" + l.field + "%ae" + l.field + "%aI" + l.field + "%s"
 	if body {
-		f += fieldSep + "%B"
+		f += l.field + "%B"
 	}
 	return f
 }
@@ -46,17 +57,17 @@ var commitID = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
 // syntax (ranges, ^, ~, @{}) is not a ref.
 var refName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]*$`)
 
-// parseCommits reads what commitFormat wrote. The body, when asked for, is
+// parse reads a log written with l.format. The body, when asked for, is
 // returned beside each commit.
-func parseCommits(out string, body bool) ([]proto.CommitInfo, []string) {
+func (l commitLayout) parse(out string, body bool) ([]proto.CommitInfo, []string) {
 	commits := []proto.CommitInfo{}
 	var bodies []string
 	want := 6
 	if body {
 		want = 7
 	}
-	for rec := range strings.SplitSeq(out, recordSep) {
-		f := strings.SplitN(rec, fieldSep, want)
+	for rec := range strings.SplitSeq(out, l.record) {
+		f := strings.SplitN(rec, l.field, want)
 		if len(f) != want {
 			continue
 		}
@@ -151,7 +162,8 @@ func Log(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, e
 			return res, err
 		}
 	}
-	args := append(append([]string(nil), logArgs...), commitFormat(false), "--skip="+strconv.Itoa(at.skip), "-n", strconv.Itoa(limit+1))
+	layout := newCommitLayout()
+	args := append(append([]string(nil), logArgs...), layout.format(false), "--skip="+strconv.Itoa(at.skip), "-n", strconv.Itoa(limit+1))
 	switch {
 	case p.Path != "":
 		args = append(args, "--follow", at.tip, "--", literal(p.Path))
@@ -167,7 +179,7 @@ func Log(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, e
 	if err != nil {
 		return res, gitFailed(err)
 	}
-	res.Commits, _ = parseCommits(out, false)
+	res.Commits, _ = layout.parse(out, false)
 	if len(res.Commits) > limit {
 		res.Commits = res.Commits[:limit]
 		res.Next = cursor{at.tip, at.skip + limit}.String()
@@ -201,11 +213,12 @@ func Show(ctx context.Context, dir, rev string) (proto.CommitDetail, error) {
 	if err != nil {
 		return res, err
 	}
-	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, append(append([]string(nil), logArgs...), commitFormat(true), "-n", "1", id, "--")...)
+	layout := newCommitLayout()
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, append(append([]string(nil), logArgs...), layout.format(true), "-n", "1", id, "--")...)
 	if err != nil {
 		return res, gitFailed(err)
 	}
-	commits, bodies := parseCommits(out, true)
+	commits, bodies := layout.parse(out, true)
 	if len(commits) != 1 {
 		return res, coded(proto.CodeNotFound, "no commit called "+rev)
 	}
