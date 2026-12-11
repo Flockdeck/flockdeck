@@ -539,6 +539,7 @@ export class FakeHost {
         if (!f) throw new HostError("not_found", `${p.path} is gone`);
         const size = utf8(f.text).length;
         if (size > 5 << 20) throw new HostError("too_large", "Too large to edit");
+        if (p.have && p.have === String(f.version)) return { stream: 0, version: p.have, size, same: true };
         return { stream: this.#download(link, f.text, after), version: String(f.version), size };
       }
       case "files.write":

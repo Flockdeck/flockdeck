@@ -249,7 +249,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `projects.setPullMode` | Owner | Keeps `merge` or `rebase` as how the project pulls a branch that has moved on as well as fallen behind, or with none forgets it. Kept in the host's project list, never in the repository; `vcs.pull` with no `mode` uses it |
 | `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
 | `files.tree` | Watch | |
-| `files.read` | Watch | |
+| `files.read` | Watch | With `have`, the version the device holds, a file still at that version comes back as `same` and opens no stream |
 | `files.search` | Watch | Lines matching a query, as a stream of hits. `mask` is comma-separated globs, `!` to leave files out, at most 32 in 1000 bytes; past that it is refused with `invalid` |
 | `files.names` | Watch | |
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |

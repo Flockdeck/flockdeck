@@ -94,3 +94,21 @@ test("git status read again after a change that leaves it as it was comes back a
   await new Promise((r) => setTimeout(r, 4 * oneWay));
   assert.ok(link.received - before.bytes < 2000, `${link.received - before.bytes} bytes for a status read again`);
 });
+
+test("a reconnect does not send the open files again when they have not changed", { timeout: 20000 }, async (t) => {
+  const { host, p, link, app } = await slowWindow(t, { stored: true });
+  await until(() => ready(app), 5000);
+  for (let i = 0; i < 20; i++) host.touch(p.id, `open${i}.ts`, `${i % 10}`.repeat(50_000));
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  await Promise.all(Array.from({ length: 20 }, (_, i) => app.buffers.open({ projectId: p.id, checkout: "", path: `open${i}.ts` })));
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  const from = link.received;
+  host.disconnect();
+  await until(() => app.state.conn.status !== "connected", 5000);
+  await until(() => app.state.conn.status === "connected", 5000);
+  await until(() => link.sent.filter((s) => s.method === "files.read").length >= 40, 5000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  // Before, each file came again: a megabyte.
+  assert.ok(link.received - from < 20_000, `${link.received - from} bytes on reconnecting with 20 files of 50 KB open`);
+  assert.ok(Object.values(app.buffers.store.get().all).every((b) => b.status === "ready" && b.text.length === 50_000));
+});

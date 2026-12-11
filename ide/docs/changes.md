@@ -67,6 +67,9 @@ Fixes:
   already has: with 10,000 changed files, a reconnect took 680 KB and
   now takes 1.6 KB, and a status read that finds nothing new takes 125
   bytes instead of 679 KB.
+- A reconnect no longer downloads every open file again. A file that
+  has not changed comes back as unchanged, so with 20 files of 50 KB
+  open a reconnect takes 8 KB instead of 1 MB.
 
 ## v1.0.11 (11 December 2026)
 
