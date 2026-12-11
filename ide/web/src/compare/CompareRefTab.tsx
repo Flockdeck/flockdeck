@@ -7,7 +7,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
-import { useStore } from "../app/store.ts";
+import { useHeld } from "../files/held.ts";
 import { Compare } from "../editor/views.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
@@ -22,7 +22,7 @@ export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" 
   const { projectId, width } = useAppPick("projectId", "width");
   const unified = width === "phone";
   const file = app.fileRef(tab);
-  const buffer = useStore(app.buffers.store).all[fileKey(file)];
+  const buffer = useHeld(fileKey(file));
   // Unsaved text is the working copy as the editor has it.
   const unsaved: Side | undefined = buffer?.status === "ready" ? { kind: "text", text: buffer.text } : undefined;
   const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);

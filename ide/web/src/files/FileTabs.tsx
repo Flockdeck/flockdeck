@@ -13,6 +13,7 @@ import { Fragment } from "preact";
 import { hasServer, textIn } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
+import { useHeld } from "./held.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
@@ -31,7 +32,7 @@ export function useBuffer(tab: { path: string; checkout: string }) {
   const app = useApp();
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
-  const buffer = useStore(app.buffers.store).all[key];
+  const buffer = useHeld(key);
   const connected = useAppPick("conn", "projectId").conn.status === "connected";
   useEffect(() => {
     if (connected) void app.buffers.open(ref);

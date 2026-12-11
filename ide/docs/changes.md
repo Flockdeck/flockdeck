@@ -86,6 +86,10 @@ Fixes:
   Sessions and the counts that changed, not every row, the tool buttons,
   the toolbar and the Changes list.
 
+- Typing redraws less with many tabs open: a keystroke no longer draws
+  every tab of every editor group again, only when a file becomes saved
+  or unsaved.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no
