@@ -24,6 +24,10 @@ Features:
   Notifications, and are on until turned off. Send test sends one.
 - The taskbar button on Windows and the dock icon on a Mac show how many
   sessions need you.
+- Signing in on macOS and Linux starts the desktop app in the tray too,
+  where it is installed, as on Windows. With only the host installed,
+  the host starts by itself. The systemd user unit still starts the host
+  alone, as a service.
 - On a Mac the desktop app has a menu bar: Settings and Pair a device in
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
