@@ -47,16 +47,17 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
 
 /**
  * Part of a store, redrawn only when that part changes: useStore redraws its
- * component on every change to the store, such as each caret move.
+ * component on every change to the store, such as each caret move. same says
+ * when two parts are alike enough not to draw again.
  */
-export function useSelect<T extends object, R>(store: Store<T>, select: (state: T) => R): R {
+export function useSelect<T extends object, R>(store: Store<T>, select: (state: T) => R, same: (a: R, b: R) => boolean = shallowEqual): R {
   const [, setTick] = useState(0);
   const latest = useCurrent(select);
   const value = select(store.get());
   const shown = useCurrent(value);
   useLayoutEffect(() => {
     const check = () => {
-      if (!shallowEqual(latest.current(store.get()), shown.current)) setTick((n) => n + 1);
+      if (!same(latest.current(store.get()), shown.current)) setTick((n) => n + 1);
     };
     const off = store.subscribe(check);
     check();

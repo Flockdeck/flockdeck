@@ -5,7 +5,7 @@ import { Button } from "../controls/index.ts";
 import { Splitter } from "./bits.tsx";
 import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
-import { useStore } from "./store.ts";
+import { useSelect, useStore } from "./store.ts";
 import { GroupTab, MergedTab } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
@@ -88,8 +88,8 @@ function TabBody({ tab }: { tab: Tab }) {
 
 function NoSessions() {
   const app = useApp();
-  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn", "projects");
-  const none = !sessions.some((s) => s.projectId === projectId);
+  useAppPick("projectId", "conn", "projects");
+  const none = useSelect(app.store, (st) => !(st.sessions ?? []).some((s) => s.projectId === st.projectId));
   const keys = useKeys();
   return (
     <div class="centre">

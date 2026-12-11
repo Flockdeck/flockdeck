@@ -82,6 +82,10 @@ Fixes:
   reads again only when that file changes; and the phone's search reads
   the project's file names only when a search needs them.
 
+- With many sessions running, a session's event redraws its own row in
+  Sessions and the counts that changed, not every row, the tool buttons,
+  the toolbar and the Changes list.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no

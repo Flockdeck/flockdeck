@@ -2,10 +2,11 @@
 // tab of its own (DiffTab.tsx), as review does.
 import { useEffect } from "preact/hooks";
 import { useAction } from "../app/action.ts";
-import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
+import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { useSelect } from "../app/store.ts";
 import { refocus } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
@@ -31,11 +32,30 @@ const amendText = (last: LastCommit) =>
     ? `Replaces "${visible(last.subject)}", which is already on ${last.pushed.join(", ")}. A plain push is then refused there; Push... offers to replace it with force with lease.`
     : `Replaces "${visible(last.subject)}".`;
 
+/**
+ * Whether two session lists say the same about who edited what, which is all
+ * the list shows of them: most session events change only a state.
+ */
+function sameEdits(a: readonly Session[], b: readonly Session[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((x, i) => {
+    const y = b[i]!;
+    const files = x.filesTouched ?? [];
+    const others = y.filesTouched ?? [];
+    return (
+      x.id === y.id && x.name === y.name && x.projectId === y.projectId && x.checkout === y.checkout && (x.state === "exited") === (y.state === "exited") &&
+      files.length === others.length && files.every((f, j) => f === others[j])
+    );
+  });
+}
+
 export function ChangesTool() {
   const app = useApp();
-  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
-    "status", "statusError", "projectId", "checkout", "sessions", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
+  const { status, statusError, projectId, checkout, pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
+    "status", "statusError", "projectId", "checkout", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
   );
+  const sessions = useSelect(app.store, (s) => s.sessions ?? [], sameEdits);
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
   const menu = useMenu();
