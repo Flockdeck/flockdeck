@@ -113,7 +113,7 @@ export function Trees() {
   const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map(baseOf) ?? [];
 
   return (
-    <div class="page">
+    <div class="page worktrees">
       {overlaps.map((s) => (
         <Card tone="waiting" key={s.checkout}>
           <b>{sharedTitle(s)}</b>

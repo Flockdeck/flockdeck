@@ -1,7 +1,7 @@
 // The window: toolbar, stripe, tool window, editor groups, dock and status bar.
 import { useEffect } from "preact/hooks";
 import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
-import { toggleDockWithFocus } from "./dockfocus.ts";
+import { toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
@@ -66,9 +66,8 @@ function useShortcuts() {
       else if (action.type === "save") {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
-      } else if (action.tool === "worktrees") app.open({ kind: "trees" });
-      else if (action.tool === "team") app.showTeam();
-      else app.showTool(action.tool);
+      } else if (action.tool === "worktrees") worktreesShortcut(app);
+      else toolShortcut(app, action.tool);
     };
     window.addEventListener("keydown", onKey, true);
     return () => {

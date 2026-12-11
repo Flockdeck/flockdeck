@@ -142,3 +142,29 @@ test("a filtered row names what holds it in a bounded line, innermost kept", () 
   assert.equal(holderText(["Server", "Start"]), "Server.Start");
   assert.equal(holderText([]), "");
 });
+
+test("the structure is a tree with one Tab stop, which stays on the row last used, and typing goes to a name", { timeout: 20000 }, async (t) => {
+  const { app, view, rows, names } = await setup(t);
+  assert.equal(view.root.querySelector(".tool-body")?.getAttribute("role"), "tree");
+  assert.deepEqual(rows().map((r) => [r.getAttribute("role"), r.getAttribute("aria-level")]), [["treeitem", "1"], ["treeitem", "2"], ["treeitem", "2"], ["treeitem", "1"]]);
+  const stops = () => rows().filter((r) => r.tabIndex === 0).map((r) => r.querySelector(".tree-name")!.textContent);
+  assert.deepEqual(stops(), ["Stop"], "the caret's symbol is the way in");
+
+  rows()[3]!.focus();
+  await settled();
+  assert.deepEqual(stops(), ["main"]);
+  // A redraw keeps the stop where it was used last, as when the tree is entered again.
+  await press(rows()[0]!, "ArrowLeft");
+  await press(rows()[0]!, "ArrowRight");
+  assert.deepEqual(names(), ["Server", "Start", "Stop", "main"]);
+  assert.deepEqual(stops(), ["main"]);
+
+  // Type-ahead: a letter goes to the next name that starts with it, more letters narrow it.
+  await press(rows()[3]!, "s");
+  assert.ok(document.activeElement === rows()[0], "s from main goes round to Server");
+  await press(rows()[0]!, "t");
+  assert.ok(document.activeElement === rows()[1], "st is Start");
+  // Enter chooses the row, as a click does.
+  await press(rows()[1]!, "Enter");
+  assert.deepEqual(app.activeTab(), { kind: "file", path: "a.go", checkout: "", line: 2, col: 3 });
+});

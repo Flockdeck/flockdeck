@@ -13,6 +13,16 @@ Flockdeck/flockdeck.
   symbols in Structure and 500 TODO items, a caret move takes about a sixth
   of the time it did; with 5,000 rows open in the file tree or 2,100 commits
   in the git log it is about a thousand times quicker.
+- The file tree, Structure, the session list and the team's lists are each
+  one Tab stop. The arrow keys move in them, Tab leaves, and coming back lands
+  on the item used last. Typing letters goes to the next name that starts
+  with them. Screen readers hear the two trees as trees, with each row's
+  level.
+- A tool window's shortcut (Files, Sessions, Changes, Team, Structure) moves
+  the focus into the window it shows. Pressed again while the focus is
+  there, it hides the window and puts the focus back where it was.
+  Worktrees' shortcut moves the focus into its tab, and pressed again there
+  puts the focus back and leaves the tab open.
 
 ## v1.0.6 (11 December 2026)
 
