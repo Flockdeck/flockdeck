@@ -1502,3 +1502,26 @@ button.status-item.is-offscreen {
 .problems-info {
   color: var(--mu);
 }
+
+/* A finger: the fixed heights below were sized for --target at 24 px. The
+   variables themselves change in tokens.css. */
+@media (pointer: coarse) {
+  .search-field,
+  .tool-head,
+  .dock-head,
+  .dock-head .tabs,
+  .command-row,
+  .chip {
+    height: var(--target);
+  }
+  .stripe {
+    width: var(--target);
+    height: var(--target);
+  }
+  .input,
+  .crumbs,
+  .lsp-links .link {
+    min-height: var(--target);
+  }
+}
+

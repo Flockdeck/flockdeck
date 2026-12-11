@@ -214,6 +214,27 @@ test("a rename is previewed file by file, then saved where nothing else was unsa
   t.close();
 });
 
+test("another open file's typing not yet sent reaches the server before a rename is asked, so its edits land in the right place", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "let oops = 1;\n", "b.ts": "oops();\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  // Typing waits a minute before it is sent on its own.
+  const lsp = new Lsp(t, buffers, () => true, 60_000);
+  await lsp.load(p.id, "");
+  const ref = (path: string) => ({ projectId: p.id, checkout: "", path });
+  await buffers.open(ref("a.ts"));
+  await buffers.open(ref("b.ts"));
+  await lsp.flush(fileKey(ref("b.ts")));
+  buffers.edit(fileKey(ref("b.ts")), "// first\noops();\n");
+  const action = await lsp.rename(ref("a.ts"), at(0, 4), "fine");
+  await lsp.apply(ref("a.ts"), action);
+  assert.equal(buffers.get(fileKey(ref("b.ts")))!.text, "// first\nfine();\n");
+  lsp.dispose();
+  t.close();
+});
+
 test("signatures and inlay hints come from the server", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "let n = add(1, \n" });

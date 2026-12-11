@@ -11,6 +11,18 @@ export function nameError(name: string, siblings: string[]): string | undefined 
   return siblings.includes(name) ? "That name is already used" : undefined;
 }
 
+/**
+ * A folder typed as a path from the top of the checkout: "/" or nothing is
+ * the top. The reason when it cannot be one.
+ */
+export function folderPath(text: string): { dir: string } | { error: string } {
+  const dir = text.trim().replace(/^\/+|\/+$/g, "");
+  if (dir === "") return { dir };
+  if (dir.includes("\\")) return { error: "Use / between folders" };
+  if (dir.split("/").some((part) => part === "" || part === "." || part === "..")) return { error: "That is not a folder in the project" };
+  return { dir };
+}
+
 /** Whether path is the one given or inside it. */
 export const within = (path: string, parent: string) => path === parent || path.startsWith(parent + "/");
 

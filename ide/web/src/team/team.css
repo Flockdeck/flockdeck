@@ -51,3 +51,10 @@
 .team-result {
   max-width: 720px;
 }
+
+/* A finger: 44 px, as everything tapped is (tokens.css). */
+@media (pointer: coarse) {
+  .team-line {
+    min-height: var(--target);
+  }
+}

@@ -101,6 +101,17 @@ Fixes:
 - Extend selection steps through the pieces of code the file's language
   server names, where it names any, and through the syntax tree's
   otherwise.
+- The file tree's menu has Move to..., which moves a file or folder into a
+  folder typed as a path, for a touch screen where rows are not dragged.
+- The phone's Review shows how Pull goes in the project once chosen, with
+  Ask again, and has Branches..., the desk's dialog, where tags are pushed
+  and deleted.
+- On a touch screen, such as a tablet, everything you tap in the full IDE
+  is 44 px, as on the phone, and the tab bars, tool window bar, headers
+  and status bar grow to fit.
+- A finger held still for a moment opens the menu in Safari on an iPhone
+  or iPad, which sends no menu event for a long press, so the file tree's,
+  the editor's and the git log's menus can be reached there.
 
 ## v1.0.8 (11 December 2026)
 

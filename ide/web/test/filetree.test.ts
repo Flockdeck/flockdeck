@@ -11,7 +11,7 @@ import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { FileTree } from "../src/files/Tree.tsx";
 import { tabMenu } from "../src/app/TabStrip.tsx";
-import { copyName, droppable, treeCopyKey } from "../src/files/ops.ts";
+import { copyName, droppable, folderPath, treeCopyKey } from "../src/files/ops.ts";
 import { fileName, goPackage, starters } from "../src/files/newfile.ts";
 import { templateText } from "../src/templates/model.ts";
 import { createClient } from "../src/net/client.ts";
@@ -189,6 +189,25 @@ test("Rename file on an editor tab moves the file in its folder, with the server
   assert.equal(file("main.ts"), "import './lib/c'\n");
   assert.equal(file("lib/b.ts"), undefined);
   assert.deepEqual(app.activeTab(), { kind: "file", path: "lib/c.ts", checkout: "" });
+});
+
+test("Move to... moves a row into a folder typed as a path, for a touch screen, where rows are not dragged", { timeout: 20000 }, async (t) => {
+  const { view, file } = await setup(t);
+  await choose(view.root, "a.txt", "Move to...");
+  const field = dialog(view.root).querySelector<HTMLInputElement>("input")!;
+  assert.equal(field.value, "/");
+  for (const [typed, error] of [["../x", "That is not a folder in the project"], ["lib\\x", "Use / between folders"]]) {
+    field.value = typed!;
+    await settled(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+    await settled(() => button(dialog(view.root), "Move").click());
+    assert.ok(dialog(view.root).textContent!.includes(error!), typed);
+  }
+  field.value = "/lib/";
+  await settled(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled(() => button(dialog(view.root), "Move").click());
+  await until(() => file("lib/a.txt") === "a\n");
+  assert.equal(file("a.txt"), undefined);
+  assert.deepEqual([folderPath(""), folderPath(" / "), folderPath("a/./b")], [{ dir: "" }, { dir: "" }, { error: "That is not a folder in the project" }]);
 });
 
 test("New file from a template makes a Go test file in the folder, with its package", { timeout: 20000 }, async (t) => {

@@ -300,6 +300,24 @@ test("the phone's Push opens the push plan, and after an amend offers only force
   assert.equal(host.calls.find((c) => c.method === "vcs.push")!.params.lease, old);
 });
 
+test("the phone's Review shows how Pull goes here, with Ask again, and opens Branches, where the tags are", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  p.pullMode = "rebase";
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  assert.ok(view.root.textContent!.includes("Pull rebases here."));
+  await settled(() => button(view.root, "Ask again").click());
+  await until(() => !view.root.textContent!.includes("Pull rebases here."));
+  assert.deepEqual(host.calls.filter((c) => c.method === "projects.setPullMode").map((c) => c.params.mode), [undefined]);
+  await settled(() => button(view.root, "Branches...").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]'));
+  assert.match(ruleOf("src/phone/review/review.css", ".phone .branch-list .change-path"), /min-height: var\(--target-phone\)/);
+});
+
 test("a row's second line says what the spec says (p-list)", () => {
   const s = (over: object) => ({ id: "a", state: "waiting", background: 0, stateSince: "", ...over }) as unknown as Parameters<typeof reason>[0];
   const asked = [{ id: "r", sessionId: "a", outcome: "open", toolName: "Edit", toolInput: { file_path: "/home/me/x/submit.ts" } }] as unknown as Parameters<typeof reason>[2];
@@ -354,6 +372,25 @@ test("on the phone a menu's items and the rows of the history screens are 44 px 
   const tall = (path: string, selector: string) => assert.match(ruleOf(path, selector), /min-height: var\(--target-phone\)/, selector);
   tall("src/phone/app/phone.css", ".phone .menu-item");
   tall("src/phone/files/files.css", ".phone-histories .change-path");
+});
+
+test("on a touch screen the full IDE's targets are 44 px, and the bars that hold them grow to fit", () => {
+  // The rules for a finger, in each file: what the pointer: coarse block holds.
+  const coarse = (path: string) => {
+    const css = readWebFile(path).replace(/\/\*[\s\S]*?\*\//g, "");
+    const at = css.indexOf("@media (pointer: coarse)");
+    assert.ok(at >= 0, `${path} has no rules for a finger`);
+    return css.slice(at);
+  };
+  const tokens = coarse("src/styles/tokens.css");
+  assert.match(tokens, /--target: var\(--target-phone\)/);
+  for (const v of ["--h-tabs", "--h-status"]) assert.match(tokens, new RegExp(`${v}: var\\(--target-phone\\)`), v);
+  // Bars of a fixed height that hold buttons or tabs.
+  const shell = coarse("src/styles/shell.css");
+  for (const sel of [".tool-head", ".dock-head", ".dock-head .tabs", ".command-row", ".chip", ".search-field"]) assert.ok(shell.includes(sel), sel);
+  assert.match(shell, /\.stripe \{\s*width: var\(--target\);\s*height: var\(--target\);/);
+  assert.match(coarse("src/settings/settings.css"), /\.settings-nav button \{\s*min-height: var\(--target\);/);
+  assert.match(coarse("src/team/team.css"), /\.team-line \{\s*min-height: var\(--target\);/);
 });
 
 test("the start options say what is set, and offer the modes but not bypassPermissions", () => {

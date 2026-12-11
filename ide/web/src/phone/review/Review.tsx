@@ -18,6 +18,7 @@ import { aheadBehind } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
+import { PullModeNote } from "../../changes/PullModeNote.tsx";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
@@ -234,7 +235,10 @@ function Changes(p: { onOpen: (path: string) => void }) {
             <Button busyLabel={busy("pull", "Pulling...")} disabledReason={other("pull")} onClick={() => void app.git("pull")}>
               Pull
             </Button>
+            {/* The desk's Branches: switch, and the tags, to push or delete. */}
+            <Button onClick={() => app.store.set({ dialog: { kind: "branches" } })}>Branches...</Button>
           </div>
+          <PullModeNote class="muted phone-link-line" />
         </>
       )}
     </CommentsProvider>

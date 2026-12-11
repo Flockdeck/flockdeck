@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { useState } from "preact/hooks";
 import { pasteHint } from "../src/app/bits.tsx";
-import { ContextMenus } from "../src/app/contextmenu.tsx";
+import { ContextMenus, holdMs } from "../src/app/contextmenu.tsx";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -235,6 +235,37 @@ test("a long press on a phone opens the app's menu, except on text it lets the b
   await settled(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 
   assert.equal(press(view.root.querySelector("#b")!).defaultPrevented, true, "a callout showed over a button");
+});
+
+test("a finger held still opens the menu where the browser sends none, as Safari on an iPhone does, and the lift is not a tap", async (t) => {
+  let tapped = 0;
+  const view = await mount([h("input", { id: "f", value: "apple" }), h("button", { id: "b", onClick: () => tapped++ }, "Push"), h(ContextMenus, null)]);
+  t.after(() => view.unmount());
+  const finger = (el: Element, type: string, x = 5, y = 5) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch", clientX: x, clientY: y }));
+  const wait = () => new Promise((r) => setTimeout(r, holdMs + 100));
+  const field = view.root.querySelector<HTMLInputElement>("#f")!;
+  field.focus();
+  finger(field, "pointerdown");
+  await wait();
+  await settled();
+  assert.deepEqual(labels(view.root), ["Cut", "Copy", "Paste", "Select all"]);
+  finger(field, "pointerup");
+  const b = view.root.querySelector<HTMLButtonElement>("#b")!;
+  b.click();
+  assert.equal(tapped, 0, "the lift was taken as a tap");
+  b.click();
+  assert.equal(tapped, 1);
+  await settled(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+
+  // A finger that moves is scrolling, and one lifted early is a tap.
+  finger(field, "pointerdown");
+  finger(field, "pointermove", 5, 40);
+  await wait();
+  finger(field, "pointerdown");
+  finger(field, "pointerup");
+  await wait();
+  await settled();
+  assert.equal(menuOf(view.root), null);
 });
 
 test("a touch screen is told to paste from its keyboard when the browser refuses", async (t) => {
