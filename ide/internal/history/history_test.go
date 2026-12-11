@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -416,5 +417,33 @@ func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
 	}
 	if err := (Checkouts{}).Write(repo, "gone/y.go", "", []byte("y")); err != nil {
 		t.Errorf("restoring beside a folder that is there: %v", err)
+	}
+}
+
+// One file saved again and again, a generated one say, must not push out the
+// only earlier version of another file changed minutes before, nor the last
+// version of one since deleted: its own older versions go first.
+func TestOneChurningFileGivesUpItsOwnOldVersionsFirst(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "before the change", you)
+	f.save("a.go", "after the change", you)
+	f.save("gone.go", "the last of a deleted file", you)
+	f.src.Put(dir, "gone.go", nil)
+	big := strings.Repeat("x", 1000)
+	for i := range 20 {
+		f.save("big.json", big+strconv.Itoa(i), you)
+	}
+	f.lim.Bytes = 8 << 10
+	if err := f.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if got := texts(t, f, "a.go"); len(got) != 2 {
+		t.Errorf("a.go keeps %q", got)
+	}
+	if got := texts(t, f, "gone.go"); len(got) != 1 {
+		t.Errorf("the deleted file keeps %q", got)
+	}
+	if n := len(f.File(dir, "big.json")); n < 2 || n >= 20 {
+		t.Errorf("big.json keeps %d versions", n)
 	}
 }
