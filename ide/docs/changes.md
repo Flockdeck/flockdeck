@@ -17,6 +17,15 @@ Flockdeck/flockdeck.
   card.
 - The phone's Review has Push..., which opens the same Push dialog as the
   computer, with the force push with lease after an amend or rebase.
+- Run configurations lists the checkout's package.json scripts, each added
+  as a configuration with one click and never run from the file itself. A
+  plain node --test or vitest script is added as its own command, so it
+  runs in the test runner; any other runs through the package manager its
+  lock file names.
+- The test runner runs node --test and vitest configurations too, into the
+  same tree as go test: each test file, its suites and tests, with their
+  results, times and failures. Rerun this and Rerun failed run only the
+  files and tests picked.
 
 ## v1.0.8 (11 December 2026)
 

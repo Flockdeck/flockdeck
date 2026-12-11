@@ -1,6 +1,7 @@
-// Package testrun runs Go tests the way a JetBrains IDE's test runner does:
-// a go test run configuration, or one test from the editor, run with -json
-// and read into a tree of packages, tests and subtests with their output.
+// Package testrun runs tests the way a JetBrains IDE's test runner does: a
+// go test, node --test or vitest run configuration, or one Go test from the
+// editor, run with a machine-readable reporter and read into a tree of
+// packages (for JavaScript, files), tests and subtests with their output.
 // The trust rule is the run configurations': an Owner runs what it was shown,
 // and nothing in the repository says what runs.
 package testrun
@@ -25,13 +26,13 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// GoTest starts go with the arguments given, in dir.
-type GoTest interface {
-	Start(dir string, args []string) (Proc, error)
+// Programs starts a program, such as go or node, with the arguments given, in dir.
+type Programs interface {
+	Start(dir, name string, args []string) (Proc, error)
 }
 
-// Proc is a started go test: its output, stdout and stderr together, which
-// ends when it does.
+// Proc is a started test command: its output, stdout and stderr together,
+// which ends when it does.
 type Proc interface {
 	Output() io.Reader
 	// Wait waits for the end and gives the exit code, or -1 if it has none.
@@ -50,7 +51,7 @@ type Deps struct {
 	Runs      Runs
 	Resolve   func(proto.CheckoutParams) (string, error)
 	Folder    func(dir, p string) (string, error)
-	GoTest    GoTest
+	Programs  Programs
 	Record    func(ctx context.Context, action, target string)
 	Broadcast func(event string, data any)
 	Log       *log.Logger
@@ -79,6 +80,7 @@ type run struct {
 	// folder go test ran in, relative to the checkout.
 	config, oneDir, folder string
 	proc                   Proc
+	reader                 reader
 	done                   chan struct{}
 
 	mu       sync.Mutex
@@ -89,7 +91,23 @@ type run struct {
 	lastSent time.Time
 }
 
-// Start runs a go test run configuration as the person was shown it, or the
+// reader reads a kind of test command's output into a run's tree, a line at
+// a time, and what is left once the command has ended.
+type reader interface {
+	feed(t *tree, line string)
+	end(t *tree)
+}
+
+// launch is how a run's tests are run: the program, its arguments, the
+// reader of its output, and the separator of its tests' names.
+type launch struct {
+	kind, name string
+	args       []string
+	reader     reader
+	sep        string
+}
+
+// Start runs a test run configuration as the person was shown it, or the
 // tests picked from it.
 func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.TestStarted, error) {
 	rc, err := r.d.Runs.Get(p.ProjectID, p.ID)
@@ -99,14 +117,7 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 	if rc.Command != p.Command {
 		return proto.TestStarted{}, api.Errorf(proto.CodeConflict, "%s has changed since it was shown; check the command and run it again", rc.Name)
 	}
-	c, err := gocmd.Parse(rc.Command)
-	if err != nil || c.Verb != "test" {
-		return proto.TestStarted{}, api.Errorf(proto.CodeInvalid, "only a go test command runs in the test runner")
-	}
-	if err := r.picksOfLatest(p.ProjectID, p.Only); err != nil {
-		return proto.TestStarted{}, err
-	}
-	args, err := testArgs(c, p.Only)
+	parts, err := r.picksOfLatest(p.ProjectID, p.Only)
 	if err != nil {
 		return proto.TestStarted{}, err
 	}
@@ -118,13 +129,17 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 	if err != nil {
 		return proto.TestStarted{}, err
 	}
+	l, err := launchOf(rc.Command, dir, at, p.Only, parts)
+	if err != nil {
+		return proto.TestStarted{}, err
+	}
 	title := rc.Name
 	if len(p.Only) == 1 && p.Only[0].Test != "" {
 		title = p.Only[0].Test
 	} else if len(p.Only) > 0 {
 		title = rc.Name + ": failed tests"
 	}
-	started, err := r.start(p.CheckoutParams, dir, at, title, args, func(x *run) { x.config, x.folder = rc.ID, rc.Folder })
+	started, err := r.start(p.CheckoutParams, dir, at, title, l, func(x *run) { x.config, x.folder = rc.ID, rc.Folder })
 	if err == nil {
 		r.d.Record(ctx, "tests start", title+": "+rc.Command)
 	}
@@ -147,24 +162,25 @@ func (r *Runner) StartOne(ctx context.Context, p proto.TestStartOneParams) (prot
 	if err != nil {
 		return proto.TestStarted{}, err
 	}
-	started, err := r.start(p.CheckoutParams, dir, at, p.Test, []string{"test", "-json", ".", "-run", runPattern([]string{p.Test})}, func(x *run) { x.oneDir, x.folder = p.Dir, p.Dir })
+	l := goLaunch([]string{"test", "-json", ".", "-run", runPattern([]string{p.Test})})
+	started, err := r.start(p.CheckoutParams, dir, at, p.Test, l, func(x *run) { x.oneDir, x.folder = p.Dir, p.Dir })
 	if err == nil {
 		r.d.Record(ctx, "tests start", p.Test+" in "+p.Dir)
 	}
 	return started, err
 }
 
-// start runs go test, ending the project's last run; what tells the new run
-// what it ran.
-func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, args []string, what func(*run)) (proto.TestStarted, error) {
+// start runs the tests, ending the project's last run; what tells the new
+// run what it ran.
+func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, l launch, what func(*run)) (proto.TestStarted, error) {
 	r.stopProject(where.ProjectID)
-	proc, err := r.d.GoTest.Start(at, args)
+	proc, err := r.d.Programs.Start(at, l.name, l.args)
 	if err != nil {
-		return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not run go test: %s", err.Error())
+		return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not run %s: %s", l.name, err.Error())
 	}
 	x := &run{
-		dir: dir, proc: proc, done: make(chan struct{}), tree: newTree(), modules: modules(dir, at),
-		summary: proto.TestSummary{ProjectID: where.ProjectID, Run: id.New(8), State: proto.TestRunning, Title: title, Checkout: where.Checkout},
+		dir: dir, proc: proc, reader: l.reader, done: make(chan struct{}), tree: newTree(l.sep), modules: modules(dir, at),
+		summary: proto.TestSummary{ProjectID: where.ProjectID, Run: id.New(8), State: proto.TestRunning, Title: title, Checkout: where.Checkout, Kind: l.kind},
 	}
 	what(x)
 	r.mu.Lock()
@@ -175,10 +191,10 @@ func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, args [
 	return proto.TestStarted{Run: x.summary.Run}, nil
 }
 
-// maxLine is the longest line of go test's output read; a longer one is left out.
+// maxLine is the longest line of a test command's output read; a longer one is left out.
 const maxLine = 1 << 20
 
-// follow reads the run's output until go test ends.
+// follow reads the run's output until the test command ends.
 func (r *Runner) follow(x *run) {
 	defer close(x.done)
 	in := bufio.NewReaderSize(x.proc.Output(), maxLine)
@@ -192,7 +208,7 @@ func (r *Runner) follow(x *run) {
 		}
 		if text := strings.TrimRight(string(line), "\r\n"); text != "" || err == nil {
 			x.mu.Lock()
-			x.tree.feed(text)
+			x.reader.feed(x.tree, text)
 			x.mu.Unlock()
 			r.tell(x, false)
 		}
@@ -202,6 +218,7 @@ func (r *Runner) follow(x *run) {
 	}
 	code := x.proc.Wait()
 	x.mu.Lock()
+	x.reader.end(x.tree)
 	x.tree.end()
 	x.summary.State = proto.TestDone
 	if x.stopped {
@@ -277,28 +294,35 @@ func (r *Runner) run(project, runID string) (*run, error) {
 }
 
 // picksOfLatest refuses a pick whose package the project's latest run did
-// not list, so a rerun runs only what that run did.
-func (r *Runner) picksOfLatest(project string, only []proto.TestPick) error {
+// not list, so a rerun runs only what that run did. It gives each pick's
+// name in parts, where the run listed that test.
+func (r *Runner) picksOfLatest(project string, only []proto.TestPick) ([][]string, error) {
 	if len(only) == 0 {
-		return nil
+		return nil, nil
 	}
 	r.mu.Lock()
 	x := r.runs[project]
 	r.mu.Unlock()
+	parts := make([][]string, len(only))
 	listed := map[string]bool{}
 	if x != nil {
 		x.mu.Lock()
 		for _, n := range x.tree.nodes {
 			listed[n.Package] = true
 		}
+		for i, p := range only {
+			if n := x.tree.lookup(p.Package, p.Test); n != nil {
+				parts[i] = n.parts
+			}
+		}
 		x.mu.Unlock()
 	}
 	for _, p := range only {
 		if !listed[p.Package] {
-			return api.Errorf(proto.CodeInvalid, "pick a package and a test of this run")
+			return nil, api.Errorf(proto.CodeInvalid, "pick a package and a test of this run")
 		}
 	}
-	return nil
+	return parts, nil
 }
 
 // Status is the project's latest run, in full.

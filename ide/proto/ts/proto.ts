@@ -1578,6 +1578,7 @@ export interface TestNode {
   parent?: number;
   package: string;
   test?: string;
+  name: string;
   state: string;
   elapsed?: number;
 }
@@ -1625,6 +1626,7 @@ export interface TestSummary {
   counts: TestCounts;
   title?: string;
   checkout?: string;
+  kind?: string;
   exitCode?: number;
 }
 

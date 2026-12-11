@@ -29,17 +29,17 @@ const stream = `{"Action":"start","Package":"example.com/m/a"}
 FAIL`
 
 func TestTheTreeFollowsGoTestJSON(t *testing.T) {
-	tr := newTree()
+	tr := newTree("/")
 	for _, line := range strings.Split(stream, "\n") {
-		tr.feed(line)
+		goReader{}.feed(tr, line)
 	}
 	want := []proto.TestNode{
-		{ID: 1, Package: "example.com/m/a", State: proto.TestFailed, Elapsed: 400},
-		{ID: 2, Parent: 1, Package: "example.com/m/a", Test: "TestOK", State: proto.TestPassed, Elapsed: 250},
-		{ID: 3, Parent: 1, Package: "example.com/m/a", Test: "TestTable", State: proto.TestFailed, Elapsed: 10},
-		{ID: 4, Parent: 3, Package: "example.com/m/a", Test: "TestTable/empty", State: proto.TestFailed},
-		{ID: 5, Parent: 1, Package: "example.com/m/a", Test: "TestLater", State: proto.TestSkipped},
-		{ID: 6, Package: "example.com/m/b", State: proto.TestFailed},
+		{ID: 1, Package: "example.com/m/a", Name: "example.com/m/a", State: proto.TestFailed, Elapsed: 400},
+		{ID: 2, Parent: 1, Package: "example.com/m/a", Test: "TestOK", Name: "TestOK", State: proto.TestPassed, Elapsed: 250},
+		{ID: 3, Parent: 1, Package: "example.com/m/a", Test: "TestTable", Name: "TestTable", State: proto.TestFailed, Elapsed: 10},
+		{ID: 4, Parent: 3, Package: "example.com/m/a", Test: "TestTable/empty", Name: "empty", State: proto.TestFailed},
+		{ID: 5, Parent: 1, Package: "example.com/m/a", Test: "TestLater", Name: "TestLater", State: proto.TestSkipped},
+		{ID: 6, Package: "example.com/m/b", Name: "example.com/m/b", State: proto.TestFailed},
 	}
 	if got := tr.listed(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("nodes\n%+v\nwant\n%+v", got, want)
@@ -63,8 +63,8 @@ func TestTheTreeFollowsGoTestJSON(t *testing.T) {
 
 // A test still running when go test ends is stopped.
 func TestWhatNeverEndedIsStopped(t *testing.T) {
-	tr := newTree()
-	tr.feed(`{"Action":"run","Package":"p","Test":"TestHang"}`)
+	tr := newTree("/")
+	goReader{}.feed(tr, `{"Action":"run","Package":"p","Test":"TestHang"}`)
 	if c := tr.counts(); c.Running != 1 {
 		t.Fatalf("counts %+v", c)
 	}
@@ -77,25 +77,25 @@ func TestWhatNeverEndedIsStopped(t *testing.T) {
 // One test keeps the end of its output, a run reads only so much in all, and
 // past so many nodes no more are made.
 func TestOutputAndNodesAreCapped(t *testing.T) {
-	tr := newTree()
+	tr := newTree("/")
 	line := strings.Repeat("x", 1023) + "\n"
 	for i := 0; i < 2*proto.MaxTestOutput/len(line); i++ {
-		tr.feed(`{"Action":"output","Package":"p","Test":"TestBig","Output":"` + strings.TrimSuffix(line, "\n") + `\n"}`)
+		goReader{}.feed(tr, `{"Action":"output","Package":"p","Test":"TestBig","Output":"`+strings.TrimSuffix(line, "\n")+`\n"}`)
 	}
-	tr.feed(`{"Action":"output","Package":"p","Test":"TestBig","Output":"the end\n"}`)
+	goReader{}.feed(tr, `{"Action":"output","Package":"p","Test":"TestBig","Output":"the end\n"}`)
 	out, _ := tr.outputOf(2)
 	if !out.Cut || len(out.Text) > proto.MaxTestOutput || !strings.HasSuffix(out.Text, "the end\n") {
 		t.Errorf("one test's output: %d bytes, cut %v", len(out.Text), out.Cut)
 	}
 	tr.read = proto.MaxTestRunOutput - 3
-	tr.feed(`{"Action":"output","Package":"p","Test":"TestMore","Output":"over the limit\n"}`)
+	goReader{}.feed(tr, `{"Action":"output","Package":"p","Test":"TestMore","Output":"over the limit\n"}`)
 	if out, _ := tr.outputOf(3); out.Text != "" || !out.Cut {
 		t.Errorf("past the run's limit: %+v", out)
 	}
 	for i := 0; len(tr.nodes) < proto.MaxTestNodes; i++ {
-		tr.find("p", fmt.Sprintf("TestN%d", i))
+		tr.find("p", []string{fmt.Sprintf("TestN%d", i)})
 	}
-	tr.feed(`{"Action":"run","Package":"p","Test":"TestOneTooMany"}`)
+	goReader{}.feed(tr, `{"Action":"run","Package":"p","Test":"TestOneTooMany"}`)
 	if !tr.full || len(tr.nodes) != proto.MaxTestNodes {
 		t.Errorf("full %v with %d nodes", tr.full, len(tr.nodes))
 	}
