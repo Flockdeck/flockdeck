@@ -13,7 +13,7 @@ import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
-import { StaleBehind, behindText, orderOf, orderText, stateText } from "../../trees/model.ts";
+import { StaleBehind, behindText, landFirstText, orderOf, orderText, stateText } from "../../trees/model.ts";
 import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
 import { checkCounts } from "../../review/model.ts";
@@ -87,6 +87,7 @@ function Merges() {
         </Fragment>
       ))}
       {act && <h2 class="phone-heading">Worktrees</h2>}
+      {act && landFirstText(act.list, act.nameOf) && <p class="muted">{landFirstText(act.list, act.nameOf)}</p>}
       {act &&
         trees.map((w) => {
           const behind = behindText(w, act.projectBranch);

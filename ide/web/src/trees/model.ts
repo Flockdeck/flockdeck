@@ -91,6 +91,12 @@ export function sharedFilesText(overlaps: readonly Shared[], checkout: string): 
  */
 export const landFirst = (order: readonly MergeOrder[]): string[] => order.filter((o) => o.clean && !o.breaks?.length).map((o) => o.path);
 
+/** Which branches may land first, said when more than one was compared; "" otherwise. */
+export function landFirstText(list: WorktreeList, nameOf: (path: string) => string): string {
+  const first = list.order && list.order.length > 1 ? landFirst(list.order) : [];
+  return first.length ? `Can land first, breaking no other branch: ${first.map((p) => visible(nameOf(p))).join(", ")}.` : "";
+}
+
 /** The names a new worktree's branch cannot take: every branch, not only those with a worktree. */
 export const takenBranches = (worktrees: readonly Worktree[], branches: readonly string[]): string[] => [
   ...new Set([...branches, ...worktrees.map((w) => w.branch).filter(Boolean)]),

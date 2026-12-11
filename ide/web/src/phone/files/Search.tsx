@@ -9,6 +9,8 @@ import { Placeholder } from "../../controls/index.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
 import { useStore } from "../../app/store.ts";
 import { rank, textSearch, type SearchState } from "../../search/search.ts";
+import { useMask } from "../../search/mask.ts";
+import { MaskField } from "../../search/MaskField.tsx";
 import { ProjectPick } from "./ProjectPick.tsx";
 import { visible } from "../../app/text.ts";
 
@@ -27,6 +29,8 @@ export function Search(p: {
   const buffers = useStore(app.buffers.store).all;
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; state: SearchState }>();
   const query = p.query.trim();
+  // The project's mask, as the desk's search box keeps it.
+  const [mask, setMask] = useMask(projectId);
 
   // A failed read shows no names, and the text search still works.
   const names = useLoad(
@@ -39,13 +43,13 @@ export function Search(p: {
     if (!projectId || !query) return setFound(undefined);
     let search: { cancel(): void } | undefined;
     const t = setTimeout(() => {
-      search = textSearch(app.transport, { projectId, checkout: "", query, caseSensitive: false }, (hits, state) => setFound({ query, hits, state }));
+      search = textSearch(app.transport, { projectId, checkout: "", query, caseSensitive: false, mask }, (hits, state) => setFound({ query, hits, state }));
     }, typingPause);
     return () => {
       clearTimeout(t);
       search?.cancel();
     };
-  }, [projectId, query]);
+  }, [projectId, query, mask]);
 
   const matches = rank(query, names ?? [], (n) => n, 50);
   const current = found?.query === query ? found : undefined;
@@ -54,7 +58,7 @@ export function Search(p: {
 
   const file = (path: string, note?: string) => (
     <button key={path} type="button" class="phone-result" onClick={() => p.onOpen(path)}>
-      <span>{path}</span>
+      <span>{visible(path)}</span>
       {note && <span class="muted">{note}</span>}
     </button>
   );
@@ -72,6 +76,7 @@ export function Search(p: {
           value={p.query}
           onInput={(e) => p.onQuery(e.currentTarget.value)}
         />
+        <MaskField class="input" mask={mask} onMask={setMask} />
       </div>
       {p.file || (
         <>
