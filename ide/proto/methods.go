@@ -53,6 +53,7 @@ var Methods = []Method{
 	owner("runs.save", RunSaveParams{}, RunConfig{}),
 	owner("runs.delete", RunParams{}, Empty{}),
 	owner("runs.start", RunStartParams{}, Terminal{}),
+	owner("runs.told", Empty{}, Empty{}),
 
 	watch("sessions.list", Empty{}, SessionList{}),
 	owner("sessions.start", SessionStartParams{}, Session{}),

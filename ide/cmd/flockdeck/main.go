@@ -33,6 +33,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/settings"
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/state"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/internal/update"
@@ -265,6 +266,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
+
 	runs.Register(host, runBook, runs.Deps{
 		Resolve: projects.Checkout, Folder: files.Folder, Terminals: term.Runner{M: terms},
 		Record: devices.Record, Broadcast: host.Broadcast,
@@ -321,6 +323,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// Proves to a window or the launcher that this is the host host.json names.
 	mux.Handle(state.ProofPath, state.ProofHandler(host.Token()))
 	mux.Handle("/", webui.Handler())
+	for _, aside := range statefile.SetAside() {
+		logger.Printf("a state file could not be read: it was moved to %s, and the host started without it", aside)
+	}
 	defer serveRemote(ctx, dir, devices, host, mux, terms, pushes, logger)()
 	srv := &http.Server{
 		Handler:           api.RequireLoopback(mux),

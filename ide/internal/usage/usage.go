@@ -71,7 +71,7 @@ func Open(dir string, broadcast func(string, any)) (*Book, error) {
 	var saved struct {
 		StatusLine bool `json:"statusLine"`
 	}
-	if _, err := statefile.Load(b.path, &saved); err != nil {
+	if _, _, err := statefile.Recover(b.path, &saved); err != nil {
 		return nil, err
 	}
 	b.enabled = saved.StatusLine

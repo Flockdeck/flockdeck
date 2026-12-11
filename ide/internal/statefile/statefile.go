@@ -9,6 +9,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"sync"
+	"time"
 
 	"github.com/jmwri/flockdeck/internal/store"
 )
@@ -41,4 +45,46 @@ func Save(path string, v any) error {
 		return err
 	}
 	return store.WriteAtomic(path, data)
+}
+
+// Recover is Load for a file the host can start without. A damaged one is
+// moved aside to <name>.damaged-<time> beside it, kept for the person to look
+// at, and v is left empty as for a file that is not there, so the host starts
+// and the next save does not write over what was there. found is as for Load,
+// and false for a file moved aside; aside is where it went. Only a file that
+// cannot be read, or moved aside, is an error.
+func Recover(path string, v any) (found bool, aside string, err error) {
+	found, err = Load(path, v)
+	if !errors.Is(err, ErrDamaged) {
+		return found, "", err
+	}
+	reflect.ValueOf(v).Elem().SetZero()
+	aside, err = MoveAside(path)
+	return false, aside, err
+}
+
+// MoveAside renames a damaged file to <name>.damaged-<time> beside it and
+// returns the new path, for a caller that found the damage after Load.
+func MoveAside(path string) (string, error) {
+	aside := path + ".damaged-" + time.Now().UTC().Format("20060102-150405.000")
+	if err := os.Rename(path, aside); err != nil {
+		return "", fmt.Errorf("%s is damaged and could not be moved aside: %w", filepath.Base(path), err)
+	}
+	setAsideMu.Lock()
+	setAside = append(setAside, aside)
+	setAsideMu.Unlock()
+	return aside, nil
+}
+
+var (
+	setAsideMu sync.Mutex
+	setAside   []string
+)
+
+// SetAside is every file Recover has moved aside since the host started, for
+// its log.
+func SetAside() []string {
+	setAsideMu.Lock()
+	defer setAsideMu.Unlock()
+	return slices.Clone(setAside)
 }

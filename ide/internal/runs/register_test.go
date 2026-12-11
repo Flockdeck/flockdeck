@@ -2,9 +2,11 @@ package runs
 
 import (
 	"context"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -112,5 +114,45 @@ func TestRunMethods(t *testing.T) {
 	}
 	if want := []string{"run save Tests: go test ./...", "run start Tests: go test ./...", "run save Tests: go test -run X ./...", "run save Tests: go test ./...", "run delete Tests"}; !slices.Equal(audit, want) {
 		t.Errorf("audit %v", audit)
+	}
+}
+
+// A runs.json that could not be read is moved aside and the list starts
+// empty. An owner is told where the file went until it says it has seen it;
+// a watching device is never told.
+func TestUnreadableConfigurationsAreSaidOnceToAnOwner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.json")
+	movedAside := statefiletest.Damage(t, path)
+	b, err := Open(File(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	movedAside()
+	srv := api.New(api.Options{})
+	Register(srv, b, Deps{
+		Resolve:   func(proto.CheckoutParams) (string, error) { return t.TempDir(), nil },
+		Folder:    files.Folder,
+		Terminals: &fakeTerminals{},
+		Record:    func(context.Context, string, string) {},
+		Broadcast: func(string, any) {},
+	})
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	watcher := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	var list proto.RunList
+	if e := watcher.Call("runs.list", proto.ProjectParams{ProjectID: "p"}, &list); e != nil || list.Unreadable != "" {
+		t.Fatalf("a watcher was told: %+v %v", list, e)
+	}
+	if e := owner.Call("runs.list", proto.ProjectParams{ProjectID: "p"}, &list); e != nil || len(list.Runs) != 0 || !strings.HasPrefix(filepath.Base(list.Unreadable), "runs.json.damaged-") {
+		t.Fatalf("owner: %+v %v", list, e)
+	}
+	if e := watcher.Call("runs.told", proto.Empty{}, nil); e == nil || e.Code != proto.CodeForbidden {
+		t.Errorf("a watcher said it was told: %v", e)
+	}
+	if e := owner.Call("runs.told", proto.Empty{}, nil); e != nil {
+		t.Fatal(e)
+	}
+	list = proto.RunList{}
+	if e := owner.Call("runs.list", proto.ProjectParams{ProjectID: "p"}, &list); e != nil || list.Unreadable != "" {
+		t.Errorf("told again: %+v %v", list, e)
 	}
 }

@@ -109,5 +109,5 @@ func TestAFailedSaveKeepsNothing(t *testing.T) {
 
 type brokenStore struct{}
 
-func (*brokenStore) Load() (map[string][]proto.RunConfig, error) { return nil, nil }
-func (*brokenStore) Save(map[string][]proto.RunConfig) error     { return errors.New("disk full") }
+func (*brokenStore) Load() (map[string][]proto.RunConfig, string, error) { return nil, "", nil }
+func (*brokenStore) Save(map[string][]proto.RunConfig) error             { return errors.New("disk full") }

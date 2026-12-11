@@ -78,6 +78,8 @@ export class FakeHost {
   blames = new Map<string, BlameResult>();
   /** Run configurations, by project. */
   runs = new Map<string, RunConfig[]>();
+  /** Where the host moved run configurations it could not read. */
+  runsUnreadable: string | undefined;
   /** Draft review comments, with the checkout as the client named it. */
   comments: (ReviewComment & { checkout: string })[] = [];
   branches = ["main"];
@@ -550,7 +552,11 @@ export class FakeHost {
       }
       case "runs.list":
         // As the host does, a watching device is not shown the commands.
-        return { runs: (this.runs.get(p.projectId) ?? []).map((r) => (this.role === "owner" ? r : { ...r, command: "" })) };
+        if (this.role !== "owner") return { runs: (this.runs.get(p.projectId) ?? []).map((r) => ({ ...r, command: "" })) };
+        return { runs: this.runs.get(p.projectId) ?? [], ...(this.runsUnreadable ? { unreadable: this.runsUnreadable } : {}) };
+      case "runs.told":
+        this.runsUnreadable = undefined;
+        return {};
       case "runs.save": {
         const list = [...(this.runs.get(p.projectId) ?? [])];
         const run: RunConfig = { ...p.run, id: p.run.id || "r" + this.#nextId++ };

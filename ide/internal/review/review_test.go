@@ -2,7 +2,9 @@ package review
 
 import (
 	"context"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -210,4 +212,14 @@ func TestARemovedWorkingTreesDraftsGoWithIt(t *testing.T) {
 	if len(again.List("/work/a").Comments) != 0 || bodies(again.List("/work/b")) != "on another" {
 		t.Fatalf("after the removal: a %+v, b %q", again.List("/work/a"), bodies(again.List("/work/b")))
 	}
+}
+
+// Damaged drafts are moved aside, kept, and the host starts with none.
+func TestADamagedDraftsFileIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	movedAside := statefiletest.Damage(t, filepath.Join(dir, "reviews.json"))
+	if _, err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	movedAside()
 }

@@ -21,17 +21,22 @@ import (
 
 // Store keeps every project's run configurations, by project id.
 type Store interface {
-	Load() (map[string][]proto.RunConfig, error)
+	// Load reads them. A damaged store is set aside and read as empty, and
+	// aside says where it went.
+	Load() (all map[string][]proto.RunConfig, aside string, err error)
 	Save(map[string][]proto.RunConfig) error
 }
 
 // File is a Store in one JSON file.
 type File string
 
-func (f File) Load() (map[string][]proto.RunConfig, error) {
+func (f File) Load() (map[string][]proto.RunConfig, string, error) {
 	all := map[string][]proto.RunConfig{}
-	_, err := statefile.Load(string(f), &all)
-	return all, err
+	_, aside, err := statefile.Recover(string(f), &all)
+	if all == nil {
+		all = map[string][]proto.RunConfig{}
+	}
+	return all, aside, err
 }
 
 func (f File) Save(all map[string][]proto.RunConfig) error { return statefile.Save(string(f), all) }
@@ -42,15 +47,33 @@ type Book struct {
 
 	mu  sync.Mutex
 	all map[string][]proto.RunConfig
+	// unreadable is where a damaged store was moved to, until the person has
+	// been told.
+	unreadable string
 }
 
 // Open reads the run configurations store keeps.
 func Open(store Store) (*Book, error) {
-	all, err := store.Load()
+	all, aside, err := store.Load()
 	if err != nil {
 		return nil, err
 	}
-	return &Book{store: store, all: all}, nil
+	return &Book{store: store, all: all, unreadable: aside}, nil
+}
+
+// Unreadable is where the configurations that could not be read were moved,
+// or "" once the person has been told or when there were none.
+func (b *Book) Unreadable() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.unreadable
+}
+
+// Told forgets Unreadable: the person has seen it.
+func (b *Book) Told() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.unreadable = ""
 }
 
 // List is a project's run configurations, in the order they were made.

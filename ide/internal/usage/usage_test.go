@@ -2,7 +2,9 @@ package usage
 
 import (
 	"fmt"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -178,4 +180,15 @@ func TestAFirstReportAfterTheEndIsIgnored(t *testing.T) {
 	if u := b.Get(); len(u.Sessions) != 0 {
 		t.Fatalf("an ended session is listed: %+v", u.Sessions)
 	}
+}
+
+// A damaged usage.json is moved aside, kept, and reading starts off.
+func TestADamagedUsageFileIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	movedAside := statefiletest.Damage(t, filepath.Join(dir, "usage.json"))
+	b, err := Open(dir, nil)
+	if err != nil || b.Enabled() {
+		t.Fatal(err)
+	}
+	movedAside()
 }

@@ -86,7 +86,7 @@ func Open(stateDir string, broadcast func(string, any), logger *log.Logger) (*Ru
 	if err := os.MkdirAll(r.dir, 0o700); err != nil {
 		return nil, err
 	}
-	if _, err := statefile.Load(r.statePath(), &r.state); err != nil {
+	if _, _, err := statefile.Recover(r.statePath(), &r.state); err != nil {
 		return nil, err
 	}
 	if r.state.Allowed == nil {

@@ -31,7 +31,7 @@ func defaultRoles() []proto.AgentRole {
 // OpenRoles reads the roles in dir.
 func OpenRoles(dir string) (*Roles, error) {
 	r := &Roles{path: filepath.Join(dir, "roles.json")}
-	found, err := statefile.Load(r.path, &r.list)
+	found, _, err := statefile.Recover(r.path, &r.list)
 	if err != nil {
 		return nil, err
 	}

@@ -246,9 +246,27 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 	if err := p.Close(a.ID); err != nil || len(p.List()) != 0 {
 		t.Errorf("close: %v", err)
 	}
-	put(t, state, "config.json", `{`)
-	if _, err := OpenProjects(state); err == nil {
-		t.Error("a damaged config was read as empty")
+}
+
+// A damaged config.json, or one whose project list is damaged, is moved
+// aside and kept, and the host starts with no projects: the next save does
+// not write over it.
+func TestADamagedConfigIsSetAside(t *testing.T) {
+	for name, text := range map[string]string{"not JSON": "{", "a damaged list": `{"projects": 3, "theme": "dark"}`} {
+		state := t.TempDir()
+		path := filepath.Join(state, "config.json")
+		put(t, state, "config.json", text)
+		p, err := OpenProjects(state)
+		if err != nil || len(p.List()) != 0 {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s: still in place", name)
+		}
+		kept, _ := filepath.Glob(path + ".damaged-*")
+		if len(kept) != 1 || get(t, state, filepath.Base(kept[0])) != text {
+			t.Errorf("%s: kept %v", name, kept)
+		}
 	}
 }
 

@@ -6,7 +6,6 @@ package files
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -47,17 +46,24 @@ type Projects struct {
 	closed []proto.Project
 }
 
-// OpenProjects reads the list from dir. A config.json that cannot be read is an
-// error rather than an empty list, which the next save would write over it.
+// OpenProjects reads the list from dir. A damaged config.json is moved aside,
+// kept, and the list starts empty, so the next save does not write over it.
 func OpenProjects(dir string) (*Projects, error) {
 	p := &Projects{path: filepath.Join(dir, "config.json"), all: map[string]json.RawMessage{}, list: []proto.Project{}}
-	if _, err := statefile.Load(p.path, &p.all); err != nil {
+	if _, _, err := statefile.Recover(p.path, &p.all); err != nil {
 		return nil, err
+	}
+	if p.all == nil {
+		p.all = map[string]json.RawMessage{}
 	}
 	for key, v := range map[string]any{"projects": &p.list, "closedProjects": &p.closed} {
 		if raw, ok := p.all[key]; ok {
 			if err := json.Unmarshal(raw, v); err != nil {
-				return nil, fmt.Errorf("config.json is %w", statefile.ErrDamaged)
+				if _, err := statefile.MoveAside(p.path); err != nil {
+					return nil, err
+				}
+				p.all, p.list, p.closed = map[string]json.RawMessage{}, nil, nil
+				break
 			}
 		}
 	}

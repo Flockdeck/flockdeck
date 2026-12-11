@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -323,4 +324,16 @@ func TestSkippedFileWithAQuotedNameCounts(t *testing.T) {
 	if s, _ := r.Get(ctx, "p", dir); !s.Dirty {
 		t.Fatal("a skipped file with a quoted name did not count")
 	}
+}
+
+// A damaged checks state is moved aside, kept, and the host starts with none.
+func TestADamagedChecksFileIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	movedAside := statefiletest.Damage(t, filepath.Join(dir, "checks", "state.json"))
+	r, err := Open(dir, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	movedAside()
 }
