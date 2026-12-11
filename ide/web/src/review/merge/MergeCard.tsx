@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { refocus } from "../../app/dockfocus.ts";
+import { refocus } from "../../controls/opener.ts";
 import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../model.ts";
 import { useChecks, useMerge } from "../use.ts";
 import { useOnScreen } from "../../app/onscreen.ts";

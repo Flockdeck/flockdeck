@@ -3,7 +3,8 @@ import type { ComponentChildren } from "preact";
 import { Button, Placeholder, Tab } from "../controls/index.ts";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { useMenu } from "../app/bits.tsx";
-import { refocus, toggleDockWithFocus } from "../app/dockfocus.ts";
+import { toggleDockWithFocus } from "../app/dockfocus.ts";
+import { refocus } from "../controls/opener.ts";
 import { lazy } from "../app/lazy.tsx";
 
 /** A terminal. Its code, with xterm.js, loads the first time one shows. */

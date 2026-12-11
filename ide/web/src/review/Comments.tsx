@@ -10,7 +10,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, ErrorText, Select } from "../controls/index.ts";
 import { opener } from "../controls/opener.ts";
-import { refocus, refocusWhenGone } from "../app/dockfocus.ts";
+import { refocus, refocusWhenGone } from "../controls/opener.ts";
 import { plural, visible } from "../app/text.ts";
 import { say, whyNotSay } from "../sessions/say.ts";
 import { commentPlace, isDraft, lineKey, placeComments, rangeOf, reviewPrompt, sentText, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
