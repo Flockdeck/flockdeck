@@ -14,7 +14,7 @@ import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { Logo } from "../../controls/Icon.tsx";
-import { branchTitle, checkoutName } from "../../sessions/model.ts";
+import { branchTitle, checkoutName, waiting } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
@@ -189,7 +189,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
       <ViewOnly />
       {body}
       <Dialogs />
@@ -216,9 +216,11 @@ function NewToken() {
 }
 
 /** The status line, the title, the screen and the tab bar. */
-export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; children: ComponentChildren }) {
+export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; waiting?: number; children: ComponentChildren }) {
   const remote = useContext(RemoteContext);
   const { tab, screen } = useStore(p.nav);
+  // From any tab, the sessions that need an answer are counted on Sessions.
+  const asking = p.waiting ?? 0;
   return (
     <div class="phone">
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
@@ -238,6 +240,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
         {tabs.map((t) => (
           <button key={t} type="button" aria-current={t === tab ? "page" : undefined} onClick={() => p.nav.set({ tab: t, screen: undefined })}>
             {tabNames[t]}
+            {t === "sessions" && asking > 0 && <span class="phone-tab-count"> {asking === 1 ? "1 waiting" : `${asking} waiting`}</span>}
           </button>
         ))}
       </nav>

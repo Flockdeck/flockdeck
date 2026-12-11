@@ -477,6 +477,25 @@ test("a watching phone sees the checks on the review tab, which it may read", { 
   assert.equal(view.root.querySelector(".phone-summary")!.textContent, "Checks: 1 passed, 1 not run");
 });
 
+test("from another tab, the Sessions tab counts the sessions waiting for an answer", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!app.state.sessions);
+  await settled(() => button(view.root, "Files").click());
+  const sessionsTab = () => view.root.querySelector(".phone-tabs button")!.textContent;
+  assert.equal(sessionsTab(), "Sessions");
+  await settled(() => host.setSession(s.id, { state: "waiting", waitingFor: "permission", tool: "Bash" }));
+  await until(() => sessionsTab() === "Sessions 1 waiting");
+  await settled(() => host.setSession(s.id, { state: "working" }));
+  await until(() => sessionsTab() === "Sessions");
+});
+
 test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {
   const sw = fakeServiceWorker();
   window.happyDOM.setURL("http://localhost/phone");
@@ -494,7 +513,8 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   assert.equal(current(), "Files");
   // The page is open when the notification is tapped.
   await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
-  assert.equal(current(), "Sessions");
+  // The tab counts the sessions that wait.
+  assert.equal(current(), "Sessions 2 waiting");
   assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
 });
 
