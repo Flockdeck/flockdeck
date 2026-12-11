@@ -6,6 +6,13 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+Fixes:
+
+- Blame works in a repository of SHA-256 objects. It read only 40
+  character commit ids, and showed no commits there.
+
 ## v1.0.10 (11 December 2026)
 
 Security fixes:
