@@ -9,6 +9,7 @@ import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
 import { FakeDebug } from "./fakedebug.ts";
+import { FakeTests } from "./faketests.ts";
 
 interface FakeFile {
   text: string;
@@ -91,6 +92,10 @@ export class FakeHost {
       if (t) t.output += text;
     },
     closeTerminal: (id) => this.terminals.delete(id),
+    emit: (event, data) => this.emit(event, data),
+  });
+  readonly tests = new FakeTests({
+    run: (projectId, id) => this.runs.get(projectId)?.find((r) => r.id === id),
     emit: (event, data) => this.emit(event, data),
   });
   /**
@@ -392,6 +397,7 @@ export class FakeHost {
       };
     };
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
+    if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
       case "hello":
         link.greeted = true;

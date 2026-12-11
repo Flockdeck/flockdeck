@@ -34,7 +34,8 @@ type TestStartParams struct {
 }
 
 // TestStartOneParams runs one test of the package in Dir, a folder of the
-// checkout, as the gutter beside its func offers.
+// checkout, as the gutter beside its func offers: a test function, or one of
+// its subtests after a /.
 type TestStartOneParams struct {
 	CheckoutParams
 	Dir  string `json:"dir"`
@@ -73,7 +74,7 @@ type TestCounts struct {
 }
 
 // TestSummary is a run as every window sees it. Title names the
-// configuration or the test; Error says why a run could not go on.
+// configuration or the test.
 type TestSummary struct {
 	ProjectID string     `json:"projectId"`
 	Run       string     `json:"run"`
@@ -81,7 +82,6 @@ type TestSummary struct {
 	Counts    TestCounts `json:"counts"`
 	Title     string     `json:"title,omitempty"`
 	Checkout  string     `json:"checkout,omitempty"`
-	Error     string     `json:"error,omitempty"`
 	// ExitCode is go test's, once it has ended.
 	ExitCode *int `json:"exitCode,omitempty"`
 }
@@ -100,9 +100,14 @@ type TestNode struct {
 
 // TestTree is a run in full: its nodes in the order they started, and each
 // package's folder relative to the checkout, where it is in the checkout, so
-// a file named in a test's output can be opened.
+// a file named in a test's output can be opened. Config is the run
+// configuration it ran, if any; Dir the folder of a run of one test. Folder
+// is the folder go test ran in, which the paths of build errors start from.
 type TestTree struct {
 	Summary TestSummary       `json:"summary"`
+	Config  string            `json:"config,omitempty"`
+	Dir     string            `json:"dir,omitempty"`
+	Folder  string            `json:"folder"`
 	Nodes   []TestNode        `json:"nodes"`
 	Dirs    map[string]string `json:"dirs,omitempty"`
 	// Cut says the run had more tests than MaxTestNodes, past which none are shown.

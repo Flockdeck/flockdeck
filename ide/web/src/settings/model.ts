@@ -150,7 +150,7 @@ export type EditorKey =
   | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format"
   | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
-  | "toggleBreakpoint" | "nextConflict" | "previousConflict";
+  | "toggleBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -188,6 +188,10 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // anywhere in the window; with Ctrl (Cmd on a Mac) the debugger lets it by.
   { id: "nextConflict", label: "Next merge conflict", keys: "Mod+F7" },
   { id: "previousConflict", label: "Previous merge conflict", keys: "Mod+Shift+F7" },
+  // The JetBrains keys for the test at the caret. Ctrl, not Cmd, on a Mac,
+  // as there: Cmd+Shift+R reloads the page and Cmd+Shift+D bookmarks tabs.
+  { id: "runTest", label: "Run the test the caret is in", keys: "Mod+Shift+F10", mac: "Ctrl+Shift+KeyR" },
+  { id: "debugTest", label: "Debug the test the caret is in", keys: "Mod+Shift+F9", mac: "Ctrl+Shift+KeyD" },
 ];
 
 /** The keys of one of the editor's own actions, on this platform. */

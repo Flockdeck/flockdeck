@@ -123,7 +123,7 @@ func TestARunReadsItsTestsIntoATree(t *testing.T) {
 		t.Errorf("ran %q", f.goTest.asked[0])
 	}
 	tree := f.r.Status("")
-	if len(tree.Nodes) != 6 || tree.Dirs["example.com/m/a"] != "a" || tree.Dirs["example.com/m/b"] != "b" {
+	if len(tree.Nodes) != 6 || tree.Dirs["example.com/m/a"] != "a" || tree.Dirs["example.com/m/b"] != "b" || tree.Config != "r1" {
 		t.Errorf("tree %+v", tree)
 	}
 	if out, err := f.r.Output(proto.TestOutputParams{Run: started.Run, Node: 4}); err != nil || !strings.Contains(out.Text, "a_test.go:12") {
@@ -184,12 +184,15 @@ func TestWhatTheRunnerRefuses(t *testing.T) {
 
 func TestOneTestRunsInItsFolder(t *testing.T) {
 	f := newFixture(t, &fakeGo{stream: stream})
-	if _, err := f.r.StartOne(context.Background(), proto.TestStartOneParams{Dir: "a", Test: "TestOK"}); err != nil {
+	if _, err := f.r.StartOne(context.Background(), proto.TestStartOneParams{Dir: "a", Test: "TestTable/empty"}); err != nil {
 		t.Fatal(err)
 	}
 	f.until(t, proto.TestDone)
-	if want := []string{"test", "-json", ".", "-run", "^TestOK$"}; !reflect.DeepEqual(f.goTest.asked[0], want) || f.goTest.dirs[0] != filepath.Join(f.dir, "a") {
+	if want := []string{"test", "-json", ".", "-run", "^TestTable$/^empty$"}; !reflect.DeepEqual(f.goTest.asked[0], want) || f.goTest.dirs[0] != filepath.Join(f.dir, "a") {
 		t.Errorf("ran %q in %s", f.goTest.asked[0], f.goTest.dirs[0])
+	}
+	if tree := f.r.Status(""); tree.Dir != "a" || tree.Folder != "a" || tree.Config != "" {
+		t.Errorf("ran %+v", tree)
 	}
 }
 

@@ -49,6 +49,16 @@ Security fixes:
   (Alt+F8, Cmd+Option+F8 on a Mac) reads an expression in the frame shown.
   A stopped program's goroutines can be chosen from a list, to see their
   frames and step them.
+- A test runner for Go. A run configuration whose command is `go test` has
+  Test, which runs it with `-json` into the Tests view of the dock: each
+  package, test and subtest with whether it passed, failed or was skipped,
+  and how long it took. Choosing one shows its output, where a file and
+  line such as `a_test.go:12` opens the editor there. Rerun runs the run,
+  or the test chosen, again, and Rerun failed runs only the tests that
+  failed. Each `func TestX` of a `_test.go` file has a run mark in the
+  gutter to run or debug that test, and Ctrl+Shift+F10 and Ctrl+Shift+F9
+  (Ctrl+Shift+R and Ctrl+Shift+D on a Mac) run and debug the test the
+  caret is in. Owner devices only.
 
 ## v1.0.7 (11 December 2026)
 

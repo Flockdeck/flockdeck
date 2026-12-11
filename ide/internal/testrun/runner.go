@@ -74,9 +74,12 @@ func New(d Deps) *Runner {
 }
 
 type run struct {
-	dir  string // the checkout
-	proc Proc
-	done chan struct{}
+	dir string // the checkout
+	// What ran: the configuration, or a one-test run's folder, and the
+	// folder go test ran in, relative to the checkout.
+	config, oneDir, folder string
+	proc                   Proc
+	done                   chan struct{}
 
 	mu       sync.Mutex
 	summary  proto.TestSummary
@@ -118,7 +121,7 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 	} else if len(p.Only) > 0 {
 		title = rc.Name + ": failed tests"
 	}
-	started, err := r.start(p.CheckoutParams, dir, at, title, args)
+	started, err := r.start(p.CheckoutParams, dir, at, title, args, func(x *run) { x.config, x.folder = rc.ID, rc.Folder })
 	if err == nil {
 		r.d.Record(ctx, "tests start", title+": "+rc.Command)
 	}
@@ -128,9 +131,9 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 // testName is a top-level test function's name.
 var testName = regexp.MustCompile(`^(Test|Fuzz|Example)[\p{L}\p{N}_]*$`)
 
-// StartOne runs one test of the package in a folder of the checkout.
+// StartOne runs one test or subtest of the package in a folder of the checkout.
 func (r *Runner) StartOne(ctx context.Context, p proto.TestStartOneParams) (proto.TestStarted, error) {
-	if !testName.MatchString(p.Test) {
+	if top, _, _ := strings.Cut(p.Test, "/"); !testName.MatchString(top) || len(p.Test) > 1000 {
 		return proto.TestStarted{}, api.Errorf(proto.CodeInvalid, "name a test function, such as TestParse")
 	}
 	dir, err := r.d.Resolve(p.CheckoutParams)
@@ -141,14 +144,16 @@ func (r *Runner) StartOne(ctx context.Context, p proto.TestStartOneParams) (prot
 	if err != nil {
 		return proto.TestStarted{}, err
 	}
-	started, err := r.start(p.CheckoutParams, dir, at, p.Test, []string{"test", "-json", ".", "-run", "^" + p.Test + "$"})
+	started, err := r.start(p.CheckoutParams, dir, at, p.Test, []string{"test", "-json", ".", "-run", runPattern([]string{p.Test})}, func(x *run) { x.oneDir, x.folder = p.Dir, p.Dir })
 	if err == nil {
 		r.d.Record(ctx, "tests start", p.Test+" in "+p.Dir)
 	}
 	return started, err
 }
 
-func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, args []string) (proto.TestStarted, error) {
+// start runs go test, ending the project's last run; what tells the new run
+// what it ran.
+func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, args []string, what func(*run)) (proto.TestStarted, error) {
 	r.stopProject(where.ProjectID)
 	proc, err := r.d.GoTest.Start(at, args)
 	if err != nil {
@@ -158,6 +163,7 @@ func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, args [
 		dir: dir, proc: proc, done: make(chan struct{}), tree: newTree(), modules: modules(dir, at),
 		summary: proto.TestSummary{ProjectID: where.ProjectID, Run: id.New(8), State: proto.TestRunning, Title: title, Checkout: where.Checkout},
 	}
+	what(x)
 	r.mu.Lock()
 	r.runs[where.ProjectID] = x
 	r.mu.Unlock()
@@ -279,7 +285,7 @@ func (r *Runner) Status(project string) proto.TestTree {
 	defer x.mu.Unlock()
 	s := x.summary
 	s.Counts = x.tree.counts()
-	out := proto.TestTree{Summary: s, Nodes: x.tree.listed(), Cut: x.tree.full, Dirs: map[string]string{}}
+	out := proto.TestTree{Summary: s, Nodes: x.tree.listed(), Cut: x.tree.full, Dirs: map[string]string{}, Config: x.config, Dir: x.oneDir, Folder: x.folder}
 	for _, n := range x.tree.nodes {
 		if n.Test == "" {
 			if d, ok := folderOf(x.modules, n.Package); ok {

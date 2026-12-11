@@ -19,6 +19,7 @@ import { fileHistoryItems } from "../gitlog/model.ts";
 import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
+import { testActions } from "../testing/tests.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural } from "../app/text.ts";
 
@@ -365,6 +366,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           onBreakpoints={(lines) => void app.debug.setLines(tab.path, lines)}
           breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
+          tests={tab.path.endsWith("_test.go") && !app.watchOnly && !app.readOnly ? testActions(app, tab.path) : undefined}
           stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}

@@ -288,8 +288,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
 | `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
 | `debug.breakpoints` | Owner | The project's breakpoints, by file, with those a running session could not place |
-| `tests.start` | Owner | Runs a run configuration whose command is `go test`, as the window showed it, with `-json`, all of it or only the tests picked (at most 200); one run a project, a new one ending the last. The `tests.changed` event, which Watch connections get too, carries only the counts and state |
-| `tests.startOne` | Owner | Runs one test of the package in a folder of the checkout, as `go test -json ./folder -run '^Name$'` |
+| `tests.start` | Owner | Runs a run configuration whose command is `go test`, as the window showed it, with `-json` (tests.md), all of it or only the tests picked (at most 200); one run a project, a new one ending the last. The `tests.changed` event, which Watch connections get too, carries only the counts and state |
+| `tests.startOne` | Owner | Runs one test, or subtest, of the package in a folder of the checkout, as `go test -json` with a `-run` for it alone |
 | `tests.stop` | Owner | Ends a run and what it started |
 | `tests.status` | Owner | The project's latest run: at most 5000 packages, tests and subtests, and each package's folder in the checkout |
 | `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |

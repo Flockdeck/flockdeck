@@ -1534,12 +1534,14 @@ export interface TestSummary {
   counts: TestCounts;
   title?: string;
   checkout?: string;
-  error?: string;
   exitCode?: number;
 }
 
 export interface TestTree {
   summary: TestSummary;
+  config?: string;
+  dir?: string;
+  folder: string;
   nodes: TestNode[];
   dirs?: Record<string, string>;
   cut?: boolean;
