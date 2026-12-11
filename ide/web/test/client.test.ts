@@ -7,6 +7,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { decodeFrame, encodeFrame } from "../src/net/frames.ts";
 import { tokenIn } from "../src/net/socket.ts";
+import { MaxControl, MaxData } from "../../proto/ts/proto.ts";
 import { retryOnReturn } from "../src/net/wake.ts";
 import { HostError, readAll, writeAll, type ConnectionState, type Transport } from "../src/net/transport.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
@@ -29,6 +30,9 @@ test("frames round trip and malformed ones are refused", () => {
   assert.equal(decodeFrame(encodeFrame(1, 3)), undefined);
   assert.equal(decodeFrame(encodeFrame(2, 0)), undefined);
   assert.equal(decodeFrame(encodeFrame(9, 1)), undefined);
+  // Larger than the host reads, which closes the connection (proto/frame.go).
+  assert.equal(decodeFrame(encodeFrame(1, 0, new Uint8Array(MaxControl + 1))), undefined);
+  assert.equal(decodeFrame(encodeFrame(2, 7, new Uint8Array(MaxData + 1))), undefined);
 });
 
 test("a body larger than the window arrives whole, both ways", async () => {
@@ -78,6 +82,16 @@ test("it reconnects, and calls made while away are refused", async () => {
   await assert.rejects(t.call("projects.list", {}), (e: HostError) => e.code === "unavailable");
   host.down = false;
   await until(t, "connected");
+  assert.deepEqual(await t.call("projects.list", {}), { projects: [] });
+  t.close();
+});
+
+test("a call too large for one frame is refused here, and the connection it would have broken stays up", async () => {
+  const host = new FakeHost();
+  const t = await connected(host);
+  await assert.rejects(t.call("term.input", { id: "t-1", data: "x".repeat(MaxControl) }), (e: HostError) => e.code === "too_large");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(t.state.status, "connected");
   assert.deepEqual(await t.call("projects.list", {}), { projects: [] });
   t.close();
 });

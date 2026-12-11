@@ -1,6 +1,6 @@
 // The binary framing of ide/proto/frame.go: one WebSocket message per frame,
 // a type byte, a big-endian stream id, then the payload.
-import { FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, HeaderSize } from "../../../proto/ts/proto.ts";
+import { FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, HeaderSize, MaxControl, MaxData } from "../../../proto/ts/proto.ts";
 
 export interface Frame {
   type: number;
@@ -22,6 +22,7 @@ export function decodeFrame(bytes: Uint8Array<ArrayBuffer>): Frame | undefined {
   const type = bytes[0]!;
   const stream = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1);
   const payload = bytes.subarray(HeaderSize);
+  if (payload.length > (type === FrameData ? MaxData : MaxControl)) return undefined;
   if (type === FrameControl) return stream === 0 ? { type, stream, payload } : undefined;
   if (type !== FrameData && type !== FrameWindow && type !== FrameClose && type !== FrameReset) return undefined;
   if (stream === 0 || (type === FrameWindow && payload.length !== 4)) return undefined;
