@@ -122,6 +122,8 @@ export class FakeHost {
   /** Where vcs.reset last moved the branch, and how. */
   resetTo: { commit: string; mode: string } | undefined;
   tags: Tag[] = [];
+  /** The branch has moved on as well: a pull without a mode is refused. */
+  diverged = false;
   /** Whole commit messages by id, for vcs.show; the subject otherwise. */
   bodies = new Map<string, string>();
   pushPlan: PushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
@@ -984,6 +986,14 @@ export class FakeHost {
       case "vcs.fetch":
       case "vcs.pull":
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
+        if (method === "vcs.pull" && this.diverged && !p.mode) throw new HostError("conflict", "this branch and origin/main have both moved on", "diverged");
+        if (method === "vcs.pull" && p.mode && this.stopOn.length > 0) {
+          if (p.mode === "rebase") this.operation = "rebase";
+          else this.merging = "Merge branch 'main' of origin";
+          const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
+          this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
+          return { output: "", conflicts: files };
+        }
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
       case "vcs.pushPlan":

@@ -1,6 +1,6 @@
 // The changed files, commit, push, pull and fetch. A file's diff opens in a
 // tab of its own (DiffTab.tsx), as review does.
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { useAction } from "../app/action.ts";
 import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
@@ -17,6 +17,7 @@ import { baseOf } from "../files/ops.ts";
 import { gitLogItem } from "../gitlog/model.ts";
 import { operate, operationText, underWay } from "../gitlog/ops.ts";
 import { committedWhole } from "./git.ts";
+import { pullModeOf, rememberPullMode } from "./pullmode.ts";
 import type { Operation } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 
@@ -65,6 +66,9 @@ export function ChangesTool() {
   const recent = recentMessages(app.storage, base.projectId);
   const changes = status.changes;
   const checked = changes.filter((c) => !off.has(c.path));
+  // Read again after "Ask again" forgets it.
+  const [pullTick, setPullTick] = useState(0);
+  const pullMode = projectId ? pullModeOf(app.storage, projectId) : undefined;
   const why = app.whyReadOnly;
 
   const unsaved = checked.filter((c) => {
@@ -289,6 +293,14 @@ export function ChangesTool() {
           <Button disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
             Pull
           </Button>
+          {pullMode && (
+            <span class="muted">
+              Pull {pullMode === "merge" ? "merges" : "rebases"} here.{" "}
+              <Button small variant="link" onClick={() => (rememberPullMode(app.storage, projectId!, undefined), setPullTick(pullTick + 1))}>
+                Ask again
+              </Button>
+            </span>
+          )}
           <Button disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
             Push...
           </Button>

@@ -305,6 +305,34 @@ test("tags label their commits in the git log, are made from it, and are pushed 
   assert.deepEqual(sent(host, "vcs.tagDelete").at(-1)!.remote, undefined);
 });
 
+test("a pull that cannot fast-forward asks merge or rebase, remembers it for the project, and a stop shows the card", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  host.diverged = true;
+  host.stopOn = ["a.txt"];
+  await settled(() => button(view.root, "Pull").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Merge or rebase?"));
+  await settled(() => button(dialog(view.root), "Rebase").click());
+  await until(() => view.root.textContent!.includes("Rebase in progress"));
+  assert.deepEqual(sent(host, "vcs.pull").map((p) => p.mode), [undefined, "rebase"]);
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
+  await settled(() => button(view.root, "Abort rebase").click());
+  await settled(() => button(dialog(view.root), "Abort rebase").click());
+
+  host.stopOn = [];
+  await until(() => view.root.textContent!.includes("Pull rebases here."));
+  await settled(() => button(view.root, "Pull").click());
+  assert.deepEqual(sent(host, "vcs.pull").at(-1)!.mode, "rebase", "asked once, then remembered");
+  assert.equal(view.root.querySelector('[role="dialog"]'), null);
+
+  await settled(() => button(view.root, "Ask again").click());
+  assert.ok(!view.root.textContent!.includes("Pull rebases here."));
+  await settled(() => button(view.root, "Pull").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Merge or rebase?"));
+  await settled(() => button(dialog(view.root), "Fetch only").click());
+  assert.equal(sent(host, "vcs.fetch").length, 1);
+  assert.deepEqual(sent(host, "vcs.pull").map((p) => p.mode), [undefined, "rebase", "rebase", undefined]);
+});
+
 test("only a straight line of ordinary commits from HEAD is offered for a rebase", () => {
   const c = (id: string, ...parents: string[]) => ({ id, parents, author: "", email: "", date: "", subject: id });
   assert.deepEqual(rebaseRange([c("b", "a"), c("a", "o"), c("o")], "o")?.map((x) => x.id), ["b", "a"]);
