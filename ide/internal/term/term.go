@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -297,11 +298,18 @@ func (t *Term) drain() {
 	}
 }
 
+// windowTag is what a window may call itself in term.resize: it is kept and
+// sent to every window, so it is short and plain. A window uses a UUID.
+var windowTag = regexp.MustCompile(`^[\w-]{0,64}$`)
+
 // Resize sets the terminal's size, and by, the window that set it. changed
 // says whether either is new. It does nothing once the process has ended.
 func (t *Term) Resize(cols, rows int, by string) (changed bool, err error) {
 	if cols <= 0 || rows <= 0 {
 		return false, invalid("a terminal cannot be %d by %d", cols, rows)
+	}
+	if !windowTag.MatchString(by) {
+		return false, invalid("a window names itself in up to 64 letters, digits, - and _")
 	}
 	cols, rows = clampSize(cols, rows)
 	t.mu.Lock()

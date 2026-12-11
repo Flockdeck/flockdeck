@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -115,6 +116,15 @@ func TestInputAndResize(t *testing.T) {
 	}
 	if _, err := tm.Resize(0, 5, "desk"); err == nil {
 		t.Error("a width of 0 was accepted")
+	}
+	// What a window calls itself goes to every window, so it is short and plain.
+	for _, by := range []string{strings.Repeat("a", 65), "desk\u202e", "a b", "<b>"} {
+		if _, err := tm.Resize(120, 33, by); err == nil {
+			t.Errorf("a window called %q was accepted", by)
+		}
+	}
+	if tm.Info().SizedBy != "desk" {
+		t.Errorf("a refused name was kept: %+v", tm.Info())
 	}
 	// The arithmetic makes the answer differ from the echo of what was typed.
 	line := "echo got-$((6*7))\r"
