@@ -34,13 +34,14 @@ class RunMark extends GutterMarker {
 
 const found = (state: EditorState): Found[] => state.facet(actions)?.find(state.doc.iterLines()) ?? [];
 
-// The marks, found again when the text changes.
+// The marks, found again when the text changes, or what finds them does, as
+// when a file kept open is renamed from main.go to main_test.go.
 const marks = (state: EditorState) =>
   RangeSet.of(found(state).flatMap((f) => (f.name ? [new RunMark(f.name).range(state.doc.line(f.line).from)] : [])));
 
 const marksField = StateField.define<RangeSet<RunMark>>({
   create: marks,
-  update: (m, tr) => (tr.docChanged ? marks(tr.state) : m),
+  update: (m, tr) => (tr.docChanged || tr.startState.facet(actions) !== tr.state.facet(actions) ? marks(tr.state) : m),
 });
 
 const nameAt = (state: EditorState, from: number): string[] | undefined => {

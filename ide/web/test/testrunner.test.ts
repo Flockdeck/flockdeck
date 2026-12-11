@@ -6,14 +6,14 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
 import { byPackage, countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
-import { testAtCaret } from "../src/editor/testmarks.ts";
+import { testAtCaret, testMarks } from "../src/editor/testmarks.ts";
 import { finderOf, goMain, goTests, isJsTest, jsConfig, jsTests, mainConfig, newMainConfig, runActions, type RunWindow } from "../src/testing/marks.ts";
 import type { RunConfig } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
@@ -376,4 +376,18 @@ test("func main's run mark used twice quickly makes the folder's configuration o
   await until(() => started.length === 2);
   assert.equal(saves, 1);
   assert.deepEqual(started, ["c1", "c1"]);
+});
+
+test("a file's run marks are found again when what finds them changes, as when it is renamed", async (t) => {
+  const marks = new Compartment();
+  const by = (find: typeof goMain) => testMarks({ find, run: () => {}, menu: () => {} });
+  const parent = document.createElement("div");
+  document.body.appendChild(parent);
+  const view = new EditorView({ state: EditorState.create({ doc: "package main\n\nfunc main() {}\n", extensions: [marks.of(by(goMain))] }), parent });
+  t.after(() => (view.destroy(), parent.remove()));
+  const titles = () => [...parent.querySelectorAll(".cm-tests .cm-test-run")].map((m) => m.getAttribute("title")).filter(Boolean);
+  assert.deepEqual(titles(), ["Run or debug main"]);
+  // main.go becomes main_test.go: func main is not a test.
+  view.dispatch({ effects: marks.reconfigure(by(goTests)) });
+  assert.deepEqual(titles(), []);
 });
