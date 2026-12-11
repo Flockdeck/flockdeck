@@ -45,6 +45,15 @@ export const fileHistoryItems = (open: (t: Tab) => void, checkout: string, path:
   { label: "Compare with branch...", run: () => open({ kind: "compareRef", checkout, path }) },
 ];
 
+/** Lines of a file as a title says them: "line 3" or "lines 3-7". */
+export const linesLabel = (start: number, end: number): string => (start === end ? `line ${start}` : `lines ${start}-${end}`);
+
+/** The item that shows the history of the lines picked in a file. */
+export const lineHistoryItem = (open: (t: Tab) => void, checkout: string, path: string, start: number, end: number): MenuItem => ({
+  label: `Show history for ${linesLabel(start, end)}`,
+  run: () => open({ kind: "lineHistory", checkout, path, start, end }),
+});
+
 /** The "Show git history" item, for a file or a checkout's change. */
 export const gitLogItem = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem => ({
   label: "Show git history",

@@ -715,6 +715,11 @@ export class Controller {
     const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
       // What a commit changed stays as it was.
+      // A comparison of what moved has nothing left to compare.
+      if ((t.kind === "compareFiles" || t.kind === "compareFolders") && t.checkout === checkout && (within(t.path, path) || (t.with !== "" && within(t.with, path)))) {
+        layout = closeTab(layout, tabId(t));
+        continue;
+      }
       const live = t.kind === "file" || t.kind === "compare" || t.kind === "compareRef" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
       if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
       this.#forgetFile(t);

@@ -1,4 +1,6 @@
 // A file as a branch or commit has it, beside the working copy.
+import { MaxFileSize, type FolderEntry, type FolderState } from "../../../proto/ts/proto.ts";
+import { tabId, type Tab } from "../app/layout.ts";
 import type { Transport } from "../net/transport.ts";
 import { readAll } from "../net/transport.ts";
 import { HostError } from "../net/transport.ts";
@@ -63,4 +65,81 @@ export function compare(path: string, ref: string, at: AtRef, working: Side): Co
   const b = working.kind === "text" ? working.text : "";
   if (a === b) notes.push("No differences.");
   return { kind: "texts", left: a, right: b, notes };
+}
+
+/** Two sides of a comparison and what each is called. */
+export interface Named {
+  name: string;
+  side: Side;
+}
+
+/** How two files, or a file and the clipboard's text, compare. */
+export function compareTwo(left: Named, right: Named): Comparison {
+  const sides = [left, right];
+  const missing = sides.filter((s) => s.side.kind === "missing").map((s) => s.name);
+  if (missing.length === 2) return { kind: "note", note: `Neither ${left.name} nor ${right.name} is there now.` };
+  const binary = sides.filter((s) => s.side.kind === "binary").map((s) => s.name);
+  if (binary.length > 0) return { kind: "note", note: `${binary.join(" and ")} ${binary.length > 1 ? "are" : "is"} not text, so they cannot be compared.` };
+  const notes = missing.map((n) => `${n} is not there now.`);
+  const a = left.side.kind === "text" ? left.side.text : "";
+  const b = right.side.kind === "text" ? right.side.text : "";
+  if (a === b) notes.push("No differences.");
+  return { kind: "texts", left: a, right: b, notes };
+}
+
+// The clipboard's text of each comparison with it, by its tab's id. It is
+// read when the comparison is asked for, since a page may read the clipboard
+// only then, and is kept only while the window is open.
+const clipboards = new Map<string, string>();
+
+/** Keeps the clipboard's text for the comparison tab with id. */
+export const keepClipboard = (id: string, text: string): void => void clipboards.set(id, text);
+
+/** The clipboard's text kept for the comparison tab with id. */
+export const clipboardOf = (id: string): string | undefined => clipboards.get(id);
+
+/** Opens a file beside the clipboard's text, read now. */
+export async function compareWithClipboard(open: (t: Tab) => void, checkout: string, path: string, read = () => navigator.clipboard.readText()): Promise<void> {
+  const tab: Tab = { kind: "compareFiles", path, checkout, with: "" };
+  keepClipboard(tabId(tab), await readClipboard(read));
+  open(tab);
+}
+
+/** Reads the clipboard's text for a comparison, refusing more than a file may hold. */
+export async function readClipboard(read: () => Promise<string>): Promise<string> {
+  let text: string;
+  try {
+    text = await read();
+  } catch {
+    throw new Error("The clipboard cannot be read here. Allow the page to read it, or paste into a new file and compare with that.");
+  }
+  if (new TextEncoder().encode(text).length > MaxFileSize) throw new Error(`The clipboard holds more than ${MaxFileSize >> 20} MB of text.`);
+  return text;
+}
+
+/** The files of a folder comparison, by the folder each is in, folders in order. */
+export function byFolder(entries: readonly FolderEntry[]): { dir: string; entries: FolderEntry[] }[] {
+  const groups = new Map<string, FolderEntry[]>();
+  for (const e of entries) {
+    const dir = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
+    groups.set(dir, [...(groups.get(dir) ?? []), e]);
+  }
+  return [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([dir, entries]) => ({ dir, entries }));
+}
+
+/** How a folder comparison names each state. */
+export const folderStateText: Record<FolderState, string> = {
+  added: "Added",
+  removed: "Removed",
+  changed: "Changed",
+  unchecked: "Same size, not read",
+};
+
+/** What opening a file of a folder comparison shows: both files, or the one there is. */
+export function folderEntryTab(tab: { checkout: string; path: string; with: string }, e: FolderEntry): Tab {
+  const join = (dir: string) => (dir ? `${dir}/${e.path}` : e.path);
+  const [left, right] = [join(tab.path), join(tab.with)];
+  if (e.state === "added") return { kind: "file", path: right, checkout: tab.checkout };
+  if (e.state === "removed") return { kind: "file", path: left, checkout: tab.checkout };
+  return { kind: "compareFiles", path: left, with: right, checkout: tab.checkout };
 }

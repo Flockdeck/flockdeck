@@ -7,6 +7,7 @@ import type { Change, Entry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { fileHistoryItems } from "../gitlog/model.ts";
+import { compareWithClipboard } from "../compare/model.ts";
 import { useApp } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { useCurrent, useSelect } from "../app/store.ts";
@@ -85,6 +86,8 @@ export function FileTree() {
   const [edit, setEdit] = useState<Edit>();
   // What Copy took, in the checkout it was taken in.
   const [copied, setCopied] = useState<{ root: string; path: string }>();
+  // What "Select for compare" picked, to compare the next file or folder with.
+  const [comparing, setComparing] = useState<{ root: string; path: string; dir: boolean }>();
   const [dropAt, setDropAt] = useState<string>();
   const menu = useMenu();
   // Away from the machine a file can be taken as a download.
@@ -275,6 +278,21 @@ export function FileTree() {
   };
 
   const mod = isMac() ? "Cmd" : "Ctrl";
+  const picked = comparing?.root === root ? comparing : undefined;
+  const compareItems = (path: string, dir: boolean): MenuItem[] => [
+    {
+      label: "Select for compare",
+      separated: true,
+      run: () => {
+        setComparing({ root, path, dir });
+        app.say(`Selected ${path} for compare. Pick another ${dir ? "folder" : "file"}, then Compare with ${baseOf(path)}.`);
+      },
+    },
+    ...(picked && picked.dir === dir && picked.path !== path
+      ? [{ label: `Compare with ${baseOf(picked.path)}`, run: () => app.open({ kind: dir ? "compareFolders" : "compareFiles", checkout, path: picked.path, with: path }) }]
+      : []),
+    ...(!dir ? [{ label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), checkout, path)) }] : []),
+  ];
   const items = (path: string, entry: Entry | undefined): MenuItem[] => {
     const dir = !entry ? "" : entry.kind === "dir" ? path : dirOf(path);
     const disabled = app.readOnly;
@@ -304,6 +322,7 @@ export function FileTree() {
             copyItem("Copy path", path, (t) => app.say(t)),
           ]
         : []),
+      ...(entry ? compareItems(path, entry.kind === "dir") : []),
       ...(entry && entry.kind !== "dir"
         ? fileHistoryItems((t) => app.open(t), checkout, path)
         : [{ label: "Show history for this folder", run: () => app.open({ kind: "folderHistory", path: dir, checkout }) }]),

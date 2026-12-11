@@ -15,7 +15,8 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
-import { fileHistoryItems } from "../gitlog/model.ts";
+import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
+import { compareWithClipboard } from "../compare/model.ts";
 import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
@@ -385,8 +386,10 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           changed={changed}
           coverage={coverage}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
-          fileItems={() => [
+          fileItems={({ start, end }) => [
             ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path),
+            lineHistoryItem((t) => app.open(t), tab.checkout, tab.path, start, end),
+            { label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), tab.checkout, tab.path)) },
             { label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) },
           ]}
           annotate={annotate}

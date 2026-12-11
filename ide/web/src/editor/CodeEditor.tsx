@@ -30,7 +30,7 @@ import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
 import { extendSelection, growing, shrinkSelection } from "./grow.ts";
-import { duplicate } from "./lines.ts";
+import { duplicate, selectedLines } from "./lines.ts";
 import { stickyLines } from "./sticky.ts";
 import { formatCode } from "./lsp/format.ts";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
@@ -127,7 +127,8 @@ interface CodeEditorProps {
   coverage?: readonly CoverSpan[] | undefined;
   intelligence?: Intelligence | undefined;
   /** What the context menu offers for the file, after the editing items. */
-  fileItems?: (() => MenuItem[]) | undefined;
+  /** The menu's items for the file, given the lines the selection covers. */
+  fileItems?: ((lines: { start: number; end: number }) => MenuItem[]) | undefined;
   /** The annotate gutter, shown while this is set. */
   annotate?: Annotate | undefined;
   /** The functions and types the cursor is in, outermost first. */
@@ -400,7 +401,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const c = pointed ? undefined : v.coordsAtPos(pos);
     const p = latest.current.current;
     const blamed = p.annotate && commitAt(v.state.field(blameField), v.state.doc.lineAt(pos).number);
-    const file = [...(p.fileItems?.() ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
+    const file = [...(p.fileItems?.(selectedLines(v.state)) ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
     menu.open(e, editorItems(v, pos, p.intelligence, (t) => app.say(t), file), c ? { x: c.left, y: c.bottom } : undefined);
   };
   return (
