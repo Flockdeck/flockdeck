@@ -156,12 +156,11 @@ type Manager struct {
 	requests []*request // oldest first; memory only
 	screens  screenBudget
 
-	goos    string
-	hold    time.Duration
-	quiet   time.Duration
-	going   time.Duration
-	startup time.Duration
-	again   time.Duration // how long StartAgain waits for one session to start
+	goos  string
+	hold  time.Duration
+	quiet time.Duration
+	going time.Duration
+	again time.Duration // how long StartAgain waits for one session to start
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -173,7 +172,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, startup: startupFor, again: startAgainWait}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, again: startAgainWait}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {

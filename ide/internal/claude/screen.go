@@ -154,8 +154,8 @@ func carryOver(carry, p []byte) []byte {
 	return carry
 }
 
-// watchScreen reads a launch's output for the interrupted notice and the
-// spinner until its terminal's output ends. It holds no lock while it waits.
+// watchScreen reads a launch's output for a question before it starts, the
+// interrupted notice and the spinner until its terminal's output ends. It holds no lock while it waits.
 func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 	o, ok := t.(Outputs)
 	if !ok {
@@ -211,6 +211,9 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 			seen = false
 		} else if strings.Contains(text, interruptedWord) {
 			seen = true
+		}
+		if showsStartupPrompt(text) {
+			m.heldAtStartup(s, launchID)
 		}
 		switch {
 		case state != proto.StateWaiting || kind != proto.WaitPermission:

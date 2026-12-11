@@ -75,8 +75,8 @@ Fixes:
   `.gitignore` inside it keeps out of git, and no other folder is added.
   A session or helper started on a new branch gets copies of the images
   its prompt or task names, in its worktree.
-- A session that has not started 20 seconds after launch, because Claude
-  asks something in its pane first, is shown as waiting on a startup
+- A session whose pane shows a question from Claude before it starts,
+  whether to trust the folder say, is shown as waiting on a startup
   prompt instead of starting. A parent's wait and result tools say its
   helper is "waiting on a startup prompt in its pane".
 - Staging, unstaging or reverting tens of thousands of changed files at
