@@ -30,6 +30,23 @@ export function urlsIn(line: string): Found[] {
   return found;
 }
 
+/** A web address over one or more rows: x and row from 0, end x included. */
+export interface Spanned {
+  url: string;
+  start: { x: number; row: number };
+  end: { x: number; row: number };
+}
+
+/**
+ * The web addresses in rows that are one line wrapped at cols, as a long
+ * address in a session's output is: each is found whole and placed on the
+ * rows it covers.
+ */
+export function urlsInRows(rows: string[], cols: number): Spanned[] {
+  const at = (i: number) => ({ x: i % cols, row: Math.floor(i / cols) });
+  return urlsIn(rows.join("")).map((f) => ({ url: f.url, start: at(f.start), end: at(f.end - 1) }));
+}
+
 /** Whether a click is the one that opens a link: with Ctrl, or Cmd on a Mac. */
 export const opens = (e: MouseEvent, mac: boolean) => (mac ? e.metaKey : e.ctrlKey);
 
@@ -40,9 +57,17 @@ export function watchLinks(term: Terminal, mac: boolean, open = openTab): { disp
   const hint = mac ? "Cmd+click to open" : "Ctrl+click to open";
   const provider = term.registerLinkProvider({
     provideLinks(y, done) {
-      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
-      const links = urlsIn(line).map((f) => {
-        const range: IBufferRange = { start: { x: f.start + 1, y }, end: { x: f.end, y } };
+      // The whole line row y is part of, across the rows the terminal wrapped it over.
+      const buf = term.buffer.active;
+      let top = y - 1;
+      while (top > 0 && buf.getLine(top)?.isWrapped) top--;
+      let last = y - 1;
+      while (buf.getLine(last + 1)?.isWrapped) last++;
+      const rows: string[] = [];
+      for (let r = top; r <= last; r++) rows.push(buf.getLine(r)?.translateToString(r === last) ?? "");
+      const found = urlsInRows(rows, term.cols).filter((f) => top + f.start.row <= y - 1 && y - 1 <= top + f.end.row);
+      const links = found.map((f) => {
+        const range: IBufferRange = { start: { x: f.start.x + 1, y: top + f.start.row + 1 }, end: { x: f.end.x + 1, y: top + f.end.row + 1 } };
         return {
           range,
           text: f.url,

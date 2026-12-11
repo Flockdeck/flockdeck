@@ -11,7 +11,7 @@ import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { opens, urlsIn, watchLinks } from "../src/term/links.ts";
+import { opens, urlsIn, urlsInRows, watchLinks } from "../src/term/links.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
 import { StatusBar } from "../src/app/StatusBar.tsx";
 import { fileTabNames } from "../src/app/TabStrip.tsx";
@@ -46,8 +46,9 @@ test("a terminal finds the web addresses in a line, without the punctuation arou
 test("a link in a terminal opens with Ctrl+click, Cmd+click on a Mac, and only a web address", () => {
   let provider: ILinkProvider | undefined;
   const term = {
+    cols: 80,
     registerLinkProvider: (p: ILinkProvider) => ((provider = p), { dispose() {} }),
-    buffer: { active: { getLine: () => ({ translateToString: () => "go to https://example.com now" }) } },
+    buffer: { active: { getLine: (y: number) => (y === 0 ? { translateToString: () => "go to https://example.com now" } : undefined) } },
   } as unknown as Terminal;
   const opened: string[] = [];
   const { handler } = watchLinks(term, false, (u) => void opened.push(u));
@@ -64,6 +65,31 @@ test("a link in a terminal opens with Ctrl+click, Cmd+click on a Mac, and only a
   handler.activate(click(true), "https://flockdeck.example/docs", links![0]!.range);
   assert.deepEqual(opened, ["https://example.com", "https://flockdeck.example/docs"]);
   assert.ok(opens(click(false, true), true) && !opens(click(true), true), "Cmd on a Mac, where Ctrl+click is a right click");
+});
+
+// A session prints long addresses, as for signing in to Claude or a pull
+// request, which the terminal wraps over rows; each opens whole from any of them.
+test("a web address the terminal wrapped over rows is one link on each of its rows", () => {
+  const rows = ["sign in at https://exa", "mple.com/oauth?code=12", "3 then come back"];
+  let provider: ILinkProvider | undefined;
+  const term = {
+    cols: 22,
+    registerLinkProvider: (p: ILinkProvider) => ((provider = p), { dispose() {} }),
+    buffer: {
+      active: {
+        getLine: (y: number) => (y < rows.length ? { isWrapped: y > 0, translateToString: (trim?: boolean) => (trim ? rows[y]!.trimEnd() : rows[y]!.padEnd(22)) } : undefined),
+      },
+    },
+  } as unknown as Terminal;
+  watchLinks(term, false, () => {});
+  const range = { start: { x: 12, y: 1 }, end: { x: 1, y: 3 } };
+  for (const y of [1, 2, 3]) {
+    let links: ILink[] | undefined;
+    provider!.provideLinks(y, (l) => (links = l));
+    assert.equal(links?.[0]?.text, "https://example.com/oauth?code=123", `row ${y}`);
+    assert.deepEqual(links[0]!.range, range);
+  }
+  assert.deepEqual(urlsInRows(["ab https://x.y"], 80), [{ url: "https://x.y", start: { x: 3, row: 0 }, end: { x: 13, row: 0 } }]);
 });
 
 test("Go to line, from Search or the caret in the status bar, opens Search ready for a line number", { timeout: 20000 }, async (t) => {
@@ -132,6 +158,10 @@ test("Settings search narrows the pages to those with a matching setting, and En
   assert.deepEqual(findSettings("scrollback")[0]!.matched, ["Scrollback"]);
   assert.equal(findSettings("").length, findSettings("  ").length);
   assert.deepEqual(findSettings("zzzz"), []);
+  // The settings added in this release, each found on its page.
+  assert.deepEqual(findSettings("when you sign in"), [{ id: "general", matched: ["Start Flockdeck when you sign in"] }]);
+  assert.deepEqual(findSettings("pairing by email"), [{ id: "devices", matched: ["Allow pairing by email"] }]);
+  assert.deepEqual(findSettings("quit"), [{ id: "updates", matched: ["Quit Flockdeck"] }]);
 
   const { app } = await desk(t);
   const view = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));

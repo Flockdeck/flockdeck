@@ -6,7 +6,6 @@ import { App } from "../src/app/ctx.ts";
 import { General } from "../src/settings/General.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { turnOnAtComputer } from "../src/devices/model.ts";
-import { pages } from "../src/settings/pages.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 import { Controller } from "../src/app/controller.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
@@ -241,10 +240,3 @@ test("Start Flockdeck when you sign in is on by default, and only the host's com
   await until(() => host.autostart);
 });
 
-test("Search finds the switches and buttons added in this release on their pages", () => {
-  const on = (id: string) => pages.find((p) => p.id === id)!.settings;
-  assert.ok(on("general").includes("Start Flockdeck when you sign in"));
-  assert.ok(on("devices").includes("Allow pairing by email"));
-  assert.ok(on("updates").includes("Quit Flockdeck"), "Search names the button as it now reads");
-  assert.equal(pages.find((p) => p.id === "general")!.label, "General");
-});

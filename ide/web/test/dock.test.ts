@@ -33,6 +33,7 @@ import {
   toggle,
 } from "../src/dock/model.ts";
 import { Stripe } from "../src/app/ToolWindow.tsx";
+import { readFileSync } from "node:fs";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -313,4 +314,23 @@ test("Replace in files opens in its pane wherever it is, with the search it was 
   const pane = view.root.querySelector('.dock-area-bottom [data-pane="replace"]')!;
   assert.ok(pane.querySelector('[aria-label="Options for Replace in files"]'), "a page docked outside the editor gets a pane head");
   await until(() => [...pane.querySelectorAll<HTMLInputElement>("input")].some((i) => i.value === "needle"));
+});
+
+// A dialog (pairing QR, Grant, Allow pairing by email) or Search opened with a
+// pane floating covers that pane, and one opened in a floating pane rises
+// over the other floating panes, so the modal stays modal.
+test("a dialog's scrim covers floating panes, and a floating pane with a dialog rises over the others", () => {
+  const z = (file: string, selector: string) => {
+    const css = readFileSync(file, "utf8");
+    const at = css.indexOf(selector + " {");
+    assert.ok(at >= 0, `${file} has no ${selector}`);
+    return Number(/z-index:\s*(\d+)/.exec(css.slice(at, css.indexOf("}", at)))![1]);
+  };
+  const float = z("src/dock/panes.css", ".pane-float");
+  const scrim = z("src/styles/controls.css", ".scrim");
+  const rising = z("src/dock/panes.css", ".pane-float:has(.scrim)");
+  assert.ok(scrim > float, `scrim ${scrim} is under a floating pane ${float}`);
+  assert.ok(rising > float, `a floating pane with a dialog ${rising} stays among the others ${float}`);
+  // Menus and toasts stay above a dialog, since a dialog opens them.
+  assert.ok(scrim < z("src/styles/shell.css", ".toast-area") && scrim < z("src/styles/shell.css", ".menu"));
 });

@@ -56,6 +56,11 @@
   box-shadow: var(--shadow-pop);
   overflow: hidden;
 }
+/* A floating pane's dialog is drawn in the pane's own stacking order, so the
+   pane rises over the other floating panes while it shows one. */
+.pane-float:has(.scrim) {
+  z-index: 14;
+}
 .pane-float .tool-head,
 .pane-float .dock-head {
   cursor: move;
