@@ -26,12 +26,14 @@ import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
-import { plural } from "./text.ts";
+import { plural, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { dropClipboard } from "../compare/model.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
+import { RepoReads, type RepoChange, type RepoRead } from "../repos/reads.ts";
+import { rememberMessage } from "../changes/messages.ts";
 import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, severalRepos, type GitFile } from "../repos/repos.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
@@ -80,6 +82,12 @@ export interface State {
   repos: Repo[] | undefined;
   /** In a project folder that holds repositories, the one git works on: its path in the folder. */
   repo: string;
+  /** The one repository Changes shows of a folder of several; undefined shows them all, grouped. */
+  changesRepo: string | undefined;
+  /** Each repository's status, for Changes showing them all. */
+  repoStatus: Readonly<Record<string, RepoRead>>;
+  /** The repositories closed in Changes, which are not read until opened. */
+  collapsedRepos: ReadonlySet<string>;
   sessions: Session[] | undefined;
   status: StatusResult | "nogit" | undefined;
   /** Why the last read of the status failed. */
@@ -170,6 +178,8 @@ export class Controller {
   readonly tests: Tests;
   readonly templates: Templates;
   readonly forecast: Forecast;
+  /** Each repository's status, in a project folder of several. */
+  readonly repoReads: RepoReads;
 
   /** Names this window to the host, for as long as the page is open. */
   readonly windowId = crypto.randomUUID();
@@ -184,7 +194,7 @@ export class Controller {
     const width = widthClass(px);
     const sizes = (parseJSON(this.storage.getItem("flockdeck.sizes")) ?? {}) as { toolWidth?: number; dockHeight?: number; dockOpen?: boolean };
     this.store = createStore<State>({
-      conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "", repos: undefined, repo: "",
+      conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "", repos: undefined, repo: "", changesRepo: undefined, repoStatus: {}, collapsedRepos: new Set(),
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       tool: isSmall(width) ? undefined : "files",
       reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
@@ -198,6 +208,15 @@ export class Controller {
     const say = (text: string) => this.say(text);
     const attempt = (action: () => Promise<unknown>) => this.attempt(action);
     const failed = (what: string, e: unknown) => this.#failed(what, e);
+    this.repoReads = new RepoReads({
+      store, transport,
+      root: () => this.project?.root ?? "",
+      shown: () => this.#showingAll > 0,
+      // The status git's own repository is shown with.
+      read: (repo, status) => {
+        if (this.grouped() && repo === this.#currentRepo()) this.store.set({ status, statusError: undefined });
+      },
+    });
     this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.#closeIfOpen(id), open: (tab) => this.open(tab) });
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
@@ -249,12 +268,15 @@ export class Controller {
           void this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout: e.checkout ?? "", path }));
         }
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
-        this.#git.refreshStatusSoon();
+        // In a folder of repositories, only those holding the files are read again.
+        if (this.state.checkout === "") this.repoReads.paths(e.paths);
+        if (!this.grouped()) this.#git.refreshStatusSoon();
         this.forecast.soon();
       }),
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
-        this.#git.refreshStatusSoon();
+        this.repoReads.checkout(e);
+        if (!this.grouped()) this.#git.refreshStatusSoon();
         this.forecast.changed(e.projectId);
       }),
       transport.on("vcs.repos", (e) => {
@@ -518,7 +540,8 @@ export class Controller {
     // First, so the files of the new layout count for its own project.
     this.nav.enter(id);
     // The checkout Review shows is a folder of the project that was open.
-    this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
+    this.repoReads.forget();
+    this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
     return this.#watchProject();
   }
@@ -584,6 +607,7 @@ export class Controller {
       const { repos } = await this.transport.call("vcs.repos", { projectId });
       if (this.state.projectId !== projectId) return false;
       this.store.set({ repos });
+      if (this.#showingAll > 0) this.repoReads.all();
       return severalRepos(repos);
     } catch {
       if (this.state.projectId === projectId) this.store.set({ repos: [] });
@@ -626,12 +650,120 @@ export class Controller {
     void this.refreshStatus();
   }
 
-  // Git follows the file opened into its repository, unless a commit is being written.
+  // Git follows the file opened into its repository, unless a commit is being
+  // written or Changes shows one repository picked.
   #followRepo(path: string): void {
-    const { repos, commitMessage, unchecked, amending } = this.state;
-    if (!severalRepos(repos) || commitMessage.trim() || unchecked.size > 0 || amending) return;
+    const { repos, commitMessage, unchecked, amending, changesRepo } = this.state;
+    if (!severalRepos(repos) || commitMessage.trim() || unchecked.size > 0 || amending || changesRepo !== undefined) return;
     const r = repoOfPath(repos, path);
     if (r) this.setRepo(r.path);
+  }
+
+  /** The repository git works on, in a folder of several. */
+  #currentRepo(): string {
+    const { repos, repo } = this.state;
+    return severalRepos(repos) ? (chosenRepo(repos, repo)?.path ?? "") : "";
+  }
+
+  /** Whether Changes shows every repository of the project folder, grouped. */
+  grouped(): boolean {
+    const { repos, checkout, changesRepo } = this.state;
+    return severalRepos(repos) && checkout === "" && changesRepo === undefined;
+  }
+
+  #showingAll = 0;
+
+  /** A view of every repository's changes is shown until the function returned is called. */
+  showAllRepos(): () => void {
+    this.#showingAll++;
+    this.repoReads.all();
+    return () => void this.#showingAll--;
+  }
+
+  /** Shows one repository in Changes, which git then works on, or with none every repository. */
+  setChangesRepo(repo: string | undefined): void {
+    if (repo === this.state.changesRepo) return;
+    this.store.set({ changesRepo: repo, unchecked: new Set(), amending: undefined, gitError: undefined });
+    if (repo !== undefined) this.setRepo(repo);
+    else this.repoReads.all();
+  }
+
+  /** Opens or closes a repository's group in Changes; one opened is read if it has not been. */
+  toggleRepo(repo: string): void {
+    const collapsedRepos = new Set(this.state.collapsedRepos);
+    const opening = collapsedRepos.delete(repo);
+    if (!opening) collapsedRepos.add(repo);
+    this.store.set({ collapsedRepos });
+    const known = this.state.repoStatus[repo];
+    if (opening && (!known || known.stale)) this.repoReads.read(repo);
+  }
+
+  /**
+   * Commits checked changes of several repositories with the message being
+   * written: one commit in each repository, as each repository's own.
+   */
+  async commitAll(checked: readonly RepoChange[]): Promise<void> {
+    const { projectId, commitMessage: message, gitBusy, repoStatus } = this.state;
+    const root = this.project?.root;
+    if (!projectId || !root || this.readOnly || gitBusy || checked.length === 0 || !message.trim()) return;
+    this.store.set({ gitBusy: "commit", gitError: undefined });
+    const failed: string[] = [];
+    const done = new Set<string>();
+    for (const repo of new Set(checked.map((c) => c.repo))) {
+      const mine = checked.filter((c) => c.repo === repo);
+      try {
+        await this.transport.call("vcs.commit", {
+          projectId,
+          checkout: repoFolder(root, repo),
+          paths: mine.flatMap(({ change: c }) => (c.from ? [c.from, c.path] : [c.path])),
+          message,
+          expectedHead: repoStatus[repo]?.status?.head || undefined,
+        });
+        mine.forEach((c) => done.add(c.key));
+      } catch (e) {
+        const err = e as HostError;
+        failed.push(`${visible(repo)}: ${err.code === "conflict" ? "the branch moved since it was shown. Check the changes and commit again." : withDetail(err)}`);
+      }
+      this.repoReads.changed(repo);
+    }
+    if (done.size > 0) rememberMessage(this.storage, projectId, message);
+    const unchecked = new Set([...this.state.unchecked].filter((k) => !done.has(k)));
+    this.store.set({ gitBusy: undefined, unchecked, ...(failed.length === 0 ? { commitMessage: "" } : { gitError: failed.join("\n") }) });
+  }
+
+  /** The repositories a fetch, pull or push of every repository acts on: all to fetch, those behind to pull, those ahead to push. */
+  reposTo(what: GitAction): string[] {
+    const { repos, repoStatus } = this.state;
+    if (!severalRepos(repos)) return [];
+    if (what === "fetch") return repos.map((r) => r.path);
+    return repos
+      .filter((r) => {
+        const c = repoStatus[r.path]?.status?.checkout;
+        return !!c && (what === "push" ? c.ahead > 0 : c.behind > 0);
+      })
+      .map((r) => r.path);
+  }
+
+  /** Fetches, pulls or pushes each repository reposTo names, one after another, and says which failed. */
+  async gitAll(what: GitAction): Promise<void> {
+    const { projectId, gitBusy } = this.state;
+    const root = this.project?.root;
+    if (!projectId || !root || this.readOnly || gitBusy) return;
+    const repos = this.reposTo(what);
+    if (repos.length === 0) return;
+    this.store.set({ gitBusy: what, gitError: undefined });
+    const failed: string[] = [];
+    for (const repo of repos) {
+      try {
+        await this.transport.call(`vcs.${what}`, { projectId, checkout: repoFolder(root, repo) });
+      } catch (e) {
+        failed.push(`${visible(repo)}: ${withDetail(e)}`);
+      }
+      this.repoReads.changed(repo);
+    }
+    this.store.set({ gitBusy: undefined, gitError: failed.length > 0 ? failed.join("\n") : undefined });
+    const n = repos.length - failed.length;
+    if (n > 0) this.say(`${what === "fetch" ? "Fetched" : what === "pull" ? "Pulled" : "Pushed"} ${plural(n, "repository", "repositories")}.`);
   }
 
   #closeIfOpen(id: string): void {
