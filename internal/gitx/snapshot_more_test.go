@@ -119,7 +119,7 @@ func TestATornIndexCannotHideASubmodule(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, _, err := snapOf(t, outer, outer, true)
-		if unsafe := (*UnsafeReadConfigError)(nil); !errors.As(err, &unsafe) {
+		if unsafe := (*UnsafeConfigError)(nil); !errors.As(err, &unsafe) {
 			t.Errorf("cut at %d of %d: %v, want the submodule's config refused", cut, len(full), err)
 		}
 		if _, err := os.Stat(m); err == nil {
