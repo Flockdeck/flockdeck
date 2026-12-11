@@ -10,6 +10,10 @@ Flockdeck/flockdeck.
 
 Features:
 
+- On the phone, Review lists every worktree with how far its branch is
+  behind the project's, marked stale at 20 commits, and can rebase it onto
+  the project's branch or remove it, a merged one with its branch, with
+  the desk's confirmations and its note on ignored files.
 - Search and Replace in files take a file mask: globs separated by commas,
   such as `*.go, !vendor/`, where ! leaves files out. A glob without a /
   matches file names, one with it the path from the checkout's root, and

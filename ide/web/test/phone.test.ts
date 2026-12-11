@@ -416,3 +416,34 @@ test("the start options say what is set, and offer the modes but not bypassPermi
   assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");
   assert.deepEqual(permissionModes.map((m) => m.value), ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]);
 });
+
+test("the phone's worktrees say how far behind they are, rebase with the desk's two confirms, and remove a merged one with its branch", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", behind: 25, ahead: 2 }, { path: "/o-wt/done", branch: "done", merged: true });
+  host.branches.push("done");
+  host.addSession(p.id, "Moves", { state: "working", checkout: "/o-wt/moves" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  const row = (name: string) => [...view.root.querySelectorAll<HTMLElement>(".phone-tree")].find((r) => r.querySelector("b")!.textContent!.includes(name))!;
+  await until(() => !!row("moves") && !!row("done") && host.calls.some((c) => c.method === "vcs.branches"));
+  await settled();
+  assert.match(row("moves").textContent!, /25 commits behind main, stale/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone-tree .phone-actions button"), /min-height: var\(--target-phone\)/);
+
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await settled(() => button(row("moves"), "Rebase onto main").click());
+  await settled(() => button(dialog(), "Continue...").click());
+  await until(() => /while Moves is running/.test(dialog()?.textContent ?? ""));
+  await settled(() => button(dialog(), "Rebase anyway").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.integrate" && c.params.checkout === "/o-wt/moves"));
+
+  await settled(() => button(row("done"), "Remove...").click());
+  await until(() => /and branch done, which is merged/.test(dialog()?.textContent ?? ""));
+  await settled(() => button(dialog(), "Remove with branch").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.worktrees.remove"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.worktrees.remove")!.params.deleteBranch, true);
+});

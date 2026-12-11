@@ -7,15 +7,16 @@ import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { useStore } from "../../app/store.ts";
-import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
+import { Button, Card, Checkbox, ErrorText, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
 import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
-import { stateText } from "../../trees/model.ts";
+import { StaleBehind, behindText, stateText } from "../../trees/model.ts";
+import { treeActions, useBranches } from "../../trees/actions.ts";
 import { checksLine } from "./checksLine.ts";
-import { aheadBehind } from "../../app/text.ts";
+import { aheadBehind, visible } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
@@ -46,7 +47,9 @@ export function Review(p: { onOpen: (path: string) => void }) {
 /** A merge card for each working tree with a branch of its own to merge. */
 function Merges() {
   const app = useApp();
-  const { projectId } = useAppPick("projectId", "conn");
+  const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn");
+  const [error, setError] = useState<string>();
+  const branches = useBranches(app, projectId);
   // A watching device may read the checks; listing worktrees is an owner's.
   const skip = app.watchOnly;
   const checks = useLoad(
@@ -57,7 +60,12 @@ function Merges() {
   // The window's worktrees, read again as a merge, or a worktree made or
   // removed, changes which branches are left to merge.
   const forecast = useStore(app.forecast.store);
-  const trees = skip || forecast.projectId !== projectId ? [] : (forecast.list?.worktrees.filter((w) => !w.main && !w.prunable && !w.merged) ?? []);
+  const list = skip || forecast.projectId !== projectId ? undefined : forecast.list;
+  const trees = list?.worktrees.filter((w) => !w.main && !w.prunable) ?? [];
+  // A merged branch has nothing left to merge, but its worktree can be removed.
+  const merging = trees.filter((w) => !w.merged);
+  // The desk's actions and dialogs, the same code.
+  const act = list && treeActions(app, { projectId: projectId!, list, branches, sessions, fail: setError });
   const line = checksLine(checks);
   return (
     <>
@@ -68,16 +76,32 @@ function Merges() {
           {line.note && <span class="muted">{line.note}</span>}
         </div>
       )}
-      {trees.map((w) => (
+      {merging.map((w) => (
         <MergeCard key={w.path} checkout={w.path} />
       ))}
       {trees.length > 0 && <h2 class="phone-heading">Worktrees</h2>}
-      {trees.map((w) => (
-        <div key={w.path} class="phone-summary">
-          <b>{checkoutName({ checkout: w.path })}</b>
-          <span class="muted">{stateText(w)}</span>
-        </div>
-      ))}
+      {act &&
+        trees.map((w) => {
+          const behind = behindText(w, act.projectBranch);
+          return (
+            <div key={w.path} class="phone-summary phone-tree">
+              <b>{checkoutName({ checkout: w.path })}</b>
+              <span class="muted">{stateText(w)}</span>
+              {behind && <span class={w.behind! >= StaleBehind ? "is-waiting" : "muted"}>{behind}</span>}
+              <div class="phone-actions">
+                {act.rebases(w) && (
+                  <Button disabledReason={act.rebaseBlocked(w)} onClick={() => act.rebase(w)}>
+                    Rebase onto {visible(act.onto)}
+                  </Button>
+                )}
+                <Button variant="danger" disabledReason={act.removeBlocked(w)} onClick={() => (setError(undefined), void act.remove(w))}>
+                  Remove...
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      {error && <ErrorText>{error}</ErrorText>}
     </>
   );
 }

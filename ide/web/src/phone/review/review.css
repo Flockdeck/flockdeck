@@ -76,3 +76,10 @@
 .phone .branch-list .change-path {
   min-height: var(--target-phone);
 }
+/* A worktree's rebase and remove, 44 px to the finger. */
+.phone-tree .phone-actions {
+  padding-block: var(--s-8);
+}
+.phone-tree .phone-actions button {
+  min-height: var(--target-phone);
+}
