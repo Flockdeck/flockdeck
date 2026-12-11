@@ -24,7 +24,11 @@ export interface HostStream {
    * returned when the handler, or the promise it returns, finishes.
    */
   onData(handler: (chunk: Uint8Array<ArrayBuffer>) => void | Promise<void>): void;
-  /** Resolves when the host ends its direction; rejects if the stream is reset. */
+  /**
+   * Resolves when the host ends its direction and what it sent has been
+   * handed to onData; rejects if the stream is reset. A stream that ended
+   * with data no one has asked for stays pending until onData is called.
+   */
   readonly done: Promise<void>;
   /** Sends bytes within the window the host has given. */
   write(bytes: Uint8Array): Promise<void>;
