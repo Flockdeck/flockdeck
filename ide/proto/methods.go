@@ -21,6 +21,7 @@ var Methods = []Method{
 	owner("projects.rename", RenameParams{}, Project{}),
 	owner("projects.close", IDParams{}, Empty{}),
 	owner("projects.closed", Empty{}, ProjectList{}),
+	owner("projects.setPullMode", PullModeParams{}, Project{}),
 
 	watch("files.tree", PathParams{}, TreeResult{}),
 	watch("files.read", PathParams{}, ReadResult{}),

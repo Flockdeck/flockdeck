@@ -6,7 +6,6 @@ import type { Store } from "../app/store.ts";
 import { saidByDialog } from "../app/errors.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { plural, withDetail } from "../app/text.ts";
-import { pullModeOf } from "./pullmode.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
@@ -113,9 +112,8 @@ export class Git {
     let done = false;
     try {
       if (what === "pull") {
-        // A way chosen before goes with every pull; it fast-forwards when it can.
-        const mode = opts.mode ?? pullModeOf(this.#w.storage, projectId);
-        const res = await transport.call("vcs.pull", { ...base, ...(mode ? { mode } : {}) });
+        // With no way named, the host uses the one the project keeps; it fast-forwards when it can.
+        const res = await transport.call("vcs.pull", { ...base, ...(opts.mode ? { mode: opts.mode } : {}) });
         const conflicts = res.conflicts ?? [];
         if (conflicts.length > 0 && here()) {
           this.#w.open({ kind: "conflict", path: conflicts[0]!.path, checkout: base.checkout });

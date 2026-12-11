@@ -305,7 +305,7 @@ test("tags label their commits in the git log, are made from it, and are pushed 
   assert.deepEqual(sent(host, "vcs.tagDelete").at(-1)!.remote, undefined);
 });
 
-test("a pull that cannot fast-forward asks merge or rebase, remembers it for the project, and a stop shows the card", { timeout: 20000 }, async (t) => {
+test("a pull that cannot fast-forward asks merge or rebase, keeps it for the project on the host, and a stop shows the card", { timeout: 20000 }, async (t) => {
   const { host, app, view } = await setup(t);
   host.diverged = true;
   host.stopOn = ["a.txt"];
@@ -320,9 +320,10 @@ test("a pull that cannot fast-forward asks merge or rebase, remembers it for the
 
   host.stopOn = [];
   await until(() => view.root.textContent!.includes("Pull rebases here."));
+  assert.deepEqual(sent(host, "projects.setPullMode").map((p) => p.mode), ["rebase"], "kept on the host, not in this browser");
   await settled(() => button(view.root, "Pull").click());
-  assert.deepEqual(sent(host, "vcs.pull").at(-1)!.mode, "rebase", "asked once, then remembered");
-  assert.equal(view.root.querySelector('[role="dialog"]'), null);
+  assert.equal(sent(host, "vcs.pull").at(-1)!.mode, undefined, "the host uses the kept mode");
+  assert.equal(view.root.querySelector('[role="dialog"]'), null, "asked once, then kept");
 
   await settled(() => button(view.root, "Ask again").click());
   assert.ok(!view.root.textContent!.includes("Pull rebases here."));
@@ -330,7 +331,8 @@ test("a pull that cannot fast-forward asks merge or rebase, remembers it for the
   await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Merge or rebase?"));
   await settled(() => button(dialog(view.root), "Fetch only").click());
   assert.equal(sent(host, "vcs.fetch").length, 1);
-  assert.deepEqual(sent(host, "vcs.pull").map((p) => p.mode), [undefined, "rebase", "rebase", undefined]);
+  assert.deepEqual(sent(host, "projects.setPullMode").map((p) => p.mode), ["rebase", undefined]);
+  assert.deepEqual(sent(host, "vcs.pull").map((p) => p.mode), [undefined, "rebase", undefined, undefined]);
 });
 
 test("only a straight line of ordinary commits from HEAD is offered for a rebase", () => {

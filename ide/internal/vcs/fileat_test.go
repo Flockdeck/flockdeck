@@ -121,7 +121,7 @@ func TestFileAtRunsNothingTheRepositoryNames(t *testing.T) {
 func TestAWatchDeviceReadsAFileAtABranchOnAStream(t *testing.T) {
 	work, _ := repos(t)
 	srv := api.New(api.Options{})
-	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}}, nil)
 	c := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
 	var res proto.FileAtResult
 	if e := c.Call("vcs.fileAt", proto.FileAtParams{PathParams: proto.PathParams{Path: "a.txt"}, Ref: "main"}, &res); e != nil {

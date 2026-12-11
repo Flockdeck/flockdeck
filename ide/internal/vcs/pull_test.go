@@ -1,11 +1,14 @@
 package vcs
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -98,5 +101,25 @@ func TestEveryPullPassesTheWriteGate(t *testing.T) {
 				t.Errorf("HEAD moved from %s to %s", before, after)
 			}
 		})
+	}
+}
+
+type keptMode proto.PullMode
+
+func (k keptMode) PullMode(string) proto.PullMode { return proto.PullMode(k) }
+
+// A pull that names no mode uses the one the project keeps on the host, so
+// every device pulls the same way.
+func TestAPullUsesTheProjectsKeptMode(t *testing.T) {
+	work, remote := repos(t)
+	diverge(t, work, remote, "theirs.txt", "mine.txt")
+	srv := api.New(api.Options{})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, nil, keptMode(proto.PullMerge))
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	if e := c.Call("vcs.pull", proto.PullParams{}, nil); e != nil {
+		t.Fatal(e)
+	}
+	if parents := strings.Fields(git(t, work, "rev-list", "--parents", "-n", "1", "HEAD")); len(parents) != 3 {
+		t.Errorf("HEAD is not a merge: %v", parents)
 	}
 }

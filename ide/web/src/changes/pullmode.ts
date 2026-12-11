@@ -1,17 +1,15 @@
 // How a project pulls a branch that has moved on as well as fallen behind:
-// asked the first time, then remembered for the project.
-import type { PullMode } from "../../../proto/ts/proto.ts";
-import type { Storage } from "../app/storage.ts";
+// asked the first time, then kept on the host for the project, so every
+// device pulls the same way. A pull that names no way uses the kept one.
+import type { Project, PullMode } from "../../../proto/ts/proto.ts";
+import type { Transport } from "../net/transport.ts";
 
-const key = (projectId: string) => "flockdeck.pullMode." + projectId;
-
-/** The way chosen for the project, if one was. */
-export function pullModeOf(storage: Storage, projectId: string): PullMode | undefined {
-  const v = storage.getItem(key(projectId));
-  return v === "merge" || v === "rebase" ? v : undefined;
+export interface PullModeWindow {
+  readonly transport: Pick<Transport, "call">;
+  replaceProject(project: Project): void;
 }
 
-/** Remembers mode for the project, or with none forgets it, so the next pull asks. */
-export function rememberPullMode(storage: Storage, projectId: string, mode: PullMode | undefined): void {
-  storage.setItem(key(projectId), mode ?? "");
+/** Keeps mode for the project, or with none forgets it, so the next such pull asks. */
+export async function setPullMode(w: PullModeWindow, projectId: string, mode: PullMode | undefined): Promise<void> {
+  w.replaceProject(await w.transport.call("projects.setPullMode", { projectId, ...(mode ? { mode } : {}) }));
 }

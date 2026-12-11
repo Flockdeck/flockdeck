@@ -684,9 +684,10 @@ const (
 	PullRebase PullMode = "rebase"
 )
 
-// PullParams pulls the checkout's branch. With no Mode it only fast-forwards,
-// and a branch that has moved on as well is refused with a conflict whose
-// Detail is "diverged", to be asked again with a Mode.
+// PullParams pulls the checkout's branch. With no Mode it uses the project's
+// PullMode; with neither it only fast-forwards, and a branch that has moved
+// on as well is refused with a conflict whose Detail is "diverged", to be
+// asked again with a Mode.
 type PullParams struct {
 	CheckoutParams
 	Mode PullMode `json:"mode,omitempty"`
@@ -989,6 +990,12 @@ type ResultList struct {
 type ApproveSpawnParams struct {
 	ID    string `json:"id"`
 	Allow bool   `json:"allow"`
+}
+
+// PullModeParams sets a project's PullMode, or with none forgets it.
+type PullModeParams struct {
+	ProjectID string   `json:"projectId"`
+	Mode      PullMode `json:"mode,omitempty"`
 }
 
 // SpawnAskParams sets whether a project's spawns ask the user.

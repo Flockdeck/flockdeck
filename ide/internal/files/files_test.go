@@ -310,12 +310,20 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 	if _, err := p.Rename(a.ID, " shop "); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := p.SetPullMode(a.ID, proto.PullRebase); err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.SetPullMode(a.ID, "ff")
+	wantCode(t, err, proto.CodeInvalid)
 	p, err = OpenProjects(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID {
+	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID || p.PullMode(a.ID) != proto.PullRebase {
 		t.Fatalf("after restart: %+v", l)
+	}
+	if _, err := p.SetPullMode(a.ID, ""); err != nil || p.PullMode(a.ID) != "" {
+		t.Errorf("forgetting the pull mode: %v", err)
 	}
 	if !strings.Contains(get(t, state, "config.json"), `"theme": "dark"`) {
 		t.Error("another setting was lost")

@@ -866,6 +866,12 @@ export class FakeHost {
         this.team = { ...this.team, pending: this.team.pending.filter((a) => a.id !== p.id) };
         after.push(() => this.emit("team.changed", this.team));
         return {};
+      case "projects.setPullMode": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        if (p.mode) x.pullMode = p.mode;
+        else delete x.pullMode;
+        return { ...x };
+      }
       case "team.setSpawnAsk": {
         const x = this.projects.find((q) => q.id === p.projectId)!;
         x.spawnUnasked = !p.ask;
@@ -984,11 +990,13 @@ export class FakeHost {
           pushed: this.ahead === 0 ? ["origin/" + this.branch] : [],
         };
       case "vcs.fetch":
-      case "vcs.pull":
+      case "vcs.pull": {
+        // As the host does: no mode named is the project's kept one.
+        const mode = method === "vcs.pull" ? (p.mode ?? this.projects.find((q) => q.id === p.projectId)?.pullMode) : undefined;
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
-        if (method === "vcs.pull" && this.diverged && !p.mode) throw new HostError("conflict", "this branch and origin/main have both moved on", "diverged");
-        if (method === "vcs.pull" && p.mode && this.stopOn.length > 0) {
-          if (p.mode === "rebase") this.operation = "rebase";
+        if (method === "vcs.pull" && this.diverged && !mode) throw new HostError("conflict", "this branch and origin/main have both moved on", "diverged");
+        if (method === "vcs.pull" && mode && this.stopOn.length > 0) {
+          if (mode === "rebase") this.operation = "rebase";
           else this.merging = "Merge branch 'main' of origin";
           const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
           this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
@@ -996,6 +1004,7 @@ export class FakeHost {
         }
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
+      }
       case "vcs.pushPlan":
         return this.pushPlan;
       case "vcs.push":

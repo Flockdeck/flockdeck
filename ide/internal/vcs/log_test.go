@@ -197,7 +197,7 @@ func TestAWatchDeviceListsTheBranches(t *testing.T) {
 	work, _ := repos(t)
 	git(t, work, "branch", "side")
 	srv := api.New(api.Options{})
-	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}}, nil)
 	c := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
 	var b proto.BranchList
 	if e := c.Call("vcs.branches", proto.ProjectParams{ProjectID: "p"}, &b); e != nil {

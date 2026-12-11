@@ -144,11 +144,23 @@ func output(f func(context.Context, string) (proto.GitOutput, error)) func(conte
 	}
 }
 
+// PullModes gives the pull mode a project keeps, for a pull that names none.
+type PullModes interface {
+	PullMode(projectID string) proto.PullMode
+}
+
+type noPullModes struct{}
+
+func (noPullModes) PullMode(string) proto.PullMode { return "" }
+
 // Register serves the vcs methods. resolve gives the folder of a project's
-// checkout, and refuses one that is not the project's. h may be nil.
-func Register(srv *api.Server, resolve resolver, h History) {
+// checkout, and refuses one that is not the project's. h and modes may be nil.
+func Register(srv *api.Server, resolve resolver, h History, modes PullModes) {
 	if h == nil {
 		h = noHistory{}
+	}
+	if modes == nil {
+		modes = noPullModes{}
 	}
 	handle(srv, resolve, h, "vcs.status", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, p proto.CheckoutParams) (proto.StatusResult, error) {
@@ -238,7 +250,11 @@ func Register(srv *api.Server, resolve resolver, h History) {
 	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Fetch))
 	handle(srv, resolve, h, "vcs.pull", byName[proto.PullParams], target[proto.PullParams],
 		func(ctx context.Context, dir string, p proto.PullParams) (proto.PullResult, error) {
-			return Pull(ctx, dir, p.Mode)
+			mode := p.Mode
+			if mode == "" {
+				mode = modes.PullMode(p.ProjectID)
+			}
+			return Pull(ctx, dir, mode)
 		})
 	handle(srv, resolve, h, "vcs.push", byName[proto.PushParams], target[proto.PushParams],
 		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {

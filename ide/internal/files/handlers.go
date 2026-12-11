@@ -51,6 +51,9 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("projects.rename", api.Func(func(_ context.Context, _ *api.Conn, q proto.RenameParams) (proto.Project, error) {
 		return p.Rename(q.ID, q.Name)
 	}))
+	srv.Handle("projects.setPullMode", api.Func(func(_ context.Context, _ *api.Conn, q proto.PullModeParams) (proto.Project, error) {
+		return p.SetPullMode(q.ProjectID, q.Mode)
+	}))
 	srv.Handle("projects.close", api.Func(func(_ context.Context, _ *api.Conn, q proto.IDParams) (proto.Empty, error) {
 		err := p.Close(q.ID)
 		if err == nil {

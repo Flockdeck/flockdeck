@@ -1,20 +1,22 @@
 // Asked when a pull cannot fast-forward: merge the upstream in, or replay the
-// branch's commits on top of it. The answer is remembered for the project
-// unless the box is unticked.
+// branch's commits on top of it. The answer is kept for the project on the
+// host unless the box is unticked.
 import { useState } from "preact/hooks";
 import type { PullMode } from "../../../proto/ts/proto.ts";
 import { Button, Checkbox, Dialog } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { rememberPullMode } from "./pullmode.ts";
+import { setPullMode } from "./pullmode.ts";
 
 export function PullChoiceDialog({ text, close }: { text: string; close: () => void }) {
   const app = useApp();
   const { projectId } = useAppPick("projectId");
   const [remember, setRemember] = useState(true);
   const pull = (mode: PullMode) => {
-    if (remember && projectId) rememberPullMode(app.storage, projectId, mode);
     close();
-    void app.git("pull", { mode });
+    void app.attempt(async () => {
+      if (remember && projectId) await setPullMode(app, projectId, mode);
+      await app.git("pull", { mode });
+    });
   };
   return (
     <Dialog

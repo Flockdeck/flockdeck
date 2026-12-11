@@ -292,6 +292,11 @@ export class Controller {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
   }
 
+  /** Puts a project the host changed in the list in place of its old self. */
+  replaceProject(changed: Project): void {
+    this.store.set((s) => ({ projects: s.projects?.map((x) => (x.id === changed.id ? changed : x)) }));
+  }
+
   #connection(conn: ConnectionState): void {
     this.store.set({ conn });
     if (conn.status !== "connected") return;

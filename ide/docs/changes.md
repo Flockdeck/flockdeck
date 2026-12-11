@@ -18,9 +18,9 @@ Security fixes:
   lightweight or annotated tag from a commit's menu, and Branches lists
   them, to push or delete. Deleting a tag on the remote asks twice.
 - Pull asks whether to merge or rebase when the branch has moved on as
-  well as fallen behind, with Fetch only beside, and remembers the answer
-  for the project. A pull that stops for conflicts shows the operation
-  card.
+  well as fallen behind, with Fetch only beside, and keeps the answer for
+  the project on the host, so every device pulls the same way. A pull that
+  stops for conflicts shows the operation card.
 - The phone's Review has Push..., which opens the same Push dialog as the
   computer, with the force push with lease after an amend or rebase.
 - Run configurations lists the checkout's package.json scripts, each added
