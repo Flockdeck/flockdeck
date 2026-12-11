@@ -54,12 +54,30 @@ func gitPathExists(ctx context.Context, dir, name string) bool {
 	return err == nil
 }
 
-// idle refuses to start an operation while another is under way.
-func idle(ctx context.Context, dir string) error {
+// startsOperation checks a command that writes the working tree and must not
+// start while another operation is under way.
+func startsOperation(ctx context.Context, dir string) error {
+	if err := writesFiles(ctx, dir); err != nil {
+		return err
+	}
 	if op := operation(ctx, dir); op != "" {
 		return coded(proto.CodeConflict, "a "+string(op)+" is under way; continue it or abort it first")
 	}
 	return nil
+}
+
+// underWay checks a command that goes on with, or abandons, the operation
+// under way, and says which one that is. what is the verb for the refusal
+// when there is none.
+func underWay(ctx context.Context, dir, what string) (proto.Operation, error) {
+	if err := writesFiles(ctx, dir); err != nil {
+		return "", err
+	}
+	op := operation(ctx, dir)
+	if op == "" {
+		return "", coded(proto.CodeConflict, "nothing is under way to "+what)
+	}
+	return op, nil
 }
 
 // stopped is how an operation that git ran ended: with the conflicts it left,
@@ -83,12 +101,9 @@ func mayConflict(ctx context.Context, dir string, args ...string) (proto.Operati
 
 // Abort puts the checkout back as it was before the operation under way.
 func Abort(ctx context.Context, dir string) error {
-	if err := writesFiles(ctx, dir); err != nil {
+	op, err := underWay(ctx, dir, "abort")
+	if err != nil {
 		return err
-	}
-	op := operation(ctx, dir)
-	if op == "" {
-		return coded(proto.CodeConflict, "nothing is under way to abort")
 	}
 	return gitFailed(gitx.WriteIndex(dir, "", steps[op].abort...))
 }
@@ -96,12 +111,9 @@ func Abort(ctx context.Context, dir string) error {
 // Continue goes on with the operation under way once its conflicts are
 // resolved. A rebase may stop again at a later commit.
 func Continue(ctx context.Context, dir string) (proto.OperationResult, error) {
-	if err := writesFiles(ctx, dir); err != nil {
+	op, err := underWay(ctx, dir, "continue")
+	if err != nil {
 		return proto.OperationResult{}, err
-	}
-	op := operation(ctx, dir)
-	if op == "" {
-		return proto.OperationResult{}, coded(proto.CodeConflict, "nothing is under way to continue")
 	}
 	if list, err := Conflicts(ctx, dir); err != nil {
 		return proto.OperationResult{}, err
@@ -127,10 +139,7 @@ func RevertCommit(ctx context.Context, dir, commit string) (proto.OperationResul
 // conflicts.
 func applyCommit(ctx context.Context, dir, commit string, op proto.Operation) (proto.OperationResult, error) {
 	var none proto.OperationResult
-	if err := writesFiles(ctx, dir); err != nil {
-		return none, err
-	}
-	if err := idle(ctx, dir); err != nil {
+	if err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	id, err := commitOf(ctx, dir, commit)
@@ -161,10 +170,7 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 	if mode != proto.ResetSoft && mode != proto.ResetMixed {
 		return coded(proto.CodeInvalid, "a reset is soft or mixed")
 	}
-	if err := writesFiles(ctx, dir); err != nil {
-		return err
-	}
-	if err := idle(ctx, dir); err != nil {
+	if err := startsOperation(ctx, dir); err != nil {
 		return err
 	}
 	id, err := commitOf(ctx, dir, commit)
@@ -189,10 +195,7 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 // replays the checkout's own commits onto it.
 func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.OperationResult, error) {
 	var none proto.OperationResult
-	if err := writesFiles(ctx, dir); err != nil {
-		return none, err
-	}
-	if err := idle(ctx, dir); err != nil {
+	if err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	if err := localBranch(ctx, dir, branch); err != nil {
