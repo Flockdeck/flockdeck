@@ -34,6 +34,7 @@ export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
+export type Operation = "merge" | "cherry-pick" | "rebase";
 export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AccountDeleted {
@@ -110,9 +111,25 @@ export interface BlameResult {
   truncated?: boolean;
 }
 
+export interface BranchCreateParams extends CheckoutParams {
+  name: string;
+  from?: string;
+  switch?: boolean;
+}
+
+export interface BranchDeleteParams extends CheckoutParams {
+  name: string;
+  force?: boolean;
+}
+
 export interface BranchList {
   current: string;
   branches: string[];
+}
+
+export interface BranchRenameParams extends CheckoutParams {
+  name: string;
+  to: string;
 }
 
 export interface Change {
@@ -460,6 +477,11 @@ export interface InstallParams {
   whenIdle?: boolean;
 }
 
+export interface IntegrateParams extends CheckoutParams {
+  branch: string;
+  rebase?: boolean;
+}
+
 export interface JoinCode {
   code: string;
   expiresAt: string;
@@ -650,6 +672,13 @@ export interface LineRange {
   lines: string[];
 }
 
+export interface LocalBranch {
+  name: string;
+  upstream?: string;
+  merged: boolean;
+  worktree?: string;
+}
+
 export interface LogParams extends CheckoutParams {
   ref?: string;
   path?: string;
@@ -710,6 +739,10 @@ export interface NamesResult {
 export interface Notification {
   event: string;
   data?: unknown;
+}
+
+export interface OperationResult {
+  conflicts?: ConflictFile[];
 }
 
 export interface Overlap {
@@ -804,6 +837,12 @@ export interface ReadResult {
   stream: number;
   version: string;
   size: number;
+}
+
+export interface RefList {
+  current: string;
+  local: LocalBranch[];
+  remote: string[];
 }
 
 export interface RefusedFile {
@@ -1142,16 +1181,42 @@ export interface StartPairingParams {
   grant?: GrantProof;
 }
 
+export interface Stash {
+  id: string;
+  message: string;
+  date: string;
+}
+
+export interface StashIDParams extends CheckoutParams {
+  id: string;
+  keep?: boolean;
+}
+
+export interface StashList {
+  stashes: Stash[];
+}
+
+export interface StashParams extends CheckoutParams {
+  message?: string;
+  untracked?: boolean;
+}
+
 export interface StatusResult {
   checkout: Checkout;
   head: string;
   changes: Change[];
   merging?: boolean;
   mergeMessage?: string;
+  operation?: Operation;
 }
 
 export interface StreamResult {
   stream: number;
+}
+
+export interface SwitchParams extends CheckoutParams {
+  branch: string;
+  remote?: boolean;
 }
 
 export interface TeamState {
@@ -1343,7 +1408,19 @@ export interface Methods {
   "vcs.merge": { params: MergeParams; result: MergeResult };
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };
-  "vcs.mergeAbort": { params: CheckoutParams; result: Empty };
+  "vcs.abort": { params: CheckoutParams; result: Empty };
+  "vcs.continue": { params: CheckoutParams; result: OperationResult };
+  "vcs.refs": { params: CheckoutParams; result: RefList };
+  "vcs.switch": { params: SwitchParams; result: Empty };
+  "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
+  "vcs.branchRename": { params: BranchRenameParams; result: Empty };
+  "vcs.branchDelete": { params: BranchDeleteParams; result: Empty };
+  "vcs.cherryPick": { params: ShowParams; result: OperationResult };
+  "vcs.integrate": { params: IntegrateParams; result: OperationResult };
+  "vcs.stashes": { params: CheckoutParams; result: StashList };
+  "vcs.stash": { params: StashParams; result: Empty };
+  "vcs.unstash": { params: StashIDParams; result: OperationResult };
+  "vcs.stashDrop": { params: StashIDParams; result: Empty };
   "review.comments": { params: CheckoutParams; result: ReviewCommentList };
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
   "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
@@ -1507,7 +1584,19 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.merge": "owner",
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
-  "vcs.mergeAbort": "owner",
+  "vcs.abort": "owner",
+  "vcs.continue": "owner",
+  "vcs.refs": "owner",
+  "vcs.switch": "owner",
+  "vcs.branchCreate": "owner",
+  "vcs.branchRename": "owner",
+  "vcs.branchDelete": "owner",
+  "vcs.cherryPick": "owner",
+  "vcs.integrate": "owner",
+  "vcs.stashes": "owner",
+  "vcs.stash": "owner",
+  "vcs.unstash": "owner",
+  "vcs.stashDrop": "owner",
   "review.comments": "owner",
   "review.addComment": "owner",
   "review.editComment": "owner",

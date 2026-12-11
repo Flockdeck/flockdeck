@@ -57,6 +57,14 @@ var commitID = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
 // syntax (ranges, ^, ~, @{}) is not a ref.
 var refName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]*$`)
 
+// checkRev refuses what is not a refName.
+func checkRev(ref string) error {
+	if !refName.MatchString(ref) || strings.Contains(ref, "..") {
+		return coded(proto.CodeInvalid, "not a branch or commit: "+ref)
+	}
+	return nil
+}
+
 // parse reads a log written with l.format. The body, when asked for, is
 // returned beside each commit.
 func (l commitLayout) parse(out string, body bool) ([]proto.CommitInfo, []string) {
@@ -138,8 +146,10 @@ func Log(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, e
 			return res, err
 		}
 	}
-	if p.Ref != "" && !refName.MatchString(p.Ref) || strings.Contains(p.Ref, "..") {
-		return res, coded(proto.CodeInvalid, "not a branch or commit: "+p.Ref)
+	if p.Ref != "" {
+		if err := checkRev(p.Ref); err != nil {
+			return res, err
+		}
 	}
 	prefix, err := repo(ctx, dir)
 	if err != nil {

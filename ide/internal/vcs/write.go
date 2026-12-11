@@ -140,7 +140,13 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	var st proto.StatusResult
 	var changes []proto.Change
 	var err error
-	if len(paths) == 0 && merging(ctx, dir) {
+	op := operation(ctx, dir)
+	if op == proto.OperationRebase {
+		return res, coded(proto.CodeConflict, "a rebase is under way: continue it, and it commits")
+	}
+	// git commits a stopped merge or cherry-pick whole.
+	whole := op != ""
+	if len(paths) == 0 && whole {
 		// A merge resolved to our side changes no file, and is committed all
 		// the same. What is staged is refused below.
 		st, err = Status(ctx, "", dir)
@@ -163,14 +169,13 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
 		}
 	}
-	inMerge := merging(ctx, dir)
-	if inMerge {
+	if whole {
 		// git commits a merge whole: it refuses a list of paths. So nothing
 		// staged may be left out of the list. This is asked before anything is
 		// staged, so that a refusal leaves the index as it was.
 		for _, c := range st.Changes {
 			if staged(c) && !slices.Contains(paths, c.Path) {
-				return res, coded(proto.CodeConflict, "a merge is committed whole: select "+c.Path+" too")
+				return res, coded(proto.CodeConflict, "a "+string(op)+" is committed whole: select "+c.Path+" too")
 			}
 		}
 	}
@@ -185,7 +190,7 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	defer os.Remove(file)
 	all := func(proto.Change, string) bool { return true }
-	if inMerge {
+	if whole {
 		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
 	} else {
 		err = gitx.WriteIndex(dir, specs(changes, all), onStdin("commit", "--only", "-F", file)...)

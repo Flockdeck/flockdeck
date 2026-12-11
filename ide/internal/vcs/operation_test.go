@@ -1,0 +1,173 @@
+package vcs
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// diverged returns a checkout on main and a branch "other" that changed a.txt
+// to theirs, with main changing it to ours when ours is not empty.
+func diverged(t *testing.T, ours, theirs string) (work, otherTip string) {
+	t.Helper()
+	work, _ = repos(t)
+	git(t, work, "switch", "-q", "-c", "other")
+	write(t, work, "a.txt", theirs)
+	write(t, work, "b.txt", "from other\n")
+	otherTip = commitAll(t, work, "other's change")
+	git(t, work, "switch", "-q", "main")
+	if ours != "" {
+		write(t, work, "a.txt", ours)
+		commitAll(t, work, "main's change")
+	}
+	return work, otherTip
+}
+
+func operationOf(t *testing.T, dir string) proto.Operation {
+	t.Helper()
+	return status(t, dir).Operation
+}
+
+// A commit from the log is applied as a new commit. One whose changes are here
+// already fails with nothing left under way.
+func TestACherryPickAppliesOneCommit(t *testing.T) {
+	work, tip := diverged(t, "", "theirs\n")
+	res, err := CherryPick(ctx, work, tip)
+	if err != nil || len(res.Conflicts) != 0 {
+		t.Fatal(res, err)
+	}
+	if read(t, work, "a.txt") != "theirs\n" || git(t, work, "log", "-1", "--format=%s") != "other's change" {
+		t.Fatal("the commit was not applied")
+	}
+	if _, err := CherryPick(ctx, work, tip); err == nil {
+		t.Error("picked a commit whose changes are here")
+	}
+	if op := operationOf(t, work); op != "" {
+		t.Errorf("%s left under way", op)
+	}
+}
+
+// A cherry-pick that conflicts stops with its files for the conflict view, is
+// committed whole once they are resolved, and refuses another operation until
+// then.
+func TestAConflictedCherryPickIsResolvedAndCommitted(t *testing.T) {
+	work, tip := diverged(t, "ours\n", "theirs\n")
+	res, err := CherryPick(ctx, work, tip)
+	if err != nil || len(res.Conflicts) != 1 || res.Conflicts[0].Path != "a.txt" {
+		t.Fatal(res, err)
+	}
+	st := status(t, work)
+	if st.Operation != proto.OperationCherryPick || st.Merging || st.MergeMessage != "other's change" {
+		t.Fatalf("%+v", st)
+	}
+	if _, err := Integrate(ctx, work, "other", false); err == nil {
+		t.Error("a merge started while a cherry-pick was under way")
+	}
+	if err := Resolve(ctx, work, "a.txt", "theirs"); err != nil {
+		t.Fatal(err)
+	}
+	code(t, func() error { _, err := Commit(ctx, work, []string{"a.txt"}, "picked", ""); return err }(), proto.CodeConflict)
+	if _, err := Commit(ctx, work, []string{"a.txt", "b.txt"}, "picked", ""); err != nil {
+		t.Fatal(err)
+	}
+	if op := operationOf(t, work); op != "" || git(t, work, "show", "HEAD:b.txt") != "from other" {
+		t.Errorf("after the commit: %q under way", op)
+	}
+}
+
+// A merge of a branch into the checkout's branch, and a rebase onto it, which
+// replays the checkout's commits on top of the branch.
+func TestABranchIsMergedOrRebasedOnto(t *testing.T) {
+	work, tip := diverged(t, "", "theirs\n")
+	write(t, work, "c.txt", "main only\n")
+	commitAll(t, work, "main's own")
+	if res, err := Integrate(ctx, work, "other", true); err != nil || len(res.Conflicts) != 0 {
+		t.Fatal(res, err)
+	}
+	if parent := git(t, work, "rev-parse", "HEAD^"); parent != tip {
+		t.Errorf("rebased onto %s, want %s", parent, tip)
+	}
+	code(t, func() error { _, err := Integrate(ctx, work, "main", false); return err }(), proto.CodeInvalid)
+
+	work, tip = diverged(t, "", "theirs\n")
+	write(t, work, "c.txt", "main only\n")
+	commitAll(t, work, "main's own")
+	if res, err := Integrate(ctx, work, "other", false); err != nil || len(res.Conflicts) != 0 {
+		t.Fatal(res, err)
+	}
+	if parents := git(t, work, "log", "-1", "--format=%P"); parents != git(t, work, "rev-parse", "HEAD^1")+" "+tip {
+		t.Errorf("merge commit parents %q", parents)
+	}
+}
+
+// A rebase that conflicts stops; it is not committed through the commit box
+// but continued once resolved, and an abort puts the branch back.
+func TestAConflictedRebaseIsContinuedOrAborted(t *testing.T) {
+	work, _ := diverged(t, "ours\n", "theirs\n")
+	before := git(t, work, "rev-parse", "HEAD")
+	res, err := Integrate(ctx, work, "other", true)
+	if err != nil || len(res.Conflicts) != 1 {
+		t.Fatal(res, err)
+	}
+	if op := operationOf(t, work); op != proto.OperationRebase {
+		t.Fatalf("under way: %q", op)
+	}
+	if err := Abort(ctx, work); err != nil {
+		t.Fatal(err)
+	}
+	if head := git(t, work, "rev-parse", "HEAD"); head != before || operationOf(t, work) != "" {
+		t.Fatalf("after the abort HEAD is %s, want %s", head, before)
+	}
+	code(t, Abort(ctx, work), proto.CodeConflict)
+
+	if _, err := Integrate(ctx, work, "other", true); err != nil {
+		t.Fatal(err)
+	}
+	code(t, func() error { _, err := Continue(ctx, work); return err }(), proto.CodeConflict)
+	write(t, work, "a.txt", "both\n")
+	if err := Resolve(ctx, work, "a.txt", ""); err != nil {
+		t.Fatal(err)
+	}
+	code(t, func() error { _, err := Commit(ctx, work, []string{"a.txt"}, "x", ""); return err }(), proto.CodeConflict)
+	if res, err := Continue(ctx, work); err != nil || len(res.Conflicts) != 0 {
+		t.Fatal(res, err)
+	}
+	if st := status(t, work); st.Operation != "" || st.Checkout.Branch != "main" || read(t, work, "a.txt") != "both\n" {
+		t.Errorf("%+v", st)
+	}
+}
+
+// Nothing that writes the working tree runs, or runs a clean filter the
+// repository's own configuration names, as comparing the tree with the index
+// would.
+func TestNothingThatWritesFilesRunsTheRepositorysCleanFilter(t *testing.T) {
+	work, tip := diverged(t, "", "theirs\n")
+	write(t, work, ".gitattributes", "*.txt filter=x\n")
+	commitAll(t, work, "attributes")
+	write(t, work, "d.txt", "aside\n")
+	git(t, work, "stash", "push", "-q", "--include-untracked")
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	git(t, work, "config", "filter.x.clean", "echo ran >> '"+marker+"'; cat")
+	write(t, work, "a.txt", "changed\n")
+	os.Remove(marker)
+	stashID := func() string { l, _ := Stashes(ctx, work); return l.Stashes[0].ID }()
+	for what, err := range map[string]error{
+		"switch":      Switch(ctx, work, "other", false),
+		"switch -c":   CreateBranch(ctx, work, "new", tip, true),
+		"cherry-pick": func() error { _, err := CherryPick(ctx, work, tip); return err }(),
+		"merge":       func() error { _, err := Integrate(ctx, work, "other", false); return err }(),
+		"stash":       Stash(ctx, work, "", false),
+		"unstash":     func() error { _, err := Unstash(ctx, work, stashID, true); return err }(),
+		"abort":       Abort(ctx, work),
+		"continue":    func() error { _, err := Continue(ctx, work); return err }(),
+	} {
+		if err == nil {
+			t.Errorf("%s ran", what)
+		}
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the clean filter ran")
+	}
+}

@@ -306,7 +306,19 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.merge` | Owner | |
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
-| `vcs.mergeAbort` | Owner | |
+| `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told) |
+| `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts` |
+| `vcs.refs` | Owner | Local branches, with `merged` (HEAD holds all its commits), `upstream` and the `worktree` of another checkout that has it, and remote-tracking branches |
+| `vcs.switch` | Owner | Checks out a local branch, or with `remote` a remote-tracking one as a new local branch that tracks it. Changes in the working tree are carried across; git refuses when one would be written over |
+| `vcs.branchCreate` | Owner | At `from` (a commit or branch) or HEAD; with `switch` it is checked out |
+| `vcs.branchRename` | Owner | |
+| `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused |
+| `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
+| `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. Stops with `conflicts` |
+| `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
+| `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too. Refused with `conflict` when there is nothing to stash |
+| `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
+| `vcs.stashDrop` | Owner | |
 | `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
 | `review.editComment` | Owner | |

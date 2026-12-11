@@ -1,0 +1,149 @@
+package vcs
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+func stashes(t *testing.T, dir string) []proto.Stash {
+	t.Helper()
+	l, err := Stashes(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l.Stashes
+}
+
+// Changes are put aside with a message, newest first, and brought back by id:
+// popped, which drops the stash, or applied, which keeps it. Untracked files
+// go only when asked for.
+func TestChangesAreStashedAndBroughtBack(t *testing.T) {
+	work, _ := repos(t)
+	code(t, Stash(ctx, work, "", false), proto.CodeConflict)
+	write(t, work, "new.txt", "untracked\n")
+	code(t, Stash(ctx, work, "", false), proto.CodeConflict) // untracked only, not asked for
+	write(t, work, "a.txt", "first\n")
+	if err := Stash(ctx, work, "first try", false); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, work, "a.txt") != "one\n" || read(t, work, "new.txt") != "untracked\n" {
+		t.Fatal("the stash took the wrong files")
+	}
+	write(t, work, "a.txt", "second\n")
+	if err := Stash(ctx, work, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "new.txt")); err == nil {
+		t.Fatal("an untracked file asked for stayed")
+	}
+	code(t, Stash(ctx, work, "two\nlines", false), proto.CodeInvalid)
+	list := stashes(t, work)
+	if len(list) != 2 || list[1].Message != "On main: first try" || list[0].Date == "" {
+		t.Fatalf("%+v", list)
+	}
+	first, second := list[1].ID, list[0].ID
+	if res, err := Unstash(ctx, work, first, true); err != nil || len(res.Conflicts) != 0 {
+		t.Fatal(res, err)
+	}
+	if read(t, work, "a.txt") != "first\n" || len(stashes(t, work)) != 2 {
+		t.Fatal("apply did not bring it back, or dropped it")
+	}
+	git(t, work, "checkout", "--", "a.txt")
+	if _, err := Unstash(ctx, work, second, false); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, work, "new.txt") != "untracked\n" || !slices.Equal(ids(stashes(t, work)), []string{first}) {
+		t.Fatal("pop did not bring it back, or kept it")
+	}
+	if err := DropStash(ctx, work, first); err != nil {
+		t.Fatal(err)
+	}
+	code(t, DropStash(ctx, work, first), proto.CodeNotFound)
+}
+
+func ids(list []proto.Stash) []string {
+	var out []string
+	for _, s := range list {
+		out = append(out, s.ID)
+	}
+	return out
+}
+
+// A pop that conflicts leaves the conflict to resolve and keeps the stash.
+func TestAConflictedPopKeepsTheStash(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "a.txt", "stashed\n")
+	if err := Stash(ctx, work, "", false); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "a.txt", "committed\n")
+	commitAll(t, work, "meanwhile")
+	id := stashes(t, work)[0].ID
+	res, err := Unstash(ctx, work, id, false)
+	if err != nil || len(res.Conflicts) != 1 || res.Conflicts[0].Path != "a.txt" {
+		t.Fatal(res, err)
+	}
+	if len(stashes(t, work)) != 1 {
+		t.Error("the stash was dropped though it did not apply")
+	}
+}
+
+// A checkout that is a subfolder of its repository stashes its own changes
+// and leaves the rest of the repository's alone.
+func TestASubfolderStashesOnlyItsOwnChanges(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/s.txt", "one\n")
+	commitAll(t, work, "sub")
+	write(t, work, "sub/s.txt", "mine\n")
+	write(t, work, "a.txt", "not mine\n")
+	if err := Stash(ctx, filepath.Join(work, "sub"), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, work, "sub/s.txt") != "one\n" || read(t, work, "a.txt") != "not mine\n" {
+		t.Error("the stash took more than the subfolder's changes")
+	}
+}
+
+// Before a switch writes the checkout over, the history keeps the files it may
+// change: those with changes and those that differ on the other branch. A
+// watch device is not told what is under way beyond a merge.
+func TestASwitchKeepsWhatItWritesOverAndWatchersSeeNothingNew(t *testing.T) {
+	work, _ := diverged(t, "", "theirs\n")
+	write(t, work, "c.txt", "mine\n")
+	srv := api.New(api.Options{})
+	h := &gitHistory{before: map[string]string{}}
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, h)
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	if e := owner.Call("vcs.switch", proto.SwitchParams{Branch: "other"}, nil); e != nil {
+		t.Fatal(e)
+	}
+	for _, f := range []string{"a.txt", "b.txt", "c.txt"} {
+		if _, kept := h.before[f]; !kept {
+			t.Errorf("%s was not kept first: %v", f, h.before)
+		}
+	}
+	git(t, work, "switch", "-q", "main")
+	write(t, work, "a.txt", "ours\n")
+	commitAll(t, work, "ours")
+	if _, err := CherryPick(ctx, work, "other"); err != nil {
+		t.Fatal(err)
+	}
+	var seen proto.StatusResult
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	if e := watch.Call("vcs.status", proto.CheckoutParams{}, &seen); e != nil {
+		t.Fatal(e)
+	}
+	if seen.Operation != "" || seen.MergeMessage != "" {
+		t.Errorf("a watcher was told %q, %q", seen.Operation, seen.MergeMessage)
+	}
+	if e := owner.Call("vcs.status", proto.CheckoutParams{}, &seen); e != nil || seen.Operation != proto.OperationCherryPick {
+		t.Errorf("the owner was told %q (%v)", seen.Operation, e)
+	}
+}
