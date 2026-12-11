@@ -121,6 +121,8 @@ Fixes:
   uploads. It deleted those before it answered, asking git about each
   checkout first, so with 30 such checkouts a start took 5 s; it now
   takes 25 ms and deletes them afterwards.
+- The window opens about 80 ms sooner when it starts the host. It looked
+  for the new host every 100 ms and now looks every 10 ms.
 
 ## v1.0.11 (11 December 2026)
 
