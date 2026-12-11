@@ -564,6 +564,18 @@ export interface LSPHover {
   range?: LSPRange;
 }
 
+export interface LSPInlayHint {
+  position: LSPPosition;
+  label: string;
+  kind?: string;
+  padLeft?: boolean;
+  padRight?: boolean;
+}
+
+export interface LSPInlayHints {
+  hints: LSPInlayHint[];
+}
+
 export interface LSPLocation {
   path: string;
   external: boolean;
@@ -582,6 +594,11 @@ export interface LSPPosition {
 }
 
 export interface LSPPositionParams extends PathParams, LSPPosition {
+}
+
+export interface LSPPrepareRename {
+  range: LSPRange;
+  placeholder: string;
 }
 
 export interface LSPRange {
@@ -606,6 +623,23 @@ export interface LSPServer extends CheckoutParams {
   state: LSPState;
   server: string;
   message?: string;
+}
+
+export interface LSPSignature {
+  label: string;
+  doc?: string;
+  params: LSPSpan[];
+}
+
+export interface LSPSignatureHelp {
+  signatures: LSPSignature[];
+  active: number;
+  parameter: number;
+}
+
+export interface LSPSpan {
+  start: number;
+  end: number;
 }
 
 export interface LSPStatusResult {
@@ -1364,7 +1398,10 @@ export interface Methods {
   "lsp.definition": { params: LSPPositionParams; result: LSPLocations };
   "lsp.references": { params: LSPPositionParams; result: LSPLocations };
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
+  "lsp.prepareRename": { params: LSPPositionParams; result: LSPPrepareRename };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
+  "lsp.signatureHelp": { params: LSPPositionParams; result: LSPSignatureHelp };
+  "lsp.inlayHints": { params: LSPRangeParams; result: LSPInlayHints };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
@@ -1529,7 +1566,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.definition": "owner",
   "lsp.references": "owner",
   "lsp.codeActions": "owner",
+  "lsp.prepareRename": "owner",
   "lsp.rename": "owner",
+  "lsp.signatureHelp": "owner",
+  "lsp.inlayHints": "owner",
   "lsp.completion": "owner",
   "lsp.format": "owner",
   "lsp.folds": "owner",

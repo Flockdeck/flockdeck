@@ -53,6 +53,15 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.rename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRenameParams) (proto.LSPAction, error) {
 		return m.Rename(ctx, q)
 	}))
+	srv.Handle("lsp.prepareRename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPPrepareRename, error) {
+		return m.PrepareRename(ctx, q)
+	}))
+	srv.Handle("lsp.signatureHelp", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPSignatureHelp, error) {
+		return m.SignatureHelp(ctx, q)
+	}))
+	srv.Handle("lsp.inlayHints", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRangeParams) (proto.LSPInlayHints, error) {
+		return m.InlayHints(ctx, q)
+	}))
 	srv.Handle("lsp.format", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPFormatParams) (proto.LSPEdits, error) {
 		return m.Format(ctx, q)
 	}))
