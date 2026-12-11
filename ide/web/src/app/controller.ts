@@ -138,6 +138,9 @@ export class Controller {
   readonly runs: Runs;
   readonly nav: Nav;
 
+  /** Names this window to the host, for as long as the page is open. */
+  readonly windowId = crypto.randomUUID();
+
   constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440) {
     this.transport = transport;
     this.storage = storage;

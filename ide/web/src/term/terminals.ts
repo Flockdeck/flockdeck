@@ -15,6 +15,7 @@ import { replayGate, watchStreamEnd } from "./replay.ts";
 import { watchTouch } from "./touch.ts";
 import { cleanPastes } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
+import { fitFont } from "./fit.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
 const decorations = (accent: string): ISearchOptions["decorations"] => ({
@@ -63,7 +64,21 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
 
   let stream: HostStream | undefined;
   const readies = new Set<() => void>();
+  // The PTY's size, and the window that chose it. The window that typed last
+  // sizes a terminal; the others show its columns without sending a size.
   let size: { cols: number; rows: number } | undefined;
+  let sizedBy: string | undefined;
+  const sizer = () => sizedBy === app.windowId;
+  // The text size this window would use, before any fitting.
+  let base = options(app.state.settings).fontSize;
+  const elsewheres = new Set<(elsewhere: boolean) => void>();
+  let elsewhere = false;
+  const tellElsewhere = () => {
+    const now = !!sizedBy && !sizer();
+    if (now === elsewhere) return;
+    elsewhere = now;
+    elsewheres.forEach((l) => l(now));
+  };
   let replay = replayGate(Infinity); // until the attach says how much
   let opened = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -78,18 +93,34 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     return true;
   });
 
-  const sendSize = () => {
-    if (app.readOnly || !size || (term.cols === size.cols && term.rows === size.rows)) return;
+  // Sends this window's size, once it is the one that sizes the terminal.
+  const sendSize = (claim = false) => {
+    if (app.readOnly || !size || !sizer()) return;
+    if (!claim && term.cols === size.cols && term.rows === size.rows) return;
     size = { cols: term.cols, rows: term.rows };
-    void app.transport.call("term.resize", { id, ...size }).catch(() => {});
+    void app.transport.call("term.resize", { id, ...size, by: app.windowId }).catch(() => {});
   };
+  // Typing makes this window the one that sizes the terminal.
+  const takeSize = () => {
+    if (app.readOnly || !size) return;
+    const claim = !sizer();
+    sizedBy = app.windowId;
+    fitNow();
+    sendSize(claim);
+    tellElsewhere();
+  };
+  const offResized = app.transport.on("term.resized", (r) => {
+    if (r.id !== id) return;
+    size = { cols: r.cols, rows: r.rows };
+    sizedBy = r.by;
+    fitNow();
+    tellElsewhere();
+  });
 
   term.onData((data) => {
     // xterm answers the queries in the replayed output; those are old.
     if (replay.replaying || app.readOnly) return;
-    // One PTY has one size, set by the last window to type.
-    fitNow();
-    sendSize();
+    takeSize();
     void app.transport.call("term.input", { id, data }).catch((e: Error) => fail(e.message));
   });
 
@@ -103,14 +134,22 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     Object.assign(term.options, rest);
     // The phone picks its own text size.
     if (!sameSize && app.state.width !== "phone") {
-      term.options.fontSize = fontSize;
+      base = fontSize;
       fitNow();
       if (element.isConnected) sendSize();
     }
   });
 
+  // The window that sizes the terminal fits it to its box. Another shows the
+  // PTY's columns and rows, shrinking its text to fit them across.
   const fitNow = () => {
-    if (element.isConnected && element.clientWidth > 0 && element.clientHeight > 0) fit.fit();
+    if (!element.isConnected || element.clientWidth === 0 || element.clientHeight === 0) return;
+    term.options.fontSize = base;
+    if (!size || sizer()) return fit.fit();
+    const fitted = fit.proposeDimensions();
+    if (!fitted) return;
+    term.options.fontSize = fitFont(base, fitted.cols, size.cols);
+    if (term.cols !== size.cols || term.rows !== size.rows) term.resize(size.cols, size.rows);
   };
 
   // again: the screen is drawn anew from the replay, once it starts to arrive.
@@ -122,6 +161,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         if (disposed || !wanted) return;
         const t: Terminal = r.terminal;
         size = { cols: t.cols, rows: t.rows };
+        sizedBy = t.sizedBy;
+        tellElsewhere();
         const s = (stream = app.transport.stream(r.stream));
         fail(undefined);
         readies.forEach((l) => l());
@@ -202,14 +243,16 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       };
     },
     setFontSize(px) {
-      if (term.options.fontSize === px) return;
-      term.options.fontSize = px;
+      if (base === px) return;
+      base = px;
       fitNow();
       if (element.isConnected) sendSize();
     },
-    takeSize() {
-      fitNow();
-      sendSize();
+    takeSize,
+    onSizedElsewhere(listener) {
+      elsewheres.add(listener);
+      listener(elsewhere);
+      return () => void elsewheres.delete(listener);
     },
     find(query, back) {
       const found = { decorations: decorations(token("--bl")) };
@@ -241,6 +284,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     dispose() {
       disposed = true;
       unsubscribe();
+      offResized();
       clearTimeout(timer);
       stream?.cancel();
       element.remove();

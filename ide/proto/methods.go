@@ -197,6 +197,7 @@ var Events = []Event{
 	{"lsp.status", LSPServer{}},
 	{"lsp.diagnostics", LSPFileDiagnostics{}},
 	{"check.changed", CheckRun{}},
+	{"term.resized", TermResized{}},
 	{"review.changed", CheckoutParams{}},
 	{"runs.changed", ProjectParams{}},
 	{"team.changed", TeamState{}},

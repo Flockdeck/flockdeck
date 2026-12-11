@@ -1226,6 +1226,14 @@ export interface TermResizeParams {
   id: string;
   cols: number;
   rows: number;
+  by?: string;
+}
+
+export interface TermResized {
+  id: string;
+  cols: number;
+  rows: number;
+  by?: string;
 }
 
 export interface Terminal {
@@ -1233,6 +1241,7 @@ export interface Terminal {
   title: string;
   cols: number;
   rows: number;
+  sizedBy?: string;
 }
 
 export interface TerminalSettings {
@@ -1472,6 +1481,7 @@ export interface Events {
   "lsp.status": LSPServer;
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
+  "term.resized": TermResized;
   "review.changed": CheckoutParams;
   "runs.changed": ProjectParams;
   "team.changed": TeamState;

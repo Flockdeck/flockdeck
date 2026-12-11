@@ -670,9 +670,13 @@ export class FakeHost {
         terminal().input += p.data;
         after.push(() => this.output(p.id, p.data === "\r" ? "\r\n$ " : p.data));
         return {};
-      case "term.resize":
-        Object.assign(terminal(), { cols: p.cols, rows: p.rows });
+      case "term.resize": {
+        const t = terminal();
+        if (t.cols === p.cols && t.rows === p.rows && t.sizedBy === p.by) return {};
+        Object.assign(t, { cols: p.cols, rows: p.rows, sizedBy: p.by });
+        after.push(() => this.emit("term.resized", { id: t.id, cols: t.cols, rows: t.rows, by: p.by }));
         return {};
+      }
       case "term.close":
         this.terminals.delete(terminal().id);
         return {};

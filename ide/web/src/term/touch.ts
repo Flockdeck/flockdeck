@@ -33,14 +33,14 @@ function scrollRows(host: HTMLElement, term: Xterm, rows: number, x: number, y: 
 
 /** Starts watching the host's touches and returns what stops it. */
 export function watchTouch(host: HTMLElement, term: Xterm): () => void {
-  let at: { x: number; y: number; last: number; moved: boolean } | undefined;
+  let at: { x: number; y: number; last: number; lastX: number; moved: boolean } | undefined;
   const rowHeight = () => {
     const row = host.querySelector(".xterm-rows > div");
     return row?.getBoundingClientRect().height || term.options.fontSize! * (term.options.lineHeight ?? 1);
   };
   const start = (e: TouchEvent) => {
     const t = e.touches[0];
-    at = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, last: t.clientY, moved: false } : undefined;
+    at = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, last: t.clientY, lastX: t.clientX, moved: false } : undefined;
   };
   const move = (e: TouchEvent) => {
     const t = e.touches[0];
@@ -48,6 +48,9 @@ export function watchTouch(host: HTMLElement, term: Xterm): () => void {
     if (!at.moved && Math.abs(t.clientY - at.y) < slop && Math.abs(t.clientX - at.x) < slop) return;
     at.moved = true;
     e.preventDefault();
+    // Wider than the screen when another window sized it: a drag also moves sideways.
+    host.scrollLeft += at.lastX - t.clientX;
+    at.lastX = t.clientX;
     const d = dragRows(at.last, t.clientY, rowHeight());
     at.last = d.last;
     if (d.rows) scrollRows(host, term, d.rows, t.clientX, t.clientY);

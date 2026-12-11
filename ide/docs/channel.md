@@ -264,7 +264,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
 | `term.input` | Owner | |
-| `term.resize` | Owner | |
+| `term.resize` | Owner | `by` names the window. The window that typed last sizes the terminal; the host keeps its name as `sizedBy` and sends `term.resized` to every window, and the others fit that size without sending one |
 | `term.close` | Owner | |
 | `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
 | `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Every change sends `runs.changed` with the project |

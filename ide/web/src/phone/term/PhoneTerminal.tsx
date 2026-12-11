@@ -8,6 +8,7 @@ import { attachToSession, restart } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
+import { sizedElsewhereText } from "../../term/fit.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes } from "./keys.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
 import "../cards/cards.css";
@@ -22,6 +23,7 @@ export function PhoneTerminal(p: { session: Session }) {
   const held = useRef<Held>(undefined);
   const picker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
+  const [elsewhere, setElsewhere] = useState(false);
   const [text, setText] = useState("");
   const [size, setSize] = useState(() => {
     const kept = Number(app.storage.getItem(sizeKey));
@@ -36,10 +38,12 @@ export function PhoneTerminal(p: { session: Session }) {
     held.current = t;
     t.setFontSize(size);
     const off = t.onError(setError);
+    const offSized = t.onSizedElsewhere(setElsewhere);
     const unmount = t.mount(box.current!);
     return () => {
       held.current = undefined;
       off();
+      offSized();
       unmount();
     };
   }, [id, epoch, everConnected]);
@@ -111,7 +115,10 @@ export function PhoneTerminal(p: { session: Session }) {
         </div>
       )}
       {id ? (
-        <div class="phone-term-box" data-terminal={id} ref={box} />
+        <>
+          <div class="phone-term-box" data-terminal={id} ref={box} />
+          {elsewhere && <p class="term-sized muted">{sizedElsewhereText(!app.watchOnly)}</p>}
+        </>
       ) : (
         // A session kept across a host restart has no process until resumed,
         // and nothing to type into.

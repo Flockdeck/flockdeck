@@ -67,6 +67,7 @@ type Term struct {
 	// released Windows pseudo console crashes the whole process.
 	mu         sync.Mutex
 	cols, rows int
+	sizedBy    string // the window that set cols and rows; see proto.TermResizeParams
 	released   bool
 
 	closeOnce sync.Once
@@ -228,7 +229,7 @@ func (t *Term) ExitCode() int {
 func (t *Term) Info() proto.Terminal {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return proto.Terminal{ID: t.id, Title: t.title, Cols: t.cols, Rows: t.rows}
+	return proto.Terminal{ID: t.id, Title: t.title, Cols: t.cols, Rows: t.rows, SizedBy: t.sizedBy}
 }
 
 // AttachBudget returns a reader of the terminal's output, starting with at
@@ -296,22 +297,26 @@ func (t *Term) drain() {
 	}
 }
 
-// Resize sets the terminal's size. It does nothing once the process has ended.
-func (t *Term) Resize(cols, rows int) error {
+// Resize sets the terminal's size, and by, the window that set it. changed
+// says whether either is new. It does nothing once the process has ended.
+func (t *Term) Resize(cols, rows int, by string) (changed bool, err error) {
 	if cols <= 0 || rows <= 0 {
-		return invalid("a terminal cannot be %d by %d", cols, rows)
+		return false, invalid("a terminal cannot be %d by %d", cols, rows)
 	}
 	cols, rows = clampSize(cols, rows)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.released || (cols == t.cols && rows == t.rows) {
-		return nil
+	if t.released || (cols == t.cols && rows == t.rows && by == t.sizedBy) {
+		return false, nil
 	}
-	if err := t.pty.Resize(cols, rows); err != nil {
-		return fmt.Errorf("term: resize: %w", err)
+	if cols != t.cols || rows != t.rows {
+		if err := t.pty.Resize(cols, rows); err != nil {
+			return false, fmt.Errorf("term: resize: %w", err)
+		}
+		t.cols, t.rows = cols, rows
 	}
-	t.cols, t.rows = cols, rows
-	return nil
+	t.sizedBy = by
+	return true, nil
 }
 
 // Close ends the process and everything it started, and removes the terminal
