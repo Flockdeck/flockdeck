@@ -357,6 +357,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `push.unsubscribe` | Watch | Needs a device; acts on the caller |
 | `push.set` | Watch | On the caller, or on any device for an Owner (8.8) |
 | `push.test` | Watch | On the caller, or on any device for an Owner; rate limited (8.8) |
+| `push.showing` | Watch | The sessions the calling window has on screen while its page is in view; kept until the connection closes (8.8) |
 | `remote.get` | Owner | |
 | `remote.set` | Owner | |
 | `remote.retry` | Owner | |
@@ -685,7 +686,7 @@ Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` al
 
 The relay posts only to the known push services, counts the calls against the account's notification limit, and stores no subscription. A push has no body, so there is nothing to encrypt and nothing about a project, command or session can be in it.
 
-The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. They are the only writing methods a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
+The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. They are the only writing methods a Watch device may call. The host sends a device at most one notification of each kind (waiting, finished, error) a minute, and none while remote access is off. One that comes within the minute is sent when the minute is up, a waiting one only if a session still waits then. No waiting notification is sent while a connected window shows that session with its page in view (`push.showing`). A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
 
 The endpoint is a capability held by the device, the host and, for the length of a call, the relay. Whoever holds it and has the relay's key can make the browser show the fixed notification, and nothing else.
 

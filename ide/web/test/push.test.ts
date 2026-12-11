@@ -7,6 +7,7 @@ import { Controller } from "../src/app/controller.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { watchPush } from "../src/notify/usePush.ts";
+import { reportShowing } from "../src/notify/showing.ts";
 import { settle } from "./fakedesk.ts";
 
 const until = async (ok: () => boolean) => {
@@ -253,6 +254,27 @@ test("a remote window clears its machine's notifications once nothing there wait
   page.visibilityState = "visible";
   page.dispatchEvent(new Event("visibilitychange"));
   await until(() => closed().length === 1);
+  stop();
+  app.dispose();
+  app.transport.close();
+});
+
+test("a window tells the host which sessions it has on screen, and none while the page is out of view", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage());
+  app.showing = () => [s.id];
+  const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
+  const stop = reportShowing(app, page as unknown as Document);
+  await until(() => host.showing?.[0] === s.id);
+  page.visibilityState = "hidden";
+  page.dispatchEvent(new Event("visibilitychange"));
+  await until(() => host.showing?.length === 0);
+  const sent = host.calls.filter((c) => c.method === "push.showing").length;
+  app.store.set({ cursor: { line: 2, col: 1 } });
+  await settle();
+  assert.equal(host.calls.filter((c) => c.method === "push.showing").length, sent, "nothing new, nothing sent");
   stop();
   app.dispose();
   app.transport.close();

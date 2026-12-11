@@ -69,6 +69,8 @@ func service(kinds proto.PushKinds) (*Service, *fakeRelay, *fakeDevices, *time.T
 	s := New(devices, nil)
 	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
+	// A notification held for its minute goes at once: the tests say when.
+	s.sleep = func(context.Context, time.Duration) bool { return true }
 	s.SetRelay(relay)
 	return s, relay, devices, &now
 }
@@ -214,5 +216,70 @@ func TestEndingASessionYourselfIsNotAFailure(t *testing.T) {
 	s.Wait()
 	if relay.count() != 0 {
 		t.Fatal("pushed a failure for a session its user ended")
+	}
+}
+
+// A second wait within the minute is held until the minute is up, not lost;
+// one that ended in the meantime is not said. Finished and waiting each have
+// their own minute.
+func TestHeldNotDropped(t *testing.T) {
+	relay := &flakyRelay{}
+	s, _, advance := retrying(t, relay)
+	s.devices.(*fakeDevices).subs["phone"] = trust.PushSub{Endpoint: endpoint, Kinds: proto.PushKinds{Waiting: true, Finished: true}}
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	s.Observe("session.changed", proto.Session{ID: "2", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != 2 {
+		t.Fatalf("a finished turn after a wait: sent %d, want 2", relay.count())
+	}
+	advance(30 * time.Second)
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWorking})
+	s.Observe("session.changed", proto.Session{ID: "2", State: proto.StateWaiting})
+	s.Wait()
+	if relay.count() != 3 {
+		t.Fatalf("a second wait within the minute: sent %d, want it held and sent", relay.count())
+	}
+	// Answered while it was held.
+	s.Observe("session.changed", proto.Session{ID: "2", State: proto.StateWorking})
+	held := make(chan struct{})
+	s.sleep = func(_ context.Context, d time.Duration) bool {
+		s.Observe("session.changed", proto.Session{ID: "3", State: proto.StateWorking})
+		close(held)
+		return true
+	}
+	s.Observe("session.changed", proto.Session{ID: "3", State: proto.StateWaiting})
+	<-held
+	s.Wait()
+	if relay.count() != 3 {
+		t.Fatalf("a wait that ended while held was sent")
+	}
+}
+
+// Nobody is told of a session someone has on screen, and a window that
+// closes no longer counts.
+func TestShownSessionIsNotPushed(t *testing.T) {
+	s, relay, _, _ := service(proto.PushKinds{Waiting: true})
+	srv := api.New(api.Options{})
+	Register(srv, s)
+	ctx, cancel := context.WithCancel(trust.Local(context.Background()))
+	look := connectAs(t, srv, ctx, proto.RoleOwner)
+	if e := look("push.showing", proto.PushShowingParams{Sessions: []string{"1"}}); e != nil {
+		t.Fatal(e)
+	}
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatal("a session on screen was pushed")
+	}
+	cancel()
+	for i := 0; i < 100 && func() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.showing) > 0 }(); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWorking})
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	if relay.count() != 1 {
+		t.Fatalf("after the window closed: sent %d, want 1", relay.count())
 	}
 }

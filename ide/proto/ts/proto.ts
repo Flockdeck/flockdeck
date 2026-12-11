@@ -830,6 +830,10 @@ export interface PushSetParams {
   kinds: PushKinds;
 }
 
+export interface PushShowingParams {
+  sessions: string[];
+}
+
 export interface PushStatus {
   key: string;
   self: string;
@@ -1446,6 +1450,7 @@ export interface Methods {
   "push.unsubscribe": { params: Empty; result: Empty };
   "push.set": { params: PushSetParams; result: Empty };
   "push.test": { params: IDParams; result: Empty };
+  "push.showing": { params: PushShowingParams; result: Empty };
   "remote.get": { params: Empty; result: RemoteState };
   "remote.set": { params: RemoteSetParams; result: RemoteState };
   "remote.retry": { params: Empty; result: Empty };
@@ -1615,6 +1620,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "push.unsubscribe": "watch",
   "push.set": "watch",
   "push.test": "watch",
+  "push.showing": "watch",
   "remote.get": "owner",
   "remote.set": "owner",
   "remote.retry": "owner",

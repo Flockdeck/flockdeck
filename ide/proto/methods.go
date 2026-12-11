@@ -151,6 +151,7 @@ var Methods = []Method{
 	watch("push.unsubscribe", Empty{}, Empty{}),
 	watch("push.set", PushSetParams{}, Empty{}),
 	watch("push.test", IDParams{}, Empty{}),
+	watch("push.showing", PushShowingParams{}, Empty{}),
 
 	owner("remote.get", Empty{}, RemoteState{}),
 	owner("remote.set", RemoteSetParams{}, RemoteState{}),

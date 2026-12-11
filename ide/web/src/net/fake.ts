@@ -105,6 +105,8 @@ export class FakeHost {
   notGit = false;
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
+  /** What a window last said it shows, by push.showing. */
+  showing: string[] | undefined;
   /** Methods that fail with unavailable, as a host that is busy or going away. */
   failing = new Set<string>();
   #links = new Set<Link>();
@@ -686,6 +688,9 @@ export class FakeHost {
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
       case "push.status":
         return this.push;
+      case "push.showing":
+        this.showing = p.sessions;
+        return {};
       case "push.unsubscribe":
         this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
         return {};
