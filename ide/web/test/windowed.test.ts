@@ -186,6 +186,20 @@ test("type-ahead in Changes finds a file that is not drawn", { timeout: 120000 }
   await until(() => document.activeElement === button("src/zeta.ts"));
 });
 
+test("a row focused while the list is short stays focused when it grows long and is scrolled away from", { timeout: 120000 }, async (t) => {
+  const paths = Array.from({ length: 290 }, (_, i) => `src/m${String(i).padStart(4, "0")}.ts`);
+  const { x, set, button, box } = await changesWith(t, paths);
+  const focused = button("src/m0005.ts")!;
+  focused.focus();
+  set([...paths, ...Array.from({ length: 20 }, (_, i) => `src/z${String(i).padStart(2, "0")}.ts`)]);
+  await x.app.refreshStatus();
+  await settled();
+  await scroll(box, 280 * rowHeight);
+  assert.ok(button("src/z19.ts"), "the rows in view are drawn");
+  assert.ok(focused.isConnected, "the focused row is still drawn");
+  assert.equal(document.activeElement, focused, "and still has the focus");
+});
+
 test("the focused row of a long list stays focused when rows are added above it", { timeout: 120000 }, async (t) => {
   const paths = Array.from({ length: 1000 }, (_, i) => `src/m${String(i).padStart(4, "0")}.ts`);
   const { x, set, button, box } = await changesWith(t, paths);

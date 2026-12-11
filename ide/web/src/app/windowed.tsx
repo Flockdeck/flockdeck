@@ -97,10 +97,13 @@ export function Windowed(p: {
     if (!long) return;
     const box = p.scroller.current;
     if (!box) return;
-    const onFocus = (e: FocusEvent) => {
-      const row = (e.target as HTMLElement).closest?.<HTMLElement>("[data-row]");
+    const keepRowOf = (el: Element | null) => {
+      const row = el?.closest?.<HTMLElement>("[data-row]");
       if (row && start.current?.parentElement?.contains(row)) setKeep(keyOf.current(Number(row.dataset.row)));
     };
+    const onFocus = (e: FocusEvent) => keepRowOf(e.target as Element);
+    // A row focused while the list was short is kept too, once it grows long.
+    keepRowOf(document.activeElement);
     box.addEventListener("scroll", update, { passive: true });
     box.addEventListener("focusin", onFocus);
     addEventListener("resize", update);
