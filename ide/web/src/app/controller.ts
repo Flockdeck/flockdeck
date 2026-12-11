@@ -21,7 +21,7 @@ import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed,
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
-import { memoryStorage, type Storage } from "./storage.ts";
+import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
 
@@ -144,7 +144,7 @@ export class Controller {
     this.buffers = new Buffers(transport);
     this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
-    const sizes = this.#json<{ toolWidth?: number; dockHeight?: number; dockOpen?: boolean }>("flockdeck.sizes") ?? {};
+    const sizes = (parseJSON(this.storage.getItem("flockdeck.sizes")) ?? {}) as { toolWidth?: number; dockHeight?: number; dockOpen?: boolean };
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "",
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
@@ -242,14 +242,6 @@ export class Controller {
 
   get project(): Project | undefined {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
-  }
-
-  #json<T>(key: string): T | undefined {
-    try {
-      return JSON.parse(this.storage.getItem(key) ?? "") as T;
-    } catch {
-      return undefined;
-    }
   }
 
   #connection(conn: ConnectionState): void {

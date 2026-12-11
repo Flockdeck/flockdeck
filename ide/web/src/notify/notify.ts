@@ -1,4 +1,4 @@
-import type { Storage } from "../app/storage.ts";
+import { parseJSON, type Storage } from "../app/storage.ts";
 // Notices that a session is waiting. The settings are this
 // client's own. A browser notification carries fixed text only: it can show on
 // a locked screen, so it names no project, command or session.
@@ -14,12 +14,8 @@ export interface NotifySettings {
 const key = "flockdeck.notify";
 
 export function readSettings(storage: Storage): NotifySettings {
-  try {
-    const v = JSON.parse(storage.getItem(key) ?? "{}") as Partial<NotifySettings>;
-    return { inApp: v.inApp !== false, browser: v.browser === true, finished: v.finished === true };
-  } catch {
-    return { inApp: true, browser: false, finished: false };
-  }
+  const v = (parseJSON(storage.getItem(key)) ?? {}) as Partial<NotifySettings>;
+  return { inApp: v.inApp !== false, browser: v.browser === true, finished: v.finished === true };
 }
 
 export const writeSettings = (storage: Storage, s: NotifySettings): void => storage.setItem(key, JSON.stringify(s));
