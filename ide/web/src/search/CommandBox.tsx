@@ -1,5 +1,5 @@
 // Files, sessions, actions, text in files and find in terminal.
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { plural, visible } from "../app/text.ts";
@@ -141,6 +141,7 @@ export function CommandBox() {
   const [regex, setRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [mask, setMask] = useMask(projectId);
+  const maskHint = useId();
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState<SearchState>("done");
   const field = useRef<HTMLInputElement>(null);
@@ -347,11 +348,16 @@ export function CommandBox() {
               <input
                 class="input command-mask"
                 aria-label="File mask"
+                aria-describedby={maskHint}
                 title="Files to search, such as *.go. ! leaves files out."
                 placeholder={`File mask: ${maskExample}`}
                 value={mask}
                 onInput={(e) => setMask(e.currentTarget.value)}
               />
+              {/* The title shows only on hover; this is read out with the field. */}
+              <span class="sr" id={maskHint}>
+                Such as {maskExample}. ! leaves files out.
+              </span>
               {!app.readOnly && (
                 <Button small variant="link" onClick={() => (close(), app.open({ kind: "replace", query, caseSensitive, wholeWord, regex }))}>
                   Replace...

@@ -53,6 +53,8 @@ test("search in files by whole word and by pattern", { timeout: 30000 }, async (
 
   // The file mask goes with the search, and the project keeps it.
   const mask = () => root.querySelector<HTMLInputElement>("input[aria-label='File mask']")!;
+  // How to write one is read out with the field, not only shown on hover.
+  assert.equal(root.querySelector(`#${mask().getAttribute("aria-describedby")}`)?.textContent, "Such as *.go, !vendor/. ! leaves files out.");
   await settled(() => {
     mask().value = "*.ts, !gen/";
     mask().dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
