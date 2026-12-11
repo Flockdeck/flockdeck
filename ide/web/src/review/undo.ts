@@ -33,7 +33,7 @@ export function hunksOf(f: DiffFile): Hunk[] {
 export const hunkBody = (h: Hunk) => h.lines.map((l) => `${l.sign}${l.text}`).join("\n");
 
 /** "lines 12 to 18": where the hunk is in the file on the branch. */
-function where(h: Hunk): string {
+export function where(h: Hunk): string {
   const now = h.lines.filter((l) => l.sign !== "-").map((l) => l.line);
   if (now.length === 0) return `near line ${h.lines[0]!.line}`;
   const [a, b] = [Math.min(...now), Math.max(...now)];

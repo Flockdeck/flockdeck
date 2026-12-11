@@ -12,7 +12,8 @@ import { useChecks, useMerge } from "./use.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
 import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
-import { askUndoHunk, hunksOf } from "./undo.ts";
+import { askUndoHunk, hunksOf, where } from "./undo.ts";
+import { visible } from "../app/text.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -176,6 +177,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                     <span class="grow">{f.path}</span>
                     <Checkbox
                       label="Viewed"
+                      name={`${visible(f.path)} viewed`}
                       checked={isViewed(viewed, f)}
                       onChange={(on) => {
                         const r = setViewed(app.storage, key, viewed, f, on);
@@ -195,7 +197,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                     <Fragment key={i}>
                       {hunk && f.path && !app.whyReadOnly && (
                         <div class="branch-hunk-bar">
-                          <Button small variant="link" onClick={() => askUndoHunk(app, projectId!, checkout, merge, f.path, hunk)}>
+                          <Button small variant="link" label={`Undo this change to ${visible(f.path)}, ${where(hunk)}...`} onClick={() => askUndoHunk(app, projectId!, checkout, merge, f.path, hunk)}>
                             Undo this change...
                           </Button>
                         </div>

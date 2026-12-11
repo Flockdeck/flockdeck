@@ -534,3 +534,25 @@ test("the phone's branch diff has no link to the desk's checks tab", { timeout: 
   // The checks are on the phone's Review already; the link opened desk tabs the phone does not show.
   assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show checks"), false);
 });
+
+test("each Viewed box and Undo button of a branch diff says which file and lines it is for", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 });
+  host.merge = {
+    ...host.merge,
+    diff: "diff --git a/n.txt b/n.txt\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\ndiff --git a/m.txt b/m.txt\n@@ -1 +1 @@\n-a\n+b\n",
+  };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show the diff"));
+  await settled(() => button(view.root, "Show the diff").click());
+  await until(() => view.root.querySelectorAll(".branch-hunk-bar button").length === 2);
+  const boxes = [...view.root.querySelectorAll<HTMLInputElement>(".diff-file-head input[type=checkbox]")].map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(boxes, ["n.txt viewed", "m.txt viewed"]);
+  const undos = [...view.root.querySelectorAll(".branch-hunk-bar button")].map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(undos, ["Undo this change to n.txt, lines 14 to 16...", "Undo this change to m.txt, line 1..."]);
+});
