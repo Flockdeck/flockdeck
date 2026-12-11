@@ -4,6 +4,7 @@
 import type { Session, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import { useLoad } from "../app/load.ts";
+import { useStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { checkoutName } from "../sessions/model.ts";
@@ -17,6 +18,19 @@ export const useBranches = (app: Controller, projectId: string | undefined): str
     [projectId],
     { skip: !projectId || app.watchOnly, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
   ).value ?? [];
+
+/**
+ * The project's worktrees from the window's forecast, with what can be done to
+ * them; no actions until the list is read. The desk's page and the phone's
+ * share it.
+ */
+export function useTrees(app: Controller, projectId: string | undefined, sessions: Session[], fail: (message: string) => void) {
+  const forecast = useStore(app.forecast.store);
+  const branches = useBranches(app, projectId);
+  const list = forecast.projectId === projectId ? forecast.list : undefined;
+  const act = list && projectId ? treeActions(app, { projectId, list, branches, sessions, fail }) : undefined;
+  return { error: forecast.error, list, act };
+}
 
 export interface TreeContext {
   projectId: string;
@@ -123,5 +137,5 @@ export function treeActions(app: Controller, c: TreeContext) {
       },
     });
 
-  return { stale, prune, nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
+  return { projectId, list, branches, stale, prune, nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
 }

@@ -1,15 +1,13 @@
 // Worktrees and overlap.
-import type { Overlap, Worktree } from "../../../proto/ts/proto.ts";
+import type { Worktree } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { useStore } from "../app/store.ts";
 import { checkoutName } from "../sessions/model.ts";
-import { treeActions, useBranches } from "./actions.ts";
+import { useTrees } from "./actions.ts";
 import { NewWorktree } from "./NewWorktree.tsx";
-import { StaleBehind, behindText, landFirst, orderText, shared, sharedText, sharedTitle, stateText } from "./model.ts";
-import { baseOf } from "../files/ops.ts";
+import { StaleBehind, behindText, landFirst, orderOf, orderText, overlapText, shared, sharedFilesText, sharedText, sharedTitle, stateText } from "./model.ts";
 import { visible } from "../app/text.ts";
 
 export function Trees() {
@@ -20,23 +18,13 @@ export function Trees() {
   const menu = useMenu();
 
   // The worktrees and their forecast are the window's, read as they change.
-  const forecast = useStore(app.forecast.store);
-  // A worktree is made on a new branch, so its name is checked against them all.
-  const branches = useBranches(app, projectId);
+  const trees = useTrees(app, projectId, sessions, (m) => action.setError(m));
 
   const overlaps = shared(sessions.filter((s) => s.projectId === projectId));
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
-  const list = forecast.projectId === projectId ? forecast.list : undefined;
-  if (!list) return forecast.error ? <div class="page field-error">{forecast.error}</div> : <Loading text="Loading worktrees..." />;
-  const error = action.error ?? forecast.error;
-
-  const act = treeActions(app, {
-    projectId: projectId!,
-    list,
-    branches,
-    sessions,
-    fail: (m) => action.setError(m),
-  });
+  const { list, act } = trees;
+  if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;
+  const error = action.error ?? trees.error;
   const { nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove } = act;
   // What a row offers, for its buttons and its menu alike. A merged, clean
   // branch with nothing running in it is there to be removed, not opened.
@@ -57,15 +45,6 @@ export function Trees() {
     copyItem("Copy path", w.path, (t) => app.say(t)),
     ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!removeBlocked(w), run: () => void remove(w) }] : []),
   ];
-
-  // What a row shares with another working tree.
-  const overlapText = (o: Overlap, path: string) => {
-    const other = visible(nameOf(o.a === path ? o.b : o.a));
-    const files = o.conflicts ?? o.files;
-    const what = files.length === 1 ? visible(baseOf(files[0]!)) : `${files.length} files`;
-    return o.conflicts ? `will conflict with ${other} in ${what}` : `${what} shared with ${other}`;
-  };
-  const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map((f) => visible(baseOf(f))) ?? [];
 
   return (
     <div class="page worktrees">
@@ -105,6 +84,8 @@ export function Trees() {
         <tbody>
           {list.worktrees.map((w) => {
             const mine = list.overlaps.filter((o) => o.a === w.path || o.b === w.path);
+            const order = orderOf(list, w.path);
+            const sharedFiles = sharedFilesText(overlaps, w.path);
             return (
               <tr key={w.path} onContextMenu={(e) => menu.open(e, rowItems(w))}>
                 <td title={visible(w.path)}>{checkoutName({ checkout: w.path })}</td>
@@ -115,20 +96,14 @@ export function Trees() {
                   {behindText(w, projectBranch) && <div class={w.behind! >= StaleBehind ? "is-waiting" : undefined}>{behindText(w, projectBranch)}</div>}
                 </td>
                 <td class="is-waiting">
-                  {sharedIn(w.path).length > 0 && <div>{sharedIn(w.path).join(", ")} shared</div>}
+                  {sharedFiles && <div>{sharedFiles}</div>}
                   {mine.map((o) => (
                     <div key={o.a + o.b} title={o.files.join("\n")}>
-                      {overlapText(o, w.path)}
+                      {overlapText(o, w.path, nameOf)}
                     </div>
                   ))}
                 </td>
-                <td class={list.order?.find((o) => o.path === w.path)?.clean === false ? "is-waiting" : undefined}>
-                  {orderText(
-                    list.order?.find((o) => o.path === w.path),
-                    nameOf,
-                    projectBranch,
-                  )}
-                </td>
+                <td class={order?.clean === false ? "is-waiting" : undefined}>{orderText(order, nameOf, projectBranch)}</td>
                 <td class="table-actions">
                   {opensSession(w) && (
                     <Button small disabledReason={why} onClick={() => openSession(w)}>
@@ -161,7 +136,7 @@ export function Trees() {
           })}
         </tbody>
       </table>
-      <NewWorktree projectId={projectId!} list={list} branches={branches} act={act} />
+      <NewWorktree act={act} />
       {error && (
         <ErrorText>
           {error}
