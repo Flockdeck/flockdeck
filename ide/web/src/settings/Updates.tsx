@@ -100,7 +100,7 @@ export function Updates() {
       <Switch
         label="Check once a day"
         checked={settings.updateCheck}
-        disabled={app.readOnly}
+        disabledReason={app.whyReadOnly}
         onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
       />
       <Row label="Restart Flockdeck" help="Sessions stop and can be resumed.">

@@ -9,7 +9,7 @@ import { upload } from "../../sessions/actions.ts";
 import { branchError, efforts, imageTypes, models, permissionModes, termSize } from "../../sessions/model.ts";
 import { optionsLine, startBlocked, suggestBranch } from "./rules.ts";
 import { withDetail } from "../../app/text.ts";
-import { raiseText } from "../../devices/model.ts";
+import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
 
@@ -20,7 +20,7 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
   if (app.watchOnly)
     return (
       <div class="phone-page">
-        <p>This device can only watch.</p>
+        <p>{ownerOnly}.</p>
         <p class="muted">{raiseText(app.machine)}</p>
       </div>
     );
@@ -66,7 +66,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [role, setRole] = useState("");
-  const roles = useRoles();
+  const roles = useRoles() ?? [];
   const [worktree, setWorktree] = useState(true);
   const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
@@ -176,7 +176,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Button variant="primary" busyLabel={starting.busy ? "Starting..." : undefined} disabledReason={blocked} onClick={start}>
-        Start
+        Start session
       </Button>
       {/* A tooltip is not seen on a touch screen. */}
       {blocked && <p class="muted">{blocked}</p>}
@@ -222,8 +222,8 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
           {error}
         </pre>
       )}
-      {!list && !error && <Placeholder>Loading...</Placeholder>}
-      {list?.length === 0 && <Placeholder>No earlier conversations</Placeholder>}
+      {!list && !error && <Placeholder>Loading sessions...</Placeholder>}
+      {list?.length === 0 && <Placeholder>No earlier conversations.</Placeholder>}
       {list?.map((c) => (
         <div class="phone-earlier" key={c.conversationId}>
           <span>

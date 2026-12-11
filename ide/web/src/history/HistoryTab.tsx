@@ -1,7 +1,7 @@
 // The local history of a file, and of a folder's files, deleted ones too.
 import { useState } from "preact/hooks";
 import "./history.css";
-import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { Banner, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { onFilesChanged } from "../compare/follow.ts";
@@ -12,6 +12,7 @@ import { baseOf } from "../files/ops.ts";
 import { plural, visible } from "../app/text.ts";
 import type { HistoryEntry, HistoryFile } from "../../../proto/ts/proto.ts";
 import { authorLabel, entryLabel, readNow, readVersion, whenLabel } from "./model.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> }) {
   const app = useApp();
@@ -59,9 +60,9 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
       <div class="history-compare">
         <div class="history-bar">
           <span class="muted">Left: {entryLabel(shown)}. Right: the file now.</span>
-          <Button small disabledReason={app.whyReadOnly} onClick={() => restore(shown)}>
+          <OwnerButton small onClick={() => restore(shown)}>
             Restore this version
-          </Button>
+          </OwnerButton>
         </div>
         {texts.error ? (
           <Banner tone="error" title="Cannot show this version">{texts.error}</Banner>

@@ -356,6 +356,17 @@ func (b *Book) latest(dir, rel string) (Entry, int) {
 	return Entry{}, -1
 }
 
+// Latest is the id of a file's newest version, or "" when none is kept.
+func (b *Book) Latest(dir, rel string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e, i := b.latest(dir, rel)
+	if i < 0 {
+		return ""
+	}
+	return e.ID
+}
+
 // File returns a file's versions, newest first.
 func (b *Book) File(dir, rel string) []Entry {
 	b.mu.Lock()

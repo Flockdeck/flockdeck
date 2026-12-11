@@ -209,7 +209,7 @@ test("a bisect is marked by hand until it names the first bad commit, offers no 
   await settled(() => startBisect(app, { projectId, checkout: "" }, "a".repeat(40)));
   assert.deepEqual(sent(host, "vcs.bisectStart"), [{ projectId, checkout: "", good: "a".repeat(40) }]);
   await until(() => /Testing dddddddd\. 4 commits left to look at\./.test(view.root.textContent!));
-  assert.ok(![...view.root.querySelectorAll("button")].some((b) => /Continue|^Commit/.test(b.textContent!)) || button(view.root, "Commit 0").disabled, "nothing continues a bisect");
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => /Continue|^Commit/.test(b.textContent!)) || button(view.root, "Commit").disabled, "nothing continues a bisect");
   assert.match(view.root.querySelector(".card [role=status]")!.textContent!, /4 commits left/);
   await settled(() => button(view.root, "Bad").click());
   const good = button(view.root, "Good");

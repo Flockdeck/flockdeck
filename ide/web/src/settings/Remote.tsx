@@ -105,7 +105,7 @@ export function Remote() {
         label="Remote access"
         checked={state.enabled}
         saving={busy}
-        disabled={app.readOnly || (!state.enabled && !state.local)}
+        disabledReason={app.whyReadOnly} disabled={(!state.enabled && !state.local)}
         onChange={(on) => (on ? set(true) : setAsking("off"))}
       />
       <p class="muted" aria-live="polite">

@@ -15,6 +15,7 @@ import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 // The role a team starts with, if the project has one of this name.
 const managerRole = "manager";
@@ -50,10 +51,12 @@ function useNodes() {
   const app = useApp();
   const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn");
   const team = useTeam();
-  const roles = useRoles([team], app.watchOnly);
+  const read = useRoles([team], app.watchOnly);
+  // Until the roles are read, none is known to start helpers, nor known not to.
+  const roles = read ?? [];
   const nodes = projectId ? tree(sessions, team?.helpers ?? [], projectId) : [];
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
-  return { team, roles, nodes, roleName, projectId, sessions };
+  return { team, roles, rolesRead: read !== undefined, nodes, roleName, projectId, sessions };
 }
 
 /** The dot of a node, in the shapes the session list uses. */
@@ -69,7 +72,6 @@ export function TeamTool() {
   const app = useApp();
   useAppPick("conn");
   const { nodes, roleName, sessions } = useNodes();
-  const why = app.whyReadOnly;
   const lines = useRef<HTMLDivElement>(null);
   useRoving(lines, ".team-line");
   const arrows = (e: KeyboardEvent) => {
@@ -97,9 +99,9 @@ export function TeamTool() {
         ))}
       </div>
       <div class="tool-foot tool-foot-ruled">
-        <Button variant="primary" disabledReason={why} onClick={() => app.open({ kind: "newSession" })}>
+        <OwnerButton variant="primary" onClick={() => app.open({ kind: "newSession" })}>
           New session
-        </Button>
+        </OwnerButton>
         {!app.watchOnly && (
           <Button
             onClick={() => {
@@ -118,7 +120,7 @@ export function TeamTool() {
 export function TeamTab() {
   const app = useApp();
   useAppPick("conn");
-  const { team, roles, nodes, roleName, projectId, sessions } = useNodes();
+  const { team, roles, rolesRead, nodes, roleName, projectId, sessions } = useNodes();
   const [picked, setPicked] = useState<string>();
   const [task, setTask] = useState("");
   const starting = useAction();
@@ -184,16 +186,16 @@ export function TeamTab() {
             <b>Start a team</b>
             <TextArea label="Describe the work for the manager to split up" value={task} onInput={setTask} />
             <div class="actions">
-              <Button
+              <OwnerButton
                 variant="primary"
-                disabledReason={why ?? (starting.busy ? "Starting..." : !manager ? noManagerText : !task.trim() ? "Describe the work" : undefined)}
+                disabledReason={starting.busy ? "Starting..." : !rolesRead ? "Reading roles..." : !manager ? noManagerText : !task.trim() ? "Describe the work" : undefined}
                 onClick={start}
               >
                 {starting.busy ? "Starting..." : "Start manager session"}
-              </Button>
+              </OwnerButton>
             </div>
             {/* What to change is named, not only that nothing can start. */}
-            {!manager && !why && <span class="muted">{noManagerText}</span>}
+            {rolesRead && !manager && !why && <span class="muted">{noManagerText}</span>}
             {starting.error && <ErrorText>{starting.error}</ErrorText>}
           </div>
         )}

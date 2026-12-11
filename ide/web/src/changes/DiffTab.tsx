@@ -14,6 +14,7 @@ import { Half, type Pick } from "./DiffRows.tsx";
 
 import { shortId } from "../gitlog/model.ts";
 import { plural, visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 
 const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
@@ -171,16 +172,15 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
                   {actions.map((a) => {
                     const some = byHunk[n]?.length ?? 0;
                     return (
-                      <Button
+                      <OwnerButton
                         key={a}
                         small
                         variant="link"
                         label={some > 0 ? `${hunkVerb[a]} ${plural(some, "picked line")} of hunk ${n + 1} of ${hunkCount}` : `${hunkVerb[a]} hunk ${n + 1} of ${hunkCount}`}
-                        disabledReason={app.whyReadOnly}
                         onClick={() => runHunk(a, n)}
                       >
                         {some > 0 ? `${hunkVerb[a]} ${plural(some, "line")}${a === "revert" ? "..." : ""}` : hunkLabel[a]}
-                      </Button>
+                      </OwnerButton>
                     );
                   })}
                 </div>

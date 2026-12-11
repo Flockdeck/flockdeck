@@ -13,6 +13,7 @@ import { useRoving } from "../app/roving.ts";
 import { fileKey, type FileRef } from "../files/buffers.ts";
 import { hasServer } from "../editor/lsp/model.ts";
 import { caretRow, filterRows, holderText, symbolsAt, treeRows, type SymbolRow } from "./model.ts";
+import { ownerOnly } from "../devices/model.ts";
 
 // How long typing pauses before the structure is read again.
 const typingPause = 600;
@@ -24,7 +25,7 @@ export function StructureTool() {
   const body = () => {
     if (tab?.kind !== "file") return <Placeholder>Open a file to see its structure.</Placeholder>;
     if (!hasServer(tab.path)) return <Placeholder>No language server reads this file.</Placeholder>;
-    if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
+    if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
     const ref = app.fileRef(tab);
     return <FileStructure key={fileKey(ref)} file={ref} caret={cursor && { line: cursor.line - 1, character: cursor.col - 1 }} />;
   };

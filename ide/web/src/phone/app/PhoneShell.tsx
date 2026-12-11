@@ -198,7 +198,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
   return (
     <div class="phone">
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
-        <span>{p.offline ? "offline" : remote ? "encrypted" : "local network"}</span>
+        <span>{p.offline ? "offline" : remote ? "encrypted" : "this computer"}</span>
       </div>
       <header class="phone-head">
         {!screen && <Logo />}

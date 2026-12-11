@@ -1,6 +1,7 @@
 // Open a folder, switch, rename and close.
 import { useState } from "preact/hooks";
-import { Button, Input } from "../controls/index.ts";
+import { Button, ErrorText, Input } from "../controls/index.ts";
+import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { copyItem, useMenu } from "../app/bits.tsx";
@@ -8,6 +9,7 @@ import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 import { raiseText } from "../devices/model.ts";
 import { visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 /** A field for a folder's path, and Open. The phone's Start uses it too. */
 export function OpenFolder(p: { label: string }) {
@@ -50,6 +52,53 @@ function SessionCount({ sessions }: { sessions: Session[] }) {
   );
 }
 
+/** How many recently closed projects the tab offers to reopen. */
+export const shownClosed = 10;
+
+/** The projects closed most recently, newest first, each with Reopen. The host keeps more. */
+function RecentlyClosed() {
+  const app = useApp();
+  const { projects } = useAppPick("projects", "conn");
+  const opening = useAction<string>();
+  // Read again as the list changes: a close adds one, an open takes one away.
+  const closed = useLoad(() => app.transport.call("projects.closed", {}).then((r) => r.projects), [projects], { skip: app.watchOnly });
+  const recent = [...(closed.value ?? [])].reverse().slice(0, shownClosed);
+  if (app.watchOnly || recent.length === 0) return null;
+  return (
+    <section class="recently-closed">
+      <h3>Recently closed</h3>
+      {opening.error && <ErrorText>{opening.error}</ErrorText>}
+      <table class="table">
+        <tbody>
+          {recent.map((x) => (
+            <tr key={x.id}>
+              <td>{x.name}</td>
+              <td>
+                <code>{visible(x.root)}</code>
+              </td>
+              <td class="table-actions">
+                <OwnerButton
+                  small
+                  label={`Reopen ${x.name}`}
+                  busyLabel={opening.busy === x.id ? "Opening..." : undefined}
+                  onClick={() =>
+                    void opening.run(async () => {
+                      const failed = await app.openProject(x.root);
+                      if (failed) throw new Error(failed);
+                    }, x.id)
+                  }
+                >
+                  Reopen
+                </OwnerButton>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export function ProjectsTab() {
   const app = useApp();
   const { projects = [], sessions = [], projectId } = useAppPick("projects", "sessions", "projectId", "conn");
@@ -60,7 +109,7 @@ export function ProjectsTab() {
   return (
     <div class="page">
       {menu.node}
-      <OpenFolder label="Open a folder" />
+      {!app.watchOnly && <OpenFolder label="Open a folder" />}
       <table class="table">
         <thead>
           <tr>
@@ -80,8 +129,8 @@ export function ProjectsTab() {
               onContextMenu={(e) =>
                 menu.open(e, [
                   { label: "Open", run: () => app.switchProject(x.id) },
-                  { label: "Rename...", disabled: !!why, run: () => rename(x.id, x.name) },
-                  { label: "Close", disabled: !!why, run: () => void app.closeProject(x.id) },
+                  { label: "Rename...", owner: true, disabled: !!why, run: () => rename(x.id, x.name) },
+                  { label: "Close", owner: true, disabled: !!why, run: () => void app.closeProject(x.id) },
                   copyItem("Copy path", x.root, (t) => app.say(t)),
                 ])
               }
@@ -98,17 +147,18 @@ export function ProjectsTab() {
                 <SessionCount sessions={sessions.filter((s) => s.projectId === x.id && s.state !== "exited")} />
               </td>
               <td class="table-actions">
-                <Button small disabledReason={why} onClick={() => rename(x.id, x.name)}>
+                <OwnerButton small onClick={() => rename(x.id, x.name)}>
                   Rename
-                </Button>
-                <Button small disabledReason={why} onClick={() => void app.closeProject(x.id)}>
+                </OwnerButton>
+                <OwnerButton small onClick={() => void app.closeProject(x.id)}>
                   Close
-                </Button>
+                </OwnerButton>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      <RecentlyClosed />
     </div>
   );
 }

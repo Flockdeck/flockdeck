@@ -350,7 +350,7 @@ test("a rebase under way is continued from its card, and the commit box waits fo
   host.operation = "rebase";
   await settled(() => app.refreshStatus());
   assert.ok(view.root.textContent!.includes("Rebase in progress"));
-  assert.equal(button(view.root, "Commit 0").getAttribute("aria-disabled") ?? String(button(view.root, "Commit 0").disabled), "true");
+  assert.equal(button(view.root, "Commit").getAttribute("aria-disabled") ?? String(button(view.root, "Commit").disabled), "true");
   await settled(() => button(view.root, "Continue rebase").click());
   assert.equal(sent(host, "vcs.continue").length, 1);
   assert.ok(!view.root.textContent!.includes("Rebase in progress"));

@@ -9,6 +9,7 @@ import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
 import { loadScriptOffers, type ScriptOffer } from "./scripts.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 const blank: RunConfig = { id: "", name: "", command: "" };
 
@@ -63,7 +64,6 @@ export function RunsTab() {
   const { runs, runsUnreadable, lastRun, projectId } = useAppPick("runs", "runsUnreadable", "lastRun", "projectId", "conn");
   const keys = useKeys();
   const [editing, setEditing] = useState<RunConfig>();
-  const why = app.whyReadOnly;
   if (!projectId) return <Placeholder>Open a project to run its commands.</Placeholder>;
   return (
     <div class="page">
@@ -107,21 +107,21 @@ export function RunsTab() {
                 </td>
                 <td>{r.folder || "top"}</td>
                 <td class="table-actions">
-                  <Button small label={`Run ${r.name}`} disabledReason={why} onClick={() => void app.runs.start(r)}>
+                  <OwnerButton small label={`Run ${r.name}`} onClick={() => void app.runs.start(r)}>
                     Run
-                  </Button>
-                  <Button small label={`Run ${r.name} in the test runner`} disabledReason={why ?? whyNoTests(r)} onClick={() => void app.tests.start(r)}>
+                  </OwnerButton>
+                  <OwnerButton small label={`Run ${r.name} in the test runner`} disabledReason={whyNoTests(r)} onClick={() => void app.tests.start(r)}>
                     Test
-                  </Button>
-                  <Button small label={`Run ${r.name} with coverage`} disabledReason={why ?? whyNoCoverage(r)} onClick={() => void app.tests.start(r, undefined, true)}>
+                  </OwnerButton>
+                  <OwnerButton small label={`Run ${r.name} with coverage`} disabledReason={whyNoCoverage(r)} onClick={() => void app.tests.start(r, undefined, true)}>
                     Coverage
-                  </Button>
-                  <Button small label={`Debug ${r.name}`} disabledReason={why ?? whyNoDebug(r)} onClick={() => void app.debug.start(r)}>
+                  </OwnerButton>
+                  <OwnerButton small label={`Debug ${r.name}`} disabledReason={whyNoDebug(r)} onClick={() => void app.debug.start(r)}>
                     Debug
-                  </Button>
-                  <Button small label={`Edit ${r.name}`} disabledReason={why} onClick={() => setEditing(r)}>
+                  </OwnerButton>
+                  <OwnerButton small label={`Edit ${r.name}`} onClick={() => setEditing(r)}>
                     Edit
-                  </Button>
+                  </OwnerButton>
                 </td>
               </tr>
             ))}
@@ -129,9 +129,9 @@ export function RunsTab() {
         </table>
       )}
       <div class="actions">
-        <Button disabledReason={why} onClick={() => setEditing(blank)}>
+        <OwnerButton onClick={() => setEditing(blank)}>
           New run configuration
-        </Button>
+        </OwnerButton>
       </div>
       <ScriptOffers />
       {editing && <RunDialog run={editing} done={() => setEditing(undefined)} />}
@@ -188,9 +188,9 @@ function ScriptOffers() {
                     <code>{visible(o.command)}</code>
                   </td>
                   <td class="table-actions">
-                    <Button small label={`Add ${visible(o.script)}`} disabledReason={app.whyReadOnly} onClick={() => add(o)}>
+                    <OwnerButton small label={`Add ${visible(o.script)}`} onClick={() => add(o)}>
                       Add
-                    </Button>
+                    </OwnerButton>
                   </td>
                 </tr>
               ))}

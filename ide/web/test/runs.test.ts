@@ -95,7 +95,7 @@ test("a watching device sees the names, and neither the commands nor a way to ru
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
   assert.doesNotMatch(view.root.textContent!, /secret/);
-  assert.ok(button(view.root, "Run").disabled);
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Run"), "a watching device is offered Run");
 });
 
 test("configurations the host could not read are said once, with where the file is kept", async (t) => {

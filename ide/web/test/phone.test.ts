@@ -588,3 +588,18 @@ test("the phone's search reads the project's file names again after changes on d
   await until(() => view.root.textContent!.includes("new19.ts"));
   assert.equal(reads(), 2, "a search reads them once");
 });
+
+test("the phone's status line says this computer when the page is not remote, and encrypted when it is", async (t) => {
+  const { Frame } = await import("../src/phone/app/PhoneShell.tsx");
+  const { createNav } = await import("../src/phone/app/nav.ts");
+  const { RemoteContext } = await import("../src/devices/Remote.tsx");
+  const status = async (remote: boolean) => {
+    const frame = h(Frame, { nav: createNav(), title: "desk", children: null });
+    const remoteInfo = { machineId: "m", leave: () => {}, forget: () => {}, trouble: undefined };
+    const view = await mount(remote ? h(RemoteContext.Provider, { value: remoteInfo }, frame) : frame);
+    t.after(() => view.unmount());
+    return view.root.querySelector(".phone-status")!.textContent;
+  };
+  assert.equal(await status(false), "this computer");
+  assert.equal(await status(true), "encrypted");
+});

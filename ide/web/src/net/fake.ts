@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -184,6 +184,15 @@ export class FakeHost {
   notGit = false;
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
+  /** Methods whose calls wait for release(), as a slow host's would. */
+  holding = new Set<string>();
+  #held: (() => void)[] = [];
+
+  /** Answers the calls held so far, and holds no more. */
+  release(): void {
+    this.holding.clear();
+    for (const answer of this.#held.splice(0)) answer();
+  }
   /** What a window last said it shows, by push.showing. */
   showing: string[] | undefined;
   /** Methods that fail with unavailable, as a host that is busy or going away. */
@@ -344,6 +353,7 @@ export class FakeHost {
     if (!f) return this.#drop(link);
     if (f.type === FrameControl) {
       const { id, method, params } = JSON.parse(text(f.payload));
+      if (this.holding.has(method)) return void this.#held.push(() => this.#receive(link, bytes));
       this.calls.push({ method, params });
       try {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
@@ -396,6 +406,10 @@ export class FakeHost {
 
   #newestKept(projectId: string, path: string): string | undefined {
     return (this.history.get(projectId) ?? []).findLast((v) => v.entry.path === path)?.text;
+  }
+
+  #newestEntry(projectId: string, path: string): HistoryEntry | undefined {
+    return (this.history.get(projectId) ?? []).findLast((v) => v.entry.path === path)?.entry;
   }
 
   /** The word at a place of a file, as the editor or the disk has it. */
@@ -537,7 +551,7 @@ export class FakeHost {
         };
       case "files.replace": {
         const files = this.#project(p.projectId);
-        const replaced: { path: string; count: number }[] = [];
+        const replaced: ReplacedFile[] = [];
         const refused: { path: string; reason: string }[] = [];
         for (const pick of p.files as { path: string; version: string; matches: number[] }[]) {
           const f = files.get(pick.path);
@@ -547,8 +561,11 @@ export class FakeHost {
           }
           let i = 0;
           const next = f.text.split(p.query).reduce((out, part, j) => (j === 0 ? part : out + (pick.matches.includes(i++) ? p.replacement : p.query) + part), "");
+          // Local history keeps the file either side, as the host does, and the result names both.
+          const before = this.#newestKept(p.projectId, pick.path) === f.text ? this.#newestEntry(p.projectId, pick.path)! : this.keep(p.projectId, pick.path, f.text);
           this.touch(p.projectId, pick.path, next);
-          replaced.push({ path: pick.path, count: pick.matches.length });
+          const after = this.keep(p.projectId, pick.path, next, { kind: "you" });
+          replaced.push({ path: pick.path, count: pick.matches.length, before: before.id, after: after.id });
         }
         return { replaced, refused };
       }

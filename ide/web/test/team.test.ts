@@ -1,5 +1,5 @@
 // Imported first: it gives the components below a DOM.
-import { mount, until, window } from "./dom.ts";
+import { mount, settled, until, window } from "./dom.ts";
 import { after, test } from "node:test";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
@@ -64,4 +64,21 @@ test("Start a team says which setting to change when no role can start helpers",
   };
   assert.match(await shown(false), /tick "Can start helpers"/);
   assert.doesNotMatch(await shown(true), /tick "Can start helpers"/);
+});
+
+test("Start a team says nothing of roles until they are read", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  host.roles = [{ id: "lead", name: "manager", maySpawn: true, briefing: "Splits the work." }];
+  host.holding.add("team.roles.list");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  await settled();
+  assert.doesNotMatch(view.root.textContent!, /No role can start helpers/);
+  host.release();
+  await until(() => view.root.querySelector("td") !== null);
+  assert.doesNotMatch(view.root.textContent!, /No role can start helpers/);
 });

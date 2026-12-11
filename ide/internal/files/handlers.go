@@ -19,6 +19,8 @@ type History interface {
 	Record(dir, rel string, by proto.HistoryAuthor)
 	RecordAll(dir string, rels []string, by proto.HistoryAuthor)
 	Changed(dir string, rels []string)
+	// Latest is the id of a file's newest version, or "" when none is kept.
+	Latest(dir, rel string) string
 }
 
 type noHistory struct{}
@@ -26,6 +28,7 @@ type noHistory struct{}
 func (noHistory) Record(string, string, proto.HistoryAuthor)      {}
 func (noHistory) RecordAll(string, []string, proto.HistoryAuthor) {}
 func (noHistory) Changed(string, []string)                        {}
+func (noHistory) Latest(string, string) string                    { return "" }
 
 // maxKept bounds how many files of a folder local history keeps before it is
 // moved or deleted, or after it is copied.
@@ -215,12 +218,24 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 			}
 		}
 		h.RecordAll(dir, picked, proto.HistoryAuthor{})
+		before := make(map[string]string, len(picked))
+		for _, rel := range picked {
+			before[rel] = h.Latest(dir, rel)
+		}
 		res, err := Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
 		var replaced []string
 		for _, f := range res.Replaced {
 			replaced = append(replaced, path.Clean(f.Path))
 		}
 		h.RecordAll(dir, replaced, proto.HistoryAuthor{Kind: proto.AuthorYou})
+		// The versions either side, so that the window can undo the replace
+		// while the file is still as the replace left it.
+		for i, f := range res.Replaced {
+			rel := path.Clean(f.Path)
+			if b, a := before[rel], h.Latest(dir, rel); b != "" && a != "" && a != b {
+				res.Replaced[i].Before, res.Replaced[i].After = b, a
+			}
+		}
 		return res, err
 	}))
 

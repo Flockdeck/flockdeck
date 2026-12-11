@@ -1370,6 +1370,8 @@ export interface ReplaceResult {
 export interface ReplacedFile {
   path: string;
   count: number;
+  before?: string;
+  after?: string;
 }
 
 export interface Request {

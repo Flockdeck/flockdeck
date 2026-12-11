@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -44,6 +45,22 @@ func (h *fakeHistory) RecordAll(dir string, rels []string, by proto.HistoryAutho
 	for _, rel := range rels {
 		h.Record(dir, rel, by)
 	}
+}
+
+// Latest numbers a file's versions by how many records it has had.
+func (h *fakeHistory) Latest(_, rel string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for _, r := range h.records {
+		if r.rel == rel {
+			n++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
 }
 
 func (h *fakeHistory) Changed(_ string, rels []string) {

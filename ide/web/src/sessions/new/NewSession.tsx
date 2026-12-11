@@ -7,6 +7,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
 import { branchError, checkoutName, efforts, imageTypes, models, permissionModes, setupURL, termSize } from "../model.ts";
+import { ownerOnly } from "../../devices/model.ts";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
@@ -18,7 +19,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
   const [roleId, setRole] = useState("");
-  const roles = useRoles([], app.readOnly);
+  const roles = useRoles([], app.readOnly) ?? [];
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -115,7 +116,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
 
   // Starting a session, and the branches and roles the form offers, are the
   // Owner's.
-  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   return (
     <form
       class="page new-session"

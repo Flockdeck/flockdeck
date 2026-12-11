@@ -6,6 +6,7 @@ import { useMenu } from "../app/bits.tsx";
 import { toggleDockWithFocus } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { lazy } from "../app/lazy.tsx";
+import { OwnerButton } from "../app/owner.tsx";
 
 /** A terminal. Its code, with xterm.js, loads the first time one shows. */
 export const TerminalView = lazy(() => import("./Terminal.tsx").then((m) => m.TerminalView), "Loading terminal...");
@@ -35,15 +36,15 @@ export function Dock(p: { children?: ComponentChildren }) {
               onMenu={(e) =>
                 menu.open(e, [
                   { label: "Close shell", run: () => close(t.id) },
-                  { label: "New shell", disabled: !!app.whyReadOnly, run: () => void app.openShell() },
+                  { label: "New shell", owner: true, disabled: !!app.whyReadOnly, run: () => void app.openShell() },
                 ])
               }
             />
           ))}
         </div>
-        <Button small disabledReason={app.whyReadOnly} onClick={() => void app.openShell()}>
+        <OwnerButton small onClick={() => void app.openShell()}>
           New shell
-        </Button>
+        </OwnerButton>
         <span class="grow" />
         <Button small variant="link" onClick={() => app.store.set({ command: { chip: "Everything", find: true } })}>
           Find in terminal

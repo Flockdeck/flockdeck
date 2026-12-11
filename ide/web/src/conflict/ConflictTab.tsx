@@ -19,6 +19,8 @@ import { BlockColumns } from "./BlockColumns.tsx";
 import { comboLabel, editorKey, onMac } from "../settings/model.ts";
 import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
+import { OwnerButton } from "../app/owner.tsx";
+import { ownerOnly } from "../devices/model.ts";
 
 const tookText: Record<Kept, string> = { ours: "Took yours", theirs: "Took theirs", both: "Kept both", base: "Kept the original" };
 
@@ -106,7 +108,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
     </Banner>
   );
   // Reading and resolving conflicts are the Owner's.
-  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!file) return failed || <Loading text="Opening..." />;
   if (file === "none") return <Placeholder>{visible(tab.path)} has no merge conflict.</Placeholder>;
 
@@ -129,19 +131,19 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
           </span>
           <div class="actions">
             {file.ours && (
-              <Button disabledReason={why ?? busy} onClick={() => void done("ours")}>
+              <OwnerButton disabledReason={busy} onClick={() => void done("ours")}>
                 Keep yours
-              </Button>
+              </OwnerButton>
             )}
             {file.theirs && (
-              <Button disabledReason={why ?? busy} onClick={() => void done("theirs")}>
+              <OwnerButton disabledReason={busy} onClick={() => void done("theirs")}>
                 Keep theirs
-              </Button>
+              </OwnerButton>
             )}
             {!file.submodule && (
-              <Button variant="danger" disabledReason={why ?? busy} onClick={remove}>
+              <OwnerButton variant="danger" disabledReason={busy} onClick={remove}>
                 Delete the file
-              </Button>
+              </OwnerButton>
             )}
           </div>
         </div>
@@ -168,18 +170,18 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
   const names: [string, string] = [sideName(found[0], "ours"), sideName(found[0], "theirs")];
   const wholeButtons = (
     <>
-      <Button small disabledReason={why ?? busy} onClick={() => takeWhole("ours")}>
+      <OwnerButton small disabledReason={busy} onClick={() => takeWhole("ours")}>
         Take yours whole...
-      </Button>
-      <Button small disabledReason={why ?? busy} onClick={() => takeWhole("theirs")}>
+      </OwnerButton>
+      <OwnerButton small disabledReason={busy} onClick={() => takeWhole("theirs")}>
         Take theirs whole...
-      </Button>
+      </OwnerButton>
     </>
   );
   const apply = (
-    <Button small variant="primary" disabledReason={why ?? busy ?? (hasMarkers(text) ? "Conflict markers remain" : undefined)} onClick={() => void done("")}>
+    <OwnerButton small variant="primary" disabledReason={busy ?? (hasMarkers(text) ? "Conflict markers remain" : undefined)} onClick={() => void done("")}>
       Apply
-    </Button>
+    </OwnerButton>
   );
 
   if (width === "phone") {
@@ -199,9 +201,9 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
             <Fragment key={i}>
               <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} />
               {h.base === undefined && (
-                <Button small label={`Keep both for block ${i + 1}`} disabledReason={why} onClick={() => takeIn(i, "both")}>
+                <OwnerButton small label={`Keep both for block ${i + 1}`} onClick={() => takeIn(i, "both")}>
                   Keep both
-                </Button>
+                </OwnerButton>
               )}
             </Fragment>
           ),
@@ -234,15 +236,15 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
         {/* The keyboard's way to the gutter's buttons; with the original shown, its columns have them. */}
         {hunk && hunk.base === undefined && (
           <>
-            <Button small label={`Take yours for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "ours")}>
+            <OwnerButton small label={`Take yours for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "ours")}>
               Take yours
-            </Button>
-            <Button small label={`Keep both for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "both")}>
+            </OwnerButton>
+            <OwnerButton small label={`Keep both for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "both")}>
               Keep both
-            </Button>
-            <Button small label={`Take theirs for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "theirs")}>
+            </OwnerButton>
+            <OwnerButton small label={`Take theirs for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "theirs")}>
               Take theirs
-            </Button>
+            </OwnerButton>
           </>
         )}
         {wholeButtons}

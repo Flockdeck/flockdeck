@@ -111,7 +111,7 @@ test("a merge resolved to our side is committed or aborted from the phone's Revi
   const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
   t.after(() => view.unmount());
   await until(() => /Merge in progress/.test(view.root.textContent!));
-  assert.doesNotMatch(view.root.textContent!, /Nothing to commit/);
+  assert.doesNotMatch(view.root.textContent!, /No changes in/);
   const box = view.root.querySelector<HTMLTextAreaElement>('textarea[aria-label="Commit message"]');
   assert.ok(box, "the merge has a message box");
   await settled(() => {

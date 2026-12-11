@@ -6,6 +6,7 @@ import { todoWords } from "../todo/model.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { capital, plural } from "../app/text.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
@@ -92,9 +93,9 @@ function TodoSetting() {
       <p class="muted">The TODO view lists comments with these words, matched as whole words in this letter case.</p>
       <Input label="Words" value={text} disabled={app.readOnly} onInput={setText} />
       <div class="actions">
-        <Button disabledReason={app.whyReadOnly ?? (!changed ? "Nothing changed" : todoWords(text).length === 0 ? "Type at least one word" : undefined)} onClick={() => void app.saveSettings({ todo: todoWords(text) })}>
+        <OwnerButton disabledReason={!changed ? "Nothing changed" : todoWords(text).length === 0 ? "Type at least one word" : undefined} onClick={() => void app.saveSettings({ todo: todoWords(text) })}>
           Save words
-        </Button>
+        </OwnerButton>
         <Button variant="link" disabledReason={saved === defaults.todo.join(", ") ? "These are the defaults" : app.whyReadOnly} onClick={() => void app.saveSettings({ todo: defaults.todo })}>
           Restore defaults
         </Button>
@@ -114,7 +115,7 @@ export function General() {
   const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
   return (
     <div class="settings-rows">
-      {readOnly && <p class="muted">This device can only watch.</p>}
+      {app.whyReadOnly && <p class="muted">{app.whyReadOnly}.</p>}
       <h3>Appearance</h3>
       <Fixed label="Theme" value="Dark" />
       <div class="field">
@@ -145,9 +146,9 @@ export function General() {
             <dt>{s.label}</dt>
             <dd>
               <kbd>{comboLabel(bindingOf(s.id, changedOn(settings)), isMac())}</kbd>
-              <Button small disabledReason={app.whyReadOnly} onClick={() => setRecording(s.id)}>
+              <OwnerButton small onClick={() => setRecording(s.id)}>
                 Change<span class="sr"> {s.label}</span>
-              </Button>
+              </OwnerButton>
             </dd>
           </div>
         ))}
@@ -162,26 +163,26 @@ export function General() {
       <Switch
         label="Fold markers beside the line numbers"
         checked={settings.editor.foldGutter}
-        disabled={readOnly}
+        disabledReason={app.whyReadOnly}
         onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
       />
       <Switch
         label="Sticky lines: the first lines of the blocks you scroll into stay at the top"
         checked={settings.editor.stickyLines}
-        disabled={readOnly}
+        disabledReason={app.whyReadOnly}
         onChange={(stickyLines) => void app.saveSettings({ editor: { ...settings.editor, stickyLines } })}
       />
       <Switch
         label="Inlay hints: types and parameter names from the language server"
         checked={settings.editor.inlayHints}
-        disabled={readOnly}
+        disabledReason={app.whyReadOnly}
         onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
       />
       {project && (
         <Switch
           label={`Reformat files in ${project.name} with the language server when they are saved`}
           checked={!!project.formatOnSave}
-          disabled={readOnly}
+          disabledReason={app.whyReadOnly}
           onChange={(on) => void app.attempt(async () => app.replaceProject(await app.transport.call("projects.setFormatOnSave", { projectId: project.id, on })))}
         />
       )}
@@ -212,7 +213,7 @@ export function General() {
           terminal({ cursor: cursor!, cursorBlink: blink === "true" });
         }}
       />
-      <Switch label="Screen reader mode" checked={t.screenReader} disabled={readOnly} onChange={(screenReader) => terminal({ screenReader })} />
+      <Switch label="Screen reader mode" checked={t.screenReader} disabledReason={app.whyReadOnly} onChange={(screenReader) => terminal({ screenReader })} />
 
       <h3>Local history</h3>
       <p class="muted">Earlier versions of the text files in your projects, kept on this computer. Open one from a file's tab menu or the file tree.</p>

@@ -3,6 +3,7 @@
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Button } from "../controls/index.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
+import { OwnerButton } from "../app/owner.tsx";
 
 export function SignInTerminal() {
   const app = useApp();
@@ -10,9 +11,9 @@ export function SignInTerminal() {
   if (signinTerm) return <TerminalView key={signinTerm} id={signinTerm} kind="shell" />;
   return (
     <div class="centre">
-      <Button variant="primary" disabledReason={app.whyReadOnly} onClick={() => void app.signIn()}>
+      <OwnerButton variant="primary" onClick={() => void app.signIn()}>
         Start sign-in
-      </Button>
+      </OwnerButton>
     </div>
   );
 }

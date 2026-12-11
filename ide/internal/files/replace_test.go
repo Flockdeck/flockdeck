@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -258,17 +259,24 @@ func TestACancelledReplaceStopsBetweenFiles(t *testing.T) {
 }
 
 // Local history keeps each file a replace changes, before and after, as a
-// save does: a file never opened, or untracked, has no other way back.
+// save does: a file never opened, or untracked, has no other way back. The
+// result names both versions, which the window restores to undo it.
 func TestHistoryKeepsEachFileAReplaceChanges(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{"a.txt": "old a\n", "b.txt": "old b\n", "c.txt": "none\n"})
 	h := &fakeHistory{read: make(chan struct{})}
 	srv, checkout := served(t, root, h)
-	call := dial(t, srv, proto.RoleOwner)
 	q := proto.ReplacePreviewParams{SearchParams: proto.SearchParams{CheckoutParams: checkout, Query: "old", CaseSensitive: true}, Replacement: "new"}
 	picks := pickAll(preview(t, root, ReplacementOf(q)))
-	if e := call("files.replace", proto.ReplaceParams{ReplacePreviewParams: q, Files: picks}); e != nil {
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	var res proto.ReplaceResult
+	if e := c.Call("files.replace", proto.ReplaceParams{ReplacePreviewParams: q, Files: picks}, &res); e != nil {
 		t.Fatal(e)
+	}
+	for _, f := range res.Replaced {
+		if f.Before != "1" || f.After != "2" {
+			t.Errorf("%s was replaced between versions %q and %q, want 1 and 2", f.Path, f.Before, f.After)
+		}
 	}
 	you := proto.HistoryAuthor{Kind: proto.AuthorYou}
 	want := []historyCall{{"a.txt", proto.HistoryAuthor{}}, {"b.txt", proto.HistoryAuthor{}}, {"a.txt", you}, {"b.txt", you}}

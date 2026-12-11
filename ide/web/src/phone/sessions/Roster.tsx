@@ -31,7 +31,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
           <b>No sessions</b>
           {!app.watchOnly && (
             <Button variant="primary" onClick={p.onStart}>
-              Start
+              New session
             </Button>
           )}
         </div>

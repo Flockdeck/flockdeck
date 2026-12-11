@@ -8,6 +8,31 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Features:
+
+- Replace in files has Undo replace. It puts each file back as local
+  history kept it just before the replace, and leaves alone a file written
+  since, saying so.
+- The Projects tab lists the ten projects closed most recently, with
+  Reopen, and the notice after Close has Undo. Reopening a folder brings
+  back its sessions.
+
+Fixes:
+
+- A Watch device no longer sees actions it cannot take, such as Fetch,
+  Commit, Revert, Rename and New session, in buttons or menus. Checkboxes
+  and switches, which also show a setting, stay and are disabled. Wherever
+  it is told what it cannot do, it reads "Only an owner device can do
+  this".
+- The phone uses the desk's words for the same things: Start session, New
+  session when there are none, "No changes in" the branch, and Commit
+  with the number of files. Commit with no file listed, as for a merge
+  resolved to your side, says Commit, not Commit 0.
+- The phone's status line says "this computer" for a page opened on the
+  host's own computer. It said "local network".
+- Start a team no longer shows "No role can start helpers" for a moment
+  while the roles are read.
+
 ## v1.0.11 (11 December 2026)
 
 Features:

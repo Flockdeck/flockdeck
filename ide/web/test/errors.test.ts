@@ -6,7 +6,7 @@ import { HostError } from "../src/net/transport.ts";
 
 test("a refusal and a host fault say what happened; anything else shows its message", () => {
   const cases: [unknown, string][] = [
-    [new HostError("forbidden", "role watch may not call keys.set"), "This device can only watch"],
+    [new HostError("forbidden", "role watch may not call keys.set"), "Only an owner device can do this"],
     [new HostError("internal", "panic", "disk full"), "Something went wrong on build-01 (disk full)"],
     [new HostError("internal", "panic"), "Something went wrong on build-01"],
     [new HostError("conflict", "The branch moved"), "The branch moved"],

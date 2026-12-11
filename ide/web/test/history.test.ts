@@ -85,12 +85,12 @@ test("a file's history reads again for a change to that file on disk, not for a 
   await until(() => rows(view.root).length === 3);
 });
 
-test("a device that can only watch sees the history and cannot restore", { timeout: 20000 }, async (t) => {
+test("a device that can only watch sees the history and is offered no Restore", { timeout: 20000 }, async (t) => {
   const { app } = await rig(t, "watch");
   const view = await mount(h(App.Provider, { value: app }, h(FileHistory, { tab: { kind: "history", path: "a.txt", checkout: "" } })));
   t.after(() => view.unmount());
   await until(() => rows(view.root).length === 2);
-  assert.equal(button(view.root, "Restore this version").disabled, true);
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Restore this version"));
 });
 
 test("a folder's history lists deleted files, and each opens its own history", { timeout: 20000 }, async (t) => {

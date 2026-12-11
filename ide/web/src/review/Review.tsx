@@ -21,6 +21,8 @@ import { shortId } from "../gitlog/model.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
+import { OwnerButton } from "../app/owner.tsx";
+import { ownerOnly } from "../devices/model.ts";
 
 export function ReviewTool() {
   const app = useApp();
@@ -38,7 +40,6 @@ function Checks({ checkout }: { checkout: string }) {
   const { projectId } = useAppPick("projectId", "conn", "projects");
   const { value: checks, error, setError, again } = useChecks(checkout);
   const [shown, setShown] = useState<{ name: string; output: CheckOutput }>();
-  const why = app.whyReadOnly;
   const at = { projectId: projectId!, checkout };
 
   if (!checks) return error ? <div class="review-pad field-error">{error}</div> : <Loading text="Loading checks..." />;
@@ -104,13 +105,13 @@ function Checks({ checkout }: { checkout: string }) {
       })}
       {checks.checks.length > 0 && (
         <div class="actions">
-          <Button
+          <OwnerButton
             small
-            disabledReason={why ?? (running ? "Running" : checks.dirty ? "Commit your changes first. Checks run on a commit." : undefined)}
+            disabledReason={running ? "Running" : checks.dirty ? "Commit your changes first. Checks run on a commit." : undefined}
             onClick={() => (checks.allowed ? void run() : allow())}
           >
             Run checks
-          </Button>
+          </OwnerButton>
           <span class="muted">on {shortId(checks.commit)}</span>
         </div>
       )}
@@ -219,7 +220,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     [files],
   );
   const commenting = useCommenting(checkout, lines);
-  if (app.watchOnly) return <Placeholder>This device can only watch</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
   return (
     <CommentsProvider value={commenting}>
@@ -296,7 +297,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
   useAppPick("conn");
   const { value: merge, error } = useMerge(checkout);
   const { value: checks } = useChecks(checkout);
-  if (app.watchOnly) return <Placeholder>Only an owner device can merge</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
   if (selfMerge(merge)) return <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>;
   return (

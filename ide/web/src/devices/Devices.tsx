@@ -51,9 +51,11 @@ export function AfterRevoke({ devs, onRevoke }: { devs: Devs; onRevoke: (d: Devi
       {after.others.map((d) => (
         <div key={d.id}>
           {deviceName(d)}{" "}
-          <Button small disabledReason={owner ? undefined : "This device can only watch"} onClick={() => onRevoke(d)}>
-            Revoke
-          </Button>
+          {owner && (
+            <Button small onClick={() => onRevoke(d)}>
+              Revoke
+            </Button>
+          )}
         </div>
       ))}
     </Banner>

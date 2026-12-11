@@ -24,6 +24,7 @@ import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn, testActions } from "../testing/tests.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural, sentence, visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -315,14 +316,13 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
   const app = useApp();
   useAppPick("conn", "projectId");
   return (
-    <Button
+    <OwnerButton
       small
-      disabledReason={app.whyReadOnly}
       // not shown: the downloaded file's name
       onClick={() => void app.attempt(async () => saveToBrowser(baseOf(tab.path), await download(app.transport, app.fileRef(tab))))}
     >
       Download
-    </Button>
+    </OwnerButton>
   );
 }
 

@@ -8,6 +8,7 @@ import { useStore } from "../app/store.ts";
 import { sentence, visible } from "../app/text.ts";
 import { Announce, Button, Input, Select, TextArea } from "../controls/index.ts";
 import { builtInTemplates } from "./model.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 const languages = [
   { value: "", label: "Every language" },
@@ -69,12 +70,12 @@ export function TemplatesSettings() {
                 <td>{languageName(t.language)}</td>
                 <td>{visible(t.description ?? "")}</td>
                 <td class="table-actions">
-                  <Button small label={`Edit ${t.abbr}`} disabledReason={app.whyReadOnly} onClick={() => setEditing({ at: i, t })}>
+                  <OwnerButton small label={`Edit ${t.abbr}`} onClick={() => setEditing({ at: i, t })}>
                     Edit
-                  </Button>
-                  <Button small variant="danger" label={`Remove ${t.abbr}`} disabledReason={app.whyReadOnly} onClick={() => remove(i)}>
+                  </OwnerButton>
+                  <OwnerButton small variant="danger" label={`Remove ${t.abbr}`} onClick={() => remove(i)}>
                     Remove
-                  </Button>
+                  </OwnerButton>
                 </td>
               </tr>
             ))}
@@ -85,9 +86,9 @@ export function TemplatesSettings() {
         <TemplateForm key={editing.at} start={editing.t} onDone={() => (setEditing(undefined), refocus(editing.at))} save={(t) => app.templates.save(editing.at < 0 ? [...mine, t] : mine.map((x, i) => (i === editing.at ? t : x)))} />
       ) : (
         <div class="actions template-new">
-          <Button disabledReason={app.whyReadOnly} onClick={() => setEditing({ at: -1, t: { abbr: "", language: "", body: "" } })}>
+          <OwnerButton onClick={() => setEditing({ at: -1, t: { abbr: "", language: "", body: "" } })}>
             New template
-          </Button>
+          </OwnerButton>
         </div>
       )}
       <h3>The editor's own</h3>

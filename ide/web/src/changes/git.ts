@@ -28,6 +28,13 @@ export function commitBlocked(s: StatusResult, o: { checked: number; amending: b
   return undefined;
 }
 
+/** Commit's label, on the desk and the phone: how many files go, or that it amends. A merge with none listed is just Commit. */
+export const commitLabel = (checked: number, amending: boolean): string =>
+  amending ? (checked > 0 ? `Amend with ${checked}` : "Amend") : checked > 0 ? `Commit ${checked}` : "Commit";
+
+/** What Changes says with nothing changed. */
+export const noChangesText = (branch: string): string => `No changes in ${branch || "Detached HEAD"}`;
+
 export type GitAction = "fetch" | "pull" | "push";
 
 /** How a push or pull goes: confirm repeats a settings risk the host asked about; lease and noUpstream are vcs.push's, mode is vcs.pull's. */
