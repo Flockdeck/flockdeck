@@ -11,11 +11,13 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { incomingLinks, RemoteRoot } from "../src/pair/RemoteRoot.tsx";
+import { incomingLinks, PairingView, RemoteRoot } from "../src/pair/RemoteRoot.tsx";
+import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
 import type { Machine } from "../src/net/remote/vault.ts";
 import type { Trouble } from "../src/net/remote/connect.ts";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
+import { Connecting } from "../src/phone/app/Offline.tsx";
 import { UsageButton } from "../src/usage/Usage.tsx";
 import { Dialog, Tab as TabControl } from "../src/controls/index.ts";
 import { useMenu } from "../src/app/bits.tsx";
@@ -369,6 +371,30 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   const named = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
   t.after(() => named.unmount());
   await until(() => dialled.includes("b"));
+});
+
+test("before its first connection a remote phone names the machine it is opening", async (t) => {
+  const host = new FakeHost();
+  host.down = true;
+  const app = new Controller(createClient(host.connect, { backoff: [600_000] }), memoryStorage(), 400, "build-01");
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(Connecting, {})));
+  t.after(() => view.unmount());
+  assert.equal(view.root.querySelector("b")?.textContent, "Connecting to build-01...");
+});
+
+test("a finished pairing that cannot open its machine says so, and offers the list and another try", async (t) => {
+  const pairing: Pairing = { state: { step: "done", id: "m1", machine: "build-01" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const opened: string[] = [];
+  let left = 0;
+  const view = await mount(h(PairingView, { pairing, onLeave: () => left++, onDone: async (id: string) => (opened.push(id), Promise.reject(new Error("storage"))) }));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes("could not open build-01"));
+  assert.deepEqual(opened, ["m1"]);
+  await settled(() => button(view.root, "Continue").click());
+  assert.deepEqual(opened, ["m1", "m1"]);
+  await settled(() => button(view.root, "Back").click());
+  assert.equal(left, 1);
 });
 
 test("a watching phone sees the checks on the review tab, which it may read", { timeout: 20000 }, async (t) => {

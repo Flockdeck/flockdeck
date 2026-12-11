@@ -133,7 +133,7 @@ test("the card counter counts only the cards still open", () => {
   assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
 });
 
-test("a phone that the machine refused says to pair again if revoked, one on another version to reload, not that the machine is off", () => {
+test("a phone that the machine refused says to pair again if revoked, one on another version to reload, one at a relay limit that it is trying again, not that the machine is off", () => {
   const seen = new Date(2026, 11, 8, 19, 51);
   const [title, text] = unreachableText("jim-pc", seen, "refused");
   assert.equal(title, "jim-pc refused this device");
@@ -144,6 +144,8 @@ test("a phone that the machine refused says to pair again if revoked, one on ano
   const [offTitle, offText] = unreachableText("jim-pc", seen, "unreachable");
   assert.equal(offTitle, "Cannot reach jim-pc");
   assert.match(offText, /^Last seen .*\. Check that it is on and online\.$/);
+  // A relay limit is not the machine being off.
+  assert.deepEqual(unreachableText("jim-pc", seen, "limit"), ["Cannot reach jim-pc", "Too many connections right now. Trying again."]);
 });
 
 test("the phone keeps clear of the notch and status bar when added to the home screen", () => {

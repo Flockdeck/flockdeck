@@ -141,8 +141,10 @@ export class Controller {
   /** Names this window to the host, for as long as the page is open. */
   readonly windowId = crypto.randomUUID();
 
-  constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440) {
+  /** machine names the machine until its hello does, as a remote device knows it from pairing. */
+  constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440, machine?: string) {
     this.transport = transport;
+    this.#machine = machine;
     this.storage = storage;
     this.buffers = new Buffers(transport);
     this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
