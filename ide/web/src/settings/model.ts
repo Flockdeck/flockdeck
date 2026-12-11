@@ -144,7 +144,8 @@ export function comboLabel(combo: string, mac: boolean): string {
 export type EditorKey =
   | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format"
   | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
-  | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection";
+  | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
+  | "toggleBreakpoint";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -177,6 +178,7 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // Left work everywhere. On a Mac, Option+Up and Down as in JetBrains IDEs.
   { id: "extendSelection", label: "Extend the selection", keys: "Alt+Shift+ArrowRight", mac: "Alt+ArrowUp", also: ["Mod+KeyW"] },
   { id: "shrinkSelection", label: "Shrink the selection", keys: "Alt+Shift+ArrowLeft", mac: "Alt+ArrowDown", also: ["Mod+Shift+KeyW"] },
+  { id: "toggleBreakpoint", label: "Set or clear a breakpoint on the line", keys: "Mod+F8" },
 ];
 
 /** The keys of one of the editor's own actions, on this platform. */

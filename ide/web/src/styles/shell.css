@@ -1206,3 +1206,78 @@ button.status-item.is-offscreen {
   color: var(--tx);
   text-decoration: underline;
 }
+
+/* The dock's Debug view */
+.debug-steps {
+  display: flex;
+  gap: var(--s-4);
+  margin-left: var(--s-12);
+}
+.debug-state {
+  margin-left: var(--s-12);
+  font-size: var(--fs-2);
+}
+.debug-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.debug-frames,
+.debug-vars,
+.debug-vars ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.debug-frames {
+  flex: none;
+  width: 280px;
+  overflow: auto;
+  border-right: 1px solid var(--ln);
+}
+.debug-frames button,
+.debug-var {
+  display: flex;
+  gap: var(--s-8);
+  width: 100%;
+  padding: 2px var(--s-8);
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.debug-frames button {
+  justify-content: space-between;
+}
+.debug-frames button.on {
+  background: var(--sel);
+}
+.debug-frames button:hover,
+.debug-var:hover:not(:disabled) {
+  background: var(--hov);
+}
+.debug-var:disabled {
+  cursor: default;
+  color: inherit;
+}
+.debug-vars {
+  flex: 1;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+}
+.debug-vars ul {
+  padding-left: var(--s-16);
+}
+.debug-twisty {
+  width: 1ch;
+  color: var(--mu);
+}
+.debug-value {
+  color: var(--str);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

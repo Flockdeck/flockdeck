@@ -17,6 +17,7 @@ import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
+import { breakpoints as breakpointMarks, setStopped, stoppedField } from "./breakpoints.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { editorBuffer } from "../files/buffers.ts";
@@ -49,6 +50,9 @@ const theme = EditorView.theme(
     ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
     ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
     ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
+    ".cm-breakpoints .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
+    ".cm-breakpoint": { color: "var(--bad)", fontSize: "0.8em" },
+    ".cm-stopped": { backgroundColor: "var(--sel)", boxShadow: "inset 3px 0 0 var(--y)" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 4px" },
   },
   { dark: true },
@@ -84,6 +88,12 @@ interface CodeEditorProps {
   bookmarks?: readonly number[] | undefined;
   /** Called with the bookmarked lines when edits here move them. */
   onBookmarks?: (lines: number[]) => void;
+  /** The lines with a breakpoint, counted from 1; none given, no breakpoint gutter. */
+  breakpoints?: readonly number[] | undefined;
+  /** Called with the breakpoint lines when a click, a key or an edit changes them. */
+  onBreakpoints?: (lines: number[]) => void;
+  /** The line the program stopped on, if it is in this file. */
+  stopped?: number | undefined;
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
   intelligence?: Intelligence | undefined;
@@ -119,6 +129,7 @@ export const editorCommands = {
   moveLineDown,
   extendSelection,
   shrinkSelection,
+  toggleBreakpoint: breakpointMarks.toggleAtCaret,
   ...lspCommands,
 };
 
@@ -126,6 +137,7 @@ const writable = new Compartment();
 const annotations = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 const gutter = new Compartment();
+const debugMarks = new Compartment();
 const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
 const sticky = new Compartment();
 const stickyOn = (on: boolean) => (on ? stickyLines : []);
@@ -143,6 +155,9 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
     extensions: [
       // Keep the file's line endings.
       EditorState.lineSeparator.of(eolOf(p.text)),
+      // Breakpoints left of the line numbers, as in JetBrains editors.
+      debugMarks.of(p.breakpoints ? breakpointMarks.extension : []),
+      stoppedField,
       lineNumbers(),
       bookmarkGutter,
       codeFolding(),
@@ -176,6 +191,12 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
           const was = bookmarkLines(u.startState);
           const now = bookmarkLines(u.state);
           if (was.join() !== now.join()) box.current.onBookmarks?.(now);
+        }
+        // A click, Ctrl+F8 or an edit moved them; one set from the props is not told back.
+        const fromProps = u.transactions.some((tr) => tr.effects.some((e) => e.is(breakpointMarks.set)));
+        if (!fromProps && u.state.field(breakpointMarks.field, false) && u.startState.field(breakpointMarks.field, false)) {
+          const now = breakpointMarks.lines(u.state);
+          if (breakpointMarks.lines(u.startState).join() !== now.join()) box.current.onBreakpoints?.(now);
         }
         if (u.selectionSet || u.docChanged || u.focusChanged) {
           const head = u.state.selection.main.head;
@@ -240,6 +261,20 @@ export function CodeEditor(props: CodeEditorProps) {
     const lines = props.bookmarks ?? [];
     if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: setBookmarks.of(lines) });
   }, [props.id, (props.bookmarks ?? []).join()]);
+
+  useEffect(() => {
+    const v = view.current!;
+    const lines = props.breakpoints;
+    const on = !!v.state.field(breakpointMarks.field, false);
+    if (!lines) return void (on && v.dispatch({ effects: debugMarks.reconfigure([]) }));
+    if (!on) v.dispatch({ effects: debugMarks.reconfigure(breakpointMarks.extension) });
+    if (breakpointMarks.lines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: breakpointMarks.set.of(lines) });
+  }, [props.id, props.breakpoints === undefined, (props.breakpoints ?? []).join()]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: setStopped.of(props.stopped) });
+    if (props.stopped) view.current!.dispatch({ effects: EditorView.scrollIntoView(view.current!.state.doc.line(Math.min(props.stopped, view.current!.state.doc.lines)).from, { y: "center" }) });
+  }, [props.id, props.stopped]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });

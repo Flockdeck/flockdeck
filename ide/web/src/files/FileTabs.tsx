@@ -18,6 +18,7 @@ import { baseOf } from "./ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
+import { stoppedLine } from "../debug/debug.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural } from "../app/text.ts";
 
@@ -90,6 +91,8 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
     </Banner>
   );
 }
+
+const noLines: number[] = [];
 
 /** The file's place, then the functions and types the cursor is in; a click on one goes to its name. */
 function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
@@ -302,6 +305,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const { key, buffer } = useBuffer(tab);
   const problems = useStore(app.lsp.store).problems[key]?.list;
   const marks = useStore(app.nav.store).bookmarks;
+  const debugging = useStore(app.debug.store);
   const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
@@ -358,6 +362,9 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           readOnly={app.readOnly}
           bookmarks={bookmarks}
           onBookmarks={(lines) => app.nav.moveBookmarks(tab, lines)}
+          breakpoints={app.watchOnly ? undefined : (debugging.breakpoints[tab.path] ?? noLines)}
+          onBreakpoints={(lines) => void app.debug.setLines(tab.path, lines)}
+          stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}
           onJumped={() => app.landed(tab)}

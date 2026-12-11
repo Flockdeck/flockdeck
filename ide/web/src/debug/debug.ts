@@ -15,6 +15,8 @@ export interface DebugView {
   frames: DebugFrame[];
   /** The frame shown: its variables, and its line in the editor. */
   frame: number | undefined;
+  /** Counts the stops, so what was read at an earlier one is read again. */
+  stop: number;
 }
 
 /** What the debugger needs from the window. */
@@ -36,7 +38,7 @@ export interface DebugWindow {
 
 export type Step = "continue" | "next" | "stepIn" | "stepOut";
 
-const empty = (): DebugView => ({ breakpoints: {}, status: undefined, frames: [], frame: undefined });
+const empty = (): DebugView => ({ breakpoints: {}, status: undefined, frames: [], frame: undefined, stop: 0 });
 
 export class Debug {
   readonly store: Store<DebugView> = createStore(empty());
@@ -142,7 +144,7 @@ export class Debug {
     if (status.state !== "stopped" || !status.thread) return this.store.set({ status, frames: [], frame: undefined });
     const { frames } = await this.#w.transport.call("debug.stack", { session: status.session, thread: status.thread });
     if (!current()) return;
-    this.store.set({ status, frames });
+    this.store.set((s) => ({ status, frames, stop: s.stop + 1 }));
     const top = frames.find((f) => f.path) ?? frames[0];
     if (top) this.selectFrame(top.id);
   }

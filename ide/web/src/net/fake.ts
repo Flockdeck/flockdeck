@@ -8,6 +8,7 @@ import {
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
+import { FakeDebug } from "./fakedebug.ts";
 
 interface FakeFile {
   text: string;
@@ -78,6 +79,16 @@ export class FakeHost {
   blames = new Map<string, BlameResult>();
   /** Run configurations, by project. */
   runs = new Map<string, RunConfig[]>();
+  readonly debug = new FakeDebug({
+    run: (projectId, id) => this.runs.get(projectId)?.find((r) => r.id === id),
+    terminal: (projectId, title, cols, rows, text) => {
+      const t = this.#terminal(title, cols, rows, text);
+      this.#shells.set(t.id, projectId);
+      return t;
+    },
+    closeTerminal: (id) => this.terminals.delete(id),
+    emit: (event, data) => this.emit(event, data),
+  });
   /**
    * Files as a branch or commit has them, by ref and then by their name now.
    * from is their name at the ref after a rename. A ref not here names no
@@ -374,6 +385,7 @@ export class FakeHost {
         ...(this.operation && this.role === "owner" && { operation: this.operation }),
       };
     };
+    if (method.startsWith("debug.")) return this.debug.answer(method, p);
     switch (method) {
       case "hello":
         link.greeted = true;

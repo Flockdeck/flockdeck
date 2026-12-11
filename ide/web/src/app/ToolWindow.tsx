@@ -45,6 +45,14 @@ export function Stripe() {
         active={dockOpen && dockView === "todo"}
         onClick={() => (dockOpen && dockView === "todo" ? app.setSizes({ dockOpen: false }) : app.showResults("todo"))}
       />
+      {!app.watchOnly && (
+        <StripeButton
+          icon="debug"
+          name="Debug"
+          active={dockOpen && dockView === "debug"}
+          onClick={() => (dockOpen && dockView === "debug" ? app.setSizes({ dockOpen: false }) : (app.store.set({ dockView: "debug" }), app.setSizes({ dockOpen: true })))}
+        />
+      )}
       <StripeButton icon="terminal" name="Terminal" shortcut={keys("dock")} active={dockOpen && dockView === "terminal"} onClick={() => void toggleDockWithFocus(app)} />
     </nav>
   );

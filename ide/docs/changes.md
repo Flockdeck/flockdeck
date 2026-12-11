@@ -6,6 +6,15 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+- A debugger for Go. A run configuration whose command is `go run` or
+  `go test` has Debug beside Run, which runs it under Delve (`dlv`) in a
+  terminal of the dock. A click left of a line number, or Ctrl+F8, sets a
+  breakpoint, kept for the project. The Debug view has Continue (F9), Step
+  over (F8), Step into (F7), Step out (Shift+F8) and Stop, the call stack,
+  and the frame's variables, read as you open them. Owner devices only.
+
 ## v1.0.7 (11 December 2026)
 
 Security fixes:
