@@ -65,6 +65,9 @@ func TestTheStateDirectoryIsRefused(t *testing.T) {
 		if err := Rename(root, p, "taken"); err == nil {
 			t.Error("moved", p)
 		}
+		if err := Copy(root, p, "copied"); err == nil {
+			t.Error("copied", p)
+		}
 	}
 	if _, err := Tree(root, "config/flockdeck-ide"); err == nil {
 		t.Error("listed it")
@@ -79,6 +82,9 @@ func TestTheStateDirectoryIsRefused(t *testing.T) {
 	}
 	if err := Rename(root, "config", "elsewhere"); err == nil {
 		t.Error("moved the folder above")
+	}
+	if err := Copy(root, "config", "elsewhere"); err == nil {
+		t.Error("copied the folder above")
 	}
 	if err := Create(root, "config/flockdeck-ide/new", proto.KindFile, nil); err == nil {
 		t.Error("created a file in it")
