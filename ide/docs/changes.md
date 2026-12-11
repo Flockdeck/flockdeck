@@ -125,6 +125,10 @@ Features:
 - The remote page with no machine paired says to scan the code shown in
   Flockdeck on the desktop, under Settings > Remote and account > Pair a
   device.
+- The remote page opened without a link says under its title what it is
+  for, and calls what it pairs with a desktop throughout: Open and Forget
+  name each desktop, and with one paired it says how to add another from
+  the same Settings page. The Home Screen advice shows on a phone only.
 - A new session in a new worktree starts with its branch named
   `session-1`, or the next number no branch has, so Start session works
   at once. The name can be changed. The phone's Start does the same, in
