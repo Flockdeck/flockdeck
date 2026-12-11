@@ -4,6 +4,7 @@
 import type { Coverage, CoverSpan, FileCoverage, RunConfig, TestNode, TestOutput, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
+import { dirOf } from "../files/ops.ts";
 
 export interface TestsView {
   /** The latest run's state and counts, as every window gets them. */
@@ -290,12 +291,9 @@ export function testFuncOf(line: string): string | undefined {
   return name === "TestMain" ? undefined : name;
 }
 
-/** The folder of a file of the checkout: "" for one at the top. */
-const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
-
 /** What the editor of a _test.go file offers for its test functions. */
 export function testActions(app: { tests: Pick<Tests, "startOne">; debug: { startTest(dir: string, test: string): Promise<void> } }, path: string) {
-  const run = (test: string, how: "run" | "debug") => void (how === "run" ? app.tests.startOne(folderOf(path), test) : app.debug.startTest(folderOf(path), test));
+  const run = (test: string, how: "run" | "debug") => void (how === "run" ? app.tests.startOne(dirOf(path), test) : app.debug.startTest(dirOf(path), test));
   return {
     run,
     items: (test: string) => [

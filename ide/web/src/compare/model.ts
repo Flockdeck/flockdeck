@@ -5,7 +5,7 @@ import type { Transport } from "../net/transport.ts";
 import { readAll } from "../net/transport.ts";
 import { HostError } from "../net/transport.ts";
 import { asText, type FileRef } from "../files/buffers.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf, dirOf } from "../files/ops.ts";
 import { shortId } from "../gitlog/model.ts";
 import { visible } from "../app/text.ts";
 
@@ -124,7 +124,7 @@ export async function readClipboard(read: () => Promise<string>): Promise<string
 export function byFolder(entries: readonly FolderEntry[]): { dir: string; entries: FolderEntry[] }[] {
   const groups = new Map<string, FolderEntry[]>();
   for (const e of entries) {
-    const dir = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
+    const dir = dirOf(e.path);
     groups.set(dir, [...(groups.get(dir) ?? []), e]);
   }
   return [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([dir, entries]) => ({ dir, entries }));

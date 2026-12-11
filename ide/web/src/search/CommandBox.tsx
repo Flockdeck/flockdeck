@@ -15,9 +15,9 @@ import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useStore } from "../app/store.ts";
-import { fileKey } from "../files/buffers.ts";
+import { heldLine } from "../files/buffers.ts";
 import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf, dirOf } from "../files/ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
 
 const label = (id: Shortcut) => shortcutList.find((s) => s.id === id)!.label;
@@ -233,7 +233,7 @@ export function CommandBox() {
     const sessionRows = (list: typeof sessions): Row[] =>
       list.map((s) => ({ kind: "Session", label: s.name, detail: stateLine(s), run: () => app.openSession(s.id) }));
     const fileRows = (list: string[]): Row[] =>
-      list.map((p) => ({ kind: "File", label: baseOf(p), detail: p.slice(0, Math.max(0, p.lastIndexOf("/"))), run: () => app.openFile(p) }));
+      list.map((p) => ({ kind: "File", label: baseOf(p), detail: dirOf(p), run: () => app.openFile(p) }));
     const ordered = [...waiting(sessions), ...sessions.filter((s) => dot(s) !== "waiting")];
     if (query === "" && chip === "Everything") {
       const recent = app.state.layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" ? [t.path] : []));
@@ -249,8 +249,7 @@ export function CommandBox() {
     ]);
   };
   // The text of a line of a file the editor holds, to show beside its place.
-  const lineText = (p: Place) => app.buffers.store.get().all[fileKey({ projectId: projectId ?? "", checkout: p.checkout, path: p.path })]?.text.split("\n")[p.line - 1]?.trim() ?? "";
-  const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  const lineText = (p: Place) => heldLine(app.buffers.store.get().all, { projectId: projectId ?? "", checkout: p.checkout, path: p.path }, p.line);
   function listRows(which: (typeof lists)[number]): Row[] {
     if (which === "Recent files") {
       // The file on screen is not listed, so Enter goes back to the one before.

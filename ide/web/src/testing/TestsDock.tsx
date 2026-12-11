@@ -13,6 +13,7 @@ import { useStore } from "../app/store.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
+import { baseOf } from "../files/ops.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { byPackage, countsText, coverageNode, elapsedText, listed, nodeName, percentText, pickOf, places } from "./tests.ts";
 
@@ -165,7 +166,7 @@ function CoverageList() {
               <tr key={`f ${f.path}`}>
                 <td class="tests-coverage-file">
                   <a href="#" onClick={(e) => (e.preventDefault(), app.open({ kind: "file", path: f.path, checkout }))}>
-                    {visible(f.path.slice(f.path.lastIndexOf("/") + 1))}
+                    {visible(baseOf(f.path))}
                   </a>
                 </td>
                 <td>

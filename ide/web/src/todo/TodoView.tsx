@@ -7,7 +7,7 @@ import { Announce, ErrorText, Placeholder } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { plural } from "../app/text.ts";
 import { todoSearch, type SearchState } from "../search/search.ts";
-import { byFile } from "./model.ts";
+import { byFile } from "../files/byfile.ts";
 
 // Changes on disk come in bursts, as when a branch is checked out.
 const settle = 500;
