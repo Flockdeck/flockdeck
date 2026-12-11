@@ -14,6 +14,9 @@ export function startBlocked(s: StartState): string | undefined {
   return s.branchError;
 }
 
+/** What Review and Files say with no project open: an Owner opens one in Start. */
+export const noProjectText = (watchOnly: boolean): string => (watchOnly ? "No project is open." : "No project is open. Open one in Start.");
+
 /** What the closed Options line says: the choices that are not the
  * defaults, or "defaults". */
 export function optionsLine(o: { model: string; role?: string; mode: string; effort: string }): string {

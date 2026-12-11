@@ -221,6 +221,8 @@ Fixes:
   field is empty. The field empties once the folder is open.
 - A long project or branch name in the toolbar is cut short, with the whole
   name in its tooltip, so the search field keeps its place.
+- With no project open, the phone's Review and Files say to open one in
+  Start.
 
 ## v1.0.10 (11 December 2026)
 

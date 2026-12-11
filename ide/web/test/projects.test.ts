@@ -10,6 +10,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { FirstOpen, ProjectsTab } from "../src/projects/ProjectsTab.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
+import { Review } from "../src/phone/review/Review.tsx";
 import type { ComponentChildren } from "preact";
 
 after(() => window.happyDOM.close());
@@ -58,4 +59,12 @@ test("the phone's Start opens a folder when the machine has no project, and then
   await settled(() => button(root, "Open").click());
   await until(() => host.projects.length === 1 && root.querySelector(".open-folder") === null);
   assert.match(root.textContent!, /First message/);
+});
+
+test("with no project, the phone's Review points an owner to Start and tells a watcher only that none is open", { timeout: 20000 }, async (t) => {
+  const owner = await screen(t, h(Review, { onOpen: () => undefined }), "owner", 320);
+  assert.match(owner.root.textContent!, /No project is open\. Open one in Start\./);
+  const watcher = await screen(t, h(Review, { onOpen: () => undefined }), "watch", 320);
+  assert.match(watcher.root.textContent!, /No project is open\./);
+  assert.doesNotMatch(watcher.root.textContent!, /Start/);
 });

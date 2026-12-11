@@ -25,6 +25,7 @@ import { PullModeNote } from "../../changes/PullModeNote.tsx";
 import { OperationCard } from "../../changes/OperationCard.tsx";
 import { commitBlocked } from "../../changes/git.ts";
 import { underWay } from "../../gitlog/ops.ts";
+import { noProjectText } from "../start/rules.ts";
 import { Opener, useOpen } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
@@ -48,7 +49,7 @@ export function Review(p: { onOpen: (path: string) => void }) {
   const opener = (t: Tab) => (t.kind === "conflict" || t.kind === "compareRef" ? setShown(t) : app.open(t));
 
   let body;
-  if (!app.project) body = <Placeholder>No project is open.</Placeholder>;
+  if (!app.project) body = <Placeholder>{noProjectText(app.watchOnly)}</Placeholder>;
   else if (status === "nogit") body = <Placeholder>This folder is not a git repository</Placeholder>;
   else if (!status) body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
   else body = <Changes key={projectId} onOpen={p.onOpen} />;
