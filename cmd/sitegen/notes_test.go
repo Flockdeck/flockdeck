@@ -205,3 +205,52 @@ func TestReleasesFeed(t *testing.T) {
 		t.Error("the same notes made a different feed")
 	}
 }
+
+// Notes with a section of caveats, or a word about what came before 1.0,
+// stop the build, and a measurement such as 0.5 s does not.
+func TestNotesThatAreNotFitToPublishStopTheBuild(t *testing.T) {
+	for _, bad := range []string{
+		"# Flockdeck v1.0.0\n\nNew.\n\n## Not tested\n\nInstalls on macOS.\n",
+		"# Flockdeck v1.0.0\n\nNew.\n\n### Known issues\n\n- One.\n",
+		"# Flockdeck v1.0.0\n\nAn update from v0.9.\n",
+		"# Flockdeck v1.0.0\n\nAn update from 0.9.2.\n",
+		"# Flockdeck v1.0.0\n\nAn update from Flockdeck 0.9.\n",
+		"# Flockdeck v1.0.0\n\nAs the earlier Flockdeck did.\n",
+		"# Flockdeck v1.0.0\n\nThe old app's folder is read.\n",
+	} {
+		dir := writeNotes(t, map[string]string{"v1.0.0.md": bad})
+		if _, err := loadNotes(dir, "v1.0.0", fakeDates{"v1.0.0": "2026-12-09"}); err == nil {
+			t.Errorf("these notes were published:\n%s", bad)
+		}
+	}
+	good := "# Flockdeck v1.0.0\n\nChanges show 0.5 s after opening instead of 2.2 s. Settings says what was tested.\n"
+	if err := fitToPublish([]byte(good)); err != nil {
+		t.Errorf("a measurement stopped the build: %v", err)
+	}
+}
+
+// Every release's notes in docs/releases are fit for the Releases page.
+func TestReleaseNotesAreFitToPublish(t *testing.T) {
+	dir := filepath.Join("..", "..", "docs", "releases")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range entries {
+		if !notesFile.MatchString(e.Name()) {
+			continue
+		}
+		src, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fitToPublish(src); err != nil {
+			t.Errorf("%s: %v", e.Name(), err)
+		}
+		n++
+	}
+	if n == 0 {
+		t.Error("no release notes were checked")
+	}
+}

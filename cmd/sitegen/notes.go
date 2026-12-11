@@ -142,6 +142,9 @@ func loadNotes(dir, upTo string, dates tagDates) ([]published, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := fitToPublish(siteout.LF(src)); err != nil {
+			return nil, fmt.Errorf("%s.md: %w", f.name, err)
+		}
 		body, summary, err := renderNotes(siteout.LF(src))
 		if err != nil {
 			return nil, fmt.Errorf("%s.md: %w", f.name, err)
@@ -153,6 +156,33 @@ func loadNotes(dir, upTo string, dates tagDates) ([]published, error) {
 		out = append(out, published{Version: f.name, Date: at, Summary: summary, Body: body})
 	}
 	return out, nil
+}
+
+// caveatHeading is a section of notes that says what a release did not do
+// or was not checked for, rather than what it did.
+var caveatHeading = regexp.MustCompile(`(?i)^(not tested|untested|known (issues|problems|limitations)|limitations|caveats)$`)
+
+// preOne is a mention of a version before 1.0, or of the product before it:
+// v0.9, 0.9.2, Flockdeck 0.9, "the earlier Flockdeck", "the old app". A
+// two-part number alone is a measurement, such as 0.5 s, and passes.
+var preOne = regexp.MustCompile(`(?i)\bv0\.[0-9]+|\b0\.[0-9]+\.[0-9]+\b|\bflockdeck 0\.[0-9]+|\b(earlier|old|previous) (flockdeck|app)\b`)
+
+// fitToPublish refuses notes the Releases page must not show: a section of
+// caveats, or a mention of what came before 1.0. The notes are the public
+// record of what each release did.
+func fitToPublish(src []byte) error {
+	doc := notesMD.Parser().Parse(text.NewReader(src))
+	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		if h, ok := n.(*ast.Heading); ok {
+			if t := strings.TrimSpace(plainText(h, src)); caveatHeading.MatchString(t) {
+				return fmt.Errorf("the section %q lists caveats; say what the release does instead", t)
+			}
+		}
+	}
+	if m := preOne.Find(src); m != nil {
+		return fmt.Errorf("%q mentions what came before 1.0; the notes describe 1.x only", m)
+	}
+	return nil
 }
 
 // notesMD renders the notes as written: no raw HTML, and no heading ids, as
