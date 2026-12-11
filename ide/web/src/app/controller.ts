@@ -2,7 +2,7 @@
 import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
-import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
+import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
@@ -188,7 +188,7 @@ export class Controller {
   readonly lsp: Lsp;
   readonly transport: Transport;
   /** The browser's notifications. Tests put their own here. */
-  notifier: Notifier = browserNotifier();
+  notifier: Notifier = pageNotifier();
   /** Set by the phone companion, which shows a session its own way. */
   onNotificationClick: ((sessionId: string) => void) | undefined;
   /** Set by the phone companion: the sessions its screen shows, in place of
@@ -541,7 +541,7 @@ export class Controller {
       const text = waiting ? waitingText(s) : `${s.name} has finished`;
       if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
-      if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
+      if (notify.browser && away && !this.notifier.byApp) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
     if (mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
   }
@@ -829,6 +829,21 @@ export class Controller {
   /** Applies a change at once, and puts the old value back if it is not saved. */
   saveSettings(patch: SettingsPatch): Promise<boolean> {
     return this.#settings.save(patch);
+  }
+
+  #quitAsked = false;
+
+  /** Opens Settings at Updates with its Quit question asked, as the desktop app's Quit does. */
+  askQuit(): void {
+    this.#quitAsked = true;
+    this.openSettings("updates");
+  }
+
+  /** Whether Quit was asked for and not yet shown; asking shows it once. */
+  takeQuitAsk(): boolean {
+    const asked = this.#quitAsked;
+    this.#quitAsked = false;
+    return asked;
   }
 
   openSettings(page?: string): void {

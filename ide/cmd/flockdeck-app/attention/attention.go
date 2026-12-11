@@ -1,0 +1,273 @@
+// Package attention decides what the desktop app shows outside its window:
+// the tray icon and its menu, the taskbar or dock badge, and the system's
+// notifications, from the host's sessions. It holds no GUI code: the app gives
+// it a Tray, a Badge, a Notifier and a Window, and its Actions.
+package attention
+
+import (
+	"fmt"
+	"sync"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// Tray shows the icon in the notification area or menu bar, and its menu.
+type Tray interface {
+	Show(Menu)
+}
+
+// Badge shows the number of sessions waiting on the taskbar button or dock
+// icon. Zero takes it away.
+type Badge interface {
+	SetCount(n int)
+}
+
+// Notifier shows a system notification. Clicking it is reported to
+// Desk.Clicked.
+type Notifier interface {
+	Notify(Notice)
+}
+
+// Window is the app's window, as far as notifications care.
+type Window interface {
+	// Focused reports whether the window is open and has the focus: the
+	// window then shows what changed itself.
+	Focused() bool
+}
+
+// Actions are what the tray menu and notifications do.
+type Actions interface {
+	Open()
+	OpenSession(id string)
+	Pair()
+	SetStartAtSignIn(on bool)
+	Quit()
+}
+
+// Prefs are what the window's Notifications settings say of system
+// notifications. The window sends them when they change, and the app keeps
+// them for when it runs with no window.
+type Prefs struct {
+	// Notify shows a notification when a session waits.
+	Notify bool `json:"notify"`
+	// Finished shows one when a session finishes its turn as well.
+	Finished bool `json:"finished"`
+}
+
+// DefaultPrefs apply until the window has sent its own.
+var DefaultPrefs = Prefs{Notify: true}
+
+// Notice is a system notification. It can show on a locked screen, so, as the
+// browser's does, it names no project, command or session.
+type Notice struct {
+	SessionID string
+	Title     string
+	Body      string
+}
+
+// The notices' fixed text, as the page's own notifications have it.
+const (
+	noticeTitle = "Flockdeck"
+	waitingBody = "Something needs you"
+)
+
+// Sample is the notice Send test shows: the text a real one has, about no
+// session.
+var Sample = Notice{Title: noticeTitle, Body: waitingBody}
+
+// Menu is the tray's tooltip, its mark, and its items.
+type Menu struct {
+	Tooltip string
+	// Waiting is how many sessions wait: the icon has its waiting mark, and
+	// the macOS menu bar shows the number beside it.
+	Waiting int
+	Items   []Item
+}
+
+// ItemKind is what a menu item is.
+type ItemKind int
+
+// Kinds of menu item.
+const (
+	Action ItemKind = iota
+	Check
+	Separator
+	// Heading is a label that does nothing when chosen.
+	Heading
+)
+
+// Item is one entry in the tray menu.
+type Item struct {
+	Kind    ItemKind
+	Label   string
+	Checked bool
+	// Choose does what the item says. Nil for separators and headings.
+	Choose func()
+}
+
+// shownWaiting is how many waiting sessions the menu lists by name; the rest
+// are one item that opens the window.
+const shownWaiting = 9
+
+// Desk turns the host's sessions into what the tray, badge and notifications
+// show. Its methods may be called from any goroutine, the GUI's own among
+// them: they hold its state's lock only to read or change the state, never
+// while a port runs, as a port may wait on that thread.
+type Desk struct {
+	tray     Tray
+	badge    Badge
+	notifier Notifier
+	window   Window
+	actions  Actions
+
+	// drawing keeps one redraw at a time, each from the state as it is then.
+	drawing sync.Mutex
+
+	mu sync.Mutex
+	// states is each session's last state, nil until the first list since
+	// the host connected: that list notifies of nothing.
+	states  map[string]proto.SessionState
+	waiting []proto.Session
+	prefs   Prefs
+	// startAtSignIn is nil until the host has said.
+	startAtSignIn *bool
+}
+
+// New returns a Desk with the default prefs and no sessions, and shows its
+// tray.
+func New(tray Tray, badge Badge, notifier Notifier, window Window, actions Actions) *Desk {
+	d := &Desk{tray: tray, badge: badge, notifier: notifier, window: window, actions: actions, prefs: DefaultPrefs}
+	d.redraw()
+	return d
+}
+
+// Sessions is told every session the host has, each time one changes.
+func (d *Desk) Sessions(all []proto.Session) {
+	d.mu.Lock()
+	first := d.states == nil
+	old := d.states
+	d.states = make(map[string]proto.SessionState, len(all))
+	d.waiting = d.waiting[:0]
+	var notices []Notice
+	for _, s := range all {
+		d.states[s.ID] = s.State
+		if s.State == proto.StateWaiting {
+			d.waiting = append(d.waiting, s)
+		}
+		if !first && d.notable(old[s.ID], s.State) {
+			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: waitingBody})
+		}
+	}
+	d.mu.Unlock()
+	d.redraw()
+	if len(notices) == 0 || d.window.Focused() {
+		return
+	}
+	// One at a time, as the page shows them: the latest stands for the rest.
+	d.notifier.Notify(notices[len(notices)-1])
+}
+
+// notable reports whether a change of state is one to notify of: a session
+// that starts waiting, or, when asked for, one that finishes its turn.
+func (d *Desk) notable(was, is proto.SessionState) bool {
+	switch {
+	case !d.prefs.Notify:
+		return false
+	case is == proto.StateWaiting:
+		return was != proto.StateWaiting
+	case d.prefs.Finished && was == proto.StateWorking:
+		return is == proto.StateIdle || is == proto.StateFinished
+	}
+	return false
+}
+
+// Disconnected is told that the host has gone. Nothing waits on a host that
+// is not there, and the list that comes when it is back notifies of nothing.
+func (d *Desk) Disconnected() {
+	d.mu.Lock()
+	d.states = nil
+	d.waiting = nil
+	d.mu.Unlock()
+	d.redraw()
+}
+
+// SetPrefs applies the window's Notifications settings.
+func (d *Desk) SetPrefs(p Prefs) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.prefs = p
+}
+
+// SetStartAtSignIn is told whether the host starts at sign-in.
+func (d *Desk) SetStartAtSignIn(on bool) {
+	d.mu.Lock()
+	same := d.startAtSignIn != nil && *d.startAtSignIn == on
+	d.startAtSignIn = &on
+	d.mu.Unlock()
+	if !same {
+		d.redraw()
+	}
+}
+
+// Clicked is told that a notification was clicked: it opens the session it
+// was about.
+func (d *Desk) Clicked(n Notice) {
+	if n.SessionID == "" {
+		d.actions.Open()
+		return
+	}
+	d.actions.OpenSession(n.SessionID)
+}
+
+// redraw draws the tray and badge as they are now.
+func (d *Desk) redraw() {
+	d.drawing.Lock()
+	defer d.drawing.Unlock()
+	d.mu.Lock()
+	n := len(d.waiting)
+	m := Menu{Tooltip: tooltip(n), Waiting: n, Items: d.items()}
+	d.mu.Unlock()
+	d.badge.SetCount(n)
+	d.tray.Show(m)
+}
+
+func tooltip(waiting int) string {
+	switch waiting {
+	case 0:
+		return "Flockdeck"
+	case 1:
+		return "Flockdeck: a session needs you"
+	}
+	return fmt.Sprintf("Flockdeck: %d sessions need you", waiting)
+}
+
+// items are the menu's. d.mu is held.
+func (d *Desk) items() []Item {
+	a := d.actions
+	items := []Item{{Kind: Action, Label: "Open Flockdeck", Choose: a.Open}}
+	if len(d.waiting) > 0 {
+		items = append(items, Item{Kind: Separator}, Item{Kind: Heading, Label: "Needs you"})
+		for i, s := range d.waiting {
+			if i == shownWaiting {
+				items = append(items, Item{Kind: Action, Label: fmt.Sprintf("%d more", len(d.waiting)-shownWaiting), Choose: a.Open})
+				break
+			}
+			id := s.ID
+			items = append(items, Item{Kind: Action, Label: sessionLabel(s), Choose: func() { a.OpenSession(id) }})
+		}
+	}
+	items = append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Pair a device", Choose: a.Pair})
+	if d.startAtSignIn != nil {
+		on := *d.startAtSignIn
+		items = append(items, Item{Kind: Check, Label: "Start at sign-in", Checked: on, Choose: func() { a.SetStartAtSignIn(!on) }})
+	}
+	return append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Quit Flockdeck", Choose: a.Quit})
+}
+
+// sessionLabel is how the menu names a waiting session.
+func sessionLabel(s proto.Session) string {
+	if s.Name == "" {
+		return "A session"
+	}
+	return s.Name
+}

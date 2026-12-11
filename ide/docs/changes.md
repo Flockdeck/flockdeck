@@ -10,6 +10,24 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The desktop app has a tray icon (the menu bar on a Mac). It shows the
+  waiting mark and, on a Mac, the number of sessions that need you. Its
+  menu has Open Flockdeck, each waiting session, Pair a device, Start at
+  sign-in and Quit Flockdeck. Quit asks first and says what it stops.
+- Closing the desktop app's window leaves the app in the tray, and frees
+  the window's memory. After sign-in the app starts in the tray with no
+  window. Opening the app again shows the window of the one running.
+- The desktop app shows the system's notifications when a session waits,
+  or finishes its turn if asked for, while its window is not in front,
+  and with the window closed. Clicking one opens the session. They follow
+  "System notification" and "Also when a session finishes its turn" in
+  Notifications, and are on until turned off. Send test sends one.
+- The taskbar button on Windows and the dock icon on a Mac show how many
+  sessions need you.
+- On a Mac the desktop app has a menu bar: Settings and Pair a device in
+  the Flockdeck menu, the tool windows in View, and the rest of the
+  shortcuts in Go, each with the keys Settings gives it, beside Edit and
+  Window. Cmd+W closes the window.
 - The session header's "Press Esc" is now "Interrupt". Its tooltip says
   it sends Esc to Claude, which stops its turn.
 - A file path in a terminal, such as src/app.ts:12:5, opens in the
