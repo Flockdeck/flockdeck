@@ -1,4 +1,4 @@
-import type { BranchSummary, CheckoutParams, CheckRun, ChecksState, FileStat, MergeState, Session } from "../../../proto/ts/proto.ts";
+import type { BranchSummary, CheckoutParams, CheckRun, ChecksState, FileStat, MergeState, ReviewFile, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
 import { plural, visible } from "../app/text.ts";
 
@@ -82,13 +82,18 @@ function newPath(line: string): string {
 export function branchFiles(diff: string): DiffFile[] {
   const files: DiffFile[] = [];
   let file: DiffFile | undefined;
+  let head = "";
   for (const p of diffPieces(diff)) {
     if (p.kind === "file") {
       if (!p.line.startsWith("diff --git ")) continue;
+      // A file that became a link, or the reverse, is written as two parts
+      // under one line: it is one file, as the host lists it.
+      if (file && p.line === head) continue;
+      head = p.line;
       file = { path: newPath(p.line), blobs: "", lines: [] };
       files.push(file);
     } else if (p.kind === "index") {
-      if (file) file.blobs = p.blobs;
+      if (file) file.blobs = file.blobs ? `${file.blobs} ${p.blobs}` : p.blobs;
     } else if (p.kind === "hunk") {
       if (!file) files.push((file = { path: "", blobs: "", lines: [] }));
       if (file.lines.length > 0) file.lines.push(null);
@@ -97,6 +102,20 @@ export function branchFiles(diff: string): DiffFile[] {
     }
   }
   return files;
+}
+
+/**
+ * The hunks of each file the host listed: its patch holds those not cut, in
+ * the list's order, each named as the list names it. A name read back from
+ * the patch can be wrong, as for a folder with " b/" in its name.
+ */
+export function pairFiles(list: readonly ReviewFile[], patch: readonly DiffFile[]): (DiffFile | undefined)[] {
+  let next = 0;
+  return list.map((rf) => {
+    if (rf.cut) return undefined;
+    const f = patch[next++];
+    return f && { ...f, path: rf.path };
+  });
 }
 
 /** "1 passed, 1 running", as the merge confirmation counts checks. */
