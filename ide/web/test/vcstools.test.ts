@@ -226,3 +226,21 @@ test("a bisect with the repository's own terms is shown escaped, and not marked 
   assert.doesNotMatch(text, /\u001b/);
   assert.match(text, /Mark them in a terminal/);
 });
+
+test("on a slow host, a second press of Good is not sent while the first mark is under way", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  await settled(() => startBisect(app, { projectId, checkout: "" }, "a".repeat(40)));
+  await until(() => /Testing dddddddd/.test(view.root.textContent!));
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((method: string, params: unknown) => (method === "vcs.bisectMark" ? held.then(() => call(method as never, params as never)) : call(method as never, params as never))) as typeof app.transport.call;
+  await settled(() => button(view.root, "Good").click());
+  await settled(() => button(view.root, "Good").click());
+  await settled(() => button(view.root, "End bisect").click());
+  release();
+  await settled();
+  await settled();
+  assert.equal(sent(host, "vcs.bisectMark").length, 1, "the second press marked another commit");
+  assert.equal(sent(host, "vcs.abort").length, 0, "End ran under the mark");
+});

@@ -99,6 +99,8 @@ Fixes:
 - With the project folder on no branch, Worktrees says a worktree is
   behind, or conflicts with, "the project folder's commit". It read
   "3 commits behind " and "conflicts with : rebase it first".
+- The bisect card's buttons wait for a mark to finish. On a slow
+  connection a second press of Good or Bad marked the next commit too.
 
 ## v1.0.10 (11 December 2026)
 
