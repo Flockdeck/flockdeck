@@ -98,3 +98,29 @@ func TestAResolvedMergeCanBeCommitted(t *testing.T) {
 		t.Fatalf("parents: %v", parents)
 	}
 }
+
+// git takes an ignored file as one it may overwrite. A branch that commits a
+// file the project folder has, untracked and ignored, would replace it with
+// nothing said and no way back: a .env, say, that a session added with -f.
+func TestMergeIsBlockedByAnIgnoredFileItWouldReplace(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, ".gitignore", ".env\n")
+	git(t, main, "add", ".gitignore")
+	git(t, main, "commit", "-q", "-m", "ignore .env")
+	write(t, main, ".env", "the only copy\n")
+	git(t, side, "merge", "-q", "main")
+	write(t, side, ".env", "from the branch\n")
+	git(t, side, "add", "-f", ".env")
+	git(t, side, "commit", "-q", "-m", "add .env")
+	s, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.Blocked, ".env") {
+		t.Errorf("not blocked: %q", s.Blocked)
+	}
+	_, _ = Merge(ctx, side, main, s.Commit, s.IntoCommit)
+	if got := read(t, main, ".env"); got != "the only copy\n" {
+		t.Fatalf("the ignored file is now %q", got)
+	}
+}

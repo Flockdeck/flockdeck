@@ -26,6 +26,9 @@ Fixes:
   versions and downloads are checked the same way.
 - Replace in files keeps each file it changes in local history, before
   and after, as a save does, so a replace can be undone file by file.
+- Merging a session's branch is held back when the project folder has a
+  file the branch adds, untracked there. git would refuse most such files,
+  but it replaces an ignored one, such as a .env, with nothing said.
 
 - Tags: the git log shows them beside their commits and makes a
   lightweight or annotated tag from a commit's menu, and Branches lists

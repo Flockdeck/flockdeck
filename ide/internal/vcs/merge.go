@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -101,6 +102,15 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 		}
 		if changed != "" {
 			s.Blocked = s.Into + " has uncommitted changes."
+		}
+	}
+	if s.Blocked == "" && s.Commits > 0 {
+		at, err := replacesUntracked(ctx, into, s.IntoCommit+"..."+s.Commit)
+		if err != nil {
+			return s, err
+		}
+		if at != "" {
+			s.Blocked = s.Into + " has " + at + ", which git does not track there, and the merge would replace it. Move it aside first."
 		}
 	}
 	if s.Commits > 0 {
@@ -262,4 +272,41 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 		return res, err
 	}
 	return res, nil
+}
+
+// replacesUntracked is a file the merge of span adds that is in into's folder
+// but not tracked there, or "". git refuses to replace an untracked file but
+// takes an ignored one, such as a .env, as its to overwrite.
+func replacesUntracked(ctx context.Context, into, span string) (string, error) {
+	added, err := gitx.ReadOnly(ctx, into, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", span, "--")
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	var there []string
+	for _, p := range strings.Split(added, "\x00") {
+		if p == "" {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(into, filepath.FromSlash(p))); err == nil {
+			there = append(there, p)
+		}
+	}
+	if len(there) == 0 {
+		return "", nil
+	}
+	args := []string{"ls-files", "-z", "--"}
+	for _, p := range there {
+		args = append(args, literal(p))
+	}
+	listed, err := gitx.ReadOnly(ctx, into, args...)
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	tracked := strings.Split(listed, "\x00")
+	for _, p := range there {
+		if !slices.Contains(tracked, p) {
+			return p, nil
+		}
+	}
+	return "", nil
 }
