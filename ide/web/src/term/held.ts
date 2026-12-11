@@ -10,6 +10,8 @@ export interface Held {
   /** Shows the terminal in a container and returns what takes it out again. */
   mount(container: HTMLElement): () => void;
   find(query: string, back: boolean): void;
+  /** On a touch screen, a drag selects text instead of scrolling while on. */
+  selectByTouch(on: boolean): void;
   /** Changes the text size and sizes the PTY to what then fits. */
   setFontSize(px: number): void;
   /** Sizes the PTY to this window, as typing in it does. */

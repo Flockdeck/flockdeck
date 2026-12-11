@@ -1,5 +1,5 @@
 // Imported first: it gives the components below a DOM.
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, clipboard, mount, settled, until, window } from "./dom.ts";
 import { after, test } from "node:test";
 import { h } from "preact";
 import { unreachableText } from "../src/phone/app/Offline.tsx";
@@ -151,6 +151,31 @@ test("find in the phone's terminal goes back from the newest output, both ways, 
   // Find again closes it.
   await settled(() => button(root, "Find").click());
   assert.equal(root.querySelector(".phone-find"), null);
+});
+
+test("with Select on, a drag selects on the phone, and Copy copies the selection or says the browser refused", { timeout: 20000 }, async (t) => {
+  const { root, term } = await phoneControls(t);
+  const copy = () => button(root, "Copy");
+  const status = () => root.querySelector(".phone-term-tools [role=status]")?.textContent;
+  await settled(() => button(root, "Select").click());
+  assert.equal(term.touchSelects, true);
+  assert.equal(copy().disabled, true, "nothing is selected yet");
+  await settled(() => term.select("npm test"));
+  const written = clipboard(t, async () => "");
+  await settled(() => copy().click());
+  assert.deepEqual(written, ["npm test"]);
+  assert.equal(status(), "Copied.");
+
+  // The test's clipboard, which goes after the test, now refuses.
+  navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
+  await settled(() => term.select("make"));
+  assert.equal(status(), undefined, "a new selection clears the last copy's note");
+  await settled(() => copy().click());
+  assert.equal(status(), "The browser did not allow copying.");
+
+  // Off again, a drag scrolls, here and on the desktop.
+  await settled(() => button(root, "Select").click());
+  assert.equal(term.touchSelects, false);
 });
 
 test("said text is followed by Enter, and cannot end its own paste", () => {

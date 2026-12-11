@@ -2,6 +2,7 @@
 // row, the field to type in, the tools, and a way back to the latest output.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
+import { copyOrSay } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { attachToSession } from "../../sessions/actions.ts";
@@ -15,7 +16,7 @@ import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } 
 const sizeKey = "flockdeck.phone.textSize";
 
 /** The parts of a held terminal (term/held.ts) the phone's controls use. */
-export interface PhoneTerm extends Pick<Held, "find" | "onMatches"> {
+export interface PhoneTerm extends Pick<Held, "find" | "onMatches" | "selectByTouch"> {
   /** Sizes the PTY to this window, as typing in it does. */
   takeSize(): void;
   setFontSize(px: number): void;
@@ -32,6 +33,8 @@ export interface PhoneTerm extends Pick<Held, "find" | "onMatches"> {
     onWriteParsed(listener: () => void): { dispose(): void };
     onScroll(listener: (y: number) => void): { dispose(): void };
     scrollToBottom(): void;
+    onSelectionChange(listener: () => void): { dispose(): void };
+    getSelection(): string;
   };
 }
 
@@ -51,6 +54,25 @@ export function Controls(p: {
   // Ctrl stays on for the next character typed in the field.
   const [ctrl, setCtrl] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState("");
+  // What Copy did, until the selection changes.
+  const [copied, setCopied] = useState<string>();
+  useEffect(() => {
+    if (!selecting) return;
+    t.selectByTouch(true);
+    setSelection(t.term.getSelection());
+    const off = t.term.onSelectionChange(() => {
+      setSelection(t.term.getSelection());
+      setCopied(undefined);
+    });
+    // The terminal is also the desktop's, where a drag scrolls.
+    return () => {
+      off.dispose();
+      t.selectByTouch(false);
+    };
+  }, [selecting, t]);
+  const copy = () => void copyOrSay(selection, setCopied).then((ok) => ok && setCopied("Copied."));
   const [size, setSize] = useState(() => {
     const kept = Number(app.storage.getItem(sizeKey));
     return textSizes.includes(kept) ? kept : textSizes[0]!;
@@ -191,6 +213,15 @@ export function Controls(p: {
         <Button variant="link" pressed={finding} onClick={() => setFinding(!finding)}>
           Find
         </Button>
+        {/* A drag scrolls the terminal, or with Select on, selects its text. */}
+        <Button variant="link" pressed={selecting} onClick={() => setSelecting(!selecting)}>
+          Select
+        </Button>
+        {selecting && (
+          <Button variant="link" disabledReason={selection ? undefined : "Drag over the text to select it"} onClick={copy}>
+            Copy
+          </Button>
+        )}
         <Button
           variant="link"
           onClick={() => {
@@ -202,6 +233,11 @@ export function Controls(p: {
         >
           Text size
         </Button>
+        {copied && (
+          <span class="muted" role="status">
+            {copied}
+          </span>
+        )}
         {!app.watchOnly && (
           <>
             <Button variant="link" onClick={() => picker.current?.click()}>

@@ -9,6 +9,10 @@ export class FakeTerm implements PhoneTerm {
   #parsed = new Set<() => void>();
   #scrolled = new Set<(y: number) => void>();
   #matches = new Set<(index: number, count: number) => void>();
+  #selected = new Set<() => void>();
+  selection = "";
+  /** Whether a drag selects, as selectByTouch last set it. */
+  touchSelects = false;
   #found = -1;
   /** Each find asked for, as [query, back]. */
   finds: [string, boolean][] = [];
@@ -35,7 +39,22 @@ export class FakeTerm implements PhoneTerm {
       return { dispose: () => void this.#scrolled.delete(listener) };
     },
     scrollToBottom: () => this.scrollTo(this.term.buffer.active.baseY),
+    onSelectionChange: (listener: () => void) => {
+      this.#selected.add(listener);
+      return { dispose: () => void this.#selected.delete(listener) };
+    },
+    getSelection: () => this.selection,
   };
+
+  /** Selects text, as a drag over it does. */
+  select(text: string): void {
+    this.selection = text;
+    this.#selected.forEach((l) => l());
+  }
+
+  selectByTouch(on: boolean): void {
+    this.touchSelects = on;
+  }
 
   /** Moves the view to a line, as a drag on the screen does. */
   scrollTo(y: number): void {
