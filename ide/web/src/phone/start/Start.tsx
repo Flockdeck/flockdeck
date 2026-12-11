@@ -12,6 +12,7 @@ import { withDetail } from "../../app/text.ts";
 import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
+import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -70,17 +71,20 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const [worktree, setWorktree] = useState(true);
   const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
+  // In a project folder that holds repositories, which one a new worktree is of.
+  const choice = useRepoChoice();
+  const { repo } = choice;
   const starting = useAction(withDetail);
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!projectId || !git) return;
-    app.transport.call("vcs.branches", { projectId }).then(
+    app.transport.call("vcs.branches", { projectId, ...repoParam(repo) }).then(
       (r) => setBranches(r.branches),
       () => setBranches([]),
     );
-  }, [projectId, git]);
+  }, [projectId, git, repo]);
 
   const newBranch = git && worktree;
   const branch = typed ?? nextSessionBranch(branches);
@@ -114,6 +118,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         effort: effort || undefined,
         roleId: role || undefined,
         newBranch: newBranch ? branch : undefined,
+        ...(newBranch ? repoParam(repo) : {}),
         images: images.length ? images.map((i) => i.path) : undefined,
         // The terminal screen sets the real size.
         ...termSize,
@@ -174,6 +179,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         </div>
       </details>
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
+      {newBranch && <RepoSelect choice={choice} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Button variant="primary" busyLabel={starting.busy ? "Starting..." : undefined} disabledReason={blocked} onClick={start}>
         Start session

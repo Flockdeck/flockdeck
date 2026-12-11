@@ -1,0 +1,130 @@
+package vcs
+
+import (
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// multiRepoServer serves the vcs methods on a folder of repositories, with
+// a resolver that takes Repo as the host's does.
+func multiRepoServer(t *testing.T) (root string, c *apitest.Client) {
+	t.Helper()
+	root = gittest.MultiRepo(t)
+	srv := api.New(api.Options{})
+	resolve := func(p proto.CheckoutParams) (string, error) {
+		dir, err := files.RepoDir(root, p.Repo)
+		if err != nil || p.Checkout == "" {
+			return dir, err
+		}
+		return p.Checkout, nil
+	}
+	Register(srv, resolve, noHistory{}, nil, nil)
+	RegisterWorktrees(srv, resolve, nil, &Removals{}, nil)
+	return root, apitest.Connect(t, srv, ctx, proto.RoleOwner)
+}
+
+// In a folder of repositories each git method acts on the repository its
+// request names: status, commit and the worktrees are each repository's own.
+func TestEachRepositoryOfAFolderHasItsOwnGit(t *testing.T) {
+	root, c := multiRepoServer(t)
+	var repos proto.RepoList
+	if e := c.Call("vcs.repos", proto.ProjectParams{ProjectID: "p"}, &repos); e != nil {
+		t.Fatal(e)
+	}
+	if got := len(repos.Repos); got != 3 {
+		t.Fatalf("vcs.repos = %+v", repos.Repos)
+	}
+	write(t, filepath.Join(root, "api"), "main.go", "package main\n")
+	write(t, filepath.Join(root, "web"), "app.ts", "export {}\n")
+	var st proto.StatusResult
+	if e := c.Call("vcs.status", proto.CheckoutParams{ProjectID: "p"}, &st); e == nil || e.Code != proto.CodeNotFound {
+		t.Fatalf("the project folder, which is no repository: %+v, %v", st, e)
+	}
+	api := proto.CheckoutParams{ProjectID: "p", Repo: "api"}
+	if e := c.Call("vcs.status", api, &st); e != nil || len(st.Changes) != 1 || st.Changes[0].Path != "main.go" || st.Checkout.Branch != "main" {
+		t.Fatalf("api's status: %+v, %v", st, e)
+	}
+	if e := c.Call("vcs.commit", proto.CommitParams{PathsParams: proto.PathsParams{CheckoutParams: api, Paths: []string{"main.go"}}, Message: "main"}, nil); e != nil {
+		t.Fatal(e)
+	}
+	if e := c.Call("vcs.status", api, &st); e != nil || len(st.Changes) != 0 {
+		t.Fatalf("api after its commit: %+v, %v", st, e)
+	}
+	web := proto.CheckoutParams{ProjectID: "p", Repo: "web"}
+	if e := c.Call("vcs.status", web, &st); e != nil || len(st.Changes) != 1 || st.Changes[0].Path != "app.ts" {
+		t.Fatalf("web's status after api's commit: %+v, %v", st, e)
+	}
+
+	var tree proto.Worktree
+	if e := c.Call("vcs.worktrees.create", proto.WorktreeCreateParams{RepoParams: proto.RepoParams{ProjectID: "p", Repo: "web"}, Branch: "topic"}, &tree); e != nil {
+		t.Fatal(e)
+	}
+	if filepath.Dir(tree.Path) != root || filepath.Base(tree.Path) == "topic" {
+		t.Errorf("web's worktree is at %s, want a sibling of web in the project folder", tree.Path)
+	}
+	// The branch is compared with web's own checkout, which it merges into.
+	write(t, tree.Path, "topic.ts", "export {}\n")
+	git(t, tree.Path, "add", "-A")
+	git(t, tree.Path, "commit", "-q", "-m", "topic")
+	var sum proto.BranchSummary
+	if e := c.Call("vcs.branchSummary", proto.CheckoutParams{ProjectID: "p", Checkout: tree.Path}, &sum); e != nil || sum.Total != 1 {
+		t.Errorf("the branch's summary: %+v, %v", sum, e)
+	}
+	var branches proto.BranchList
+	if e := c.Call("vcs.branches", proto.RepoParams{ProjectID: "p", Repo: "web"}, &branches); e != nil || len(branches.Branches) != 2 {
+		t.Errorf("web's branches: %+v, %v", branches, e)
+	}
+	var list proto.WorktreeList
+	if e := c.Call("vcs.worktrees.list", proto.RepoParams{ProjectID: "p", Repo: "web"}, &list); e != nil {
+		t.Fatal(e)
+	}
+	if !slices.ContainsFunc(list.Worktrees, func(w proto.Worktree) bool { return w.Branch == "topic" }) {
+		t.Errorf("web's worktrees: %+v", list.Worktrees)
+	}
+	if e := c.Call("vcs.worktrees.list", proto.RepoParams{ProjectID: "p", Repo: "api"}, &list); e != nil || len(list.Worktrees) != 1 {
+		t.Errorf("api's worktrees: %+v, %v", list.Worktrees, e)
+	}
+}
+
+// A commit made outside the IDE in any repository of the folder is reported
+// for that repository, and a repository cloned into the folder is noticed
+// once the folder is looked through again.
+func TestRefWatcherWatchesEveryRepositoryOfAFolder(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	var moved []proto.CheckoutParams
+	var regrouped []string
+	clock := time.Now()
+	w := NewRefWatcher(func(r proto.CheckoutParams) { moved = append(moved, r) }, func(id string) { regrouped = append(regrouped, id) })
+	w.now = func() time.Time { return clock }
+	if got := w.Track("p", root); len(got) != 3 {
+		t.Fatalf("tracked %+v", got)
+	}
+	write(t, filepath.Join(root, "web"), "app.ts", "x\n")
+	git(t, filepath.Join(root, "web"), "add", "-A")
+	git(t, filepath.Join(root, "web"), "commit", "-q", "-m", "app")
+	w.Poll()
+	if !slices.Equal(moved, []proto.CheckoutParams{{ProjectID: "p", Repo: "web", Checkout: filepath.Join(root, "web")}}) || len(regrouped) != 0 {
+		t.Fatalf("after a commit in web: moved %v, regrouped %v", moved, regrouped)
+	}
+	git(t, root, "init", "-q", "docs")
+	w.Poll()
+	if len(regrouped) != 0 {
+		t.Fatal("the folder was looked through again before repoRescan")
+	}
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	if !slices.Equal(regrouped, []string{"p"}) {
+		t.Fatalf("a new repository was not noticed: %v", regrouped)
+	}
+	if got := w.Track("p", root); len(got) != 4 {
+		t.Fatalf("after the new repository: %+v", got)
+	}
+}

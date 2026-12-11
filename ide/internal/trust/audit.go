@@ -37,6 +37,9 @@ const (
 	ActionExpire   = "expire"
 	ActionEnable   = "enable"
 	ActionDisable  = "disable"
+	// ActionEmailPairing is the email pairing setting changed; its outcome
+	// is "on" or "off".
+	ActionEmailPairing = "email_pairing"
 )
 
 // OutcomeOK is the outcome of what was done. A refusal's outcome is its reason

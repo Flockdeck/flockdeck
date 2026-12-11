@@ -331,7 +331,7 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   t.after(() => app.dispose());
   // Drawn before the sessions are known. Adaptive takes ?from=push out of the
   // address and passes it on (tested with the desk below).
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {}, fromPush: true })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: true })));
   t.after(() => view.unmount());
   const title = () => view.root.querySelector("h1")?.textContent;
   await until(() => title() === "Prunes");
@@ -350,7 +350,7 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   t.after(() => (app.dispose(), app.transport.close()));
   const did: string[] = [];
   const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
-  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { onFullIde: () => {} })));
+  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { fromPush: false })));
   const away = await mount(shell("unreachable"));
   await until(() => app.state.conn.status === "connected");
   host.down = true;
@@ -381,7 +381,7 @@ test("the phone asks for the new address when its token is refused, as the desk 
   host.refuseToken = true;
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => (app.dispose(), app.transport.close()));
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
   await until(() => app.state.conn.status === "unauthorized");
   await until(() => !!view.root.querySelector("form.phone-page input"));
@@ -489,7 +489,7 @@ test("from another tab, the Sessions tab counts the sessions waiting for an answ
   const s = host.addSession(p.id, "Moves", { state: "working" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
   await until(() => !!app.state.sessions);
   await settled(() => button(view.root, "Files").click());
@@ -510,7 +510,7 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
   await until(() => !!app.state.sessions);
   await settled(() => button(view.root, "Files").click());

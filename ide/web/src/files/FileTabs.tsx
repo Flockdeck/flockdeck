@@ -275,12 +275,15 @@ async function applyAction(app: Controller, ref: FileRef, action: LSPAction): Pr
 
 function useChangedLines(tab: { path: string; checkout: string }, revision: number | undefined) {
   const app = useApp();
-  const { projectId, status, conn } = useAppPick("projectId", "status", "conn");
+  const { projectId, status, conn, repos } = useAppPick("projectId", "status", "conn", "repos");
   const [lines, setLines] = useState<number[]>([]);
   useEffect(() => {
     if (conn.status !== "connected") return;
+    // In a folder of repositories, the file is diffed in the one that holds it.
+    const at = app.gitFile(tab.checkout, tab.path);
+    if (!at) return setLines([]);
     let current = true;
-    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false }).then(
+    app.transport.call("vcs.diff", { projectId: projectId!, ...at, staged: false }).then(
       (r) => current && setLines(r.binary ? [] : changedLines(r.diff)),
       // Not a git folder: nothing is marked.
       () => current && setLines([]),
@@ -288,7 +291,7 @@ function useChangedLines(tab: { path: string; checkout: string }, revision: numb
     return () => {
       current = false;
     };
-  }, [tab.path, tab.checkout, status, conn.status, revision]);
+  }, [tab.path, tab.checkout, status, conn.status, revision, repos]);
   return lines;
 }
 
@@ -298,15 +301,21 @@ function useChangedLines(tab: { path: string; checkout: string }, revision: numb
  */
 function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: () => void, buffer: Buffer | undefined): Annotate | undefined {
   const app = useApp();
-  const { projectId, status, conn } = useAppPick("projectId", "status", "conn");
+  const { projectId, status, conn, repos } = useAppPick("projectId", "status", "conn", "repos");
   const [read, setRead] = useState<{ blame: BlameResult; text: string }>();
+  // In a folder of repositories, the file is blamed in the one that holds it.
+  const at = app.gitFile(tab.checkout, tab.path);
   const ready = buffer?.status === "ready";
   useEffect(() => {
     if (!on || !ready || conn.status !== "connected") return setRead(undefined);
     let current = true;
     // What was on disk when it was asked for, which the blame is of.
     const text = buffer!.saved;
-    app.transport.call("vcs.blame", { projectId: projectId!, checkout: tab.checkout, path: tab.path }).then(
+    if (!at) {
+      app.say("This file is in no git repository.");
+      return off();
+    }
+    app.transport.call("vcs.blame", { projectId: projectId!, ...at }).then(
       (blame) => current && setRead({ blame, text }),
       (e: Error) => {
         if (!current) return;
@@ -317,10 +326,10 @@ function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: 
     return () => {
       current = false;
     };
-  }, [on, ready, tab.path, tab.checkout, status, conn.status, buffer?.version]);
+  }, [on, ready, tab.path, tab.checkout, status, conn.status, buffer?.version, repos]);
   return useMemo(
-    () => read && { ...read, open: (c) => app.open({ kind: "commit", checkout: tab.checkout, commit: c.id }) },
-    [read, tab.checkout],
+    () => read && { ...read, open: (c) => app.open({ kind: "commit", checkout: at?.checkout ?? tab.checkout, commit: c.id }) },
+    [read, tab.checkout, at?.checkout],
   );
 }
 

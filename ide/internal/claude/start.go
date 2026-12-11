@@ -308,7 +308,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	s.begun = make(chan struct{})
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
-	s.cards, s.resume = cards, false
+	s.cards, s.resume, s.exitedAt = cards, false, time.Time{}
 	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)

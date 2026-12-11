@@ -37,6 +37,8 @@ func onAccount(answer string) (*remoteCmd, *bytes.Buffer, *[]trust.Request) {
 		case op == "delete-account":
 			removed = append(removed, q)
 			return trust.Reply{Deleted: len(list)}, nil
+		case op == "join-code":
+			return trust.Reply{JoinCode: &trust.JoinCode{Code: "ABCD-EFGH", Expires: time.Date(2026, 12, 11, 10, 0, 0, 0, time.Local)}}, nil
 		}
 		return trust.Reply{}, nil
 	}}
@@ -122,5 +124,30 @@ func TestRemoteDeleteAccountAsksForTheWord(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in %q", want, out)
 		}
+	}
+}
+
+// join-code prints the code, when it expires, the command for the other
+// desktop, and on a screen the code as a QR code for a phone to carry.
+func TestRemoteJoinCode(t *testing.T) {
+	c, out, _ := onAccount("")
+	if err := c.run(context.Background(), "join-code", nil, trust.Request{}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Join code ABCD-EFGH", "expires at 10:00", "FLOCKDECK_REMOTE_JOIN=ABCD-EFGH flockdeck remote enable"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in %q", want, out)
+		}
+	}
+	if strings.Contains(out.String(), "█") {
+		t.Error("a code drawn when the output is not a screen")
+	}
+	out.Reset()
+	c.qr = true
+	if err := c.run(context.Background(), "join-code", nil, trust.Request{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := drawQR("ABCD-EFGH"); err != nil || !strings.Contains(out.String(), code) {
+		t.Fatal(out.String(), err)
 	}
 }

@@ -17,8 +17,19 @@ export interface Clash {
   files: string[];
 }
 
-/** The working tree a checkout is: the project folder's for "". */
-const treeOf = (list: WorktreeList, checkout: string) => (checkout === "" ? list.worktrees.find((w) => w.main)?.path : checkout);
+/** The working tree a checkout is: the project folder's for "", when it is one repository's. */
+function treeOf(list: WorktreeList, checkout: string): string | undefined {
+  if (checkout !== "") return checkout;
+  const mains = list.worktrees.filter((w) => w.main);
+  return mains.length === 1 ? mains[0]!.path : undefined;
+}
+
+/** The lists of several repositories' trees as one: their paths are whole, so none is taken for another's. */
+export const joinLists = (lists: readonly WorktreeList[]): WorktreeList => ({
+  worktrees: lists.flatMap((l) => l.worktrees),
+  overlaps: lists.flatMap((l) => l.overlaps),
+  order: lists.flatMap((l) => l.order),
+});
 
 /** The trees the checkout's tree is predicted to conflict with. */
 export function clashesOf(list: WorktreeList | undefined, checkout: string): Clash[] {
@@ -54,6 +65,8 @@ export interface ForecastWindow {
   watchOnly(): boolean;
   /** The machine's name, for an error on it. */
   machine(): string;
+  /** In a project folder that holds repositories, their paths in it. */
+  repos(): string[] | undefined;
 }
 
 export interface ForecastState {
@@ -108,7 +121,10 @@ export class Forecast {
         const asked = this.store.get().projectId;
         if (!asked) break;
         try {
-          const list = await this.#w.transport.call("vcs.worktrees.list", { projectId: asked });
+          const repos = this.#w.repos();
+          const list = repos
+            ? joinLists(await Promise.all(repos.map((repo) => this.#w.transport.call("vcs.worktrees.list", { projectId: asked, repo }))))
+            : await this.#w.transport.call("vcs.worktrees.list", { projectId: asked });
           if (this.store.get().projectId === asked) this.store.set({ list, error: undefined });
         } catch (e) {
           if (this.store.get().projectId === asked) this.store.set({ error: errorText(e, this.#w.machine()) });

@@ -19,7 +19,7 @@ import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
 import { checkCounts } from "../../review/model.ts";
 import { aheadBehind, visible } from "../../app/text.ts";
-import { baseOf } from "../../files/ops.ts";
+import { baseOf, dirOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";
@@ -31,17 +31,30 @@ import { Opener, useOpen } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
+import { RepoPicker } from "../../repos/RepoPicker.tsx";
+import { severalRepos } from "../../repos/repos.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
-  const { status, statusError, projectId, conn } = useAppPick("status", "statusError", "projectId", "conn", "projects");
+  const { status, statusError, projectId, conn, repos } = useAppPick("status", "statusError", "projectId", "conn", "projects", "repos", "repo");
   // Kept here, so that the diff is still open on coming back from a view.
   const [diffOf, setDiffOf] = useState<string>();
   const [shown, setShown] = useState<HistoryView>();
+  // The diffs wait for the status Review asks for, so that the one already
+  // held and the fresh one do not each read every diff.
+  const [fresh, setFresh] = useState(false);
   useEffect(() => {
-    if (conn.status === "connected") void app.refreshStatus();
+    if (conn.status !== "connected") return;
+    let current = true;
+    setFresh(false);
+    void app.refreshStatus().then(() => current && setFresh(true));
+    return () => {
+      current = false;
+    };
   }, [projectId, conn.status]);
 
+  // A folder of repositories is not one itself; which it holds is read first.
+  const noGit = status === "nogit" && repos !== undefined && !severalRepos(repos);
   if (shown) {
     const back = shown.kind === "conflict" ? "Back to Review" : "Back to the diff";
     return <Histories first={shown} back={back} onClose={() => setShown(undefined)} onOpenFile={p.onOpen} />;
@@ -52,13 +65,14 @@ export function Review(p: { onOpen: (path: string) => void }) {
 
   let body;
   if (!app.project) body = <Placeholder>{noProjectText(app.watchOnly)}</Placeholder>;
-  else if (status === "nogit") body = <Placeholder>This folder is not a git repository</Placeholder>;
-  else if (!status) body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
-  else body = <Changes key={projectId} onOpen={p.onOpen} />;
+  else if (noGit) body = <Placeholder>This folder is not a git repository</Placeholder>;
+  else if (!status || status === "nogit") body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
+  else body = <Changes key={projectId} fresh={fresh} onOpen={p.onOpen} />;
   return (
     <Opener.Provider value={opener}>
       <div class="phone-review">
         <ProjectPick />
+        <RepoPicker />
         {typeof status === "object" && <StatusError />}
         {body}
         {typeof status === "object" && <Merges key={projectId} diffOf={diffOf} setDiffOf={setDiffOf} />}
@@ -111,18 +125,18 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
       {act && landFirstText(act.list, act.nameOf) && <p class="muted">{landFirstText(act.list, act.nameOf)}</p>}
       {act &&
         trees.map((w) => {
-          const behind = behindText(w, act.projectBranch);
+          const behind = behindText(w, act.projectBranch(w));
           const order = orderOf(act.list, w.path);
           return (
             <div key={w.path} class="phone-summary phone-tree">
               <b>{checkoutName({ checkout: w.path })}</b>
               <span class="muted">{stateText(w)}</span>
               {behind && <span class={w.behind! >= StaleBehind ? "is-waiting" : "muted"}>{behind}</span>}
-              {order && <span class={order.clean ? "muted" : "is-waiting"}>{orderText(order, act.nameOf, act.projectBranch)}</span>}
+              {order && <span class={order.clean ? "muted" : "is-waiting"}>{orderText(order, act.nameOf, act.projectBranch(w))}</span>}
               <div class="phone-actions">
                 {act.rebases(w) && (
                   <Button disabledReason={act.rebaseBlocked(w)} onClick={() => act.rebase(w)}>
-                    Rebase onto {visible(act.onto)}
+                    Rebase onto {visible(act.onto(w))}
                   </Button>
                 )}
                 <Button variant="danger" disabledReason={act.removeBlocked(w)} onClick={() => (setError(undefined), void act.remove(w))}>
@@ -142,16 +156,18 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
 // connection have in flight.
 const diffsAtOnce = 8;
 
-function Changes(p: { onOpen: (path: string) => void }) {
+function Changes(p: { fresh: boolean; onOpen: (path: string) => void }) {
   const app = useApp();
   const openTab = useOpen();
-  const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, checkout, amending } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "amending", "conn");
+  const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, amending } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "repos", "repo", "amending", "conn");
+  // In a project folder that holds repositories, the one picked.
+  const checkout = app.gitCheckout();
   const [shown, setShown] = useState<string>();
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
   const s = typeof status === "object" ? status : undefined;
 
   useEffect(() => {
-    if (!s) return;
+    if (!s || !p.fresh) return;
     let current = true;
     void (async () => {
       const read = new Map<string, DiffResult>();
@@ -170,6 +186,12 @@ function Changes(p: { onOpen: (path: string) => void }) {
     return () => {
       current = false;
     };
+  }, [status, p.fresh]);
+  // A name more than one changed file has, which the row tells apart by folder.
+  const shared = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const name of (s?.changes ?? []).map((c) => visible(baseOf(c.path)))) seen.set(name, (seen.get(name) ?? 0) + 1);
+    return new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name));
   }, [status]);
   const lines = useMemo(
     () =>
@@ -222,7 +244,10 @@ function Changes(p: { onOpen: (path: string) => void }) {
               {!app.watchOnly && <Checkbox label={visible(c.path)} hideLabel checked={!unchecked.has(c.path)} onChange={(on) => toggle(c.path, on)} />}
               <button type="button" aria-expanded={open} onClick={() => setShown(open ? undefined : c.path)}>
                 <span class="phone-change-name">
-                  <b>{visible(baseOf(c.path))}</b>
+                  <b>
+                    {visible(baseOf(c.path))}
+                    {shared.has(visible(baseOf(c.path))) && <span class="phone-change-dir"> {visible(dirOf(c.path)) || "top folder"}</span>}
+                  </b>
                   <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : fileLines && counts(fileLines))}</span>
                 </span>
               </button>
@@ -243,7 +268,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
                   {diff?.truncated && "\nDiff truncated."}
                 </pre>
                 {c.conflict && !app.watchOnly && <Button onClick={() => openTab({ kind: "conflict", path: c.path, checkout })}>Resolve conflict</Button>}
-                <Button variant="link" onClick={() => p.onOpen(c.path)}>
+                <Button variant="link" onClick={() => p.onOpen(app.projectFile(checkout, c.path).path)}>
                   Open file
                 </Button>
               </>

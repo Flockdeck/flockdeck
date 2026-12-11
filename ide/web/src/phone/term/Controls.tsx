@@ -1,5 +1,6 @@
 // What goes with a session's terminal on the phone: Claude's choices, the key
 // row, the field to type in, the tools, and a way back to the latest output.
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { copyOrSay } from "../../app/bits.tsx";
@@ -45,6 +46,8 @@ export function Controls(p: {
   asking: boolean;
   send: (data: string) => Promise<unknown>;
   onError: (message: string | undefined) => void;
+  /** The session's own tools, in the same row so that they take no line of their own. */
+  tools?: ComponentChildren;
 }) {
   const app = useApp();
   const { conn } = useAppPick("conn");
@@ -259,6 +262,7 @@ export function Controls(p: {
             />
           </>
         )}
+        {p.tools}
       </div>
     </>
   );

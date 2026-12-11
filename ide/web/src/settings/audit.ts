@@ -40,6 +40,8 @@ export function whatText(e: AuditEntry): string {
     update: `Updated Flockdeck to ${versionName(t)}`,
     restart: "Restarted Flockdeck",
     quit: "Quit Flockdeck",
+    autostart_on: "Turned on starting Flockdeck at sign-in",
+    autostart_off: "Turned off starting Flockdeck at sign-in",
     merge: t.replace(/^([0-9a-f]{7})[0-9a-f]* into (.*)$/, "Merged commit $1 into $2"),
     checks_allow: `Allowed the checks of ${t.split(/[\/]/).pop()}`,
     key_set: `Saved the API key ${t}`,

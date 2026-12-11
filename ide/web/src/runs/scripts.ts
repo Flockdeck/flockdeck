@@ -16,6 +16,8 @@ export interface ScriptOffer {
   around: { script: string; body: string }[];
   name: string;
   command: string;
+  /** The folder of the package.json, in the checkout; "" for its top. */
+  folder: string;
 }
 
 // The scripts npm runs itself around install and publish, not to be run by hand.
@@ -46,7 +48,7 @@ export function managerOf(names: readonly string[]): string {
  * command (vitest through npx, which finds the project's own), so that it
  * runs in the test runner too; any other runs through the package manager.
  */
-export function scriptOffers(packageJson: string, manager: string, runs: readonly RunConfig[]): ScriptOffer[] {
+export function scriptOffers(packageJson: string, manager: string, runs: readonly RunConfig[], folder = ""): ScriptOffer[] {
   let scripts: unknown;
   try {
     scripts = (JSON.parse(packageJson) as { scripts?: unknown }).scripts;
@@ -61,22 +63,33 @@ export function scriptOffers(packageJson: string, manager: string, runs: readonl
     if (typeof body !== "string" || lifecycle.has(script) || !plainName.test(script)) continue;
     const plain = !shellSyntax.test(body) && !/^\s*go\s/.test(body) && whyNoTests({ command: body }) === undefined;
     const command = plain ? (/^\s*vitest(\s|$)/.test(body) ? `npx ${body.trim()}` : body.trim()) : `${manager} run ${script}`;
-    if (runs.some((r) => r.command === command && !r.folder)) continue;
+    if (runs.some((r) => r.command === command && (r.folder ?? "") === folder)) continue;
     const around = plain || !runsAround.has(manager) ? [] : [...text(`pre${script}`), ...text(`post${script}`)];
-    out.push({ script, body, around, name: script, command });
+    // A folder of repositories offers each one's scripts, named with it.
+    out.push({ script, body, around, name: folder ? `${script} (${folder})` : script, command, folder });
   }
   return out;
 }
 
-/** The checkout's package.json scripts to offer, or none when it has none. */
-export async function loadScriptOffers(transport: Transport, ref: { projectId: string; checkout: string }, runs: readonly RunConfig[]): Promise<ScriptOffer[]> {
-  const top = await transport.call("files.tree", { ...ref, path: "" });
-  const pkg = top.entries.find((e) => e.name === "package.json" && e.kind === "file");
-  if (!pkg || pkg.size > maxPackageJson) return [];
+/**
+ * The package.json scripts to offer from each of folders of the checkout (its
+ * top, or in a folder of repositories each repository's), or none when they
+ * have none.
+ */
+export async function loadScriptOffers(transport: Transport, ref: { projectId: string; checkout: string }, runs: readonly RunConfig[], folders: readonly string[] = [""]): Promise<ScriptOffer[]> {
+  const each = await Promise.all(folders.map((folder) => offersIn(transport, ref, runs, folder)));
+  return each.flat();
+}
+
+async function offersIn(transport: Transport, ref: { projectId: string; checkout: string }, runs: readonly RunConfig[], folder: string): Promise<ScriptOffer[]> {
+  const inFolder = (name: string) => (folder ? `${folder}/${name}` : name);
   try {
-    const r = await transport.call("files.read", { ...ref, path: "package.json" });
+    const top = await transport.call("files.tree", { ...ref, path: folder });
+    const pkg = top.entries.find((e) => e.name === "package.json" && e.kind === "file");
+    if (!pkg || pkg.size > maxPackageJson) return [];
+    const r = await transport.call("files.read", { ...ref, path: inFolder("package.json") });
     const text = asText(await readAll(transport.stream(r.stream), r.size));
-    return text === undefined ? [] : scriptOffers(text, managerOf(top.entries.map((e) => e.name)), runs);
+    return text === undefined ? [] : scriptOffers(text, managerOf(top.entries.map((e) => e.name)), runs, folder);
   } catch (e) {
     if (e instanceof HostError && e.code === "not_found") return [];
     throw e;

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -105,8 +106,21 @@ func (s *server) uri(path string) string {
 	return toURI(filepath.Join(s.dir, filepath.FromSlash(path)))
 }
 
+// folders is the server's workspace folders: the checkout, or in a project
+// folder that holds repositories rather than being one, each repository, so
+// that a server such as gopls takes each one's module as its own.
 func (s *server) folders() []any {
-	return []any{map[string]any{"uri": toURI(s.dir), "name": filepath.Base(s.dir)}}
+	folder := func(dir string) any { return map[string]any{"uri": toURI(dir), "name": filepath.Base(dir)} }
+	var out []any
+	for _, r := range files.Repos(s.dir) {
+		if r.Path != "" {
+			out = append(out, folder(filepath.Join(s.dir, filepath.FromSlash(r.Path))))
+		}
+	}
+	if len(out) == 0 {
+		return []any{folder(s.dir)}
+	}
+	return out
 }
 
 func initParams(s *server, program string) any {

@@ -2,6 +2,7 @@ import { createContext } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Controller, State } from "./controller.ts";
 import { latest } from "./latest.ts";
+import { viewportOf } from "./layout.ts";
 import { useSelect } from "./store.ts";
 import { bindingOf, changedOn, comboLabel, onMac, type Shortcut } from "../settings/model.ts";
 
@@ -40,7 +41,7 @@ export function useLatest(): () => () => boolean {
 /** Follows the window's width, and asks before unsaved text is lost with the page. */
 export function useWindow(app: Controller): void {
   useEffect(() => {
-    const onResize = () => app.resize(innerWidth);
+    const onResize = () => app.resize(viewportOf(window));
     const onLeave = (e: BeforeUnloadEvent) => {
       if (app.buffers.dirty().length > 0) e.preventDefault();
     };

@@ -115,6 +115,15 @@ export interface AuditParams {
   limit?: number;
 }
 
+export interface Autostart {
+  on: boolean;
+  local: boolean;
+}
+
+export interface AutostartParams {
+  on: boolean;
+}
+
 export interface BillingLink {
   url?: string;
   opened: boolean;
@@ -254,6 +263,7 @@ export interface Checkout {
 
 export interface CheckoutParams {
   projectId: string;
+  repo?: string;
   checkout?: string;
 }
 
@@ -526,6 +536,7 @@ export interface DeviceList {
   devices: Device[];
   self: string;
   notices: DeviceNotice[];
+  emailPairing: boolean;
 }
 
 export interface DeviceNotice {
@@ -574,6 +585,10 @@ export interface EditorSettings {
   foldGutter: boolean;
   inlayHints: boolean;
   stickyLines: boolean;
+}
+
+export interface EmailPairingParams {
+  on: boolean;
 }
 
 export interface Empty {
@@ -1406,6 +1421,20 @@ export interface ReplacedFile {
   after?: string;
 }
 
+export interface Repo {
+  path: string;
+  branch: string;
+}
+
+export interface RepoList {
+  repos: Repo[];
+}
+
+export interface RepoParams {
+  projectId: string;
+  repo?: string;
+}
+
 export interface Request {
   id: number;
   method: string;
@@ -1935,6 +1964,7 @@ export interface VerifyParams {
 export interface Worktree {
   path: string;
   branch: string;
+  repo?: string;
   main?: boolean;
   dirty?: number;
   merged?: boolean;
@@ -1944,8 +1974,7 @@ export interface Worktree {
   ahead?: number;
 }
 
-export interface WorktreeCreateParams {
-  projectId: string;
+export interface WorktreeCreateParams extends RepoParams {
   branch: string;
 }
 
@@ -1965,8 +1994,7 @@ export interface WorktreeList {
   order: MergeOrder[];
 }
 
-export interface WorktreeRemoveParams {
-  projectId: string;
+export interface WorktreeRemoveParams extends RepoParams {
   path: string;
   deleteBranch?: boolean;
 }
@@ -2053,6 +2081,7 @@ export interface Methods {
   "sessions.stats": { params: Empty; result: SessionStatsList };
   "requests.list": { params: Empty; result: RequestList };
   "requests.answer": { params: RequestAnswerParams; result: PendingRequest };
+  "vcs.repos": { params: ProjectParams; result: RepoList };
   "vcs.status": { params: CheckoutParams; result: StatusResult };
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.log": { params: LogParams; result: LogResult };
@@ -2075,12 +2104,12 @@ export interface Methods {
   "vcs.pull": { params: PullParams; result: PullResult };
   "vcs.pushPlan": { params: CheckoutParams; result: PushPlan };
   "vcs.push": { params: PushParams; result: GitOutput };
-  "vcs.branches": { params: ProjectParams; result: BranchList };
-  "vcs.worktrees.list": { params: ProjectParams; result: WorktreeList };
+  "vcs.branches": { params: RepoParams; result: BranchList };
+  "vcs.worktrees.list": { params: RepoParams; result: WorktreeList };
   "vcs.worktrees.create": { params: WorktreeCreateParams; result: Worktree };
   "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
   "vcs.worktrees.ignored": { params: WorktreeRemoveParams; result: IgnoredFiles };
-  "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
+  "vcs.worktrees.prune": { params: RepoParams; result: PruneResult };
   "vcs.mergePreview": { params: MergePreviewParams; result: MergeState };
   "vcs.merge": { params: MergeParams; result: MergeResult };
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
@@ -2160,6 +2189,7 @@ export interface Methods {
   "devices.grantChallenge": { params: GrantChallengeParams; result: GrantChallenge };
   "devices.audit": { params: AuditParams; result: AuditList };
   "devices.auditDownload": { params: Empty; result: StreamResult };
+  "devices.setEmailPairing": { params: EmailPairingParams; result: Empty };
   "push.status": { params: Empty; result: PushStatus };
   "push.subscribe": { params: PushSubscribeParams; result: Empty };
   "push.unsubscribe": { params: Empty; result: Empty };
@@ -2189,6 +2219,8 @@ export interface Methods {
   "host.install": { params: InstallParams; result: UpdateStatus };
   "host.restart": { params: RestartParams; result: UpdateStatus };
   "host.quit": { params: Empty; result: Empty };
+  "host.autostart": { params: Empty; result: Autostart };
+  "host.setAutostart": { params: AutostartParams; result: Autostart };
   "host.logs": { params: Empty; result: LogTail };
   "host.logsDownload": { params: Empty; result: StreamResult };
 }
@@ -2200,6 +2232,7 @@ export interface Events {
   "request.changed": PendingRequest;
   "files.changed": FilesChanged;
   "vcs.changed": CheckoutParams;
+  "vcs.repos": ProjectParams;
   "lsp.status": LSPServer;
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
@@ -2295,6 +2328,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "sessions.stats": "watch",
   "requests.list": "watch",
   "requests.answer": "owner",
+  "vcs.repos": "watch",
   "vcs.status": "watch",
   "vcs.diff": "watch",
   "vcs.log": "watch",
@@ -2402,6 +2436,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "devices.grantChallenge": "owner",
   "devices.audit": "owner",
   "devices.auditDownload": "owner",
+  "devices.setEmailPairing": "owner",
   "push.status": "watch",
   "push.subscribe": "watch",
   "push.unsubscribe": "watch",
@@ -2431,6 +2466,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "host.install": "owner",
   "host.restart": "owner",
   "host.quit": "owner",
+  "host.autostart": "owner",
+  "host.setAutostart": "owner",
   "host.logs": "owner",
   "host.logsDownload": "owner",
 };

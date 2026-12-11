@@ -20,6 +20,37 @@ Features:
   state, such as a terminal's output, since it is not drawn again. Each
   device keeps its layout, and Reset layout, in Options, Search and
   Settings, puts the panes back.
+- The sessions running when the host stops start again the next time it
+  starts, whatever stopped it: Quit Flockdeck in Settings, Ctrl+C,
+  SIGTERM or SIGHUP, signing out, shutting down the computer, an update or
+  a crash. Only a session you ended, or whose Claude exited by itself,
+  stays stopped. On Windows the host hears of a sign-out or shutdown
+  before Claude is closed.
+- Flockdeck starts in the background when you sign in, with no window, so
+  the sessions come back after a restart of the computer. The first start
+  turns this on for your user, with no administrator rights: the Run key
+  on Windows, a LaunchAgent on macOS and an XDG autostart entry on Linux.
+  "Start Flockdeck when you sign in" in Settings, General turns it off,
+  and so does `flockdeck autostart off`; `flockdeck autostart on|status`
+  turn it on and say which it is. Only the computer itself can turn it
+  on. `flockdeck start` starts the host in the background when none is
+  running, and `flockdeck-app --background` does the same with no window.
+- "Stop every session and quit" in Settings, Updates is now "Quit
+  Flockdeck", and its dialog says the sessions running now start again
+  the next time Flockdeck starts. The settings page "Appearance, keys,
+  terminal" is now General.
+
+- A project folder can hold several git repositories, such as a folder of
+  related clones. Flockdeck finds each one up to three folders down, and
+  git features work on the repository of the file open, or the one picked
+  in Changes: status, commit, push and pull, branches, stashes, the git
+  log, blame, Compare, Review and the merge card. New worktree and New
+  session ask which repository a worktree is of, the Worktrees page and
+  the conflict forecast cover every repository, search and local history
+  follow each repository's ignore rules, language servers get each
+  repository as a workspace folder, and Run configurations offer each
+  repository's package.json scripts. The phone's Changes, Review and Start
+  do the same. A project that is one repository works as before.
 - Replace in files has Undo replace. It puts each file back as local
   history kept it just before the replace, and leaves alone a file written
   since, saying so, whatever wrote it: a session, a terminal, a formatter
@@ -88,6 +119,14 @@ Features:
   `flockdeck remote enable` and `flockdeck remote status` print it with
   its code in a terminal. A join code for another desktop comes with a QR
   code of the code, for a phone to carry it there.
+- `flockdeck remote join-code` makes a one-time code that puts another
+  desktop on this relay account, as Settings does. It prints the code,
+  when it expires, the command to run on the other desktop, and the code
+  as a QR code. Like a pairing link, it is not shown in an IDE terminal.
+- On the phone, the Sessions tab says how many sessions are waiting for
+  an answer, from whichever tab is open.
+- The phone's Open the full IDE has a way back: Phone layout, in the
+  status bar.
 - The remote page with no machine paired says to scan the code shown in
   Flockdeck on the desktop, under Settings > Remote and account > Pair a
   device.
@@ -104,6 +143,18 @@ Features:
 
 Fixes:
 
+- On the phone, a notice is as wide as the screen and sits just above the
+  tab bar, within the thumb's reach. At 320 px it was cut off.
+- On an iPhone, the screen keyboard no longer hides the field being typed
+  in. While the keyboard is up, the tab bar and the terminal's tools make
+  room for what is typed.
+- A phone turned on its side keeps the phone layout and the open screen.
+  A touch screen whose short side is under 600 px is a phone either way
+  up; a desktop browser of any size still gets the desktop window.
+- The phone's Review reads each file's diff once as it opens, not twice,
+  and two changed files with the same name show their folders, dimmed.
+- The phone terminal's Rename and End session share the row of its other
+  tools, which leaves the terminal a line more.
 - A Watch device no longer sees actions it cannot take, such as Fetch,
   Commit, Revert, Rename and New session, in buttons or menus. Checkboxes
   and switches, which also show a setting, stay and are disabled. Wherever
@@ -338,8 +389,7 @@ Fixes:
   process until each was resumed by hand. They start one at a time, each
   in the permission mode it was last in. A session whose process had
   ended on its own stays stopped, and so does one whose project is closed
-  or whose folder is gone. Stop every session and quit, or a signal such
-  as Ctrl+C, stops them for good: the next start brings none back.
+  or whose folder is gone.
 - Helpers and sessions no longer wait at Claude Code's "is this a folder
   you trust?" question when they start. Attached images are kept in the
   session's own checkout, under `.flockdeck/attachments`, which a

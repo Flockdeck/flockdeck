@@ -15,7 +15,7 @@ import { shared } from "../trees/model.ts";
 
 export function StatusBar() {
   const app = useApp();
-  const { conn, width, projectId, relayDown, layout } = useAppPick("conn", "width", "projectId", "relayDown", "layout");
+  const { conn, width, projectId, relayDown, layout, fullIde } = useAppPick("conn", "width", "projectId", "relayDown", "layout", "fullIde");
   const setup = setupStep(useContext(RemoteContext) !== undefined, layout);
   // Counts, not the sessions or the status: most of their events change none.
   const { queue, offscreenId, offscreenName, overlaps, working, conflicts } = useSelect(app.store, (st) => {
@@ -33,10 +33,17 @@ export function StatusBar() {
     };
   });
   const clashes = useSelect(app.forecast.store, (f) => (f.projectId === projectId ? clashCount(f.list) : 0));
+  // The way back from Open the full IDE on a phone.
+  const phoneLayout = width === "phone" && fullIde && (
+    <button type="button" class="status-item" onClick={() => app.store.set({ fullIde: false })}>
+      Phone layout
+    </button>
+  );
   if (conn.status !== "connected") {
     const seen = conn.status === "disconnected" ? conn.lastSeen : undefined;
     return (
       <footer class="statusbar">
+        {phoneLayout}
         <span class="is-bad">Disconnected</span>
         {seen && <span>last seen {seen.toLocaleTimeString()}</span>}
       </footer>
@@ -46,6 +53,7 @@ export function StatusBar() {
   const wide = width === "wide" || width === "full";
   return (
     <footer class="statusbar">
+      {phoneLayout}
       {relayDown && <span class="is-bad">{relayDown === "refused" ? "Relay refused" : "Relay offline"}</span>}
       {setup && <span>{setup}</span>}
       {offscreenId && width !== "medium" && !small && (

@@ -21,7 +21,7 @@ func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
 var ctx = context.Background()
 
-func write(t *testing.T, dir, name, text string) {
+func write(t testing.TB, dir, name, text string) {
 	t.Helper()
 	path := filepath.Join(dir, filepath.FromSlash(name))
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

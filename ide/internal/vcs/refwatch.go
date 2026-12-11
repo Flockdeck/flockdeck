@@ -6,9 +6,12 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -23,6 +26,9 @@ const (
 	maxRefFiles = 2000
 	// maxRefProjects bounds the projects watched.
 	maxRefProjects = 64
+	// repoRescan is how often a project folder is looked through again for
+	// repositories that came or went.
+	repoRescan = 15 * time.Second
 )
 
 type refStamp struct {
@@ -35,42 +41,79 @@ type refTree struct {
 	files  map[string]refStamp
 }
 
-// RefWatcher reports a project whose branches or checked-out commits changed.
+// refProject is a project's repositories and the ref files of each, by the
+// repository's path in the project folder.
+type refProject struct {
+	root  string
+	repos []proto.Repo
+	found time.Time // when repos was last looked for
+	trees map[string]*refTree
+}
+
+// RefWatcher reports a repository whose branches or checked-out commits
+// changed, and a project whose set of repositories changed.
 type RefWatcher struct {
-	notify func(projectID string)
+	notify      func(proto.CheckoutParams)
+	notifyRepos func(projectID string)
 	// live, when set, says whether a project is still open. One that is not
 	// is no longer watched.
 	live func(projectID string) bool
+	now  func() time.Time
 
 	mu       sync.Mutex
-	projects map[string]*refTree
+	projects map[string]*refProject
 }
 
-// NewRefWatcher returns a watcher that calls notify. Run makes it look.
-func NewRefWatcher(notify func(projectID string)) *RefWatcher {
-	return &RefWatcher{notify: notify, projects: map[string]*refTree{}}
+// NewRefWatcher returns a watcher that calls notify for a repository whose
+// refs moved and repos for a project whose repositories came or went. Run
+// makes it look.
+func NewRefWatcher(notify func(proto.CheckoutParams), repos func(projectID string)) *RefWatcher {
+	return &RefWatcher{notify: notify, notifyRepos: repos, now: time.Now, projects: map[string]*refProject{}}
 }
 
-// Track starts watching the repository of the project folder root. A project
-// already tracked, or one that is not a git folder, is left as it is.
-func (w *RefWatcher) Track(projectID, root string) {
+// Track starts watching the repositories of the project folder root, and
+// returns them. A project already tracked has its repositories looked for
+// again once repoRescan has passed.
+func (w *RefWatcher) Track(projectID, root string) []proto.Repo {
 	w.mu.Lock()
-	_, have := w.projects[projectID]
+	x, have := w.projects[projectID]
 	full := len(w.projects) >= maxRefProjects
+	if have && x.root == root && w.now().Sub(x.found) < repoRescan {
+		repos := slices.Clone(x.repos)
+		w.mu.Unlock()
+		return repos
+	}
 	w.mu.Unlock()
-	if have || full {
-		return
+	repos := files.Repos(root)
+	if !have && full {
+		return repos
 	}
-	common, err := gitx.CommonDir(root)
-	if err != nil {
-		return
+	w.update(projectID, root, repos)
+	return repos
+}
+
+// update puts repos in place as projectID's, keeping the ref files of each
+// repository it already had, and says whether the set changed.
+func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) bool {
+	trees := map[string]*refTree{}
+	w.mu.Lock()
+	old := w.projects[projectID]
+	w.mu.Unlock()
+	for _, r := range repos {
+		if old != nil && old.root == root && old.trees[r.Path] != nil {
+			trees[r.Path] = old.trees[r.Path]
+			continue
+		}
+		common, err := gitx.CommonDir(filepath.Join(root, filepath.FromSlash(r.Path)))
+		if err != nil {
+			continue
+		}
+		trees[r.Path] = &refTree{common: common, files: refFiles(common)}
 	}
-	files := refFiles(common)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if _, have := w.projects[projectID]; !have {
-		w.projects[projectID] = &refTree{common: common, files: files}
-	}
+	w.projects[projectID] = &refProject{root: root, repos: repos, found: w.now(), trees: trees}
+	return old != nil && !slices.EqualFunc(old.repos, repos, func(a, b proto.Repo) bool { return a.Path == b.Path })
 }
 
 // Forget stops watching a project.
@@ -80,14 +123,12 @@ func (w *RefWatcher) Forget(projectID string) {
 	delete(w.projects, projectID)
 }
 
-// Poll looks once and reports each project that changed.
+// Poll looks once and reports each repository that changed, and each project
+// whose repositories came or went.
 func (w *RefWatcher) Poll() {
 	if w.live != nil {
 		w.mu.Lock()
-		ids := make([]string, 0, len(w.projects))
-		for id := range w.projects {
-			ids = append(ids, id)
-		}
+		ids := slices.Collect(maps.Keys(w.projects))
 		w.mu.Unlock()
 		for _, id := range ids {
 			if !w.live(id) {
@@ -98,24 +139,41 @@ func (w *RefWatcher) Poll() {
 	// The files are read with the lock released, so that Track, which every
 	// list of worktrees calls, does not wait for them.
 	w.mu.Lock()
-	trees := maps.Clone(w.projects)
+	projects := maps.Clone(w.projects)
 	w.mu.Unlock()
-	var changed []string
-	for id, t := range trees {
-		now := refFiles(t.common)
-		w.mu.Lock()
-		still := w.projects[id] == t
-		if still {
+	var moved []proto.CheckoutParams
+	var regrouped []string
+	for id, x := range projects {
+		if w.now().Sub(x.found) >= repoRescan && w.update(id, x.root, files.Repos(x.root)) {
+			regrouped = append(regrouped, id)
+		}
+		for repo, t := range x.trees {
+			now := refFiles(t.common)
+			w.mu.Lock()
 			if !sameRefs(t.files, now) {
-				changed = append(changed, id)
+				moved = append(moved, changedRepo(id, x.root, repo))
 			}
 			t.files = now
+			w.mu.Unlock()
 		}
-		w.mu.Unlock()
 	}
-	for _, id := range changed {
-		w.notify(id)
+	for _, id := range regrouped {
+		w.notifyRepos(id)
 	}
+	for _, r := range moved {
+		w.notify(r)
+	}
+}
+
+// changedRepo is what vcs.changed says for repository repo of the project
+// folder root: a repository inside it is named by its folder too, as clients
+// name it.
+func changedRepo(projectID, root, repo string) proto.CheckoutParams {
+	c := proto.CheckoutParams{ProjectID: projectID, Repo: repo}
+	if repo != "" {
+		c.Checkout = filepath.Join(root, filepath.FromSlash(repo))
+	}
+	return c
 }
 
 // Run polls until ctx ends.

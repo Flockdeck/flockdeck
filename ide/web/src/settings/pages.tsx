@@ -10,9 +10,9 @@ import { NotificationSettings } from "../notify/Notifications.tsx";
 export const pages: { id: string; label: string; page: ComponentType; settings: string[] }[] = [
   {
     id: "general",
-    label: "Appearance, keys, terminal",
+    label: "General",
     page: lazy(() => import("./General.tsx").then((m) => m.General)),
-    settings: ["Theme", "Accent colour", "Reset layout", "Keymap", "Keyboard shortcuts", "Fold markers", "Sticky lines", "Inlay hints", "Format on save", "Terminal font", "Terminal font size", "Scrollback", "Terminal cursor", "Screen reader mode", "Local history", "TODO words"],
+    settings: ["Start Flockdeck when you sign in", "Theme", "Accent colour", "Reset layout", "Keymap", "Keyboard shortcuts", "Fold markers", "Sticky lines", "Inlay hints", "Format on save", "Terminal font", "Terminal font size", "Scrollback", "Terminal cursor", "Screen reader mode", "Local history", "TODO words"],
   },
   { id: "templates", label: "Live templates", page: lazy(() => import("../templates/TemplatesSettings.tsx").then((m) => m.TemplatesSettings)), settings: ["Live templates", "Snippets"] },
   { id: "claude", label: "Claude and API keys", page: lazy(() => import("./claude/ClaudeSettings.tsx").then((m) => m.ClaudeSettings)), settings: ["Claude sign-in", "Update Claude Code", "API keys", "Ask before a session starts a helper", "Model"] },

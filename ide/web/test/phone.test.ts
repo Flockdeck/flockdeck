@@ -297,6 +297,25 @@ test("the phone commits what is checked and keeps a rejected push", async () => 
   app.transport.close();
 });
 
+test("the phone's Review reads each diff once, and names the folder of files that share a name", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "src/index.ts": "a", "web/index.ts": "b", "index.ts": "c", "main.go": "d" });
+  host.changes.set(
+    p.id,
+    ["src/index.ts", "web/index.ts", "index.ts", "main.go"].map((path) => ({ path, index: " ", worktree: "M", conflict: false })),
+  );
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined })));
+  t.after(() => view.unmount());
+  await until(() => host.calls.filter((c) => c.method === "vcs.diff").length === 4);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(host.calls.filter((c) => c.method === "vcs.diff").length, 4, "each diff read once");
+  const rows = [...view.root.querySelectorAll(".phone-change-name b")].map((b) => b.textContent);
+  assert.deepEqual(rows, ["index.ts src", "index.ts web", "index.ts top folder", "main.go"]);
+});
+
 test("the phone's Push opens the push plan, and after an amend offers only force with lease", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "a" });
@@ -606,4 +625,68 @@ test("the phone's status line says this computer when the page is not remote, an
   };
   assert.equal(await status(false), "this computer");
   assert.equal(await status(true), "encrypted");
+});
+
+// iOS draws the keyboard over the page: the phone fits what it leaves, and
+// the tab bar and the terminal's tools make room while a field is typed in.
+test("on a touch screen a text field puts the phone in typing, which hides the tab bar and the terminal's tools", async (t) => {
+  const { Frame } = await import("../src/phone/app/PhoneShell.tsx");
+  const { createNav } = await import("../src/phone/app/nav.ts");
+  const { onScreenKeyboard } = await import("../src/phone/app/keyboard.ts");
+  const field = (tag: "textarea" | "input", type?: string) => {
+    const el = window.document.createElement(tag);
+    if (type) el.setAttribute("type", type);
+    return el as unknown as Element;
+  };
+  assert.equal(onScreenKeyboard(field("textarea"), true), true);
+  assert.equal(onScreenKeyboard(field("input", "search"), true), true);
+  assert.equal(onScreenKeyboard(field("input", "checkbox"), true), false);
+  assert.equal(onScreenKeyboard(field("textarea"), false), false, "a desktop keyboard takes no room");
+
+  const matchMedia = window.matchMedia;
+  window.matchMedia = ((q: string) => ({ matches: q === "(pointer: coarse)", addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  t.after(() => (window.matchMedia = matchMedia));
+  const view = await mount(h(Frame, { nav: createNav(), title: "desk", children: h("textarea", { "aria-label": "Type to Claude" }) }));
+  t.after(() => view.unmount());
+  const phone = view.root.querySelector(".phone")!;
+  const say = view.root.querySelector("textarea")!;
+  assert.equal(phone.classList.contains("is-typing"), false);
+  await settled(() => say.focus());
+  assert.equal(phone.classList.contains("is-typing"), true);
+  await settled(() => say.blur());
+  assert.equal(phone.classList.contains("is-typing"), false);
+
+  for (const sel of [".phone.is-typing .phone-tabs", ".phone.is-typing .phone-term-tools"]) assert.match(ruleOf("src/phone/app/phone.css", sel), /display: none/, sel);
+  assert.match(ruleOf("src/phone/app/phone.css", ".phone"), /height: var\(--phone-height, 100dvh\)/);
+});
+
+test("on the phone the notice is as wide as the screen and sits above the tab bar", () => {
+  const area = ruleOf("src/phone/app/phone.css", ".phone .toast-area");
+  assert.match(area, /top: auto/);
+  assert.match(area, /bottom: calc\(var\(--phone-tab-height\)/);
+  assert.match(ruleOf("src/phone/app/phone.css", ".phone .toast"), /width: auto/);
+  assert.match(ruleOf("src/phone/app/phone.css", ".phone .toast .icon-btn"), /min-height: var\(--target-phone\)/);
+});
+
+test("Open the full IDE on a phone has a way back: Phone layout in the status bar", { timeout: 20000 }, async (t) => {
+  const { Adaptive } = await import("../src/phone/app/Adaptive.tsx");
+  const { StatusBar } = await import("../src/app/StatusBar.tsx");
+  const { More } = await import("../src/phone/more/More.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const more = await mount(h(App.Provider, { value: app }, h(More, {})));
+  t.after(() => more.unmount());
+  await settled(() => [...more.root.querySelectorAll("button")].find((b) => b.textContent!.includes("Open the full IDE"))!.click());
+  assert.equal(app.state.fullIde, true);
+  const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => h(StatusBar, {}) })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Phone layout").click());
+  assert.equal(app.state.fullIde, false);
+  // On a desktop-sized window the desk has no such button.
+  app.store.set({ width: "wide", fullIde: true });
+  await settled();
+  assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Phone layout"), false);
 });

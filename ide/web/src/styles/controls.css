@@ -434,3 +434,10 @@
 .confirm-text {
   white-space: pre-line;
 }
+
+/* The repository git works on, in a tool window's header. */
+.repo-picker {
+  min-width: 0;
+  max-width: 60%;
+  text-overflow: ellipsis;
+}

@@ -1,7 +1,7 @@
 // Window state and the actions that change it.
 import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
-import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
+import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
@@ -27,13 +27,14 @@ import { createStore, type Store } from "./store.ts";
 import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { dropClipboard } from "../compare/model.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
+import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, severalRepos, type GitFile } from "../repos/repos.ts";
 
 /** The panes that were tool windows, which the stripe shows and hides. */
 export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
@@ -84,6 +85,10 @@ export interface State {
   projectId: string | undefined;
   /** The working tree Files and Changes show. Empty means the project root. */
   checkout: string;
+  /** The project's repositories, once read: one with path "" when the project folder is a repository. */
+  repos: Repo[] | undefined;
+  /** In a project folder that holds repositories, the one git works on: its path in the folder. */
+  repo: string;
   sessions: Session[] | undefined;
   status: StatusResult | "nogit" | undefined;
   /** Why the last read of the status failed. */
@@ -139,6 +144,8 @@ export interface State {
   relayDown: "unreachable" | "refused" | undefined;
   /** This window quit the host. Cleared when a host answers again. */
   quit: boolean;
+  /** On a phone, the desktop window was chosen over the phone layout. */
+  fullIde: boolean;
 }
 
 /** The CLI does the signing in; Flockdeck never sees the password. */
@@ -193,7 +200,7 @@ export class Controller {
   readonly windowId = crypto.randomUUID();
 
   /** machine names the machine until its hello does, as a remote device knows it from pairing. */
-  constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440, machine?: string) {
+  constructor(transport: Transport, storage: Storage = memoryStorage(), px: number | Viewport = 1440, machine?: string) {
     this.transport = transport;
     this.#machine = machine;
     this.storage = storage;
@@ -201,20 +208,20 @@ export class Controller {
     this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
     this.store = createStore<State>({
-      conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "",
+      conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "", repos: undefined, repo: "",
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
       dockView: "problems", dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
-      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
+      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
     const readOnly = () => this.readOnly;
     const say = (text: string) => this.say(text);
     const attempt = (action: () => Promise<unknown>) => this.attempt(action);
     const failed = (what: string, e: unknown) => this.#failed(what, e);
-    this.#git = new Git({ store, transport, storage, readOnly, say, closeTab: (id) => this.#closeIfOpen(id), open: (tab) => this.open(tab) });
+    this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.#closeIfOpen(id), open: (tab) => this.open(tab) });
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
@@ -235,7 +242,7 @@ export class Controller {
       show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
     });
     this.templates = new Templates(transport);
-    this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine });
+    this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
     this.tests = new Tests({
       transport, readOnly, attempt, say,
       here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
@@ -272,6 +279,13 @@ export class Controller {
         if (e.projectId !== this.state.projectId) return;
         this.#git.refreshStatusSoon();
         this.forecast.changed(e.projectId);
+      }),
+      transport.on("vcs.repos", (e) => {
+        if (e.projectId !== this.state.projectId) return;
+        void this.loadRepos(e.projectId).then(() => {
+          void this.refreshStatus();
+          void this.forecast.load(e.projectId);
+        });
       }),
       transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
@@ -530,7 +544,7 @@ export class Controller {
     // First, so the files of the new layout count for its own project.
     this.nav.enter(id);
     // The checkout Review shows is a folder of the project that was open.
-    this.store.set({ projectId: id, checkout: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
+    this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
     return this.#watchProject();
   }
@@ -557,6 +571,13 @@ export class Controller {
     const { projectId, checkout } = this.state;
     void this.forecast.load(projectId);
     await Promise.all([
+      // A folder of repositories has its git read again once they are known.
+      projectId &&
+        this.loadRepos(projectId).then((several) => {
+          if (!several) return;
+          void this.forecast.load(projectId);
+          return this.refreshStatus();
+        }),
       this.#shells.load(projectId ?? ""),
       this.runs.load(projectId ?? ""),
       this.debug.load(projectId ?? ""),
@@ -581,6 +602,62 @@ export class Controller {
 
   refreshStatus(): Promise<void> {
     return this.#git.refreshStatus();
+  }
+
+  /** Reads the project's repositories, and says whether the folder holds several. */
+  async loadRepos(projectId: string): Promise<boolean> {
+    try {
+      const { repos } = await this.transport.call("vcs.repos", { projectId });
+      if (this.state.projectId !== projectId) return false;
+      this.store.set({ repos });
+      return severalRepos(repos);
+    } catch {
+      if (this.state.projectId === projectId) this.store.set({ repos: [] });
+      return false;
+    }
+  }
+
+  /** The paths of the project's repositories in its folder, when it holds several. */
+  #repoPaths(): string[] | undefined {
+    const { repos } = this.state;
+    return severalRepos(repos) ? repos.map((r) => r.path) : undefined;
+  }
+
+  /**
+   * The checkout git works on: the one open, or in a project folder that
+   * holds repositories, the folder of the repository picked.
+   */
+  gitCheckout(): string {
+    const { checkout, repos, repo } = this.state;
+    const root = this.project?.root;
+    if (checkout || !root || !severalRepos(repos)) return checkout;
+    const r = chosenRepo(repos, repo);
+    return r ? repoFolder(root, r.path) : "";
+  }
+
+  /** Where git finds path of checkout, as a file's history and blame ask it; none for a file in no repository. */
+  gitFile(checkout: string, path: string): GitFile | undefined {
+    return gitFile(this.state.repos, this.project?.root ?? "", checkout, path);
+  }
+
+  /** The file of the project that path of checkout is, as Files and the editor name it. */
+  projectFile(checkout: string, path: string): GitFile {
+    return projectFile(this.state.repos, this.project?.root ?? "", checkout, path);
+  }
+
+  /** Makes repository repo of the project folder the one git works on. */
+  setRepo(repo: string): void {
+    if (repo === this.state.repo) return;
+    this.store.set({ repo, status: undefined, ...noCommit() });
+    void this.refreshStatus();
+  }
+
+  // Git follows the file opened into its repository, unless a commit is being written.
+  #followRepo(path: string): void {
+    const { repos, commitMessage, unchecked, amending } = this.state;
+    if (!severalRepos(repos) || commitMessage.trim() || unchecked.size > 0 || amending) return;
+    const r = repoOfPath(repos, path);
+    if (r) this.setRepo(r.path);
   }
 
   #closeIfOpen(id: string): void {
@@ -688,11 +765,49 @@ export class Controller {
     if (id) this.storage.setItem(layoutKey(id), JSON.stringify(layout));
   }
 
+  /**
+   * A git view of the project folder, moved to the repository it is about
+   * when the folder holds several: a file's to the one that holds it, and
+   * the rest to the one picked. A file in no repository's stays.
+   */
+  gitTab(tab: Tab): Tab {
+    if (!("checkout" in tab) || tab.checkout !== "" || !severalRepos(this.state.repos)) return tab;
+    switch (tab.kind) {
+      case "diff":
+      case "compareRef":
+      case "fileAt":
+      case "lineHistory":
+      case "conflict":
+        return { ...tab, ...this.gitFile("", tab.path) };
+      case "gitLog": {
+        if (!tab.path) return { ...tab, checkout: this.gitCheckout() };
+        const f = this.gitFile("", tab.path);
+        if (!f) return tab;
+        const { path: _, folder: __, ...rest } = tab;
+        return f.path ? { ...tab, ...f } : { ...rest, checkout: f.checkout };
+      }
+      case "commit":
+      case "stashes":
+      case "compareTree":
+      case "review":
+      case "merge":
+        return { ...tab, checkout: this.gitCheckout() };
+      default:
+        return tab;
+    }
+  }
+
   open(tab: Tab): void {
     // Settings, Worktrees and Run configurations moved out of the editor open where they are.
     const pane = paneOfTab(tab);
     if (pane && this.state.panes.place[pane].at !== "editor") return this.showPane(pane);
-    if (tab.kind === "file") this.nav.opening(this.#here(), tab);
+    tab = this.gitTab(tab);
+    if (tab.kind === "file") {
+      // A file of a repository's own folder is the file of the project folder that Files shows.
+      tab = { ...tab, ...projectFile(this.state.repos, this.project?.root ?? "", tab.checkout, tab.path) };
+      if (tab.checkout === "") this.#followRepo(tab.path);
+      this.nav.opening(this.#here(), tab);
+    }
     this.setLayout(openTab(this.state.layout, tab, groupsAllowed(this.state.width)));
     // In a narrow window the side panes cover the editor.
     if (this.state.width === "narrow") this.#setPanes(hideArea(hideArea(this.state.panes, "left"), "right"));
@@ -895,7 +1010,16 @@ export class Controller {
 
   /** Opens the project and folder a session works in, then does then. */
   toSessionFolder(s: Pick<Session, "projectId" | "checkout">, then: () => void): void {
-    this.switchProject(s.projectId, () => (this.setCheckout(s.checkout), then()));
+    this.switchProject(s.projectId, () => {
+      // A session in a repository's own folder works in the project folder that holds it.
+      const { repos } = this.state;
+      const r = severalRepos(repos) ? repoAtFolder(repos, this.project?.root ?? "", s.checkout) : undefined;
+      if (r) {
+        if (this.state.checkout !== "") this.setCheckout("");
+        this.setRepo(r.path);
+      } else this.setCheckout(s.checkout);
+      then();
+    });
   }
 
   setCheckout(checkout: string): void {
@@ -1076,7 +1200,7 @@ export class Controller {
     else this.showPane(tool);
   }
 
-  resize(px: number): void {
+  resize(px: number | Viewport): void {
     const width = widthClass(px);
     if (width === this.state.width) return;
     this.store.set({ width });

@@ -47,7 +47,26 @@ func (Checkouts) Exists(dir, rel string) bool {
 // repository ignores nothing; in a repository git cannot answer for, every
 // path counts as ignored, so nothing is kept that git would have hidden. The
 // paths go in batches that keep each command line well under Windows' limit.
+//
+// In a project folder that holds repositories rather than being one, each
+// repository is asked about its own paths.
 func (Checkouts) Ignored(dir string, rels []string) map[string]bool {
+	if gitx.IsRepo(dir) {
+		return ignoredIn(dir, rels)
+	}
+	ignored := map[string]bool{}
+	for _, part := range files.SplitByRepo(dir, rels) {
+		if part.Repo == "" {
+			continue
+		}
+		for r := range ignoredIn(filepath.Join(dir, filepath.FromSlash(part.Repo)), part.Rels) {
+			ignored[part.Repo+"/"+r] = true
+		}
+	}
+	return ignored
+}
+
+func ignoredIn(dir string, rels []string) map[string]bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	ignored := map[string]bool{}
