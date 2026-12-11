@@ -245,6 +245,8 @@ var Methods = []Method{
 	owner("host.install", InstallParams{}, UpdateStatus{}),
 	owner("host.restart", RestartParams{}, UpdateStatus{}),
 	owner("host.quit", Empty{}, Empty{}),
+	owner("host.autostart", Empty{}, Autostart{}),
+	owner("host.setAutostart", AutostartParams{}, Autostart{}),
 	owner("host.logs", Empty{}, LogTail{}),
 	owner("host.logsDownload", Empty{}, StreamResult{}),
 }

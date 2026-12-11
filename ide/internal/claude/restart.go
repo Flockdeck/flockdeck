@@ -14,31 +14,38 @@ import (
 // it starts, so a host with many sessions does not start them all at once.
 const startAgainWait = 30 * time.Second
 
-// Quit is called as the host stops on purpose, from "Stop every session and
-// quit" or a signal, before its terminals close. The sessions end with it and
-// the next host starts none of them again; only a restart, for an update say,
-// brings them back.
-func (m *Manager) Quit() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.stopping, m.quit = true, true
-	for _, s := range m.sessions {
-		s.resume = false
-	}
-	m.save()
-}
+// endedWithHost is how long before the host stops a process may end and still
+// count as ended by the stop. A sign-out or shutdown signals every program at
+// once, so Claude can end a moment before the host hears of it.
+const endedWithHost = 3 * time.Second
 
-// Stop is called as the host stops, before its terminals close. The sessions
-// whose processes end then stay saved as running.
+// Stop is called as the host stops, whatever stops it: a quit, a signal, a
+// sign-out or shutdown, or a restart for an update. It may be called more than
+// once. The sessions whose processes end then stay saved as running, and the
+// next host starts them again, as it does after a crash. So does a session
+// whose process ended within endedWithHost before the stop.
 func (m *Manager) Stop() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.stopping {
+		return
+	}
 	m.stopping = true
+	since := m.clock().Add(-endedWithHost)
+	changed := false
+	for _, s := range m.sessions {
+		if s.State == proto.StateExited && !s.exitedAt.IsZero() && !s.exitedAt.Before(since) {
+			s.resume, changed = true, true
+		}
+	}
+	if changed {
+		m.save()
+	}
 }
 
 // StartAgain starts the sessions that were running when the last host
-// stopped, each resuming its conversation, so that a helper comes back after
-// an update as it was and its parent can still message it. They start one at
+// stopped, each resuming its conversation, so that a helper comes back as it
+// was and its parent can still message it. They start one at
 // a time: the next once the last has sent its first hook, or has ended, or
 // after m.again.
 func (m *Manager) StartAgain(ctx context.Context) {
@@ -92,7 +99,7 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 		why = "its folder is gone"
 	default:
 		if _, err := m.restart(ctx, s, nil, 0, 0); err != nil {
-			m.o.Log.Printf("claude: starting %s again after the host restarted: %v", s.Name, err)
+			m.o.Log.Printf("claude: starting %s again as the host started: %v", s.Name, err)
 			m.keepStopped(s, false)
 			return nil, nil, false
 		}
@@ -101,7 +108,7 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 		return s.begun, s.term.Done(), true
 	}
 	if why != "" {
-		m.o.Log.Printf("claude: not starting %s again after the host restarted: %s", s.Name, why)
+		m.o.Log.Printf("claude: not starting %s again as the host started: %s", s.Name, why)
 	}
 	m.keepStopped(s, true)
 	return nil, nil, false

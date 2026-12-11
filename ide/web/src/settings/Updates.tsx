@@ -127,7 +127,7 @@ export function Updates() {
           </Row>
           <Row label="Quit">
             <Button small variant="danger" onClick={() => setAsking({ what: "quit" })}>
-              Stop every session and quit
+              Quit Flockdeck
             </Button>
           </Row>
         </>
@@ -167,7 +167,7 @@ export function Updates() {
             </>
           }
         >
-          <p>{quitText(live.open)}</p>
+          <p>{quitText(live)}</p>
         </Dialog>
       )}
     </>

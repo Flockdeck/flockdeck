@@ -515,9 +515,10 @@ test("an open window that is refused, or held back by a relay limit, says so and
   assert.match(lostText("pc", "version", 1), /^This page and pc run different versions of Flockdeck\. Reload the page\./);
 });
 
-test("after Quit the window says the host was stopped and how to start it", () => {
+test("after Quit the window says the host was stopped, how to start it, and that its sessions come back", () => {
   const text = lostText("pc", undefined, 3, true);
-  assert.match(text, /quit on pc.*sessions were stopped/);
+  assert.match(text, /quit on pc/);
+  assert.match(text, /sessions start again with it/);
   assert.match(text, /run flockdeck serve on pc/);
   assert.match(text, /attempt 3/);
   assert.doesNotMatch(text, /still running/);

@@ -10,6 +10,26 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The sessions running when the host stops start again the next time it
+  starts, whatever stopped it: Quit Flockdeck in Settings, Ctrl+C,
+  SIGTERM or SIGHUP, signing out, shutting down the computer, an update or
+  a crash. Only a session you ended, or whose Claude exited by itself,
+  stays stopped. On Windows the host hears of a sign-out or shutdown
+  before Claude is closed.
+- Flockdeck starts in the background when you sign in, with no window, so
+  the sessions come back after a restart of the computer. The first start
+  turns this on for your user, with no administrator rights: the Run key
+  on Windows, a LaunchAgent on macOS and an XDG autostart entry on Linux.
+  "Start Flockdeck when you sign in" in Settings, General turns it off,
+  and so does `flockdeck autostart off`; `flockdeck autostart on|status`
+  turn it on and say which it is. Only the computer itself can turn it
+  on. `flockdeck start` starts the host in the background when none is
+  running, and `flockdeck-app --background` does the same with no window.
+- "Stop every session and quit" in Settings, Updates is now "Quit
+  Flockdeck", and its dialog says the sessions running now start again
+  the next time Flockdeck starts. The settings page "Appearance, keys,
+  terminal" is now General.
+
 - Replace in files has Undo replace. It puts each file back as local
   history kept it just before the replace, and leaves alone a file written
   since, saying so, whatever wrote it: a session, a terminal, a formatter
@@ -328,8 +348,7 @@ Fixes:
   process until each was resumed by hand. They start one at a time, each
   in the permission mode it was last in. A session whose process had
   ended on its own stays stopped, and so does one whose project is closed
-  or whose folder is gone. Stop every session and quit, or a signal such
-  as Ctrl+C, stops them for good: the next start brings none back.
+  or whose folder is gone.
 - Helpers and sessions no longer wait at Claude Code's "is this a folder
   you trust?" question when they start. Attached images are kept in the
   session's own checkout, under `.flockdeck/attachments`, which a

@@ -452,7 +452,9 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `host.checkUpdate` | Owner | |
 | `host.install` | Owner | |
 | `host.restart` | Owner | |
-| `host.quit` | Owner | |
+| `host.quit` | Owner | Only from the host's own computer. The sessions running then start again the next time the host starts |
+| `host.autostart` | Owner | Whether the host starts in the background when the user signs in to its computer |
+| `host.setAutostart` | Owner | Turning it on works only from the host's own computer; turning it off works from any owner |
 | `host.logs` | Owner | |
 | `host.logsDownload` | Owner | |
 

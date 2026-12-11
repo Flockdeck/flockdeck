@@ -115,6 +115,15 @@ export interface AuditParams {
   limit?: number;
 }
 
+export interface Autostart {
+  on: boolean;
+  local: boolean;
+}
+
+export interface AutostartParams {
+  on: boolean;
+}
+
 export interface BillingLink {
   url?: string;
   opened: boolean;
@@ -2195,6 +2204,8 @@ export interface Methods {
   "host.install": { params: InstallParams; result: UpdateStatus };
   "host.restart": { params: RestartParams; result: UpdateStatus };
   "host.quit": { params: Empty; result: Empty };
+  "host.autostart": { params: Empty; result: Autostart };
+  "host.setAutostart": { params: AutostartParams; result: Autostart };
   "host.logs": { params: Empty; result: LogTail };
   "host.logsDownload": { params: Empty; result: StreamResult };
 }
@@ -2438,6 +2449,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "host.install": "owner",
   "host.restart": "owner",
   "host.quit": "owner",
+  "host.autostart": "owner",
+  "host.setAutostart": "owner",
   "host.logs": "owner",
   "host.logsDownload": "owner",
 };

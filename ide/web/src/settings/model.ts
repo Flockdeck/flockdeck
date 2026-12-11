@@ -376,9 +376,13 @@ export function busyCounts(list: readonly Pick<Session, "state">[]): Busy {
 export const restartTitle = (machine: string, version?: string) =>
   version ? `Update Flockdeck on ${machine} to ${versionName(version)} and restart?` : `Restart Flockdeck on ${machine}?`;
 
-export function restartText(b: Busy): string {
+export const restartText = (b: Busy): string => busyText(b, "Open sessions start again once Flockdeck is back.");
+
+/** The quit dialog's words: what is lost, and that the sessions come back. */
+export const quitText = (b: Busy): string => busyText(b, "The sessions running now start again the next time Flockdeck starts.");
+
+function busyText(b: Busy, after: string): string {
   if (b.open === 0) return "No session is open.";
-  const after = "Open sessions start again once Flockdeck is back.";
   const busy = b.working + b.waiting;
   if (busy === 0) return `No session is busy. ${after}`;
   const parts = [];
@@ -386,9 +390,6 @@ export function restartText(b: Busy): string {
   if (b.waiting > 0) parts.push(b.working > 0 ? `${b.waiting} ${b.waiting === 1 ? "is" : "are"} waiting on you` : `${sessions(b.waiting)} waiting on you`);
   return `${parts.join(" and ")}. ${busy === 1 ? "Its current turn" : "Their current turns"} will be lost. ${after}`;
 }
-
-export const quitText = (open: number): string =>
-  open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
 
 /** A new tab, as far as Billing uses one. */
 interface BillingTab {
