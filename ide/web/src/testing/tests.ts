@@ -308,7 +308,11 @@ export function testActions(app: { tests: Pick<Tests, "startOne">; debug: { star
 /** The nodes to list, depth first, each with its depth; with passed hidden, a passed node is left out with what is under it. */
 export function listed(nodes: readonly TestNode[], passedShown: boolean): { node: TestNode; depth: number }[] {
   const under = new Map<number, TestNode[]>();
-  for (const n of nodes) under.set(n.parent ?? 0, [...(under.get(n.parent ?? 0) ?? []), n]);
+  for (const n of nodes) {
+    const siblings = under.get(n.parent ?? 0);
+    if (siblings) siblings.push(n);
+    else under.set(n.parent ?? 0, [n]);
+  }
   const out: { node: TestNode; depth: number }[] = [];
   const walk = (parent: number, depth: number) => {
     for (const n of under.get(parent) ?? []) {
