@@ -31,7 +31,8 @@ func Generate() ([]byte, error) {
 		{"HeaderSize", proto.HeaderSize}, {"MaxData", proto.MaxData},
 		{"MaxControl", proto.MaxControl}, {"StreamWindow", proto.StreamWindow},
 		{"MaxFileSize", proto.MaxFileSize}, {"MaxLSPText", proto.MaxLSPText}, {"MaxImageSize", proto.MaxImageSize},
-		{"MaxSearchResults", proto.MaxSearchResults}, {"MaxReplaceMatches", proto.MaxReplaceMatches}, {"TermReplaySize", proto.TermReplaySize},
+		{"MaxSearchResults", proto.MaxSearchResults}, {"MaxReplaceMatches", proto.MaxReplaceMatches},
+		{"MaxNewFileContent", proto.MaxNewFileContent}, {"MaxCopyFiles", proto.MaxCopyFiles}, {"MaxCopySize", proto.MaxCopySize}, {"TermReplaySize", proto.TermReplaySize},
 	}
 	for _, c := range consts {
 		fmt.Fprintf(&b, "export const %s = %d;\n", c.name, c.value)

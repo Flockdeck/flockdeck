@@ -250,9 +250,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
 | `files.write` | Owner | |
 | `files.watch` | Owner | |
-| `files.create` | Owner | |
-| `files.rename` | Owner | |
-| `files.delete` | Owner | |
+| `files.create` | Owner | A file may start with `content`, at most 64 KB; local history keeps it |
+| `files.rename` | Owner | Local history keeps each file moved, up to 2000 of a folder, before and after |
+| `files.copy` | Owner | Copies a file or folder to `to`, where nothing is. Git's own folders inside are left out, and a link or special file refuses the copy. At most 10000 files and folders and 200 MB; local history keeps each file copied |
+| `files.delete` | Owner | Local history keeps each file first, up to 2000 of a folder |
 | `files.download` | Owner | |
 | `files.reveal` | Owner | |
 | `files.upload` | Owner | |
@@ -367,6 +368,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.codeActions` | Owner | |
 | `lsp.prepareRename` | Owner | |
 | `lsp.rename` | Owner | |
+| `lsp.willMove` | Owner | The edits, such as imports, that the checkout's running servers make for moving `path` to `to`, to the files as they are before the move. No files when no running server offers them. Refused as `lsp.rename` is when an edit would change a file outside the checkout or make, move or delete one |
+| `lsp.moved` | Owner | Tells the running servers that `path` moved to `to` |
 | `lsp.signatureHelp` | Owner | |
 | `lsp.inlayHints` | Owner | |
 | `lsp.completion` | Owner | |

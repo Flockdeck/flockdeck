@@ -15,13 +15,18 @@ const maxOpenedWaiting = 256
 // per read. A file already waiting is not queued again, and one opened while
 // the queue is full is not kept.
 type opened struct {
-	h       History
+	h       recorder
 	mu      sync.Mutex
 	waiting map[[2]string]bool
 	queue   chan [2]string
 }
 
-func newOpened(h History) *opened {
+// recorder is the part of local history that opening a file needs.
+type recorder interface {
+	Record(dir, rel string, by proto.HistoryAuthor)
+}
+
+func newOpened(h recorder) *opened {
 	o := &opened{h: h, waiting: map[[2]string]bool{}, queue: make(chan [2]string, maxOpenedWaiting)}
 	go o.run()
 	return o

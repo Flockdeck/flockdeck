@@ -66,13 +66,18 @@ func cleanChange(p string) (string, error) {
 	if c == "." {
 		return "", api.Errorf(proto.CodeInvalid, "name a file or folder in the project")
 	}
-	for _, part := range strings.Split(filepath.ToSlash(c), "/") {
-		part = strings.TrimRight(part, ". ")
-		if strings.EqualFold(part, ".git") || strings.EqualFold(part, "git~1") {
-			return "", api.Errorf(proto.CodeInvalid, "git's own files cannot be changed here")
-		}
+	if slices.ContainsFunc(strings.Split(filepath.ToSlash(c), "/"), gitPart) {
+		return "", api.Errorf(proto.CodeInvalid, "git's own files cannot be changed here")
 	}
 	return c, nil
+}
+
+// gitPart reports whether one name of a path is git's own folder, as any
+// system may read it: Windows ignores trailing dots and spaces, and knows the
+// folder by its short name too.
+func gitPart(name string) bool {
+	name = strings.TrimRight(name, ". ")
+	return strings.EqualFold(name, ".git") || strings.EqualFold(name, "git~1")
 }
 
 // guardGit refuses a change whose path reaches git's own files through a link
@@ -502,14 +507,17 @@ func replace(root *os.Root, target string, data []byte, mode fs.FileMode) (err e
 	}
 }
 
-// Create makes an empty file or a folder.
-func Create(dir, p string, kind proto.EntryKind) error {
+// Create makes a folder, or a file that starts with content.
+func Create(dir, p string, kind proto.EntryKind, content []byte) error {
 	c, err := cleanChange(p)
 	if err != nil {
 		return err
 	}
 	if err := refuse(dir, c); err != nil {
 		return err
+	}
+	if len(content) > proto.MaxNewFileContent || kind != proto.KindFile && len(content) > 0 {
+		return api.Errorf(proto.CodeInvalid, "a new file starts with at most %d KB, and a folder with nothing", proto.MaxNewFileContent>>10)
 	}
 	switch kind {
 	case proto.KindDir:
@@ -528,6 +536,10 @@ func Create(dir, p string, kind proto.EntryKind) error {
 			}
 			f, err := root.OpenFile(at, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 			if err != nil {
+				return err
+			}
+			if _, err := f.Write(content); err != nil {
+				f.Close()
 				return err
 			}
 			return f.Close()

@@ -175,7 +175,7 @@ func TestPathsCannotLeaveTheCheckout(t *testing.T) {
 	}
 	for _, p := range []string{"", ".", ".git", ".git/config", ".GIT/config", ".git./config", "sub/.git"} {
 		wantCode(t, Delete(dir, p), proto.CodeInvalid)
-		wantCode(t, Create(dir, p, proto.KindFile), proto.CodeInvalid)
+		wantCode(t, Create(dir, p, proto.KindFile, nil), proto.CodeInvalid)
 	}
 	if get(t, base, "secret.txt") != "s" || get(t, dir, ".git/config") != "c" {
 		t.Error("something outside was changed")
@@ -268,14 +268,14 @@ func TestATreeOfTenThousandFiles(t *testing.T) {
 
 func TestCreateRenameDelete(t *testing.T) {
 	dir := t.TempDir()
-	if err := Create(dir, "d", proto.KindDir); err != nil {
+	if err := Create(dir, "d", proto.KindDir, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := Create(dir, "d/a.txt", proto.KindFile); err != nil {
+	if err := Create(dir, "d/a.txt", proto.KindFile, nil); err != nil {
 		t.Fatal(err)
 	}
-	wantCode(t, Create(dir, "d/a.txt", proto.KindFile), proto.CodeConflict)
-	wantCode(t, Create(dir, "no/a.txt", proto.KindFile), proto.CodeNotFound)
+	wantCode(t, Create(dir, "d/a.txt", proto.KindFile, nil), proto.CodeConflict)
+	wantCode(t, Create(dir, "no/a.txt", proto.KindFile, nil), proto.CodeNotFound)
 	put(t, dir, "d/b.txt", "b")
 	wantCode(t, Rename(dir, "d/a.txt", "d/b.txt"), proto.CodeConflict)
 	wantCode(t, Rename(dir, "d/none", "d/c"), proto.CodeNotFound)
