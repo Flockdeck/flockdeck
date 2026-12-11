@@ -447,3 +447,42 @@ func TestTheMergeOrderSaysWhatEachLandingBreaks(t *testing.T) {
 		t.Fatalf("late: %+v", late)
 	}
 }
+
+// When the folder goes but git keeps the branch, those that keep something
+// for the folder still hear it went, and no branch delete is audited.
+func TestAFolderRemovedWhoseBranchStaysIsStillReported(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A lock on the branch's ref makes git refuse to delete it.
+	common := git(t, work, "rev-parse", "--git-common-dir")
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(work, common)
+	}
+	if err := os.WriteFile(filepath.Join(common, "refs", "heads", "topic.lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var heard, audit []string
+	removals := &Removals{}
+	removals.OnRemoved(func(dir string) { heard = append(heard, dir) })
+	srv := api.New(api.Options{})
+	RegisterWorktrees(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, nil, removals,
+		func(_ context.Context, action, target string) { audit = append(audit, action+": "+target) })
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	e := c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: path, DeleteBranch: true}, nil)
+	if e == nil || !strings.Contains(e.Message, "was kept") {
+		t.Fatalf("error %v", e)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the folder is still there")
+	}
+	if len(heard) != 1 || heard[0] != filepath.Clean(path) {
+		t.Fatalf("heard %v", heard)
+	}
+	if len(audit) != 0 {
+		t.Fatalf("audited %v", audit)
+	}
+}

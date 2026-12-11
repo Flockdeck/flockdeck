@@ -245,7 +245,9 @@ func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, heads [
 // unused, as it is now and not as a client last saw it. Its branch stays,
 // unless deleteBranch is set: then the tree must be on a branch, asked before
 // the folder goes, and the branch is deleted only as merged (git branch -d).
-// It gives the branch deleted, and where it was, if one was.
+// It gives the branch named for deletion once the folder has gone, and where
+// the branch was if it was deleted: an error with a branch but no commit is
+// a folder removed whose branch git kept.
 func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBranch bool) (string, proto.BranchDeleted, error) {
 	var gone proto.BranchDeleted
 	trees, err := Worktrees(ctx, root, used)
@@ -278,7 +280,7 @@ func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBr
 			if pe, ok := errors.AsType[*proto.Error](err); ok {
 				why = pe.Message
 			}
-			return "", gone, coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+why)
+			return branch, gone, coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+why)
 		}
 		return branch, gone, nil
 	}
@@ -417,14 +419,14 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		}
 		defer changed(p.ProjectID)
 		branch, gone, err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch)
-		if branch != "" {
+		if err == nil && branch != "" {
 			record(ctx, "delete branch", branch+" at "+gone.Commit+" in "+dir)
 		}
-		if err != nil {
-			return proto.Empty{}, err
+		// The folder went even when its branch stayed.
+		if err == nil || branch != "" {
+			removals.removed(filepath.Clean(p.Path))
 		}
-		removals.removed(filepath.Clean(p.Path))
-		return proto.Empty{}, nil
+		return proto.Empty{}, err
 	}))
 	srv.Handle("vcs.worktrees.ignored", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeRemoveParams) (proto.IgnoredFiles, error) {
 		dir, err := root(p.ProjectID)
