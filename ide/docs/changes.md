@@ -76,6 +76,9 @@ Fixes:
 - With several sessions waiting, answering the one the notice names brings
   back a notice for one still waiting. The window shows one notice at a
   time, so the earlier ones were lost.
+- Settings refuses an app shortcut that an editor key already has, such as
+  Ctrl+B, saying "Go to definition, in the editor, uses that one." Inside
+  a file the editor's key comes first, so the shortcut did nothing there.
 
 ## v1.0.10 (11 December 2026)
 

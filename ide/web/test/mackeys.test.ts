@@ -55,6 +55,8 @@ test("on Windows and Linux the Alt defaults stay, and Ctrl+Alt is refused as Alt
   assert.deepEqual(pc(press("F10", { alt: true })), { type: "rerun" });
   assert.equal(comboOf(press("Digit1", { ctrl: true, alt: true }), false), undefined);
   assert.match(refused("files", "Mod+Alt+Digit1", undefined, false)!, /AltGr/);
+  // Inside a file the editor's key wins, so the shortcut would not work there.
+  assert.equal(refused("replace", "Mod+KeyB", undefined, false), "Go to definition, in the editor, uses that one.");
   // Cmd+Option+J opens Chrome's console, and K Firefox's.
   for (const combo of ["Mod+Alt+KeyJ", "Mod+Alt+KeyK", "Mod+Alt+KeyI", "Mod+Alt+Shift+BracketRight"]) {
     assert.equal(refused("waitingNext" as Shortcut, combo, undefined, true), "The browser uses that one.", combo);
