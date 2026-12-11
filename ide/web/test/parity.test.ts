@@ -9,6 +9,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Search } from "../src/phone/files/Search.tsx";
+import { Review } from "../src/phone/review/Review.tsx";
 import { SessionBranch } from "../src/sessions/SessionTab.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 
@@ -53,4 +54,21 @@ test("a watching device's branch summary offers neither the diff nor the merge, 
   const labels = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
   assert.equal(labels.includes("Branch diff"), false);
   assert.equal(labels.includes("Merge..."), false);
+});
+
+test("the phone names the branches that can land first, as Worktrees does", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/alpha", branch: "alpha", ahead: 1 }, { path: "/o-wt/beta", branch: "beta", ahead: 1 });
+  host.order = [
+    { path: "/o-wt/alpha", clean: true, breaks: [{ path: "/o-wt/beta", files: ["shared.txt"] }] },
+    { path: "/o-wt/beta", clean: true },
+  ];
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".phone-tree").length === 2);
+  assert.match(view.root.textContent!, /Can land first, breaking no other branch: beta\./);
 });

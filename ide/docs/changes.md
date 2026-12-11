@@ -17,7 +17,7 @@ Features:
   away. A Watch device can see it too.
 - On the phone, Review lists every worktree with how far its branch is
   behind the project's, marked stale at 20 commits, and whether it merges
-  cleanly now. It can rebase a worktree onto the project's branch, remove
+  cleanly now, with the branches that can land first. It can rebase a worktree onto the project's branch, remove
   it, a merged one with its branch, make a new one and prune stale
   entries, with the desk's confirmations and its note on ignored files.
 - Search, Replace in files and the phone's Files search take a file mask:

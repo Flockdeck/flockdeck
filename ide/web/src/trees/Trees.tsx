@@ -7,7 +7,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { useTrees } from "./actions.ts";
 import { NewWorktree } from "./NewWorktree.tsx";
-import { StaleBehind, behindText, landFirst, orderOf, orderText, overlapText, shared, sharedFilesText, sharedText, sharedTitle, stateText } from "./model.ts";
+import { StaleBehind, behindText, landFirstText, orderOf, orderText, overlapText, shared, sharedFilesText, sharedText, sharedTitle, stateText } from "./model.ts";
 import { visible } from "../app/text.ts";
 
 export function Trees() {
@@ -64,9 +64,7 @@ export function Trees() {
       ))}
       {menu.node}
       <h2 class="page-title">Worktrees</h2>
-      {list.order && list.order.length > 1 && landFirst(list.order).length > 0 && (
-        <p class="muted">Can land first, breaking no other branch: {landFirst(list.order).map((p) => visible(nameOf(p))).join(", ")}.</p>
-      )}
+      {landFirstText(list, nameOf) && <p class="muted">{landFirstText(list, nameOf)}</p>}
       <table class="table">
         <thead>
           <tr>
