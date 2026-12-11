@@ -89,6 +89,10 @@ export function tabId(t: Tab): string {
 
 export const activeTab = (g: Group): Tab | undefined => g.tabs[g.active];
 
+/** The file a tab holds open to change: a file's, a conflict's, or the left of a file comparison. */
+export const heldFile = (t: Tab): { path: string; checkout: string } | undefined =>
+  t.kind === "file" || t.kind === "conflict" || t.kind === "compareFiles" ? { path: t.path, checkout: t.checkout } : undefined;
+
 export function find(l: Layout, id: string): { group: number; index: number } | undefined {
   for (let group = 0; group < l.groups.length; group++) {
     const index = l.groups[group]!.tabs.findIndex((t) => tabId(t) === id);

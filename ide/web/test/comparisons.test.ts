@@ -9,7 +9,7 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App, useAppPick } from "../src/app/ctx.ts";
 import { ContextMenus } from "../src/app/contextmenu.tsx";
-import type { Tab } from "../src/app/layout.ts";
+import { tabId as tabIdOf, type Tab } from "../src/app/layout.ts";
 import { CompareFilesTab } from "../src/compare/CompareFilesTab.tsx";
 import { CompareFoldersTab } from "../src/compare/CompareFoldersTab.tsx";
 import { byFolder, compareTwo, compareWithClipboard, folderEntryTab, readClipboard, type Side } from "../src/compare/model.ts";
@@ -17,6 +17,8 @@ import { selectedLines } from "../src/editor/lines.ts";
 import { FileTree } from "../src/files/Tree.tsx";
 import { LineHistoryTab } from "../src/gitlog/LineHistory.tsx";
 import { lineHistoryItem, lineHistoryNote } from "../src/gitlog/model.ts";
+import { EditorView } from "@codemirror/view";
+import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { MaxFileSize } from "../../proto/ts/proto.ts";
@@ -122,7 +124,7 @@ test("the tree compares a file picked for compare with another, side by side", {
   await choose(view.root, "b.txt", "Compare with a.txt");
   assert.deepEqual(app.activeTab(), { kind: "compareFiles", checkout: "", path: "a.txt", with: "b.txt" });
   await until(() => !!view.root.querySelector(".cm-mergeView"));
-  assert.match(shown(), /Left: a\.txt\. Right: b\.txt\./);
+  assert.match(shown(), /Left: a\.txt\. Right: b\.txt, read only\./);
   assert.deepEqual(
     [...view.root.querySelectorAll(".cm-content")].map((c) => c.textContent),
     ["one", "two"],
@@ -133,7 +135,7 @@ test("a file beside the clipboard's text, kept only while the window is open", {
   const { app, view, shown } = await setup(t, { "a.txt": "one\n" });
   await settled(() => compareWithClipboard((tab) => app.open(tab), "", "a.txt", async () => "pasted\n"));
   await until(() => !!view.root.querySelector(".cm-mergeView"));
-  assert.match(shown(), /Right: the clipboard\./);
+  assert.match(shown(), /Right: the clipboard, read only\./);
   assert.deepEqual(
     [...view.root.querySelectorAll(".cm-content")].map((c) => c.textContent),
     ["one", "pasted"],
@@ -182,6 +184,40 @@ test("the history of some lines lists each commit with its diff of them", { time
     [...view.root.querySelectorAll(".diff-row .diff-text")].map((x) => x.textContent),
     ["old line", "new line"],
   );
+});
+
+const sides = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".cm-editor")];
+
+test("the left file of a comparison is changed and saved there, the right stays read only", { timeout: 20000 }, async (t) => {
+  const { host, app, view, shown } = await setup(t, { "a.txt": "one\n", "b.txt": "two\n" });
+  await settled(() => app.open({ kind: "compareFiles", checkout: "", path: "a.txt", with: "b.txt" }));
+  await until(() => sides(view.root).length === 2);
+  const [left, right] = sides(view.root).map((e) => EditorView.findFromDOM(e)!);
+  assert.equal(right!.state.readOnly, true);
+  assert.equal(left!.state.readOnly, false);
+  await settled(() => left!.dispatch({ changes: { from: 0, insert: "zero\n" } }));
+  const key = fileKey(app.fileRef({ path: "a.txt", checkout: "" }));
+  assert.equal(app.buffers.get(key)?.text, "zero\none\n");
+  assert.match(shown(), /Left: a\.txt, with unsaved changes\./);
+  const save = [...view.root.querySelectorAll<HTMLButtonElement>("main button")].find((b) => b.textContent === "Save")!;
+  await settled(() => save.click());
+  await until(() => host.files.get(app.state.projectId!)!.get("a.txt")?.text === "zero\none\n");
+  assert.doesNotMatch(shown(), /unsaved/);
+});
+
+test("a comparison's file stays held while its file tab is open, and closing the last asks about unsaved text", { timeout: 20000 }, async (t) => {
+  const { app, view } = await setup(t, { "a.txt": "one\n", "b.txt": "two\n" });
+  const key = fileKey(app.fileRef({ path: "a.txt", checkout: "" }));
+  const compare: Tab = { kind: "compareFiles", checkout: "", path: "a.txt", with: "b.txt" };
+  await settled(() => app.open({ kind: "file", checkout: "", path: "a.txt" }));
+  await settled(() => app.open(compare));
+  await until(() => sides(view.root).length === 2);
+  await settled(() => EditorView.findFromDOM(sides(view.root)[0]!)!.dispatch({ changes: { from: 0, insert: "x" } }));
+  await settled(() => app.close("file::a.txt"));
+  assert.equal(app.state.dialog, undefined, "the comparison still shows the text");
+  assert.equal(app.buffers.get(key)?.text, "xone\n");
+  await settled(() => app.close(tabIdOf(compare)));
+  assert.equal((app.state.dialog as { kind: string } | undefined)?.kind, "unsaved");
 });
 
 test("lines that are only uncommitted are said to have no history", { timeout: 20000 }, async (t) => {

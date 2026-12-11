@@ -26,7 +26,8 @@ import { plural } from "../app/text.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
-function useBuffer(tab: { path: string; checkout: string }) {
+/** Holds the file open as text while the caller shows it. */
+export function useBuffer(tab: { path: string; checkout: string }) {
   const app = useApp();
   const ref = app.fileRef(tab);
   const key = fileKey(ref);

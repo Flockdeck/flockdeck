@@ -36,7 +36,8 @@ Security fixes:
   package named for the folder, a Go test file, a TypeScript module, or one
   of your live templates.
 - Compare two files side by side: Select for compare in the file tree's
-  menu, then Compare with it on another file. Compare with clipboard, in
+  menu, then Compare with it on another file. The file on the left can be
+  changed and saved there, as in its own tab; the right side is read only. Compare with clipboard, in
   the tree and the editor, puts a file beside the text on the clipboard.
 - Compare two folders the same way: a list of the files added, removed and
   changed, by folder, where a changed file opens beside its namesake.

@@ -35,9 +35,12 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: `${baseOf(tab.path)} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "fileAt":
       return { title: `${baseOf(tab.path)} at ${shortId(tab.ref)}` };
-    case "compareFiles":
+    case "compareFiles": {
+      const b = app.buffers.get(fileKey(app.fileRef(tab)));
+      return { title: `${baseOf(tab.path)}${b && isDirty(b) ? " •" : ""} vs ${tab.with ? baseOf(tab.with) : "clipboard"}` };
+    }
     case "compareFolders":
-      return { title: `${baseOf(tab.path) || "Project"} vs ${tab.with ? baseOf(tab.with) || "project" : "clipboard"}` };
+      return { title: `${baseOf(tab.path) || "Project"} vs ${baseOf(tab.with) || "project"}` };
     case "lineHistory":
       return { title: `${baseOf(tab.path)} ${linesLabel(tab.start, tab.end)} history` };
     case "history":

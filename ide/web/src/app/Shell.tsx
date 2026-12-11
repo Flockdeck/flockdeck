@@ -70,7 +70,8 @@ function useShortcuts() {
       }
       else if (action.type === "save") {
         const tab = app.activeTab();
-        if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
+        // A conflict is saved by its own buttons, which also mark it resolved.
+        if (tab?.kind === "file" || tab?.kind === "compareFiles") void app.buffers.save(fileKey(app.fileRef(tab)));
       } else if (action.tool === "worktrees") worktreesShortcut(app);
       else toolShortcut(app, action.tool);
     };

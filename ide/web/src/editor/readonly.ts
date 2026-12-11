@@ -1,17 +1,27 @@
-// What every read-only view of a file's text has: line numbers, its syntax,
-// the editor's look and a name for screen readers.
+// What every plain view of a file's text has: line numbers, its syntax, the
+// editor's look and a name for screen readers. Most are read only.
 import { EditorState, type Extension } from "@codemirror/state";
-import { EditorView, lineNumbers } from "@codemirror/view";
+import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { look } from "./CodeEditor.tsx";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
-export const readOnlyText = (path: string, name: string, wrap = false): Extension[] => [
+const shown = (path: string, name: string, wrap: boolean): Extension[] => [
   lineNumbers(),
   wrap ? EditorView.lineWrapping : [],
   syntaxOf(path),
   look,
-  EditorState.readOnly.of(true),
   EditorView.contentAttributes.of({ "aria-label": name }),
+];
+
+export const readOnlyText = (path: string, name: string, wrap = false): Extension[] => [...shown(path, name, wrap), EditorState.readOnly.of(true)];
+
+/** The same view of a file's text, to be changed, with undo; onChange is told each change. */
+export const editableText = (path: string, name: string, onChange: (text: string) => void, wrap = false): Extension[] => [
+  ...shown(path, name, wrap),
+  history(),
+  keymap.of([...defaultKeymap, ...historyKeymap]),
+  EditorView.updateListener.of((u) => u.docChanged && onChange(u.state.doc.toString())),
 ];
 
 /** Loads path's language into each view; the returned function stops it. */
