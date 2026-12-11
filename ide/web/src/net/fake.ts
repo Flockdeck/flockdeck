@@ -91,6 +91,8 @@ export class FakeHost {
   branches = ["main"];
   branch = "main";
   head = "1111111";
+  /** The message of the commit at head. */
+  headMessage = "first\n\nwith a body";
   /** The message of a merge under way, if there is one. */
   merging: string | undefined;
   ahead = 0;
@@ -836,9 +838,24 @@ export class FakeHost {
         if (p.expectedHead && p.expectedHead !== this.head) throw new HostError("conflict", "The branch moved");
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         this.head = "c" + this.#nextId++;
-        this.ahead++;
+        this.headMessage = p.message;
+        // An amend replaces a commit: one that was pushed is now one ahead and one behind.
+        if (p.amend && this.ahead === 0) this.behind++;
+        if (!p.amend || this.ahead === 0) this.ahead++;
         return { commit: this.head };
       }
+      case "vcs.lastCommit":
+        return {
+          id: this.head,
+          parents: [],
+          author: "Ada",
+          email: "ada@example.com",
+          date: "2026-03-01T10:00:00Z",
+          subject: this.headMessage.split("\n", 1)[0]!,
+          message: this.headMessage,
+          // In this fake, a commit is on the remote until a commit is made after a push.
+          pushed: this.ahead === 0 ? ["origin/" + this.branch] : [],
+        };
       case "vcs.fetch":
       case "vcs.pull":
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
