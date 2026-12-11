@@ -18,7 +18,7 @@ Flockdeck/flockdeck.
 - A TODO view in the dock lists the comments in the checkout that hold TODO,
   FIXME, HACK or XXX, by file. Click one to open it at its line. The list
   follows changes on disk while it is shown. The words are in Settings >
-  General, and a watching device can see the list too.
+  Appearance, keys, terminal, and a watching device can see the list too.
 - Go to symbol, Structure and Run the last configuration again can have their
   shortcuts changed in the settings.
 - Run configurations: a project keeps named commands, each run in a new
@@ -176,7 +176,7 @@ Local history:
 - "Show history for this folder" in the file tree's menu lists the files
   under a folder with versions kept, deleted files included, so a deleted
   file can be brought back.
-- Settings > General > Local history sets how long versions are kept (30
+- Settings > Appearance, keys, terminal > Local history sets how long versions are kept (30
   days by default) and how much space they take (256 MB by default).
 
 Desktops on the account:
