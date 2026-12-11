@@ -59,7 +59,7 @@ function Item({ item, h }: { item: LSPHierarchyItem; h: Hierarchy }) {
   return (
     <li>
       <div class="hierarchy-row">
-        <button type="button" class="hierarchy-twisty" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} ${item.name}`} disabled={at.external} onClick={toggle}>
+        <button type="button" class="hierarchy-twisty" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} ${visible(item.name)}`} disabled={at.external} onClick={toggle}>
           {at.external ? "" : open ? "▾" : "▸"}
         </button>
         <button
