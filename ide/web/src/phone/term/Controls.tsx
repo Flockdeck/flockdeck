@@ -7,13 +7,15 @@ import { Button } from "../../controls/index.ts";
 import { attachToSession } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
+import type { Held } from "../../term/held.ts";
 import { dialogChoices, type DialogChoice } from "../cards/model.ts";
+import { Find } from "./Find.tsx";
 import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } from "./keys.ts";
 
 const sizeKey = "flockdeck.phone.textSize";
 
 /** The parts of a held terminal (term/held.ts) the phone's controls use. */
-export interface PhoneTerm {
+export interface PhoneTerm extends Pick<Held, "find" | "onMatches"> {
   /** Sizes the PTY to this window, as typing in it does. */
   takeSize(): void;
   setFontSize(px: number): void;
@@ -48,6 +50,7 @@ export function Controls(p: {
   const [text, setText] = useState("");
   // Ctrl stays on for the next character typed in the field.
   const [ctrl, setCtrl] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [size, setSize] = useState(() => {
     const kept = Number(app.storage.getItem(sizeKey));
     return textSizes.includes(kept) ? kept : textSizes[0]!;
@@ -183,7 +186,11 @@ export function Controls(p: {
           </form>
         </>
       )}
+      {finding && <Find t={t} />}
       <div class="phone-term-tools">
+        <Button variant="link" pressed={finding} onClick={() => setFinding(!finding)}>
+          Find
+        </Button>
         <Button
           variant="link"
           onClick={() => {

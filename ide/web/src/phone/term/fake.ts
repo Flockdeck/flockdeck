@@ -8,6 +8,10 @@ export class FakeTerm implements PhoneTerm {
   lines: string[] = [];
   #parsed = new Set<() => void>();
   #scrolled = new Set<(y: number) => void>();
+  #matches = new Set<(index: number, count: number) => void>();
+  #found = -1;
+  /** Each find asked for, as [query, back]. */
+  finds: [string, boolean][] = [];
 
   term = {
     rows: 24,
@@ -37,6 +41,21 @@ export class FakeTerm implements PhoneTerm {
   scrollTo(y: number): void {
     this.term.buffer.active.viewportY = y;
     this.#scrolled.forEach((l) => l(y));
+  }
+
+  /** Finds the lines holding the query, from the bottom up when back. */
+  find(query: string, back: boolean): void {
+    this.finds.push([query, back]);
+    const count = query ? this.lines.filter((l) => l.includes(query)).length : 0;
+    if (count === 0) this.#found = -1;
+    else if (this.#found < 0) this.#found = back ? count - 1 : 0;
+    else this.#found = (this.#found + (back ? count - 1 : 1)) % count;
+    this.#matches.forEach((l) => l(this.#found, count));
+  }
+
+  onMatches(listener: (index: number, count: number) => void): () => void {
+    this.#matches.add(listener);
+    return () => void this.#matches.delete(listener);
   }
 
   takeSize(): void {

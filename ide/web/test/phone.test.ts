@@ -132,6 +132,27 @@ test("a key or a prompt sent goes to the newest output, and Latest shows only wh
   assert.equal(bottom(), 100, "after a prompt");
 });
 
+test("find in the phone's terminal goes back from the newest output, both ways, and says when nothing matches", { timeout: 20000 }, async (t) => {
+  const { root, term } = await phoneControls(t);
+  term.lines = ["$ ls", "orchard one", "orchard two"];
+  await settled(() => button(root, "Find").click());
+  const field = root.querySelector<HTMLInputElement>('input[aria-label="Find in terminal"]')!;
+  const said = () => root.querySelector(".phone-find [aria-live]")!.textContent;
+  assert.equal(said(), "");
+  await typeInto(field, "orchard");
+  assert.equal(said(), "2 of 2");
+  await settled(() => button(root, "Previous").click());
+  assert.equal(said(), "1 of 2");
+  await settled(() => button(root, "Next").click());
+  assert.equal(said(), "2 of 2");
+  assert.deepEqual(term.finds, [["orchard", true], ["orchard", true], ["orchard", false]]);
+  await typeInto(field, "quince");
+  assert.equal(said(), "No matches");
+  // Find again closes it.
+  await settled(() => button(root, "Find").click());
+  assert.equal(root.querySelector(".phone-find"), null);
+});
+
 test("said text is followed by Enter, and cannot end its own paste", () => {
   assert.deepEqual(sayData("hi", false), ["hi", "\r"]);
   assert.deepEqual(sayData("a\x1b[201~\nb", true), ["\x1b[200~a[201~\rb\x1b[201~", "\r"]);

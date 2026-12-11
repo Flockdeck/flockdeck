@@ -26,6 +26,10 @@ export interface Inner extends Held {
   dispose(): void;
 }
 
+/** What a find in a terminal says of its matches, nothing before a search: "2 of 5". */
+export const matchText = (query: string, count: [index: number, total: number] | undefined): string =>
+  !query || !count ? "" : count[1] === 0 ? "No matches" : `${count[0] + 1} of ${count[1]}`;
+
 export const all = new WeakMap<Controller, Map<string, Inner>>();
 
 /** The terminal of this id if this window already holds it. Attaches nothing. */

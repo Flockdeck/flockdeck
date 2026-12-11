@@ -75,8 +75,23 @@
   resize: none;
   field-sizing: content;
 }
+.phone-find {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  padding: var(--s-4) var(--s-6) 0;
+}
+.phone-find .input {
+  flex: 1;
+  min-width: 0;
+}
+.phone-find .muted {
+  font-size: 12px;
+  white-space: nowrap;
+}
 .phone-term-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s-8);
   padding: 0 var(--s-12);
 }
