@@ -11,6 +11,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { BranchDiff } from "../src/review/Review.tsx";
 import { mount, settled, until } from "./dom.ts";
+import { ruleOf } from "./webfiles.ts";
 
 async function branchDiff(t: { after: (f: () => unknown) => void }, merge: Partial<MergeState>, width?: number) {
   const host = new FakeHost();
@@ -60,4 +61,9 @@ test("on the phone, a file too large to show has no Compare to open, which the p
     [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Open it in Compare"),
     false,
   );
+});
+
+test("at 320px a file's counts stay on one line, and a cut file's note wraps", () => {
+  assert.match(ruleOf("src/review/review.css", ".diff-file-stat"), /white-space: nowrap/);
+  assert.match(ruleOf("src/review/review.css", ".review-cut"), /flex-wrap: wrap/);
 });

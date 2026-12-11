@@ -154,7 +154,7 @@ function ReviewFileView(p: {
     <section>
       <div class="diff-hunk diff-file-head">
         <span class="grow">{rf.from ? `${visible(rf.from)} → ${visible(rf.path)}` : visible(rf.path)}</span>
-        <span class="muted">{fileStatText(rf)}</span>
+        <span class="muted diff-file-stat">{fileStatText(rf)}</span>
         {p.viewed && <Checkbox label="Viewed" name={`${visible(rf.path)} viewed`} checked={p.viewed.on} onChange={p.viewed.set} />}
       </div>
       {rf.cut && (
