@@ -1106,6 +1106,7 @@ export interface SetRoleParams {
 export interface Settings {
   accent: string;
   shortcuts: Record<string, string>;
+  macShortcuts: Record<string, string>;
   terminal: TerminalSettings;
   editor: EditorSettings;
   updateCheck: boolean;
@@ -1116,6 +1117,7 @@ export interface Settings {
 export interface SettingsPatch {
   accent?: string;
   shortcuts?: Record<string, string>;
+  macShortcuts?: Record<string, string>;
   terminal?: TerminalSettings;
   editor?: EditorSettings;
   updateCheck?: boolean;

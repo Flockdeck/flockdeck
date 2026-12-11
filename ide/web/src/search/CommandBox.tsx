@@ -7,7 +7,7 @@ import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
-import { bindingOf, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
@@ -31,7 +31,7 @@ interface Row {
 function actions(app: Controller): Row[] {
   const out: Row[] = [];
   const add = (label: string, run: () => void, detail = "") => out.push({ kind: "Action", label, detail, run });
-  const keys = (id: Shortcut) => comboLabel(bindingOf(id, app.state.settings.shortcuts), isMac());
+  const keys = (id: Shortcut) => comboLabel(bindingOf(id, changedOn(app.state.settings)), isMac());
   add("New session", () => app.open({ kind: "newSession" }));
   add("Sign in to Claude", () => void app.signIn());
   add("All projects", () => app.open({ kind: "projects" }));
@@ -277,7 +277,7 @@ export function CommandBox() {
   else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
   else if (text && searching === "running") note = "Searching...";
   else if (text && hits.length >= MaxSearchResults) note = `More than ${MaxSearchResults} results. Narrow the search.`;
-  else if (list.length === 0 && !query && chip === "Bookmarks") note = `No bookmarks. ${comboLabel(bindingOf("toggleBookmark", app.state.settings.shortcuts), isMac())} bookmarks the caret's line.`;
+  else if (list.length === 0 && !query && chip === "Bookmarks") note = `No bookmarks. ${comboLabel(bindingOf("toggleBookmark", changedOn(app.state.settings)), isMac())} bookmarks the caret's line.`;
   else if (list.length === 0 && !query && (chip === "Recent files" || chip === "Recent locations")) note = "Nothing yet. Files and places you open are listed here.";
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 

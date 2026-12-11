@@ -7,6 +7,7 @@ import type { Transport } from "../net/transport.ts";
 export const defaults: Settings = {
   accent: "#5b83ff",
   shortcuts: {},
+  macShortcuts: {},
   updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
   history: { keepDays: 30, maxMB: 256 },
@@ -68,6 +69,15 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   { id: "toggleBookmark", label: "Bookmark the line", keys: "Mod+F2", terminal: false },
   { id: "bookmarks", label: "Bookmarks", keys: "Mod+Shift+F2", terminal: false },
 ];
+
+/**
+ * The shortcuts changed on this platform. A Mac keeps its own, since its keys
+ * differ: a combo that suits one platform may not work on the other.
+ */
+export const changedOn = (s: Pick<Settings, "shortcuts" | "macShortcuts">, mac = onMac()): Bindings => (mac ? s.macShortcuts : s.shortcuts) as Bindings;
+
+/** The settings patch that makes changed this platform's shortcuts. */
+export const shortcutsPatch = (changed: Record<string, string>, mac = onMac()) => (mac ? { macShortcuts: changed } : { shortcuts: changed });
 
 /** The combo an action has when nothing changed it. */
 export function defaultOf(id: Shortcut, mac = onMac()): string {
@@ -136,7 +146,9 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   { id: "unfold", label: "Unfold the block at the caret", keys: "Mod+Equal", also: ["Mod+NumpadAdd"] },
   { id: "foldAll", label: "Fold every block", keys: "Mod+Shift+Minus", also: ["Mod+Shift+NumpadSubtract"] },
   { id: "unfoldAll", label: "Unfold every block", keys: "Mod+Shift+Equal", also: ["Mod+Shift+NumpadAdd"] },
-  { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL" },
+  // Cmd+Option+L on a Mac is Chrome's Downloads and Ctrl+Option is
+  // VoiceOver's, so Ctrl+Shift+L, which no browser or macOS binds.
+  { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL", mac: "Ctrl+Shift+KeyL" },
 ];
 
 /** The keys of one of the editor's own actions, on this platform. */

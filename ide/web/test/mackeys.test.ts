@@ -7,8 +7,12 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { editorKeys } from "../src/editor/keys.ts";
-import { comboOf, defaultOf, refused, shortcutList, type Shortcut } from "../src/settings/model.ts";
-import { window } from "./dom.ts";
+import { changedOn, comboOf, defaultOf, refused, shortcutList, shortcutsPatch, type Shortcut } from "../src/settings/model.ts";
+import { h } from "preact";
+import { App } from "../src/app/ctx.ts";
+import { General } from "../src/settings/General.tsx";
+import { fakeDesk } from "./fakedesk.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -61,7 +65,7 @@ function editorWith(mac: boolean) {
   const ran: string[] = [];
   const cmd = (name: string) => () => (ran.push(name), true);
   const view = new EditorView({
-    state: EditorState.create({ doc: "a a a", extensions: editorKeys({ nextOccurrence: cmd("next"), dropOccurrence: cmd("drop"), allOccurrences: cmd("all") }, mac) }),
+    state: EditorState.create({ doc: "a a a", extensions: editorKeys({ nextOccurrence: cmd("next"), dropOccurrence: cmd("drop"), allOccurrences: cmd("all"), format: cmd("format") }, mac) }),
     parent: window.document.body as unknown as HTMLElement,
   });
   const key = (code: string, m: { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }) => {
@@ -86,3 +90,46 @@ test("the editor's occurrence keys are Ctrl+G and its kin on a Mac, and Alt+J on
   assert.deepEqual(pc.ran, ["next"]);
   pc.done();
 });
+
+test("Reformat is Ctrl+Shift+L on a Mac, where Cmd+Option+L is Chrome's Downloads, and Ctrl+Alt+L elsewhere", () => {
+  const mac = editorWith(true);
+  mac.key("KeyL", { meta: true, alt: true });
+  mac.key("KeyL", { ctrl: true, shift: true });
+  assert.deepEqual(mac.ran, ["format"]);
+  mac.done();
+  const pc = editorWith(false);
+  pc.key("KeyL", { ctrl: true, alt: true });
+  assert.deepEqual(pc.ran, ["format"]);
+  pc.done();
+});
+
+test("each platform reads and writes only its own changed shortcuts", () => {
+  const settings = { shortcuts: { files: "Alt+Digit9" }, macShortcuts: { files: "Mod+Alt+Digit8" } };
+  assert.deepEqual(changedOn(settings, true), { files: "Mod+Alt+Digit8" });
+  assert.deepEqual(changedOn(settings, false), { files: "Alt+Digit9" });
+  assert.deepEqual(shortcutsPatch({}, true), { macShortcuts: {} });
+  assert.deepEqual(shortcutsPatch({}, false), { shortcuts: {} });
+  assert.deepEqual(actionFor(press("Digit8", { meta: true, alt: true }), "other", true, changedOn(settings, true)), { type: "tool", tool: "files" });
+  assert.deepEqual(actionFor(press("Digit9", { alt: true }), "other", false, changedOn(settings, false)), { type: "tool", tool: "files" });
+  // The other platform's change does not reach this one.
+  assert.equal(actionFor(press("Digit9", { alt: true }), "other", true, changedOn(settings, true)), undefined);
+});
+
+for (const [platform, mac] of [["Win32", false], ["MacIntel", true]] as const) {
+  test(`Settings shows and restores the keys of the platform it runs on (${platform})`, { timeout: 20000 }, async (t) => {
+    const was = Object.getOwnPropertyDescriptor(globalThis.navigator, "platform");
+    Object.defineProperty(globalThis.navigator, "platform", { value: platform, configurable: true });
+    t.after(() => (was ? Object.defineProperty(globalThis.navigator, "platform", was) : delete (globalThis.navigator as { platform?: string }).platform));
+    const { host, app, done } = await fakeDesk();
+    t.after(done);
+    await settled(() => app.saveSettings({ shortcuts: { files: "Alt+Digit9" }, macShortcuts: { files: "Mod+Alt+Digit8" } }));
+    const view = await mount(h(App.Provider, { value: app }, h(General, {})));
+    t.after(() => view.unmount());
+    const text = () => view.root.textContent ?? "";
+    assert.match(text(), mac ? /These are the keys on a Mac\. Windows and Linux keep their own\./ : /These are the keys on Windows and Linux\. A Mac keeps its own\./);
+    assert.match(text(), mac ? /FilesCmd\+Alt\+8/ : /FilesAlt\+9/);
+    await settled(() => button(view.root, "Restore default keys").click());
+    await until(() => Object.keys(changedOn(host.settings, mac)).length === 0);
+    assert.deepEqual(changedOn(host.settings, !mac), mac ? { files: "Alt+Digit9" } : { files: "Mod+Alt+Digit8" });
+  });
+}

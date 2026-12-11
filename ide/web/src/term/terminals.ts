@@ -5,6 +5,7 @@ import { Terminal as Xterm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { actionFor } from "../app/shortcuts.ts";
+import { changedOn } from "../settings/model.ts";
 import { isMac, onConnection } from "../app/ctx.ts";
 import type { Settings, Terminal } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
@@ -71,7 +72,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   // Application keys go to the page's handler, everything else to the CLI.
   term.attachCustomKeyEventHandler((e) => {
     // On a Mac a terminal never gets Cmd, so the app takes it as it takes Alt.
-    if ((e.altKey || (isMac() && e.metaKey)) && actionFor(e, "terminal", isMac(), app.state.settings.shortcuts)) return false;
+    if ((e.altKey || (isMac() && e.metaKey)) && actionFor(e, "terminal", isMac(), changedOn(app.state.settings))) return false;
     // Ctrl+C copies only when text is selected.
     if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
     return true;

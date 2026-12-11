@@ -14,7 +14,11 @@ Flockdeck/flockdeck.
   session that needs you are Cmd+Option+] and Cmd+Option+[. These work from a
   terminal too. Run the last configuration again is Cmd+F10, Go to symbol is
   Cmd+Option+O, and in the editor the occurrence keys are Ctrl+G,
-  Ctrl+Shift+G and Ctrl+Cmd+G. Windows and Linux keep their keys.
+  Ctrl+Shift+G and Ctrl+Cmd+G, and Reformat code is Ctrl+Shift+L. Windows
+  and Linux keep their keys.
+- Shortcuts changed on a Mac apply to Macs, and those changed on Windows or
+  Linux apply there, so each keeps a key that works on it. Shortcuts changed
+  before this keep applying to Windows and Linux.
 - On a Mac, Back and Forward are Cmd+[ and Cmd+], and Structure is
   Cmd+Shift+7, so Option keeps typing characters such as the en dash. A
   shortcut that works from a terminal can use Cmd on a Mac.

@@ -7,6 +7,7 @@ import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
+import { changedOn } from "../settings/model.ts";
 import { EditorArea } from "./EditorArea.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import { Stripe, ToolWindow } from "./ToolWindow.tsx";
@@ -40,7 +41,7 @@ function useShortcuts() {
       }
       const target = e.target as HTMLElement;
       const focus: Focus = target.closest?.(".term") ? "terminal" : target.closest?.("[data-editor]") ? "editor" : "other";
-      const action = actionFor(e, focus, mac, app.state.settings.shortcuts);
+      const action = actionFor(e, focus, mac, changedOn(app.state.settings, mac));
       if (!action) return;
       // Overlays and fields handle their own Esc.
       if (action.type === "escape") {
