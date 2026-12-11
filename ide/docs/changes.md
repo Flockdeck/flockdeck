@@ -6,10 +6,14 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## Unreleased
+## v1.0.8 (11 December 2026)
 
 Security fixes:
 
+- Continuing a rebase, cherry-pick or revert no longer runs a command or
+  merge strategy that something in the repository wrote into git's own
+  files. It is refused, naming what was found, and Abort still works.
+  Continue on a rebase came in v1.0.7.
 - Reverting a hunk, picked lines or a whole file, and taking yours or
   theirs in a conflict, no longer run a checkout filter that the
   repository's own git configuration names.
@@ -66,10 +70,10 @@ Security fixes:
   and how long it took. Choosing one shows its output, where a file and
   line such as `a_test.go:12` opens the editor there. Rerun runs the run,
   or the test chosen, again, and Rerun failed runs again each test with a
-  failure, or a single failed subtest on its own. Each `func TestX` of a `_test.go` file has a run mark in the
-  gutter to run or debug that test, and Ctrl+Shift+F10 and Ctrl+Shift+F9
-  (Ctrl+Shift+R and Ctrl+Shift+D on a Mac) run and debug the test the
-  caret is in. Owner devices only.
+  failure, or a single failed subtest on its own. Each `func TestX` of a
+  `_test.go` file has a run mark in the gutter to run or debug that test,
+  and Ctrl+Shift+F10 and Ctrl+Shift+F9 (Ctrl+Shift+R and Ctrl+Shift+D on a
+  Mac) run and debug the test the caret is in. Owner devices only.
 - More ways round the code with a language server: Go to implementations
   (Ctrl+Alt+B, Ctrl+Shift+I on a Mac), Go to type definition
   (Ctrl+Alt+Shift+B, Ctrl+Shift+B on a Mac), Call hierarchy (Ctrl+Alt+H,
