@@ -13,7 +13,9 @@ Flockdeck/flockdeck.
   terminal of the dock. A click left of a line number, or Ctrl+F8, sets a
   breakpoint, kept for the project. The Debug view has Continue (F9), Step
   over (F8), Step into (F7), Step out (Shift+F8) and Stop, the call stack,
-  and the frame's variables, read as you open them. Owner devices only.
+  the frame's variables, read as you open them, and watches. Pause stops
+  a running program. A breakpoint Delve cannot place, such as on a line
+  with no code, shows hollow. Owner devices only.
 
 ## v1.0.7 (11 December 2026)
 

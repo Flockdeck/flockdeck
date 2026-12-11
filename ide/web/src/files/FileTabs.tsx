@@ -364,6 +364,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           onBookmarks={(lines) => app.nav.moveBookmarks(tab, lines)}
           breakpoints={app.watchOnly ? undefined : (debugging.breakpoints[tab.path] ?? noLines)}
           onBreakpoints={(lines) => void app.debug.setLines(tab.path, lines)}
+          unplaced={debugging.unplaced[tab.path]}
           stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}

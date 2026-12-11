@@ -197,6 +197,7 @@ On a phone, debugging is not offered in this version.
    stop at breakpoints, continue, step over, into and out, the call stack,
    and local variables expanded on demand. Tests use a fake adapter, as the
    language server tests use `fakels`.
-2. Watches, pause, threads, and moved or unplaced breakpoints.
-3. Node, once its adapter is tried on a socket path on each system.
-4. Conditional breakpoints and logpoints.
+2. Watches, pause, and moved or unplaced breakpoints.
+3. Choosing a thread.
+4. Node, once its adapter is tried on a socket path on each system.
+5. Conditional breakpoints and logpoints.

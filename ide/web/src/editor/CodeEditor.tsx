@@ -17,7 +17,7 @@ import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
-import { breakpoints as breakpointMarks, setStopped, stoppedField } from "./breakpoints.ts";
+import { breakpoints as breakpointMarks, setStopped, setUnplaced, stoppedField, unplacedField } from "./breakpoints.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { editorBuffer } from "../files/buffers.ts";
@@ -52,6 +52,8 @@ const theme = EditorView.theme(
     ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
     ".cm-breakpoints .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
     ".cm-breakpoint": { color: "var(--bad)", fontSize: "0.8em" },
+    // A breakpoint the debugger could not place, such as on a line with no code.
+    ".cm-unplaced .cm-breakpoint": { color: "transparent", WebkitTextStroke: "1px var(--bad)" },
     ".cm-stopped": { backgroundColor: "var(--sel)", boxShadow: "inset 3px 0 0 var(--y)" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 4px" },
   },
@@ -92,6 +94,8 @@ interface CodeEditorProps {
   breakpoints?: readonly number[] | undefined;
   /** Called with the breakpoint lines when a click, a key or an edit changes them. */
   onBreakpoints?: (lines: number[]) => void;
+  /** Breakpoint lines the debugger could not place, shown hollow. */
+  unplaced?: readonly number[] | undefined;
   /** The line the program stopped on, if it is in this file. */
   stopped?: number | undefined;
   /** Lines that differ from the last commit. */
@@ -158,6 +162,7 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       // Breakpoints left of the line numbers, as in JetBrains editors.
       debugMarks.of(p.breakpoints ? breakpointMarks.extension : []),
       stoppedField,
+      unplacedField,
       lineNumbers(),
       bookmarkGutter,
       codeFolding(),
@@ -270,6 +275,10 @@ export function CodeEditor(props: CodeEditorProps) {
     if (!on) v.dispatch({ effects: debugMarks.reconfigure(breakpointMarks.extension) });
     if (breakpointMarks.lines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: breakpointMarks.set.of(lines) });
   }, [props.id, props.breakpoints === undefined, (props.breakpoints ?? []).join()]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: setUnplaced.of(props.unplaced ?? []) });
+  }, [props.id, (props.unplaced ?? []).join()]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: setStopped.of(props.stopped) });

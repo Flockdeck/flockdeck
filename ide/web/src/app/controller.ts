@@ -181,7 +181,7 @@ export class Controller {
       showList: () => this.open({ kind: "runs" }),
     });
     this.debug = new Debug({
-      transport, readOnly, attempt,
+      transport, readOnly, attempt, storage: this.storage,
       here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
       watchOnly: () => this.watchOnly,
       dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),

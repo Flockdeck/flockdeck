@@ -1268,8 +1268,16 @@ button.status-item.is-offscreen {
   font-family: var(--mono);
   font-size: var(--fs-code);
 }
-.debug-vars ul {
+.debug-vars ul ul {
   padding-left: var(--s-16);
+}
+.debug-row {
+  display: flex;
+  align-items: center;
+}
+.debug-watch-input {
+  width: 100%;
+  margin: var(--s-4) 0;
 }
 .debug-twisty {
   width: 1ch;
