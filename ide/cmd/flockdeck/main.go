@@ -308,6 +308,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	})
 	defer debugger.Close()
 	debug.Register(host, debugger)
+	// A day is longer than any run, so no running host's folder goes.
+	go testrun.RemoveStaleCoverDirs(24 * time.Hour)
 	tests := testrun.New(testrun.Deps{
 		Runs: runBook, Resolve: projects.Checkout, Folder: files.Folder, Programs: testrun.Exec{},
 		Record: devices.Record, Broadcast: host.Broadcast, Log: logger,

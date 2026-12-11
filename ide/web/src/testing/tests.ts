@@ -1,7 +1,7 @@
 // The test runner, for the open project: its latest run's packages, tests
 // and subtests, the output of the one chosen, and running them again. The
 // host runs go test and keeps the run; a Watch window has only the counts.
-import type { RunConfig, TestNode, TestOutput, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
+import type { Coverage, CoverSpan, FileCoverage, RunConfig, TestNode, TestOutput, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -15,7 +15,14 @@ export interface TestsView {
   output: TestOutput | undefined;
   /** Whether tests that passed are listed. */
   passedShown: boolean;
+  /** The latest coverage run's coverage, which later runs without it keep. */
+  coverage: { run: string; checkout: string; data: Coverage } | undefined;
+  /** Whether the editor marks the lines coverage found. */
+  coverageShown: boolean;
 }
+
+/** The node chosen to show the coverage of the run, not a test's output. */
+export const coverageNode = -1;
 
 /** What the test runner needs from the window. */
 export interface TestsWindow {
@@ -32,7 +39,7 @@ export interface TestsWindow {
   showTests(): void;
 }
 
-const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true });
+const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true });
 
 export class Tests {
   readonly store: Store<TestsView> = createStore(empty());
@@ -78,16 +85,23 @@ export class Tests {
     const tree = await this.#w.transport.call("tests.status", { projectId });
     if (this.#project !== projectId) return;
     this.store.set({ tree, summary: tree.summary.run ? tree.summary : undefined });
+    const run = tree.summary.run;
+    if (tree.coverage && tree.summary.state !== "running" && this.store.get().coverage?.run !== run) {
+      await this.#w.attempt(async () => {
+        const data = await this.#w.transport.call("tests.coverage", { projectId, run });
+        if (this.#project === projectId) this.store.set({ coverage: { run, checkout: tree.summary.checkout ?? "", data }, coverageShown: true });
+      });
+    }
     const chosen = this.store.get().chosen;
-    if (chosen !== undefined) await this.#readOutput(chosen);
+    if (chosen !== undefined && chosen !== coverageNode) await this.#readOutput(chosen);
   }
 
-  /** Runs a go test run configuration as shown, all of it. */
-  async start(run: RunConfig, only?: TestPick[]): Promise<void> {
+  /** Runs a test run configuration as shown, all of it or the tests picked, with coverage if asked. */
+  async start(run: RunConfig, only?: TestPick[], coverage = false): Promise<void> {
     if (this.#w.readOnly()) return;
     const { projectId, checkout } = this.#w.here();
     await this.#w.attempt(async () => {
-      await this.#w.transport.call("tests.start", { projectId, checkout, id: run.id, command: run.command, ...(only && { only }) });
+      await this.#w.transport.call("tests.start", { projectId, checkout, id: run.id, command: run.command, ...(only && { only }), ...(coverage && { coverage }) });
       this.#w.showTests();
     });
   }
@@ -112,7 +126,7 @@ export class Tests {
     }
     const run = this.#w.runs().find((r) => r.id === tree.config);
     if (!run) return this.#w.say("That run configuration is gone.");
-    await this.start(run, picks);
+    await this.start(run, picks, !!tree.coverage);
   }
 
   /** Runs again the tests that failed in the latest run. */
@@ -128,9 +142,10 @@ export class Tests {
     await this.#w.attempt(() => this.#w.transport.call("tests.stop", { projectId: this.#project, run: s.run }));
   }
 
-  /** Shows a node's output: 0 is what go test wrote outside the packages. */
+  /** Shows a node's output: 0 is what the tests wrote outside the packages, coverageNode the run's coverage. */
   async choose(node: number): Promise<void> {
     this.store.set({ chosen: node, output: undefined });
+    if (node === coverageNode) return;
     await this.#w.attempt(() => this.#readOutput(node));
   }
 
@@ -144,6 +159,13 @@ export class Tests {
   showPassed(on: boolean): void {
     this.store.set({ passedShown: on });
   }
+
+  /** Shows or hides the editor's coverage marks. */
+  showCoverage(on: boolean): void {
+    this.store.set({ coverageShown: on });
+  }
+
+
 }
 
 /** A node as a rerun names it: its package, and its test if it is one. */
@@ -221,6 +243,41 @@ function joined(dir: string, name: string): string | undefined {
 
 // go test; node with --test; vitest, alone or through a package manager, but not its other commands.
 const testCommand = /^\s*(?:go\s+test(?:\s|$)|node\s(?:.*\s)?--test(?:\s|$)|(?:(?:npx|bunx|pnpm(?:\s+exec)?|yarn(?:\s+exec)?|npm\s+exec(?:\s+--)?)\s+)?vitest(?:\s|$)(?!\s*(?:bench|related|list|typecheck|init)\b))/;
+
+/** The lines of a file the editor marks with coverage, if coverage of it is shown. */
+export function spansIn(v: TestsView, checkout: string, path: string): readonly CoverSpan[] | undefined {
+  if (!v.coverageShown || v.coverage?.checkout !== checkout) return undefined;
+  return v.coverage.data.files.find((f) => f.path === path)?.spans;
+}
+
+/** Whether a run configuration can run with coverage. */
+export function whyNoCoverage(run: Pick<RunConfig, "command">): string | undefined {
+  return whyNoTests(run) || /^\s*node\s/.test(run.command) ? "Coverage runs for go test and vitest configurations." : undefined;
+}
+
+/** A share of statements, as the Tests view shows it: "75.0%". */
+export const percentText = (covered: number, total: number): string => (total ? `${((covered / total) * 100).toFixed(1)}%` : "No statements");
+
+/** A package of a run's coverage: its files and their statements together. */
+export interface PackageCoverage {
+  pkg: string;
+  covered: number;
+  total: number;
+  files: FileCoverage[];
+}
+
+/** A run's coverage by package, in the order the report named them. */
+export function byPackage(files: readonly FileCoverage[]): PackageCoverage[] {
+  const out = new Map<string, PackageCoverage>();
+  for (const f of files) {
+    const p = out.get(f.package) ?? { pkg: f.package, covered: 0, total: 0, files: [] };
+    p.covered += f.covered;
+    p.total += f.total;
+    p.files.push(f);
+    out.set(f.package, p);
+  }
+  return [...out.values()];
+}
 
 /** Whether a run configuration can run in the test runner. The host reads the command again. */
 export function whyNoTests(run: Pick<RunConfig, "command">): string | undefined {

@@ -19,10 +19,21 @@ func goLaunch(args []string) launch {
 // launchOf is how a run configuration's command runs in the test runner,
 // with the tests picked, if any; parts is each pick's name in parts, as
 // the latest run listed it. dir is the checkout and at the folder it runs in.
-func launchOf(command, dir, at string, only []proto.TestPick, parts [][]string) (launch, error) {
+// coverDir, if not empty, is the host's folder for a coverage report.
+func launchOf(command, dir, at string, only []proto.TestPick, parts [][]string, coverDir string) (launch, error) {
 	if c, err := gocmd.Parse(command); err == nil && c.Verb == "test" {
 		args, err := testArgs(c, only)
-		return goLaunch(args), err
+		l := goLaunch(args)
+		if err != nil || coverDir == "" {
+			return l, err
+		}
+		if slices.ContainsFunc(c.BuildFlags, ownsCoverage) || slices.ContainsFunc(c.Args, ownsCoverage) {
+			return launch{}, api.Errorf(proto.CodeInvalid, "the command writes its own coverage profile; remove -coverprofile from it to run it with coverage")
+		}
+		profile := filepath.Join(coverDir, goProfile)
+		l.args = slices.Insert(l.args, 2, "-coverprofile="+profile)
+		l.cover = &coverage{dir: coverDir, report: profile, read: readGoProfile}
+		return l, nil
 	}
 	c, err := jscmd.Parse(command)
 	if err != nil {
@@ -34,13 +45,37 @@ func launchOf(command, dir, at string, only []proto.TestPick, parts [][]string) 
 	}
 	paths := fileNames{checkout: dir}
 	if c.Kind == jscmd.Node {
+		if coverDir != "" {
+			return launch{}, api.Errorf(proto.CodeInvalid, "coverage runs for go test and vitest configurations")
+		}
 		return launch{kind: "node", name: "node", args: jscmd.NodeArgs(c, picked, pattern), reader: &junitReader{files: paths}, sep: " > "}, nil
 	}
 	script, err := vitestScript(dir, at)
 	if err != nil {
 		return launch{}, err
 	}
-	return launch{kind: "vitest", name: "node", args: append([]string{script}, jscmd.VitestArgs(c, picked, pattern)...), reader: &vitestReader{files: paths}, sep: " > "}, nil
+	l := launch{kind: "vitest", name: "node", args: append([]string{script}, jscmd.VitestArgs(c, picked, pattern)...), reader: &vitestReader{files: paths}, sep: " > "}
+	if coverDir == "" {
+		return l, nil
+	}
+	if slices.ContainsFunc(c.Options, func(o jscmd.Option) bool { return strings.HasPrefix(o.Name, "--coverage") }) {
+		return launch{}, api.Errorf(proto.CodeInvalid, "the command sets its own coverage options; remove them to run it with coverage")
+	}
+	provider, err := vitestProvider(dir, at)
+	if err != nil {
+		return launch{}, err
+	}
+	reports := filepath.Join(coverDir, vitestReports)
+	// After the script and run, before the files.
+	l.args = slices.Insert(l.args, 2, "--coverage.enabled=true", "--coverage.provider="+provider, "--coverage.reporter=json", "--coverage.reportsDirectory="+reports)
+	l.cover = &coverage{dir: coverDir, report: filepath.Join(reports, vitestReportFile), read: readIstanbul}
+	return l, nil
+}
+
+// ownsCoverage is a go test flag that writes coverage somewhere of its own.
+func ownsCoverage(flag string) bool {
+	name, _, _ := strings.Cut(strings.TrimLeft(flag, "-"), "=")
+	return name == "coverprofile" || name == "test.coverprofile" || name == "test.gocoverdir"
 }
 
 // jsPicks is the files and the name pattern that run the tests picked: each

@@ -37,12 +37,18 @@ type fakeGo struct {
 	asked  [][]string
 	dirs   []string
 	names  []string
+	// before, if set, is called with each start's arguments, as a test
+	// command would write its reports.
+	before func(args []string)
 }
 
 func (f *fakeGo) Start(dir, name string, args []string) (Proc, error) {
 	f.mu.Lock()
 	f.asked, f.dirs, f.names = append(f.asked, args), append(f.dirs, dir), append(f.names, name)
 	f.mu.Unlock()
+	if f.before != nil {
+		f.before(args)
+	}
 	out, in := io.Pipe()
 	p := &fakeProc{out: out, in: in}
 	go func() {

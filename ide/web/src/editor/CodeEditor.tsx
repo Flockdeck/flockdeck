@@ -16,6 +16,8 @@ import { intelligence, lspCommands, problemCommands, refreshHints, setDiagnostic
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
+import { coverageGutter, setCoverage } from "./coverage.ts";
+import type { CoverSpan } from "../../../proto/ts/proto.ts";
 import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
 import { liveTemplates } from "../templates/expand.ts";
 import type { LiveTemplate } from "../../../proto/ts/proto.ts";
@@ -53,6 +55,12 @@ const theme = EditorView.theme(
     ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
     ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
     ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
+    ".cm-coverage .cm-gutterElement": { padding: "0 2px 0 0" },
+    ".cm-cover": { display: "inline-block", width: "4px", height: "100%" },
+    ".cm-cover-covered": { backgroundColor: "var(--ok)" },
+    // Half each, as yellow is kept for waiting and decisions.
+    ".cm-cover-partial": { background: "linear-gradient(var(--ok) 50%, var(--bad) 50%)" },
+    ".cm-cover-missed": { backgroundColor: "var(--bad)" },
     ".cm-breakpoints .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
     ".cm-breakpoint": { color: "var(--bad)", fontSize: "0.8em" },
     // A breakpoint the debugger did not take, such as on a line with no code.
@@ -115,6 +123,8 @@ interface CodeEditorProps {
   stopped?: number | undefined;
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
+  /** The lines the latest coverage run measured, while coverage is shown. */
+  coverage?: readonly CoverSpan[] | undefined;
   intelligence?: Intelligence | undefined;
   /** What the context menu offers for the file, after the editing items. */
   fileItems?: (() => MenuItem[]) | undefined;
@@ -161,6 +171,7 @@ const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editabl
 const gutter = new Compartment();
 const debugMarks = new Compartment();
 const testRuns = new Compartment();
+const coverMarks = new Compartment();
 const testsIn = (box: Box) =>
   testMarks({
     run: (test, how) => box.current.tests?.run(test, how),
@@ -192,6 +203,8 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       codeFolding(),
       // The gutters, in this order after the line numbers: folding, then blame.
       gutter.of(foldMarkers(markers)),
+      // Coverage last, next to the text, as in JetBrains editors.
+      coverMarks.of(p.coverage ? coverageGutter : []),
       sticky.of(stickyOn(stuck)),
       annotations.of([]),
       changedField,
@@ -299,6 +312,11 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     view.current!.dispatch({ effects: setChanged.of(props.changed ?? []) });
   }, [props.id, props.changed, props.revision]);
+
+  useEffect(() => {
+    const spans = props.coverage;
+    view.current!.dispatch({ effects: spans ? [coverMarks.reconfigure(coverageGutter), setCoverage.of(spans)] : coverMarks.reconfigure([]) });
+  }, [props.id, props.coverage]);
 
   useEffect(() => {
     const v = view.current!;

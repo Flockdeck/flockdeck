@@ -81,6 +81,7 @@ type run struct {
 	config, oneDir, folder string
 	proc                   Proc
 	reader                 reader
+	cover                  *coverage
 	done                   chan struct{}
 
 	mu       sync.Mutex
@@ -88,6 +89,7 @@ type run struct {
 	tree     *tree
 	stopped  bool
 	modules  map[string]string // module path to its folder in the checkout
+	coverage *proto.Coverage   // read once the run has ended, if it measured it
 	lastSent time.Time
 }
 
@@ -105,6 +107,7 @@ type launch struct {
 	args       []string
 	reader     reader
 	sep        string
+	cover      *coverage // if it measures coverage
 }
 
 // Start runs a test run configuration as the person was shown it, or the
@@ -129,8 +132,15 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 	if err != nil {
 		return proto.TestStarted{}, err
 	}
-	l, err := launchOf(rc.Command, dir, at, p.Only, parts)
+	coverDir := ""
+	if p.Coverage {
+		if coverDir, err = newCoverDir(); err != nil {
+			return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not make a folder for the coverage report: %s", err.Error())
+		}
+	}
+	l, err := launchOf(rc.Command, dir, at, p.Only, parts, coverDir)
 	if err != nil {
+		removeCoverDir(coverDir)
 		return proto.TestStarted{}, err
 	}
 	title := rc.Name
@@ -141,7 +151,11 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 	}
 	started, err := r.start(p.CheckoutParams, dir, at, title, l, func(x *run) { x.config, x.folder = rc.ID, rc.Folder })
 	if err == nil {
-		r.d.Record(ctx, "tests start", title+": "+rc.Command)
+		action := "tests start"
+		if p.Coverage {
+			action = "tests start with coverage"
+		}
+		r.d.Record(ctx, action, title+": "+rc.Command)
 	}
 	return started, err
 }
@@ -176,10 +190,13 @@ func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, l laun
 	r.stopProject(where.ProjectID)
 	proc, err := r.d.Programs.Start(at, l.name, l.args)
 	if err != nil {
+		if l.cover != nil {
+			removeCoverDir(l.cover.dir)
+		}
 		return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not run %s: %s", l.name, err.Error())
 	}
 	x := &run{
-		dir: dir, proc: proc, reader: l.reader, done: make(chan struct{}), tree: newTree(l.sep), modules: modules(dir, at),
+		dir: dir, proc: proc, reader: l.reader, cover: l.cover, done: make(chan struct{}), tree: newTree(l.sep), modules: modules(dir, at),
 		summary: proto.TestSummary{ProjectID: where.ProjectID, Run: id.New(8), State: proto.TestRunning, Title: title, Checkout: where.Checkout, Kind: l.kind},
 	}
 	what(x)
@@ -217,7 +234,15 @@ func (r *Runner) follow(x *run) {
 		}
 	}
 	code := x.proc.Wait()
+	var cov proto.Coverage
+	if x.cover != nil {
+		cov = x.cover.read(x.cover.report, x)
+		removeCoverDir(x.cover.dir)
+	}
 	x.mu.Lock()
+	if x.cover != nil {
+		x.coverage = &cov
+	}
 	x.reader.end(x.tree)
 	x.tree.end()
 	x.summary.State = proto.TestDone
@@ -337,7 +362,7 @@ func (r *Runner) Status(project string) proto.TestTree {
 	defer x.mu.Unlock()
 	s := x.summary
 	s.Counts = x.tree.counts()
-	out := proto.TestTree{Summary: s, Nodes: x.tree.listed(), Cut: x.tree.full, Dirs: map[string]string{}, Config: x.config, Dir: x.oneDir, Folder: x.folder}
+	out := proto.TestTree{Summary: s, Nodes: x.tree.listed(), Cut: x.tree.full, Dirs: map[string]string{}, Config: x.config, Dir: x.oneDir, Folder: x.folder, Coverage: x.cover != nil}
 	for _, n := range x.tree.nodes {
 		if n.Test == "" {
 			if d, ok := folderOf(x.modules, n.Package); ok {
@@ -346,6 +371,30 @@ func (r *Runner) Status(project string) proto.TestTree {
 		}
 	}
 	return out
+}
+
+// Coverage is what a run that measured coverage covered, once it has ended.
+func (r *Runner) Coverage(p proto.TestRunParams) (proto.Coverage, error) {
+	x, err := r.run(p.ProjectID, p.Run)
+	if err != nil {
+		return proto.Coverage{}, err
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	switch {
+	case x.cover == nil:
+		return proto.Coverage{}, api.Errorf(proto.CodeNotFound, "that run did not measure coverage")
+	case x.coverage == nil:
+		return proto.Coverage{}, api.Errorf(proto.CodeUnavailable, "the run's coverage is read when it ends")
+	}
+	return *x.coverage, nil
+}
+
+// removeCoverDir removes a run's coverage folder, if it has one.
+func removeCoverDir(dir string) {
+	if dir != "" {
+		os.RemoveAll(dir)
+	}
 }
 
 // Output is the end of a node's output.
