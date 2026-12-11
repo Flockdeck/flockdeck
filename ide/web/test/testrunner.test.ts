@@ -199,6 +199,8 @@ test("a coverage run marks the lines of its files in the editor, lists each pack
 
   const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
   t.after(() => dock.unmount());
+  // Said in the live status once the run has ended, for a screen reader.
+  assert.match(dock.root.querySelector(".debug-state")!.textContent!, /Coverage 75\.0% of statements\.$/);
   const item = [...dock.root.querySelectorAll<HTMLButtonElement>(".tests-node")].find((b) => b.textContent!.startsWith("Coverage"))!;
   assert.equal(item.textContent, "Coverage75.0%");
   await settled(() => item.click());

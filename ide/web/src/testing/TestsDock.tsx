@@ -15,7 +15,7 @@ import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { byPackage, countsText, coverageNode, elapsedText, listed, nodeName, percentText, pickOf, places } from "./tests.ts";
+import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, listed, nodeName, percentText, pickOf, places } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
 const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "skipped", running: "running", stopped: "stopped" };
@@ -52,6 +52,7 @@ export function TestsDock(p: { children?: ComponentChildren }) {
         </div>
         <span class="debug-state muted" role="status">
           {countsText(summary)}
+          {coverageSaid(summary, coverage) && `. ${coverageSaid(summary, coverage)}`}
         </span>
       </DockHead>
       {ran ? (
@@ -69,7 +70,7 @@ export function TestsDock(p: { children?: ComponentChildren }) {
 function TestList({ tree }: { tree: TestTree }) {
   const app = useApp();
   const { chosen, passedShown, coverage } = useStore(app.tests.store);
-  const total = coverage && coverage.data.files.reduce((t, f) => ({ covered: t.covered + f.covered, total: t.total + f.total }), { covered: 0, total: 0 });
+  const total = coverage && coverageTotal(coverage.data.files);
   // One Tab stop; Up and Down move through the tests.
   const box = useRef<HTMLUListElement>(null);
   useRoving(box, ".tests-node");

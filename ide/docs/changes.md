@@ -146,6 +146,9 @@ Fixes:
 - Deleting a branch says the commit it was at, and how to make it again
   there: "Deleted idea at abc1234. git branch idea abc1234 restores it."
   The audit log keeps it too.
+- A line the tests did not run has a dashed coverage bar, so it is told
+  from a covered line by more than its colour, and the Tests view's status
+  says the run's coverage once it ends, for a screen reader.
 
 ## v1.0.9 (11 December 2026)
 
