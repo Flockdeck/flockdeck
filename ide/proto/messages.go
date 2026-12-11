@@ -48,6 +48,10 @@ type CheckoutParams struct {
 	Checkout  string `json:"checkout,omitempty"` // empty means the project root
 }
 
+// Target is the working tree a request names. A params type that embeds
+// CheckoutParams has it too, so code can take the checkout of any of them.
+func (p CheckoutParams) Target() CheckoutParams { return p }
+
 // PathParams names a path inside a checkout. Paths in the API are relative to
 // the checkout, use forward slashes and may not leave it.
 type PathParams struct {
