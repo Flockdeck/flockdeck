@@ -47,7 +47,7 @@ func Defaults() proto.Settings {
 
 var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
-var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "dock", "waitingNext", "waitingPrev", "save", "replace", "rerun", "back", "forward", "recentFiles", "recentLocations", "toggleBookmark", "bookmarks"}
+var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "problems", "dock", "waitingNext", "waitingPrev", "save", "replace", "rerun", "runToCursor", "evaluate", "back", "forward", "recentFiles", "recentLocations", "toggleBookmark", "bookmarks"}
 
 // combo is a shortcut: Mod or Alt with a letter, digit or function key; Alt
 // with -, =, [ or ]; or Mod with [ or ]. Mod with - or = is the editor's fold
