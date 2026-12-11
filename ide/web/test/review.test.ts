@@ -2,7 +2,7 @@ import { changedLines } from "../src/changes/diff.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRun, Session } from "../../proto/ts/proto.ts";
-import { branchFiles, checkCounts, mergeChecksText, status, stoppedWorking, vcsTouches } from "../src/review/model.ts";
+import { branchFiles, branchLine, checkCounts, fileStatText, mergeChecksText, status, stoppedWorking, vcsTouches } from "../src/review/model.ts";
 
 const run = (patch: Partial<CheckRun> = {}): CheckRun => ({ projectId: "p", commit: "c", name: "a", command: "x", exit: 0, startedAt: "", logFile: "a", ...patch });
 
@@ -211,4 +211,12 @@ test("undoing a hunk while a session runs in the worktree asks a second time", a
   assert.equal(host.calls.some((c) => c.method === "vcs.undoHunk"), false, "undone without the second confirmation");
   await settled(() => press("Undo anyway"));
   await until(() => host.calls.some((c) => c.method === "vcs.undoHunk"));
+test("a branch summary says what the branch holds that the project folder does not", () => {
+  const s = { branch: "side‮", commit: "c", into: "main", intoCommit: "m", total: 3, commits: [], files: [] };
+  assert.equal(branchLine(s), "3 commits on side\\u{202e} that main does not have");
+  assert.equal(branchLine({ ...s, branch: "", total: 1 }), "1 commit on a detached HEAD that main does not have");
+  assert.equal(branchLine({ ...s, total: 0 }), "side\\u{202e} has no commits that main does not have");
+  assert.equal(branchLine({ ...s, branch: "main", total: 0 }), "This session works in the project folder, on main, so it has no branch of its own");
+  assert.equal(fileStatText({ path: "a", added: 3, removed: 1 }), "+3 −1");
+  assert.equal(fileStatText({ path: "a", added: 0, removed: 0, binary: true }), "binary");
 });

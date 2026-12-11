@@ -4,6 +4,7 @@ export type Tab =
   | { kind: "file"; path: string; checkout: string; line?: number; col?: number }
   | { kind: "session"; sessionId: string }
   | { kind: "sessionInfo"; sessionId: string }
+  | { kind: "branchSummary"; sessionId: string }
   | { kind: "newSession"; checkout?: string }
   | { kind: "projects" }
   | { kind: "signin" }
@@ -86,6 +87,7 @@ export function tabId(t: Tab): string {
       return `${t.kind}:${t.checkout}`;
     case "session":
     case "sessionInfo":
+    case "branchSummary":
       return `${t.kind}:${t.sessionId}`;
     default:
       return t.kind;
@@ -114,7 +116,7 @@ export function focusTab(l: Layout, group: number, index: number): Layout {
 
 // Sessions keep to one side and files to the other, when there is room.
 const side = (t: Tab): "session" | "file" =>
-  t.kind === "session" || t.kind === "sessionInfo" || t.kind === "newSession" || t.kind === "signin" ? "session" : "file";
+  t.kind === "session" || t.kind === "sessionInfo" || t.kind === "branchSummary" || t.kind === "newSession" || t.kind === "signin" ? "session" : "file";
 
 /** Opens a tab, or focuses it where it already is. */
 export function openTab(l: Layout, tab: Tab, allowed = maxGroups): Layout {

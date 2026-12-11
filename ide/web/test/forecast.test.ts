@@ -86,7 +86,7 @@ test("a session's row, the status bar and the phone show the forecast, and the r
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
-  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {}), h(StatusBar, {}), h(Roster, { onOpen: () => {}, onStart: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {}), h(StatusBar, {}), h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {} })));
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".forecast-mark"));
   const rows = [...view.root.querySelectorAll<HTMLElement>(".session-row")];

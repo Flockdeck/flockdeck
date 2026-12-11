@@ -181,6 +181,17 @@ export interface BranchRenameParams extends CheckoutParams {
   to: string;
 }
 
+export interface BranchSummary {
+  branch: string;
+  commit: string;
+  into: string;
+  intoCommit: string;
+  total: number;
+  commits: CommitInfo[];
+  files: FileStat[];
+  filesCut?: boolean;
+}
+
 export interface Change {
   path: string;
   from?: string;
@@ -586,6 +597,13 @@ export interface FileCoverage {
   covered: number;
   total: number;
   spans: CoverSpan[];
+}
+
+export interface FileStat {
+  path: string;
+  added: number;
+  removed: number;
+  binary?: boolean;
 }
 
 export interface FilesChanged extends CheckoutParams {
@@ -1978,6 +1996,7 @@ export interface Methods {
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
   "vcs.worktreeDiff": { params: WorktreeDiffParams; result: WorktreeDiff };
+  "vcs.branchSummary": { params: CheckoutParams; result: BranchSummary };
   "vcs.patch": { params: PathsParams; result: DiffResult };
   "vcs.applyPatch": { params: ApplyPatchParams; result: ApplyPatchResult };
   "vcs.blame": { params: PathParams; result: BlameResult };
@@ -2218,6 +2237,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.log": "watch",
   "vcs.show": "watch",
   "vcs.worktreeDiff": "watch",
+  "vcs.branchSummary": "watch",
   "vcs.patch": "watch",
   "vcs.applyPatch": "owner",
   "vcs.blame": "watch",

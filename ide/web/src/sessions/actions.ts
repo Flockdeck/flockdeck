@@ -125,6 +125,7 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     { label: "Rename...", run: () => rename(app, s), disabled },
     { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
+    { label: "What it did on its branch", run: () => app.open({ kind: "branchSummary", sessionId: s.id }) },
     { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s) },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
     // The keyboard's way to the Worktrees page the row's mark opens.

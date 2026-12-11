@@ -74,7 +74,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 		return s, err
 	}
 	span := s.IntoCommit + "..." + s.Commit
-	numbers, err := line(ctx, from, "diff", "--numstat", "--no-renames", span, "--")
+	numbers, err := line(ctx, from, branchStat(span)...)
 	if err != nil {
 		return s, err
 	}
@@ -127,6 +127,14 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 // named from the top of the repository whatever diff.relative says, as git
 // apply reads them; -c, as --no-relative is newer than the git supported.
 var branchDiffArgs = []string{"-c", "diff.relative=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index"}
+
+// branchStat are the arguments of a branch diff's per-file counts, with the
+// options the patch has, one file to a line: renames are not paired, as the
+// counts are read with no rename format.
+func branchStat(span string, extra ...string) []string {
+	args := append(append([]string{}, branchDiffArgs...), "--numstat", "--no-renames")
+	return append(append(args, extra...), span, "--")
+}
 
 // branchDiff is the patch of span, of the paths given or of all, or cut when
 // it is over limit bytes.

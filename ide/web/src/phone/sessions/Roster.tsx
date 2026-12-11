@@ -7,7 +7,7 @@ import { reason, roster, usageLine } from "./groups.ts";
 import { useStore } from "../../app/store.ts";
 import { clashText, sessionClashes } from "../../trees/forecast.ts";
 
-export function Roster(p: { onOpen: (sessionId: string) => void; onStart: () => void }) {
+export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string) => void; onStart: () => void }) {
   const app = useApp();
   const { sessions, projects = [], usage, requests } = useAppPick("sessions", "projects", "usage", "requests", "conn");
   const [only, setOnly] = useState<string>();
@@ -40,15 +40,20 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onStart: () => 
         <section key={g.title} aria-label={g.title}>
           <h2 class="phone-heading">{g.title}</h2>
           {g.sessions.map((s) => (
-            <button key={s.id} type="button" class="phone-row" onClick={() => p.onOpen(s.id)}>
-              <StateDot state={dot(s)} />
-              <span class="phone-row-text">
-                <b>{s.name}</b>
-                <span class="muted">{reason(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests)}</span>
-                {sessionClashes(forecast, s).length > 0 && <span class="muted">{clashText(sessionClashes(forecast, s))}</span>}
-              </span>
-              <span aria-hidden="true">›</span>
-            </button>
+            <div key={s.id} class="phone-row-pair">
+              <button type="button" class="phone-row" onClick={() => p.onOpen(s.id)}>
+                <StateDot state={dot(s)} />
+                <span class="phone-row-text">
+                  <b>{s.name}</b>
+                  <span class="muted">{reason(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests)}</span>
+                  {sessionClashes(forecast, s).length > 0 && <span class="muted">{clashText(sessionClashes(forecast, s))}</span>}
+                </span>
+                <span aria-hidden="true">›</span>
+              </button>
+              <button type="button" class="phone-row-side" aria-label={`What ${s.name} did on its branch`} onClick={() => p.onBranch(s.id)}>
+                Branch
+              </button>
+            </div>
           ))}
         </section>
       ))}

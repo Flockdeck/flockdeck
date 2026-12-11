@@ -1,4 +1,4 @@
-import type { CheckoutParams, CheckRun, ChecksState, MergeState, Session } from "../../../proto/ts/proto.ts";
+import type { BranchSummary, CheckoutParams, CheckRun, ChecksState, FileStat, MergeState, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
 import { plural, visible } from "../app/text.ts";
 
@@ -119,6 +119,17 @@ export function mergeChecksText(s: ChecksState, head: string): string {
   if (s.checks.length === 0 || s.runs.length === 0 || s.commit === head) return counts;
   return `${counts}; checks ran on ${s.commit.slice(0, 7)}, not the head`;
 }
+
+/** What a session's branch holds that the project folder's does not, in a line. */
+export function branchLine(s: BranchSummary): string {
+  const into = visible(s.into);
+  if (s.total > 0) return `${plural(s.total, "commit")} on ${s.branch ? visible(s.branch) : "a detached HEAD"} that ${into} does not have`;
+  if (s.branch === s.into) return `This session works in the project folder, on ${into}, so it has no branch of its own`;
+  return `${visible(s.branch) || "This detached HEAD"} has no commits that ${into} does not have`;
+}
+
+/** "+3 −1", the lines a branch added to a file and removed from it. */
+export const fileStatText = (f: FileStat) => (f.binary ? "binary" : `+${f.added} −${f.removed}`);
 
 /** The merge table: exactly what will be merged, and from where. */
 export function mergeFacts(
