@@ -7,6 +7,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { refocusWhenGone } from "../controls/opener.ts";
 import { sentence } from "../app/text.ts";
+import { QRCode } from "../devices/QRCode.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
 import { desktopState, joinCode, joinCommand } from "./model.ts";
@@ -34,6 +35,12 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
           </p>
           <p>On the other desktop, run:</p>
           <code class="join-command">{joinCommand(code.code)}</code>
+          {!!code.qr?.length && (
+            <div class="settings-qr">
+              <QRCode rows={code.qr} label="QR code of the join code" />
+              <p class="muted">To carry the code to the other desktop, scan it with your phone.</p>
+            </div>
+          )}
         </div>
       )}
     </>

@@ -5,6 +5,13 @@ import type { Trouble } from "../net/remote/connect.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
 import { clock } from "../app/time.ts";
 
+/** How long a pairing link has left, as m:ss, or undefined once it has expired. */
+export function timeLeft(expiresAt: string, now: number): string | undefined {
+  const s = Math.ceil((Date.parse(expiresAt) - now) / 1000);
+  if (!(s > 0)) return undefined;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 /** Names were chosen by whoever paired, so they are cleaned before showing. */
 export const deviceName = (d: Pick<Device, "name">): string => cleanName(d.name, "unnamed device");
 

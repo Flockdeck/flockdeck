@@ -10,6 +10,7 @@ import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Remote } from "../src/settings/Remote.tsx";
+import { qrPath } from "../src/devices/QRCode.tsx";
 import { button, mount, settled, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -74,6 +75,23 @@ test("a join code comes with the command that uses it", async (t) => {
   assert.equal(called(host, "remote.joinCode").length, 1);
   assert.ok(text().includes("FLOCKDECK_REMOTE_JOIN=ABCD-EFGH flockdeck remote enable"), text());
   assert.ok(text().includes("Expires at"), text());
+  // A desktop cannot scan, so the code is there for a phone to carry, and says so.
+  const qr = root.querySelector('svg[aria-label="QR code of the join code"]')!;
+  assert.equal(qr.querySelector("path")!.getAttribute("d"), qrPath(host.qrOf("ABCD-EFGH")));
+  assert.ok(text().includes("To carry the code to the other desktop, scan it with your phone."), text());
+});
+
+test("while remote access is on, the remote page's address is a QR code to scan, with the address beside it", async (t) => {
+  const { host, root, text } = await open(t);
+  const qr = () => root.querySelector('svg[aria-label="QR code of the remote page"]');
+  assert.equal(qr()!.querySelector("path")!.getAttribute("d"), qrPath(host.qrOf("https://app.flockdeck.ai")));
+  assert.ok(text().includes("Scan to open on your phone"), text());
+  assert.ok(text().includes("Or open https://app.flockdeck.ai there."), text());
+  // Off, there is nothing for a phone to reach.
+  await settled(() => root.querySelector<HTMLElement>('[role="switch"], input[type="checkbox"]')!.click());
+  await settled(() => button(document.body, "Turn off").click());
+  for (let i = 0; i < 20 && qr(); i++) await settled();
+  assert.equal(qr(), null);
 });
 
 test("the account is read again when the window gets the focus back", async (t) => {

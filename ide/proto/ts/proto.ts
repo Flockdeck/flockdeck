@@ -767,6 +767,7 @@ export interface IntegrateParams extends CheckoutParams {
 export interface JoinCode {
   code: string;
   expiresAt: string;
+  qr?: string[];
 }
 
 export interface Key {
@@ -1321,6 +1322,7 @@ export interface RemoteState {
   connected: boolean;
   relay: string;
   clientOrigin: string;
+  clientQR?: string[];
   error?: string;
   verify?: RemoteVerify;
   local: boolean;

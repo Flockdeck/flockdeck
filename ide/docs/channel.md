@@ -429,13 +429,13 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `push.set` | Watch | On the caller, or on any device for an Owner (8.8) |
 | `push.test` | Watch | On the caller, or on any device for an Owner; rate limited (8.8) |
 | `push.showing` | Watch | The sessions the calling window has on screen while its page is in view; kept until the connection closes (8.8) |
-| `remote.get` | Owner | |
+| `remote.get` | Owner | While remote access is on, `clientQR` is the client origin as a QR code (rows of squares, `1` for dark, no quiet zone), for a phone to open the remote page |
 | `remote.set` | Owner | |
 | `remote.retry` | Owner | |
 | `remote.billingLink` | Owner | |
 | `remote.desktops` | Owner | The computers on the relay account, this one marked `self` |
 | `remote.removeDesktop` | Owner | Takes one desktop off the account and never the ones it added: the host sends the relay `{"cascade":[]}`. Removing this computer deletes its credential and turns remote access off, and a device that asked through the relay is answered first and then disconnected, as with `remote.set` off. Paired devices are kept. A device through the relay may remove only this computer |
-| `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account. Only at this computer |
+| `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account, with `qr`, the code as a QR code, for a phone to carry it. Only at this computer |
 | `remote.deleteAccount` | Owner | Deletes the relay account with every desktop on it, this computer included, when `confirm` is `"delete"` (`invalid` otherwise). A running subscription is refused with `conflict` before anything is disconnected: deleting the account does not cancel it, so it is cancelled from Billing first and the account can be deleted once the period paid for has ended. Once the relay has deleted it, this computer's credential is deleted, remote access turns off and devices are disconnected; a refusal leaves everything as it was. Paired devices are kept. Only at this computer, so a lost or stolen device cannot delete the account. The CLI is `flockdeck remote delete-account` |
 | `settings.get` | Owner | |
 | `settings.set` | Owner | |

@@ -112,3 +112,16 @@
     min-height: var(--target);
   }
 }
+/* A QR code beside what it holds, for a phone to scan. */
+.settings-qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-12);
+}
+.settings-qr .qr-code {
+  margin: 0;
+}
+.settings-qr p {
+  margin: 0;
+}

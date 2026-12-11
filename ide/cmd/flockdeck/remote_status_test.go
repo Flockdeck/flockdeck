@@ -41,6 +41,29 @@ func TestStatusSaysWhatToDoAfterARefusal(t *testing.T) {
 	}
 }
 
+// Status, which enable prints too, ends with the remote page's address, and
+// its QR code on a screen.
+func TestStatusShowsTheRemotePageToScan(t *testing.T) {
+	st := &trust.RemoteStatus{Enabled: true, Relay: "r", ClientOrigin: "https://app.example"}
+	var out bytes.Buffer
+	(&remoteCmd{out: &out}).status(st)
+	if !strings.Contains(out.String(), "open https://app.example there") || strings.Contains(out.String(), "█") {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	(&remoteCmd{out: &out, qr: true}).status(st)
+	code, err := drawQR("https://app.example")
+	if err != nil || !strings.Contains(out.String(), code) {
+		t.Fatal(out.String(), err)
+	}
+	// Off, there is nothing to open.
+	out.Reset()
+	(&remoteCmd{out: &out, qr: true}).status(&trust.RemoteStatus{ClientOrigin: "https://app.example"})
+	if strings.Contains(out.String(), "app.example") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestEnableOnARelayThatVerifiesEmail(t *testing.T) {
 	v := &trust.Verify{URL: "https://relay.example/auth/verify#abc", MatchCode: "ABCD-1234", Expires: time.Now().Add(time.Hour)}
 	asked := 0

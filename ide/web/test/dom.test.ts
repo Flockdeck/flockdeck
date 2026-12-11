@@ -11,7 +11,7 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { incomingLinks, PairingView, RemoteRoot } from "../src/pair/RemoteRoot.tsx";
+import { incomingLinks, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
 import type { Machine } from "../src/net/remote/vault.ts";
@@ -421,6 +421,11 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   assert.equal(heading(one.root), "Cannot reach jim-pc", "the machine is named, as the phone names it");
   await settled(() => button(one.root, "Back").click());
   assert.equal(heading(one.root), "Flockdeck", "Back shows the list, and does not open the machine again");
+  // With no machine paired, the page says where the code to scan is.
+  const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined), tap: {} }));
+  t.after(() => none.unmount());
+  await until(() => none.root.textContent!.includes(scanToPairText));
+  assert.match(scanToPairText, /scan the code shown in Flockdeck on your desktop, under Settings > Remote and account/);
   const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => two.unmount());
   await until(() => !!two.root.textContent?.includes("One of these machines needs you"));

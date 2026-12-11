@@ -8,7 +8,8 @@ import { Controller } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { Grant } from "../src/devices/Grant.tsx";
-import { grantReady } from "../src/devices/model.ts";
+import { grantReady, timeLeft } from "../src/devices/model.ts";
+import { DevicesPage } from "../src/devices/Devices.tsx";
 import { qrPath } from "../src/devices/QRCode.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -17,7 +18,7 @@ import type { Bytes, Secure } from "../src/net/remote/secure.ts";
 import { toBase64url } from "../src/net/remote/text.ts";
 import type { Machine, Vault } from "../src/net/remote/vault.ts";
 import type { Transport } from "../src/net/transport.ts";
-import { button, mount, settled } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 
 const fill = (n: number, v: number): Bytes => new Uint8Array(n).fill(v);
 
@@ -26,7 +27,7 @@ test("a pairing link the browser will not copy says so", async (t) => {
   t.after(() => app.dispose());
   const call = app.transport.call.bind(app.transport);
   app.transport.call = (async (method: string, params: unknown) =>
-    method === "devices.startPairing" ? { url: "https://pair.example/#k" } : call(method as never, params as never)) as typeof call;
+    method === "devices.startPairing" ? { url: "https://pair.example/#k", expiresAt: new Date(Date.now() + 60_000).toISOString() } : call(method as never, params as never)) as typeof call;
   const was = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => Promise.reject(new Error("denied")) } });
   t.after(() => (was ? Object.defineProperty(navigator, "clipboard", was) : delete (navigator as { clipboard?: unknown }).clipboard));
@@ -34,7 +35,7 @@ test("a pairing link the browser will not copy says so", async (t) => {
   const view = await mount(h(App.Provider, { value: app }, h(Grant, { ask: { kind: "link" }, onClose: () => {} })));
   t.after(() => view.unmount());
   await settled(() => button(view.root, "Make link").click());
-  await settled(() => button(view.root, "Copy").click());
+  await settled(() => button(view.root, "Copy link").click());
   assert.match(view.root.textContent ?? "", /The browser did not allow copying/);
 });
 
@@ -46,7 +47,7 @@ test("the pairing link dialog draws the host's QR code, square by square inside 
   t.after(() => app.dispose());
   const call = app.transport.call.bind(app.transport);
   app.transport.call = (async (method: string, params: unknown) =>
-    method === "devices.startPairing" ? { url: "https://pair.example/#k", qr: rows } : call(method as never, params as never)) as typeof call;
+    method === "devices.startPairing" ? { url: "https://pair.example/#k", expiresAt: new Date(Date.now() + 60_000).toISOString(), qr: rows } : call(method as never, params as never)) as typeof call;
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Grant, { ask: { kind: "link" }, onClose: () => {} })));
   t.after(() => view.unmount());
@@ -56,6 +57,47 @@ test("the pairing link dialog draws the host's QR code, square by square inside 
   assert.equal(svg.getAttribute("viewBox"), "0 0 15 15");
   assert.equal(svg.querySelector("path")!.getAttribute("d"), qrPath(rows));
   assert.match(view.root.textContent ?? "", /https:\/\/pair\.example\/#k/);
+});
+
+test("a pairing link counts down, and once it has expired offers a new code", { timeout: 20000 }, async (t) => {
+  assert.equal(timeLeft("2026-12-11T10:10:00Z", Date.parse("2026-12-11T10:00:00Z")), "10:00");
+  assert.equal(timeLeft("2026-12-11T10:10:00Z", Date.parse("2026-12-11T10:09:59.2Z")), "0:01");
+  assert.equal(timeLeft("2026-12-11T10:10:00Z", Date.parse("2026-12-11T10:10:00Z")), undefined);
+  const host = new FakeHost();
+  host.pairingFor = 1500;
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const made: unknown[] = [];
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((method: string, params: unknown) => (method === "devices.startPairing" && made.push(params), call(method as never, params as never))) as typeof call;
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Grant, { ask: { kind: "link" }, onClose: () => {} })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Make link").click());
+  // The code comes first, large, with the link and Copy link after it.
+  assert.ok(view.root.querySelector(".dialog h2")!.nextElementSibling!.matches("svg.qr-code-large"));
+  assert.match(view.root.querySelector("[role=timer]")!.textContent!, /^Works once\. Expires in 0:0[12]\.$/);
+  button(view.root, "Copy link");
+  await until(() => view.root.textContent!.includes("This code has expired."), 5000);
+  assert.equal(view.root.querySelector("svg.qr-code"), null, "an expired code is not shown to be scanned");
+  await settled(() => button(view.root, "New code").click());
+  await until(() => !!view.root.querySelector("svg.qr-code"));
+  assert.equal(made.length, 2);
+});
+
+test("when a device opens the pairing link, the dialog moves on to its safety code", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Pair a device").click());
+  await settled(() => button(view.root, "Make link").click());
+  await until(() => !!view.root.querySelector("svg.qr-code"));
+  await settled(() => host.pairDevice("Pixel"));
+  await until(() => view.root.querySelector(".dialog h2")?.textContent === 'Verify "Pixel"?', 5000);
+  assert.match(view.root.textContent!, /12345/, "its safety code is shown to compare");
 });
 
 test("the passkey cannot be started until the codes are ticked, and Grant says what is missing", () => {
