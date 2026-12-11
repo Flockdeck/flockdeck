@@ -113,6 +113,16 @@ Fixes:
   link with 150 ms round trips; it now reads eight at a time and takes
   0.3 s. On the desk, the merge card is read with the checks instead of
   after them.
+- The host answers sooner after a start with a long local history. It
+  read and pruned the whole history before it answered anyone: 50,000
+  saved versions held the window back 0.2 s. It now reads them after it
+  can answer, and a file saved meanwhile waits for them.
+- The host answers sooner when saved sessions' checkouts hold old image
+  uploads. It deleted those before it answered, asking git about each
+  checkout first, so with 30 such checkouts a start took 5 s; it now
+  takes 25 ms and deletes them afterwards.
+- The window opens about 80 ms sooner when it starts the host. It looked
+  for the new host every 100 ms and now looks every 10 ms.
 
 ## v1.0.11 (11 December 2026)
 
