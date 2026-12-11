@@ -11,7 +11,7 @@ import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
-import { nextWaiting, termSize } from "../sessions/model.ts";
+import { nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
@@ -409,7 +409,7 @@ export class Controller {
     this.#dropTerminal(termId);
     for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
     // A notice about it would open a session that is no longer there.
-    this.store.set((st) => (st.toast?.sessionId === id ? { toast: undefined } : {}));
+    if (this.state.toast?.sessionId === id) this.#noticeStillWaiting();
   }
 
   #session(s: Session): void {
@@ -420,19 +420,30 @@ export class Controller {
     // A restarted session has a new terminal.
     if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
     // A notice that it is waiting is wrong once it has been answered.
-    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id && st.toast.waiting ? { toast: undefined } : {}));
+    if (s.state !== "waiting" && this.state.toast?.sessionId === s.id && this.state.toast.waiting) this.#noticeStillWaiting();
     const { notify } = this.state;
     const waiting = s.state === "waiting" && old?.state !== "waiting";
     // A turn that ended by itself, only if asked for: most turns end so.
     const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
     if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const text = waiting ? `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}` : `${s.name} has finished`;
+      const text = waiting ? waitingText(s) : `${s.name} has finished`;
       if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
     this.#git.refreshStatusSoon();
+  }
+
+  /**
+   * The notice names the latest session still waiting that is not on screen,
+   * if any: one notice is shown at a time, so the one it replaced would
+   * otherwise be lost when the later one is answered.
+   */
+  #noticeStillWaiting(): void {
+    const visible = this.visibleSessions();
+    const s = this.state.notify.inApp ? waiting(this.state.sessions ?? []).filter((x) => !visible.includes(x.id)).at(-1) : undefined;
+    this.store.set({ toast: s && { title: "Flockdeck", text: waitingText(s), sessionId: s.id, waiting: true } });
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */

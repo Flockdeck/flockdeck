@@ -34,6 +34,29 @@ test("the notice that a session is waiting goes once it is not", async () => {
   app.dispose();
 });
 
+test("with several waiting, answering the one the notice names brings back the notice of one still waiting", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const a = host.addSession(p.id, "Moves", { state: "working" });
+  const b = host.addSession(p.id, "Docs", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  host.setSession(a.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  await settle();
+  host.setSession(b.id, { state: "waiting", waitingFor: "permission", tool: "Edit" });
+  await settle();
+  assert.equal(app.state.toast?.sessionId, b.id);
+  host.setSession(b.id, { state: "working", waitingFor: undefined });
+  await settle();
+  assert.equal(app.state.toast?.sessionId, a.id);
+  assert.equal(app.state.toast?.text, "Moves is waiting: Bash");
+  // One that finished its turn is no notice to bring back.
+  host.setSession(a.id, { state: "working", waitingFor: undefined });
+  await settle();
+  assert.equal(app.state.toast, undefined);
+  app.dispose();
+});
+
 test("the notice that a session is waiting goes once the session has ended", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
