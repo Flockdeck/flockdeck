@@ -8,7 +8,7 @@ import { attachToSession } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
 import { dialogChoices, type DialogChoice } from "../cards/model.ts";
-import { keyData, keys, nextSize, shortChoice, textSizes } from "./keys.ts";
+import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } from "./keys.ts";
 
 const sizeKey = "flockdeck.phone.textSize";
 
@@ -38,6 +38,8 @@ export function Controls(p: {
   const { t } = p;
   const picker = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
+  // Ctrl stays on for the next character typed in the field.
+  const [ctrl, setCtrl] = useState(false);
   const [size, setSize] = useState(() => {
     const kept = Number(app.storage.getItem(sizeKey));
     return textSizes.includes(kept) ? kept : textSizes[0]!;
@@ -113,6 +115,16 @@ export function Controls(p: {
             </div>
           )}
           <div class="phone-keys" role="group" aria-label="Keys">
+            <button
+              type="button"
+              class="phone-key-ctrl"
+              aria-pressed={ctrl}
+              disabled={!online}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => setCtrl(!ctrl)}
+            >
+              Ctrl
+            </button>
             {keys.map((k) => (
               <button
                 key={k.name}
@@ -140,7 +152,15 @@ export function Controls(p: {
               spellcheck={false}
               {...{ autocorrect: "off" }}
               value={text}
-              onInput={(e) => setText(e.currentTarget.value)}
+              onInput={(e) => {
+                const typed = ctrl ? typedChar(text, e.currentTarget.value) : undefined;
+                const code = typed === undefined ? undefined : withCtrl(typed);
+                if (typed !== undefined) setCtrl(false);
+                if (code === undefined) return setText(e.currentTarget.value);
+                // The key goes to Claude, not into the field.
+                e.currentTarget.value = text;
+                void write(code);
+              }}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
                 e.preventDefault();

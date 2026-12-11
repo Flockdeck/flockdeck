@@ -1,4 +1,7 @@
-import { test } from "node:test";
+// Imported first: it gives the components below a DOM.
+import { button, mount, settled, until, window } from "./dom.ts";
+import { after, test } from "node:test";
+import { h } from "preact";
 import { unreachableText } from "../src/phone/app/Offline.tsx";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
 import { cardPositions } from "../src/phone/cards/model.ts";
@@ -13,9 +16,39 @@ import { FakeHost } from "../src/net/fake.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
 import { permissionModes } from "../src/sessions/model.ts";
-import { keyData, keys } from "../src/phone/term/keys.ts";
+import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
+import { Controls } from "../src/phone/term/Controls.tsx";
+import { FakeTerm } from "../src/phone/term/fake.ts";
+import { App } from "../src/app/ctx.ts";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
+
+after(() => window.happyDOM.close());
+
+/** A phone's controls under a fake terminal, on a host with one working session. */
+async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner") {
+  const host = new FakeHost();
+  host.role = role;
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.sessions);
+  const term = new FakeTerm();
+  const sent: string[] = [];
+  const view = await mount(
+    h(App.Provider, { value: app }, h(Controls, { t: term, session: s, asking: false, send: async (d: string) => void sent.push(d), onError: () => {} })),
+  );
+  t.after(() => view.unmount());
+  return { app, host, session: s, term, sent, root: view.root };
+}
+
+/** Types into a field as a keyboard does: the value changes, then input fires. */
+const typeInto = (field: HTMLTextAreaElement | HTMLInputElement, value: string) =>
+  settled(() => {
+    field.value = value;
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
 
 const session = (id: string, state: Session["state"], extra: Partial<Session> = {}): Session => ({
   id, conversationId: id, projectId: "p1", checkout: "/x", name: id, state, stateSince: "2026-12-01T10:00:00Z", background: 0,
@@ -38,9 +71,37 @@ test("the session that has waited longest is first, and the newest work is first
 });
 
 test("the key row sends what a keyboard sends", () => {
-  assert.deepEqual(keys.map((k) => k.data), ["\x1b", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[D", "\x1b[C", "\r", "\x03"]);
+  assert.deepEqual(keys.map((k) => k.data), ["\x1b", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[D", "\x1b[C", "\r", "\n", "\x7f", "\x03"]);
   assert.equal(keyData("\x1b[A", true), "\x1bOA");
   assert.equal(keyData("\x1b[Z", true), "\x1b[Z");
+});
+
+test("Ctrl turns a character into its control key, as a terminal keyboard does", () => {
+  for (const [char, code] of [["c", "\x03"], ["C", "\x03"], ["a", "\x01"], ["[", "\x1b"], [" ", "\x00"], ["?", "\x7f"]] as const) assert.equal(withCtrl(char), code, char);
+  // No control code, and none from a letter that capitalises to two ("ß" is "SS").
+  for (const char of ["1", "é", "ß", "ab"]) assert.equal(withCtrl(char), undefined, char);
+  assert.equal(typedChar("ls", "lsx"), "x");
+  assert.equal(typedChar("ls", "xls"), "x");
+  assert.equal(typedChar("ls", "l"), undefined, "a deletion");
+  assert.equal(typedChar("ls", "lsxy"), undefined, "a paste");
+  assert.equal(typedChar("ls", "ab"), undefined);
+});
+
+test("Ctrl then a letter in the field sends the control key once, and the field keeps its text", { timeout: 20000 }, async (t) => {
+  const { root, sent } = await phoneControls(t);
+  const ctrl = button(root, "Ctrl");
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "ls");
+  await settled(() => ctrl.click());
+  assert.equal(ctrl.getAttribute("aria-pressed"), "true", "Ctrl shows it is on");
+  await typeInto(field, "lsc");
+  assert.deepEqual(sent, ["\x03"]);
+  assert.equal(field.value, "ls");
+  assert.equal(ctrl.getAttribute("aria-pressed"), "false");
+  // Off again, so the next letter is typed.
+  await typeInto(field, "lsc");
+  assert.deepEqual(sent, ["\x03"]);
+  assert.equal(field.value, "lsc");
 });
 
 test("said text is followed by Enter, and cannot end its own paste", () => {
