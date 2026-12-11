@@ -167,8 +167,9 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if op == proto.OperationRebase {
 		return res, coded(proto.CodeConflict, "a rebase is under way: continue it, and it commits")
 	}
-	// git commits a stopped merge or cherry-pick whole.
-	whole := op != ""
+	// git commits a stopped merge, cherry-pick or revert whole. A bisect
+	// stops nothing, and a commit then is like any other.
+	whole := op == proto.OperationMerge || op == proto.OperationCherryPick || op == proto.OperationRevert
 	if len(paths) == 0 && (amend || whole) {
 		// A merge resolved to our side changes no file, and is committed all
 		// the same. What is staged is refused below.

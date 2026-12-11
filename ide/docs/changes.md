@@ -21,6 +21,8 @@ Fixes:
   committed on Windows and macOS. git refused it as an alias of the old
   name. It is committed with everything staged, and anything else staged
   has to be chosen too.
+- A commit made during a bisect takes only the files chosen. It was
+  treated as finishing a merge, and refused while another file was staged.
 
 ## v1.0.10 (11 December 2026)
 
