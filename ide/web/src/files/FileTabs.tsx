@@ -4,7 +4,7 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { copy, Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
-import { useStore } from "../app/store.ts";
+import { useSelect, useStore } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
 import { CodeEditor, Compare } from "../editor/views.ts";
 import { changedLines } from "../changes/diff.ts";
@@ -19,7 +19,7 @@ import { fileHistoryItems } from "../gitlog/model.ts";
 import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
-import { testActions } from "../testing/tests.ts";
+import { spansIn, testActions } from "../testing/tests.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural } from "../app/text.ts";
 
@@ -317,6 +317,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
+  const coverage = useSelect(app.tests.store, (s) => (app.watchOnly ? undefined : spansIn(s, tab.checkout, tab.path)));
   const [annotating, setAnnotating] = useState(false);
   const annotate = useAnnotate(tab, annotating, () => setAnnotating(false), buffer);
   const reload = () => {
@@ -382,6 +383,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           onJumped={() => app.landed(tab)}
           diagnostics={problems}
           changed={changed}
+          coverage={coverage}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
           fileItems={() => [
             ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path),

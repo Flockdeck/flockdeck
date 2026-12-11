@@ -13,14 +13,14 @@ import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { countsText, elapsedText, listed, nodeName, pickOf, places } from "./tests.ts";
+import { byPackage, countsText, coverageNode, elapsedText, listed, nodeName, percentText, pickOf, places } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
 const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "skipped", running: "running", stopped: "stopped" };
 
 export function TestsDock(p: { children?: ComponentChildren }) {
   const app = useApp();
-  const { summary, tree, chosen, passedShown } = useStore(app.tests.store);
+  const { summary, tree, chosen, passedShown, coverage, coverageShown } = useStore(app.tests.store);
   const running = summary?.state === "running";
   const ran = tree?.summary.run ? tree : undefined;
   const failed = !!summary?.counts.failed || !!ran?.nodes.some((n) => n.state === "fail");
@@ -42,6 +42,11 @@ export function TestsDock(p: { children?: ComponentChildren }) {
           <label class="tests-passed">
             <input type="checkbox" checked={passedShown} onChange={(e) => app.tests.showPassed(e.currentTarget.checked)} /> Show passed
           </label>
+          {coverage && (
+            <label class="tests-passed">
+              <input type="checkbox" checked={coverageShown} onChange={(e) => app.tests.showCoverage(e.currentTarget.checked)} /> Show coverage in the editor
+            </label>
+          )}
         </div>
         <span class="debug-state muted" role="status">
           {countsText(summary)}
@@ -50,7 +55,7 @@ export function TestsDock(p: { children?: ComponentChildren }) {
       {ran ? (
         <div class="debug-body">
           <TestList tree={ran} />
-          <Output tree={ran} />
+          {chosen === coverageNode ? <CoverageList /> : <Output tree={ran} />}
         </div>
       ) : (
         <Placeholder>{countsText(summary)}</Placeholder>
@@ -61,7 +66,8 @@ export function TestsDock(p: { children?: ComponentChildren }) {
 
 function TestList({ tree }: { tree: TestTree }) {
   const app = useApp();
-  const { chosen, passedShown } = useStore(app.tests.store);
+  const { chosen, passedShown, coverage } = useStore(app.tests.store);
+  const total = coverage && coverage.data.files.reduce((t, f) => ({ covered: t.covered + f.covered, total: t.total + f.total }), { covered: 0, total: 0 });
   // One Tab stop; Up and Down move through the tests.
   const box = useRef<HTMLUListElement>(null);
   useRoving(box, ".tests-node");
@@ -74,6 +80,21 @@ function TestList({ tree }: { tree: TestTree }) {
             <span class="muted">All output</span>
           </button>
         </li>
+        {total && (
+          <li>
+            <button
+              type="button"
+              class={chosen === coverageNode ? "tests-node on" : "tests-node"}
+              data-key={String(coverageNode)}
+              aria-current={chosen === coverageNode ? "true" : undefined}
+              onKeyDown={keyDown}
+              onClick={() => void app.tests.choose(coverageNode)}
+            >
+              <span class="muted">Coverage</span>
+              <span class="muted">{coverage.data.unread ? "None" : percentText(total.covered, total.total)}</span>
+            </button>
+          </li>
+        )}
         {listed(tree.nodes, passedShown).map(({ node: n, depth }) => (
           <li key={n.id}>
             <button
@@ -98,6 +119,52 @@ function TestList({ tree }: { tree: TestTree }) {
         ))}
       </ul>
       {tree.cut && <p class="muted tests-cut">The run had more tests than are listed.</p>}
+    </div>
+  );
+}
+
+/**
+ * The latest coverage run's share of statements covered, by package and
+ * then by file. A file opens in the editor, with its lines marked.
+ */
+function CoverageList() {
+  const app = useApp();
+  const { coverage } = useStore(app.tests.store);
+  if (!coverage) return <Placeholder>No coverage run has ended.</Placeholder>;
+  const { data, checkout } = coverage;
+  if (data.unread) return <Placeholder>No coverage: {visible(data.unread)}</Placeholder>;
+  if (!data.files.length) return <Placeholder>The tests covered no files of the checkout.</Placeholder>;
+  return (
+    <div class="debug-vars tests-output">
+      {data.cut && <p class="muted">The report had more than is listed.</p>}
+      <table class="table tests-coverage">
+        <thead>
+          <tr>
+            <th>Package or file</th>
+            <th>Statements covered</th>
+          </tr>
+        </thead>
+        <tbody>
+          {byPackage(data.files).map((p) => [
+            <tr key={`p ${p.pkg}`}>
+              <th scope="row">{visible(p.pkg)}</th>
+              <td>{percentText(p.covered, p.total)}</td>
+            </tr>,
+            ...p.files.map((f) => (
+              <tr key={`f ${f.path}`}>
+                <td class="tests-coverage-file">
+                  <a href="#" onClick={(e) => (e.preventDefault(), app.open({ kind: "file", path: f.path, checkout }))}>
+                    {visible(f.path.slice(f.path.lastIndexOf("/") + 1))}
+                  </a>
+                </td>
+                <td>
+                  {percentText(f.covered, f.total)} <span class="muted">({f.covered} of {f.total})</span>
+                </td>
+              </tr>
+            )),
+          ])}
+        </tbody>
+      </table>
     </div>
   );
 }

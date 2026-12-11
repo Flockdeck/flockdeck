@@ -26,6 +26,12 @@ Flockdeck/flockdeck.
   same tree as go test: each test file, its suites and tests, with their
   results, times and failures. Rerun this and Rerun failed run only the
   files and tests picked.
+- Run configurations has Coverage beside Test for go test and vitest
+  configurations. It runs the tests with coverage, then the editor marks
+  each line the tests ran, partly ran or missed, and the Tests view lists
+  each package's and file's share of statements covered. vitest uses the
+  coverage provider installed in the project. "Show coverage in the
+  editor" in the Tests view hides the marks.
 
 ## v1.0.8 (11 December 2026)
 

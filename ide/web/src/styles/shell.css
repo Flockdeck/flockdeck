@@ -1392,6 +1392,12 @@ button.status-item.is-offscreen {
 .tests-cut {
   padding: var(--s-4) var(--s-8);
 }
+.tests-coverage th[scope="row"] {
+  text-align: left;
+}
+.tests-coverage-file {
+  padding-left: calc(var(--s-8) + 1.5em);
+}
 .tests-output pre {
   margin: 0;
   padding: var(--s-4) var(--s-8);

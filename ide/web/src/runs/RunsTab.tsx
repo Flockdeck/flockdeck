@@ -1,7 +1,7 @@
 // The run configurations of a project: each runs its command in a shell of the dock.
 import { useState } from "preact/hooks";
 import { whyNoDebug } from "../debug/debug.ts";
-import { whyNoTests } from "../testing/tests.ts";
+import { whyNoCoverage, whyNoTests } from "../testing/tests.ts";
 import type { RunConfig } from "../../../proto/ts/proto.ts";
 import { Announce, Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
@@ -112,6 +112,9 @@ export function RunsTab() {
                   </Button>
                   <Button small label={`Run ${r.name} in the test runner`} disabledReason={why ?? whyNoTests(r)} onClick={() => void app.tests.start(r)}>
                     Test
+                  </Button>
+                  <Button small label={`Run ${r.name} with coverage`} disabledReason={why ?? whyNoCoverage(r)} onClick={() => void app.tests.start(r, undefined, true)}>
+                    Coverage
                   </Button>
                   <Button small label={`Debug ${r.name}`} disabledReason={why ?? whyNoDebug(r)} onClick={() => void app.debug.start(r)}>
                     Debug
