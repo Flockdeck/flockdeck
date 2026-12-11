@@ -13,6 +13,8 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Shell } from "../src/app/Shell.tsx";
 import { addNotice } from "../src/notify/recent.ts";
+import { pathsIn } from "../src/term/links.ts";
+import { fileOpener, findFile } from "../src/term/files.ts";
 import { NotificationsDialog } from "../src/notify/Notifications.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 
@@ -106,4 +108,41 @@ test("the Notifications dialog lists the notices this window showed, newest firs
   await settled(() => view.root.querySelector<HTMLButtonElement>(".recent-notices-list button")!.click());
   assert.equal(closed, 1);
   assert.ok(app.activeTab()?.kind === "session");
+});
+
+test("a terminal finds file paths with their line and column, and not inside a web address", () => {
+  const line = "src/a.ts:12:5 error, see ./lib/b.go:3 and /o/api/main.go then https://x.y/c.ts or v1.2";
+  assert.deepEqual(
+    pathsIn(line).map((f) => [f.path, f.line, f.col]),
+    [
+      ["src/a.ts", 12, 5],
+      ["./lib/b.go", 3, undefined],
+      ["/o/api/main.go", undefined, undefined],
+      ["v1.2", undefined, undefined],
+    ],
+  );
+  const [first] = pathsIn(line);
+  assert.equal(line.slice(first!.start, first!.end), "src/a.ts:12:5");
+});
+
+test("a path is a file of the first checkout that lists it: the session's, then the one on screen, then the project", async () => {
+  const lists: Record<string, string[]> = { "/o/api": ["main.go"], "": ["api/main.go", "README.md"] };
+  const names = async (c: string) => new Set(lists[c] ?? []);
+  assert.deepEqual(await findFile("main.go", ["/o/api", ""], "/o", names), { checkout: "/o/api", path: "main.go" });
+  assert.deepEqual(await findFile("api/main.go", ["/o/api", ""], "/o", names), { checkout: "", path: "api/main.go" });
+  assert.deepEqual(await findFile("/o/api/main.go", ["/o/api", ""], "/o", names), { checkout: "/o/api", path: "main.go" });
+  assert.deepEqual(await findFile("./README.md", [""], "/o", names), { checkout: "", path: "README.md" });
+  assert.equal(await findFile("v1.2", ["/o/api", ""], "/o", names), undefined, "text that only looks like a path is not linked");
+  assert.equal(await findFile("/etc/hosts.txt", [""], "/o", names), undefined);
+});
+
+test("Ctrl+click on a project file's path in a terminal opens it at its line", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const open = fileOpener(app, "t1");
+  assert.equal(await open({ start: 0, end: 0, url: "", path: "nope.ts" }), undefined);
+  const go = await open({ start: 0, end: 9, url: "src/b.ts:1", path: "src/b.ts", line: 1, col: 2 });
+  assert.ok(go);
+  await settled(() => go());
+  const tab = app.activeTab();
+  assert.ok(tab?.kind === "file" && tab.path === "src/b.ts" && tab.line === 1 && tab.col === 2);
 });

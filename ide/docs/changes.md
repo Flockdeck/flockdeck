@@ -10,6 +10,11 @@ Flockdeck/flockdeck.
 
 Features:
 
+- A file path in a terminal, such as src/app.ts:12:5, opens in the
+  editor at that line and column with Ctrl+click (Cmd+click on a Mac),
+  when it is a file of the project. A session's terminal looks in the
+  session's checkout first, which in a folder of several repositories is
+  its repository.
 - The Notifications dialog, from the status bar, lists the last 30
   notices this window showed, with their times. One about a session opens
   that session.
