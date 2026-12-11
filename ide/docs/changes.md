@@ -66,6 +66,12 @@ Fixes:
   reading only that folder's files: the file mask starts as the folder,
   and the project's kept mask is left as it was until the field is
   changed.
+- More run marks in the editor's gutter. func main in a Go program runs
+  or debugs the folder's go run configuration, which the first click
+  makes if there is none. Each test in a node --test or vitest file runs
+  that test alone in the test runner, with the project's node --test or
+  vitest configuration, before any run has listed it; Ctrl+Shift+F10 runs
+  the one the caret is in.
 
 ## v1.0.11 (11 December 2026)
 

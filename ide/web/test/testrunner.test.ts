@@ -14,6 +14,7 @@ import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
 import { byPackage, countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
 import { testAtCaret } from "../src/editor/testmarks.ts";
+import { finderOf, goMain, goTests, isJsTest, jsConfig, jsTests, mainConfig, newMainConfig } from "../src/testing/marks.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -22,10 +23,27 @@ after(() => window.happyDOM.close());
 
 const testFile = ["package a", "", 'import "testing"', "", "func TestOK(t *testing.T) {}", "", "func helper() {}", "", "func TestTable(t *testing.T) {", "\tt.Run(\"empty\", nil)", "}", "", "func TestMain(m *testing.M) {}"].join("\n");
 
+const jsFile = [
+  'import { describe, it } from "vitest";',
+  'describe("math", () => {',
+  '  it("adds (a + b)", () => {});',
+  "  describe(`with ${kind}`, () => {",
+  '    it("is not named", () => {});',
+  "  });",
+  '  it.only("subtracts", () => {});',
+  "});",
+  "test('alone', () => {});",
+].join("\n");
+
 async function setUp(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner") {
   const host = new FakeHost();
   host.role = role;
-  const p = host.addProject("orchard", "/work/orchard", { "a/a_test.go": testFile, "main.go": "package main" });
+  const p = host.addProject("orchard", "/work/orchard", {
+    "a/a_test.go": testFile,
+    "main.go": "package main",
+    "cmd/tool/main.go": "package main\n\nfunc main() {}\n",
+    "test/math.test.ts": jsFile,
+  });
   host.runs.set(p.id, [
     { id: "u", name: "unit", command: "go test ./..." },
     { id: "s", name: "server", command: "go run ./cmd/server" },
@@ -146,10 +164,10 @@ test("which lines declare tests, and which test the caret is in", () => {
   assert.equal(testFuncOf("func helper() {"), undefined);
   const at = (line: number) => {
     const s = EditorState.create({ doc: testFile });
-    return testAtCaret(s.update({ selection: { anchor: s.doc.line(line).from } }).state);
+    return testAtCaret(s.update({ selection: { anchor: s.doc.line(line).from } }).state, goTests);
   };
-  assert.equal(at(10), "TestTable");
-  assert.equal(at(5), "TestOK");
+  assert.deepEqual(at(10), ["TestTable"]);
+  assert.deepEqual(at(5), ["TestOK"]);
   assert.equal(at(7), undefined);
   assert.equal(at(1), undefined);
 });
@@ -226,4 +244,83 @@ test("coverage is offered for go test and vitest, and counted by package", () =>
     byPackage([f("a/x.go", "a", 1, 2), f("b/y.go", "b", 0, 3), f("a/z.go", "a", 2, 2)]).map((p) => [p.pkg, p.covered, p.total, p.files.length]),
     [["a", 3, 4, 2], ["b", 0, 3, 1]],
   );
+});
+
+test("which lines of a Go program and a JavaScript test file can run", () => {
+  assert.deepEqual(goMain(["package main", "", "func helper() {}", "func main() {"]), [{ line: 3, name: undefined }, { line: 4, name: ["main"] }]);
+  assert.deepEqual(goMain(["package lib", "func main() {"]), [{ line: 2, name: undefined }], "func main runs only in package main");
+  assert.deepEqual(
+    jsTests(jsFile.split("\n")).map((f) => [f.line, f.name?.join(" > ")]),
+    [[2, undefined], [3, "math > adds (a + b)"], [4, undefined], [5, undefined], [7, "math > subtracts"], [9, "alone"]],
+    "a suite named with ${} hides the names under it",
+  );
+  assert.deepEqual(jsTests(['it("a \\" b", f)']), [{ line: 1, name: undefined }], "a name with an escape is not read");
+  assert.ok(isJsTest("src/parse.test.ts") && isJsTest("test/util.js") && isJsTest("a/__tests__/b.tsx") && isJsTest("x_spec.mjs"));
+  assert.ok(!isJsTest("src/parse.ts") && !isJsTest("test/data.json"));
+  assert.equal(finderOf("a/a_test.go"), goTests);
+  assert.equal(finderOf("cmd/x/main.go"), goMain);
+  assert.equal(finderOf("README.md"), undefined);
+
+  const runs = [
+    { id: "top", name: "top", command: "go run ./cmd/a" },
+    { id: "in", name: "in", command: "go run .", folder: "cmd/b" },
+    { id: "slash", name: "slash", command: "go run ./cmd/c/" },
+    { id: "root", name: "root", command: "go run ." },
+    { id: "other", name: "other", command: "go run ./cmd/a extra" },
+  ];
+  assert.deepEqual(["cmd/a", "cmd/b", "cmd/c", "", "cmd/d"].map((d) => mainConfig(runs, d)?.id), ["top", "in", "slash", "root", undefined]);
+  assert.deepEqual(newMainConfig("cmd/d"), { id: "", name: "go run cmd/d", command: "go run .", folder: "cmd/d" });
+  const js = [
+    { id: "go", name: "go", command: "go test ./..." },
+    { id: "all", name: "all", command: "node --test" },
+    { id: "web", name: "web", command: "npx vitest", folder: "web" },
+    { id: "lint", name: "lint", command: "npm run lint", folder: "web" },
+  ];
+  assert.equal(jsConfig(js, "web/src/a.test.ts")?.id, "web", "the deepest folder that holds the file");
+  assert.equal(jsConfig(js, "test/a.test.js")?.id, "all");
+  assert.equal(jsConfig(js.slice(2), "test/a.test.js"), undefined);
+});
+
+test("a JavaScript test's run mark runs it by name in the test runner, with the file's configuration", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "test/math.test.ts", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-editor"));
+  const marks = () => [...view.root.querySelectorAll(".cm-tests .cm-gutterElement:not([style*=hidden]) .cm-test-run")];
+  assert.deepEqual(marks().map((m) => m.getAttribute("title")), ["Run or debug math > adds (a + b)", "Run or debug math > subtracts", "Run or debug alone"]);
+  marks()[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+  await until(() => !!view.root.querySelector("[role=menu]"));
+  let items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  assert.deepEqual(items.map((i) => i.textContent), ["Run math > adds (a + b)"]);
+  await settled(() => items[0]!.click());
+  assert.equal(host.tests.started.length, 0, "with no node --test or vitest configuration nothing runs");
+  assert.equal(app.state.toast?.text, "To run this test, add a node --test or vitest run configuration.");
+
+  await app.runs.save({ id: "", name: "unit", command: "npx vitest" });
+  await until(() => app.state.runs.some((r) => r.command === "npx vitest"));
+  marks()[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+  await until(() => !!view.root.querySelector("[role=menu]"));
+  items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  await settled(() => items[0]!.click());
+  await until(() => host.tests.started.length === 1);
+  const vitest = host.runs.get(p.id)!.find((r) => r.command === "npx vitest")!;
+  assert.deepEqual(host.tests.started[0], { config: vitest.id, only: [{ package: "test/math.test.ts", test: "math > adds (a + b)", name: ["math", "adds (a + b)"] }] });
+});
+
+test("func main's run mark runs the folder's go run configuration, made first if there is none", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "cmd/tool/main.go", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-editor"));
+  const marks = [...view.root.querySelectorAll(".cm-tests .cm-gutterElement:not([style*=hidden]) .cm-test-run")];
+  assert.deepEqual(marks.map((m) => m.getAttribute("title")), ["Run or debug main"]);
+  marks[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+  await until(() => !!view.root.querySelector("[role=menu]"));
+  const items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  assert.deepEqual(items.map((i) => i.textContent), ["Run go run cmd/tool", "Debug go run cmd/tool"]);
+  await settled(() => items[0]!.click());
+  await until(() => host.calls.some((c) => c.method === "runs.start"));
+  assert.deepEqual(host.runs.get(p.id)!.at(-1), { id: host.runs.get(p.id)!.at(-1)!.id, name: "go run cmd/tool", command: "go run .", folder: "cmd/tool" });
+  assert.equal(host.calls.find((c) => c.method === "runs.start")!.params.id, host.runs.get(p.id)!.at(-1)!.id);
+  assert.equal(host.calls.filter((c) => c.method === "runs.save").length, 1);
 });

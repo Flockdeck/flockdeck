@@ -170,3 +170,50 @@ func TestAVitestReportTooBigToDecodeIsLeftAsOutput(t *testing.T) {
 		t.Errorf("%d nodes, %d bytes of output", len(tr.nodes), len(tr.loose.text))
 	}
 }
+
+// The editor's run mark names a test by its parts, so it runs before any run
+// has listed it: node --test by its own name, vitest by its full name. A Go
+// configuration, and a name a pattern cannot be made of, are refused.
+func TestATestNamedByTheEditorRunsBeforeAnyRunListedIt(t *testing.T) {
+	f := newFixture(t, &fakeGo{})
+	f.goTest.stream = recorded(t, "node-junit.txt", f.dir)
+	script := filepath.Join(f.dir, "node_modules", "vitest", "vitest.mjs")
+	os.MkdirAll(filepath.Dir(script), 0o700)
+	os.WriteFile(script, nil, 0o600)
+	f.r.d.Runs = fakeRuns{
+		"n": {ID: "n", Name: "node tests", Command: "node --test"},
+		"v": {ID: "v", Name: "unit", Command: "npx vitest"},
+		"g": {ID: "g", Name: "go", Command: "go test ./..."},
+	}
+	ctx := context.Background()
+	pick := proto.TestPick{Package: "test/math.test.js", Test: "math > adds (a + b)", Name: []string{"math", "adds (a + b)"}}
+	if _, err := f.r.Start(ctx, proto.TestStartParams{ID: "n", Command: "node --test", Only: []proto.TestPick{pick}}); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.TestDone)
+	if want := []string{"--test", `--test-name-pattern=^(?:adds \(a \+ b\))$`, "--test-reporter=junit", "--test-reporter-destination=stdout", "test/math.test.js"}; !reflect.DeepEqual(f.goTest.asked[0], want) {
+		t.Errorf("ran %q", f.goTest.asked[0])
+	}
+	if _, err := f.r.Start(ctx, proto.TestStartParams{ID: "v", Command: "npx vitest", Only: []proto.TestPick{pick}}); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.TestDone)
+	if want := []string{script, "run", "--reporter=json", `--testNamePattern=^(?:math adds \(a \+ b\))$`, "test/math.test.js"}; !reflect.DeepEqual(f.goTest.asked[1], want) {
+		t.Errorf("ran %q", f.goTest.asked[1])
+	}
+	refused := []proto.TestStartParams{
+		{ID: "g", Command: "go test ./...", Only: []proto.TestPick{{Package: "example.com/m", Test: "TestX", Name: []string{"TestX"}}}},
+		{ID: "n", Command: "node --test", Only: []proto.TestPick{{Package: "a.test.js", Test: "x", Name: []string{}}}},
+		{ID: "n", Command: "node --test", Only: []proto.TestPick{{Package: "a.test.js", Test: "x", Name: []string{"x", ""}}}},
+		{ID: "n", Command: "node --test", Only: []proto.TestPick{{Package: "a.test.js", Test: "x", Name: make([]string, proto.MaxTestNameParts+1)}}},
+		{ID: "n", Command: "node --test", Only: []proto.TestPick{{Package: "../x.test.js", Test: "x", Name: []string{"x"}}}},
+	}
+	for _, p := range refused {
+		if _, err := f.r.Start(ctx, p); err == nil {
+			t.Errorf("%+v started", p.Only[0])
+		}
+	}
+	if len(f.goTest.asked) != 2 {
+		t.Errorf("ran %q", f.goTest.asked[2:])
+	}
+}

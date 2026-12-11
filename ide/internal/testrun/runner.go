@@ -330,24 +330,47 @@ func (r *Runner) picksOfLatest(project string, only []proto.TestPick) ([][]strin
 	r.mu.Unlock()
 	parts := make([][]string, len(only))
 	listed := map[string]bool{}
+	for i, p := range only {
+		if p.Name == nil {
+			continue
+		}
+		if !nameOK(p.Name) {
+			return nil, api.Errorf(proto.CodeInvalid, "a test's name is 1 to %d parts, none of them empty", proto.MaxTestNameParts)
+		}
+		parts[i] = p.Name
+	}
 	if x != nil {
 		x.mu.Lock()
 		for _, n := range x.tree.nodes {
 			listed[n.Package] = true
 		}
 		for i, p := range only {
-			if n := x.tree.lookup(p.Package, p.Test); n != nil {
+			if n := x.tree.lookup(p.Package, p.Test); n != nil && parts[i] == nil {
 				parts[i] = n.parts
 			}
 		}
 		x.mu.Unlock()
 	}
 	for _, p := range only {
-		if !listed[p.Package] {
+		if p.Name == nil && !listed[p.Package] {
 			return nil, api.Errorf(proto.CodeInvalid, "pick a package and a test of this run")
 		}
 	}
 	return parts, nil
+}
+
+// nameOK says whether a test's name in parts, from the editor, is one a
+// pattern can be made of.
+func nameOK(name []string) bool {
+	if len(name) == 0 || len(name) > proto.MaxTestNameParts {
+		return false
+	}
+	for _, n := range name {
+		if n == "" || len(n) > 1000 {
+			return false
+		}
+	}
+	return true
 }
 
 // Status is the project's latest run, in full.
@@ -428,7 +451,7 @@ func testArgs(c gocmd.Command, only []proto.TestPick) ([]string, error) {
 	var pkgs, tests []string
 	whole := false
 	for _, p := range only {
-		if !importPath.MatchString(p.Package) || strings.HasPrefix(p.Package, "-") || len(p.Test) > 1000 {
+		if !importPath.MatchString(p.Package) || strings.HasPrefix(p.Package, "-") || len(p.Test) > 1000 || p.Name != nil {
 			return nil, api.Errorf(proto.CodeInvalid, "pick a package and a test of this run")
 		}
 		if !slices.Contains(pkgs, p.Package) {

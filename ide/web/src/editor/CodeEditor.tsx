@@ -23,6 +23,7 @@ import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarkNames, setBookma
 import { liveTemplates } from "../templates/expand.ts";
 import type { LiveTemplate } from "../../../proto/ts/proto.ts";
 import { debugTestAtCaret, runTestAtCaret, testMarks } from "./testmarks.ts";
+import type { RunActions } from "../testing/marks.ts";
 import { breakpointGutter, breakpoints as breakpointMarks, setLooks, setStopped, stoppedField } from "./breakpoints.ts";
 import type { Look } from "./linemarks.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
@@ -122,7 +123,7 @@ interface CodeEditorProps {
   /** A right-click on a line of the breakpoint gutter. */
   onBreakpointMenu?: (line: number) => void;
   /** For a test file: running or debugging a test function, and the items of its run mark's menu. */
-  tests?: { run(test: string, how: "run" | "debug"): void; items(test: string): MenuItem[] } | undefined;
+  tests?: RunActions | undefined;
   /** The person's live templates; none given, Tab writes only the editor's own. */
   templates?: readonly LiveTemplate[] | undefined;
   /** The line the program stopped on, if it is in this file. */
@@ -185,8 +186,9 @@ const testRuns = new Compartment();
 const coverMarks = new Compartment();
 const testsIn = (box: Box) =>
   testMarks({
-    run: (test, how) => box.current.tests?.run(test, how),
-    menu: (test, at) => box.showMenu?.(at, box.current.tests?.items(test) ?? []),
+    find: (lines) => box.current.tests?.find(lines) ?? [],
+    run: (name, how) => box.current.tests?.run(name, how),
+    menu: (name, at) => box.showMenu?.(at, box.current.tests?.items(name) ?? []),
   });
 const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
 const sticky = new Compartment();
