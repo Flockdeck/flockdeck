@@ -374,6 +374,25 @@ test("on the phone a menu's items and the rows of the history screens are 44 px 
   tall("src/phone/files/files.css", ".phone-histories .change-path");
 });
 
+test("on a touch screen the full IDE's targets are 44 px, and the bars that hold them grow to fit", () => {
+  // The rules for a finger, in each file: what the pointer: coarse block holds.
+  const coarse = (path: string) => {
+    const css = readWebFile(path).replace(/\/\*[\s\S]*?\*\//g, "");
+    const at = css.indexOf("@media (pointer: coarse)");
+    assert.ok(at >= 0, `${path} has no rules for a finger`);
+    return css.slice(at);
+  };
+  const tokens = coarse("src/styles/tokens.css");
+  assert.match(tokens, /--target: var\(--target-phone\)/);
+  for (const v of ["--h-tabs", "--h-status"]) assert.match(tokens, new RegExp(`${v}: var\\(--target-phone\\)`), v);
+  // Bars of a fixed height that hold buttons or tabs.
+  const shell = coarse("src/styles/shell.css");
+  for (const sel of [".tool-head", ".dock-head", ".dock-head .tabs", ".command-row", ".chip", ".search-field"]) assert.ok(shell.includes(sel), sel);
+  assert.match(shell, /\.stripe \{\s*width: var\(--target\);\s*height: var\(--target\);/);
+  assert.match(coarse("src/settings/settings.css"), /\.settings-nav button \{\s*min-height: var\(--target\);/);
+  assert.match(coarse("src/team/team.css"), /\.team-line \{\s*min-height: var\(--target\);/);
+});
+
 test("the start options say what is set, and offer the modes but not bypassPermissions", () => {
   assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "defaults");
   assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");

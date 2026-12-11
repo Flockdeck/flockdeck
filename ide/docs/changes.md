@@ -106,6 +106,9 @@ Fixes:
 - The phone's Review shows how Pull goes in the project once chosen, with
   Ask again, and has Branches..., the desk's dialog, where tags are pushed
   and deleted.
+- On a touch screen, such as a tablet, everything you tap in the full IDE
+  is 44 px, as on the phone, and the tab bars, tool window bar, headers
+  and status bar grow to fit.
 
 ## v1.0.8 (11 December 2026)
 

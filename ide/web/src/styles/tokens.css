@@ -87,3 +87,15 @@
   --h-tabs: 30px;
   --h-status: 24px;
 }
+
+/* A finger, on a tablet or a phone in the full IDE: everything tapped is the
+   phone's 44 px, and the bars that hold such targets grow to fit them. */
+@media (pointer: coarse) {
+  :root {
+    --target: var(--target-phone);
+    --h-toolbar: calc(var(--target-phone) + 4px);
+    --w-stripe: calc(var(--target-phone) + 6px);
+    --h-tabs: var(--target-phone);
+    --h-status: var(--target-phone);
+  }
+}
