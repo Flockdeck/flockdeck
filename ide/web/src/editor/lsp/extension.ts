@@ -135,7 +135,10 @@ const fixes = StateField.define<Tooltip | null>({
   provide: (f) => showTooltip.from(f),
 });
 
-function fixMenu(pos: number, list: LSPAction[], on: Intelligence): Tooltip {
+/** Whether a code action is a refactoring: of kind refactor, or refactor.something. */
+export const isRefactor = (a: LSPAction) => a.kind === "refactor" || !!a.kind?.startsWith("refactor.");
+
+function fixMenu(pos: number, list: LSPAction[], on: Intelligence, none = "No quick fixes here"): Tooltip {
   return {
     pos,
     create(view) {
@@ -146,7 +149,7 @@ function fixMenu(pos: number, list: LSPAction[], on: Intelligence): Tooltip {
         view.dispatch({ effects: setFixes.of(null) });
         view.focus();
       };
-      if (list.length === 0) dom.textContent = "No quick fixes here";
+      if (list.length === 0) dom.textContent = none;
       for (const action of list) {
         const b = dom.appendChild(document.createElement("button"));
         b.type = "button";
@@ -322,6 +325,14 @@ export const lspCommands = {
     const [a, b] = from === to && found ? [found.range.start, found.range.end] : [posAt(doc, from), posAt(doc, to)];
     void o.actions(a, b).then((list) => {
       if (view.state.doc === doc) view.dispatch({ effects: setFixes.of(fixMenu(pos, list, o)) });
+    });
+  }),
+  // Refactor This: the server's refactorings of the selection, or at the caret.
+  refactorThis: asking((o, _, pos, view) => {
+    const { from, to } = view.state.selection.main;
+    const doc = view.state.doc;
+    void o.actions(posAt(doc, from), posAt(doc, to)).then((list) => {
+      if (view.state.doc === doc) view.dispatch({ effects: setFixes.of(fixMenu(pos, list.filter(isRefactor), o, "No refactorings here")) });
     });
   }),
   signatureHelp: asking((o, at, pos, view) => askSignature(view, o, at, pos)),

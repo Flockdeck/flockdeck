@@ -212,6 +212,22 @@ test("Alt+Enter on a problem offers the server's fixes, and one is made in the b
   await until(() => app.buffers.get(fileKey(app.fileRef({ path: "a.ts", checkout: "" })))!.text === "let a = ok;\n");
 });
 
+test("Ctrl+Alt+Shift+T lists only the server's refactorings of the selection, and one is made", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.ts": "let a = 1 + 2;\n" }, "a.ts");
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  const refactor = () => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "T", code: "KeyT", ctrlKey: true, altKey: true, shiftKey: true }));
+  await settled(() => editor.dispatch({ selection: { anchor: 2 } }));
+  await settled(refactor);
+  await until(() => view.root.querySelector(".lsp-fixes")?.textContent === "No refactorings here");
+  await settled(() => view.root.querySelector<HTMLElement>(".lsp-fixes")!.dispatchEvent(key({ key: "Escape", code: "Escape" })));
+  await settled(() => editor.dispatch({ selection: { anchor: 8, head: 13 } }));
+  await settled(refactor);
+  await until(() => !!view.root.querySelector(".lsp-fixes button"));
+  assert.deepEqual([...view.root.querySelectorAll(".lsp-fixes button")].map((b) => b.textContent), ["Extract to constant"], "the quick fix is left out");
+  await settled(() => view.root.querySelector<HTMLElement>(".lsp-fixes button")!.click());
+  await until(() => app.buffers.get(fileKey(app.fileRef({ path: "a.ts", checkout: "" })))!.text === "let a = extracted;\n");
+});
+
 test("the breadcrumb names the function the cursor is in, and a click on it goes to its name", { timeout: 20000 }, async (t) => {
   const { app, view } = await open(t, { "a.ts": "class A {\n  run() {\n    one;\n  }\n}\n" }, "a.ts");
   const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;

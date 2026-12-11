@@ -50,6 +50,9 @@ Features:
   and test, with each failure's output. Rerun and Rerun failed run tests
   by their node ids, and a test_ function or Test class in a test_*.py
   or *_test.py file has a run mark that runs it alone.
+- Refactor This: Ctrl+Alt+Shift+T (Ctrl+T on a Mac) lists the language
+  server's refactorings of the selection, or at the caret, such as
+  extract or inline, without its quick fixes.
 
 Fixes:
 

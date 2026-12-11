@@ -156,7 +156,7 @@ export type EditorKey =
   | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
   | "toggleBreakpoint" | "editBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem"
-  | "comment" | "blockComment" | "joinLines" | "toggleCase" | "pasteFromHistory";
+  | "comment" | "blockComment" | "joinLines" | "toggleCase" | "pasteFromHistory" | "refactorThis";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -192,6 +192,8 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
   // system's cancel key), so Ctrl+Enter, which no browser binds.
   { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
+  // Ctrl+T on a Mac, as in JetBrains IDEs there; no browser binds it.
+  { id: "refactorThis", label: "Refactor this: the language server's refactorings here", keys: "Mod+Alt+Shift+KeyT", mac: "Ctrl+KeyT" },
   // Ctrl+P, the JetBrains key, is Search here.
   { id: "signatureHelp", label: "Show the parameters of the call", keys: "Mod+Shift+Space" },
   { id: "duplicate", label: "Duplicate the selection, or the line", keys: "Mod+KeyD" },
