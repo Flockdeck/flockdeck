@@ -10,6 +10,8 @@ import { fileKey, isDirty, type Buffers } from "./buffers.ts";
  * folder ending in a slash. The slash also keeps a ! or # from starting it.
  */
 export function ignoreLine(path: string, folder: boolean): string {
+  // A line break would make two lines, the second matching anything.
+  if (/[\r\n]/.test(path)) throw new Error("That name has a line break, so it cannot go in .gitignore.");
   // git status names an untracked folder with a slash at the end.
   if (path.endsWith("/")) [path, folder] = [path.slice(0, -1), true];
   let escaped = path.replace(/[\\*?[\]]/g, (c) => "\\" + c);

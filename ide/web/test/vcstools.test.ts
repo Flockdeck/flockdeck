@@ -99,6 +99,7 @@ test("an ignore line matches only its path: anchored, glob characters and traili
   assert.equal(ignoreLine("#notes", false), "/#notes", "or a # from commenting");
   assert.equal(ignoreLine("back\\slash", false), "/back\\\\slash");
   assert.equal(ignoreLine("odd ", false), "/odd\\ ");
+  assert.throws(() => ignoreLine("a\n!secret", false), /line break/);
 });
 
 test("a line goes at the end in the file's own line ending, once", () => {
