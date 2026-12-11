@@ -51,7 +51,23 @@ func Open(store Store) (*Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Book{store: store, list: list, unreadable: aside}, nil
+	return &Book{store: store, list: sound(list), unreadable: aside}, nil
+}
+
+// sound is the templates of list that Set would keep, up to the limit: the
+// file can be changed by hand or by another program.
+func sound(list []proto.LiveTemplate) []proto.LiveTemplate {
+	var out []proto.LiveTemplate
+	seen := map[[2]string]bool{}
+	for _, t := range list {
+		k := [2]string{t.Language, t.Abbr}
+		if len(out) == proto.MaxTemplates || seen[k] || check(t) != nil {
+			continue
+		}
+		seen[k] = true
+		out = append(out, t)
+	}
+	return out
 }
 
 // List is the templates, and where a damaged file went if not yet told.
@@ -106,8 +122,9 @@ func check(t proto.LiveTemplate) error {
 	return nil
 }
 
-// text is valid UTF-8 without control characters, but tabs and, where
-// lines allows, line ends.
+// text is valid UTF-8 without control or format characters, but tabs and,
+// where lines allows, line ends. Format characters include the bidirectional
+// ones, which would put text in code that reads otherwise than it runs.
 func text(s string, lines bool) bool {
 	if !utf8.ValidString(s) {
 		return false
@@ -116,7 +133,7 @@ func text(s string, lines bool) bool {
 		if r == '\t' || (lines && r == '\n') {
 			continue
 		}
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
 			return false
 		}
 	}

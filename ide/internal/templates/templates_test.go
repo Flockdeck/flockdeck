@@ -38,6 +38,15 @@ func TestADamagedFileIsSetAside(t *testing.T) {
 	}
 }
 
+func TestTemplatesThatWouldBeRefusedAreNotRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "templates.json")
+	os.WriteFile(path, []byte(`[{"abbr":"ok","body":"x"},{"abbr":"ok","body":"again"},{"abbr":"a b","body":"x"},{"abbr":"rtl","body":"a\u202eb"},{"abbr":"py","language":"rust","body":"x"}]`), 0o600)
+	b, err := Open(File(path))
+	if err != nil || len(b.List().Templates) != 1 || b.List().Templates[0].Body != "x" {
+		t.Fatal(b.List(), err)
+	}
+}
+
 type failing struct{}
 
 func (failing) Load() ([]proto.LiveTemplate, string, error) { return nil, "", nil }
@@ -53,6 +62,8 @@ func TestWhatIsRefused(t *testing.T) {
 		"an empty body":                {{Abbr: "x", Body: " \n"}},
 		"a body too long":              {{Abbr: "x", Body: strings.Repeat("a", proto.MaxTemplateBody+1)}},
 		"a control character":          {{Abbr: "x", Body: "a\x1b[2Jb"}},
+		"a bidirectional override":     {{Abbr: "x", Body: "a\u202eb"}},
+		"a line separator":             {{Abbr: "x", Body: "a\u2028b"}},
 		"a new line in a description":  {{Abbr: "x", Body: "x", Description: "a\nb"}},
 		"the same abbreviation twice":  {ok, ok},
 		"too many":                     make([]proto.LiveTemplate, proto.MaxTemplates+1),
