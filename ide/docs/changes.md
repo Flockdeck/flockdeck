@@ -68,6 +68,9 @@ Security fixes:
 - A Bookmarks view in the dock, beside TODO, lists the project's bookmarks
   by file and line, with their mnemonics and the text of each line in an
   open file. A row goes to its line, and Remove takes the bookmark off.
+- Extend selection steps through the pieces of code the file's language
+  server names, where it names any, and through the syntax tree's
+  otherwise.
 
 ## v1.0.8 (11 December 2026)
 

@@ -379,6 +379,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `lsp.completion` | Owner | |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
+| `lsp.selectionRanges` | Owner | The pieces of code around a place, the smallest first, each holding the one before: what Extend selection steps through |
 | `lsp.symbols` | Owner | A file's structure: its symbols as a tree (`textDocument/documentSymbol`). A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.workspaceSymbols` | Owner | The checkout's symbols matching a query (`workspace/symbol`), at most `limit`, within 10 seconds. A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.restart` | Owner | |

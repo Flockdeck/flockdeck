@@ -201,6 +201,16 @@ type LSPFolds struct {
 	Folds []LSPFold `json:"folds"`
 }
 
+// LSPSelectionRanges are the pieces of code around a place that extend
+// selection steps through, the smallest first, each holding the one before;
+// at most MaxSelectionRanges. None when the file's server does not say.
+type LSPSelectionRanges struct {
+	Ranges []LSPRange `json:"ranges"`
+}
+
+// MaxSelectionRanges is the most selection ranges passed on for one place.
+const MaxSelectionRanges = 64
+
 // MaxFolds is the most folds passed on for one file.
 const MaxFolds = 5000
 

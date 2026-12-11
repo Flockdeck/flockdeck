@@ -659,6 +659,27 @@ func TestAServerThatCannotFormatSaysSo(t *testing.T) {
 	}
 }
 
+func TestSelectionRangesGrowFromThePlace(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a\nbcdef\n")
+	q := at("main.go")
+	q.LSPPosition = proto.LSPPosition{Line: 1, Character: 2}
+	got, err := r.m.SelectionRanges(context.Background(), q)
+	span := func(a, b, c, d int) proto.LSPRange {
+		return proto.LSPRange{Start: proto.LSPPosition{Line: a, Character: b}, End: proto.LSPPosition{Line: c, Character: d}}
+	}
+	want := []proto.LSPRange{span(1, 2, 1, 3), span(1, 0, 1, 4), span(0, 0, 2, 0)}
+	if err != nil || fmt.Sprint(got.Ranges) != fmt.Sprint(want) {
+		t.Fatalf("ranges %v %v, want %v", got.Ranges, err, want)
+	}
+
+	plain := plainRig(t)
+	plain.sync("main.go", "a\n")
+	if got, err := plain.m.SelectionRanges(context.Background(), at("main.go")); err != nil || len(got.Ranges) != 0 {
+		t.Fatalf("a server that offers none: %v %v", got, err)
+	}
+}
+
 func TestFoldsAreTheServersStretchesOfLines(t *testing.T) {
 	r := newRig(t, Options{})
 	r.sync("main.go", "a\nb\nc\nd\n")

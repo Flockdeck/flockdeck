@@ -155,6 +155,15 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       await app.attempt(async () => void (edits = await app.lsp.format(ref, options, range)));
       return edits;
     },
+    async selectionRanges(at) {
+      // Like folds: without a server the syntax tree's pieces, and nothing is said.
+      try {
+        const ranges = await app.lsp.selectionRanges(ref, at);
+        return ranges.length ? ranges : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     async folds() {
       // Like hover: without a server the syntax folds, and nothing is said.
       try {

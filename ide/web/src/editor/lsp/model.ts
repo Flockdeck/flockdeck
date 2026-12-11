@@ -290,6 +290,11 @@ export class Lsp {
     if (edits.length && this.#buffers.get(key)?.text === text) this.#buffers.replace(key, applyEdits(text, edits));
   }
 
+  /** The pieces of code around a place, smallest first, as the file's server sees them. */
+  async selectionRanges(ref: FileRef, p: LSPPosition): Promise<LSPRange[]> {
+    return (await this.#transport.call("lsp.selectionRanges", await this.#at(ref, p))).ranges;
+  }
+
   /** The lines the file's server says can be folded. */
   async folds(ref: FileRef): Promise<LSPFold[]> {
     await this.flush(fileKey(ref));

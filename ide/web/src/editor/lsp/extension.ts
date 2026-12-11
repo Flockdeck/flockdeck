@@ -29,6 +29,8 @@ export interface Intelligence {
    * when the server could not, which has been said.
    */
   format(range: LSPRange | undefined, options: { tabSize: number; insertSpaces: boolean }): Promise<LSPTextEdit[] | undefined>;
+  /** The pieces of code around a place, smallest first, or undefined when the server does not say. */
+  selectionRanges(at: LSPPosition): Promise<LSPRange[] | undefined>;
   /** The lines that can be folded, or undefined when the server does not say. */
   folds(): Promise<LSPFold[] | undefined>;
   /** What can be written at a place, or undefined for nothing. */

@@ -838,6 +838,10 @@ export interface LSPRestartParams extends CheckoutParams {
   language: string;
 }
 
+export interface LSPSelectionRanges {
+  ranges: LSPRange[];
+}
+
 export interface LSPServer extends CheckoutParams {
   language: string;
   state: LSPState;
@@ -1892,6 +1896,7 @@ export interface Methods {
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
+  "lsp.selectionRanges": { params: LSPPositionParams; result: LSPSelectionRanges };
   "lsp.symbols": { params: PathParams; result: LSPDocumentSymbols };
   "lsp.workspaceSymbols": { params: LSPWorkspaceSymbolsParams; result: LSPWorkspaceSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
@@ -2118,6 +2123,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.completion": "owner",
   "lsp.format": "owner",
   "lsp.folds": "owner",
+  "lsp.selectionRanges": "owner",
   "lsp.symbols": "owner",
   "lsp.workspaceSymbols": "owner",
   "lsp.restart": "owner",
