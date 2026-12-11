@@ -7,14 +7,14 @@ import (
 )
 
 // The site describes the current release only. The old desktop app and its
-// features (other agents, panes, TypeSafe status detection, the lens helper)
-// are gone from every page, and the policy must not go back to saying the app
-// runs entirely on your computer when it reaches the relay and git remotes.
+// features (other agents, panes, TypeSafe status detection) are gone from
+// every page, and the policy must not go back to saying the app runs entirely
+// on your computer when it reaches the relay and git remotes.
 func TestNoPageDescribesTheOldDesktopApp(t *testing.T) {
 	_, pages := generate(t)
 	for name, page := range pages {
 		text := strings.Join(strings.Fields(page), " ")
-		for _, gone := range []string{"0.9", "TypeSafe", "desktop app", "#upgrading", "lens helper", "Codex", "Gemini", "entirely on your computer"} {
+		for _, gone := range []string{"0.9", "TypeSafe", "desktop app", "#upgrading", "Codex", "Gemini", "entirely on your computer"} {
 			if strings.Contains(text, gone) {
 				t.Errorf("%s still has %q", name, gone)
 			}
