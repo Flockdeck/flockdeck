@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 // bigTree is a checkout of dirs folders of per files each, made once per
@@ -50,5 +52,24 @@ func BenchmarkNamesUnprotected(b *testing.B) {
 		if res, err := Names(context.Background(), root); err != nil || len(res.Paths) != 20000 {
 			b.Fatalf("%d %v", len(res.Paths), err)
 		}
+	}
+}
+
+// One poll of a watched checkout whose client has 400 folders of 50 files
+// open, with the state folder protected as the host has it. The watcher's
+// lock is held for all of it.
+func BenchmarkWatcherPoll(b *testing.B) {
+	root := bigTree(b, 400, 50)
+	Protect(b.TempDir())
+	b.Cleanup(func() { Protect(filepath.Join(b.TempDir(), "none")) })
+	w := NewWatcher(func(proto.FilesChanged) {})
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, root, context.Background())
+	for d := range 400 {
+		w.Seen(c, fmt.Sprintf("pkg%04d", d))
+	}
+	b.ResetTimer()
+	for b.Loop() {
+		w.Poll()
 	}
 }

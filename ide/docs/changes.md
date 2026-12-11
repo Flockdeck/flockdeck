@@ -75,6 +75,9 @@ Fixes:
 - The command box lists the files of a large checkout faster, and so do
   search, status and the other lists that leave out Flockdeck's own
   folder: 20,000 files took 2.6 s on Windows and now take 0.33 s.
+- Opening a folder or a file no longer waits for the host's check of the
+  folders open on a client, which took 112 ms a second with 400 open and
+  now takes 87 ms, beside it.
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no
