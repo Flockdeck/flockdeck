@@ -3,11 +3,12 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
+import { canonicalDigest, makePatch } from "./patch.ts";
 import { FakeDebug } from "./fakedebug.ts";
 import { FakeTests } from "./faketests.ts";
 import { branchFiles } from "../review/model.ts";
@@ -39,19 +40,31 @@ interface Link {
   credit: Map<number, number>;
   queued: Map<number, Uint8Array[]>;
   ending: Set<number>;
+  /** The last large answer sent for each method and params. */
+  sent: Map<string, { digest: string; result: unknown }>;
 }
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
 /**
  * A response as the host writes it (ide/proto/control.go): a large result
- * that opens no stream has a digest, and is left out when the window has it.
+ * that opens no stream has a digest, and is left out when the window has it,
+ * or sent as a patch to the one sent for the same key on this link.
  */
-function answer(id: number, result: unknown, have: string | undefined) {
+function answer(link: Link, id: number, key: string, result: unknown, have: string | undefined, spoil?: (p: Patch) => void) {
   const json = JSON.stringify(result ?? {});
   if (json.length < DigestFrom || typeof (result as { stream?: unknown })?.stream === "number") return { id, result };
   const digest = fakeDigest(json);
-  return digest === have ? { id, digest, same: true } : { id, result, digest };
+  const was = link.sent.get(key);
+  link.sent.set(key, { digest, result: JSON.parse(json) });
+  if (digest === have) return { id, digest, same: true };
+  const patch = have && was?.digest === have ? makePatch(was.result, JSON.parse(json)) : undefined;
+  if (!patch) return { id, result, digest };
+  return canonicalDigest(JSON.parse(json)).then((check) => {
+    const sent = { ...patch, check };
+    spoil?.(sent);
+    return { id, digest, patch: sent };
+  });
 }
 
 // Not SHA-256: the fake only needs equal answers to get equal digests.
@@ -336,7 +349,7 @@ export class FakeHost {
   }
 
   connect: Connect = (handlers) => {
-    const link: Link = { handlers, open: true, greeted: false, credit: new Map(), queued: new Map(), ending: new Set() };
+    const link: Link = { handlers, open: true, greeted: false, credit: new Map(), queued: new Map(), ending: new Set(), sent: new Map() };
     queueMicrotask(() => {
       if (this.down || this.refuseToken) {
         link.open = false;
@@ -365,9 +378,14 @@ export class FakeHost {
 
   /** How many answers were "same", left out because the window held them. */
   same = 0;
+  /** How many answers were sent as a patch to one the window held. */
+  patched = 0;
+  /** Changes each patch after its check is made, as a host's bug would. */
+  spoilPatch?: (p: Patch) => void;
 
   #control(link: Link, msg: unknown): void {
     if ((msg as { same?: boolean }).same) this.same++;
+    if ((msg as { patch?: unknown }).patch) this.patched++;
     this.#deliver(link, encodeFrame(FrameControl, 0, utf8(JSON.stringify(msg))));
   }
 
@@ -416,7 +434,10 @@ export class FakeHost {
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
         const result = this.#method(link, method, params ?? {}, after);
-        this.#control(link, answer(id, result, have));
+        const msg = answer(link, id, `${method} ${JSON.stringify(params)}`, result, have, this.spoilPatch);
+        // A patch's check takes a moment; nothing it answers opens a stream.
+        if (msg instanceof Promise) void msg.then((m) => this.#control(link, m));
+        else this.#control(link, msg);
         after.forEach((a) => a());
       } catch (e) {
         const err = e instanceof HostError ? e : new HostError("internal", String(e));
@@ -1199,6 +1220,7 @@ export class FakeHost {
         this.ahead = 0;
         return { output: "" };
       case "vcs.mergePreview":
+        if (p.summary) return { ...this.merge, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
         // A test that gives only the diff text has its files listed from it, as the host lists them.
         return {
           ...this.merge,

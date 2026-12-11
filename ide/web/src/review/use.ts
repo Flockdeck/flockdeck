@@ -52,3 +52,12 @@ export function useMerge(checkout: string, opts: Opts = {}) {
   const app = useApp();
   return useReview<MergeState>(checkout, app.watchOnly, "vcs.mergePreview", (at) => app.transport.call("vcs.mergePreview", at), opts);
 }
+
+/**
+ * The merge preview without its diffs, for a view of the counts: the diffs
+ * can be half a megabyte, read again on every change while an agent works.
+ */
+export function useMergeSummary(checkout: string, opts: Opts = {}) {
+  const app = useApp();
+  return useReview<MergeState>(checkout, app.watchOnly, "vcs.mergePreview summary", (at) => app.transport.call("vcs.mergePreview", { ...at, summary: true }), opts);
+}

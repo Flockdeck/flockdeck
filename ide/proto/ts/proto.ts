@@ -1092,6 +1092,10 @@ export interface MergeParams extends CheckoutParams {
   intoCommit: string;
 }
 
+export interface MergePreviewParams extends CheckoutParams {
+  summary?: boolean;
+}
+
 export interface MergeResult {
   commit?: string;
   conflicts?: ConflictFile[];
@@ -1154,6 +1158,13 @@ export interface PairingLink {
   url: string;
   expiresAt: string;
   qr?: string[];
+}
+
+export interface Patch {
+  splice?: Record<string, Splice[]>;
+  set?: Record<string, unknown>;
+  unset?: string[];
+  check: string;
 }
 
 export interface PathParams extends CheckoutParams {
@@ -1435,6 +1446,7 @@ export interface Response {
   error?: Error;
   digest?: string;
   same?: boolean;
+  patch?: Patch;
 }
 
 export interface RestartParams {
@@ -1661,6 +1673,12 @@ export interface SpawnRequest {
   model?: string;
   role: string;
   mode?: string;
+}
+
+export interface Splice {
+  at: number;
+  del?: number;
+  ins?: unknown[];
 }
 
 export interface StartPairingParams {
@@ -2063,7 +2081,7 @@ export interface Methods {
   "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
   "vcs.worktrees.ignored": { params: WorktreeRemoveParams; result: IgnoredFiles };
   "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
-  "vcs.mergePreview": { params: CheckoutParams; result: MergeState };
+  "vcs.mergePreview": { params: MergePreviewParams; result: MergeState };
   "vcs.merge": { params: MergeParams; result: MergeResult };
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };
