@@ -945,6 +945,17 @@ type Worktree struct {
 	Kept     string `json:"kept,omitempty"`
 }
 
+// IgnoredFiles is what removing a working tree deletes that git does not
+// keep: its ignored files, how many and their size in bytes, and the first
+// of git's names for them, a fully ignored folder as one name ending in "/".
+// More is true when the count stopped at proto.MaxIgnoredWalk.
+type IgnoredFiles struct {
+	Count int      `json:"count"`
+	Bytes int64    `json:"bytes"`
+	Paths []string `json:"paths"`
+	More  bool     `json:"more,omitempty"`
+}
+
 // Overlap is two working trees whose work touches the same files. Conflicts are
 // those of Files git could not merge.
 type Overlap struct {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
+import { ignoredText, shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
+import { sizeText } from "../src/app/text.ts";
 import type { Session, Worktree } from "../../proto/ts/proto.ts";
 import { branchError } from "../src/sessions/model.ts";
 import { Controller } from "../src/app/controller.ts";
@@ -120,4 +121,43 @@ test("a rename keeps the tab where it was, and folders open under their new name
   const open = renamedIn(new Set(["", "src", "src/deep", "srcx"]), "src", "lib");
   assert.deepEqual([...open].sort(), ["", "lib", "lib/deep", "srcx"]);
   app.dispose();
+});
+
+test("removing a worktree says which ignored files go with it, and how much", () => {
+  assert.equal(ignoredText({ count: 0, bytes: 0, paths: [] }), "");
+  assert.equal(
+    ignoredText({ count: 3, bytes: 15, paths: [".env", "build/"] }),
+    "It also deletes 3 ignored files, 15 bytes, that git does not keep: .env, build/.",
+  );
+  assert.equal(
+    ignoredText({ count: 20000, bytes: 3 << 20, paths: ["node_modules/", "a‮b"], more: true }),
+    "It also deletes more than 20000 ignored files, at least 3.0 MB, that git does not keep, among them: node_modules/, a\\u{202e}b.",
+  );
+  assert.deepEqual([sizeText(1), sizeText(2048), sizeText(5 * 2 ** 30)], ["1 byte", "2 KB", "5.0 GB"]);
+});
+
+test("the remove dialog of a worktree names its ignored files", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Trees } = await import("../src/trees/Trees.tsx");
+  const { Dialogs } = await import("../src/app/Overlays.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.worktrees.push({ path: "/work/orchard-wt/moves", branch: "moves", merged: true });
+  host.ignored = { count: 2, bytes: 2048, paths: [".env", "build/"] };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, [h(Trees, {}), h(Dialogs, {})]));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.textContent!.includes("moves"));
+  const row = [...view.root.querySelectorAll<HTMLElement>("tbody tr")].find((e) => e.textContent!.includes("moves"))!;
+  const remove = [...row.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!;
+  await settled(() => remove.click());
+  await until(() => view.root.textContent!.includes("ignored files"));
+  assert.match(view.root.textContent!, /It also deletes 2 ignored files, 2 KB, that git does not keep: \.env, build\/\./);
 });

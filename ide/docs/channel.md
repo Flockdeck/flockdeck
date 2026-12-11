@@ -334,6 +334,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.worktrees.list` | Owner | |
 | `vcs.worktrees.create` | Owner | |
 | `vcs.worktrees.remove` | Owner | |
+| `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
 | `vcs.worktrees.prune` | Owner | |
 | `vcs.mergePreview` | Owner | |
 | `vcs.merge` | Owner | |

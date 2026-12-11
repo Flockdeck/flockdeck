@@ -118,6 +118,7 @@ var Methods = []Method{
 	owner("vcs.worktrees.list", ProjectParams{}, WorktreeList{}),
 	owner("vcs.worktrees.create", WorktreeCreateParams{}, Worktree{}),
 	owner("vcs.worktrees.remove", WorktreeRemoveParams{}, Empty{}),
+	owner("vcs.worktrees.ignored", WorktreeRemoveParams{}, IgnoredFiles{}),
 	owner("vcs.worktrees.prune", ProjectParams{}, PruneResult{}),
 	owner("vcs.mergePreview", CheckoutParams{}, MergeState{}),
 	owner("vcs.merge", MergeParams{}, MergeResult{}),

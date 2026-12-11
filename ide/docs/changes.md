@@ -33,6 +33,10 @@ Fixes:
   file saved again and again before the two newest versions of any other
   file, so a generated file no longer pushes out the version before a
   recent change, or a deleted file's last version.
+- Removing a worktree says how many ignored files it deletes with the
+  folder, such as a .env or a local database, how much they hold, and
+  the first few of their names. git does not keep them, so they cannot be
+  brought back.
 
 - Tags: the git log shows them beside their commits and makes a
   lightweight or annotated tag from a commit's menu, and Branches lists

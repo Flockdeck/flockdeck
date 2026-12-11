@@ -1,6 +1,7 @@
 // Overlap between sessions that share a folder, from the files each one's hooks
 // reported. Overlap between working trees comes from the host, from git.
-import type { Session, Worktree } from "../../../proto/ts/proto.ts";
+import { MaxIgnoredPaths, type IgnoredFiles, type Session, type Worktree } from "../../../proto/ts/proto.ts";
+import { plural, sizeText, visible } from "../app/text.ts";
 import { checkoutName } from "../sessions/model.ts";
 
 export interface Shared {
@@ -45,3 +46,11 @@ export function stateText(w: Worktree): string {
 export const takenBranches = (worktrees: readonly Worktree[], branches: readonly string[]): string[] => [
   ...new Set([...branches, ...worktrees.map((w) => w.branch).filter(Boolean)]),
 ];
+
+/** What removing a worktree deletes that git does not keep, said in the dialog; "" for nothing. */
+export function ignoredText(i: IgnoredFiles): string {
+  if (i.count === 0) return "";
+  const files = i.more ? `more than ${i.count} ignored files, at least ${sizeText(i.bytes)}` : `${plural(i.count, "ignored file")}, ${sizeText(i.bytes)}`;
+  const some = i.more || i.paths.length === MaxIgnoredPaths ? ", among them" : "";
+  return `It also deletes ${files}, that git does not keep${some}: ${i.paths.map(visible).join(", ")}.`;
+}

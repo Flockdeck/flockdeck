@@ -7,7 +7,7 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
-import { shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
+import { ignoredText, shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
 import { baseOf } from "../files/ops.ts";
 import { visible } from "../app/text.ts";
 
@@ -56,7 +56,7 @@ export function Trees() {
       : []),
     ...(w.prunable ? [] : [{ label: "Show git history", run: () => app.open({ kind: "gitLog", checkout: w.main ? "" : w.path }) }]),
     copyItem("Copy path", w.path, (t) => app.say(t)),
-    ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => remove(w) }] : []),
+    ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => void remove(w) }] : []),
   ];
 
   const create = async () => {
@@ -67,15 +67,20 @@ export function Trees() {
     await read.again();
   };
 
-  const remove = (w: Worktree) => {
+  const remove = async (w: Worktree) => {
     // Its tabs close with it, and unsaved text in them would go too.
     const unsaved = app.buffers.dirty().filter((b) => b.ref.projectId === projectId && b.ref.checkout === w.path);
     if (unsaved.length > 0) return action.setError(`Save or close ${unsaved.map((b) => baseOf(b.ref.path)).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
+    // Removing deletes its ignored files too, which git cannot bring back.
+    const ignored = await app.transport.call("vcs.worktrees.ignored", { projectId: projectId!, path: w.path }).then(
+      (i) => ignoredText(i),
+      () => "Its ignored files, which git does not keep, could not be counted.",
+    );
     app.store.set({
       dialog: {
         kind: "confirm",
         title: `Remove ${checkoutName({ checkout: w.path })}?`,
-        text: `Deletes the folder ${w.path}. Branch ${visible(w.branch)} is merged and stays.`,
+        text: `Deletes the folder ${w.path}. Branch ${visible(w.branch)} is merged and stays.${ignored ? ` ${ignored}` : ""}`,
         action: "Remove",
         busy: "Removing...",
         danger: true,
@@ -178,7 +183,7 @@ export function Trees() {
                     </>
                   )}
                   {isBranch(w) && (
-                    <Button small variant="danger" disabledReason={why ?? (w.kept ? `Kept: ${w.kept}` : undefined)} onClick={() => remove(w)}>
+                    <Button small variant="danger" disabledReason={why ?? (w.kept ? `Kept: ${w.kept}` : undefined)} onClick={() => void remove(w)}>
                       Remove
                     </Button>
                   )}

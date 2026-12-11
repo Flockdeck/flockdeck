@@ -2,6 +2,8 @@ package vcs
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -190,6 +192,60 @@ func RemoveWorktree(ctx context.Context, root, path string, used InUse) error {
 	return coded(proto.CodeNotFound, "that is not a working tree of the project")
 }
 
+// maxIgnoredWalk is proto.MaxIgnoredWalk, a variable so a test can lower it.
+var maxIgnoredWalk = proto.MaxIgnoredWalk
+
+// IgnoredIn is what removing the working tree at path would delete that git
+// does not keep: its ignored files, counted and sized up to maxIgnoredWalk,
+// with the first few of git's names for them. Links are counted, not followed.
+func IgnoredIn(ctx context.Context, root, path string) (proto.IgnoredFiles, error) {
+	res := proto.IgnoredFiles{Paths: []string{}}
+	trees, err := Worktrees(ctx, root, nil)
+	if err != nil {
+		return res, err
+	}
+	i := slices.IndexFunc(trees, func(t proto.Worktree) bool { return t.Path == filepath.Clean(path) })
+	switch {
+	case i < 0:
+		return res, coded(proto.CodeNotFound, "that is not a working tree of the project")
+	case trees[i].Main:
+		return res, coded(proto.CodeInvalid, "the project folder is not removed")
+	}
+	dir := trees[i].Path
+	// A wholly ignored folder is one name, so git does not list node_modules.
+	out, err := gitx.ReadOnly(ctx, dir, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	stop := errors.New("enough")
+	for _, name := range strings.Split(out, "\x00") {
+		if name == "" {
+			continue
+		}
+		if len(res.Paths) < proto.MaxIgnoredPaths {
+			res.Paths = append(res.Paths, name)
+		}
+		err := filepath.WalkDir(filepath.Join(dir, filepath.FromSlash(name)), func(_ string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			if res.Count == maxIgnoredWalk {
+				res.More = true
+				return stop
+			}
+			res.Count++
+			if info, err := d.Info(); err == nil && d.Type().IsRegular() {
+				res.Bytes += info.Size()
+			}
+			return nil
+		})
+		if errors.Is(err, stop) {
+			break
+		}
+	}
+	return res, nil
+}
+
 // Removals tells those that keep something for a working tree, once the IDE
 // has removed the tree, so they can forget it. The zero value is ready.
 type Removals struct {
@@ -266,6 +322,13 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		}
 		removals.removed(filepath.Clean(p.Path))
 		return proto.Empty{}, nil
+	}))
+	srv.Handle("vcs.worktrees.ignored", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeRemoveParams) (proto.IgnoredFiles, error) {
+		dir, err := root(p.ProjectID)
+		if err != nil {
+			return proto.IgnoredFiles{}, err
+		}
+		return IgnoredIn(ctx, dir, p.Path)
 	}))
 	srv.Handle("vcs.worktrees.prune", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.PruneResult, error) {
 		dir, err := root(p.ProjectID)

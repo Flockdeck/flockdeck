@@ -241,3 +241,34 @@ func TestRemovalsHearOfARemovedTree(t *testing.T) {
 		t.Fatalf("heard %v", heard)
 	}
 }
+
+// What removing a tree deletes that git does not keep: its ignored files,
+// counted, sized and named, the walk bounded.
+func TestTheIgnoredFilesOfATreeAreCountedBeforeItIsRemoved(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	write(t, work, ".gitignore", ".env\nbuild/\n")
+	git(t, work, "add", ".gitignore")
+	git(t, work, "commit", "-q", "-m", "ignore")
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, ".env", "secret=1\n")
+	write(t, path, "build/a.js", "aaaa")
+	write(t, path, "build/deep/b.js", "bb")
+	got, err := IgnoredIn(ctx, work, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Count != 3 || got.Bytes != 9+4+2 || got.More || !slices.Equal(got.Paths, []string{".env", "build/"}) {
+		t.Fatalf("%+v", got)
+	}
+	was := maxIgnoredWalk
+	maxIgnoredWalk = 2
+	t.Cleanup(func() { maxIgnoredWalk = was })
+	if got, _ := IgnoredIn(ctx, work, path); got.Count != 2 || !got.More {
+		t.Fatalf("past the cap: %+v", got)
+	}
+	code(t, func() error { _, err := IgnoredIn(ctx, work, t.TempDir()); return err }(), proto.CodeNotFound)
+}
