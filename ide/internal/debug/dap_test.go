@@ -28,6 +28,9 @@ func TestTheClientRefusesReverseRequestsAndOversizedMessages(t *testing.T) {
 	if !errors.Is(c.failure(), errTooLarge) {
 		t.Errorf("ended with %v", c.failure())
 	}
+	if _, err := ReadMessage(bufio.NewReader(strings.NewReader(strings.Repeat("X-Pad: 0123456789\r\n", 1000)))); !errors.Is(err, errTooLarge) {
+		t.Errorf("endless headers: %v", err)
+	}
 	if err := c.call(context.Background(), "threads", nil, nil); err == nil {
 		t.Error("a call after the end went")
 	}
@@ -39,7 +42,7 @@ func TestBreakpointsAreKeptPerProjectInOrder(t *testing.T) {
 	if lines, err := b.Set("p", "cmd/main.go", []int{9, 3, 9}); err != nil || !reflect.DeepEqual(lines, []int{3, 9}) {
 		t.Fatalf("kept %v, %v", lines, err)
 	}
-	for _, path := range []string{"../x.go", ".git/config", "a/.git/hooks/x", ""} {
+	for _, path := range []string{"../x.go", ".git/config", "a/.git/hooks/x", ".GIT/x", ""} {
 		if _, err := b.Set("p", path, []int{1}); err == nil {
 			t.Errorf("%q was taken", path)
 		}
@@ -62,5 +65,16 @@ func TestBreakpointsAreKeptPerProjectInOrder(t *testing.T) {
 	b.Forget(func(string) bool { return false })
 	if len(b.Of("p")) != 0 {
 		t.Error("a forgotten project kept its breakpoints")
+	}
+}
+
+// What goes to the window is cut at a character's start, however long the
+// adapter made it.
+func TestLongTextIsCutForTheWindow(t *testing.T) {
+	if got := cut(strings.Repeat("é", 10), 5); got != "éé…" {
+		t.Errorf("cut to %q", got)
+	}
+	if got := cut("short", 512); got != "short" {
+		t.Errorf("cut to %q", got)
 	}
 }

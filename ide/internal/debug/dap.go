@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/textproto"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,15 +34,33 @@ type Message struct {
 	Event      string          `json:"event,omitempty"`
 }
 
+// maxHeaders is the most header bytes one message may have.
+const maxHeaders = 8 << 10
+
 // ReadMessage reads one framed message: headers, a blank line, then
 // Content-Length bytes of JSON.
 func ReadMessage(r *bufio.Reader) (Message, error) {
-	headers, err := textproto.NewReader(r).ReadMIMEHeader()
-	if err != nil {
-		return Message{}, err
+	n, read := -1, 0
+	for {
+		line, err := r.ReadSlice('\n')
+		read += len(line)
+		if errors.Is(err, bufio.ErrBufferFull) || read > maxHeaders {
+			return Message{}, errTooLarge
+		}
+		if err != nil {
+			return Message{}, err
+		}
+		text := strings.TrimRight(string(line), "\r\n")
+		if text == "" {
+			break
+		}
+		if name, value, ok := strings.Cut(text, ":"); ok && strings.EqualFold(strings.TrimSpace(name), "Content-Length") {
+			if n, err = strconv.Atoi(strings.TrimSpace(value)); err != nil {
+				n = -1
+			}
+		}
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(headers.Get("Content-Length")))
-	if err != nil || n < 0 {
+	if n < 0 {
 		return Message{}, fmt.Errorf("a message without a usable Content-Length")
 	}
 	if n > maxMessage {
@@ -115,7 +132,8 @@ func (c *client) read() {
 			}
 		case "request":
 			// No reverse request (runInTerminal, startDebugging) is allowed.
-			go c.write(Message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "Flockdeck does not allow " + m.Command})
+			// Answered here, so a flood of them waits on the reader alone.
+			_ = c.write(Message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "Flockdeck does not allow " + m.Command})
 		}
 	}
 	c.close(err)

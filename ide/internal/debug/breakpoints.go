@@ -71,7 +71,7 @@ func (b *Breakpoints) Set(project, path string, lines []int) ([]int, error) {
 	clean, err := files.Clean(path)
 	// The API's paths use forward slashes on every system.
 	clean = filepath.ToSlash(clean)
-	if err != nil || clean == "" || clean == "." || slices.Contains(strings.Split(clean, "/"), ".git") {
+	if err != nil || clean == "" || clean == "." || slices.ContainsFunc(strings.Split(clean, "/"), func(s string) bool { return strings.EqualFold(s, ".git") }) {
 		return nil, api.Errorf(proto.CodeInvalid, "a breakpoint needs a file in the checkout")
 	}
 	lines = slices.Compact(slices.Sorted(slices.Values(lines)))

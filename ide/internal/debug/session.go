@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -304,6 +305,25 @@ func (s *session) restore(was proto.DebugState) {
 	s.g.publish(was)
 }
 
+// Cuts of what goes to the window: the adapter's own limits are its choice,
+// and together these keep an answer far under the channel's 1 MiB.
+const (
+	maxValue  = 4 << 10
+	maxName   = 512
+	maxScopes = 16
+)
+
+// cut shortens s to at most n bytes, at a character's start.
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
+}
+
 type stackFrame struct {
 	ID     int    `json:"id"`
 	Name   string `json:"name"`
@@ -324,9 +344,9 @@ func (s *session) stack(ctx context.Context, thread int) (proto.DebugStack, erro
 	}
 	out := proto.DebugStack{Frames: []proto.DebugFrame{}}
 	for _, f := range b.StackFrames[:min(len(b.StackFrames), proto.MaxDebugFrames)] {
-		frame := proto.DebugFrame{ID: f.ID, Name: f.Name, Path: relative(s.dir, f.Source.Path), Line: f.Line, Col: f.Column}
+		frame := proto.DebugFrame{ID: f.ID, Name: cut(f.Name, maxName), Path: relative(s.dir, f.Source.Path), Line: f.Line, Col: f.Column}
 		if frame.Path == "" {
-			frame.Source = f.Source.Name
+			frame.Source = cut(f.Source.Name, maxName)
 		}
 		out.Frames = append(out.Frames, frame)
 	}
@@ -344,8 +364,8 @@ func (s *session) scopes(ctx context.Context, frame int) (proto.DebugScopes, err
 		return proto.DebugScopes{}, err
 	}
 	out := proto.DebugScopes{Scopes: []proto.DebugScope{}}
-	for _, sc := range b.Scopes {
-		out.Scopes = append(out.Scopes, proto.DebugScope{Name: sc.Name, Ref: sc.Ref})
+	for _, sc := range b.Scopes[:min(len(b.Scopes), maxScopes)] {
+		out.Scopes = append(out.Scopes, proto.DebugScope{Name: cut(sc.Name, maxName), Ref: sc.Ref})
 	}
 	return out, nil
 }
@@ -371,7 +391,7 @@ func (s *session) variables(ctx context.Context, p proto.DebugVariablesParams) (
 	}
 	out := proto.DebugVariables{Variables: []proto.DebugVariable{}}
 	for _, v := range b.Variables[:min(len(b.Variables), proto.MaxDebugVariables)] {
-		out.Variables = append(out.Variables, proto.DebugVariable{Name: v.Name, Value: v.Value, Type: v.Type, Ref: v.Ref, Indexed: v.Indexed})
+		out.Variables = append(out.Variables, proto.DebugVariable{Name: cut(v.Name, maxName), Value: cut(v.Value, maxValue), Type: cut(v.Type, maxName), Ref: v.Ref, Indexed: v.Indexed})
 	}
 	return out, nil
 }
