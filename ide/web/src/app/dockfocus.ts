@@ -67,6 +67,25 @@ export function focusEditor(): void {
   target?.focus();
 }
 
+// The regions F6 moves between, in the order the page has them.
+const regions = "header.toolbar, .stripe-bar, .dock-area, main.groups, .pane-float, footer.statusbar";
+// Where the focus was in each region, to go back to.
+const lastIn = new WeakMap<Element, HTMLElement>();
+
+/** Moves the focus to the next region, or with step -1 the one before, as F6 and Shift+F6 do. */
+export function cycleRegion(step: 1 | -1): void {
+  const all = [...document.querySelectorAll(regions)].filter((r) => !r.parentElement?.closest(regions));
+  if (!all.length) return;
+  const active = document.activeElement as HTMLElement | null;
+  const here = all.findIndex((r) => r.contains(active));
+  if (here >= 0 && active) lastIn.set(all[here]!, active);
+  const next = all[(here < 0 ? (step > 0 ? 0 : all.length - 1) : here + step + all.length) % all.length]!;
+  const kept = lastIn.get(next);
+  if (kept?.isConnected && next.contains(kept)) return kept.focus();
+  if (next.matches("main.groups")) return focusEditor();
+  [...next.querySelectorAll<HTMLElement>(focusable)].find(usable)?.focus();
+}
+
 /**
  * Whether Esc at this element goes back to the editor, as in JetBrains IDEs:
  * from a pane outside the editor, unless a field or a menu takes the Esc.

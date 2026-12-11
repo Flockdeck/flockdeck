@@ -10,6 +10,10 @@ Flockdeck/flockdeck.
 
 Features:
 
+- F6 and Shift+F6 move the focus between the toolbar, the stripes, the
+  panes, the editor, floating panes and the status bar, back to where it
+  was in each. They work from a terminal too. In the editor, Shift+F6
+  stays Rename.
 - Esc in a pane outside the editor puts the focus back in the editor, as
   in JetBrains IDEs. A field or an open menu keeps its own Esc.
 - In the installed app, Ctrl+G (Cmd+L on a Mac) is Go to line. In a

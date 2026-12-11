@@ -2,7 +2,7 @@
 // floating panes and status bar.
 import { useEffect } from "preact/hooks";
 import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
-import { escapesToEditor, focusEditor, toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
+import { cycleRegion, escapesToEditor, focusEditor, toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
 import { Loading, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
@@ -62,6 +62,7 @@ function useShortcuts() {
       else if (action.type === "problems") app.toggleDockView("problems");
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
+      else if (action.type === "region") cycleRegion(action.step);
       else if (action.type === "goToLine") {
         if (app.activeTab()?.kind === "file") goToLine(app);
       }

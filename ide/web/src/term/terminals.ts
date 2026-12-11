@@ -91,6 +91,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   term.attachCustomKeyEventHandler((e) => {
     // On a Mac a terminal never gets Cmd, so the app takes it as it takes Alt.
     if ((e.altKey || (isMac() && e.metaKey)) && actionFor(e, "terminal", isMac(), changedOn(app.state.settings))) return false;
+    // F6 and Shift+F6 leave the terminal for the next region.
+    if (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey) return false;
     // Ctrl+C copies only when text is selected.
     if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
     return true;

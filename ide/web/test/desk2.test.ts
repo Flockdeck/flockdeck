@@ -56,3 +56,29 @@ test("Esc in a pane puts the focus back in the editor, but not from a field or w
   await press(field, { key: "Escape" });
   assert.ok(document.activeElement === field, "a field keeps its Esc");
 });
+
+test("F6 and Shift+F6 move between the regions, back to where the focus was; the editor keeps Shift+F6", { timeout: 30000 }, async (t) => {
+  assert.deepEqual(actionFor(key("F6", { key: "F6" }), "terminal", false), { type: "region", step: 1 });
+  assert.deepEqual(actionFor(key("F6", { key: "F6", shiftKey: true }), "other", false), { type: "region", step: -1 });
+  assert.equal(actionFor(key("F6", { key: "F6", shiftKey: true }), "editor", false), undefined, "Rename, in the editor");
+
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));
+  t.after(() => view.unmount());
+  await settled(() => app.openFile("a.ts"));
+  await until(() => !!view.root.querySelector("main.groups [contenteditable=true]"));
+  await until(() => !!view.root.querySelector('[data-pane="files"] .tree-row'));
+  const region = () => document.activeElement?.closest("header.toolbar, .stripe-bar, .dock-area, main.groups, footer.statusbar");
+  const toolbarButton = view.root.querySelector<HTMLElement>("header.toolbar button")!;
+  toolbarButton.focus();
+  const seen: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    await press(document.activeElement!, { key: "F6" });
+    const r = region()!;
+    seen.push(r.tagName === "MAIN" ? "editor" : r.matches(".stripe-bar") ? "stripe" : r.matches(".dock-area") ? "panes" : r.tagName === "FOOTER" ? "status bar" : "toolbar");
+  }
+  assert.deepEqual(seen, ["stripe", "panes", "editor", "status bar", "toolbar"]);
+  assert.ok(document.activeElement === toolbarButton, "back where the focus was in the toolbar");
+  await press(document.activeElement!, { key: "F6", shiftKey: true });
+  assert.equal(region()?.tagName, "FOOTER");
+});

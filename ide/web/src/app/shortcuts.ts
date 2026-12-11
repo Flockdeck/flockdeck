@@ -20,6 +20,7 @@ export type Action =
   | { type: "settings" }
   | { type: "help" }
   | { type: "goToLine" }
+  | { type: "region"; step: 1 | -1 }
   | { type: "escape" };
 
 /**
@@ -94,7 +95,11 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "tool", tool: hit.id };
     }
   }
-  if (focus === "terminal" || e.altKey || e.ctrlKey || e.metaKey) return undefined;
+  if (e.altKey || e.ctrlKey || e.metaKey) return undefined;
+  // F6 and Shift+F6 move between the window's regions, from a terminal too.
+  // The editor keeps Shift+F6, which is Rename there.
+  if (e.key === "F6" && !(e.shiftKey && focus === "editor")) return { type: "region", step: e.shiftKey ? -1 : 1 };
+  if (focus === "terminal") return undefined;
   if (e.key === "F1") return { type: "help" };
   if (e.key === "Escape") return { type: "escape" };
   return undefined;
