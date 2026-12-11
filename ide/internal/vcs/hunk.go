@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -230,8 +231,9 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if err := visible(dir, p.Path); err != nil {
 		return err
 	}
-	if !commitID.MatchString(p.Into) || !commitID.MatchString(p.Commit) {
-		return coded(proto.CodeInvalid, "name the commits by their ids")
+	// In full: a short id could be read as a branch of that name.
+	if !fullCommitID.MatchString(p.Into) || !fullCommitID.MatchString(p.Commit) {
+		return coded(proto.CodeInvalid, "name the commits by their full ids")
 	}
 	if err := startsOperation(ctx, dir); err != nil {
 		return err
@@ -241,7 +243,7 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if err != nil {
 		return err
 	}
-	if !strings.HasPrefix(head, p.Commit) || len(p.Commit) < 7 {
+	if head != p.Commit {
 		return again
 	}
 	st, err := Status(ctx, "", dir)
@@ -251,7 +253,7 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if _, ok := find(st.Changes, p.Path); ok {
 		return coded(proto.CodeConflict, p.Path+" has changes that are not committed; commit or revert them first")
 	}
-	span := p.Into + "..." + p.Commit
+	span := p.Into + "..." + head
 	// A renamed file's diff pairs it with its old name, as the preview shows
 	// it, so both are asked for.
 	paths, err := withOldName(ctx, dir, span, p.Path)
@@ -282,6 +284,10 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	}
 	return gitFailed(gitx.WriteIndex(dir, patch, "apply", "--reverse", "--whitespace=nowarn"))
 }
+
+// fullCommitID is a whole SHA-1 or SHA-256 commit id, which git reads as an
+// object before any ref of the same name.
+var fullCommitID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // hunkBody is the lines of a one-hunk patch after its "@@" heading, without
 // git's "\\ No newline" notes: what the window shows of the hunk.

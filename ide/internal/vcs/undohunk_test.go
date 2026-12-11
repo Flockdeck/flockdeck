@@ -190,3 +190,22 @@ func TestAHunkInTheStateFolderIsNotUndone(t *testing.T) {
 	p := proto.UndoHunkParams{Path: "state/n.txt", Into: into, Commit: head, Hunk: 0, Lines: " 12\n 13\n 14\n-15\n+fifteen by the agent\n 16\n 17\n 18"}
 	code(t, UndoHunk(ctx, side, p), proto.CodeNotFound)
 }
+
+// Commits are named in full: a branch the agent names after a short id
+// cannot stand in for the base or the commit shown.
+func TestUndoNamesCommitsInFull(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "n.txt", twenty(nil))
+	into := commitAll(t, main, "twenty")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "n.txt", twenty(map[int]string{15: "fifteen by the agent"}))
+	head := commitAll(t, side, "agent")
+	lines := " 12\n 13\n 14\n-15\n+fifteen by the agent\n 16\n 17\n 18"
+	git(t, side, "branch", into[:7], head)
+	code(t, UndoHunk(ctx, side, proto.UndoHunkParams{Path: "n.txt", Into: into[:7], Commit: head, Lines: lines}), proto.CodeInvalid)
+	code(t, UndoHunk(ctx, side, proto.UndoHunkParams{Path: "n.txt", Into: into, Commit: head[:7], Lines: lines}), proto.CodeInvalid)
+	if err := UndoHunk(ctx, side, proto.UndoHunkParams{Path: "n.txt", Into: into, Commit: head, Lines: lines}); err != nil {
+		t.Fatal(err)
+	}
+}
