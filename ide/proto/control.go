@@ -91,6 +91,10 @@ const (
 	MaxCompareRead  = 256 << 20
 	// MaxLineLogCommits is the most commits a line history lists.
 	MaxLineLogCommits = 100
+	// MaxIgnoredWalk bounds the files counted of a working tree about to be
+	// removed, and MaxIgnoredPaths the names of them given.
+	MaxIgnoredWalk  = 20000
+	MaxIgnoredPaths = 5
 )
 
 // Empty is the params or result of a method that has none.

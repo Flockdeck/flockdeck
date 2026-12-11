@@ -3,6 +3,7 @@ package vcs
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -62,14 +63,14 @@ func TestABranchIsMadeCheckedOutRenamedAndDeleted(t *testing.T) {
 	if st := status(t, work); st.Checkout.Branch != "fix" || st.Head != first {
 		t.Fatalf("on %q at %s, want fix at %s", st.Checkout.Branch, st.Head, first)
 	}
-	code(t, DeleteBranch(ctx, work, "fix", true), proto.CodeInvalid)
+	code(t, deleted(DeleteBranch(ctx, work, "fix", true)), proto.CodeInvalid)
 	if err := Switch(ctx, work, "main", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := RenameBranch(ctx, work, "fix", "fixed"); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteBranch(ctx, work, "fixed", false); err != nil {
+	if _, err := DeleteBranch(ctx, work, "fixed", false); err != nil {
 		t.Fatalf("a merged branch: %v", err)
 	}
 	if err := CreateBranch(ctx, work, "idea", "", false); err != nil {
@@ -82,9 +83,15 @@ func TestABranchIsMadeCheckedOutRenamedAndDeleted(t *testing.T) {
 	write(t, work, "a.txt", "idea\n")
 	commitAll(t, work, "idea")
 	git(t, work, "switch", "-q", "main")
-	code(t, DeleteBranch(ctx, work, "idea", false), proto.CodeConflict)
-	if err := DeleteBranch(ctx, work, "idea", true); err != nil {
+	code(t, deleted(DeleteBranch(ctx, work, "idea", false)), proto.CodeConflict)
+	tip := git(t, work, "rev-parse", "idea")
+	gone, err := DeleteBranch(ctx, work, "idea", true)
+	if err != nil {
 		t.Fatal(err)
+	}
+	// What it was at is said, so that the branch can be made again there.
+	if gone.Commit != tip || len(gone.Short) < 7 || !strings.HasPrefix(tip, gone.Short) {
+		t.Fatalf("deleted at %+v, was %s", gone, tip)
 	}
 	if _, ok := localNamed(refs(t, work), "idea"); ok {
 		t.Error("the forced delete left the branch")
@@ -117,7 +124,7 @@ func TestANameThatIsNotABranchIsRefusedEverywhere(t *testing.T) {
 			"remote":    Switch(ctx, work, name, true),
 			"rename":    RenameBranch(ctx, work, "main", name),
 			"rename of": RenameBranch(ctx, work, name, "other"),
-			"delete":    DeleteBranch(ctx, work, name, true),
+			"delete":    deleted(DeleteBranch(ctx, work, name, true)),
 			"merge":     func() error { _, err := Integrate(ctx, work, name, false); return err }(),
 		} {
 			if err == nil {
@@ -131,3 +138,6 @@ func TestANameThatIsNotABranchIsRefusedEverywhere(t *testing.T) {
 	code(t, CreateBranch(ctx, work, "main", "", false), proto.CodeInvalid)
 	code(t, CreateBranch(ctx, work, "new", "--all", false), proto.CodeInvalid)
 }
+
+// deleted is DeleteBranch's error alone.
+func deleted(_ proto.BranchDeleted, err error) error { return err }

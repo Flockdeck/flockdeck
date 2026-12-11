@@ -119,7 +119,7 @@ func TestASwitchKeepsWhatItWritesOverAndWatchersSeeNothingNew(t *testing.T) {
 	write(t, work, "c.txt", "mine\n")
 	srv := api.New(api.Options{})
 	h := &gitHistory{before: map[string]string{}}
-	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, h, nil)
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, h, nil, nil)
 	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
 	if e := owner.Call("vcs.switch", proto.SwitchParams{Branch: "other"}, nil); e != nil {
 		t.Fatal(e)

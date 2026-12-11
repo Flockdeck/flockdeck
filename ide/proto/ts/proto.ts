@@ -22,6 +22,8 @@ export const MaxCopySize = 209715200;
 export const MaxCompareFiles = 10000;
 export const MaxCompareRead = 268435456;
 export const MaxLineLogCommits = 100;
+export const MaxIgnoredWalk = 20000;
+export const MaxIgnoredPaths = 5;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -130,6 +132,11 @@ export interface BranchCreateParams extends CheckoutParams {
 export interface BranchDeleteParams extends CheckoutParams {
   name: string;
   force?: boolean;
+}
+
+export interface BranchDeleted {
+  commit: string;
+  short: string;
 }
 
 export interface BranchList {
@@ -666,6 +673,13 @@ export interface HunkParams extends PathParams {
 
 export interface IDParams {
   id: string;
+}
+
+export interface IgnoredFiles {
+  count: number;
+  bytes: number;
+  paths: string[];
+  more?: boolean;
 }
 
 export interface InstallParams {
@@ -1884,6 +1898,7 @@ export interface Methods {
   "vcs.worktrees.list": { params: ProjectParams; result: WorktreeList };
   "vcs.worktrees.create": { params: WorktreeCreateParams; result: Worktree };
   "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
+  "vcs.worktrees.ignored": { params: WorktreeRemoveParams; result: IgnoredFiles };
   "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
   "vcs.mergePreview": { params: CheckoutParams; result: MergeState };
   "vcs.merge": { params: MergeParams; result: MergeResult };
@@ -1895,7 +1910,7 @@ export interface Methods {
   "vcs.switch": { params: SwitchParams; result: Empty };
   "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
   "vcs.branchRename": { params: BranchRenameParams; result: Empty };
-  "vcs.branchDelete": { params: BranchDeleteParams; result: Empty };
+  "vcs.branchDelete": { params: BranchDeleteParams; result: BranchDeleted };
   "vcs.cherryPick": { params: ShowParams; result: OperationResult };
   "vcs.revertCommit": { params: ShowParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };
@@ -2113,6 +2128,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.worktrees.list": "owner",
   "vcs.worktrees.create": "owner",
   "vcs.worktrees.remove": "owner",
+  "vcs.worktrees.ignored": "owner",
   "vcs.worktrees.prune": "owner",
   "vcs.mergePreview": "owner",
   "vcs.merge": "owner",

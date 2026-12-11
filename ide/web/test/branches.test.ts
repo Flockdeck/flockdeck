@@ -78,7 +78,7 @@ test("a branch picked in the popup is checked out, and a remote one as a trackin
 });
 
 test("deleting a branch asks first, and asks again to force one that is not merged", { timeout: 20000 }, async (t) => {
-  const { host, view } = await setup(t);
+  const { host, view, app } = await setup(t);
   host.unmerged.add("idea");
   await openBranches(view);
   await settled(() => button(dialog(view.root), "idea").click());
@@ -90,6 +90,8 @@ test("deleting a branch asks first, and asks again to force one that is not merg
   await settled(() => button(dialog(view.root), "Delete anyway").click());
   assert.deepEqual(sent(host, "vcs.branchDelete").map((p) => p.force), [false, true]);
   assert.deepEqual(host.branches, ["main", "old"]);
+  // The commits it held can be found again.
+  assert.equal((app.state.toast as { text: string }).text, "Deleted idea at abc1234. git branch idea abc1234 restores it.");
 });
 
 test("the checked-out branch offers only a new branch and a rename; another offers merge and rebase onto it", { timeout: 20000 }, async (t) => {

@@ -200,7 +200,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	terms := term.NewManager()
 	defer terms.CloseAll()
 	term.Register(host, terms, projects.Checkout)
-	vcs.Register(host, projects.Checkout, local, projects)
+	vcs.Register(host, projects.Checkout, local, projects, devices.Record)
 	servers := lsp.New(lsp.Options{Resolve: projects.Checkout, Broadcast: host.Broadcast, Log: logger})
 	defer servers.Close()
 	lsp.Register(host, servers)

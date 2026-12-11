@@ -334,6 +334,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.worktrees.list` | Owner | |
 | `vcs.worktrees.create` | Owner | |
 | `vcs.worktrees.remove` | Owner | |
+| `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
 | `vcs.worktrees.prune` | Owner | |
 | `vcs.mergePreview` | Owner | |
 | `vcs.merge` | Owner | |
@@ -348,7 +349,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.tagCreate` | Owner | A lightweight tag on `commit`, or an annotated one when `message` is set, after the write check. Names are checked as branch names are, and one already taken is refused with `invalid` |
 | `vcs.tagPush` | Owner | Sends a local tag to the remote a push of the branch goes to, named in full so a branch of the same name is not touched |
 | `vcs.tagDelete` | Owner | Deletes the local tag; with `remote`, deletes it on the remote first |
-| `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused |
+| `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused. Answers with the commit it was at, in full and short, which also goes in the audit log |
 | `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
 | `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |
 | `vcs.rebase` | Owner | Interactive: every commit after `onto`, reordered, reworded, squashed, fixed up or dropped. Stops with `conflicts` as `vcs.integrate` does. Refused with `conflict` and detail `rewrite` for commits on the upstream until `rewrite` is set |

@@ -155,9 +155,17 @@ type noPullModes struct{}
 
 func (noPullModes) PullMode(string) proto.PullMode { return "" }
 
+// Audit writes an action to the host's audit log.
+type Audit func(ctx context.Context, action, target string)
+
 // Register serves the vcs methods. resolve gives the folder of a project's
-// checkout, and refuses one that is not the project's. h and modes may be nil.
-func Register(srv *api.Server, resolve resolver, h History, modes PullModes) {
+// checkout, and refuses one that is not the project's. record writes to the
+// audit log what cannot be undone from the window. h, modes and record may be
+// nil.
+func Register(srv *api.Server, resolve resolver, h History, modes PullModes, record Audit) {
+	if record == nil {
+		record = func(context.Context, string, string) {}
+	}
 	if h == nil {
 		h = noHistory{}
 	}
@@ -274,7 +282,7 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes) {
 		func(ctx context.Context, dir string, p proto.ResolveParams) (proto.Empty, error) {
 			return proto.Empty{}, Resolve(ctx, dir, p.Path, p.Take)
 		})
-	registerBranches(srv, resolve, h)
+	registerBranches(srv, resolve, h, record)
 	handle(srv, resolve, h, "vcs.branches", nil,
 		func(p proto.ProjectParams) proto.CheckoutParams { return proto.CheckoutParams{ProjectID: p.ProjectID} },
 		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {
@@ -304,7 +312,7 @@ func noFiles[P any](context.Context, string, P) []string { return nil }
 
 // registerBranches serves the branch, stash and operation methods. Each that
 // moves the checkout keeps first the files it may write over.
-func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
+func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit) {
 	empty := func(err error) (proto.Empty, error) { return proto.Empty{}, err }
 	handle(srv, resolve, h, "vcs.refs", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.RefList, error) {
@@ -340,8 +348,12 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 		})
 	handle(srv, resolve, h, "vcs.branchDelete", noFiles[proto.BranchDeleteParams],
 		target[proto.BranchDeleteParams],
-		func(ctx context.Context, dir string, p proto.BranchDeleteParams) (proto.Empty, error) {
-			return empty(DeleteBranch(ctx, dir, p.Name, p.Force))
+		func(ctx context.Context, dir string, p proto.BranchDeleteParams) (proto.BranchDeleted, error) {
+			gone, err := DeleteBranch(ctx, dir, p.Name, p.Force)
+			if err == nil {
+				record(ctx, "delete branch", p.Name+" at "+gone.Commit+" in "+dir)
+			}
+			return gone, err
 		})
 	handle(srv, resolve, h, "vcs.tagCreate", noFiles[proto.TagCreateParams], target[proto.TagCreateParams],
 		func(ctx context.Context, dir string, p proto.TagCreateParams) (proto.Empty, error) {
