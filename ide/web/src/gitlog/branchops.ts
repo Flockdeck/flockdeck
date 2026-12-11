@@ -49,8 +49,9 @@ export function newBranch(w: BranchWindow, base: Base, from: string, fromLabel: 
 export function deleteBranch(w: BranchWindow, base: Base, name: string): void {
   const del = (force: boolean) => async () => {
     try {
-      await w.transport.call("vcs.branchDelete", { ...base, name, force });
-      w.say(`Deleted the branch ${visible(name)}.`);
+      const gone = await w.transport.call("vcs.branchDelete", { ...base, name, force });
+      // Its commits are kept by git for a while, found again by the commit it was at.
+      w.say(`Deleted ${visible(name)} at ${gone.short}. git branch ${visible(name)} ${gone.short} restores it.`);
     } catch (e) {
       if (force || !(e instanceof HostError) || e.code !== "conflict") throw e;
       w.store.set({

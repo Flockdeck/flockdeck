@@ -192,24 +192,33 @@ func RenameBranch(ctx context.Context, dir, name, to string) error {
 	return gitFailed(gitx.WriteIndex(dir, "", "branch", "--move", "--end-of-options", name, to))
 }
 
-// DeleteBranch deletes local branch name. Without force, one whose commits git
-// does not find merged is refused with a conflict, so that the user can be
-// asked again. A branch that is checked out is refused either way.
-func DeleteBranch(ctx context.Context, dir, name string, force bool) error {
+// DeleteBranch deletes local branch name and says the commit it was at, the
+// one way back to commits no other branch has. Without force, one whose
+// commits git does not find merged is refused with a conflict, so that the
+// user can be asked again. A branch that is checked out is refused either way.
+func DeleteBranch(ctx context.Context, dir, name string, force bool) (proto.BranchDeleted, error) {
+	var gone proto.BranchDeleted
 	if _, err := repo(ctx, dir); err != nil {
-		return err
+		return gone, err
 	}
 	if err := localBranch(ctx, dir, name); err != nil {
-		return err
+		return gone, err
 	}
 	all, err := gitx.Branches(dir)
 	if err != nil {
-		return gitFailed(err)
+		return gone, gitFailed(err)
 	}
 	for _, b := range all {
 		if b.Name == name && b.CheckedIn != "" {
-			return coded(proto.CodeInvalid, name+" is checked out; check out another branch first")
+			return gone, coded(proto.CodeInvalid, name+" is checked out; check out another branch first")
 		}
+	}
+	ref := "refs/heads/" + name
+	if gone.Commit, err = line(ctx, dir, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}"); err != nil {
+		return gone, err
+	}
+	if gone.Short, err = line(ctx, dir, "rev-parse", "--short", "--end-of-options", gone.Commit); err != nil {
+		return gone, err
 	}
 	flag := "-d"
 	if force {
@@ -218,7 +227,7 @@ func DeleteBranch(ctx context.Context, dir, name string, force bool) error {
 	err = gitx.WriteIndex(dir, "", "branch", flag, "--end-of-options", name)
 	if err != nil && !force {
 		// Checked out was refused above, so what is left is git's merged check.
-		return &proto.Error{Code: proto.CodeConflict, Message: name + " has commits that are not merged", Detail: gitFailed(err).(*proto.Error).Detail}
+		return gone, &proto.Error{Code: proto.CodeConflict, Message: name + " has commits that are not merged", Detail: gitFailed(err).(*proto.Error).Detail}
 	}
-	return gitFailed(err)
+	return gone, gitFailed(err)
 }

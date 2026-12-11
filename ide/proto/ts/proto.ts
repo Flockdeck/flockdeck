@@ -134,6 +134,11 @@ export interface BranchDeleteParams extends CheckoutParams {
   force?: boolean;
 }
 
+export interface BranchDeleted {
+  commit: string;
+  short: string;
+}
+
 export interface BranchList {
   current: string;
   branches: string[];
@@ -1905,7 +1910,7 @@ export interface Methods {
   "vcs.switch": { params: SwitchParams; result: Empty };
   "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
   "vcs.branchRename": { params: BranchRenameParams; result: Empty };
-  "vcs.branchDelete": { params: BranchDeleteParams; result: Empty };
+  "vcs.branchDelete": { params: BranchDeleteParams; result: BranchDeleted };
   "vcs.cherryPick": { params: ShowParams; result: OperationResult };
   "vcs.revertCommit": { params: ShowParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };

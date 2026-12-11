@@ -114,7 +114,7 @@ func TestAPullUsesTheProjectsKeptMode(t *testing.T) {
 	work, remote := repos(t)
 	diverge(t, work, remote, "theirs.txt", "mine.txt")
 	srv := api.New(api.Options{})
-	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, nil, keptMode(proto.PullMerge))
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, nil, keptMode(proto.PullMerge), nil)
 	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
 	if e := c.Call("vcs.pull", proto.PullParams{}, nil); e != nil {
 		t.Fatal(e)

@@ -1131,7 +1131,7 @@ export class FakeHost {
       case "vcs.branchDelete":
         if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
         this.branches = this.branches.filter((b) => b !== p.name);
-        return {};
+        return { commit: "abc1234" + "0".repeat(33), short: "abc1234" };
       case "vcs.reset":
         this.resetTo = { commit: p.commit, mode: p.mode };
         return {};

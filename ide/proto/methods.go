@@ -130,7 +130,7 @@ var Methods = []Method{
 	owner("vcs.switch", SwitchParams{}, Empty{}),
 	owner("vcs.branchCreate", BranchCreateParams{}, Empty{}),
 	owner("vcs.branchRename", BranchRenameParams{}, Empty{}),
-	owner("vcs.branchDelete", BranchDeleteParams{}, Empty{}),
+	owner("vcs.branchDelete", BranchDeleteParams{}, BranchDeleted{}),
 	owner("vcs.cherryPick", ShowParams{}, OperationResult{}),
 	owner("vcs.revertCommit", ShowParams{}, OperationResult{}),
 	owner("vcs.reset", ResetParams{}, Empty{}),

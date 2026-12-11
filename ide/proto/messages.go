@@ -1271,6 +1271,13 @@ type BranchDeleteParams struct {
 	Force bool   `json:"force,omitempty"`
 }
 
+// BranchDeleted is the commit a deleted branch was at, in full and as git
+// shortens it, so that the branch can be made again there.
+type BranchDeleted struct {
+	Commit string `json:"commit"`
+	Short  string `json:"short"`
+}
+
 // RebaseAction is what an interactive rebase does with one commit.
 type RebaseAction string
 
