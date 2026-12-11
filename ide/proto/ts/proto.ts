@@ -323,6 +323,14 @@ export interface DebugStartParams extends CheckoutParams {
   replace?: string;
 }
 
+export interface DebugStartTestParams extends CheckoutParams {
+  dir: string;
+  test: string;
+  cols: number;
+  rows: number;
+  replace?: string;
+}
+
 export interface DebugStarted {
   session: string;
   terminal: Terminal;
@@ -1467,6 +1475,76 @@ export interface TerminalSettings {
   screenReader: boolean;
 }
 
+export interface TestCounts {
+  passed: number;
+  failed: number;
+  skipped: number;
+  running: number;
+}
+
+export interface TestNode {
+  id: number;
+  parent?: number;
+  package: string;
+  test?: string;
+  state: string;
+  elapsed?: number;
+}
+
+export interface TestOutput {
+  text: string;
+  cut?: boolean;
+}
+
+export interface TestOutputParams {
+  projectId: string;
+  run: string;
+  node: number;
+}
+
+export interface TestPick {
+  package: string;
+  test?: string;
+}
+
+export interface TestRunParams {
+  projectId: string;
+  run: string;
+}
+
+export interface TestStartOneParams extends CheckoutParams {
+  dir: string;
+  test: string;
+}
+
+export interface TestStartParams extends CheckoutParams {
+  id: string;
+  command: string;
+  only?: TestPick[];
+}
+
+export interface TestStarted {
+  run: string;
+}
+
+export interface TestSummary {
+  projectId: string;
+  run: string;
+  state: string;
+  counts: TestCounts;
+  title?: string;
+  checkout?: string;
+  error?: string;
+  exitCode?: number;
+}
+
+export interface TestTree {
+  summary: TestSummary;
+  nodes: TestNode[];
+  dirs?: Record<string, string>;
+  cut?: boolean;
+}
+
 export interface TreeResult {
   entries: Entry[];
   truncated: boolean;
@@ -1584,6 +1662,12 @@ export interface Methods {
   "debug.pause": { params: DebugThreadParams; result: Empty };
   "debug.runTo": { params: DebugRunToParams; result: Empty };
   "debug.threads": { params: DebugSessionParams; result: DebugThreads };
+  "debug.startTest": { params: DebugStartTestParams; result: DebugStarted };
+  "tests.start": { params: TestStartParams; result: TestStarted };
+  "tests.startOne": { params: TestStartOneParams; result: TestStarted };
+  "tests.stop": { params: TestRunParams; result: Empty };
+  "tests.status": { params: ProjectParams; result: TestTree };
+  "tests.output": { params: TestOutputParams; result: TestOutput };
   "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
   "debug.stack": { params: DebugThreadParams; result: DebugStack };
   "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
@@ -1732,6 +1816,7 @@ export interface Events {
   "runs.changed": ProjectParams;
   "debug.state": DebugState;
   "debug.breakpointsChanged": ProjectParams;
+  "tests.changed": TestSummary;
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
@@ -1786,6 +1871,12 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "debug.pause": "owner",
   "debug.runTo": "owner",
   "debug.threads": "owner",
+  "debug.startTest": "owner",
+  "tests.start": "owner",
+  "tests.startOne": "owner",
+  "tests.stop": "owner",
+  "tests.status": "owner",
+  "tests.output": "owner",
   "debug.evaluate": "owner",
   "debug.stack": "owner",
   "debug.scopes": "owner",
