@@ -580,6 +580,37 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 	}
 }
 
+// A folder of more entries than a listing shows, such as node_modules or a
+// cache, is not read and every entry looked at once a second: it is watched
+// by its own time, and a file added or removed there reports the folder.
+func TestAHugeFolderIsWatchedByItsOwnTime(t *testing.T) {
+	defer func(n int) { maxWatchedEntries = n }(maxWatchedEntries)
+	maxWatchedEntries = 10
+	dir := t.TempDir()
+	for i := range 20 {
+		put(t, dir, fmt.Sprintf("big/%02d.txt", i), "x")
+	}
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Seen(c, "big")
+	if n := len(w.trees[c].folders["big"]); n > 1 {
+		t.Fatalf("a folder of 20 entries is kept as %d", n)
+	}
+	w.Poll()
+	if len(got) != 0 {
+		t.Fatalf("nothing changed, got %v", got)
+	}
+	// The folder's time moves on most systems within its own resolution.
+	time.Sleep(20 * time.Millisecond)
+	put(t, dir, "big/new.txt", "n")
+	w.Poll()
+	if !slices.Equal(got, []string{"big"}) {
+		t.Errorf("a file added to the big folder reported %v", got)
+	}
+}
+
 // A worktree removed through vcs.worktrees.remove stayed in the watcher until
 // its project was closed.
 // files.changed goes to every client of the checkout, watching devices

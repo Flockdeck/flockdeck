@@ -12,6 +12,10 @@ Fixes:
 
 - The host no longer keeps a note for every checkout git ever ran in for
   as long as it runs; each goes a few seconds after git finishes there.
+- A folder of more than 20,000 entries open in the file tree, such as
+  node_modules, is no longer read in full once a second. The host watches
+  its time instead and reports the folder when a file is added, removed or
+  renamed in it.
 
 ## v1.0.10 (11 December 2026)
 
