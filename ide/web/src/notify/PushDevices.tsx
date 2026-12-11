@@ -1,14 +1,12 @@
 // "Push to devices": this device's switch, and what each
 // subscribed device is told about.
-import { useState } from "preact/hooks";
-import type { PushKinds } from "../../../proto/ts/proto.ts";
+import { useContext, useState } from "preact/hooks";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, Switch } from "../controls/index.ts";
-import { noPushText, pushBrowser, pushPlace, subscribe, unsubscribe } from "./push.ts";
-
-const defaults: PushKinds = { waiting: true, finished: false, error: true };
+import { RemoteContext } from "../devices/Remote.tsx";
+import { defaultKinds, noPushText, pushBrowser, pushPlace, subscribe, unsubscribe } from "./push.ts";
 const columns = [
   ["waiting", "Waiting"],
   ["finished", "Finished"],
@@ -29,7 +27,9 @@ export function PushDevices() {
   if (!status) return null;
 
   const mine = status.devices.some((d) => d.id === status.self);
-  const browser = pushBrowser();
+  // Only a remote window is a device of the machine's, and it keeps a subscription for each machine.
+  const machine = useContext(RemoteContext)?.machineId;
+  const browser = machine ? pushBrowser() : undefined;
   // The switches show the host's state, so it is read again before they move.
   const run = async (act: () => Promise<unknown>, done?: string) => {
     setNote(undefined);
@@ -43,13 +43,13 @@ export function PushDevices() {
         // subscription of its own to remove, but the host may still hold one
         // for this device.
         await app.transport.call("push.unsubscribe", {});
-        if (browser) await unsubscribe(browser, app.machine, app.storage);
+        if (browser) await unsubscribe(browser, machine!, app.storage);
         return;
       }
-      if (!browser) return;
+      if (!browser || !machine) return;
       if ((await app.notifier.ask()) !== "granted") throw new Error("Notifications are blocked. Allow them in your browser settings.");
-      const endpoint = await subscribe(browser, status.key, app.machine, app.storage);
-      await app.transport.call("push.subscribe", { endpoint, kinds: defaults });
+      const endpoint = await subscribe(browser, status.key, machine, app.storage);
+      await app.transport.call("push.subscribe", { endpoint, kinds: defaultKinds });
     });
 
   return (

@@ -324,7 +324,7 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage(), 400);
   t.after(() => (app.dispose(), app.transport.close()));
   const did: string[] = [];
-  const remote = (trouble: Trouble) => ({ leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
+  const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
   const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { onFullIde: () => {} })));
   const away = await mount(shell("unreachable"));
   await until(() => app.state.conn.status === "connected");
@@ -342,28 +342,33 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   assert.deepEqual(did, ["leave", "forget"]);
 });
 
-test("a tap that opens the remote page goes straight to the only machine, and with more says one needs you", { timeout: 20000 }, async (t) => {
+test("a tap that opens the remote page goes to its machine, or the only one, and with more and none named says one needs you", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/");
-  const machine = (id: string, name: string) => ({ id, name }) as Machine;
+  const machine = (id: string, name: string) => ({ id, name, token: id }) as unknown as Machine;
+  const dialled: unknown[] = [];
   // A dial that never gets through: the window stays on its connecting screen.
   const remote = (machines: Machine[]) =>
     ({
       secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
-      vault: { machines: async () => machines, pending: async () => [], open: () => Promise.reject(new Error("locked")) },
+      vault: { machines: async () => machines, pending: async () => [], open: (token: unknown) => (dialled.push(token), Promise.reject(new Error("locked"))) },
       tunnels: () => Promise.reject(new Error("offline")),
     }) as unknown as Remote;
   const heading = (root: HTMLElement) => root.querySelector("h1")?.textContent ?? "";
-  const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined), fromPush: true }));
+  const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => one.unmount());
   // The machine's screen, once its first dial has failed.
   await until(() => [...one.root.querySelectorAll("button")].some((b) => b.textContent === "Back"));
   assert.notEqual(heading(one.root), "Flockdeck");
   await settled(() => button(one.root, "Back").click());
   assert.equal(heading(one.root), "Flockdeck", "Back shows the list, and does not open the machine again");
-  const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), fromPush: true }));
+  const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => two.unmount());
   await until(() => !!two.root.textContent?.includes("One of these machines needs you"));
   assert.equal(heading(two.root), "Flockdeck");
+  // A tap from a worker that knows its machine opens that one.
+  const named = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
+  t.after(() => named.unmount());
+  await until(() => dialled.includes("b"));
 });
 
 test("a watching phone sees the checks on the review tab, which it may read", { timeout: 20000 }, async (t) => {

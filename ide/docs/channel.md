@@ -665,10 +665,12 @@ Push notifications need a service worker, which is delivered code that outlives 
 
 The worker delivered here (`sw.js`) is limited to this:
 
-- Handlers for `install`, `push` and `notificationclick`. No fetch handler, no cache, no storage and no imported script. A test reads the file for this.
+- Handlers for `install`, `push`, `notificationclick` and `pushsubscriptionchange`. No fetch handler, no cache, no storage and no imported script. A test reads the file for this.
+- Each machine registers it at a scope of its own, `/push/<machine id>/`, with a subscription of its own. The machine id is the one the browser's vault keeps (the host key's fingerprint); the worker reads it from its scope, so a push needs to carry nothing to say which machine sent it.
 - `push` shows the title "Flockdeck" and the body "Something needs you", and reads nothing the push carries.
-- `notificationclick` posts the fixed message `flockdeck-push-tap` to an open window and focuses it, or opens `/?from=push`. The page then shows the one session waiting, or the session list.
-- It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
+- `notificationclick` posts the fixed message `flockdeck-push-tap:<machine id>` to an open window and focuses it, or opens `/?from=push&machine=<machine id>`. The page opens that machine, and shows its one session waiting, or its session list. A window shows a machine's notifications as read, and closes them, once nothing on that machine waits and the page is in view.
+- `pushsubscriptionchange` subscribes again with the same key and tells an open page, which hands the host the new endpoint. A page also does that each time it connects, and subscribes again if the host dropped the device while the user still had push on.
+- It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and that machine's registration is unregistered when push is switched off for it or the machine is forgotten.
 
 These rules describe the shipped `sw.js`, not what a changed web host could serve (section 2, "Delivered code"). Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
 
