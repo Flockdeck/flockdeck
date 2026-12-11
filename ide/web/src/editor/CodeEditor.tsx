@@ -7,7 +7,7 @@ import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
@@ -23,6 +23,8 @@ import { editorBuffer } from "../files/buffers.ts";
 import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
+import { extendSelection, growing, shrinkSelection } from "./grow.ts";
+import { duplicate } from "./lines.ts";
 import { formatCode } from "./lsp/format.ts";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
@@ -102,7 +104,22 @@ export interface Annotate {
 }
 
 /** What each of the editor's own keys does. */
-export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll, format: formatCode, ...lspCommands };
+export const editorCommands = {
+  nextOccurrence,
+  dropOccurrence,
+  allOccurrences,
+  fold: foldEnclosing,
+  unfold: unfoldCode,
+  foldAll,
+  unfoldAll,
+  format: formatCode,
+  duplicate,
+  moveLineUp,
+  moveLineDown,
+  extendSelection,
+  shrinkSelection,
+  ...lspCommands,
+};
 
 const writable = new Compartment();
 const annotations = new Compartment();
@@ -135,6 +152,7 @@ function create(box: Box, markers: boolean): EditorState {
       highlightActiveLineGutter(),
       drawSelection(),
       carets,
+      growing,
       history(),
       indentOnInput(),
       bracketMatching(),

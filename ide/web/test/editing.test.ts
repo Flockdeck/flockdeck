@@ -14,6 +14,7 @@ import { EditorView } from "@codemirror/view";
 import { addsCaret, carets, selectsColumn } from "../src/editor/carets.ts";
 import { editorCommands } from "../src/editor/CodeEditor.tsx";
 import { editorKeys } from "../src/editor/keys.ts";
+import { growing } from "../src/editor/grow.ts";
 import { settled, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -22,7 +23,7 @@ function editor(t: { after(f: () => void): void }, doc: string, head = 0, more: 
   const state = EditorState.create({
     doc,
     selection: { anchor: head },
-    extensions: [carets, codeFolding(), editorKeys(editorCommands, false), more],
+    extensions: [carets, growing, history(), codeFolding(), editorKeys(editorCommands, false), more],
   });
   const view = new EditorView({ state, parent: document.body });
   t.after(() => view.destroy());
@@ -162,4 +163,43 @@ test("a read-only editor and one without a server are not formatted", (t) => {
   assert.equal(press(locked, "KeyL", ctrlAltL).defaultPrevented, false);
   assert.equal(f.asked.length, 0);
   assert.equal(press(editor(t, "a"), "KeyL", ctrlAltL).defaultPrevented, false);
+});
+
+test("Ctrl+D duplicates the caret's line, or the selection after itself; one undo takes it back", (t) => {
+  const view = editor(t, "one\ntwo", 1);
+  assert.ok(press(view, "KeyD", { ctrlKey: true }).defaultPrevented);
+  assert.equal(view.state.sliceDoc(), "one\none\ntwo");
+  undo(view);
+  view.dispatch({ selection: { anchor: 4, head: 7 } });
+  press(view, "KeyD", { ctrlKey: true });
+  assert.equal(view.state.sliceDoc(), "one\ntwotwo");
+  assert.deepEqual(selected(view), [[7, 10]], "the copy is selected");
+});
+
+test("Alt+Shift+Up and Down move the caret's line", (t) => {
+  const view = editor(t, "a\nb\nc", 2);
+  press(view, "ArrowUp", { altKey: true, shiftKey: true });
+  assert.equal(view.state.sliceDoc(), "b\na\nc");
+  press(view, "ArrowDown", { altKey: true, shiftKey: true });
+  press(view, "ArrowDown", { altKey: true, shiftKey: true });
+  assert.equal(view.state.sliceDoc(), "a\nc\nb");
+});
+
+test("extend selection takes the word, what the brackets hold, then the brackets; shrink goes back step by step", (t) => {
+  const doc = "f(alpha, beta);";
+  const view = editor(t, doc, 4, javascript());
+  const grow = () => press(view, "ArrowRight", { altKey: true, shiftKey: true });
+  const text = () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
+  grow();
+  assert.equal(text(), "alpha");
+  grow();
+  assert.equal(text(), "alpha, beta");
+  grow();
+  assert.equal(text(), "(alpha, beta)");
+  press(view, "ArrowLeft", { altKey: true, shiftKey: true });
+  assert.equal(text(), "alpha, beta");
+  press(view, "ArrowLeft", { altKey: true, shiftKey: true });
+  assert.equal(text(), "alpha");
+  view.dispatch({ selection: { anchor: 10 } });
+  assert.ok(!press(view, "ArrowLeft", { altKey: true, shiftKey: true }).defaultPrevented, "moving the caret forgets the steps");
 });

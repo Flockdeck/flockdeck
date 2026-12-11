@@ -128,7 +128,7 @@ export function comboOf(e: Pressed, mac: boolean): string | undefined {
   return pressedCombo(e, mac);
 }
 
-const symbols: Record<string, string> = { Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Period: "." };
+const symbols: Record<string, string> = { Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
 
 export function comboLabel(combo: string, mac: boolean): string {
   const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
@@ -143,7 +143,8 @@ export function comboLabel(combo: string, mac: boolean): string {
  */
 export type EditorKey =
   | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format"
-  | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp";
+  | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
+  | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -168,6 +169,14 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
   // Ctrl+P, the JetBrains key, is Search here.
   { id: "signatureHelp", label: "Show the parameters of the call", keys: "Mod+Shift+Space" },
+  { id: "duplicate", label: "Duplicate the selection, or the line", keys: "Mod+KeyD" },
+  { id: "moveLineUp", label: "Move the line up", keys: "Alt+Shift+ArrowUp" },
+  { id: "moveLineDown", label: "Move the line down", keys: "Alt+Shift+ArrowDown" },
+  // Ctrl+W, the JetBrains key, closes a browser tab before the page sees it,
+  // so it works only where the page has its own window. Alt+Shift+Right and
+  // Left work everywhere. On a Mac, Option+Up and Down as in JetBrains IDEs.
+  { id: "extendSelection", label: "Extend the selection", keys: "Alt+Shift+ArrowRight", mac: "Alt+ArrowUp", also: ["Mod+KeyW"] },
+  { id: "shrinkSelection", label: "Shrink the selection", keys: "Alt+Shift+ArrowLeft", mac: "Alt+ArrowDown", also: ["Mod+Shift+KeyW"] },
 ];
 
 /** The keys of one of the editor's own actions, on this platform. */
