@@ -1,7 +1,7 @@
 import { useContext, useRef } from "preact/hooks";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
-import { refusedText, versionText } from "../../devices/model.ts";
+import { limitText, refusedText, versionText } from "../../devices/model.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import type { Trouble } from "../../net/remote/connect.ts";
 import { clock } from "../../app/time.ts";
@@ -16,6 +16,7 @@ const lastSeenLine = (seen: Date | undefined) =>
 export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
   if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
+  if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
   return [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }
 

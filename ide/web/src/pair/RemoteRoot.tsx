@@ -9,6 +9,7 @@ import { widthClass } from "../app/layout.ts";
 import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
+import { limitText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
@@ -21,6 +22,9 @@ import { CodeStep } from "./CodeStep.tsx";
 import { parseFragment, parseLink, type PairLink } from "./link.ts";
 import { enrolPasskey } from "./passkey.ts";
 import { Adaptive } from "../phone/app/Adaptive.tsx";
+import { onPushTap, tapIsFor, type Tap } from "../phone/app/pushTap.ts";
+import { pushBrowser, unsubscribe } from "../notify/push.ts";
+import { usePush } from "../notify/usePush.ts";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "./pairing.ts";
 
 type Screen =
@@ -34,15 +38,32 @@ type Incoming = Store<{ fragment: string | undefined }>;
 
 export const incomingLinks = (fragment: string | undefined): Incoming => createStore<{ fragment: string | undefined }>({ fragment });
 
+/** Marks the address as opened by a tap, for the window of the machine opened next. */
+const markTap = () => history.replaceState(null, "", location.pathname + "?from=push" + location.hash);
+
 /**
- * fromPush: the page was opened by a tap on a notification. The push does not
- * say which machine sent it, so the only machine opens at once; with more, the
- * list says one of them needs you. The window takes the mark out of the address.
+ * tap: the page was opened by a tap on a notification. The machine it names
+ * opens at once, or the only one; with more and none named, the list says one
+ * of them needs you. The window takes the mark out of the address.
  */
-export function RemoteRoot({ remote, incoming, fromPush = false }: { remote: Remote; incoming: Incoming; fromPush?: boolean }) {
+export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming: Incoming; tap?: Tap }) {
   const [screen, setScreen] = useState<Screen>({ at: "machines" });
   // Once a machine is open, Back shows the list as it always does.
-  const [tapped, setTapped] = useState(fromPush);
+  const [tapped, setTapped] = useState(tap);
+  const open = (machine: Machine, fromTap = false) => {
+    if (fromTap) markTap();
+    setTapped(undefined);
+    setScreen({ at: "machine", machine });
+  };
+  // A tap while the list is up opens its machine. One over a machine is that window's to handle.
+  useEffect(
+    () =>
+      onPushTap((t) => {
+        if (screen.at !== "machines" || !t.machine) return;
+        void remote.vault.machine(t.machine).then((m) => m && open(m, true), () => {});
+      }),
+    [screen.at],
+  );
   const { fragment } = useStore(incoming);
   const [badLink, setBadLink] = useState(false);
 
@@ -63,10 +84,10 @@ export function RemoteRoot({ remote, incoming, fromPush = false }: { remote: Rem
         <Machines
           remote={remote}
           badLink={badLink}
-          fromPush={tapped}
+          tap={tapped}
           onLink={(link) => (setBadLink(false), setScreen({ at: "name", link }))}
           onResume={(m) => setScreen({ at: "pairing", pairing: resumePairing(remote, m) })}
-          onOpen={(machine) => (setTapped(false), setScreen({ at: "machine", machine }))}
+          onOpen={(machine) => open(machine)}
         />
       );
     case "name":
@@ -83,19 +104,20 @@ export function RemoteRoot({ remote, incoming, fromPush = false }: { remote: Rem
           onLeave={() => (screen.pairing.stop(), home())}
           onDone={async (id) => {
             const machine = await remote.vault.machine(id);
-            if (machine) setScreen({ at: "machine", machine });
+            if (!machine) throw new Error("the paired machine is not stored");
+            setScreen({ at: "machine", machine });
           }}
         />
       );
     case "machine":
-      return <Connected key={screen.machine.id} remote={remote} machine={screen.machine} onLeave={home} />;
+      return <Connected key={screen.machine.id} remote={remote} machine={screen.machine} onLeave={home} onSwitch={(m) => open(m, true)} />;
   }
 }
 
 function Machines(p: {
   remote: Remote;
   badLink: boolean;
-  fromPush: boolean;
+  tap: Tap | undefined;
   onLink: (l: PairLink) => void;
   onResume: (m: Machine) => void;
   onOpen: (m: Machine) => void;
@@ -109,7 +131,14 @@ function Machines(p: {
       ([machines, pending]) => (setHeld({ machines, pending }), machines),
       () => (setError("Could not open browser storage. Pair from a normal window, not a private one."), []),
     );
-  useEffect(() => void load().then((machines) => p.fromPush && machines.length === 1 && p.onOpen(machines[0]!)), []);
+  useEffect(
+    () =>
+      void load().then((machines) => {
+        const tapped = p.tap && (machines.find((m) => m.id === p.tap!.machine) ?? (machines.length === 1 ? machines[0] : undefined));
+        if (tapped) p.onOpen(tapped);
+      }),
+    [],
+  );
   const add = () => {
     const link = parseLink(pasted);
     if (link) p.onLink(link);
@@ -119,7 +148,7 @@ function Machines(p: {
     <main class="remote-page">
       <h1>Flockdeck</h1>
       {p.badLink && <Banner tone="error" title="That pairing link is incomplete. Make a new one." />}
-      {p.fromPush && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these machines needs you. Open it to see what." />}
+      {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these machines needs you. Open it to see what." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
           <Button variant="primary" onClick={() => p.onOpen(m)}>
@@ -139,7 +168,7 @@ function Machines(p: {
       {forgetting && (
         <Banner tone="warning" title={`Forget ${forgetting.name}? You will need a new pairing link.`}>
           <div class="remote-actions">
-            <Button variant="danger" onClick={() => void p.remote.vault.forget(forgetting.id).then(() => (setForgetting(undefined), load()))}>
+            <Button variant="danger" onClick={() => void forgetMachine(p.remote, forgetting.id).then(() => (setForgetting(undefined), load()))}>
               Forget this machine
             </Button>
             <Button onClick={() => setForgetting(undefined)}>Cancel</Button>
@@ -181,15 +210,18 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
   );
 }
 
-export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: string) => void }) {
+/** onDone opens the paired machine, and rejects if it cannot. */
+export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: string) => Promise<void> }) {
   const [state, setState] = useState<PairState>(p.pairing.state);
+  const [unopened, setUnopened] = useState(false);
   useEffect(() => {
     const off = p.pairing.watch(setState);
     setState(p.pairing.state);
     return off;
   }, [p.pairing]);
+  const open = (id: string) => p.onDone(id).then(() => setUnopened(false), () => setUnopened(true));
   useEffect(() => {
-    if (state.step === "done") p.onDone(state.id);
+    if (state.step === "done") void open(state.id);
   }, [state.step]);
   const page = (title: string, ...body: preact.ComponentChildren[]) => (
     // Keyed by step, so no button's focus carries over into the next one.
@@ -226,7 +258,16 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
         </div>,
       );
     case "done":
-      return page(`Paired with ${state.machine}`);
+      return page(
+        `Paired with ${state.machine}`,
+        unopened && <p>This page could not open {state.machine}. Go back and open it from your machines.</p>,
+        <div class="remote-actions">
+          <Button variant="primary" onClick={() => void open(state.id)}>
+            Continue
+          </Button>
+          {unopened && back}
+        </div>,
+      );
     case "failed":
       return page(
         "Pairing failed",
@@ -250,14 +291,22 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
   }
 }
 
-function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Machine; onLeave: () => void }) {
+/** Forgets a machine here, and ends its push subscription, so it can no longer notify this browser. */
+async function forgetMachine(remote: Remote, id: string): Promise<void> {
+  const browser = pushBrowser();
+  if (browser) await unsubscribe(browser, id, localStorage).catch(() => {});
+  await remote.vault.forget(id);
+}
+
+/** onSwitch: a tap on another machine's notification opens that machine. */
+function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; machine: Machine; onLeave: () => void; onSwitch: (m: Machine) => void }) {
   const live = useMemo(() => {
     const trouble = createStore<{ is: Trouble }>({ is: undefined });
     const transport = createClient(
       remoteConnect(remote, machine, (is) => trouble.set({ is })),
       { backoff: remote.secure.backoff() },
     );
-    return { trouble, app: new Controller(transport, localStorage, innerWidth) };
+    return { trouble, app: new Controller(transport, localStorage, innerWidth, machine.name) };
   }, [machine.id]);
   useEffect(() => {
     const stop = retryOnReturn(window, () => live.app.transport.retryNow());
@@ -275,9 +324,22 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     if (live.app.buffers.dirty().length === 0) onLeave();
     else setAsking({ title: "Leave this machine?", text: "Unsaved text will be lost.", action: "Leave", run: onLeave });
   };
+  usePush(live.app, machine.id);
+  useEffect(
+    () =>
+      onPushTap((t) => {
+        if (tapIsFor(t, machine.id)) return;
+        void remote.vault.machine(t.machine!).then((other) => {
+          if (!other) return;
+          if (live.app.buffers.dirty().length === 0) onSwitch(other);
+          else setAsking({ title: `Open ${other.name}?`, text: `Unsaved text on ${machine.name} will be lost.`, action: "Open", run: () => onSwitch(other) });
+        }, () => {});
+      }),
+    [],
+  );
   const name = machine.name;
   const forget = () =>
-    setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void remote.vault.forget(machine.id).then(onLeave) });
+    setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void forgetMachine(remote, machine.id).then(onLeave) });
   const stop = is === "host_key";
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
@@ -287,7 +349,9 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
         ? [`${name} refused this device`, "If this device was revoked, pair it again. Still retrying."]
         : is === "pending"
           ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
-          : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, ""];
+          : is === "limit"
+            ? [`Cannot reach ${name}`, `${limitText} Trying again.`]
+            : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, ""];
   const ask = asking && (
     <Dialog
       title={asking.title}
@@ -324,7 +388,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable") && widthClass(innerWidth) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "limit") && widthClass(innerWidth) === "phone";
   if (!everConnected && !plain)
     return (
       <>
@@ -334,7 +398,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     );
   return (
     <App.Provider value={live.app}>
-      <RemoteContext.Provider value={{ leave, forget, trouble: is, granting: grant }}>
+      <RemoteContext.Provider value={{ machineId: machine.id, leave, forget, trouble: is, granting: grant }}>
         <Adaptive desk={() => <Shell />} />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <div class="remote-over">{screen}</div>}

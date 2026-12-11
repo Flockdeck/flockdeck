@@ -11,6 +11,8 @@ export const sealedText =
   "Terminal, file and git traffic is encrypted end to end.";
 
 interface RemoteInfo {
+  /** The paired machine's id, as the vault keeps it. */
+  machineId: string;
   /** Back to the list of machines. */
   leave(): void;
   /** Asks, then deletes this machine's keys here and goes back to the list. */

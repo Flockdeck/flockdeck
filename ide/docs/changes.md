@@ -19,6 +19,25 @@ Flockdeck/flockdeck.
   message, and the Stashes tab pops, applies or drops them. Local history
   keeps the files each of these may write over before git runs. A watching
   device sees none of it.
+- The window that typed into a terminal last sets its size. Another
+  window no longer resizes it by opening it: it shows the same columns in
+  smaller text, down to 10 px, then scrolls sideways, and says the terminal
+  is sized by another window until you type there.
+- Each paired machine has its own push subscription on a phone. A tap
+  opens the machine that sent it, a machine's notifications are cleared
+  once nothing there waits, forgetting a machine stops its notifications,
+  and a subscription the browser renewed is handed to the machine again.
+- A second wait within a minute of a notification is told when the minute
+  is up instead of not at all, finished and waiting notifications no
+  longer hold each other back, and no notification is sent for a session
+  you have on screen.
+- On the phone: select and copy terminal text, find in the terminal, Ctrl,
+  Backspace and New line keys, rename and end a session, and a Latest
+  button that also follows each send.
+- The pairing poll rests while the page is hidden and backs off while the
+  relay cannot be reached, an expired pairing leaves the list, a relay
+  limit is told apart from a machine that is off, and the phone names the
+  machine before its first connection.
 - A remote window that cannot reach its machine, or that the machine
   refused, can choose another machine, and forget one that refused it,
   on the phone and on the desktop. Before, the phone offered only Retry.

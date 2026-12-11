@@ -103,7 +103,14 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		if err != nil {
 			return proto.Empty{}, err
 		}
-		return proto.Empty{}, t.Resize(p.Cols, p.Rows)
+		changed, err := t.Resize(p.Cols, p.Rows, p.By)
+		if err != nil || !changed {
+			return proto.Empty{}, err
+		}
+		// Every window learns the size, so one that did not set it can fit it.
+		info := t.Info()
+		srv.Broadcast("term.resized", proto.TermResized{ID: info.ID, Cols: info.Cols, Rows: info.Rows, By: info.SizedBy})
+		return proto.Empty{}, nil
 	}))
 	srv.Handle("term.close", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		t, err := m.Get(p.ID)

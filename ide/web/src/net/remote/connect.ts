@@ -6,7 +6,7 @@ import { codeOf, type Channel, type Dialing, type Secure } from "./secure.ts";
 import type { Machine, Vault } from "./vault.ts";
 
 /** What the last attempt ran into (ide/docs/channel.md section 4.8). */
-export type Trouble = "unreachable" | "refused" | "pending" | "version" | "host_key" | undefined;
+export type Trouble = "unreachable" | "limit" | "refused" | "pending" | "version" | "host_key" | undefined;
 
 export interface Remote {
   secure: Secure;
@@ -48,7 +48,8 @@ export async function carry(tunnel: Tunnel, dialing: Dialing, holding: (d: Diali
 export function troubleOf(error: unknown): Trouble {
   if (error instanceof RelayError) {
     // Nothing the relay says is a reason to delete anything.
-    return error.code === 4001 ? "refused" : "unreachable";
+    if (error.code === 4001) return "refused";
+    return error.code === 4008 ? "limit" : "unreachable";
   }
   const code = codeOf(error);
   if (code === "host_key" || code === "version" || code === "pending" || code === "refused") return code;

@@ -86,7 +86,7 @@ func TestOutputExitAndReplayAfterExit(t *testing.T) {
 	if _, err := tm.Write([]byte("x")); !errors.As(err, &pe) || pe.Code != proto.CodeNotFound {
 		t.Errorf("write after exit: %v", err)
 	}
-	if err := tm.Resize(100, 40); err != nil {
+	if _, err := tm.Resize(100, 40, "w"); err != nil {
 		t.Errorf("resize after exit: %v", err)
 	}
 }
@@ -99,13 +99,21 @@ func TestInputAndResize(t *testing.T) {
 	}
 	tm := startT(t, m, argv)
 	r := attach(tm)
-	if err := tm.Resize(120, 33); err != nil {
-		t.Fatal(err)
+	if changed, err := tm.Resize(120, 33, "phone"); err != nil || !changed {
+		t.Fatal(changed, err)
 	}
-	if info := tm.Info(); info.Cols != 120 || info.Rows != 33 || info.ID == "" || info.Title == "" {
+	if info := tm.Info(); info.Cols != 120 || info.Rows != 33 || info.ID == "" || info.Title == "" || info.SizedBy != "phone" {
 		t.Errorf("info %+v", info)
 	}
-	if err := tm.Resize(0, 5); err == nil {
+	// Another window that types takes the size over at the same size: the
+	// others are told, and nothing is told twice.
+	if changed, _ := tm.Resize(120, 33, "desk"); !changed || tm.Info().SizedBy != "desk" {
+		t.Errorf("the same size from another window: changed %v, info %+v", changed, tm.Info())
+	}
+	if changed, _ := tm.Resize(120, 33, "desk"); changed {
+		t.Error("the same size from the same window was a change")
+	}
+	if _, err := tm.Resize(0, 5, "desk"); err == nil {
 		t.Error("a width of 0 was accepted")
 	}
 	// The arithmetic makes the answer differ from the echo of what was typed.

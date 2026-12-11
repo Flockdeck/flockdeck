@@ -365,6 +365,13 @@ p {
 .xterm-host {
   position: absolute;
   inset: 0;
+  /* Another window's columns, past the smallest text, scroll sideways. */
+  overflow-x: auto;
+}
+.term-sized {
+  margin: 0;
+  padding: var(--s-2) var(--s-8);
+  font-size: 12px;
 }
 
 .dock-wrap {

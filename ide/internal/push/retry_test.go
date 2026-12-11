@@ -60,25 +60,20 @@ func retrying(t *testing.T, relay Relay) (*Service, *bytes.Buffer, func(time.Dur
 }
 
 // A push the relay could not take is sent again, and counts as sent only
-// once it went: until then, and for a minute after, nothing more is sent.
+// once it went. Another within the minute after waits for the minute to end.
 func TestPushIsRetriedUntilItGoes(t *testing.T) {
 	relay := &flakyRelay{fails: 2, err: later{errors.New("the relay could not be reached")}}
-	s, logged, advance := retrying(t, relay)
+	s, logged, _ := retrying(t, relay)
 	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
 	s.Wait()
 	if relay.count() != 3 || logged.Len() != 0 {
 		t.Fatalf("tried %d times, logged %q", relay.count(), logged)
 	}
+	sent := s.now()
 	s.Observe("session.changed", proto.Session{ID: "2", State: proto.StateWaiting})
 	s.Wait()
-	if relay.count() != 3 {
-		t.Fatal("sent again within the minute")
-	}
-	advance(between)
-	s.Observe("session.changed", proto.Session{ID: "3", State: proto.StateWaiting})
-	s.Wait()
-	if relay.count() != 4 {
-		t.Fatalf("tried %d times", relay.count())
+	if relay.count() != 4 || s.now().Sub(sent) < between {
+		t.Fatalf("tried %d times, %v after the last", relay.count(), s.now().Sub(sent))
 	}
 }
 

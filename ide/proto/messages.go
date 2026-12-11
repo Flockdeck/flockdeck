@@ -225,6 +225,9 @@ type Terminal struct {
 	Title string `json:"title"`
 	Cols  int    `json:"cols"`
 	Rows  int    `json:"rows"`
+	// SizedBy is the window that set the size last, as it named itself in
+	// term.resize. Empty until one has.
+	SizedBy string `json:"sizedBy,omitempty"`
 }
 
 // TermList is the shells of a project's checkouts, oldest first. A session's
@@ -253,6 +256,17 @@ type TermResizeParams struct {
 	ID   string `json:"id"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
+	// By is an id the window chose for itself. The window that typed last
+	// sizes a terminal; the others fit what it chose.
+	By string `json:"by,omitempty"`
+}
+
+// TermResized says a terminal's size, or the window that sets it, changed.
+type TermResized struct {
+	ID   string `json:"id"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
+	By   string `json:"by,omitempty"`
 }
 
 // SessionList is the sessions of the host.

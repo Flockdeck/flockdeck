@@ -6,6 +6,7 @@ import { useApp, useAppPick, useEpoch } from "../app/ctx.ts";
 import { Loading, useMenu } from "../app/bits.tsx";
 import { terminalItems } from "./menu.ts";
 import { terminal } from "./terminals.ts";
+import { sizedElsewhereText } from "./fit.ts";
 
 export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   const app = useApp();
@@ -14,6 +15,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(false);
+  const [elsewhere, setElsewhere] = useState(false);
   const epoch = useEpoch(conn);
 
   useEffect(() => {
@@ -22,10 +24,12 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
     setReady(false);
     const off = t.onError(setError);
     const offReady = t.onReady(() => setReady(true));
+    const offSized = t.onSizedElsewhere(setElsewhere);
     const unmount = t.mount(box.current!);
     return () => {
       off();
       offReady();
+      offSized();
       unmount();
     };
   }, [p.id, epoch, everConnected]);
@@ -35,6 +39,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
       {error && <Placeholder>{error}</Placeholder>}
       {!ready && !error && <Loading text={p.kind === "claude" ? "Loading terminal..." : "Starting shell..."} />}
       <div class="term-box" ref={box} />
+      {elsewhere && <p class="term-sized muted">{sizedElsewhereText(!app.readOnly)}</p>}
       {menu.node}
     </div>
   );

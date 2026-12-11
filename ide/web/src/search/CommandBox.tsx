@@ -12,7 +12,7 @@ import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from ".
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
-import { heldTerminal } from "../term/held.ts";
+import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useStore } from "../app/store.ts";
 import { fileKey } from "../files/buffers.ts";
@@ -110,7 +110,7 @@ function FindInTerminal({ focus }: { focus: boolean }) {
         }}
       />
       <span class="muted" aria-live="polite">
-        {query && count ? (count[1] === 0 ? "No matches" : `${count[0] + 1} of ${count[1]}`) : ""}
+        {matchText(query, count)}
       </span>
     </div>
   );

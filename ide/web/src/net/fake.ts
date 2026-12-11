@@ -113,6 +113,8 @@ export class FakeHost {
   notGit = false;
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
+  /** What a window last said it shows, by push.showing. */
+  showing: string[] | undefined;
   /** Methods that fail with unavailable, as a host that is busy or going away. */
   failing = new Set<string>();
   #links = new Set<Link>();
@@ -679,9 +681,13 @@ export class FakeHost {
         terminal().input += p.data;
         after.push(() => this.output(p.id, p.data === "\r" ? "\r\n$ " : p.data));
         return {};
-      case "term.resize":
-        Object.assign(terminal(), { cols: p.cols, rows: p.rows });
+      case "term.resize": {
+        const t = terminal();
+        if (t.cols === p.cols && t.rows === p.rows && t.sizedBy === p.by) return {};
+        Object.assign(t, { cols: p.cols, rows: p.rows, sizedBy: p.by });
+        after.push(() => this.emit("term.resized", { id: t.id, cols: t.cols, rows: t.rows, by: p.by }));
         return {};
+      }
       case "term.close":
         this.terminals.delete(terminal().id);
         return {};
@@ -691,6 +697,9 @@ export class FakeHost {
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
       case "push.status":
         return this.push;
+      case "push.showing":
+        this.showing = p.sessions;
+        return {};
       case "push.unsubscribe":
         this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
         return {};

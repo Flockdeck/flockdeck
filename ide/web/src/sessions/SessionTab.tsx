@@ -7,7 +7,7 @@ import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
-import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach } from "./actions.ts";
+import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd } from "./actions.ts";
 import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
@@ -149,7 +149,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
         <Button disabledReason={why} onClick={() => restart(app, s)}>
           {s.state === "exited" ? "Resume" : "Restart"}
         </Button>
-        <Button variant="danger" disabledReason={why ?? (s.state === "exited" ? "The session has exited" : undefined)} onClick={() => end(app, s)}>
+        <Button variant="danger" disabledReason={why ?? whyNoEnd(s)} onClick={() => end(app, s)}>
           End session
         </Button>
       </div>

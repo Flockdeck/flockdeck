@@ -3,7 +3,8 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { useCurrent } from "../../app/store.ts";
-import { useAppPick } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
+import { reportShowing } from "../../notify/showing.ts";
 import { lazy } from "../../app/lazy.tsx";
 import { answerAsks, takePushTap } from "./pushTap.ts";
 
@@ -11,7 +12,9 @@ const PhoneShell = lazy(() => import("./PhoneShell.tsx").then((m) => m.PhoneShel
 
 /** The desktop window, or the companion on a narrow screen. */
 export function Adaptive(p: { desk: () => ComponentChildren }) {
+  const app = useApp();
   const { width } = useAppPick("width");
+  useEffect(() => reportShowing(app, document), [app]);
   const [full, setFull] = useState(false);
   // The mark of a page opened by a tap leaves the address whichever client
   // is shown; only the phone acts on it.
