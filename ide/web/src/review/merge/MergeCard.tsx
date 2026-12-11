@@ -7,6 +7,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../app/dockfocus.ts";
 import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../model.ts";
 import { useChecks, useMerge } from "../use.ts";
+import { useOnScreen } from "../../app/onscreen.ts";
 import { ConflictRegions } from "./Regions.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
@@ -16,12 +17,14 @@ const short = (commit: string) => commit.slice(0, 7);
 export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
   const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
-  const { value: merge, error, setError, again: read } = useMerge(checkout);
-  const checks = useChecks(checkout).value;
+  const card = useRef<HTMLDivElement>(null);
+  // A card scrolled away, as on the phone's list of them, reads once shown.
+  const away = !useOnScreen(card);
+  const { value: merge, error, setError, again: read } = useMerge(checkout, { paused: away });
+  const checks = useChecks(checkout, { paused: away }).value;
   const [done, setDone] = useState<string>();
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
-  const card = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
 
   // The dialog hands focus back to the Merge button, which a merge disables.

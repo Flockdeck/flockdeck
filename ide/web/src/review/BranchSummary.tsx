@@ -13,8 +13,8 @@ import "./review.css";
 export type SummaryLink = { label: string; run: () => void };
 
 export function BranchSummaryView(p: { projectId: string; checkout: string; links: SummaryLink[] }) {
-  const { value: s, error } = useBranchSummary(p.checkout, p.projectId);
-  const checks = useChecks(p.checkout, p.projectId).value;
+  const { value: s, error } = useBranchSummary(p.checkout, { project: p.projectId });
+  const checks = useChecks(p.checkout, { project: p.projectId }).value;
   if (!s) return error ? <ErrorText>{error}</ErrorText> : <Loading text="Reading the branch..." />;
   if (s.total === 0) return <Placeholder>{branchLine(s)}.</Placeholder>;
   const earlier = s.total - s.commits.length;

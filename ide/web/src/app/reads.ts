@@ -1,0 +1,81 @@
+// Keeping what views read from the host down when the host is busy: reads
+// asked for together are made once, and a view reads once for a burst of
+// events.
+
+const flying = new WeakMap<object, Map<string, Promise<unknown>>>();
+
+/**
+ * The read named key, shared with any other view of owner that asks for it
+ * while it is under way. A read asked for after it ends is made again.
+ */
+export function shared<T>(owner: object, key: string, read: () => Promise<T>): Promise<T> {
+  let reads = flying.get(owner);
+  if (!reads) flying.set(owner, (reads = new Map()));
+  const under = reads.get(key);
+  if (under) return under as Promise<T>;
+  const p = read().finally(() => reads.delete(key));
+  reads.set(key, p);
+  return p;
+}
+
+// Reads that fall due together start in one task, so that those of one
+// thing share a call before any reply comes.
+let due: (() => void)[] = [];
+function start(run: () => void): void {
+  if (due.length === 0) {
+    setTimeout(() => {
+      const now = due;
+      due = [];
+      now.forEach((f) => f());
+    }, 0);
+  }
+  due.push(run);
+}
+
+export interface Coalesced {
+  /** Asks for a read: at once when the last was gap ago, else once when it is. */
+  soon(): void;
+  stop(): void;
+}
+
+/**
+ * Reads for events: the first of a burst reads at once, and those that come
+ * while it is under way, or within gap ms of it, read once more after.
+ */
+export function coalesce(run: () => Promise<unknown>, gap: number, now = () => Date.now()): Coalesced {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = -Infinity;
+  let busy = false;
+  let again = false;
+  let stopped = false;
+  const fire = async () => {
+    timer = undefined;
+    if (stopped) return;
+    busy = true;
+    last = now();
+    try {
+      await run();
+    } finally {
+      busy = false;
+      if (again && !stopped) {
+        again = false;
+        soon();
+      }
+    }
+  };
+  const soon = () => {
+    if (stopped || timer !== undefined) return;
+    if (busy) {
+      again = true;
+      return;
+    }
+    timer = setTimeout(() => start(() => void fire()), Math.max(0, last + gap - now()));
+  };
+  return {
+    soon,
+    stop: () => {
+      stopped = true;
+      clearTimeout(timer);
+    },
+  };
+}

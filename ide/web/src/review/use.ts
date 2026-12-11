@@ -6,14 +6,20 @@ import { stoppedWorking, vcsTouches } from "./model.ts";
 
 type At = { projectId: string; checkout: string };
 
+// Views of one checkout's review read it with one call; name is the read's.
+// Paused, as when scrolled away, events read nothing until it is shown. The
 // project is the current one unless named.
-function useReview<T>(checkout: string, skip: boolean, read: (at: At) => Promise<T>, project?: string) {
+type Opts = { paused?: boolean; project?: string };
+
+function useReview<T>(checkout: string, skip: boolean, name: string, read: (at: At) => Promise<T>, { paused = false, project }: Opts = {}) {
   const app = useApp();
   const picked = useAppPick("projectId", "projects", "sessions");
   const projectId = project ?? picked.projectId;
   const at = { projectId: projectId!, checkout };
   return useLoad(() => read(at), [projectId, checkout], {
     skip: skip || !projectId,
+    share: `${name}\n${projectId}\n${checkout}`,
+    paused,
     follow: (again) => {
       const root = () => app.project?.root ?? "";
       // A commit in this checkout, or a change to the branch it merges into,
@@ -29,19 +35,19 @@ function useReview<T>(checkout: string, skip: boolean, read: (at: At) => Promise
   });
 }
 
-export function useChecks(checkout: string, project?: string) {
+export function useChecks(checkout: string, opts: Opts = {}) {
   const app = useApp();
-  return useReview<ChecksState>(checkout, false, (at) => app.transport.call("checks.get", at), project);
+  return useReview<ChecksState>(checkout, false, "checks.get", (at) => app.transport.call("checks.get", at), opts);
 }
 
 /** What the checkout's branch holds that the project folder's does not. A watcher may read it. */
-export function useBranchSummary(checkout: string, project?: string) {
+export function useBranchSummary(checkout: string, opts: Opts = {}) {
   const app = useApp();
-  return useReview<BranchSummary>(checkout, false, (at) => app.transport.call("vcs.branchSummary", at), project);
+  return useReview<BranchSummary>(checkout, false, "vcs.branchSummary", (at) => app.transport.call("vcs.branchSummary", at), opts);
 }
 
 /** Merging is the Owner's, so a watcher reads nothing. */
-export function useMerge(checkout: string) {
+export function useMerge(checkout: string, opts: Opts = {}) {
   const app = useApp();
-  return useReview<MergeState>(checkout, app.watchOnly, (at) => app.transport.call("vcs.mergePreview", at));
+  return useReview<MergeState>(checkout, app.watchOnly, "vcs.mergePreview", (at) => app.transport.call("vcs.mergePreview", at), opts);
 }
