@@ -95,6 +95,10 @@ Fixes:
   repository that set rebase.updateRefs had git move every other branch
   pointing into the rebased commits too, a copy kept as a backup among
   them.
+- The merge card, on the computer and the phone, counts the checks that
+  passed, failed, are running and have not run, and says when they ran on
+  another commit than the head. It showed only the first reason a merge
+  was blocked. The confirmation's Checks line counts them the same way.
 
 ## v1.0.10 (11 December 2026)
 

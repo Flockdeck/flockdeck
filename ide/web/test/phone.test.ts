@@ -497,3 +497,19 @@ test("the phone says how each worktree merges, makes a worktree, and prunes a st
   await settled(() => button(dialog(), "Prune").click());
   await until(() => host.calls.some((c) => c.method === "vcs.worktrees.prune"));
 });
+
+test("the merge card counts each check's outcome beside why the merge is blocked", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/side", branch: "side", ahead: 1 });
+  const run = (name: string, exit: number) => ({ projectId: "p", commit: host.merge.commit, name, command: "x", exit, startedAt: "", logFile: name });
+  host.checks = { present: true, allowed: true, commit: host.merge.commit, dirty: false, checks: [{ name: "test", command: "x" }, { name: "lint", command: "y" }], runs: [run("test", 0), run("lint", 1)] };
+  host.merge = { ...host.merge, blocked: "lint failed." };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => /Checks: 1 passed, 1 failed/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /Blocked: lint failed\./);
+});

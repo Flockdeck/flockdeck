@@ -7,7 +7,7 @@ import { Button, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
-import { branchFiles, checkCounts, runOf, selfMerge, status } from "./model.ts";
+import { branchFiles, mergeChecksText, runOf, selfMerge, status } from "./model.ts";
 import { useChecks, useMerge } from "./use.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
@@ -205,7 +205,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
           {merge.files}, +{merge.added} −{merge.removed}
         </dd>
         <dt>Checks</dt>
-        <dd>{checks ? checkCounts(checks) : "..."}</dd>
+        <dd>{checks ? mergeChecksText(checks, merge.commit) : "..."}</dd>
         <dt>Confirmed by</dt>
         <dd>you, at {remote ? "this device" : "this computer"}</dd>
       </dl>

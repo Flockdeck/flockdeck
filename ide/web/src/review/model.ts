@@ -106,14 +106,25 @@ export function checkCounts(s: ChecksState): string {
     .join(", ");
 }
 
+/**
+ * How a merge's checks went, for its card and its confirmation alike: each
+ * outcome counted, and the commit they ran on when it is not the head.
+ */
+export function mergeChecksText(s: ChecksState, head: string): string {
+  const counts = checkCounts(s);
+  if (s.checks.length === 0 || s.runs.length === 0 || s.commit === head) return counts;
+  return `${counts}; checks ran on ${s.commit.slice(0, 7)}, not the head`;
+}
+
 /** The merge table: exactly what will be merged, and from where. */
 export function mergeFacts(
-  m: { commit: string; subject: string; passed: number; into: string; intoCommit: string },
+  m: { commit: string; subject: string; into: string; intoCommit: string },
   from: string,
+  checks: ChecksState | undefined,
 ): [string, string][] {
   return [
     ["Commit", `${m.commit.slice(0, 7)} ${m.subject}`],
-    ["Checks", m.passed ? `${m.passed} passed on this commit` : "none for this project"],
+    ["Checks", checks ? mergeChecksText(checks, m.commit) : "Not read"],
     ["Into", `${m.into} at ${m.intoCommit.slice(0, 7)}`],
     ["Confirming from", from],
   ];

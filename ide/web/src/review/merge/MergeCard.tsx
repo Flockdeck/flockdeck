@@ -5,8 +5,8 @@ import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../app/dockfocus.ts";
-import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
-import { useMerge } from "../use.ts";
+import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../model.ts";
+import { useChecks, useMerge } from "../use.ts";
 import { ConflictRegions } from "./Regions.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
@@ -17,6 +17,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
   const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
   const { value: merge, error, setError, again: read } = useMerge(checkout);
+  const checks = useChecks(checkout).value;
   const [done, setDone] = useState<string>();
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
@@ -44,7 +45,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
         kind: "confirm",
         title: `Merge ${visible(shown.branch)} into ${visible(shown.into)}?`,
         text: "",
-        facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer"),
+        facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer", checks),
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
         action: "Merge",
         busy: "Merging...",
@@ -84,6 +85,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
             Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
           </span>
         )}
+        {checks && <span class="muted">Checks: {mergeChecksText(checks, merge.commit)}</span>}
         {/* After a merge there is nothing left to merge, which is no news. */}
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}
         {warning && <ErrorText as="span">{warning}</ErrorText>}
