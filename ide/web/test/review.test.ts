@@ -161,3 +161,39 @@ test("undoing a hunk of the branch asks first, then names the hunk as it was sho
     ["/work/orchard-wt/side", "n.txt", 1, " 14\n-15\n+fifteen\n 16", host.merge.intoCommit, host.merge.commit],
   );
 });
+
+test("undoing a hunk while a session runs in the worktree asks a second time", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const { Dialogs } = await import("../src/app/Overlays.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: undoDiff };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, [h(BranchDiff, { checkout: "/work/orchard-wt/side" }), h(Dialogs, {})]));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.querySelectorAll(".branch-hunk-bar button").length === 2);
+  await settled(() => view.root.querySelector<HTMLButtonElement>(".branch-hunk-bar button")!.click());
+  const dialog = () => view.root.querySelector("[role=dialog]")!;
+  const press = (label: string) => [...dialog().querySelectorAll("button")].find((b) => b.textContent === label)!.click();
+  // Started while the first dialog is up: it still counts.
+  const agent = host.addSession(p.id, "Agent", { state: "working", checkout: "/work/orchard-wt/side" });
+  app.store.set((st) => ({ sessions: [...(st.sessions ?? []), agent] }));
+  await settled(() => press("Undo change"));
+  await until(() => /while Agent is running/.test(dialog()?.textContent ?? ""));
+  assert.equal(host.calls.some((c) => c.method === "vcs.undoHunk"), false, "undone without the second confirmation");
+  await settled(() => press("Undo anyway"));
+  await until(() => host.calls.some((c) => c.method === "vcs.undoHunk"));
+});

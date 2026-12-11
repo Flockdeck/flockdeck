@@ -8,6 +8,7 @@ import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { ignoredText } from "./model.ts";
+import { confirmWhileRunning, runningIn } from "./running.ts";
 
 /** The project's branches, read again after a git change. */
 export const useBranches = (app: Controller, projectId: string | undefined): string[] =>
@@ -32,7 +33,7 @@ export function treeActions(app: Controller, c: TreeContext) {
   const { projectId, list, branches } = c;
   const why = app.whyReadOnly;
   const again = () => app.forecast.load(projectId);
-  const here = (w: Worktree, sessions = c.sessions) => sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === w.path);
+  const here = (w: Worktree, sessions = c.sessions) => runningIn(sessions, projectId, w.path);
   const isBranch = (w: Worktree) => !w.main && !w.prunable;
   /** A worktree by its branch, as the overlap and merge order name it. */
   const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
@@ -85,39 +86,22 @@ export function treeActions(app: Controller, c: TreeContext) {
   // takes a second confirmation.
   const rebase = (w: Worktree) => {
     const name = checkoutName({ checkout: w.path });
-    // The sessions running in the tree now, not when the page last drew.
-    const runningNow = () => here(w, app.store.get().sessions ?? []);
-    const running = runningNow();
-    const go = async () => {
-      const r = await app.transport.call("vcs.integrate", { projectId, checkout: w.path, branch: onto, rebase: true });
-      await again();
-      app.say(r.conflicts?.length ? `The rebase of ${name} stopped on conflicts: resolve them in its Changes.` : `Rebased ${name} onto ${visible(onto)}.`);
-    };
-    const really = (running: Session[]) =>
-      app.store.set({
-        dialog: {
-          kind: "confirm",
-          title: `Rebase ${name} while ${running.length === 1 ? running[0]!.name : `${running.length} sessions`} ${running.length === 1 ? "is" : "are"} running?`,
-          text: "The files in the worktree change under the running session, and an edit it is making may land on the new base or be refused. Pausing the session first is safer.",
-          action: "Rebase anyway",
-          busy: "Rebasing...",
-          danger: true,
-          run: go,
-        },
-      });
-    app.store.set({
-      dialog: {
-        kind: "confirm",
-        title: `Rebase ${name} onto ${visible(onto)}?`,
-        text: `Replays the ${plural(w.ahead ?? 0, "commit")} of ${visible(w.branch)} on top of ${visible(onto)}, which is ${plural(w.behind ?? 0, "commit")} ahead of it. If they conflict, the rebase stops for you to resolve them.${running.length ? ` ${running.length === 1 ? "A session is" : `${running.length} sessions are`} running in it.` : ""}`,
-        action: running.length ? "Continue..." : "Rebase",
-        busy: "Rebasing...",
-        // A session started after this dialog opened asks the second time too.
-        run: async () => {
-          const now = runningNow();
-          if (now.length) really(now);
-          else await go();
-        },
+    confirmWhileRunning(app, {
+      projectId,
+      checkout: w.path,
+      title: `Rebase ${name} onto ${visible(onto)}?`,
+      text: `Replays the ${plural(w.ahead ?? 0, "commit")} of ${visible(w.branch)} on top of ${visible(onto)}, which is ${plural(w.behind ?? 0, "commit")} ahead of it. If they conflict, the rebase stops for you to resolve them.`,
+      action: "Rebase",
+      busy: "Rebasing...",
+      whileRunning: (who) => ({
+        title: `Rebase ${name} while ${who} running?`,
+        text: "The files in the worktree change under the running session, and an edit it is making may land on the new base or be refused. Pausing the session first is safer.",
+        action: "Rebase anyway",
+      }),
+      run: async () => {
+        const r = await app.transport.call("vcs.integrate", { projectId, checkout: w.path, branch: onto, rebase: true });
+        await again();
+        app.say(r.conflicts?.length ? `The rebase of ${name} stopped on conflicts: resolve them in its Changes.` : `Rebased ${name} onto ${visible(onto)}.`);
       },
     });
   };
