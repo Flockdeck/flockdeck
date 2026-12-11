@@ -92,6 +92,8 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
     let touched = 0;
     // A long press the page made into a menu, and the one being held.
     let held = 0;
+    // The click of the finger that opened it, whenever it is lifted.
+    let liftPending = false;
     let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
     const letGo = () => {
       if (hold) clearTimeout(hold.timer);
@@ -113,6 +115,7 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
     const onPointer = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
       touched = Date.now();
+      liftPending = false;
       letGo();
       const target = e.target;
       const at = { clientX: e.clientX, clientY: e.clientY };
@@ -122,6 +125,7 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
         timer: setTimeout(() => {
           hold = undefined;
           held = Date.now();
+          liftPending = true;
           if (target instanceof Element && target.isConnected) target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, ...at }));
         }, holdMs),
       };
@@ -131,8 +135,8 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
     };
     // The lift after a long press that opened a menu is not also a tap.
     const onClick = (e: MouseEvent) => {
-      if (Date.now() - held < 1000) {
-        held = 0;
+      if (liftPending) {
+        liftPending = false;
         e.preventDefault();
         e.stopPropagation();
       }
