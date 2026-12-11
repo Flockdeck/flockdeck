@@ -99,6 +99,23 @@ Fixes:
   passed, failed, are running and have not run, and says when they ran on
   another commit than the head. It showed only the first reason a merge
   was blocked. The confirmation's Checks line counts them the same way.
+- Worktrees shows a file's name with control and direction characters
+  made visible in the Overlap and Merge columns and in a shared folder's
+  warning, as elsewhere. They were shown as they are, so a name could
+  read as another.
+- With the project folder on no branch, Worktrees says a worktree is
+  behind, or conflicts with, "the project folder's commit". It read
+  "3 commits behind " and "conflicts with : rebase it first".
+- The bisect card's buttons wait for a mark to finish. On a slow
+  connection a second press of Good or Bad marked the next commit too.
+- The git log keeps to its filter when Load more was pressed just before
+  the filter changed, or a git change read the log again. The older page
+  came back after and replaced the list with the unfiltered commits.
+- Stash this file... names the file in its dialog and in what it says
+  after. It said "1 checked file", though the file need not be checked.
+- A comparison of a file or the working tree with a branch is read again
+  when a commit moves that branch, in any of the project's checkouts. It
+  kept showing the branch as it was when the tab opened.
 
 ## v1.0.10 (11 December 2026)
 

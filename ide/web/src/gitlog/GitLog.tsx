@@ -1,5 +1,6 @@
 // The git log of a checkout, a branch or a file, and one commit's changed files.
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useCurrent } from "../app/store.ts";
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Announce, Banner, Button, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
@@ -55,6 +56,8 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
     });
   const follow = (again: () => void) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && again())];
   const log = useLoad(() => ask(), [tab.checkout, tab.ref, path, filter.author, filter.text], { follow });
+  // The page shown now, which a later render may have replaced.
+  const shownPage = useCurrent(log.value);
   // Tags label the commits they name. A Watch device is not sent the refs.
   const refs = useLoad(() => (app.readOnly ? Promise.resolve(undefined) : app.transport.call("vcs.refs", { projectId: projectId!, checkout: tab.checkout })), [tab.checkout], { follow });
   const tagged = tagsByCommit(refs.value?.tags ?? []);
@@ -79,6 +82,9 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const loadMore = () =>
     more.attempt(async () => {
       const r = await ask(page.next);
+      // A filter changed, or the log was read again after a git change, while
+      // this page was on its way: it belongs to a list no longer shown.
+      if (shownPage.current !== page) return;
       log.set({ ...r, commits: [...page.commits, ...r.commits] });
       setSaid(`${plural(r.commits.length, "more commit")} loaded.`);
       loaded.current = r.commits[0]?.id;

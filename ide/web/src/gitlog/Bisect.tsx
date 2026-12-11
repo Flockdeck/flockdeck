@@ -24,9 +24,11 @@ export function bisectText(st: BisectState): string {
 
 export function BisectCard({ base, revision }: { base: Base; revision: unknown }) {
   const app = useApp();
-  const why = app.whyReadOnly;
   const state = useLoad(() => app.transport.call("vcs.bisect", base), [base.projectId, base.checkout, revision]);
   const action = useAction();
+  // One step at a time: a second press while a mark is sent would mark the
+  // next commit too.
+  const why = app.whyReadOnly ?? (action.busy ? "Wait for the bisect to take the last step" : undefined);
   const st = state.value;
   const mark = (m: BisectMark) =>
     action.run(async () => {
