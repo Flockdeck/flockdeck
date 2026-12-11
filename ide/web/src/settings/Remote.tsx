@@ -9,6 +9,7 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
 import { Devices } from "../devices/Devices.tsx";
+import { QRCode } from "../devices/QRCode.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
 import { Desktops, JoinCodeRow } from "./Desktops.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
@@ -120,6 +121,17 @@ export function Remote() {
               : "Not connected to the relay."}
       </p>
       {!state.enabled && !state.verify && state.error && <ErrorText as="p">{sentence(state.error)}</ErrorText>}
+      {state.enabled && !!state.clientQR?.length && (
+        <div class="settings-qr">
+          <QRCode rows={state.clientQR} label="QR code of the remote page" />
+          <div>
+            <p>Scan to open on your phone</p>
+            <p class="muted">
+              Or open <code>{state.clientOrigin}</code> there. Then pair it with Pair a device.
+            </p>
+          </div>
+        </div>
+      )}
       {state.verify && (
         <div class="settings-rows">
           <p>This relay makes an account only for a verified email address.</p>

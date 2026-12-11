@@ -119,6 +119,16 @@ export class FakeHost {
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
+  /** A stand-in for the host's QR code of text: a row of squares for each character. */
+  qrOf(text: string): string[] {
+    return [...text].map((c) => (c.charCodeAt(0) % 2 ? "10" : "01"));
+  }
+
+  /** remote.get's answer: the remote page as a QR code while remote access is on. */
+  #remoteState(): RemoteState {
+    return { ...this.remote, clientQR: this.remote.enabled ? this.qrOf(this.remote.clientOrigin) : undefined };
+  }
+
   /** How long a pairing link lasts, in ms. */
   pairingFor = 10 * 60_000;
 
@@ -897,7 +907,7 @@ export class FakeHost {
       case "devices.audit":
         return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
       case "devices.startPairing":
-        return { url: "https://app.example/pair#1.r.s.f", expiresAt: new Date(Date.now() + this.pairingFor).toISOString(), qr: ["1"] };
+        return { url: "https://app.example/pair#1.r.s.f", expiresAt: new Date(Date.now() + this.pairingFor).toISOString(), qr: this.qrOf("https://app.example/pair#1.r.s.f") };
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
       case "push.status":
@@ -909,9 +919,10 @@ export class FakeHost {
         this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
         return {};
       case "remote.get":
-        return this.remote;
+        return this.#remoteState();
       case "remote.set":
-        return (this.remote = { ...this.remote, enabled: p.enabled, connected: p.enabled, relay: p.relay || this.remote.relay });
+        this.remote = { ...this.remote, enabled: p.enabled, connected: p.enabled, relay: p.relay || this.remote.relay };
+        return this.#remoteState();
       case "files.reveal":
       case "remote.retry":
         return {};
@@ -933,7 +944,7 @@ export class FakeHost {
         this.remote = { ...this.remote, enabled: false, connected: false, account: undefined };
         return { desktops: this.desktops.splice(0).length };
       case "remote.joinCode":
-        return { code: "ABCD-EFGH", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+        return { code: "ABCD-EFGH", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), qr: this.qrOf("ABCD-EFGH") };
       case "host.updateStatus":
       case "host.checkUpdate":
       case "host.restart":

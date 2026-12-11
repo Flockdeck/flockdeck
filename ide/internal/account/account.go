@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/qrcode"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -72,6 +73,9 @@ func state(ctx context.Context, o Options) proto.RemoteState {
 	if out.Relay == "" {
 		out.Relay = o.DefaultRelay
 	}
+	if out.Enabled && out.ClientOrigin != "" {
+		out.ClientQR, _ = qrcode.Rows(out.ClientOrigin)
+	}
 	a, err := o.Tunnel.Details(ctx)
 	switch {
 	case errors.Is(err, ErrNotRegistered):
@@ -126,7 +130,11 @@ func registerDesktops(srv *api.Server, s *Service) {
 	}))
 	srv.Handle("remote.joinCode", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.JoinCode, error) {
 		code, expires, err := s.JoinCode(ctx, s.o.Local(ctx))
-		return proto.JoinCode{Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339)}, err
+		out := proto.JoinCode{Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339)}
+		if err == nil {
+			out.QR, _ = qrcode.Rows(code)
+		}
+		return out, err
 	}))
 	srv.Handle("remote.deleteAccount", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DeleteAccountParams) (proto.AccountDeleted, error) {
 		n, err := s.DeleteAccount(ctx, p.Confirm, s.o.Local(ctx))

@@ -19,6 +19,9 @@ type RemoteState struct {
 	Connected    bool   `json:"connected"`
 	Relay        string `json:"relay"`
 	ClientOrigin string `json:"clientOrigin"` // where the browser client is served
+	// ClientQR is ClientOrigin as a QR code, while remote access is on, for a
+	// phone to open the remote page: one row per string, '1' for dark.
+	ClientQR []string `json:"clientQR,omitempty"`
 	Error        string `json:"error,omitempty"`
 	// Verify is set while the relay waits for the person to verify an email
 	// before it makes an account.
@@ -107,6 +110,9 @@ type RemovedDesktop struct {
 type JoinCode struct {
 	Code      string `json:"code"`
 	ExpiresAt string `json:"expiresAt"` // RFC 3339
+	// QR is the code as a QR code, for a phone to carry it to the other
+	// desktop: one row per string, '1' for dark.
+	QR []string `json:"qr,omitempty"`
 }
 
 // DeleteAccountParams asks remote.deleteAccount to delete the relay account.

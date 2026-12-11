@@ -275,6 +275,23 @@ func (c *remoteCmd) status(st *trust.RemoteStatus) {
 	if st.Refused {
 		fmt.Fprintln(c.out, "The relay refused this machine. Run: flockdeck remote disable, then flockdeck remote enable")
 	}
+	// Where a phone opens the remote client, before it pairs.
+	if st.ClientOrigin != "" {
+		fmt.Fprintln(c.out)
+		c.showQR(st.ClientOrigin)
+		fmt.Fprintf(c.out, "Scan to open the remote page on your phone, or open %s there. Then pair it: flockdeck remote pair\n", st.ClientOrigin)
+	}
+}
+
+// showQR draws text as a QR code when the output is a screen. The text is
+// always printed beside it, so nothing is lost if it will not fit in a code.
+func (c *remoteCmd) showQR(text string) {
+	if !c.qr {
+		return
+	}
+	if code, err := drawQR(text); err == nil {
+		fmt.Fprint(c.out, code)
+	}
 }
 
 // verifyEmail is the wait for a relay that makes an account only for a
@@ -345,12 +362,7 @@ func (c *remoteCmd) pair(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if c.qr {
-		// The link alone still works if it will not fit in a code.
-		if code, err := drawQR(r.Link.URL); err == nil {
-			fmt.Fprint(c.out, code)
-		}
-	}
+	c.showQR(r.Link.URL)
 	fmt.Fprintf(c.out, "Open this on your phone or laptop. It works once and expires in 10 minutes.\n\n%s\n\nThen run: flockdeck remote verify\n", r.Link.URL)
 	return nil
 }
