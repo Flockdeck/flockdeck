@@ -277,7 +277,7 @@ func TestStopEndsTheSessionAndAStartReplacesOne(t *testing.T) {
 func TestStartRefusesWhatItShouldNotRun(t *testing.T) {
 	f := newFixture(t, "go run . | tee out")
 	for _, p := range []proto.DebugStartParams{
-		{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "r1", Command: "go run ."},          // changed since shown
+		{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "r1", Command: "go run ."},           // changed since shown
 		{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "r1", Command: "go run . | tee out"}, // not a plain go command
 		{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "gone", Command: "go run ."},
 	} {
