@@ -10,6 +10,7 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Scratch files: notes and snippets that belong to a project but live outside its folder and git. Make one in any language from Search or the Scratches list at the foot of Files; they open with full editor features, language servers where the language supports loose files, and are kept across restarts.
 - Completion fetches an item's documentation when you choose it, from language servers that send it on request.
 - The TODO view lists the items of the whole project, the current file
   or the changed files.

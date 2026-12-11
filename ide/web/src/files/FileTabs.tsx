@@ -17,6 +17,7 @@ import { useHeld } from "./held.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf, reference } from "./ops.ts";
 import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
+import { isScratch } from "../scratch/model.ts";
 import { compareWithClipboard } from "../compare/model.ts";
 import { bookmarksOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
@@ -369,6 +370,9 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const coverage = useSelect(app.tests.store, (s) => (app.watchOnly ? undefined : spansIn(s, tab.checkout, tab.path)));
   const [annotating, setAnnotating] = useState(false);
   const annotate = useAnnotate(tab, annotating, () => setAnnotating(false), buffer);
+  // A scratch file is in no repository and runs nothing: no history, blame,
+  // breakpoints or test marks, which name a checkout's files.
+  const scratch = isScratch(tab.checkout);
   const reload = () => {
     app.buffers.forget(key);
     void app.buffers.open(app.fileRef(tab));
@@ -420,12 +424,12 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           readOnly={app.readOnly}
           bookmarks={bookmarks}
           onBookmarks={(lines) => app.nav.moveBookmarks(tab, lines)}
-          breakpoints={app.watchOnly ? undefined : (debugging.breakpoints[tab.path] ?? []).map((b) => b.line)}
+          breakpoints={app.watchOnly || scratch ? undefined : (debugging.breakpoints[tab.path] ?? []).map((b) => b.line)}
           onBreakpoints={(lines) => void app.debug.setLines(tab.path, lines)}
           breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
           templates={templates}
-          tests={!app.watchOnly && !app.readOnly ? runActions(runWindow(app, tab.checkout), tab.path) : undefined}
+          tests={!app.watchOnly && !app.readOnly && !scratch ? runActions(runWindow(app, tab.checkout), tab.path) : undefined}
           stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}
@@ -439,9 +443,9 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
             { ...copyItem("Copy reference", reference(tab.path, start, end), (t) => app.say(t)), separated: false },
             { ...copyItem("Copy path", tab.path, (t) => app.say(t)), separated: false },
             ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path),
-            lineHistoryItem((t) => app.open(t), tab.checkout, tab.path, start, end, isDirty(buffer)),
+            ...(scratch ? [] : [lineHistoryItem((t) => app.open(t), tab.checkout, tab.path, start, end, isDirty(buffer))]),
             { label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), tab.checkout, tab.path)) },
-            { label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) },
+            ...(scratch ? [] : [{ label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) }]),
           ]}
           annotate={annotate}
           onSymbol={(next) => setSymbols((was) => (sameCrumbs(was, next) ? was : next))}

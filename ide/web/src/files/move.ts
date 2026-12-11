@@ -15,9 +15,9 @@ export type MoveWindow = Pick<Controller, "transport" | "lsp" | "buffers" | "sto
 
 /**
  * Asks for a new name for a file, then moves it in its folder as the file
- * tree does. A refusal stays in the dialog.
+ * tree does, and calls moved. A refusal stays in the dialog.
  */
-export function askRenameFile(w: MoveWindow, place: Place, path: string): void {
+export function askRenameFile(w: MoveWindow, place: Place, path: string, moved: () => void = () => undefined): void {
   // not shown: the name as typed; the title shows it through visible()
   const name = baseOf(path);
   w.store.set({
@@ -30,7 +30,7 @@ export function askRenameFile(w: MoveWindow, place: Place, path: string): void {
         if (to === name) return;
         const problem = nameError(to, []);
         if (problem) throw new Error(problem);
-        await moveEntry(w, place, path, join(dirOf(path), to), () => undefined);
+        await moveEntry(w, place, path, join(dirOf(path), to), moved);
       },
     },
   });

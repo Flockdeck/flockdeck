@@ -22,7 +22,7 @@ func reveal(p *Projects, local func(context.Context) bool, show func(string, boo
 		if !local(ctx) {
 			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "folders can only be opened from this computer")
 		}
-		root, err := p.Checkout(q.CheckoutParams)
+		root, err := p.Folder(q.CheckoutParams)
 		if err != nil {
 			return proto.Empty{}, err
 		}

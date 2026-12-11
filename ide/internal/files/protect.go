@@ -18,7 +18,8 @@ import (
 
 var protected atomic.Pointer[string]
 
-// Protect sets the directory that is refused.
+// Protect sets the directory that is refused. Its scratch folder, which
+// holds the user's scratch files, is not.
 func Protect(dir string) { protected.Store(&dir) }
 
 var errProtected = api.Errorf(proto.CodeForbidden, "Flockdeck's own state directory cannot be opened here")
@@ -80,7 +81,11 @@ func Protected(path string) bool {
 	if !ok {
 		return true // too many links to know
 	}
-	return under(at, state)
+	if !under(at, state) {
+		return false
+	}
+	scratch, err := os.Stat(filepath.Join(*dir, scratchFolder))
+	return err != nil || !under(at, scratch)
 }
 
 // holds reports whether the state directory is inside path, which then must not

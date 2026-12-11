@@ -2,7 +2,7 @@
 // dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
-  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, methodRoles,
   type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
@@ -528,6 +528,18 @@ export class FakeHost {
     return files;
   }
 
+  /** Each project's scratch files, which the files methods reach with checkout "scratch". */
+  scratch = new Map<string, Map<string, FakeFile>>();
+
+  // The files a request names: the project's, or its scratch files.
+  #folder(p: { projectId: string; checkout?: string }): Map<string, FakeFile> {
+    const files = this.#project(p.projectId);
+    if (p.checkout !== ScratchCheckout) return files;
+    let kept = this.scratch.get(p.projectId);
+    if (!kept) this.scratch.set(p.projectId, (kept = new Map()));
+    return kept;
+  }
+
   #download(link: Link, content: string, after: (() => void)[]): number {
     const stream = this.#nextStream++;
     this.#streams.set(stream, { link });
@@ -623,7 +635,7 @@ export class FakeHost {
         if (this.gone.has(p.projectId)) throw new HostError("not_found", "there is nothing at that path");
         const prefix = p.path ? p.path + "/" : "";
         const entries = new Map<string, Entry>();
-        for (const [path, f] of this.#project(p.projectId)) {
+        for (const [path, f] of this.#folder(p)) {
           if (!path.startsWith(prefix) || path === prefix) continue;
           const [name, ...rest] = path.slice(prefix.length).split("/");
           entries.set(name!, { name: name!, kind: rest.length ? "dir" : "file", size: rest.length ? 0 : f.text.length });
@@ -633,7 +645,7 @@ export class FakeHost {
       }
       case "files.download":
       case "files.read": {
-        const f = this.#project(p.projectId).get(p.path);
+        const f = this.#folder(p).get(p.path);
         if (!f) throw new HostError("not_found", `${p.path} is gone`);
         const size = utf8(f.text).length;
         if (size > 5 << 20) throw new HostError("too_large", "Too large to edit");
@@ -643,14 +655,14 @@ export class FakeHost {
       case "files.write":
         return {
           stream: this.#upload(link, p.size, (bytes) => {
-            const files = this.#project(p.projectId);
+            const files = this.#folder(p);
             const now = files.get(p.path);
             if ((now ? String(now.version) : "") !== p.expectedVersion) throw new HostError("conflict", "The file changed on disk");
             // Local history keeps the version before and the one written, as the host does.
             if (now && this.#newestKept(p.projectId, p.path) !== now.text) this.keep(p.projectId, p.path, now.text);
             files.set(p.path, { text: text(bytes), version: (now?.version ?? 0) + 1 });
             this.keep(p.projectId, p.path, text(bytes), { kind: "you" });
-            this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
+            this.emit("files.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}), paths: [p.path] });
           }),
         };
       // Plain text only, matched as typed; the host's own tests cover the rest.
@@ -865,7 +877,7 @@ export class FakeHost {
         return { stream: this.#download(link, hits.join(""), after) };
       }
       case "files.create": {
-        const files = this.#project(p.projectId);
+        const files = this.#folder(p);
         if (files.has(p.path) || files.has(p.path + "/")) throw new HostError("invalid", "That name exists");
         files.set(p.kind === "dir" ? p.path + "/" : p.path, { text: p.content ?? "", version: 1 });
         return {};
@@ -899,7 +911,7 @@ export class FakeHost {
         return {};
       case "files.rename":
       case "files.delete": {
-        const files = this.#project(p.projectId);
+        const files = this.#folder(p);
         const under = [...files.keys()].filter((k) => k === p.path || k.startsWith(p.path + "/"));
         if (under.length === 0) throw new HostError("not_found", `${p.path} is gone`);
         if (method === "files.rename" && (files.has(p.to) || files.has(p.to + "/"))) throw new HostError("invalid", "That name exists");

@@ -67,6 +67,12 @@ type CheckoutParams struct {
 	Checkout string `json:"checkout,omitempty"` // empty means Repo's main working tree
 }
 
+// ScratchCheckout, as CheckoutParams.Checkout with no Repo, names the
+// project's scratch files: a folder the host keeps in its own data directory,
+// outside every checkout. The files methods and the language servers take
+// it; git, terminals and the rest refuse it.
+const ScratchCheckout = "scratch"
+
 // RepoParams names one repository of a project, as CheckoutParams.Repo does.
 type RepoParams struct {
 	ProjectID string `json:"projectId"`

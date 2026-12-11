@@ -2,6 +2,7 @@
 import type { Session, SessionStats, WaitKind } from "../../../proto/ts/proto.ts";
 import { plural, visible } from "../app/text.ts";
 import { clock } from "../app/time.ts";
+import { isScratch } from "../scratch/model.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 
@@ -48,7 +49,7 @@ export const checkoutName = (s: Pick<Session, "checkout">) => visible(s.checkout
 
 /** A file's breadcrumb. One from a worktree names it, so it does not read as the project folder's copy. */
 export function crumbPath(project: { name: string; root: string } | undefined, checkout: string, path: string): string {
-  const worktree = checkout && checkout !== project?.root ? checkoutName({ checkout }) : undefined;
+  const worktree = isScratch(checkout) ? "Scratches" : checkout && checkout !== project?.root ? checkoutName({ checkout }) : undefined;
   return [project?.name, worktree, ...path.split("/").map(visible)].filter(Boolean).join(" / ");
 }
 

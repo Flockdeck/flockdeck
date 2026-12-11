@@ -34,6 +34,7 @@ export const WSPath = "/ws";
 export const Subprotocol = "flockdeck.v1";
 export const TokenProtocolPrefix = "token.";
 export const TokenFragment = "token";
+export const ScratchCheckout = "scratch";
 
 export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal";
 export type Role = "owner" | "watch";

@@ -105,7 +105,7 @@ test("Select in Files opens the file's folders in Files and selects its row; Alt
   await settled(() => app.selectInFiles(file("src/deep/b.ts") as { path: string; checkout: string }));
   assert.ok(app.paneShown("files"));
   await until(() => (document.activeElement as HTMLElement | null)?.dataset?.path === "src/deep/b.ts");
-  const rows = [...view.root.querySelectorAll<HTMLElement>(".tree-row")].map((r) => r.dataset.path);
+  const rows = [...view.root.querySelectorAll<HTMLElement>(".tree-row[data-path]")].map((r) => r.dataset.path);
   assert.deepEqual(rows, ["", "src", "src/deep", "src/deep/b.ts", "a.ts"], "the project, then the folders opened down to the file");
 });
 

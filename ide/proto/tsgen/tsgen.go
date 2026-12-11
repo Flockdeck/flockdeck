@@ -43,6 +43,7 @@ func Generate() ([]byte, error) {
 	for _, c := range []struct{ name, value string }{
 		{"WSPath", proto.WSPath}, {"Subprotocol", proto.Subprotocol},
 		{"TokenProtocolPrefix", proto.TokenProtocolPrefix}, {"TokenFragment", proto.TokenFragment},
+		{"ScratchCheckout", proto.ScratchCheckout},
 	} {
 		fmt.Fprintf(&b, "export const %s = %q;\n", c.name, c.value)
 	}
