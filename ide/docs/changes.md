@@ -29,7 +29,13 @@ Features:
   Flockdeck", and its dialog says the sessions running now start again
   the next time Flockdeck starts. The settings page "Appearance, keys,
   terminal" is now General.
-
+- Pair a phone or browser by email: the device asks the relay for a link
+  sent to the account's verified address, and pairs as Watch with each
+  connected desktop that allows it, listed as added by email with a
+  notice. "Allow pairing by email", in Settings, Devices, or
+  `flockdeck remote email-pairing on|off`, is on by default; a paired
+  device can turn it off, and only the computer turns it on. Comparing the
+  safety codes confirms such a device, as for a link.
 - A project folder can hold several git repositories, such as a folder of
   related clones. Flockdeck finds each one up to three folders down, and
   git features work on the repository of the file open, or the one picked
