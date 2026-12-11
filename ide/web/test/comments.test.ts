@@ -44,10 +44,12 @@ test("a comment shows after its last line while its lines are as they were, and 
 
 test("a sent comment says to whom it went and when, with the day when not today", async () => {
   const { sentText } = await import("../src/review/draftComments.ts");
+  const { clock, day } = await import("../src/app/time.ts");
   const c = { id: "c", path: "a", side: "new" as const, line: 1, endLine: 1, lines: ["a"], body: "b", sentTo: "Moves", sentAt: "2026-12-11T14:05:00Z" };
-  const now = new Date("2026-12-11T15:00:00Z");
-  assert.match(sentText(c, now), /^Sent to Moves at \d\d:\d\d$/);
-  assert.match(sentText({ ...c, resolved: true }, new Date("2026-12-14T15:00:00Z")), /^Sent to Moves at .+, \d\d:\d\d, resolved$/);
+  const at = new Date(c.sentAt);
+  // The clock is the machine's own, 14:05 or 02:05 PM.
+  assert.equal(sentText(c, new Date("2026-12-11T15:00:00Z")), `Sent to Moves at ${clock(at)}`);
+  assert.equal(sentText({ ...c, resolved: true }, new Date("2026-12-14T15:00:00Z")), `Sent to Moves at ${day(at)}, ${clock(at)}, resolved`);
 });
 
 test("the prompt names each file and line, quotes them, and says which have changed", () => {
