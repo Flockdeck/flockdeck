@@ -28,7 +28,6 @@ export function logHeading(t: GitLogTab): string {
   return t.ref ? of : "Commits of this checkout";
 }
 
-/** The choices of the git log's branch picker: this checkout first, then each branch. */
 /** The choices of a branch pick: none, named first, then each branch. */
 export const branchOptions = (b: BranchList, first: string) => [{ value: "", label: first }, ...b.branches.map((name) => ({ value: name, label: name }))];
 
