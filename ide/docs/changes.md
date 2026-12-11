@@ -55,6 +55,9 @@ Features:
 - Review comments sent to a session are kept on their lines, saying which
   session they went to and when, and can be marked resolved or reopened.
   Only drafts are sent; a sent comment is no longer edited.
+- The branch diff in review shows the agent's work not committed yet, in
+  its own group. A large diff is cut file by file: every file is listed
+  with its counts, and those too large to show open in Compare.
 
 Fixes:
 

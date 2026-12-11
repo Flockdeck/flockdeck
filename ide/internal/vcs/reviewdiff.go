@@ -1,0 +1,125 @@
+package vcs
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+// reviewDiff is a diff as the review shows it, of span: a range of commits,
+// or a commit against the working tree. Every file is listed with its counts;
+// the patch holds the hunks of the files, in order, that fit in maxMergeDiff
+// bytes, and those after are Cut. Files in Flockdeck's state folder are left
+// out. more says the list stopped at proto.MaxReviewFiles.
+func reviewDiff(ctx context.Context, dir, span string) (patch string, list []proto.ReviewFile, more bool, err error) {
+	prefix, err := repo(ctx, dir)
+	if err != nil {
+		return "", nil, false, err
+	}
+	args := append(append([]string{}, branchDiffArgs...), "--numstat", "-z", span, "--")
+	stat, statCut, err := gitx.ReadOnlyPrefix(ctx, dir, maxLogRead, args...)
+	if err != nil {
+		return "", nil, false, gitFailed(err)
+	}
+	stats := parseNumstat(stat, statCut)
+	text, cut, err := gitx.ReadOnlyPrefix(ctx, dir, maxMergeDiff, append(append([]string{}, branchDiffArgs...), span, "--")...)
+	if err != nil {
+		return "", nil, false, gitFailed(err)
+	}
+	chunks := fileChunks(text, cut)
+	// Both list the files in the same order; were they ever to differ,
+	// no file's hunks are trusted to be its own.
+	if !cut && len(chunks) != len(stats) {
+		chunks = nil
+	}
+	hidden := files.Shielded(dir)
+	var b strings.Builder
+	list = []proto.ReviewFile{}
+	for i, f := range stats {
+		rel, inside := strings.CutPrefix(f.Path, prefix)
+		if inside && hidden(rel) {
+			continue
+		}
+		if from, in := strings.CutPrefix(f.From, prefix); f.From != "" && in && hidden(from) {
+			continue
+		}
+		if len(list) == proto.MaxReviewFiles {
+			return b.String(), list, true, nil
+		}
+		if inside {
+			f.Rel = rel
+		}
+		if i < len(chunks) {
+			b.WriteString(chunks[i])
+		} else {
+			f.Cut = true
+		}
+		list = append(list, f)
+	}
+	return b.String(), list, statCut, nil
+}
+
+// parseNumstat reads git diff --numstat -z: "added\tremoved\tpath\0", or for a
+// rename "added\tremoved\t\0from\0to\0", with "-" for both counts of a binary
+// file. Cut, the last record may be partial and is left out.
+func parseNumstat(out string, cut bool) []proto.ReviewFile {
+	fields := strings.Split(out, "\x00")
+	var list []proto.ReviewFile
+	for i := 0; i < len(fields); i++ {
+		parts := strings.SplitN(fields[i], "\t", 3)
+		if len(parts) < 3 {
+			continue
+		}
+		f := proto.ReviewFile{Path: parts[2]}
+		if f.Path == "" {
+			if i+2 >= len(fields) {
+				break
+			}
+			f.From, f.Path = fields[i+1], fields[i+2]
+			i += 2
+		}
+		if parts[0] == "-" {
+			f.Binary = true
+		} else {
+			f.Added, _ = strconv.Atoi(parts[0])
+			f.Removed, _ = strconv.Atoi(parts[1])
+		}
+		list = append(list, f)
+	}
+	// A record ends in "\0": without the last one's, it may be partial.
+	if cut && len(list) > 0 && !strings.HasSuffix(out, "\x00") {
+		list = list[:len(list)-1]
+	}
+	return list
+}
+
+// fileChunks splits a patch at each "diff --git" line into the patch of each
+// file. A file that changed between a file and a link is written as two, each
+// with the same "diff --git" line, and is one here. Cut, the last may be
+// partial and is left out.
+func fileChunks(text string, cut bool) []string {
+	var chunks []string
+	var heads []string
+	for _, piece := range strings.SplitAfter(text, "\n") {
+		if strings.HasPrefix(piece, "diff --git ") {
+			if n := len(heads); n > 0 && heads[n-1] == piece {
+				chunks[n-1] += piece
+				continue
+			}
+			chunks = append(chunks, piece)
+			heads = append(heads, piece)
+			continue
+		}
+		if len(chunks) > 0 {
+			chunks[len(chunks)-1] += piece
+		}
+	}
+	if cut && len(chunks) > 0 {
+		chunks = chunks[:len(chunks)-1]
+	}
+	return chunks
+}

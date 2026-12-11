@@ -222,3 +222,46 @@ test("a branch summary says what the branch holds that the project folder does n
   assert.equal(fileStatText({ path: "a", added: 3, removed: 1 }), "+3 −1");
   assert.equal(fileStatText({ path: "a", added: 0, removed: 0, binary: true }), "binary");
 });
+
+test("a cut file shows its counts and opens in Compare, and the agent's uncommitted work is shown without undo or comments", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = {
+    ...host.merge,
+    diff: "diff --git a/n.txt b/n.txt\n@@ -1 +1 @@\n-1\n+one\n",
+    diffFiles: [
+      { path: "n.txt", rel: "n.txt", added: 1, removed: 1 },
+      { path: "big.txt", rel: "big.txt", added: 20000, removed: 0, cut: true },
+    ],
+    uncommitted: "diff --git a/w.txt b/w.txt\n@@ -1 +1 @@\n-old\n+in progress\n",
+  };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.textContent!.includes("Not committed yet"));
+  const sections = [...view.root.querySelectorAll("section")];
+  assert.equal(sections.length, 3);
+  assert.match(sections[1]!.textContent!, /big\.txt\+20000 −0Too large to show here\./);
+  assert.equal(sections[0]!.querySelectorAll(".branch-hunk-bar").length, 1, "a committed hunk can be undone");
+  const work = sections[2]!;
+  assert.match(work.textContent!, /in progress/);
+  assert.equal(work.querySelectorAll(".branch-hunk-bar, .is-commentable, input[type=checkbox]").length, 0, "uncommitted work offers undo, comments or a viewed mark");
+
+  await settled(() => [...sections[1]!.querySelectorAll("button")].find((b) => b.textContent === "Open it in Compare")!.click());
+  const tabs = app.state.layout.groups.flatMap((g) => g.tabs);
+  assert.ok(tabs.some((x) => x.kind === "compareRef" && x.path === "big.txt" && x.ref === host.merge.intoCommit && x.checkout === "/work/orchard-wt/side"));
+});

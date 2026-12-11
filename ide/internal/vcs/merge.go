@@ -87,7 +87,15 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 			s.Added, s.Removed = s.Added+a, s.Removed+r
 		}
 	}
-	if s.Diff, s.DiffCut, err = branchDiff(ctx, from, span, maxMergeDiff); err != nil {
+	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, span); err != nil {
+		return s, err
+	}
+	// The agent's work not committed yet, read from the working tree, which
+	// runs what the checkout's config names for its files.
+	if err := gitx.UnsafeReadConfig(ctx, from); err != nil {
+		return s, gitFailed(err)
+	}
+	if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, s.Commit); err != nil {
 		return s, err
 	}
 	if s.Blocked == "" && merging(ctx, into) {
