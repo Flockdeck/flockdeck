@@ -50,7 +50,7 @@ func TestABranchNamedLikeATagIsListedByItsName(t *testing.T) {
 		t.Skipf("bare init failed: %v: %s", err, out)
 	}
 	gitRun(t, repo, "remote", "add", "origin", origin)
-	if _, err := Push(path); err != nil {
+	if _, err := Push(path, PushOptions{}); err != nil {
 		t.Fatalf("pushing the branch v1.2: %v", err)
 	}
 	if out := gitRun(t, origin, "branch", "--list"); !strings.Contains(out, "v1.2") || strings.Contains(out, "heads/") {

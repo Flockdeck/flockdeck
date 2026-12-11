@@ -615,10 +615,38 @@ type PathsParams struct {
 
 // PushParams pushes the checkout's branch. Confirm repeats the detail of the
 // conflict a push was refused with, to push all the same.
+//
+// Lease, the full id the push plan gave, replaces the remote branch only if it
+// is still at that commit (git push --force-with-lease); there is no plain
+// force. NoUpstream leaves a branch's first push without setting its upstream.
 type PushParams struct {
 	CheckoutParams
-	Confirm string `json:"confirm,omitempty"`
+	Confirm    string `json:"confirm,omitempty"`
+	Lease      string `json:"lease,omitempty"`
+	NoUpstream bool   `json:"noUpstream,omitempty"`
 }
+
+// PushPlan is what a push of the checked-out branch would do, as of the last
+// fetch. It goes to Target on Remote; NewBranch is a branch with no upstream
+// yet, whose push sets one. Commits are what it sends, newest first, and
+// Replaced the commits on the remote branch that the branch no longer has,
+// as after an amend or a rebase: a push then replaces the remote branch, with
+// Lease the commit it must still be at. More and MoreReplaced say there are
+// more than MaxPushPlanCommits of each.
+type PushPlan struct {
+	Branch       string       `json:"branch"`
+	Remote       string       `json:"remote"`
+	Target       string       `json:"target"`
+	NewBranch    bool         `json:"newBranch,omitempty"`
+	Commits      []CommitInfo `json:"commits"`
+	More         bool         `json:"more,omitempty"`
+	Replaced     []CommitInfo `json:"replaced"`
+	MoreReplaced bool         `json:"moreReplaced,omitempty"`
+	Lease        string       `json:"lease,omitempty"`
+}
+
+// MaxPushPlanCommits is the most commits of each kind a push plan lists.
+const MaxPushPlanCommits = 50
 
 // CommitParams commits Paths. ExpectedHead is the HEAD that was shown; a moved
 // head is a conflict.

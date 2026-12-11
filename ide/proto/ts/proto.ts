@@ -969,6 +969,20 @@ export interface PushKinds {
 
 export interface PushParams extends CheckoutParams {
   confirm?: string;
+  lease?: string;
+  noUpstream?: boolean;
+}
+
+export interface PushPlan {
+  branch: string;
+  remote: string;
+  target: string;
+  newBranch?: boolean;
+  commits: CommitInfo[];
+  more?: boolean;
+  replaced: CommitInfo[];
+  moreReplaced?: boolean;
+  lease?: string;
 }
 
 export interface PushSetParams {
@@ -1601,6 +1615,7 @@ export interface Methods {
   "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
+  "vcs.pushPlan": { params: CheckoutParams; result: PushPlan };
   "vcs.push": { params: PushParams; result: GitOutput };
   "vcs.branches": { params: ProjectParams; result: BranchList };
   "vcs.worktrees.list": { params: ProjectParams; result: WorktreeList };
@@ -1802,6 +1817,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.lastCommit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
+  "vcs.pushPlan": "owner",
   "vcs.push": "owner",
   "vcs.branches": "watch",
   "vcs.worktrees.list": "owner",

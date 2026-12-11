@@ -446,7 +446,7 @@ func TestRemoteFailuresSayWhatToDoNext(t *testing.T) {
 	gitRun(t, theirs, "push", "-q")
 	gitRun(t, mine, "commit", "-q", "--allow-empty", "-m", "mine")
 
-	if _, err := Push(mine); err == nil || !strings.Contains(err.Error(), "Pull them in, then push again") {
+	if _, err := Push(mine, PushOptions{}); err == nil || !strings.Contains(err.Error(), "Pull them in, then push again") {
 		t.Errorf("rejected push: %v", err)
 	}
 	if _, err := Pull(mine); err == nil || !strings.Contains(err.Error(), "merge or rebase") {
@@ -494,7 +494,7 @@ func TestAFirstPushToATakenNameDoesNotSendTheReaderInACircle(t *testing.T) {
 	gitRun(t, mine, "remote", "add", "origin", origin)
 	gitRun(t, mine, "checkout", "-q", "-b", "feature")
 	gitRun(t, mine, "commit", "-q", "--allow-empty", "-m", "my feature")
-	_, err := Push(mine)
+	_, err := Push(mine, PushOptions{})
 	if err == nil || !strings.Contains(err.Error(), "already has a branch called feature") ||
 		!strings.Contains(err.Error(), "git pull origin feature") {
 		t.Errorf("first push to a taken name: %v", err)
@@ -506,12 +506,12 @@ func TestAFirstPushToATakenNameDoesNotSendTheReaderInACircle(t *testing.T) {
 func TestPushWithNoRemoteToChooseSaysHow(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	if _, err := Push(repo); err == nil || !strings.Contains(err.Error(), "git remote add origin") {
+	if _, err := Push(repo, PushOptions{}); err == nil || !strings.Contains(err.Error(), "git remote add origin") {
 		t.Errorf("push with no remote: %v", err)
 	}
 	gitRun(t, repo, "remote", "add", "fork", t.TempDir())
 	gitRun(t, repo, "remote", "add", "upstream", t.TempDir())
-	if _, err := Push(repo); err == nil || !strings.Contains(err.Error(), "git push -u fork main") {
+	if _, err := Push(repo, PushOptions{}); err == nil || !strings.Contains(err.Error(), "git push -u fork main") {
 		t.Errorf("push with two remotes and no origin: %v", err)
 	}
 }
@@ -572,7 +572,7 @@ func TestPushToAnUpstreamOfAnotherNameSaysHow(t *testing.T) {
 	gitRun(t, repo, "branch", "--set-upstream-to", "origin/main")
 	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "work")
 
-	_, err := Push(repo)
+	_, err := Push(repo, PushOptions{})
 	if err == nil || !strings.Contains(err.Error(), "tracks origin/main") || !strings.Contains(err.Error(), "git push -u origin feature-x") {
 		t.Errorf("err = %v, want it to name the upstream and the way out", err)
 	}
@@ -596,7 +596,7 @@ func TestPushOfABranchTrackingALocalOneSaysSo(t *testing.T) {
 	gitRun(t, repo, "checkout", "-q", "-b", "feature", "--track", "main")
 	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "work")
 
-	_, err := Push(repo)
+	_, err := Push(repo, PushOptions{})
 	if err == nil || !strings.Contains(err.Error(), "tracks the local branch main") ||
 		!strings.Contains(err.Error(), "git push -u origin feature") || strings.Contains(err.Error(), "git push .") {
 		t.Errorf("err = %v, want it to say the upstream is local and give the way out", err)
@@ -777,7 +777,7 @@ func TestPushSetsUpstreamOnFirstPush(t *testing.T) {
 
 	// git writes a push's summary to stderr, so a Push that returned stdout
 	// alone left the interface with nothing to report but "done".
-	out, err := Push(repo)
+	out, err := Push(repo, PushOptions{})
 	if err != nil {
 		t.Fatalf("first push: %v", err)
 	}
@@ -801,7 +801,7 @@ func TestPushSetsUpstreamOnFirstPush(t *testing.T) {
 	if StatusOf(repo).Ahead != 1 {
 		t.Error("expected to be one commit ahead before pushing")
 	}
-	if _, err := Push(repo); err != nil {
+	if _, err := Push(repo, PushOptions{}); err != nil {
 		t.Fatalf("second push: %v", err)
 	}
 	if got := StatusOf(repo).Ahead; got != 0 {
@@ -809,11 +809,47 @@ func TestPushSetsUpstreamOnFirstPush(t *testing.T) {
 	}
 }
 
+// A rewritten branch replaces the remote one only with a lease on the commit
+// it was last fetched at, and a first push can leave the upstream unset.
+func TestAForcePushNeedsALease(t *testing.T) {
+	t.Parallel()
+	origin := t.TempDir()
+	gitRun(t, origin, "init", "-q", "--bare", "--initial-branch=main")
+	repo := newRepo(t)
+	gitRun(t, repo, "remote", "add", "origin", origin)
+	if _, err := Push(repo, PushOptions{NoUpstream: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := StatusOf(repo).Upstream; got != "" {
+		t.Fatalf("upstream %q, want none", got)
+	}
+	gitRun(t, repo, "branch", "-q", "--set-upstream-to=origin/main")
+	pushed := strings.TrimSpace(gitRun(t, repo, "rev-parse", "HEAD"))
+	gitRun(t, repo, "commit", "-q", "--amend", "-m", "amended")
+
+	if _, err := Push(repo, PushOptions{}); err == nil {
+		t.Fatal("a plain push replaced the remote branch")
+	}
+	for _, lease := range []string{"HEAD", pushed[:12], strings.Repeat("0", 40)} {
+		if _, err := Push(repo, PushOptions{Lease: lease}); err == nil {
+			t.Errorf("lease %q replaced the remote branch", lease)
+		} else if lease == strings.Repeat("0", 40) && !strings.Contains(err.Error(), "moved since it was last fetched") {
+			t.Errorf("a stale lease: %v", err)
+		}
+	}
+	if _, err := Push(repo, PushOptions{Lease: pushed}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.TrimSpace(gitRun(t, origin, "rev-parse", "main")), strings.TrimSpace(gitRun(t, repo, "rev-parse", "HEAD")); got != want {
+		t.Errorf("remote at %s, want %s", got, want)
+	}
+}
+
 // TestHasRemoteWithoutOrigin covers a repository that cannot be pushed.
 func TestPushWithoutARemoteFails(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
-	if _, err := Push(repo); err == nil {
+	if _, err := Push(repo, PushOptions{}); err == nil {
 		t.Error("pushing without a remote should fail")
 	}
 }
@@ -830,7 +866,7 @@ func TestPushBeforeTheFirstCommitSaysSo(t *testing.T) {
 	fresh := t.TempDir()
 	gitRun(t, fresh, "init", "-q", "--initial-branch=main")
 	gitRun(t, fresh, "remote", "add", "origin", origin)
-	_, err := Push(fresh)
+	_, err := Push(fresh, PushOptions{})
 	if err == nil || !strings.Contains(err.Error(), "commit something first") || strings.Contains(err.Error(), "refspec") {
 		t.Errorf("push before the first commit: %v", err)
 	}
@@ -890,11 +926,11 @@ func TestPushDoesNotPublishAnUnpushedSubmoduleCommit(t *testing.T) {
 	sub := filepath.Join(outer, "sub")
 	gitRun(t, sub, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "not pushed")
 	gitRun(t, outer, "commit", "-qam", "record sub")
-	if _, err := Push(outer); err == nil || !strings.Contains(err.Error(), "Push the submodule first") {
+	if _, err := Push(outer, PushOptions{}); err == nil || !strings.Contains(err.Error(), "Push the submodule first") {
 		t.Errorf("push = %v, want it refused until the submodule's commit is on its remote", err)
 	}
 	gitRun(t, sub, "push", "-q", "origin", "HEAD:main")
-	if _, err := Push(outer); err != nil {
+	if _, err := Push(outer, PushOptions{}); err != nil {
 		t.Errorf("with the submodule pushed, the push should go through: %v", err)
 	}
 }

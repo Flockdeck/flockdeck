@@ -98,6 +98,7 @@ var Methods = []Method{
 	owner("vcs.lastCommit", CheckoutParams{}, LastCommit{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
+	owner("vcs.pushPlan", CheckoutParams{}, PushPlan{}),
 	owner("vcs.push", PushParams{}, GitOutput{}),
 	watch("vcs.branches", ProjectParams{}, BranchList{}),
 	owner("vcs.worktrees.list", ProjectParams{}, WorktreeList{}),

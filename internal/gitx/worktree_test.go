@@ -786,7 +786,7 @@ func TestABranchStartedFromARemoteOneDoesNotTrackIt(t *testing.T) {
 		t.Errorf("upstream = %q, want none until the branch is pushed", got)
 	}
 	gitRun(t, wt, "commit", "-q", "--allow-empty", "-m", "work")
-	if _, err := Push(wt); err != nil {
+	if _, err := Push(wt, PushOptions{}); err != nil {
 		t.Fatalf("push: %v", err)
 	}
 	if got := UpstreamOf(wt); got != "origin/feature-x" {

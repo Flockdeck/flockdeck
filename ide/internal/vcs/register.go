@@ -231,11 +231,15 @@ func Register(srv *api.Server, resolve resolver, h History) {
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.LastCommit, error) {
 			return LastCommitOf(ctx, dir)
 		})
+	handle(srv, resolve, h, "vcs.pushPlan", nil, target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.PushPlan, error) {
+			return PlanPush(ctx, dir)
+		})
 	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Fetch))
 	handle(srv, resolve, h, "vcs.pull", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Pull))
 	handle(srv, resolve, h, "vcs.push", byName[proto.PushParams], target[proto.PushParams],
 		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
-			return Push(ctx, dir, p.Confirm)
+			return Push(ctx, dir, p)
 		})
 	handle(srv, resolve, h, "vcs.conflicts", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.ConflictList, error) {
