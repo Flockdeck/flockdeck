@@ -160,6 +160,8 @@ Fixes:
   lost with the Good, Bad and Skip buttons.
 - After Move to... or a drag moves a file or folder, the focus goes to its
   row in the file tree, not the page.
+- Filtering the git log tells a screen reader how many commits match, or
+  that none does.
 
 ## v1.0.9 (11 December 2026)
 

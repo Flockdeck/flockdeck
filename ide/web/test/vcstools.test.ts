@@ -86,6 +86,7 @@ test("the git log is filtered by author, message and path, and a filtered log of
   await type("Filter by path", "lib");
   const last = sent(host, "vcs.log").at(-1)!;
   assert.deepEqual([last.author, last.text, last.path], ["grace", "two", "lib"]);
+  await until(() => [...log.root.querySelectorAll("[role=status]")].some((s) => /^\d+ matching commits?\.$/.test(s.textContent!)));
   await settled(() => log.root.querySelectorAll(".change")[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const items = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
   assert.ok(!items.includes("Reset branch to here..."), "the first commit of a filtered log need not be HEAD");
