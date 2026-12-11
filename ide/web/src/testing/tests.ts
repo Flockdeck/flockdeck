@@ -159,21 +159,24 @@ export function failedPicks(nodes: readonly TestNode[]): TestPick[] {
   return nodes.filter((n) => n.state === "fail" && !failedChild.has(n.id)).map(pickOf);
 }
 
-/** How a node is named in the tree: a package by its path, a subtest by its own part. */
-export const nodeName = (n: TestNode): string => (n.test ? n.test.slice(n.test.lastIndexOf("/") + 1) : n.package);
+/** How a node is named in the tree: a package by its path, a test by its own name. */
+export const nodeName = (n: TestNode): string => n.name || n.package;
+
+/** What ran a run's tests, as the counts name it. */
+const kindNames: Record<string, string> = { go: "go test", node: "node --test", vitest: "vitest" };
 
 /** An elapsed time, as the tree shows it. */
 export const elapsedText = (ms: number): string => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`);
 
 /** What the counts say: "3 passed, 1 failed". */
 export function countsText(s: TestSummary | undefined): string {
-  if (!s) return "No tests have run. Run a go test configuration from Run configurations, or a test from its func.";
+  if (!s) return "No tests have run. Run a go test, node --test or vitest configuration from Run configurations, or a Go test from its func.";
   const c = s.counts;
   const parts = [c.passed && `${c.passed} passed`, c.failed && `${c.failed} failed`, c.skipped && `${c.skipped} skipped`, c.running && `${c.running} running`].filter(Boolean);
   const said = parts.length ? parts.join(", ") : "No tests";
   if (s.state === "running") return said;
   if (s.state === "stopped") return `Stopped. ${said}`;
-  return s.exitCode && !c.failed ? `${said}. go test ended with exit code ${s.exitCode}` : said;
+  return s.exitCode && !c.failed ? `${said}. ${kindNames[s.kind ?? "go"] ?? "The tests"} ended with exit code ${s.exitCode}` : said;
 }
 
 /** A file and line named in a test's output, and where it is in the text. */
@@ -216,9 +219,12 @@ function joined(dir: string, name: string): string | undefined {
   return parts.join("/");
 }
 
-/** Whether a run configuration can run in the test runner. */
-export function whyNoTests(run: RunConfig): string | undefined {
-  return /^\s*go\s+test(\s|$)/.test(run.command) ? undefined : "Only a go test command runs in the test runner.";
+// go test; node with --test; vitest, alone or through a package manager, but not its other commands.
+const testCommand = /^\s*(?:go\s+test(?:\s|$)|node\s(?:.*\s)?--test(?:\s|$)|(?:(?:npx|bunx|pnpm(?:\s+exec)?|yarn(?:\s+exec)?|npm\s+exec(?:\s+--)?)\s+)?vitest(?:\s|$)(?!\s*(?:bench|related|list|typecheck|init)\b))/;
+
+/** Whether a run configuration can run in the test runner. The host reads the command again. */
+export function whyNoTests(run: Pick<RunConfig, "command">): string | undefined {
+  return testCommand.test(run.command) ? undefined : "Only a go test, node --test or vitest command runs in the test runner.";
 }
 
 /** The test function a line of a _test.go file declares, if one. */

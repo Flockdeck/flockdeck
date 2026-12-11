@@ -165,3 +165,15 @@ test("the files and lines a test's output names, within the checkout", () => {
   assert.equal(elapsedText(1500), "1.50 s");
   assert.equal(countsText(undefined).startsWith("No tests have run."), true);
 });
+
+test("go test, node --test and vitest commands run in the test runner, and nothing else", () => {
+  for (const command of ["go test ./...", "node --test", "node --import tsx --test test/", "vitest", "npx vitest run src", "pnpm exec vitest", "npm exec -- vitest"]) {
+    assert.equal(whyNoTests({ command }), undefined, command);
+  }
+  for (const command of ["go build ./...", "node app.js", "npm test", "npx vitest bench", "npx jest", "vitestx"]) {
+    assert.ok(whyNoTests({ command }), command);
+  }
+  const summary = { projectId: "p", run: "r", state: "done", counts: { passed: 2, failed: 0, skipped: 0, running: 0 }, exitCode: 1 };
+  assert.equal(countsText({ ...summary, kind: "vitest" }), "2 passed. vitest ended with exit code 1");
+  assert.equal(countsText(summary), "2 passed. go test ended with exit code 1");
+});

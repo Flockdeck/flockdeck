@@ -113,3 +113,34 @@ test("configurations the host could not read are said once, with where the file 
   await settled();
   assert.doesNotMatch(view.root.textContent!, /could not be read/, "said again");
 });
+
+test("package.json scripts are offered as configurations, each added only when asked", async (t) => {
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const host = new FakeHost();
+  const scripts = { test: "vitest run", unit: "node --test", build: "tsc -p .", lint: "eslint . && prettier --check .", postinstall: "husky", "bad;name": "x" };
+  host.addProject("orchard", "/o", { "package.json": JSON.stringify({ name: "orchard", scripts }), "pnpm-lock.yaml": "" });
+  const app = new Controller(createClient(host.connect));
+  t.after(() => app.dispose());
+  await settle();
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  const rows = () => [...view.root.querySelectorAll("tbody tr")].map((r) => [...r.querySelectorAll("td")].slice(0, 3).map((d) => d.textContent));
+  await until(() => rows().length === 4);
+  assert.deepEqual(rows(), [
+    ["test", "vitest run", "npx vitest run"],
+    ["unit", "node --test", "node --test"],
+    ["build", "tsc -p .", "pnpm run build"],
+    ["lint", "eslint . && prettier --check .", "pnpm run lint"],
+  ]);
+  // Nothing is run or kept until Add.
+  assert.equal(host.calls.some((c) => c.method === "runs.save" || c.method === "runs.start"), false);
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Add test"]')!.click());
+  await until(() => app.state.runs.length === 1 && rows().filter((r) => r[0] === "test").length === 1);
+  assert.deepEqual(app.state.runs.map((r) => [r.name, r.command]), [["test", "npx vitest run"]]);
+  // Added, the script is a configuration the test runner takes, and no longer offered.
+  assert.match(rows()[0]![1]!, /npx vitest run/);
+  assert.equal(view.root.querySelectorAll('[aria-label="Add test"]').length, 0);
+  assert.ok([...view.root.querySelectorAll("[role=status]")].some((s) => s.textContent === "Added test."), "the addition was not said");
+});

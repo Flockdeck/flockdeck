@@ -3,9 +3,12 @@ import { useState } from "preact/hooks";
 import { whyNoDebug } from "../debug/debug.ts";
 import { whyNoTests } from "../testing/tests.ts";
 import type { RunConfig } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
+import { Announce, Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
+import { visible } from "../app/text.ts";
+import { loadScriptOffers, type ScriptOffer } from "./scripts.ts";
 
 const blank: RunConfig = { id: "", name: "", command: "" };
 
@@ -127,7 +130,67 @@ export function RunsTab() {
           New run configuration
         </Button>
       </div>
+      <ScriptOffers />
       {editing && <RunDialog run={editing} done={() => setEditing(undefined)} />}
     </div>
+  );
+}
+
+/**
+ * The checkout's package.json scripts that are not configurations yet, each
+ * added with one click. The script's text is shown as package.json has it,
+ * with the command the configuration will run.
+ */
+function ScriptOffers() {
+  const app = useApp();
+  const { runs, projectId, checkout } = useAppPick("runs", "projectId", "checkout");
+  const offers = useLoad(() => loadScriptOffers(app.transport, { projectId: projectId!, checkout }, runs), [projectId, checkout, runs], { skip: !projectId });
+  const [said, setSaid] = useState("");
+  const add = (o: ScriptOffer) =>
+    void app.attempt(async () => {
+      await app.runs.save({ id: "", name: o.name, command: o.command });
+      setSaid(`Added ${o.name}.`);
+    });
+  const list = offers.value ?? [];
+  return (
+    <>
+      {list.length > 0 && (
+        <>
+          <h3>From package.json</h3>
+          <p class="muted">Scripts of this checkout's package.json. Adding one makes it a run configuration, kept by Flockdeck as shown here.</p>
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Script</th>
+                <th>In package.json</th>
+                <th>Runs</th>
+                <th>
+                  <span class="sr">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((o) => (
+                <tr key={o.script}>
+                  <td>{visible(o.script)}</td>
+                  <td>
+                    <code>{visible(o.body)}</code>
+                  </td>
+                  <td>
+                    <code>{visible(o.command)}</code>
+                  </td>
+                  <td class="table-actions">
+                    <Button small label={`Add ${visible(o.script)}`} disabledReason={app.whyReadOnly} onClick={() => add(o)}>
+                      Add
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <Announce text={said} />
+    </>
   );
 }

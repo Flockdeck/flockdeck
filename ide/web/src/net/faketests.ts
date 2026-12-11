@@ -3,6 +3,7 @@
 // starts, or with hang, only when stopped. Packages are under example.com/m,
 // in the folder of the same name.
 import type { Events, RunConfig, TestNode, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
+import { whyNoTests } from "../testing/tests.ts";
 import { HostError } from "./transport.ts";
 
 export interface FakeTestsHost {
@@ -41,7 +42,7 @@ export class FakeTests {
         const run = this.#h.run(p.projectId, p.id);
         if (!run) throw new HostError("not_found", "that run configuration is gone");
         if (run.command !== p.command) throw new HostError("conflict", `${run.name} has changed since it was shown; check the command and run it again`);
-        if (!/^go test\b/.test(run.command)) throw new HostError("invalid", "only a go test command runs in the test runner");
+        if (whyNoTests(run)) throw new HostError("invalid", "only a go test, node --test or vitest command runs in the test runner");
         this.started.push({ config: run.id, ...(p.only && { only: p.only }) });
         const picked = (t: FakeTest) => !p.only || p.only.some((o: TestPick) => o.package === t.package && (!o.test || !t.test || t.test === o.test || t.test?.startsWith(o.test + "/") || o.test.startsWith(t.test + "/")));
         return this.#begin(p, run.name, { config: run.id, folder: run.folder ?? "" }, this.results.filter(picked));
@@ -82,7 +83,7 @@ export class FakeTests {
       if (r.tree.summary.state !== "running") return;
       for (const t of tests) {
         const parent = t.test ? r.tree.nodes.find((n) => n.package === t.package && n.test === (t.test!.includes("/") ? t.test!.slice(0, t.test!.lastIndexOf("/")) : undefined)) : undefined;
-        r.tree.nodes.push({ id: r.tree.nodes.length + 1, ...(parent && { parent: parent.id }), package: t.package, ...(t.test && { test: t.test }), state: this.hang ? "running" : t.state, ...(t.elapsed !== undefined && { elapsed: t.elapsed }) });
+        r.tree.nodes.push({ id: r.tree.nodes.length + 1, ...(parent && { parent: parent.id }), package: t.package, ...(t.test && { test: t.test }), name: t.test ? t.test.slice(t.test.lastIndexOf("/") + 1) : t.package, state: this.hang ? "running" : t.state, ...(t.elapsed !== undefined && { elapsed: t.elapsed }) });
         r.out.push(t.output ?? "");
         if (!t.test) r.tree.dirs![t.package] = t.package.slice(fakeModule.length + 1);
       }
