@@ -1,6 +1,6 @@
 // Worktrees and overlap.
 import { useState } from "preact/hooks";
-import type { Overlap, Worktree } from "../../../proto/ts/proto.ts";
+import type { Overlap, Session, Worktree } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
@@ -116,13 +116,15 @@ export function Trees() {
   // takes a second confirmation.
   const rebase = (w: Worktree) => {
     const name = checkoutName({ checkout: w.path });
-    const running = here(w);
+    // The sessions running in the tree now, not when the page last drew.
+    const runningNow = () => (app.store.get().sessions ?? []).filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === w.path);
+    const running = runningNow();
     const go = async () => {
       const r = await app.transport.call("vcs.integrate", { projectId: projectId!, checkout: w.path, branch: onto, rebase: true });
       await again();
       app.say(r.conflicts?.length ? `The rebase of ${name} stopped on conflicts: resolve them in its Changes.` : `Rebased ${name} onto ${visible(onto)}.`);
     };
-    const really = () =>
+    const really = (running: Session[]) =>
       app.store.set({
         dialog: {
           kind: "confirm",
@@ -141,7 +143,12 @@ export function Trees() {
         text: `Replays the ${plural(w.ahead ?? 0, "commit")} of ${visible(w.branch)} on top of ${visible(onto)}, which is ${plural(w.behind ?? 0, "commit")} ahead of it. If they conflict, the rebase stops for you to resolve them.${running.length ? ` ${running.length === 1 ? "A session is" : `${running.length} sessions are`} running in it.` : ""}`,
         action: running.length ? "Continue..." : "Rebase",
         busy: "Rebasing...",
-        run: running.length ? async () => really() : go,
+        // A session started after this dialog opened asks the second time too.
+        run: async () => {
+          const now = runningNow();
+          if (now.length) really(now);
+          else await go();
+        },
       },
     });
   };

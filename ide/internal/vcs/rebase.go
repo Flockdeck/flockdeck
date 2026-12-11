@@ -84,7 +84,7 @@ func Rebase(ctx context.Context, dir string, p proto.RebaseParams) (proto.Operat
 		return none, err
 	}
 	// A full id, after --end-of-options.
-	args := withBase([]string{"rebase", "--interactive", "--no-autosquash", "--empty=keep", "--end-of-options", onto})
+	args := withBase(withRebase([]string{"rebase", "--interactive", "--no-autosquash", "--empty=keep", "--end-of-options", onto}))
 	return stopped(ctx, dir, gitx.WriteIndexWithTodo(dir, todo, args...))
 }
 

@@ -183,6 +183,15 @@ func pushRemote(dir, branch string) (string, error) {
 		strings.Join(remotes, ", "), remotes[0], branch)}
 }
 
+// RebaseConfig goes ahead of every rebase Flockdeck starts. A repository's
+// own config is written by whoever works in it, an agent among them, and two
+// settings change what a rebase does to more than the branch rebased:
+// rebase.updateRefs moves every other local branch that points into the
+// commits replayed, so a copy kept before the rebase is rewritten with it,
+// and rebase.rebaseMerges replays merges, which a plain rebase flattens.
+// Older git ignores a config key it does not know, where a flag would fail.
+var RebaseConfig = []string{"-c", "rebase.updateRefs=false", "-c", "rebase.rebaseMerges=false"}
+
 // PullMode is how Pull brings in commits when the branch has moved on as well:
 // PullFastForward refuses then, with ErrDiverged; PullMerge merges and
 // PullRebase replays the branch's commits on top. Either may stop for
@@ -222,7 +231,7 @@ func Pull(dir string, mode PullMode) (string, error) {
 	case PullMerge:
 		args = []string{"-c", "merge.conflictStyle=diff3", "pull", "--no-rebase", "--ff", "--no-edit"}
 	case PullRebase:
-		args = []string{"-c", "merge.conflictStyle=diff3", "pull", "--rebase=true"}
+		args = append(append([]string{}, RebaseConfig...), "-c", "merge.conflictStyle=diff3", "pull", "--rebase=true")
 	default:
 		return "", &gitError{"not a way to pull: " + string(mode)}
 	}

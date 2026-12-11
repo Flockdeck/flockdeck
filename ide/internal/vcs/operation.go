@@ -19,7 +19,7 @@ var steps = map[proto.Operation]struct{ continued, abort []string }{
 	proto.OperationMerge:      {[]string{"merge", "--continue"}, []string{"merge", "--abort"}},
 	proto.OperationCherryPick: {[]string{"cherry-pick", "--continue"}, []string{"cherry-pick", "--abort"}},
 	proto.OperationRevert:     {[]string{"revert", "--continue"}, []string{"revert", "--abort"}},
-	proto.OperationRebase:     {[]string{"rebase", "--continue"}, []string{"rebase", "--abort"}},
+	proto.OperationRebase:     {withRebase([]string{"rebase", "--continue"}), []string{"rebase", "--abort"}},
 	// A bisect goes on by marking commits, and ends in Abort, by going back
 	// where it started.
 	proto.OperationBisect: {},
@@ -119,6 +119,11 @@ func mayConflict(ctx context.Context, dir string, args ...string) (proto.Operati
 // ahead of a git command.
 func withBase(args []string) []string {
 	return append([]string{"-c", "merge.conflictStyle=diff3"}, args...)
+}
+
+// withRebase puts gitx.RebaseConfig ahead of a rebase.
+func withRebase(args []string) []string {
+	return append(append([]string{}, gitx.RebaseConfig...), args...)
 }
 
 // Abort puts the checkout back as it was before the operation under way.
@@ -254,7 +259,7 @@ func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.Oper
 		if strings.TrimSpace(changed) != "" {
 			return none, coded(proto.CodeConflict, "commit or stash the changes in this checkout before rebasing it")
 		}
-		args = []string{"rebase", "--no-autostash", "--end-of-options", branch}
+		args = withRebase([]string{"rebase", "--no-autostash", "--end-of-options", branch})
 	}
 	return mayConflict(ctx, dir, args...)
 }

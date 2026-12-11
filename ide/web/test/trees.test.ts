@@ -191,7 +191,7 @@ async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, r
   await until(() => view.root.textContent!.includes(tree.branch));
   const row = [...view.root.querySelectorAll<HTMLElement>("tbody tr")].find((e) => e.textContent!.includes(tree.branch))!;
   const button = (root: Element, label: string) => [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!;
-  return { host, view, row, button, settled, until };
+  return { host, app, view, row, button, settled, until };
 }
 
 test("a worktree far behind is marked stale, and one with uncommitted work cannot be rebased", async (t) => {
@@ -232,4 +232,17 @@ test("a merged worktree is removed with its branch in one step, or its branch is
     assert.equal(!!call.params.deleteBranch, deleted, label);
     assert.equal(host.branches.includes("moves"), !deleted, label);
   }
+});
+
+test("a session started after the rebase was first confirmed still gets the second confirmation", async (t) => {
+  const { host, app, view, row, button, settled, until } = await treesPage(t, { path: "/work/orchard-wt/moves", branch: "moves", behind: 3, ahead: 2 });
+  await until(() => !!button(row, "Rebase onto main"));
+  await settled(() => button(row, "Rebase onto main").click());
+  const dialog = () => view.root.querySelector("[role=dialog]")!;
+  assert.doesNotMatch(dialog().textContent!, /running/);
+  const started = host.addSession(app.store.get().projectId!, "Late", { state: "working", checkout: "/work/orchard-wt/moves" });
+  app.store.set((st) => ({ sessions: [...(st.sessions ?? []), started] }));
+  await settled(() => button(dialog(), "Rebase").click());
+  await until(() => /while Late is running/.test(dialog()?.textContent ?? ""));
+  assert.equal(host.calls.some((c) => c.method === "vcs.integrate"), false, "rebased without the second confirmation");
 });

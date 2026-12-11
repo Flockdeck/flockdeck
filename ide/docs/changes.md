@@ -79,6 +79,10 @@ Fixes:
 - Settings refuses an app shortcut that an editor key already has, such as
   Ctrl+B, saying "Go to definition, in the editor, uses that one." Inside
   a file the editor's key comes first, so the shortcut did nothing there.
+- A rebase started from Flockdeck moves only the branch rebased. A
+  repository that set rebase.updateRefs had git move every other branch
+  pointing into the rebased commits too, a copy kept as a backup among
+  them.
 
 ## v1.0.10 (11 December 2026)
 

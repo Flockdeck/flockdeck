@@ -327,7 +327,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		return project, err
 	}))
-	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals).Run(ctx)
+	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals, devices.Record).Run(ctx)
 	var restart atomic.Bool
 	selfupdate.Sweep(self)
 	count := func() (open, working int) {
