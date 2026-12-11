@@ -10,6 +10,8 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Esc in a pane outside the editor puts the focus back in the editor, as
+  in JetBrains IDEs. A field or an open menu keeps its own Esc.
 - In the installed app, Ctrl+G (Cmd+L on a Mac) is Go to line. In a
   browser, type a colon and the line number in Search.
 - A window with a mouse keeps the desk layout however narrow it is, such

@@ -60,6 +60,23 @@ function focusTerminal(): void {
 /** The editor's focus: the active tab of the focused group, or an editor in it. */
 const editorFocus = () => document.querySelector<HTMLElement>("main.groups [role=tab][aria-selected=true], main.groups [contenteditable=true]");
 
+/** Into the editor: the text of the focused group's file, else its tab. */
+export function focusEditor(): void {
+  const group = document.querySelector("main.groups .group.is-focused") ?? document.querySelector("main.groups .group");
+  const target = group?.querySelector<HTMLElement>(".group-body [contenteditable=true]") ?? group?.querySelector<HTMLElement>("[role=tab][aria-selected=true]");
+  target?.focus();
+}
+
+/**
+ * Whether Esc at this element goes back to the editor, as in JetBrains IDEs:
+ * from a pane outside the editor, unless a field or a menu takes the Esc.
+ */
+export function escapesToEditor(target: Element): boolean {
+  if (!target.closest("[data-pane]") || target.closest("main.groups")) return false;
+  if (target.closest("input, textarea, select, [contenteditable=true], .term, [role=menu], [role=dialog]")) return false;
+  return !document.querySelector("[role=menu], [role=dialog]");
+}
+
 let beforeTool: HTMLElement | null = null;
 
 /** The tool windows a shortcut shows, as the stripe names them. */

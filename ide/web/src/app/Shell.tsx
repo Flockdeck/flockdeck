@@ -2,7 +2,7 @@
 // floating panes and status bar.
 import { useEffect } from "preact/hooks";
 import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
-import { toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
+import { escapesToEditor, focusEditor, toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
 import { Loading, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
@@ -46,6 +46,7 @@ function useShortcuts() {
       if (!action) return;
       // Overlays and fields handle their own Esc.
       if (action.type === "escape") {
+        if (escapesToEditor(target)) focusEditor();
         if (app.state.width === "narrow") (app.hideArea("left"), app.hideArea("right"));
         return;
       }
