@@ -1,7 +1,7 @@
 // What a remote window shows that a local one does not.
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
-import { useApp, useAppPick, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { Banner, Button, Chip } from "../controls/index.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
@@ -45,7 +45,7 @@ export function Sealed() {
 export function ViewOnly() {
   const remote = useContext(RemoteContext);
   const app = useApp();
-  useAppState();
+  useAppPick("conn", "width");
   if (!remote || !app.watchOnly) return null;
   return (
     <Banner tone="info" title="Watch only">

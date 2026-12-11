@@ -6,7 +6,7 @@ import { Controller } from "../app/controller.ts";
 import { App } from "../app/ctx.ts";
 import { Shell } from "../app/Shell.tsx";
 import { widthClass } from "../app/layout.ts";
-import { createStore, useStore, type Store } from "../app/store.ts";
+import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { createClient } from "../net/client.ts";
@@ -257,7 +257,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
   );
   const grant = useMemo(() => granting(remote.secure, remote.vault, machine), [machine.id]);
   const { is } = useStore(live.trouble);
-  const { conn, everConnected } = useStore(live.app.store);
+  const { conn, everConnected } = useSelect(live.app.store, (s) => ({ conn: s.conn, everConnected: s.everConnected }));
   const [asking, setAsking] = useState<{ title: string; text: string; action: string; run: () => void }>();
   const leave = () => {
     if (live.app.buffers.dirty().length === 0) onLeave();
