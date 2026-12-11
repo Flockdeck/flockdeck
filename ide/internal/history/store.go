@@ -120,15 +120,7 @@ func (s *DiskStore) appendLine(l line) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(s.logPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(append(b, '\n'))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return err
+	return store.AppendLine(s.logPath(), b)
 }
 
 // Add keeps data, if it is new, then the entry.

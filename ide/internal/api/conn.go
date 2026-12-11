@@ -430,8 +430,16 @@ func (c *Conn) coded(what string, err error) *proto.Error {
 	if errors.As(err, &coded) {
 		return coded
 	}
+	if diskFull(err) {
+		c.srv.opts.Log.Printf("api: %s: %v", what, err)
+		return &proto.Error{Code: proto.CodeUnavailable, Message: diskFullMessage}
+	}
 	return c.internal(what, err)
 }
+
+// diskFullMessage is what a write the disk had no room for says. What was
+// being written is still in the window, or still the old file on disk.
+const diskFullMessage = "the disk is full; free some space, then try again"
 
 // internal logs what went wrong and returns an error holding only the id to
 // find it by.

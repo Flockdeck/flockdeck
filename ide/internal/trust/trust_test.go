@@ -839,3 +839,30 @@ func TestAPairingOfAListedKeyOrOversizedPasskeyIsRefused(t *testing.T) {
 		t.Errorf("after the refusals the link answered %q", got)
 	}
 }
+
+// A write the disk had no room for leaves part of a line. The next audit
+// entry is a line of its own all the same, and is listed.
+func TestAnAuditEntryAfterAWriteCutShortIsKept(t *testing.T) {
+	a := OpenAudit(t.TempDir(), nil)
+	a.Write(Entry{Action: "pair"})
+	f, err := os.OpenFile(a.Path(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"action":"rev`); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	a.Write(Entry{Action: "delete branch"})
+	all, err := a.List(Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range all {
+		got = append(got, e.Action)
+	}
+	if !slices.Equal(got, []string{"delete branch", "pair"}) {
+		t.Errorf("listed %v", got)
+	}
+}

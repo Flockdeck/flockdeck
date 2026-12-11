@@ -13,6 +13,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/store"
 )
 
 const (
@@ -148,19 +150,12 @@ func (a *Audit) writeLocked(e Entry) {
 		a.log.Printf("trust: audit: %v", err)
 		return
 	}
-	line = append(line, '\n')
-	if fi, err := os.Stat(a.path); err == nil && fi.Size()+int64(len(line)) > a.max {
+	if fi, err := os.Stat(a.path); err == nil && fi.Size()+int64(len(line))+1 > a.max {
 		if err := os.Rename(a.path, a.path+".1"); err != nil {
 			a.log.Printf("trust: audit: %v", err)
 		}
 	}
-	f, err := os.OpenFile(a.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
-	if err != nil {
-		a.log.Printf("trust: audit: %v", err)
-		return
-	}
-	_, err = f.Write(line)
-	if err := errors.Join(err, f.Close()); err != nil {
+	if err := store.AppendLine(a.path, line); err != nil {
 		a.log.Printf("trust: audit: %v", err)
 	}
 }
