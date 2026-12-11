@@ -142,3 +142,25 @@ test("the phone's Review reads its diffs several at a time", { timeout: 20000 },
   const waves = link.since(from, link.sent.filter((s) => s.method !== "vcs.diff").map((s) => s.method)).waves;
   assert.ok(waves <= 4, `${waves} round trips for 20 diffs`);
 });
+
+test("a stored project that was removed opens the first one without an error", { timeout: 20000 }, async (t) => {
+  const { app, p } = await slowWindow(t, { stored: false });
+  const said: string[] = [];
+  const say = app.say.bind(app);
+  app.say = (text: string) => (said.push(text), say(text));
+  app.storage.setItem("flockdeck.project", "p-removed");
+  await until(() => ready(app), 5000);
+  await new Promise((r) => setTimeout(r, 6 * oneWay));
+  assert.equal(app.state.projectId, p.id);
+  assert.deepEqual(said, []);
+});
+
+test("a stored project that is still listed says why its reads failed", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await slowWindow(t, { stored: true });
+  const said: string[] = [];
+  const say = app.say.bind(app);
+  app.say = (text: string) => (said.push(text), say(text));
+  host.files.delete(p.id); // listed, but its reads fail
+  await until(() => said.length >= 2, 5000);
+  assert.equal(app.state.projectId, p.id);
+});

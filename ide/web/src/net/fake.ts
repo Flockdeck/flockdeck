@@ -594,7 +594,9 @@ export class FakeHost {
       }
       case "files.names":
         return { paths: [...this.#project(p.projectId).keys()].filter((k) => !k.endsWith("/")).sort(), truncated: false };
+      // As the host does, these refuse a project it does not have.
       case "files.watch":
+        this.#project(p.projectId);
         return {};
       // A server that finds "oops" wrong and fixes it to "ok".
       case "lsp.status":
@@ -812,6 +814,7 @@ export class FakeHost {
         return t;
       }
       case "runs.list":
+        this.#project(p.projectId);
         // As the host does, a watching device is not shown the commands.
         if (this.role !== "owner") return { runs: (this.runs.get(p.projectId) ?? []).map((r) => ({ ...r, command: "" })) };
         return { runs: this.runs.get(p.projectId) ?? [], ...(this.runsUnreadable ? { unreadable: this.runsUnreadable } : {}) };
