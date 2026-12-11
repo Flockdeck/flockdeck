@@ -4,7 +4,7 @@ import { Tab } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
-import { plural } from "../../app/text.ts";
+import { plural, visible } from "../../app/text.ts";
 import { TodoView } from "../../todo/TodoView.tsx";
 import { BookmarksView } from "../../nav/BookmarksView.tsx";
 import { HierarchyView } from "./Hierarchy.tsx";
@@ -13,7 +13,7 @@ import { DockHead } from "../../app/DockHead.tsx";
 
 function Row(p: { path: string; checkout: string; line: number; col: number; text: string; external?: boolean }) {
   const app = useApp();
-  const label = `${p.path}:${p.line + 1}`;
+  const label = `${visible(p.path)}:${p.line + 1}`;
   return (
     <button
       type="button"

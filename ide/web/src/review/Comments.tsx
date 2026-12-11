@@ -11,7 +11,7 @@ import { useLoad } from "../app/load.ts";
 import { Button, ErrorText, Select } from "../controls/index.ts";
 import { opener } from "../controls/opener.ts";
 import { refocus, refocusWhenGone } from "../app/dockfocus.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { say, whyNotSay } from "../sessions/say.ts";
 import { commentPlace, lineKey, placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
 import { sameCheckout } from "./model.ts";
@@ -177,7 +177,7 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
   if (c.editing === x.id) {
     return (
       <Editor
-        label={`Edit the comment on ${commentPlace(x)}`}
+        label={`Edit the comment on ${visible(commentPlace(x))}`}
         initial={x.body}
         editing={x.id}
         save={async (body) => void (await app.transport.call("review.editComment", { ...at, id: x.id, body }))}
@@ -185,7 +185,7 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
       />
     );
   }
-  const place = commentPlace(x);
+  const place = visible(commentPlace(x));
   // Deleted, the comment takes the focused Delete with it: the focus goes to a
   // comment beside it, or else to the number of its first line.
   const remove = () => {
@@ -201,7 +201,7 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
     <div class={"diff-comment" + (outdated ? " is-outdated" : "")} data-comment={x.id} ref={box}>
       {outdated && (
         <span class="muted">
-          {commentPlace(x)}, outdated: these lines have changed since
+          {visible(commentPlace(x))}, outdated: these lines have changed since
         </span>
       )}
       <p class="diff-comment-body">{x.body}</p>
@@ -236,7 +236,7 @@ export function LineComments({ at }: { at: DiffLineAt }) {
       {writing && (
         <Editor
           key={lineKey({ ...writing, line: writing.line })}
-          label={`Comment on ${commentPlace(writing)}`}
+          label={`Comment on ${visible(commentPlace(writing))}`}
           initial=""
           save={async (body) => void (await app.transport.call("review.addComment", { projectId: app.state.projectId!, checkout: c.checkout, ...writing, body }))}
           close={c.cancel}

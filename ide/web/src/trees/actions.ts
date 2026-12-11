@@ -46,7 +46,7 @@ export function treeActions(app: Controller, c: TreeContext) {
   const remove = async (w: Worktree) => {
     // Its tabs close with it, and unsaved text in them would go too.
     const unsaved = app.buffers.dirty().filter((b) => b.ref.projectId === projectId && b.ref.checkout === w.path);
-    if (unsaved.length > 0) return c.fail(`Save or close ${unsaved.map((b) => baseOf(b.ref.path)).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
+    if (unsaved.length > 0) return c.fail(`Save or close ${unsaved.map((b) => visible(baseOf(b.ref.path))).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
     // Removing deletes its ignored files too, which git cannot bring back.
     const ignored = await app.transport.call("vcs.worktrees.ignored", { projectId, path: w.path }).then(
       (i) => ignoredText(i),
@@ -70,8 +70,8 @@ export function treeActions(app: Controller, c: TreeContext) {
         kind: "confirm",
         title: `Remove ${checkoutName({ checkout: w.path })}?`,
         text: withBranch
-          ? `Deletes the folder ${w.path} and branch ${visible(w.branch)}, which is merged, so its commits stay.${ignored ? ` ${ignored}` : ""}`
-          : `Deletes the folder ${w.path}.${ignored ? ` ${ignored}` : ""}`,
+          ? `Deletes the folder ${visible(w.path)} and branch ${visible(w.branch)}, which is merged, so its commits stay.${ignored ? ` ${ignored}` : ""}`
+          : `Deletes the folder ${visible(w.path)}.${ignored ? ` ${ignored}` : ""}`,
         action: withBranch ? "Remove with branch" : "Remove",
         busy: "Removing...",
         danger: true,

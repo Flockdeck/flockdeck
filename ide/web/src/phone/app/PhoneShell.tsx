@@ -30,6 +30,7 @@ import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
+import { visible } from "../../app/text.ts";
 
 interface PhoneProps {
   /** Leaves the companion for the desktop client. */
@@ -167,7 +168,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (file && baseOf(file.path)) ?? rootTitle()) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current}>
       <ViewOnly />
       {body}
       <Dialogs />

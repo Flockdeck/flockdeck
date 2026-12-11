@@ -1,7 +1,7 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts with what may replace them.
 import type { Desktop, RelayAccount, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
-import { plural, sentence, versionName } from "../app/text.ts";
+import { plural, sentence, versionName, visible } from "../app/text.ts";
 import type { Transport } from "../net/transport.ts";
 
 export const defaults: Settings = {
@@ -323,7 +323,7 @@ export function deleteReason(a: RelayAccount, local: boolean): string | undefine
 
 /** What deleting the relay account removes, for its confirmation. */
 export function deleteAccountText(a: RelayAccount, machine: string): string[] {
-  const whose = a.email ? `The relay account for ${a.email}` : "The relay account";
+  const whose = a.email ? `The relay account for ${visible(a.email)}` : "The relay account";
   return [
     `${whose} is deleted, with its ${plural(a.desktops, "computer")}, ${machine} included.`,
     "Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. Paired devices are kept.",

@@ -17,6 +17,8 @@ export function CompareTreeTab({ tab }: { tab: Extract<Tab, { kind: "compareTree
   const diff = useLoad(
     async () => (tab.ref ? app.transport.call("vcs.worktreeDiff", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref }) : undefined),
     [projectId, tab.checkout, tab.ref, treeTick],
+    // A branch moves with a commit in any of the project's checkouts.
+    { follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
   );
   const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);
   const body = () => {

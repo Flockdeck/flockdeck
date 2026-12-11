@@ -30,7 +30,7 @@ export function shared(sessions: Session[]): Shared[] {
 export function sharedText(s: Shared): string {
   const names = s.sessions.map((x) => x.name);
   const who = names.length === 2 ? `${names[0]} and ${names[1]} both` : `${names.length} sessions`;
-  const what = s.files.length === 1 ? s.files[0] : `${s.files.length} of the same files`;
+  const what = s.files.length === 1 ? visible(s.files[0]!) : `${s.files.length} of the same files`;
   return `${who} edited ${what}.`;
 }
 
@@ -45,10 +45,13 @@ export function stateText(w: Worktree): string {
 /** How far behind the project folder a worktree may fall before it is called stale. */
 export const StaleBehind = 20;
 
+/** The project folder's branch, or its commit when it is on no branch. */
+const ontoText = (onto: string) => (onto ? visible(onto) : "the project folder's commit");
+
 /** How far a worktree's branch is behind the project folder's, "" when it is not. */
 export function behindText(w: Worktree, onto: string): string {
   if (w.main || w.prunable || !w.behind) return "";
-  return `${plural(w.behind, "commit")} behind ${visible(onto)}${w.behind >= StaleBehind ? ", stale" : ""}`;
+  return `${plural(w.behind, "commit")} behind ${ontoText(onto)}${w.behind >= StaleBehind ? ", stale" : ""}`;
 }
 
 /**
@@ -58,9 +61,9 @@ export function behindText(w: Worktree, onto: string): string {
  */
 export function orderText(o: MergeOrder | undefined, nameOf: (path: string) => string, onto: string): string {
   if (!o) return "";
-  if (!o.clean) return `conflicts with ${visible(onto)}: rebase it first`;
+  if (!o.clean) return `conflicts with ${ontoText(onto)}: rebase it first`;
   if (!o.breaks?.length) return "merges cleanly now";
-  const then = o.breaks.map((b) => `${visible(nameOf(b.path))} (${b.files.length === 1 ? b.files[0] : plural(b.files.length, "file")})`);
+  const then = o.breaks.map((b) => `${visible(nameOf(b.path))} (${b.files.length === 1 ? visible(b.files[0]!) : plural(b.files.length, "file")})`);
   return `merges cleanly now; then ${then.join(", ")} ${o.breaks.length === 1 ? "needs" : "need"} a rebase`;
 }
 

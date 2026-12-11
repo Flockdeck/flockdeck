@@ -5,7 +5,7 @@ import type { SearchHit } from "../../../proto/ts/proto.ts";
 import { MaxSearchResults } from "../../../proto/ts/proto.ts";
 import { Announce, ErrorText, Placeholder } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { todoSearch, type SearchState } from "../search/search.ts";
 import { byFile } from "../files/byfile.ts";
 
@@ -90,7 +90,7 @@ export function TodoView() {
       </div>
       {files.map((f) => (
         <div key={f.path} role="group" aria-label={f.path}>
-          <b>{f.path}</b>
+          <b>{visible(f.path)}</b>
           {f.items.map((h) => (
             <button
               key={`${h.line}:${h.col}`}

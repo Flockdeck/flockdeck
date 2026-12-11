@@ -1,6 +1,6 @@
 import type { CheckoutParams, CheckRun, ChecksState, MergeState, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 
 type CheckStatus = "not run" | "running" | "passed" | "failed";
 
@@ -19,7 +19,7 @@ export function conflictWarning(m: MergeState): string | undefined {
   const files = m.conflicts ?? [];
   if (files.length === 0) return undefined;
   const more = files.length > 3 ? ` and ${files.length - 3} more` : "";
-  return `Will conflict with ${m.into} in ${files.slice(0, 3).join(", ")}${more}`;
+  return `Will conflict with ${visible(m.into)} in ${files.slice(0, 3).map(visible).join(", ")}${more}`;
 }
 
 /** The heading of the regions a merge would conflict in. */
@@ -106,15 +106,26 @@ export function checkCounts(s: ChecksState): string {
     .join(", ");
 }
 
+/**
+ * How a merge's checks went, for its card and its confirmation alike: each
+ * outcome counted, and the commit they ran on when it is not the head.
+ */
+export function mergeChecksText(s: ChecksState, head: string): string {
+  const counts = checkCounts(s);
+  if (s.checks.length === 0 || s.runs.length === 0 || s.commit === head) return counts;
+  return `${counts}; checks ran on ${s.commit.slice(0, 7)}, not the head`;
+}
+
 /** The merge table: exactly what will be merged, and from where. */
 export function mergeFacts(
-  m: { commit: string; subject: string; passed: number; into: string; intoCommit: string },
+  m: { commit: string; subject: string; into: string; intoCommit: string },
   from: string,
+  checks: ChecksState | undefined,
 ): [string, string][] {
   return [
-    ["Commit", `${m.commit.slice(0, 7)} ${m.subject}`],
-    ["Checks", m.passed ? `${m.passed} passed on this commit` : "none for this project"],
-    ["Into", `${m.into} at ${m.intoCommit.slice(0, 7)}`],
+    ["Commit", `${m.commit.slice(0, 7)} ${visible(m.subject)}`],
+    ["Checks", checks ? mergeChecksText(checks, m.commit) : "Not read"],
+    ["Into", `${visible(m.into)} at ${m.intoCommit.slice(0, 7)}`],
     ["Confirming from", from],
   ];
 }

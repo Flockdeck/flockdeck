@@ -7,11 +7,12 @@ import { useLoad } from "../app/load.ts";
 import { Viewer } from "../editor/views.ts";
 import { baseOf } from "../files/ops.ts";
 import { readAtRef, refLabel } from "./model.ts";
+import { visible } from "../app/text.ts";
 
 export function FileAtTab({ tab }: { tab: Extract<Tab, { kind: "fileAt" }> }) {
   const app = useApp();
   const at = useLoad(() => readAtRef(app.transport, app.fileRef(tab), tab.ref), [tab.path, tab.checkout, tab.ref]);
-  const name = `${baseOf(tab.path)} at ${refLabel(tab.ref)}`;
+  const name = `${visible(baseOf(tab.path))} at ${refLabel(tab.ref)}`;
   if (at.error) return <Banner tone="error" title={`Cannot show ${name}`}>{at.error}</Banner>;
   if (!at.value) return <Loading text="Opening..." />;
   const { side, path } = at.value;
@@ -19,7 +20,7 @@ export function FileAtTab({ tab }: { tab: Extract<Tab, { kind: "fileAt" }> }) {
   return (
     <div class="file-tab">
       <p class="muted compare-notes">
-        {baseOf(tab.path)} as {refLabel(tab.ref)} has it, read only.{renamed}
+        {visible(baseOf(tab.path))} as {refLabel(tab.ref)} has it, read only.{renamed}
       </p>
       {side.kind === "text" ? (
         <Viewer path={path} text={side.text} name={name} />

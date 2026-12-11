@@ -17,7 +17,7 @@ export function PushDialog({ close }: { close: () => void }) {
   const plan = useLoad(() => app.transport.call("vcs.pushPlan", { projectId: projectId!, checkout }), [projectId, checkout]);
   const [track, setTrack] = useState(true);
   const p = plan.value;
-  const target = p ? visible(`${p.remote}/${p.target}`) : "";
+  const target = p ? `${visible(p.remote)}/${visible(p.target)}` : "";
   const replacing = !!p && p.replaced.length > 0;
   const why = app.whyReadOnly ?? (!p ? "Loading..." : p.commits.length === 0 && !replacing ? "Nothing to push" : undefined);
   const push = () => {

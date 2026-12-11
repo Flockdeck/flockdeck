@@ -1,6 +1,6 @@
 // What a session list says about sessions.
 import type { Session, SessionStats } from "../../../proto/ts/proto.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { clock } from "../app/time.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
@@ -41,12 +41,12 @@ export function processLine(s: SessionStats): string {
   return `${cpu}memory ${Math.round(s.memory / (1 << 20))} MB, ${plural(s.processes, "process", "processes")}`;
 }
 
-export const checkoutName = (s: Pick<Session, "checkout">) => s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+export const checkoutName = (s: Pick<Session, "checkout">) => visible(s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "");
 
 /** A file's breadcrumb. One from a worktree names it, so it does not read as the project folder's copy. */
 export function crumbPath(project: { name: string; root: string } | undefined, checkout: string, path: string): string {
   const worktree = checkout && checkout !== project?.root ? checkoutName({ checkout }) : undefined;
-  return [project?.name, worktree, ...path.split("/")].filter(Boolean).join(" / ");
+  return [project?.name, worktree, ...path.split("/").map(visible)].filter(Boolean).join(" / ");
 }
 
 /** Waiting sessions, the one that has waited longest first, as the phone's

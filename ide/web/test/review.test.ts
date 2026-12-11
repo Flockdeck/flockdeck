@@ -2,7 +2,7 @@ import { changedLines } from "../src/changes/diff.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRun, Session } from "../../proto/ts/proto.ts";
-import { branchFiles, checkCounts, status, stoppedWorking, vcsTouches } from "../src/review/model.ts";
+import { branchFiles, checkCounts, mergeChecksText, status, stoppedWorking, vcsTouches } from "../src/review/model.ts";
 
 const run = (patch: Partial<CheckRun> = {}): CheckRun => ({ projectId: "p", commit: "c", name: "a", command: "x", exit: 0, startedAt: "", logFile: "a", ...patch });
 
@@ -23,6 +23,13 @@ test("a branch diff reads file by file with new line numbers", () => {
 test("checks are counted by what became of them", () => {
   const s = { present: true, allowed: true, commit: "c", dirty: false, checks: [{ name: "a", command: "x" }, { name: "b", command: "y" }], runs: [run(), run({ name: "b", running: true })] };
   assert.equal(checkCounts(s), "1 passed, 1 running");
+});
+
+test("a merge says how its checks went, and when they ran on another commit than the head", () => {
+  const s = { present: true, allowed: true, commit: "abc1234ffff", dirty: false, checks: [{ name: "a", command: "x" }, { name: "b", command: "y" }, { name: "c", command: "z" }], runs: [run({ commit: "abc1234ffff" }), run({ name: "b", exit: 1, commit: "abc1234ffff" })] };
+  assert.equal(mergeChecksText(s, "abc1234ffff"), "1 passed, 1 failed, 1 not run");
+  assert.equal(mergeChecksText(s, "def5678ffff"), "1 passed, 1 failed, 1 not run; checks ran on abc1234, not the head");
+  assert.equal(mergeChecksText({ ...s, checks: [] }, "def5678ffff"), "No checks for this project");
 });
 
 test("the lines a diff added are the ones marked", () => {

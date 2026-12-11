@@ -62,10 +62,10 @@ export function Trees() {
   const overlapText = (o: Overlap, path: string) => {
     const other = visible(nameOf(o.a === path ? o.b : o.a));
     const files = o.conflicts ?? o.files;
-    const what = files.length === 1 ? baseOf(files[0]!) : `${files.length} files`;
+    const what = files.length === 1 ? visible(baseOf(files[0]!)) : `${files.length} files`;
     return o.conflicts ? `will conflict with ${other} in ${what}` : `${what} shared with ${other}`;
   };
-  const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map(baseOf) ?? [];
+  const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map((f) => visible(baseOf(f))) ?? [];
 
   return (
     <div class="page worktrees">
@@ -107,7 +107,7 @@ export function Trees() {
             const mine = list.overlaps.filter((o) => o.a === w.path || o.b === w.path);
             return (
               <tr key={w.path} onContextMenu={(e) => menu.open(e, rowItems(w))}>
-                <td title={w.path}>{checkoutName({ checkout: w.path })}</td>
+                <td title={visible(w.path)}>{checkoutName({ checkout: w.path })}</td>
                 <td>{visible(w.branch)}</td>
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>
                 <td>
