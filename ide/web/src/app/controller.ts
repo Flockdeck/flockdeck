@@ -270,13 +270,13 @@ export class Controller {
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
         // In a folder of repositories, only those holding the files are read again.
         if (this.state.checkout === "") this.repoReads.paths(e.paths);
-        if (!this.grouped()) this.#git.refreshStatusSoon();
+        if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
         this.forecast.soon();
       }),
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.repoReads.checkout(e);
-        if (!this.grouped()) this.#git.refreshStatusSoon();
+        if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
         this.forecast.changed(e.projectId);
       }),
       transport.on("vcs.repos", (e) => {
@@ -637,6 +637,18 @@ export class Controller {
     return r ? repoFolder(root, r.path) : "";
   }
 
+  /**
+   * The status of checkout, as a view of it reads its changes: the status git
+   * works on, or in a folder of several repositories, the status Changes read
+   * of the repository at checkout when that is another.
+   */
+  statusOf(checkout: string): StatusResult | undefined {
+    const { repos, repoStatus, status } = this.state;
+    const r = severalRepos(repos) ? repoAtFolder(repos, this.project?.root ?? "", checkout) : undefined;
+    if (r && checkout !== this.gitCheckout()) return repoStatus[r.path]?.status;
+    return typeof status === "object" ? status : undefined;
+  }
+
   /** Where git finds path of checkout, as a file's history and blame ask it; none for a file in no repository. */
   gitFile(checkout: string, path: string): GitFile | undefined {
     return gitFile(this.state.repos, this.project?.root ?? "", checkout, path);
@@ -677,6 +689,15 @@ export class Controller {
 
   #showingAll = 0;
 
+  /**
+   * Whether git's status comes from the reads of every repository, which run
+   * while Changes shows them all. With Changes closed it is read on its own,
+   * as the changed-line marks and the tabs' conflict marks still need it.
+   */
+  #statusFromReads(): boolean {
+    return this.grouped() && this.#showingAll > 0;
+  }
+
   /** A view of every repository's changes is shown until the function returned is called. */
   showAllRepos(): () => void {
     this.#showingAll++;
@@ -712,6 +733,7 @@ export class Controller {
     this.store.set({ gitBusy: "commit", gitError: undefined });
     const failed: string[] = [];
     const done = new Set<string>();
+    const committed: string[] = [];
     for (const repo of new Set(checked.map((c) => c.repo))) {
       const mine = checked.filter((c) => c.repo === repo);
       try {
@@ -723,15 +745,18 @@ export class Controller {
           expectedHead: repoStatus[repo]?.status?.head || undefined,
         });
         mine.forEach((c) => done.add(c.key));
+        committed.push(repo);
       } catch (e) {
         const err = e as HostError;
         failed.push(`${visible(repo)}: ${err.code === "conflict" ? "the branch moved since it was shown. Check the changes and commit again." : withDetail(err)}`);
       }
-      this.repoReads.changed(repo);
+      this.repoReads.actedOn(repo);
     }
     if (done.size > 0) rememberMessage(this.storage, projectId, message);
     const unchecked = new Set([...this.state.unchecked].filter((k) => !done.has(k)));
-    this.store.set({ gitBusy: undefined, unchecked, ...(failed.length === 0 ? { commitMessage: "" } : { gitError: failed.join("\n") }) });
+    // When some repositories took the commit, the error says so: the message stays for the rest.
+    const said = committed.length > 0 ? [`Committed to ${committed.map(visible).join(", ")}.`] : [];
+    this.store.set({ gitBusy: undefined, unchecked, ...(failed.length === 0 ? { commitMessage: "" } : { gitError: [...said, ...failed].join("\n") }) });
   }
 
   /** The repositories a fetch, pull or push of every repository acts on: all to fetch, those behind to pull, those ahead to push. */
@@ -762,7 +787,7 @@ export class Controller {
       } catch (e) {
         failed.push(`${visible(repo)}: ${withDetail(e)}`);
       }
-      this.repoReads.changed(repo);
+      this.repoReads.actedOn(repo);
     }
     this.store.set({ gitBusy: undefined, gitError: failed.length > 0 ? failed.join("\n") : undefined });
     const n = repos.length - failed.length;

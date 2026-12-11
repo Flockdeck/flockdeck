@@ -49,9 +49,8 @@ export const readsAtOnce = 2;
 export class RepoReads {
   #w: RepoReadsWindow;
   #wanted = new Set<string>();
-  #running = 0;
-  // Those being read: one is not read twice at once, as the earlier answer
-  // could come last and show what was there before the change.
+  // The repositories being read. One is read again only once its read is
+  // answered, so an answer never replaces a newer one.
   #reading = new Set<string>();
   // When each repository last changed, by a counter: higher is newer.
   #touched = new Map<string, number>();
@@ -91,6 +90,17 @@ export class RepoReads {
     this.#set(repo, { stale: true });
     const { collapsedRepos } = this.#w.store.get();
     if (this.#w.shown() && !collapsedRepos.has(repo)) this.read(repo);
+  }
+
+  /**
+   * Git acted on repo (a commit, a push): it is read now even when its group
+   * is closed, as its header and what Commit, Pull and Push count are its
+   * status.
+   */
+  actedOn(repo: string): void {
+    this.#touched.set(repo, ++this.#tick);
+    this.#set(repo, { stale: true });
+    this.read(repo);
   }
 
   /** Files of the project folder changed: each repository holding one changed. */
@@ -135,10 +145,10 @@ export class RepoReads {
   }
 
   #pump(): void {
-    while (this.#running < readsAtOnce) {
-      // The best placed of those wanted, as the order is now; one being read waits for that read to end.
-      const free = (repo: string) => this.#wanted.has(repo) && !this.#reading.has(repo);
-      const next = this.order().find((r) => free(r.path))?.path ?? [...this.#wanted].find(free);
+    while (this.#reading.size < readsAtOnce) {
+      // The best placed of those wanted and not being read, as the order is now.
+      const ready = (repo: string) => this.#wanted.has(repo) && !this.#reading.has(repo);
+      const next = this.order().find((r) => ready(r.path))?.path ?? [...this.#wanted].find(ready);
       if (next === undefined) return;
       this.#wanted.delete(next);
       void this.#read(next);
@@ -148,7 +158,6 @@ export class RepoReads {
   async #read(repo: string): Promise<void> {
     const { projectId } = this.#w.store.get();
     if (!projectId) return;
-    this.#running++;
     this.#reading.add(repo);
     this.#set(repo, { reading: true, stale: false });
     try {
@@ -159,7 +168,6 @@ export class RepoReads {
     } catch (e) {
       if (this.#w.store.get().projectId === projectId) this.#set(repo, { error: withDetail(e), reading: false });
     } finally {
-      this.#running--;
       this.#reading.delete(repo);
       this.#pump();
     }

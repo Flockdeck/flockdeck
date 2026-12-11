@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
+import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewWorktree } from "../src/trees/NewWorktree.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
@@ -14,7 +15,7 @@ import { loadScriptOffers } from "../src/runs/scripts.ts";
 import { gitFile, projectFile, repoFolder, repoOfPath, severalRepos } from "../src/repos/repos.ts";
 import type { Repo, StatusResult, WorktreeList } from "../../proto/ts/proto.ts";
 import { createStore } from "../src/app/store.ts";
-import { RepoReads, type RepoReadsState } from "../src/repos/reads.ts";
+import { RepoReads, repoChanges, type RepoReadsState, type RepoReadsWindow } from "../src/repos/reads.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
@@ -419,4 +420,83 @@ test("a repository changed again while it is read shows a status read after the 
   }
   assert.ok(made >= 2, "the change is read again");
   assert.deepEqual(store.get().repoStatus["api"]?.status?.changes.map((c) => c.path), [`read${made}.ts`]);
+});
+
+test("one status read of a repository runs at a time, and a change during it reads the repository again after", async () => {
+  const replies: Array<(s: StatusResult) => void> = [];
+  const store = createStore<RepoReadsState>({ projectId: "p", repos, repo: "api", repoStatus: {}, collapsedRepos: new Set() });
+  const call = () => new Promise<StatusResult>((resolve) => replies.push(resolve));
+  const reads = new RepoReads({ store, transport: { call } as RepoReadsWindow["transport"], root: () => "/o", shown: () => true, read: () => {} });
+  const status = (path: string): StatusResult => ({ checkout: { path: "/o/api", branch: "main", projectId: "p", dirty: true, ahead: 0, behind: 0 }, head: "h", changes: [change(path)] });
+  reads.read("api");
+  reads.changed("api");
+  assert.equal(replies.length, 1, "a second read of the same repository started before the first was answered, and could be answered first");
+  replies[0]!(status("before.go"));
+  await until(() => replies.length === 2);
+  replies[1]!(status("after.go"));
+  await until(() => !store.get().repoStatus["api"]!.reading);
+  assert.deepEqual(store.get().repoStatus["api"]!.status!.changes.map((c) => c.path), ["after.go"]);
+  assert.ok(!store.get().repoStatus["api"]!.stale);
+});
+
+test("a commit or a push reads its repository again even when its group is closed", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.repoAhead.set("/o/api", 1);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status && !r.reading).length === 3);
+  x.app.toggleRepo("api");
+  x.app.store.set({ commitMessage: "Both" });
+  await x.app.commitAll(repoChanges(x.app.repoReads.order(), x.app.state.repoStatus));
+  await until(() => !x.app.state.repoStatus["api"]!.reading);
+  assert.deepEqual(x.app.state.repoStatus["api"]!.status!.changes, [], "the closed group still lists what was committed, and a second Commit would send it again");
+
+  await until(() => x.app.reposTo("push").includes("api"));
+  await x.app.gitAll("push");
+  await until(() => !x.app.state.repoStatus["api"]!.reading);
+  assert.ok(!x.app.reposTo("push").includes("api"), "a closed repository just pushed is still counted as one to push");
+});
+
+test("a commit that fails in one repository says which repositories it went to, and keeps the message for the rest", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status && !r.reading).length === 3);
+  // web goes from the folder after it was read, so its commit is refused.
+  x.host.repos = repos.filter((r) => r.path !== "web");
+  x.app.store.set({ commitMessage: "Both" });
+  await x.app.commitAll(repoChanges(x.app.repoReads.order(), x.app.state.repoStatus));
+  assert.equal(x.host.calls.filter((c) => c.method === "vcs.commit").length, 2);
+  assert.equal(x.app.state.commitMessage, "Both");
+  assert.equal(x.app.state.gitError, "Committed to api.\nweb: this folder is not a git repository");
+});
+
+test("a diff of a repository's file takes its sides from that repository's status, not from the one git works on", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.repoChanges.set("/o/api", [{ path: "README.md", index: "M", worktree: ".", conflict: false }]);
+  x.host.repoChanges.set("/o/web", [{ path: "README.md", index: ".", worktree: "M", conflict: false }]);
+  x.app.setRepo("web");
+  const stop = x.app.showAllRepos();
+  t.after(stop);
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status && !r.reading).length === 3);
+  await x.app.refreshStatus();
+  const from = x.host.calls.length;
+  const view = await mount(h(App.Provider, { value: x.app }, h(DiffTab, { tab: { kind: "diff", path: "README.md", checkout: "/o/api" } })));
+  t.after(() => view.unmount());
+  await until(() => x.host.calls.slice(from).some((c) => c.method === "vcs.diff"));
+  const asked = x.host.calls.slice(from).filter((c) => c.method === "vcs.diff").at(-1)!.params as { checkout: string; staged: boolean; unstaged: boolean };
+  assert.deepEqual([asked.checkout, asked.staged, asked.unstaged], ["/o/api", true, false], "api's README.md has only staged changes");
+});
+
+test("with Changes closed, a change in the repository git works on still reads its status again", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.app.setRepo("web");
+  await x.app.refreshStatus();
+  x.host.repoChanges.set("/o/web", []);
+  x.host.emit("vcs.changed", { projectId: x.p.id, repo: "web", checkout: "/o/web" });
+  await until(() => typeof x.app.state.status === "object" && x.app.state.status.changes.length === 0, 5000);
 });
