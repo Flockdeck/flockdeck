@@ -9,6 +9,7 @@ import type { DebugThread, DebugVariable } from "../../../proto/ts/proto.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
 import { useStore } from "../app/store.ts";
+import { memo } from "../app/memo.ts";
 import { visible } from "../app/text.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown, treeKeyDown } from "../app/arrows.ts";
@@ -181,8 +182,12 @@ function Evaluate(p: { frame: number; stop: number }) {
   );
 }
 
-/** A frame's watches, then its scopes, the first one open. */
-function Variables(p: { frame: number }) {
+/**
+ * A frame's watches, then its scopes, the first one open. Memo, as are its
+ * nodes: the dock redraws with each change to the debugger's store, and an
+ * opened array can show hundreds of variables.
+ */
+const Variables = memo(function Variables(p: { frame: number }) {
   const app = useApp();
   const [scopes, setScopes] = useState<{ name: string; ref: number }[]>();
   const [error, setError] = useState<string>();
@@ -201,7 +206,7 @@ function Variables(p: { frame: number }) {
       </VarTree>
     </>
   );
-}
+});
 
 /** The watch expressions, read in the frame shown, and a field to add one. */
 function Watches(p: { frame: number }) {
@@ -249,7 +254,7 @@ function VarTree(p: { label: string; children: ComponentChildren }) {
   );
 }
 
-function Watch(p: { frame: number; expression: string }) {
+const Watch = memo(function Watch(p: { frame: number; expression: string }) {
   const app = useApp();
   const [got, setGot] = useState<DebugVariable>();
   const [error, setError] = useState<string>();
@@ -258,10 +263,12 @@ function Watch(p: { frame: number; expression: string }) {
   }, []);
   const v = got ?? { name: p.expression, value: error ?? "Reading..." };
   return <Node v={v} remove={() => app.debug.removeWatch(p.expression)} failed={!!error} />;
-}
+});
 
 /** One variable: its children read when it is opened, an array's a page at a time. */
-function Node(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed?: boolean }) {
+// The function has its own name, as a named function's name within it is
+// the function, and a child must be the memo.
+const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed?: boolean }) {
   const app = useApp();
   const [open, setOpen] = useState(!!p.open);
   const [children, setChildren] = useState<DebugVariable[]>();
@@ -326,7 +333,7 @@ function Node(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed
       )}
     </li>
   );
-}
+});
 
 /** F9, F8, F7 and Shift+F8 step the stopped program from anywhere in the window. */
 export function DebugKeys() {

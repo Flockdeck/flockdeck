@@ -5,7 +5,7 @@
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { h, options } from "preact";
+import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -13,59 +13,10 @@ import { Shell } from "../src/app/Shell.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fileKey } from "../src/files/buffers.ts";
-import { act } from "preact/test-utils";
 import { mount, settled, until, window } from "./dom.ts";
+import { measure, measureAsync } from "./renders.ts";
 
 after(() => window.happyDOM.close());
-
-// Component renders, by component name, while counting is on.
-let counting = false;
-const renders = new Map<string, number>();
-const before = options.diffed;
-options.diffed = (vnode) => {
-  if (counting && typeof vnode.type === "function") {
-    const name = (vnode.type as { displayName?: string; name: string }).displayName ?? vnode.type.name;
-    // A memo's wrapper is diffed even when it skips its component; the component is what counts.
-    if (!name.startsWith("Memo(")) renders.set(name, (renders.get(name) ?? 0) + 1);
-  }
-  before?.(vnode);
-};
-/**
- * Runs step n times, each in a synchronous act so that the renders and
- * effects it causes happen inside the timing, then lets the page settle.
- * The time is of that work only, not of the waits between steps.
- */
-async function measure(what: string, n: number, step: (i: number) => void): Promise<{ total: number; by: Map<string, number>; ms: number }> {
-  renders.clear();
-  counting = true;
-  let ms = 0;
-  for (let i = 0; i < n; i++) {
-    const t = performance.now();
-    act(() => step(i));
-    ms += performance.now() - t;
-  }
-  counting = false;
-  await settled();
-  const by = new Map(renders);
-  const total = [...by.values()].reduce((a, b) => a + b, 0);
-  const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => `${n} ${c}`).join(", ");
-  console.log(`PERF ${what}: ${ms.toFixed(0)} ms of work, ${total} renders (${top})`);
-  return { total, by, ms };
-}
-
-/** For steps that wait on the host: the time includes those waits. */
-async function measureAsync(what: string, run: () => Promise<void>): Promise<Map<string, number>> {
-  renders.clear();
-  counting = true;
-  const t = performance.now();
-  await run();
-  const ms = performance.now() - t;
-  counting = false;
-  const total = [...renders.values()].reduce((a, b) => a + b, 0);
-  const top = [...renders].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => `${n} ${c}`).join(", ");
-  console.log(`PERF ${what}: ${ms.toFixed(0)} ms with waits, ${total} renders (${top})`);
-  return new Map(renders);
-}
 
 const bigLines = 20000;
 const symbolCount = 2000;

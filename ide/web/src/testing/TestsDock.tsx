@@ -4,7 +4,8 @@
 // from the tests, so control and bidirectional characters in them are shown,
 // not obeyed.
 import type { ComponentChildren } from "preact";
-import { useRef } from "preact/hooks";
+import { memo } from "../app/memo.ts";
+import { useCallback, useMemo, useRef } from "preact/hooks";
 import type { TestTree } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
 import { DockHead } from "../app/DockHead.tsx";
@@ -71,7 +72,10 @@ function TestList({ tree }: { tree: TestTree }) {
   // One Tab stop; Up and Down move through the tests.
   const box = useRef<HTMLUListElement>(null);
   useRoving(box, ".tests-node");
-  const keyDown = (e: KeyboardEvent) => listKeyDown(e, box.current, ".tests-node");
+  const keyDown = useCallback((e: KeyboardEvent) => listKeyDown(e, box.current, ".tests-node"), []);
+  // A run's tree is read again whole as each test ends: the rows are worked
+  // out again only then, and a row redraws only if what it shows changed.
+  const rows = useMemo(() => listed(tree.nodes, passedShown), [tree.nodes, passedShown]);
   return (
     <div class="debug-frames tests-list">
       <ul aria-label="Tests" ref={box}>
@@ -95,33 +99,40 @@ function TestList({ tree }: { tree: TestTree }) {
             </button>
           </li>
         )}
-        {listed(tree.nodes, passedShown).map(({ node: n, depth }) => (
-          <li key={n.id}>
-            <button
-              type="button"
-              class={n.id === chosen ? "tests-node on" : "tests-node"}
-              data-key={String(n.id)}
-              onKeyDown={keyDown}
-              aria-current={n.id === chosen ? "true" : undefined}
-              style={{ paddingLeft: `calc(var(--s-8) + ${depth * 1.5}em)` }}
-              onClick={() => void app.tests.choose(n.id)}
-            >
-              <span>
-                <span class={`tests-mark tests-${n.state}`} aria-hidden="true">
-                  {marks[n.state] ?? "?"}
-                </span>
-                <span class="sr">{said[n.state] ?? n.state}: </span>{" "}
-                {visible(nodeName(n))}
-              </span>
-              {n.elapsed !== undefined && n.state !== "running" && <span class="muted">{elapsedText(n.elapsed)}</span>}
-            </button>
-          </li>
+        {rows.map(({ node: n, depth }) => (
+          <TestRow key={n.id} id={n.id} state={n.state} name={nodeName(n)} elapsed={n.elapsed} depth={depth} chosen={n.id === chosen} keyDown={keyDown} />
         ))}
       </ul>
       {tree.cut && <p class="muted tests-cut">The run had more tests than are listed.</p>}
     </div>
   );
 }
+
+/** One row of the tree, by the values it shows, so that it redraws only when one changes. */
+const TestRow = memo(function TestRow(p: { id: number; state: string; name: string; elapsed: number | undefined; depth: number; chosen: boolean; keyDown: (e: KeyboardEvent) => void }) {
+  const app = useApp();
+  return (
+    <li>
+      <button
+        type="button"
+        class={p.chosen ? "tests-node on" : "tests-node"}
+        data-key={String(p.id)}
+        onKeyDown={p.keyDown}
+        aria-current={p.chosen ? "true" : undefined}
+        style={{ paddingLeft: `calc(var(--s-8) + ${p.depth * 1.5}em)` }}
+        onClick={() => void app.tests.choose(p.id)}
+      >
+        <span>
+          <span class={`tests-mark tests-${p.state}`} aria-hidden="true">
+            {marks[p.state] ?? "?"}
+          </span>
+          <span class="sr">{said[p.state] ?? p.state}: </span> {visible(p.name)}
+        </span>
+        {p.elapsed !== undefined && p.state !== "running" && <span class="muted">{elapsedText(p.elapsed)}</span>}
+      </button>
+    </li>
+  );
+});
 
 /**
  * The latest coverage run's share of statements covered, by package and

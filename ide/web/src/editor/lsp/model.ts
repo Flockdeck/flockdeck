@@ -386,6 +386,20 @@ export const maxProblemsShown = 1000;
  * by place in each, at most maxProblemsShown; cut says some were left out.
  * The counts are of every severity, shown or not.
  */
+// Each file's problems of the severities shown, in order, kept while the
+// file's problems are the same object: diagnostics come a file at a time, so
+// the other files' lists stay the same and their rows need not redraw.
+const sortedLists = new WeakMap<FileProblems, { shown: string; list: LSPDiagnostic[] }>();
+
+function sortedList(f: FileProblems, shown: ReadonlySet<Severity>): LSPDiagnostic[] {
+  const key = [...shown].sort().join();
+  const kept = sortedLists.get(f);
+  if (kept?.shown === key) return kept.list;
+  const list = f.list.filter((d) => shown.has(severityOf(d))).sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
+  sortedLists.set(f, { shown: key, list });
+  return list;
+}
+
 export function problemGroups(problems: LspState["problems"], projectId: string, checkout: string, shown: ReadonlySet<Severity>) {
   const counts: Record<Severity, number> = { errors: 0, warnings: 0, info: 0 };
   const files = Object.values(problems)
@@ -396,7 +410,7 @@ export function problemGroups(problems: LspState["problems"], projectId: string,
   let cut = false;
   for (const f of files) {
     for (const d of f.list) counts[severityOf(d)]++;
-    const list = f.list.filter((d) => shown.has(severityOf(d))).sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
+    const list = sortedList(f, shown);
     if (!list.length) continue;
     const room = maxProblemsShown - listed;
     if (room <= 0) {
@@ -404,7 +418,7 @@ export function problemGroups(problems: LspState["problems"], projectId: string,
       continue;
     }
     if (list.length > room) cut = true;
-    groups.push({ ref: f.ref, list: list.slice(0, room) });
+    groups.push({ ref: f.ref, list: list.length > room ? list.slice(0, room) : list });
     listed += Math.min(list.length, room);
   }
   return { groups, counts, cut };
