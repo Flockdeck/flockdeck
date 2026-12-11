@@ -157,6 +157,10 @@ Fixes:
   starts downloading the channel's 1.8 MB module as it opens, instead of
   two scripts later, which saves two round trips, 0.3 s on a link with
   150 ms round trips.
+- A large git status read again after a change costs little over the
+  relay. The host sends only what changed since the status it sent that
+  device on the same connection: with 10,000 changed files, one more
+  change took 680 KB and now takes 238 bytes.
 
 ## v1.0.11 (11 December 2026)
 

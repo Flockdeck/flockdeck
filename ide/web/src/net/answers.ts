@@ -1,6 +1,6 @@
 // The host's large answers, kept by method and params with their digests. A
 // request names the digest of the answer kept for it, and the host answers
-// "same" instead of sending it again (ide/proto/doc.go). They outlive a
+// "same" instead of sending it again, or a patch to it (ide/proto/doc.go). They outlive a
 // connection, so a reconnect that reads everything again costs little.
 
 /** An answer kept: its digest, and the response's JSON, read again when used. */
@@ -37,6 +37,11 @@ export class Answers {
       if (this.#size <= this.#max) break;
       this.#drop(k);
     }
+  }
+
+  /** Forgets the answer kept for key, as when a patch to it did not fit. */
+  delete(key: string): void {
+    this.#drop(key);
   }
 
   get size(): number {

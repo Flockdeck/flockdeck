@@ -99,6 +99,26 @@ test("git status read again after a change that leaves it as it was comes back a
   assert.ok(link.received - before.bytes < 2000, `${link.received - before.bytes} bytes for a status read again`);
 });
 
+test("git status read again after one more change comes back as a patch to the one held", { timeout: 20000 }, async (t) => {
+  const { host, p, link, app } = await slowWindow(t, { stored: true, changes: 10000 });
+  await until(() => ready(app), 5000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  const reads = () => link.sent.filter((s) => s.method === "vcs.status").length;
+  const before = { reads: reads(), bytes: link.received };
+  const changes = host.changes.get(p.id)!;
+  changes.splice(5000, 0, { path: "src/new.ts", index: " ", worktree: "?", conflict: false });
+  host.touch(p.id, "src/new.ts", "new\n");
+  await until(() => reads() > before.reads, 5000);
+  await until(() => typeof app.state.status === "object" && app.state.status.changes.length === 10001, 5000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  // Before, all 10,000 changes came again: 680 KB.
+  const bytes = link.received - before.bytes;
+  assert.ok(host.patched >= 1, "the status came as a patch");
+  assert.ok(bytes < 2000, `${bytes} bytes for a status with one more change`);
+  const status = app.state.status;
+  assert.ok(typeof status === "object" && status.changes[5000]?.path === "src/new.ts" && status.changes[10000]?.path === changes[10000]!.path, "the patched status is the host's");
+});
+
 test("a reconnect does not send the open files again when they have not changed", { timeout: 20000 }, async (t) => {
   const { host, p, link, app } = await slowWindow(t, { stored: true });
   await until(() => ready(app), 5000);

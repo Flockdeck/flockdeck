@@ -1142,6 +1142,12 @@ export interface PairingLink {
   expiresAt: string;
 }
 
+export interface Patch {
+  splice?: Record<string, Splice[]>;
+  set?: Record<string, unknown>;
+  unset?: string[];
+}
+
 export interface PathParams extends CheckoutParams {
   path: string;
 }
@@ -1420,6 +1426,7 @@ export interface Response {
   error?: Error;
   digest?: string;
   same?: boolean;
+  patch?: Patch;
 }
 
 export interface RestartParams {
@@ -1646,6 +1653,12 @@ export interface SpawnRequest {
   model?: string;
   role: string;
   mode?: string;
+}
+
+export interface Splice {
+  at: number;
+  del?: number;
+  ins?: unknown[];
 }
 
 export interface StartPairingParams {

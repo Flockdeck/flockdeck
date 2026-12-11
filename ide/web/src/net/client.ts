@@ -2,10 +2,11 @@
 // reconnection. It is given the socket, so it does not care what carries it.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxControl, MaxData, Minor, StreamWindow,
-  type Events, type HelloResult, type Methods,
+  type Events, type HelloResult, type Methods, type Patch,
 } from "../../../proto/ts/proto.ts";
 import { cleanName } from "./remote/text.ts";
 import { Answers, type Kept } from "./answers.ts";
+import { applyPatch } from "./patch.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame, type Frame } from "./frames.ts";
 import { HostError, type ConnectionState, type EventName, type HostStream, type MethodName, type Transport } from "./transport.ts";
 
@@ -169,6 +170,8 @@ interface Pending {
   key: string;
   /** The answer kept for them when asked, whose digest the request named. */
   kept: Kept | undefined;
+  /** To ask again for the whole answer when a patch to kept does not fit. */
+  again: () => Promise<never>;
 }
 
 export function createClient(connect: Connect, options: ClientOptions = {}): Transport {
@@ -233,7 +236,11 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       const payload = utf8(`{"id":${id},"method":${JSON.stringify(method)}${p === undefined ? "" : `,"params":${p}`}${have}}`);
       // The host reads no larger frame, and closes the connection on one.
       if (payload.length > MaxControl) return reject(new HostError("too_large", "That is too large to send to the host at once"));
-      link.pending.set(id, { resolve, reject, key, kept });
+      const again = () => {
+        answers.delete(key);
+        return request(link, method, params);
+      };
+      link.pending.set(id, { resolve, reject, key, kept, again });
       link.socket.send(encodeFrame(FrameControl, 0, payload));
     });
 
@@ -245,6 +252,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     data?: unknown;
     digest?: string;
     same?: boolean;
+    patch?: Patch;
   };
   const control = (link: Link, payload: Uint8Array) => {
     let msg: Message;
@@ -268,6 +276,12 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       // Read again from the text, so no one shares the object with its next caller.
       if (p.kept) p.resolve(((JSON.parse(p.kept.text) as Message).result ?? {}) as never);
       else p.reject(new HostError("internal", "The reply from the host was lost. Try again."));
+    } else if (msg.patch) {
+      const result = p.kept && applyPatch((JSON.parse(p.kept.text) as Message).result, msg.patch);
+      if (result && msg.digest) {
+        answers.put(p.key, { digest: msg.digest, text: JSON.stringify({ result }) });
+        p.resolve(result as never);
+      } else p.again().then(p.resolve, p.reject);
     } else {
       if (msg.digest) answers.put(p.key, { digest: msg.digest, text });
       p.resolve((msg.result ?? {}) as never);

@@ -19,13 +19,34 @@ type Request struct {
 // Response answers a request with a result or an error, never both. A result
 // of DigestFrom bytes or more that opens no stream carries its Digest; when
 // that is the request's Have, Same is set and the result is left out, as the
-// client holds it already.
+// client holds it already. When the host sent the answer named by Have on this
+// connection and the new one differs from it a little, Patch turns the one
+// into the other in place of the result.
 type Response struct {
 	ID     uint64          `json:"id"`
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  *Error          `json:"error,omitempty"`
 	Digest string          `json:"digest,omitempty"`
 	Same   bool            `json:"same,omitempty"`
+	Patch  *Patch          `json:"patch,omitempty"`
+}
+
+// Patch makes a new result, a JSON object, from the one the request's Have
+// names. Splice changes the arrays it names, in order; then Set replaces or
+// adds whole fields and Unset removes them.
+type Patch struct {
+	Splice map[string][]Splice        `json:"splice,omitempty"`
+	Set    map[string]json.RawMessage `json:"set,omitempty"`
+	Unset  []string                   `json:"unset,omitempty"`
+}
+
+// Splice removes Del elements of an array at At and puts Ins there. At counts
+// in the array as the splices before it left it, which is the new array's
+// index.
+type Splice struct {
+	At  int               `json:"at"`
+	Del int               `json:"del,omitempty"`
+	Ins []json.RawMessage `json:"ins,omitempty"`
 }
 
 // DigestFrom is the size from which a result carries a digest: below it, the
