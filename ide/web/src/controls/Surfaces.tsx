@@ -55,7 +55,8 @@ export function Dialog(p: { title: string; onCancel: () => void; actions: Compon
     (el?.querySelector<HTMLElement>("[data-initial-focus]") ?? el?.querySelector<HTMLElement>(focusable) ?? el)?.focus();
     return () => {
       back?.focus();
-      if (back) refocusWhenGone(back, ...near);
+      // A frame later, so that a caller that says where the focus goes is first.
+      if (back) requestAnimationFrame(() => refocusWhenGone(back, ...near));
     };
   }, []);
   // A focused button that turns busy loses the focus to the page, where Tab
