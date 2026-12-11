@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
 // windowSetup is a program of the release the fake feed serves, in a directory
@@ -81,6 +84,26 @@ func TestFetchWindowInstallsNothingUnverifiedAndWaitsADay(t *testing.T) {
 	if _, err := os.Stat(app); !os.IsNotExist(err) {
 		t.Error("a window appeared", err)
 	}
+}
+
+// A build with no release key built in cannot tell a signed release from any
+// other, so it installs nothing: not an update, and not the window.
+func TestABuildWithNoReleaseKeyInstallsNothing(t *testing.T) {
+	u, app := windowSetup(t, true)
+	t.Cleanup(selfupdate.TrustKeysForTest(nil, nil))
+	if err := u.Install(context.Background(), "", false); err == nil || !strings.Contains(err.Error(), "no release key") {
+		t.Errorf("Install: %v", err)
+	}
+	if s := u.State(); s.Staged != "" {
+		t.Errorf("staged %q", s.Staged)
+	}
+	if err := u.FetchWindow(context.Background()); err == nil || !strings.Contains(err.Error(), "no release key") {
+		t.Errorf("FetchWindow: %v", err)
+	}
+	if _, err := os.Stat(app); !os.IsNotExist(err) {
+		t.Error("a window appeared", err)
+	}
+	onlyTheProgram(t, u, false)
 }
 
 func TestFetchWindowLeavesThingsAlone(t *testing.T) {
