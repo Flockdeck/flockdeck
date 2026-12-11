@@ -246,6 +246,18 @@ export interface ConflictList {
   files: ConflictFile[];
 }
 
+export interface CoverSpan {
+  from: number;
+  to: number;
+  state: string;
+}
+
+export interface Coverage {
+  files: FileCoverage[];
+  unread?: string;
+  cut?: boolean;
+}
+
 export interface CreateParams extends PathParams {
   kind: EntryKind;
 }
@@ -511,6 +523,14 @@ export interface FileAtResult {
   missing?: boolean;
   stream?: number;
   size: number;
+}
+
+export interface FileCoverage {
+  path: string;
+  package: string;
+  covered: number;
+  total: number;
+  spans: CoverSpan[];
 }
 
 export interface FilesChanged extends CheckoutParams {
@@ -1613,6 +1633,7 @@ export interface TestStartParams extends CheckoutParams {
   id: string;
   command: string;
   only?: TestPick[];
+  coverage?: boolean;
 }
 
 export interface TestStarted {
@@ -1638,6 +1659,7 @@ export interface TestTree {
   nodes: TestNode[];
   dirs?: Record<string, string>;
   cut?: boolean;
+  coverage?: boolean;
 }
 
 export interface TreeResult {
@@ -1763,6 +1785,7 @@ export interface Methods {
   "tests.stop": { params: TestRunParams; result: Empty };
   "tests.status": { params: ProjectParams; result: TestTree };
   "tests.output": { params: TestOutputParams; result: TestOutput };
+  "tests.coverage": { params: TestRunParams; result: Coverage };
   "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
   "debug.stack": { params: DebugThreadParams; result: DebugStack };
   "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
@@ -1983,6 +2006,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "tests.stop": "owner",
   "tests.status": "owner",
   "tests.output": "owner",
+  "tests.coverage": "owner",
   "debug.evaluate": "owner",
   "debug.stack": "owner",
   "debug.scopes": "owner",

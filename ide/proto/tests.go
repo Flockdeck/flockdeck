@@ -33,6 +33,9 @@ type TestStartParams struct {
 	ID      string     `json:"id"`
 	Command string     `json:"command"`
 	Only    []TestPick `json:"only,omitempty"`
+	// Coverage measures which lines the tests ran: for go test with a
+	// profile, for vitest with the project's own coverage provider.
+	Coverage bool `json:"coverage,omitempty"`
 }
 
 // TestStartOneParams runs one test of the package in Dir, a folder of the
@@ -119,6 +122,9 @@ type TestTree struct {
 	Dirs    map[string]string `json:"dirs,omitempty"`
 	// Cut says the run had more tests than MaxTestNodes, past which none are shown.
 	Cut bool `json:"cut,omitempty"`
+	// Coverage says the run measures coverage, which tests.coverage gives
+	// once it has ended.
+	Coverage bool `json:"coverage,omitempty"`
 }
 
 // TestOutputParams names a node of a run, or 0 for what go test wrote
@@ -133,4 +139,48 @@ type TestOutputParams struct {
 type TestOutput struct {
 	Text string `json:"text"`
 	Cut  bool   `json:"cut,omitempty"`
+}
+
+const (
+	// MaxCoverReport is the most of a coverage report read.
+	MaxCoverReport = 32 << 20
+	// MaxCoverFiles is the most files a run's coverage lists.
+	MaxCoverFiles = 5000
+	// MaxCoverSpans is the most spans of lines a run's coverage gives in all.
+	MaxCoverSpans = 200_000
+)
+
+// How much of a line the tests ran: all of its code, some, or none.
+const (
+	CoverCovered = "covered"
+	CoverPartial = "partial"
+	CoverMissed  = "missed"
+)
+
+// CoverSpan is lines From to To, counted from 1, in one State.
+type CoverSpan struct {
+	From  int    `json:"from"`
+	To    int    `json:"to"`
+	State string `json:"state"`
+}
+
+// FileCoverage is one file's coverage. Path is relative to the checkout;
+// Package is the Go package's import path, or for JavaScript the file's
+// folder. Covered and Total count statements. Spans are the lines with code.
+type FileCoverage struct {
+	Path    string      `json:"path"`
+	Package string      `json:"package"`
+	Covered int         `json:"covered"`
+	Total   int         `json:"total"`
+	Spans   []CoverSpan `json:"spans"`
+}
+
+// Coverage is a run's coverage, read when it ended. Unread says why there is
+// none, such as a package that did not build. Cut says files or spans past
+// MaxCoverFiles or MaxCoverSpans, or a report past MaxCoverReport, are left
+// out.
+type Coverage struct {
+	Files  []FileCoverage `json:"files"`
+	Unread string         `json:"unread,omitempty"`
+	Cut    bool           `json:"cut,omitempty"`
 }
