@@ -57,6 +57,7 @@ var selfHostOrder = []string{
 var ideOrder = []string{
 	"install",
 	"first-run",
+	"sessions",
 	"headless",
 	"pairing",
 	"phone",
