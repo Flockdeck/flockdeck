@@ -114,7 +114,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 		}
 	}
 	if s.Commits > 0 {
-		s.Conflicts = predicted(ctx, into, s.IntoCommit, s.Commit)
+		s.Conflicts, s.Regions = predicted(ctx, into, s.IntoCommit, s.Commit)
 	}
 	return s, nil
 }
@@ -132,23 +132,30 @@ func mergeDiff(ctx context.Context, dir, span string, limit int) (diff string, c
 }
 
 // predicted are the files git would leave conflicted if theirs were merged into
-// ours, found without touching a working tree. It is only a warning, so any
-// failure says nothing.
-func predicted(ctx context.Context, dir, ours, theirs string) []string {
+// ours, and the regions in them that conflict, found without touching a
+// working tree. It is only a warning, so any failure says nothing.
+func predicted(ctx context.Context, dir, ours, theirs string) ([]string, []proto.ConflictRegion) {
 	common, err := gitx.CommonDir(dir)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	scratch, err := gitx.NewScratch(common)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	defer scratch.Close()
-	paths, clean, err := radar.Predict(ctx, dir, scratch, ours, theirs)
+	paths, found, clean, err := radar.Explain(ctx, dir, scratch, ours, theirs)
 	if err != nil || clean {
-		return nil
+		return nil, nil
 	}
-	return paths
+	regions := make([]proto.ConflictRegion, 0, len(found))
+	for _, r := range found {
+		if len(regions) == proto.MaxConflictRegions {
+			break
+		}
+		regions = append(regions, proto.ConflictRegion{Path: r.Path, Line: r.Line, Ours: r.Ours, Theirs: r.Theirs})
+	}
+	return paths, regions
 }
 
 func merging(ctx context.Context, dir string) bool {

@@ -25,6 +25,7 @@ export const MaxCompareRead = 268435456;
 export const MaxLineLogCommits = 100;
 export const MaxIgnoredWalk = 20000;
 export const MaxIgnoredPaths = 5;
+export const MaxConflictRegions = 50;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -290,6 +291,13 @@ export interface ConflictFile {
 
 export interface ConflictList {
   files: ConflictFile[];
+}
+
+export interface ConflictRegion {
+  path: string;
+  line: number;
+  ours: string;
+  theirs: string;
 }
 
 export interface CoverSpan {
@@ -1066,6 +1074,7 @@ export interface MergeState {
   diff: string;
   diffCut?: boolean;
   conflicts?: string[];
+  regions?: ConflictRegion[];
 }
 
 export interface ModelParams {

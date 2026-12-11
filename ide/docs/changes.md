@@ -37,6 +37,9 @@ Features:
   whether it merges into the project's branch cleanly now, and which
   other branches would need a rebase once it lands, with the files. It
   names the branches that can land first without breaking another.
+- Before a merge, the merge card lists where it would conflict: each
+  region's file and line, with what each branch has there, not only the
+  file names.
 
 Fixes:
 

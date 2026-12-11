@@ -50,3 +50,91 @@ func parseConflicts(out string, commits ...string) []string {
 	}
 	return paths
 }
+
+// Region is one place where a merge conflicts: the file, the line in it on
+// side a where the region starts, and what each side has there.
+type Region struct {
+	Path        string
+	Line        int
+	Ours, Theirs string
+}
+
+// Bounds on what Explain reads: the conflicted files, their size, the
+// regions in all and the text kept of a side.
+const (
+	maxExplainedFiles = 20
+	maxExplainedBytes = 1 << 20
+	maxRegions        = 50
+	maxSideText       = 2000
+)
+
+// Explain is Predict with the regions that conflict in each text file, read
+// from the conflict markers git wrote in the merged tree. A file git wrote no
+// markers in, such as a binary one or one a side deleted, has no regions.
+func Explain(ctx context.Context, dir string, s *gitx.Scratch, a, b string) (paths []string, regions []Region, clean bool, err error) {
+	out, conflict, err := gitx.MergeTree(ctx, dir, s, a, b)
+	if err != nil || !conflict {
+		return nil, nil, !conflict && err == nil, err
+	}
+	paths = parseConflicts(out, a, b)
+	tree, _, _ := strings.Cut(out, "\x00")
+	for i, p := range paths {
+		if i == maxExplainedFiles || len(regions) >= maxRegions {
+			break
+		}
+		text, err := gitx.ScratchBlob(ctx, dir, s, tree, p, maxExplainedBytes)
+		if err != nil {
+			continue
+		}
+		for _, r := range markedRegions(p, text) {
+			if len(regions) == maxRegions {
+				break
+			}
+			regions = append(regions, r)
+		}
+	}
+	return paths, regions, false, nil
+}
+
+// markedRegions reads the conflict blocks of text: "<<<<<<<" opens one, an
+// optional "|||||||" starts the common ancestor's part, "=======" the other
+// side's, and ">>>>>>>" closes it. Line counts the lines of side a, the
+// first, so a region's line is where it starts in that side's file.
+func markedRegions(path, text string) []Region {
+	var out []Region
+	const (
+		outside = iota
+		ours
+		base
+		theirs
+	)
+	state, line := outside, 0
+	var r Region
+	keep := func(side *string, l string) {
+		if len(*side) < maxSideText {
+			*side += l + "\n"
+		}
+	}
+	for _, l := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+		l = strings.TrimSuffix(l, "\r")
+		switch {
+		case state == outside && strings.HasPrefix(l, "<<<<<<<"):
+			state, r = ours, Region{Path: path, Line: line + 1}
+		case state == ours && strings.HasPrefix(l, "|||||||"):
+			state = base
+		case (state == ours || state == base) && l == "=======":
+			state = theirs
+		case state == theirs && strings.HasPrefix(l, ">>>>>>>"):
+			state = outside
+			out = append(out, r)
+		case state == outside:
+			line++
+		case state == ours:
+			line++
+			keep(&r.Ours, l)
+		case state == theirs:
+			keep(&r.Theirs, l)
+		}
+	}
+	return out
+}
