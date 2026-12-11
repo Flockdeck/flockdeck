@@ -10,6 +10,8 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Completion shows the chosen item's documentation beside the list, when
+  the language server sends it with the items.
 - Copy reference, in the editor's menu and in Search, copies the file's
   path and the caret's line (src/app.ts:12), or the lines selected
   (src/app.ts:3-5). Copy path is in the editor's and a file tab's menus

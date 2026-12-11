@@ -51,3 +51,21 @@ test("completion offers the server's labels and writes each one's text", async (
   const dot = EditorState.create({ doc: "fmt." });
   assert.equal((await source(new CompletionContext(dot, 4, false)))!.from, 4);
 });
+
+test("an item with documentation shows it beside the list, as plain text", async () => {
+  const answer: LSPCompletion = {
+    items: [
+      { label: "Println", text: "Println", doc: "Println formats using the `default` [formats](https://pkg.go.dev/fmt)." },
+      { label: "Print", text: "Print" },
+    ],
+    incomplete: false,
+  };
+  const on = { complete: async () => answer } as unknown as Intelligence;
+  const state = EditorState.create({ doc: "Pr" });
+  const r = (await completionSource(() => on)(new CompletionContext(state, 2, false)))!;
+  const info = r.options[0]!.info as (c: Completion) => HTMLElement;
+  const dom = info(r.options[0]!);
+  assert.ok(dom.classList.contains("lsp-completion-doc"));
+  assert.equal(dom.textContent, "Println formats using the default formats.");
+  assert.equal(r.options[1]!.info, undefined, "no documentation, no card");
+});

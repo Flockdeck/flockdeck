@@ -1600,3 +1600,10 @@ button.status-item.is-offscreen {
   height: 12px;
   color: var(--mu);
 }
+
+/* A completion item's documentation, beside the list. Long text scrolls. */
+.lsp-completion-doc {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
