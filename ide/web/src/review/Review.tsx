@@ -259,6 +259,12 @@ export function BranchDiff({ checkout }: { checkout: string }) {
               );
             })}
           {merge.diffCut && <Placeholder>Only the first {MaxReviewFiles} files are listed.</Placeholder>}
+          {merge.uncommittedHidden && (
+            <>
+              <h3 class="review-group">Not committed yet</h3>
+              <Placeholder>{merge.uncommittedHidden}</Placeholder>
+            </>
+          )}
           {merge.uncommittedFiles.length > 0 && (
             <>
               {/* The agent's work in progress: shown, but neither undone nor commented on, as it may change any moment. */}

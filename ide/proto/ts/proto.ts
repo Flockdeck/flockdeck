@@ -1101,6 +1101,7 @@ export interface MergeState {
   uncommitted: string;
   uncommittedFiles: ReviewFile[];
   uncommittedCut?: boolean;
+  uncommittedHidden?: string;
   conflicts?: string[];
   regions?: ConflictRegion[];
 }

@@ -265,3 +265,29 @@ test("a cut file shows its counts and opens in Compare, and the agent's uncommit
   const tabs = app.state.layout.groups.flatMap((g) => g.tabs);
   assert.ok(tabs.some((x) => x.kind === "compareRef" && x.path === "big.txt" && x.ref === host.merge.intoCommit && x.checkout === "/work/orchard-wt/side"));
 });
+
+test("when the agent's uncommitted work cannot be read safely, the branch diff says so where it would be", async (t) => {
+  const { mount, until, settled, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: "diff --git a/n.txt b/n.txt\n@@ -1 +1 @@\n-1\n+one\n", uncommittedHidden: "Work not committed yet is not shown: its config runs programs: filter.x.clean." };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.textContent!.includes("Not committed yet"));
+  assert.match(view.root.textContent!, /Work not committed yet is not shown: its config runs programs: filter\.x\.clean\./);
+  assert.match(view.root.textContent!, /\+one/);
+});

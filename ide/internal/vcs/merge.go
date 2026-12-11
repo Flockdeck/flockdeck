@@ -92,10 +92,11 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 	}
 	// The agent's work not committed yet, read from the working tree, which
 	// runs what the checkout's config names for its files.
+	// Refused, only that part is left out: the branch can still be merged.
 	if err := gitx.UnsafeReadConfig(ctx, from); err != nil {
-		return s, gitFailed(err)
-	}
-	if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, s.Commit); err != nil {
+		s.UncommittedHidden = "Work not committed yet is not shown: " + err.Error() + "."
+		s.UncommittedFiles = []proto.ReviewFile{}
+	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, s.Commit); err != nil {
 		return s, err
 	}
 	if s.Blocked == "" && merging(ctx, into) {

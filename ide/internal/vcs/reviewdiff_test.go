@@ -119,3 +119,25 @@ func TestARenamedFileIsOneFileOfTheReviewDiff(t *testing.T) {
 		t.Fatalf("moved.txt %+v\n%s", m, s.Diff)
 	}
 }
+
+// When the agent's worktree has config that would run a program on a read of
+// its files, only its uncommitted work is left out, saying why: the branch's
+// diff, and so the merge, still go ahead.
+func TestUncommittedWorkIsLeftOutWhenItsReadWouldRunAProgram(t *testing.T) {
+	main, _ := repos(t)
+	git(t, main, "config", "extensions.worktreeConfig", "true")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "b.txt", "committed\n")
+	commitAll(t, side, "agent")
+	write(t, side, "a.txt", "not committed\n")
+	git(t, side, "config", "--worktree", "filter.x.clean", "cat")
+
+	s, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.Diff, "+committed") || s.Uncommitted != "" || len(s.UncommittedFiles) != 0 || !strings.Contains(s.UncommittedHidden, "filter.x.clean") {
+		t.Fatalf("diff %q, uncommitted %q, hidden %q", s.Diff, s.Uncommitted, s.UncommittedHidden)
+	}
+}

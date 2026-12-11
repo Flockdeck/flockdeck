@@ -1360,6 +1360,9 @@ type MergeState struct {
 	Uncommitted      string       `json:"uncommitted"`
 	UncommittedFiles []ReviewFile `json:"uncommittedFiles"`
 	UncommittedCut   bool         `json:"uncommittedCut,omitempty"`
+	// UncommittedHidden says why the uncommitted work is left out, when the
+	// checkout's config would run a program on a read of its files.
+	UncommittedHidden string `json:"uncommittedHidden,omitempty"`
 	// Conflicts are the files git cannot merge, found before merging.
 	Conflicts []string `json:"conflicts,omitempty"`
 	// Regions are where in those files the merge conflicts, as far as git
