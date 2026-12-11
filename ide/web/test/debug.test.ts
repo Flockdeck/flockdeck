@@ -67,6 +67,11 @@ test("a breakpoint set in the gutter is kept by the host, and Ctrl+F8 clears it"
   await settled(() => editor.contentDOM.dispatchEvent(ctrlF8));
   await until(() => kept(host, p.id) === "");
   assert.equal(dots(), 0);
+  // Ctrl+Shift+F8 opens the line's breakpoint dialog, as a right-click on the gutter does.
+  const ctrlShiftF8 = new KeyboardEvent("keydown", { code: "F8", key: "F8", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
+  Object.defineProperty(ctrlShiftF8, "getModifierState", { value: () => false });
+  await settled(() => editor.contentDOM.dispatchEvent(ctrlShiftF8));
+  assert.deepEqual(app.state.dialog, { kind: "breakpoint", path: "main.go", line: 3 });
 });
 
 test("lines added above a breakpoint move it, and the host is told", { timeout: 20000 }, async (t) => {
@@ -134,13 +139,21 @@ test("the Debug view lists frames and opens variables one level, and an array a 
   t.after(() => view.unmount());
   const text = () => view.root.textContent ?? "";
   await until(() => text().includes("items"));
-  assert.match(text(), /Stopped at a breakpoint/);
+  assert.match(text(), /Stopped at a breakpoint, main\.go line 2/);
   assert.equal(view.root.querySelectorAll(".debug-frames li").length, 2);
   assert.match(text(), /proc\.go:250/, "a frame outside the checkout names its file");
   const row = (name: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".debug-var")].find((b) => b.textContent?.includes(name))!;
   assert.ok(!text().includes("[0]"), "an array was read before it was opened");
-  await settled(() => row("items").click());
+  // From the keyboard: the variables are one Tab stop, Right opens one, and Left goes back to its scope.
+  const key = (el: Element, k: string) => settled(() => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
+  assert.equal(view.root.querySelectorAll("[aria-label=Variables] [tabindex='0']").length, 1);
+  row("items").focus();
+  await key(row("items"), "ArrowRight");
   await until(() => text().includes("[99]"));
+  assert.equal(row("items").getAttribute("aria-expanded"), "true");
+  await key(row("[0]"), "ArrowLeft");
+  assert.equal(document.activeElement, row("items"));
+  assert.equal(view.root.querySelectorAll(".debug-frames [tabindex='0']").length, 1, "the frames are one Tab stop");
   assert.ok(!text().includes("[100]"));
   const more = [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith("Show 100 more of 250"))!;
   await settled(() => more.click());
@@ -201,6 +214,10 @@ test("watches are read in the frame shown, kept for the project, and a call is r
   const remove = view.root.querySelector<HTMLButtonElement>('button[aria-label="Stop watching call f()"]')!;
   await settled(() => remove.click());
   assert.deepEqual(app.debug.store.get().watches, ["n", "items"]);
+  // Delete on a watch stops watching it, from the keyboard.
+  const watch = [...view.root.querySelectorAll<HTMLButtonElement>("[aria-label=Watches] .debug-var")].find((b) => b.textContent?.startsWith("n"))!;
+  await settled(() => watch.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
+  assert.deepEqual(app.debug.store.get().watches, ["items"]);
 });
 
 test("Pause stops a program that is running", { timeout: 20000 }, async (t) => {

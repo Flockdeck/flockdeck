@@ -59,8 +59,13 @@ test("Ctrl+Alt+H shows the callers, each opened a level at a time, and switches 
   const names = () => [...view.root.querySelectorAll(".hierarchy .lsp-row span:first-child")].map((s) => s.textContent);
   assert.match(view.root.querySelector(".hierarchy-head")!.textContent!, /Callers of f2/);
   assert.deepEqual(names(), ["callers f3"]);
-  await settled(() => view.root.querySelector<HTMLButtonElement>(".hierarchy-twisty")!.click());
+  // From the keyboard: the row is the one Tab stop, and Right opens it.
+  const row = view.root.querySelector<HTMLButtonElement>(".hierarchy-item")!;
+  assert.equal(row.getAttribute("tabindex"), "0");
+  assert.equal(row.getAttribute("aria-expanded"), "false");
+  await settled(() => row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
   await until(() => names().length === 2);
+  assert.equal(row.getAttribute("aria-expanded"), "true");
   assert.deepEqual(names(), ["callers f3", "callers f4"]);
   const asked = host.calls.filter((c) => c.method === "lsp.hierarchy").map((c) => [(c.params as { line: number }).line, (c.params as { kind: string }).kind]);
   assert.deepEqual(asked, [[2, "callers"], [3, "callers"]]);

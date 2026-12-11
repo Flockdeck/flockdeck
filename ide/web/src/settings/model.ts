@@ -152,7 +152,7 @@ export type EditorKey =
   | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
   | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
-  | "toggleBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem";
+  | "toggleBreakpoint" | "editBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -197,6 +197,7 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   { id: "extendSelection", label: "Extend the selection", keys: "Alt+Shift+ArrowRight", mac: "Alt+ArrowUp", also: ["Mod+KeyW"] },
   { id: "shrinkSelection", label: "Shrink the selection", keys: "Alt+Shift+ArrowLeft", mac: "Alt+ArrowDown", also: ["Mod+Shift+KeyW"] },
   { id: "toggleBreakpoint", label: "Set or clear a breakpoint on the line", keys: "Mod+F8" },
+  { id: "editBreakpoint", label: "Edit the line's breakpoint: condition, hit count or log message", keys: "Mod+Shift+F8" },
   // F7, the JetBrains key, steps into while a program is stopped, from
   // anywhere in the window; with Ctrl (Cmd on a Mac) the debugger lets it by.
   { id: "nextConflict", label: "Next merge conflict", keys: "Mod+F7" },

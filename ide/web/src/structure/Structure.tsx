@@ -8,10 +8,9 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
-import { arrowFocus } from "../app/arrows.ts";
+import { arrowFocus, treeKey } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
 import { fileKey, type FileRef } from "../files/buffers.ts";
-import { treeKey } from "../files/ops.ts";
 import { hasServer } from "../editor/lsp/model.ts";
 import { caretRow, filterRows, holderText, symbolsAt, treeRows, type SymbolRow } from "./model.ts";
 

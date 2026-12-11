@@ -91,6 +91,13 @@ Security fixes:
 - Search (Shift twice) also finds settings, each opening its page, and
   symbols once a language server of the checkout is running. A click
   between the two Shift presses no longer counts as Shift twice.
+- The Debug view's frames, variables and watches, the Tests list, Problems
+  and the call and type hierarchies are each one Tab stop, moved round with
+  the arrow keys: Right opens an item and Left closes it or goes to the one
+  above. Delete on a watch stops watching it. Ctrl+Shift+F8 (Cmd+Shift+F8
+  on a Mac) opens the breakpoint dialog for the caret's line, and the debug
+  status says the file and line it stopped at. A screen reader hears each
+  test's result and each problem's severity.
 
 ## v1.0.7 (11 December 2026)
 

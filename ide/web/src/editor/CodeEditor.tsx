@@ -207,7 +207,19 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       search({ top: true }),
       indentUnit.of(indentOf(p.text)),
       EditorState.tabSize.of(4),
-      editorKeys(editorCommands, isMac()),
+      editorKeys(
+        {
+          ...editorCommands,
+          // The keyboard's way to the breakpoint dialog the gutter's right-click opens.
+          editBreakpoint: (v) => {
+            const open = box.current.onBreakpointMenu;
+            if (!open || !box.current.breakpoints) return false;
+            open(v.state.doc.lineAt(v.state.selection.main.head).number);
+            return true;
+          },
+        },
+        isMac(),
+      ),
       liveTemplates(() => ({ path: box.current.path, mine: box.current.templates ?? [] })),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       syntaxOf(p.path),

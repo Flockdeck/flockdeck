@@ -4,10 +4,13 @@
 // from the tests, so control and bidirectional characters in them are shown,
 // not obeyed.
 import type { ComponentChildren } from "preact";
+import { useRef } from "preact/hooks";
 import type { TestTree } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
 import { DockHead } from "../app/DockHead.tsx";
 import { useStore } from "../app/store.ts";
+import { useRoving } from "../app/roving.ts";
+import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { countsText, elapsedText, listed, nodeName, pickOf, places } from "./tests.ts";
@@ -59,11 +62,15 @@ export function TestsDock(p: { children?: ComponentChildren }) {
 function TestList({ tree }: { tree: TestTree }) {
   const app = useApp();
   const { chosen, passedShown } = useStore(app.tests.store);
+  // One Tab stop; Up and Down move through the tests.
+  const box = useRef<HTMLUListElement>(null);
+  useRoving(box, ".tests-node");
+  const keyDown = (e: KeyboardEvent) => listKeyDown(e, box.current, ".tests-node");
   return (
     <div class="debug-frames tests-list">
-      <ul aria-label="Tests">
+      <ul aria-label="Tests" ref={box}>
         <li>
-          <button type="button" class={chosen === 0 ? "on" : ""} aria-current={chosen === 0 ? "true" : undefined} onClick={() => void app.tests.choose(0)}>
+          <button type="button" class={chosen === 0 ? "tests-node on" : "tests-node"} data-key="0" aria-current={chosen === 0 ? "true" : undefined} onKeyDown={keyDown} onClick={() => void app.tests.choose(0)}>
             <span class="muted">All output</span>
           </button>
         </li>
@@ -71,15 +78,18 @@ function TestList({ tree }: { tree: TestTree }) {
           <li key={n.id}>
             <button
               type="button"
-              class={n.id === chosen ? "on" : ""}
+              class={n.id === chosen ? "tests-node on" : "tests-node"}
+              data-key={String(n.id)}
+              onKeyDown={keyDown}
               aria-current={n.id === chosen ? "true" : undefined}
               style={{ paddingLeft: `calc(var(--s-8) + ${depth * 1.5}em)` }}
               onClick={() => void app.tests.choose(n.id)}
             >
               <span>
-                <span class={`tests-mark tests-${n.state}`} aria-label={said[n.state] ?? n.state}>
+                <span class={`tests-mark tests-${n.state}`} aria-hidden="true">
                   {marks[n.state] ?? "?"}
-                </span>{" "}
+                </span>
+                <span class="sr">{said[n.state] ?? n.state}: </span>{" "}
                 {visible(nodeName(n))}
               </span>
               {n.elapsed !== undefined && n.state !== "running" && <span class="muted">{elapsedText(n.elapsed)}</span>}

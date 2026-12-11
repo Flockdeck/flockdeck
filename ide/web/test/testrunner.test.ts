@@ -61,7 +61,13 @@ test("a go test configuration runs into a tree, and a failure's file opens at it
   t.after(() => view.unmount());
   const rows = () => [...view.root.querySelectorAll("[aria-label=Tests] li button")].map((b) => b.textContent!.replace(/\s+/g, " ").trim());
   await until(() => rows().length === 8);
-  assert.deepEqual(rows(), ["All output", "✗ example.com/m/a400 ms", "✓ TestOK250 ms", "✗ TestTable10 ms", "✗ empty", "✓ full", "– TestLater", "✗ example.com/m/b"]);
+  assert.deepEqual(rows(), ["All output", "✗failed: example.com/m/a400 ms", "✓passed: TestOK250 ms", "✗failed: TestTable10 ms", "✗failed: empty", "✓passed: full", "–skipped: TestLater", "✗failed: example.com/m/b"]);
+  // One Tab stop, and Down moves to the next test.
+  const nodes = [...view.root.querySelectorAll<HTMLButtonElement>(".tests-node")];
+  assert.deepEqual(nodes.map((n) => n.getAttribute("tabindex")).filter((x) => x === "0").length, 1);
+  nodes[1]!.focus();
+  await settled(() => nodes[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
+  assert.equal(document.activeElement, nodes[2]);
   await settled(() => (view.root.querySelectorAll<HTMLButtonElement>("[aria-label=Tests] li button")[4]!).click());
   await until(() => !!view.root.querySelector("[aria-label=Output] a"));
   const link = view.root.querySelector<HTMLAnchorElement>("[aria-label=Output] a")!;

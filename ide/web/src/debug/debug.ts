@@ -337,8 +337,11 @@ export function stateText(s: DebugState | undefined): string {
       return "Starting...";
     case "running":
       return "Running";
-    case "stopped":
-      return s.reason === "breakpoint" ? "Stopped at a breakpoint" : s.reason === "step" ? "Stopped after a step" : s.reason === "pause" ? "Paused" : `Stopped: ${s.reason ?? "paused"}`;
+    case "stopped": {
+      // Where it stopped is said too, for a screen reader that hears this and not the editor.
+      const at = s.path && s.line ? `, ${visible(s.path.slice(s.path.lastIndexOf("/") + 1))} line ${s.line}` : "";
+      return (s.reason === "breakpoint" ? "Stopped at a breakpoint" : s.reason === "step" ? "Stopped after a step" : s.reason === "pause" ? "Paused" : `Stopped: ${s.reason ?? "paused"}`) + at;
+    }
     default:
       return s.error ? `Ended: ${s.error}` : s.exitCode !== undefined ? `Ended with exit code ${s.exitCode}` : "Ended";
   }

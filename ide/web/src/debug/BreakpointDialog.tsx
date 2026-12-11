@@ -1,5 +1,6 @@
 // A breakpoint's condition, hit count and log message, opened by a
-// right-click on the line's dot or the gutter beside it.
+// right-click on the line's dot or the gutter beside it, or by Ctrl+Shift+F8
+// (Cmd+Shift+F8 on a Mac) on the line.
 import { useState } from "preact/hooks";
 import type { DialogSpec } from "../app/controller.ts";
 import { useApp } from "../app/ctx.ts";
