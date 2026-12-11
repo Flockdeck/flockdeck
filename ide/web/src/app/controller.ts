@@ -1,5 +1,5 @@
 // Window state and the actions that change it.
-import type { Change, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
+import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
@@ -94,6 +94,8 @@ export interface State {
   /** The commit being written. It belongs to one checkout of one project. */
   commitMessage: string;
   unchecked: ReadonlySet<string>;
+  /** The commit that the next commit replaces, while Amend is on. */
+  amending: LastCommit | undefined;
   gitBusy: GitAction | "commit" | undefined;
   gitError: string | undefined;
   /** Why the host is not on the relay; undefined while it is. */
@@ -151,7 +153,7 @@ export class Controller {
     const say = (text: string) => this.say(text);
     const attempt = (action: () => Promise<unknown>) => this.attempt(action);
     const failed = (what: string, e: unknown) => this.#failed(what, e);
-    this.#git = new Git({ store, transport, readOnly, say, closeTab: (id) => this.#closeIfOpen(id) });
+    this.#git = new Git({ store, transport, storage, readOnly, say, closeTab: (id) => this.#closeIfOpen(id) });
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
@@ -428,9 +430,16 @@ export class Controller {
     return this.#git.unstage(c);
   }
 
-  /** Commits these changes with the message being written. */
+  /** Commits these changes with the message being written, or amends the last commit while Amend is on. */
   commit(checked: Change[]): Promise<void> {
     return this.#git.commit(checked);
+  }
+
+  /** Turns Amend on or off for the commit being written. */
+  amend(on: boolean): Promise<void> {
+    if (on) return this.#git.startAmend();
+    this.#git.stopAmend();
+    return Promise.resolve();
   }
 
   /** Pulls, and pushes only if the pull worked. */

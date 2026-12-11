@@ -1,0 +1,107 @@
+// The commit box: amending the last commit, and the messages used before.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { App } from "../src/app/ctx.ts";
+import { ChangesTool } from "../src/changes/Changes.tsx";
+import { keptMessages, recentMessages, rememberMessage } from "../src/changes/messages.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { fakeDesk } from "./fakedesk.ts";
+import { button, mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const change = { path: "a.txt", index: ".", worktree: "M", conflict: false };
+
+test("a message used again moves to the top, and only the newest are kept, for each project", () => {
+  const s = memoryStorage();
+  rememberMessage(s, "p", "one");
+  rememberMessage(s, "p", "two\n\nbody");
+  rememberMessage(s, "p", " one ");
+  rememberMessage(s, "p", "  ");
+  assert.deepEqual(recentMessages(s, "p"), ["one", "two\n\nbody"]);
+  assert.deepEqual(recentMessages(s, "q"), []);
+  for (let i = 0; i < keptMessages + 5; i++) rememberMessage(s, "p", "m" + i);
+  assert.equal(recentMessages(s, "p").length, keptMessages);
+  assert.equal(recentMessages(s, "p")[0], "m" + (keptMessages + 4));
+});
+
+test("Amend fills in the last message, warns when it was pushed, and replaces that commit", { timeout: 20000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, [change]);
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const box = () => view.root.querySelector<HTMLTextAreaElement>("textarea")!;
+  const amendBox = () => [...view.root.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].find((i) => i.parentElement?.textContent === "Amend last commit")!;
+
+  await settled(() => amendBox().click());
+  assert.equal(box().value, "first\n\nwith a body");
+  assert.match(view.root.textContent ?? "", /Replaces "first", which is already on origin\/main\. Pushing the new commit there needs a force push\./);
+  // With no file checked, an amend changes only the message.
+  for (const c of view.root.querySelectorAll<HTMLInputElement>(".change input[type=checkbox]")) await settled(() => c.click());
+  const amendButton = button(view.root, "Amend");
+  assert.ok(!amendButton.disabled);
+  await settled(() => amendButton.click());
+  const call = x.host.calls.filter((c) => c.method === "vcs.commit").at(-1)!.params as { amend?: boolean; expectedHead?: string; paths: string[]; message: string };
+  assert.deepEqual([call.amend, call.expectedHead, call.paths, call.message], [true, "1111111", [], "first\n\nwith a body"]);
+  assert.equal(x.app.state.amending, undefined, "Amend turns off once it is done");
+  assert.equal(box().value, "");
+
+  // Turning it off takes back the message it filled in, and keeps one that was written.
+  await settled(() => amendBox().click());
+  assert.doesNotMatch(view.root.textContent ?? "", /already on/, "the amended commit is not pushed");
+  await settled(() => amendBox().click());
+  assert.equal(box().value, "");
+  x.app.store.set({ commitMessage: "mine" });
+  await settled(() => amendBox().click());
+  assert.equal(box().value, "mine");
+});
+
+test("an amend after the branch moved says so and commits nothing", async () => {
+  const x = await fakeDesk();
+  await x.app.refreshStatus();
+  await x.app.amend(true);
+  x.host.head = "2222222";
+  await x.app.commit([]);
+  assert.match(x.app.state.gitError ?? "", /Turn Amend off and on/);
+  x.done();
+});
+
+test("Revert on a checked file's menu offers all the checked files, and reverts them in one call", { timeout: 20000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, [change, { path: "new.txt", from: "old.txt", index: "R", worktree: ".", conflict: false }]);
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const row = view.root.querySelector(".change")!;
+  await settled(() => row.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }) as unknown as Event));
+  const item = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")].find((i) => i.querySelector("span")?.textContent === "Revert 2 checked files...");
+  assert.ok(item);
+  await settled(() => item.click());
+  const d = x.app.state.dialog;
+  assert.ok(d?.kind === "confirm" && d.title === "Revert 2 files?");
+  await settled(() => d.run());
+  const call = x.host.calls.filter((c) => c.method === "vcs.revert").at(-1)?.params as { paths: string[] };
+  assert.deepEqual(call.paths, ["a.txt", "old.txt", "new.txt"]);
+});
+
+test("Recent messages puts a message used before back in the box", { timeout: 20000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, [change]);
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  assert.ok(button(view.root, "Recent messages").disabled, "nothing to offer yet");
+  await settled(() => x.app.store.set({ commitMessage: "Fix the parser\n\nIt dropped tabs." }));
+  await settled(() => button(view.root, "Commit 1").click());
+  await settled(() => button(view.root, "Recent messages").click());
+  const item = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")].find((i) => i.querySelector("span")?.textContent === "Fix the parser");
+  assert.ok(item, "the menu names a message by its first line");
+  await settled(() => item.click());
+  assert.equal(x.app.state.commitMessage, "Fix the parser\n\nIt dropped tabs.");
+});

@@ -1073,6 +1073,12 @@ button.status-item.is-offscreen {
 .tool-foot.commit textarea {
   min-height: 26px;
 }
+.commit-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8);
+}
 
 /* First open */
 .centre.first-open {

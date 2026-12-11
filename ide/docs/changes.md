@@ -8,6 +8,15 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- "Amend last commit" in Changes replaces the last commit with the files you
+  check and the message in the box, which it fills with the last message. It
+  says when that commit is already on a remote branch, since pushing the new
+  one needs a force push.
+- "Recent messages" beside the commit box offers the project's last 20
+  commit messages again.
+- A checked file's menu in Changes has "Revert N checked files...", which
+  reverts them together after one question. Revert questions now say that
+  Local history keeps the files as they were.
 - A TODO view in the dock lists the comments in the checkout that hold TODO,
   FIXME, HACK or XXX, by file. Click one to open it at its line. The list
   follows changes on disk while it is shown. The words are in Settings >

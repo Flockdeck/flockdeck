@@ -103,13 +103,21 @@ export function hunkActions(c: Change, side: DiffSide): HunkAction[] {
   return ["stage", "revert"];
 }
 
+/** Where what a revert throws away can be found again. */
+export const revertKept = "Local history keeps the file as it was if it is text under 1 MB.";
+
+type RevertQuestion = { title: string; text: string; action: string; busy: string; danger: boolean };
+
+// A change a revert takes out of the index and leaves on disk.
+const onlyUnstaged = (c: Change) => c.index === "R" || c.worktree === "R" || c.index === "A" || c.index === "C" || c.worktree === "A";
+
 /** What reverting this change does, as the question asked before it. */
-export function revertText(c: Change): { title: string; text: string; action: string; busy: string; danger: boolean } {
+export function revertText(c: Change): RevertQuestion {
   if (untracked(c)) {
-    return { title: `Delete ${c.path}?`, text: "It is not in git and cannot be recovered.", action: "Delete", busy: "Deleting...", danger: true };
+    return { title: `Delete ${c.path}?`, text: `It is not in git. ${revertKept}`, action: "Delete", busy: "Deleting...", danger: true };
   }
   const renamed = c.index === "R" || c.worktree === "R";
-  if (renamed || c.index === "A" || c.index === "C" || c.worktree === "A") {
+  if (onlyUnstaged(c)) {
     const old = renamed && c.from ? ` ${c.from} is restored.` : "";
     return {
       title: `Unstage ${c.path}?`,
@@ -119,5 +127,22 @@ export function revertText(c: Change): { title: string; text: string; action: st
       danger: false,
     };
   }
-  return { title: `Revert ${c.path}?`, text: "Uncommitted changes in this file are lost.", action: "Revert", busy: "Reverting...", danger: true };
+  return { title: `Revert ${c.path}?`, text: `Its uncommitted changes are thrown away. ${revertKept}`, action: "Revert", busy: "Reverting...", danger: true };
+}
+
+/** What reverting several changes at once does, as the question asked before it. */
+export function revertManyText(changes: Change[]): RevertQuestion {
+  if (changes.length === 1) return revertText(changes[0]!);
+  const deleted = changes.filter(untracked).length;
+  const unstaged = changes.filter((c) => !untracked(c) && onlyUnstaged(c)).length;
+  const reverted = changes.length - deleted - unstaged;
+  // n files, and the verb that agrees with n.
+  const files = (n: number, one: string, many: string) => (n === 1 ? `1 file ${one}` : `${n} files ${many}`);
+  const said = [
+    reverted > 0 && files(reverted, "goes back to the last commit.", "go back to the last commit."),
+    unstaged > 0 && files(unstaged, "not in the last commit leaves the index and stays on disk.", "not in the last commit leave the index and stay on disk."),
+    deleted > 0 && files(deleted, "not in git is deleted.", "not in git are deleted."),
+    (reverted > 0 || deleted > 0) && "Local history keeps each text file under 1 MB as it was.",
+  ].filter(Boolean);
+  return { title: `Revert ${changes.length} files?`, text: said.join(" "), action: "Revert", busy: "Reverting...", danger: reverted > 0 || deleted > 0 };
 }

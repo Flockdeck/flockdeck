@@ -7,7 +7,7 @@ import { Loading } from "../app/bits.tsx";
 import { useOpen } from "../app/open.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
-import { hunkActions, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
+import { hunkActions, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../review/Comments.tsx";
 import type { DiffLineAt } from "../review/draftComments.ts";
 
@@ -99,7 +99,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     };
     if (action !== "revert") return void app.attempt(run);
     app.store.set({
-      dialog: { kind: "confirm", title: "Revert these lines?", text: "Their changes that are not staged are lost.", action: "Revert", busy: "Reverting...", danger: true, run },
+      dialog: { kind: "confirm", title: "Revert these lines?", text: `Their unstaged changes are thrown away. ${revertKept}`, action: "Revert", busy: "Reverting...", danger: true, run },
     });
   };
   const where = tab.commit
