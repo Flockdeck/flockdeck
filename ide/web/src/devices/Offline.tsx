@@ -14,7 +14,7 @@ export function Offline() {
   if (relayDown === "refused") {
     return (
       <Banner tone="warning" title={`The relay refused ${app.machine}`}>
-        <span class="grow">Other devices cannot connect. On that machine, open Settings {">"} Remote and account, and turn remote access off and on.</span>
+        <span class="grow">Other devices cannot connect. On that desktop, open Settings {">"} Remote and account, and turn remote access off and on.</span>
       </Banner>
     );
   }

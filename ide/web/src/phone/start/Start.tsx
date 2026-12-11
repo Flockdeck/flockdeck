@@ -232,14 +232,16 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
           <span class="phone-earlier-actions">
             <Button
               busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
-              disabledReason={app.readOnly || (busy && busy !== c.conversationId) ? "Not available now" : undefined}
+              label={`Resume ${c.title}`}
+              disabledReason={app.whyReadOnly ?? (busy && busy !== c.conversationId ? "Wait until the other session has resumed" : undefined)}
               onClick={() => resume(c.conversationId)}
             >
               Resume
             </Button>
             <Button
               variant="link"
-              disabledReason={app.readOnly || busy ? "Not available now" : undefined}
+              label={`Fork ${c.title}`}
+              disabledReason={app.whyReadOnly ?? (busy ? "Wait until the session has resumed" : undefined)}
               onClick={() => resume(c.conversationId, true)}
             >
               Fork
