@@ -241,15 +241,20 @@ export const viewportOf = (w: Pick<Window, "innerWidth" | "innerHeight" | "match
 // A touch screen whose short side is under this is a phone, whichever way it is turned.
 const phoneSide = 600;
 
-/** The layout a window gets: by its width, except that a phone turned on its side stays a phone. */
+/**
+ * The layout a window gets, by its width. A phone turned on its side stays a
+ * phone, and a window with a mouse, such as a desktop one at 200% zoom, keeps
+ * the desk however narrow it is. A width alone, with nothing said of touch,
+ * is a phone under 700 px.
+ */
 export function widthClass(view: number | Viewport): Width {
-  const v = typeof view === "number" ? { width: view, height: view, touch: false } : view;
+  const v = typeof view === "number" ? { width: view, height: view, touch: undefined } : view;
   if (v.touch && Math.min(v.width, v.height) < phoneSide) return "phone";
   const px = v.width;
   if (px >= 1920) return "wide";
   if (px >= 1440) return "full";
   if (px >= 1100) return "medium";
-  if (px >= 700) return "narrow";
+  if (px >= 700 || v.touch === false) return "narrow";
   return "phone";
 }
 

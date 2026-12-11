@@ -77,6 +77,13 @@ test("a touch screen with a phone's short side is a phone whichever way it is tu
   assert.equal(widthClass({ width: 1440, height: 400, touch: false }), "full");
 });
 
+test("a window with a mouse keeps the desk under 700 px, as at 200% zoom; a touch screen there is a phone", () => {
+  // 1280 by 720 at 200%.
+  assert.equal(widthClass({ width: 640, height: 360, touch: false }), "narrow");
+  assert.equal(widthClass({ width: 400, height: 900, touch: false }), "narrow");
+  assert.equal(widthClass({ width: 650, height: 900, touch: true }), "phone");
+});
+
 const key = (code: string, k: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...k });
 
 test("a focused terminal keeps every key but the app's Alt keys", () => {

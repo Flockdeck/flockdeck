@@ -10,6 +10,9 @@ Flockdeck/flockdeck.
 
 Features:
 
+- A window with a mouse keeps the desk layout however narrow it is, such
+  as a 1280 by 720 screen at 200% zoom. Touch screens under 700 px wide
+  still get the phone layout.
 - Web addresses in a terminal open in a new browser tab with Ctrl+click
   (Cmd+click on a Mac), and so do links a program writes as links.
 - Go to line: the line and column in the status bar, and "Go to line" in
