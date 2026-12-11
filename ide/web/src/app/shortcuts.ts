@@ -32,7 +32,7 @@ export type Focus = "terminal" | "editor" | "other";
 export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings = {}): Action | undefined {
   const combo = comboOf(e, mac);
   if (focus === "editor" && editorKeyList.some((k) => k.keys === combo)) return undefined;
-  const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed) === combo);
+  const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed, mac) === combo);
   if (hit) {
     if (focus === "terminal" && !hit.terminal) return undefined;
     switch (hit.id) {
