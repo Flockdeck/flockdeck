@@ -62,8 +62,9 @@ func UnsafeReadConfig(ctx context.Context, dir string) error {
 
 // unsafeWriteKeys are unsafeReadKeys and the keys that make git run a program
 // when it writes the working tree or makes a commit: a smudge filter as files
-// are checked out, a merge driver on a content conflict, and a signing program.
-const unsafeWriteKeys = `^(filter\..*\.(clean|process|smudge)|include.*|lfs\..*|merge\..*\.driver|gpg\.(.*\.)?program)$`
+// are checked out, a merge driver on a content conflict, and a signing program
+// or the command that names an SSH signing key.
+const unsafeWriteKeys = `^(filter\..*\.(clean|process|smudge)|include.*|lfs\..*|merge\..*\.driver|gpg\.(.*\.)?program|gpg\.ssh\.defaultkeycommand)$`
 
 // UnsafeWriteConfig is UnsafeReadConfig for a command that writes the working
 // tree, merges or commits: checking out a branch, merging, rebasing,

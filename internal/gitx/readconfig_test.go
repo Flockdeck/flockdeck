@@ -267,6 +267,7 @@ func TestARepositoryThatRunsAProgramWhenWrittenIsNotWritten(t *testing.T) {
 		"a merge driver":      {"merge.evil.driver", "true"},
 		"a signing program":   {"gpg.program", "evil"},
 		"an ssh signing tool": {"gpg.ssh.program", "evil"},
+		"an ssh key command":  {"gpg.ssh.defaultkeycommand", "evil"},
 	} {
 		dir := newRepo(t)
 		gitRun(t, dir, "config", set[0], set[1])

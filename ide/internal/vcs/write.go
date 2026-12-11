@@ -155,6 +155,11 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if strings.TrimSpace(message) == "" {
 		return res, coded(proto.CodeInvalid, "the commit message is empty")
 	}
+	// A commit runs the signing program the repository names, so the
+	// repository's own config is checked as for any write.
+	if err := writesFiles(ctx, dir); err != nil {
+		return res, err
+	}
 	var st proto.StatusResult
 	var changes []proto.Change
 	var err error
