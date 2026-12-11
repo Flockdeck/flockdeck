@@ -5,6 +5,7 @@ import { Fragment } from "preact";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
 import { Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
+import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
 import { branchFiles, fileStatText, mergeChecksText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
@@ -146,8 +147,7 @@ function ReviewFileView(p: {
   viewed?: { on: boolean; set: (on: boolean) => void };
   undo?: (h: Hunk) => void;
 }) {
-  const app = useApp();
-  const { width } = useAppPick("width");
+  const open = useOpen();
   const { file: rf, lines: f } = p;
   const commenting = !!p.undo;
   const hunks = useMemo(() => (f ? hunksOf(f) : []), [f]);
@@ -161,9 +161,8 @@ function ReviewFileView(p: {
       {rf.cut && (
         <div class="review-cut">
           <span class="muted">Too large to show here.</span>
-          {/* The phone has no Compare tab to open. */}
-          {rf.rel && width !== "phone" && (
-            <Button small variant="link" onClick={() => app.open({ kind: "compareRef", path: rf.rel, checkout: p.checkout, ref: p.compareWith })}>
+          {rf.rel && (
+            <Button small variant="link" onClick={() => open({ kind: "compareRef", path: rf.rel!, checkout: p.checkout, ref: p.compareWith })}>
               Open it in Compare
             </Button>
           )}

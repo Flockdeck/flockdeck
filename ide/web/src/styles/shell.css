@@ -391,6 +391,10 @@ p {
 .editor-compare {
   overflow: auto;
 }
+/* In one column, a line only the other side has is struck through, not told by colour alone. */
+.editor-unified .cm-deletedChunk .cm-deletedLine {
+  text-decoration: line-through;
+}
 .session-head {
   flex: none;
   min-height: 47px;

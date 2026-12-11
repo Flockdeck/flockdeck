@@ -6,19 +6,22 @@ import { useApp } from "../../app/ctx.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Opener } from "../../app/open.ts";
 import { Button } from "../../controls/index.ts";
-import { CommitTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
+import { CommitTab, CompareRefTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
 
 /** The views a phone shows here. */
-export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" }>;
+export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" | "compareRef" }>;
 
-const isHistoryView = (t: Tab): t is HistoryView => t.kind === "history" || t.kind === "gitLog" || t.kind === "commit" || t.kind === "diff";
+const isHistoryView = (t: Tab): t is HistoryView =>
+  t.kind === "history" || t.kind === "gitLog" || t.kind === "commit" || t.kind === "diff" || t.kind === "compareRef";
 
-export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFile: (path: string) => void }) {
+export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFile: (path: string) => void; back?: string }) {
   const app = useApp();
   const [stack, setStack] = useState<HistoryView[]>([p.first]);
   const top = stack[stack.length - 1]!;
   const open = (t: Tab) => {
-    if (isHistoryView(t)) setStack((s) => [...s, t]);
+    // A branch picked for a comparison takes the place of the one before.
+    if (t.kind === "compareRef" && top.kind === "compareRef" && t.path === top.path) setStack((s) => [...s.slice(0, -1), t]);
+    else if (isHistoryView(t)) setStack((s) => [...s, t]);
     else if (t.kind === "file") p.onOpenFile(t.path);
     else app.say("That opens on the desk.");
   };
@@ -31,7 +34,7 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
     <div class="phone-histories">
       <div class="phone-histories-bar" ref={bar}>
         <Button small variant="link" onClick={back}>
-          {stack.length > 1 ? "Back" : "Back to the file"}
+          {stack.length > 1 ? "Back" : (p.back ?? "Back to the file")}
         </Button>
       </div>
       <Opener.Provider value={open}>
@@ -41,6 +44,8 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
           <GitLogTab tab={top} />
         ) : top.kind === "commit" ? (
           <CommitTab tab={top} />
+        ) : top.kind === "compareRef" ? (
+          <CompareRefTab tab={top} />
         ) : (
           <DiffTab tab={top} />
         )}

@@ -1,5 +1,5 @@
 // A file at a branch or commit, on the left, beside the working copy, with
-// any unsaved text, on the right.
+// any unsaved text, on the right. The phone shows them in one column.
 import type { ComponentChildren } from "preact";
 import { Announce, Banner, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
@@ -19,7 +19,8 @@ import { visible } from "../app/text.ts";
 export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" }> }) {
   const app = useApp();
   const open = useOpen();
-  const { projectId } = useAppPick("projectId");
+  const { projectId, width } = useAppPick("projectId", "width");
+  const unified = width === "phone";
   const file = app.fileRef(tab);
   const buffer = useStore(app.buffers.store).all[fileKey(file)];
   // Unsaved text is the working copy as the editor has it.
@@ -55,13 +56,16 @@ export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" 
     const c = compare(tab.path, tab.ref, at.value, working);
     if (c.kind === "note") return { said: c.note, node: <Placeholder>{c.note}</Placeholder> };
     const right = buffer && isDirty(buffer) ? "The working copy, with unsaved changes" : "The working copy";
-    const notes = `Left: ${name} on ${refLabel(tab.ref)}. Right: ${right.toLowerCase()}. ${c.notes.join(" ")}`.trim();
+    const sides = unified
+      ? `Struck-through lines are ${name} on ${refLabel(tab.ref)}; the rest is ${right.toLowerCase()}.`
+      : `Left: ${name} on ${refLabel(tab.ref)}. Right: ${right.toLowerCase()}.`;
+    const notes = `${sides} ${c.notes.join(" ")}`.trim();
     return {
       said: notes,
       node: (
         <>
           <p class="muted compare-notes">{notes}</p>
-          <Compare path={tab.path} left={c.left} right={c.right} names={[`${name} on ${refLabel(tab.ref)}`, right]} />
+          <Compare path={tab.path} left={c.left} right={c.right} names={[`${name} on ${refLabel(tab.ref)}`, right]} unified={unified} />
         </>
       ),
     };

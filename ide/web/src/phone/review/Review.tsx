@@ -22,13 +22,20 @@ import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";
+import { Opener } from "../../app/open.ts";
+import { Histories, type HistoryView } from "../files/Histories.tsx";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
   const { status, statusError, projectId, conn } = useAppPick("status", "statusError", "projectId", "conn", "projects");
+  // Kept here, so that the diff is still open on coming back from Compare.
+  const [diffOf, setDiffOf] = useState<string>();
+  const [comparing, setComparing] = useState<HistoryView>();
   useEffect(() => {
     if (conn.status === "connected") void app.refreshStatus();
   }, [projectId, conn.status]);
+
+  if (comparing) return <Histories first={comparing} back="Back to the diff" onClose={() => setComparing(undefined)} onOpenFile={p.onOpen} />;
 
   let body;
   if (!app.project) body = <Placeholder>No project is open.</Placeholder>;
@@ -40,17 +47,21 @@ export function Review(p: { onOpen: (path: string) => void }) {
       <ProjectPick />
       {typeof status === "object" && <StatusError />}
       {body}
-      {typeof status === "object" && <Merges key={projectId} />}
+      {typeof status === "object" && (
+        // A file too large for the branch diff opens in the phone's Compare.
+        <Opener.Provider value={(t) => (t.kind === "compareRef" ? setComparing(t) : app.open(t))}>
+          <Merges key={projectId} diffOf={diffOf} setDiffOf={setDiffOf} />
+        </Opener.Provider>
+      )}
     </div>
   );
 }
 
 /** A merge card for each working tree with a branch of its own to merge. */
-function Merges() {
+function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: (checkout: string | undefined) => void }) {
   const app = useApp();
   const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn");
   const [error, setError] = useState<string>();
-  const [diffOf, setDiffOf] = useState<string>();
   // A watching device may read the checks; listing worktrees is an owner's.
   const skip = app.watchOnly;
   const checks = useChecks("").value;

@@ -54,15 +54,6 @@ test("why the uncommitted work is not shown spells out the characters of the set
   assert.match(view.root.textContent!, /filter\.a\\u\{202e\}b\.clean/);
 });
 
-test("on the phone, a file too large to show has no Compare to open, which the phone does not have", { timeout: 20000 }, async (t) => {
-  const { view } = await branchDiff(t, { diffFiles: [{ path: "big.txt", rel: "big.txt", added: 20000, removed: 0, cut: true }] }, 390);
-  await until(() => view.root.textContent!.includes("Too large to show here."));
-  assert.equal(
-    [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Open it in Compare"),
-    false,
-  );
-});
-
 test("at 320px a file's counts stay on one line, and a cut file's note wraps", () => {
   assert.match(ruleOf("src/review/review.css", ".diff-file-stat"), /white-space: nowrap/);
   assert.match(ruleOf("src/review/review.css", ".review-cut"), /flex-wrap: wrap/);
