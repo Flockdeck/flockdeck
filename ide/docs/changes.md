@@ -70,8 +70,15 @@ Fixes:
   or debugs the folder's go run configuration, which the first click
   makes if there is none. Each test in a node --test or vitest file runs
   that test alone in the test runner, with the project's node --test or
-  vitest configuration, before any run has listed it; Ctrl+Shift+F10 runs
-  the one the caret is in.
+  vitest configuration, before any run has listed it; Ctrl+Shift+F10
+  (Ctrl+Shift+R on a Mac) runs the one the caret is in.
+- Paste from history: Ctrl+Shift+V (Cmd+Shift+V on a Mac) in the editor
+  lists the last 20 texts copied or cut in the editor, newest first, and
+  pastes the one chosen. They are kept in the window's memory only, and
+  are gone when it closes.
+- The editor's menu has Comment or uncomment, Join lines and Toggle case,
+  with their keys. In a browser tab, where the browser keeps Ctrl+Shift+J
+  for its console, the menu is the way to Join lines.
 
 ## v1.0.11 (11 December 2026)
 

@@ -156,7 +156,7 @@ export type EditorKey =
   | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
   | "toggleBreakpoint" | "editBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem"
-  | "comment" | "blockComment" | "joinLines" | "toggleCase";
+  | "comment" | "blockComment" | "joinLines" | "toggleCase" | "pasteFromHistory";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -204,6 +204,8 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // Ctrl+Shift+J, the browsers' console, is a menu key the editor can take.
   { id: "joinLines", label: "Join lines", keys: "Mod+Shift+KeyJ", mac: "Ctrl+Shift+KeyJ" },
   { id: "toggleCase", label: "Toggle case", keys: "Mod+Shift+KeyU" },
+  // Paste as plain text in the browsers' Edit menus, which a page can take.
+  { id: "pasteFromHistory", label: "Paste from history", keys: "Mod+Shift+KeyV" },
   // Ctrl+W, the JetBrains key, closes a browser tab before the page sees it,
   // so it works only where the page has its own window. Alt+Shift+Right and
   // Left work everywhere. On a Mac, Option+Up and Down as in JetBrains IDEs.
