@@ -9,7 +9,7 @@ import type { Annotate } from "../editor/CodeEditor.tsx";
 import { CodeEditor, Compare } from "../editor/views.ts";
 import { changedLines } from "../changes/diff.ts";
 import type { Intelligence } from "../editor/lsp/extension.ts";
-import { hasServer } from "../editor/lsp/model.ts";
+import { hasServer, textIn } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
@@ -17,7 +17,7 @@ import { baseOf } from "./ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
-import { MaxFileSize, type BlameResult, type LSPAction, type LSPRange, type LSPTextEdit } from "../../../proto/ts/proto.ts";
+import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural } from "../app/text.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
@@ -210,12 +210,6 @@ async function applyRename(app: Controller, ref: FileRef, action: LSPAction): Pr
   if (left.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
   const n = action.files.length;
   app.say(left.length ? `Renamed in ${plural(n, "file")}. Left unsaved: ${left.join(", ")}.` : `Renamed in ${plural(n, "file")} and saved.`);
-}
-
-/** The text a range covers, when it is on one line. */
-function textIn(text: string, r: LSPRange): string {
-  if (r.start.line !== r.end.line) return "";
-  return (text.split("\n")[r.start.line] ?? "").slice(r.start.character, r.end.character);
 }
 
 /** Makes a quick fix in the buffers, leaving them unsaved. */

@@ -2,7 +2,8 @@
 // are sent to the host as they change; errors come back as events.
 import { MaxLSPText, type LSPAction, type LSPInlayHint, type LSPPrepareRename, type LSPSignatureHelp, type LSPDiagnostic, type LSPFileDiagnostics, type LSPFold, type LSPLocation, type LSPPosition, type LSPRange, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../../app/store.ts";
-import { fileKey, type Buffers, type FileRef } from "../../files/buffers.ts";
+import type { LineChange } from "../../search/picks.ts";
+import { fileKey, isDirty, type Buffers, type FileRef } from "../../files/buffers.ts";
 import type { Transport } from "../../net/transport.ts";
 
 interface FileProblems {
@@ -54,15 +55,8 @@ function offsetOf(text: string, starts: number[], p: LSPPosition): number {
 }
 
 /** The text with the edits made. They are all against the text as it was. */
-/** One place an edit changes, on its first line: the text around it, what goes and what comes. */
-export interface EditMatch {
-  /** From 1. */
-  line: number;
-  before: string;
-  text: string;
-  with: string;
-  after: string;
-}
+/** One place an edit changes, on its first line, as Replace in files shows a match. */
+export type EditMatch = LineChange;
 
 /** Where edits change a text, in order, as a preview shows them. */
 export function editMatches(text: string, edits: LSPTextEdit[]): EditMatch[] {
@@ -76,6 +70,12 @@ export function editMatches(text: string, edits: LSPTextEdit[]): EditMatch[] {
       const gone = start.line === end.line ? first.slice(start.character, end.character) : [first.slice(start.character), ...lines.slice(start.line + 1, end.line), last.slice(0, end.character)].join("\n");
       return { line: start.line + 1, before: first.slice(0, start.character), text: gone, with: e.newText, after: last.slice(end.character) };
     });
+}
+
+/** The text a range covers when it is on one line, as a rename's starting name; otherwise nothing. */
+export function textIn(text: string, r: LSPRange): string {
+  if (r.start.line !== r.end.line) return "";
+  return (text.split("\n")[r.start.line] ?? "").slice(r.start.character, r.end.character);
 }
 
 export function applyEdits(text: string, edits: LSPTextEdit[]): string {
@@ -314,7 +314,7 @@ export class Lsp {
   async preview(ref: FileRef, action: LSPAction): Promise<EditPreview[]> {
     return (await this.#targets(ref, action)).map((t) => {
       const b = this.#buffers.get(fileKey(t.ref))!;
-      return { path: t.ref.path, matches: editMatches(b.text, t.edits), unsaved: b.text !== b.saved };
+      return { path: t.ref.path, matches: editMatches(b.text, t.edits), unsaved: isDirty(b) };
     });
   }
 
@@ -325,7 +325,7 @@ export class Lsp {
    * save failed.
    */
   async applyAndSave(ref: FileRef, action: LSPAction): Promise<string[]> {
-    const before = new Set((await this.#targets(ref, action)).filter((t) => { const b = this.#buffers.get(fileKey(t.ref))!; return b.text !== b.saved; }).map((t) => t.ref.path));
+    const before = new Set((await this.preview(ref, action)).filter((f) => f.unsaved).map((f) => f.path));
     const changed = await this.apply(ref, action);
     const left: string[] = [];
     for (const path of changed) {

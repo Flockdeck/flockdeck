@@ -4,7 +4,7 @@ import { Button, Dialog, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
 import { plural } from "../../app/text.ts";
 import type { EditPreview } from "./model.ts";
-import "../../search/replace.css";
+import { MatchText } from "../../search/MatchText.tsx";
 import "./preview.css";
 
 // Places listed in all; more are counted.
@@ -58,13 +58,7 @@ export function EditsPreview({ d, close }: { d: EditsDialog; close: () => void }
             {f.unsaved && <span class="muted">Has unsaved edits: the change is made in the editor and left unsaved with them.</span>}
             {shown.map((m, i) => (
               <div class="replace-match edit-match" key={i}>
-                <span class="replace-line muted">{m.line}</span>
-                <code class="replace-text">
-                  {m.before}
-                  <del>{m.text}</del>
-                  <ins>{m.with}</ins>
-                  {m.after}
-                </code>
+                <MatchText m={m} />
               </div>
             ))}
             {shown.length < f.matches.length && <span class="muted">{plural(f.matches.length - shown.length, "more change")} not listed.</span>}
