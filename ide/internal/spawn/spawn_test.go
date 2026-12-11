@@ -911,7 +911,9 @@ func TestAHelpersWorktreeIsOfARepositoryOfTheFolder(t *testing.T) {
 	if _, err := spawn(parent, SpawnArgs{Worktree: "first"}); err == nil || !strings.Contains(err.Error(), "api, libs/shared, web") {
 		t.Fatalf("with nothing touched: %v", err)
 	}
-	parent.FilesTouched = []string{"notes.md", "web/app.ts", "libs/shared/x.go", "notes2.md", "/elsewhere/y.go"}
+	// A clone the folder's repositories leave out, such as a package's, is
+	// passed over.
+	parent.FilesTouched = []string{"notes.md", "web/app.ts", "libs/shared/x.go", "node_modules/dep/index.js", ".cache/clone/x", "notes2.md", "/elsewhere/y.go"}
 	got, err := spawn(parent, SpawnArgs{Worktree: "touched"})
 	if err != nil || got.Repo != "libs/shared" || got.Checkout != "" || got.NewBranch != "touched" {
 		t.Fatalf("after touching files: %+v, %v", got.CheckoutParams, err)
