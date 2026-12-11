@@ -35,8 +35,9 @@ func newTrayIcon(app *application.App, open func()) *trayIcon {
 	t.SetTooltip("Flockdeck")
 	// A click opens the window, and the menu is on the right button. On a Mac
 	// the menu bar's icon opens its menu, as every one there does.
+	// The click comes on the GUI thread, which opening the window waits on.
 	if runtime.GOOS != "darwin" {
-		t.OnClick(open)
+		t.OnClick(func() { go open() })
 	}
 	return &trayIcon{t: t}
 }
@@ -87,7 +88,8 @@ func trayMenu(items []attention.Item) *application.Menu {
 // the Windows taskbar button. Linux desktops have no common badge, and show
 // none.
 type dockBadge struct {
-	d *dock.DockService
+	d       *dock.DockService
+	service *optionalService
 
 	mu sync.Mutex
 	n  int
@@ -126,6 +128,9 @@ func (b *dockBadge) again() {
 }
 
 func (b *dockBadge) apply(n int) {
+	if !b.service.running() {
+		return
+	}
 	var err error
 	if n == 0 {
 		err = b.d.RemoveBadge()
@@ -137,9 +142,11 @@ func (b *dockBadge) apply(n int) {
 	}
 }
 
-// systemNotifier is the Notifier: the system's own notifications.
+// systemNotifier is the Notifier: the system's own notifications, where
+// they started.
 type systemNotifier struct {
-	ns *notifications.NotificationService
+	ns      *notifications.NotificationService
+	service *optionalService
 }
 
 // noticeID is every notice's: a later one replaces the one before, as the
@@ -147,6 +154,9 @@ type systemNotifier struct {
 const noticeID = "flockdeck-waiting"
 
 func (s systemNotifier) Notify(n attention.Notice) {
+	if !s.service.running() {
+		return
+	}
 	err := s.ns.SendNotification(notifications.NotificationOptions{
 		ID: noticeID, Title: n.Title, Body: n.Body,
 		Data: map[string]any{"session": n.SessionID},

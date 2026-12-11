@@ -72,13 +72,15 @@ func main() {
 	}
 
 	notes := notifications.New()
+	notesService := &optionalService{name: "notifications", inner: notes}
 	badge := &dockBadge{d: dock.New()}
-	s := &appShell{win: win, link: &hostLink{dir: dir}, notifier: systemNotifier{notes}, prefs: newPrefsFile(dir)}
+	badge.service = &optionalService{name: "badge", inner: badge.d}
+	s := &appShell{win: win, link: &hostLink{dir: dir}, notifier: systemNotifier{notes, notesService}, prefs: newPrefsFile(dir)}
 	s.app = application.New(application.Options{
 		Name:        "Flockdeck",
 		Description: "Flockdeck " + version,
 		Icon:        icon,
-		Services:    []application.Service{application.NewService(notes), application.NewService(badge.d)},
+		Services:    []application.Service{application.NewService(notesService), application.NewService(badge.service)},
 		// Closing the window leaves the app in the tray.
 		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		Linux: application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
@@ -87,7 +89,7 @@ func main() {
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
 				// Sign-in starting it again while it runs shows nothing.
 				if !slices.Contains(d.Args, background) {
-					win.Open()
+					go win.Open()
 				}
 			},
 		},
@@ -101,8 +103,9 @@ func main() {
 	s.link.desk = s.desk
 	s.desk.SetPrefs(s.prefs.load())
 	notes.OnNotificationResponse(func(r notifications.NotificationResult) {
+		// It may come on the GUI thread, which opening the window waits on.
 		if n, ok := clicked(r); ok {
-			s.desk.Clicked(n)
+			go s.desk.Clicked(n)
 		}
 	})
 	if runtime.GOOS == "darwin" {
@@ -110,13 +113,13 @@ func main() {
 		// The dock icon, clicked with the window closed, opens it.
 		s.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
 			if !win.IsOpen() {
-				win.Open()
+				go win.Open()
 			}
 		})
 	}
 	s.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		badge.start()
-		if runtime.GOOS == "darwin" {
+		if runtime.GOOS == "darwin" && notesService.running() {
 			go func() {
 				if _, err := notes.RequestNotificationAuthorization(); err != nil {
 					log.Printf("notifications: %v", err)
@@ -183,7 +186,8 @@ func (s *appShell) onMessage(w application.Window, message string, from *applica
 		s.notifier.Notify(attention.Sample)
 	case menuMessage:
 		if runtime.GOOS == "darwin" {
-			s.app.Menu.Set(macMenu(m.menu, s))
+			// AppKit builds the menu on its own thread only.
+			application.InvokeSync(func() { s.app.Menu.Set(macMenu(m.menu, s)) })
 		}
 	}
 }

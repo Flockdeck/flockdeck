@@ -9,12 +9,19 @@ import (
 
 // appWindow is the app's one window onto the host's page. Closing it frees
 // the page; the app, its tray and the host keep running, and Open makes it
-// again. Commands for the page wait until it says it is ready.
+// again. Commands for the page wait until it says it is ready. Its lock is
+// never held while a window method runs: those wait on the GUI thread,
+// which may itself be waiting for the lock, as the page's messages arrive
+// there.
 type appWindow struct {
 	app *application.App
 	// opened is told of each window made, for the badge, which belongs to a
 	// window on Windows.
 	opened func()
+
+	// making keeps one window being made at a time. Making one waits on the
+	// GUI thread, so Open, which takes it, is never called there.
+	making sync.Mutex
 
 	mu      sync.Mutex
 	url     string // the page, or "" for html
@@ -25,11 +32,9 @@ type appWindow struct {
 }
 
 // Open shows the window, making it if it is closed, and brings it to the
-// front.
+// front. It is not called on the GUI thread.
 func (a *appWindow) Open() {
-	a.mu.Lock()
 	w, made := a.window()
-	a.mu.Unlock()
 	if w.IsMinimised() {
 		w.UnMinimise()
 	}
@@ -41,22 +46,23 @@ func (a *appWindow) Open() {
 }
 
 // start makes the window before the app runs, which shows it as it starts.
-func (a *appWindow) start() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.window()
-}
+func (a *appWindow) start() { a.window() }
 
-// window is the open window, made if there is none. a.mu is held.
+// window is the open window, made if there is none.
 func (a *appWindow) window() (*application.WebviewWindow, bool) {
-	if a.w != nil {
-		return a.w, false
+	a.making.Lock()
+	defer a.making.Unlock()
+	a.mu.Lock()
+	w, url, html := a.w, a.url, a.html
+	a.mu.Unlock()
+	if w != nil {
+		return w, false
 	}
-	w := a.app.Window.NewWithOptions(application.WebviewWindowOptions{
+	w = a.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Flockdeck", Width: 1440, Height: 900, MinWidth: 700, MinHeight: 500,
 		BackgroundColour: application.NewRGB(0x17, 0x18, 0x1b),
-		URL:              a.url,
-		HTML:             a.html,
+		URL:              url,
+		HTML:             html,
 	})
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		a.mu.Lock()
@@ -65,7 +71,15 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 			a.w, a.ready, a.pending = nil, false, nil
 		}
 	})
+	a.mu.Lock()
 	a.w, a.ready = w, false
+	// The host's page may have moved while the window was being made.
+	moved := a.url != url && a.url != ""
+	url = a.url
+	a.mu.Unlock()
+	if moved {
+		w.SetURL(url)
+	}
 	return w, true
 }
 
@@ -73,44 +87,50 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 func (a *appWindow) Do(c command) {
 	a.Open()
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.w == nil {
-		return
-	}
-	if !a.ready {
+	w, ready := a.w, a.ready
+	if w != nil && !ready {
 		a.pending = append(a.pending, c)
-		return
 	}
-	a.w.ExecJS(commandScript(c))
+	a.mu.Unlock()
+	if w != nil && ready {
+		w.ExecJS(commandScript(c))
+	}
 }
 
 // Ready is told that the page has its sessions, and hands it the commands
 // that waited.
 func (a *appWindow) Ready(from application.Window) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.w == nil || from != application.Window(a.w) {
+	w := a.w
+	if w == nil || from != application.Window(w) {
+		a.mu.Unlock()
 		return
 	}
 	a.ready = true
-	for _, c := range a.pending {
-		a.w.ExecJS(commandScript(c))
-	}
+	pending := a.pending
 	a.pending = nil
+	a.mu.Unlock()
+	for _, c := range pending {
+		w.ExecJS(commandScript(c))
+	}
 }
 
 // SetURL points the window at the host's page, as it is after the host
 // started again. A window that is open loads it.
 func (a *appWindow) SetURL(url string) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if url == a.url {
+		a.mu.Unlock()
 		return
 	}
 	a.url, a.html = url, ""
-	if a.w != nil {
+	w := a.w
+	if w != nil {
 		a.ready = false
-		a.w.SetURL(url)
+	}
+	a.mu.Unlock()
+	if w != nil {
+		w.SetURL(url)
 	}
 }
 
