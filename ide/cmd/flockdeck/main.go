@@ -309,7 +309,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer debugger.Close()
 	debug.Register(host, debugger)
 	tests := testrun.New(testrun.Deps{
-		Runs: runBook, Resolve: projects.Checkout, Folder: files.Folder, GoTest: testrun.Go{},
+		Runs: runBook, Resolve: projects.Checkout, Folder: files.Folder, Programs: testrun.Exec{},
 		Record: devices.Record, Broadcast: host.Broadcast, Log: logger,
 	})
 	defer tests.Close()

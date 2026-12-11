@@ -1,7 +1,10 @@
 package proto
 
-// The test runner: a go test run configuration, or one test from the editor,
-// run with -json and read into a tree of packages, tests and subtests. Every
+// The test runner: a go test, node --test or vitest run configuration, or one
+// Go test from the editor, run with a machine-readable reporter and read into
+// a tree of packages, tests and subtests. For JavaScript a package is a test
+// file, relative to the checkout, and a test's name its suites' and its own,
+// joined by " > ". Every
 // method needs an Owner; the event, which Watch connections get too, carries
 // only the counts.
 
@@ -16,15 +19,14 @@ const (
 	MaxTestPicks = 200
 )
 
-// TestPick names a test to run again: a package's import path and a test
-// name as go test gives it, with subtests after a /. No name is the whole
-// package.
+// TestPick names a test to run again: a package, and a test's full name as
+// the run listed it. No name is the whole package.
 type TestPick struct {
 	Package string `json:"package"`
 	Test    string `json:"test,omitempty"`
 }
 
-// TestStartParams runs a go test run configuration as the person was shown
+// TestStartParams runs a test run configuration as the person was shown
 // it, all of it or only the tests picked.
 type TestStartParams struct {
 	CheckoutParams
@@ -82,18 +84,23 @@ type TestSummary struct {
 	Counts    TestCounts `json:"counts"`
 	Title     string     `json:"title,omitempty"`
 	Checkout  string     `json:"checkout,omitempty"`
-	// ExitCode is go test's, once it has ended.
+	// Kind is what ran the tests: go, node or vitest.
+	Kind string `json:"kind,omitempty"`
+	// ExitCode is the test command's, once it has ended.
 	ExitCode *int `json:"exitCode,omitempty"`
 }
 
 // TestNode is a package, a test or a subtest. Parent is 0 for a package.
-// Test is the full name as go test gives it, empty for a package. Elapsed is
+// Test is the full name, empty for a package: for Go as go test gives it,
+// with subtests after a /. Elapsed is
 // in milliseconds, once it has ended.
 type TestNode struct {
 	ID      int    `json:"id"`
 	Parent  int    `json:"parent,omitempty"`
 	Package string `json:"package"`
 	Test    string `json:"test,omitempty"`
+	// Name is the test's own name, the last part of Test, or the package's.
+	Name    string `json:"name"`
 	State   string `json:"state"`
 	Elapsed int    `json:"elapsed,omitempty"`
 }
