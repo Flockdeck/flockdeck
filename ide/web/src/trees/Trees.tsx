@@ -1,21 +1,20 @@
 // Worktrees and overlap.
-import { useState } from "preact/hooks";
 import type { Overlap, Worktree } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useStore } from "../app/store.ts";
-import { branchError, checkoutName } from "../sessions/model.ts";
+import { checkoutName } from "../sessions/model.ts";
 import { treeActions, useBranches } from "./actions.ts";
-import { StaleBehind, behindText, landFirst, orderText, shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
+import { NewWorktree } from "./NewWorktree.tsx";
+import { StaleBehind, behindText, landFirst, orderText, shared, sharedText, sharedTitle, stateText } from "./model.ts";
 import { baseOf } from "../files/ops.ts";
 import { visible } from "../app/text.ts";
 
 export function Trees() {
   const app = useApp();
   const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn", "projects");
-  const [branch, setBranch] = useState("");
   const action = useAction();
   const why = app.whyReadOnly;
   const menu = useMenu();
@@ -24,7 +23,6 @@ export function Trees() {
   const forecast = useStore(app.forecast.store);
   // A worktree is made on a new branch, so its name is checked against them all.
   const branches = useBranches(app, projectId);
-  const again = () => app.forecast.load(projectId);
 
   const overlaps = shared(sessions.filter((s) => s.projectId === projectId));
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
@@ -32,15 +30,15 @@ export function Trees() {
   if (!list) return forecast.error ? <div class="page field-error">{forecast.error}</div> : <Loading text="Loading worktrees..." />;
   const error = action.error ?? forecast.error;
 
-  const { here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove } = treeActions(app, {
+  const act = treeActions(app, {
     projectId: projectId!,
     list,
     branches,
     sessions,
     fail: (m) => action.setError(m),
   });
+  const { here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove } = act;
   const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
-  const stale = list.worktrees.filter((w) => w.prunable);
   // What a row offers, for its buttons and its menu alike. A merged, clean
   // branch with nothing running in it is there to be removed, not opened.
   const opensSession = (w: Worktree) => !w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0);
@@ -61,30 +59,6 @@ export function Trees() {
     ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!removeBlocked(w), run: () => void remove(w) }] : []),
   ];
 
-  const create = async () => {
-    await action.run(async () => {
-      await app.transport.call("vcs.worktrees.create", { projectId: projectId!, branch });
-      setBranch("");
-    });
-    await again();
-  };
-
-  const prune = () =>
-    app.store.set({
-      dialog: {
-        kind: "confirm",
-        title: `Prune ${stale.length} stale ${stale.length === 1 ? "entry" : "entries"}?`,
-        text: `Drops git's record of these missing folders: ${stale.map((w) => w.path).join(", ")}`,
-        action: "Prune",
-        busy: "Pruning...",
-        run: async () => {
-          await app.transport.call("vcs.worktrees.prune", { projectId: projectId! });
-          await again();
-        },
-      },
-    });
-
-  const problem = branch ? branchError(branch, takenBranches(list.worktrees, branches)) : undefined;
   // What a row shares with another working tree.
   const overlapText = (o: Overlap, path: string) => {
     const other = visible(nameOf(o.a === path ? o.b : o.a));
@@ -188,28 +162,7 @@ export function Trees() {
           })}
         </tbody>
       </table>
-      <div class="actions">
-        <input
-          class="input"
-          aria-label="New branch name"
-          placeholder="New branch name"
-          aria-invalid={problem ? true : undefined}
-          value={branch}
-          onInput={(e) => setBranch(e.currentTarget.value)}
-        />
-        <Button
-          disabledReason={why ?? (action.busy ? "Creating..." : !branch ? "Name the branch" : problem)}
-          onClick={() => void create()}
-        >
-          {action.busy ? "Creating..." : "Create worktree"}
-        </Button>
-        {stale.length > 0 && (
-          <Button disabledReason={why} onClick={prune}>
-            Prune {stale.length} stale
-          </Button>
-        )}
-      </div>
-      {problem && <ErrorText>{problem}</ErrorText>}
+      <NewWorktree projectId={projectId!} list={list} branches={branches} act={act} />
       {error && (
         <ErrorText>
           {error}

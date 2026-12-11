@@ -120,5 +120,22 @@ export function treeActions(app: Controller, c: TreeContext) {
     });
   };
 
-  return { here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
+  // Entries whose folders are gone, which git keeps until pruned.
+  const stale = list.worktrees.filter((w) => w.prunable);
+  const prune = () =>
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Prune ${stale.length} stale ${stale.length === 1 ? "entry" : "entries"}?`,
+        text: `Drops git's record of these missing folders: ${stale.map((w) => w.path).join(", ")}`,
+        action: "Prune",
+        busy: "Pruning...",
+        run: async () => {
+          await app.transport.call("vcs.worktrees.prune", { projectId });
+          await again();
+        },
+      },
+    });
+
+  return { stale, prune, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
 }
