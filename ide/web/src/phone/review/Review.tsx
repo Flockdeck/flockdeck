@@ -29,16 +29,20 @@ import { Histories, type HistoryView } from "../files/Histories.tsx";
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
   const { status, statusError, projectId, conn } = useAppPick("status", "statusError", "projectId", "conn", "projects");
-  // Kept here, so that the diff is still open on coming back from a conflict.
+  // Kept here, so that the diff is still open on coming back from a view.
   const [diffOf, setDiffOf] = useState<string>();
   const [shown, setShown] = useState<HistoryView>();
   useEffect(() => {
     if (conn.status === "connected") void app.refreshStatus();
   }, [projectId, conn.status]);
 
-  if (shown) return <Histories first={shown} back="Back to Review" onClose={() => setShown(undefined)} onOpenFile={p.onOpen} />;
-  // A conflicted file, from its row or a merge card, opens here.
-  const opener = (t: Tab) => (t.kind === "conflict" ? setShown(t) : app.open(t));
+  if (shown) {
+    const back = shown.kind === "conflict" ? "Back to Review" : "Back to the diff";
+    return <Histories first={shown} back={back} onClose={() => setShown(undefined)} onOpenFile={p.onOpen} />;
+  }
+  // A conflicted file, from its row or a merge card, and a file too large for
+  // the branch diff open here.
+  const opener = (t: Tab) => (t.kind === "conflict" || t.kind === "compareRef" ? setShown(t) : app.open(t));
 
   let body;
   if (!app.project) body = <Placeholder>No project is open.</Placeholder>;

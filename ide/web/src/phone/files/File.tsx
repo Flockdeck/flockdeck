@@ -11,6 +11,9 @@ import { Changed } from "../../files/FileTabs.tsx";
 import { MaxFileSize } from "../../../../proto/ts/proto.ts";
 import { Histories, type HistoryView } from "./Histories.tsx";
 
+// The views the file's head opens, in the order of its buttons.
+const looks: HistoryView["kind"][] = ["history", "gitLog", "compareRef"];
+
 export function File(p: { path: string; line?: number | undefined; onOpenFile: (path: string) => void }) {
   const app = useApp();
   const { conn, projectId } = useAppPick("conn", "projectId");
@@ -25,7 +28,7 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   const opened = useRef<HistoryView["kind"]>(undefined);
   useEffect(() => {
     if (looking || !opened.current) return;
-    head.current?.querySelectorAll("button")[opened.current === "history" ? 0 : 1]?.focus();
+    head.current?.querySelectorAll("button")[looks.indexOf(opened.current)]?.focus();
     opened.current = undefined;
   }, [looking]);
   const look = (view: HistoryView) => {
@@ -52,6 +55,9 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
       </Button>
       <Button small onClick={() => look({ kind: "gitLog", path: p.path, checkout: "" })}>
         Git history
+      </Button>
+      <Button small onClick={() => look({ kind: "compareRef", path: p.path, checkout: "" })}>
+        Compare with branch...
       </Button>
     </div>
   );
