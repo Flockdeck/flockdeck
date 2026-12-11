@@ -104,6 +104,8 @@ Fixes:
 - The git log keeps to its filter when Load more was pressed just before
   the filter changed, or a git change read the log again. The older page
   came back after and replaced the list with the unfiltered commits.
+- Stash this file... names the file in its dialog and in what it says
+  after. It said "1 checked file", though the file need not be checked.
 
 ## v1.0.10 (11 December 2026)
 

@@ -149,7 +149,7 @@ test("only the checked files are stashed, and never an untracked one", { timeout
   await settled(() => row("b.txt").querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
   const item = (await menu("a.txt")).find((b) => b.textContent === "Stash this file...")!;
   await settled(() => item.click());
-  assert.match(dialog(view.root).textContent!, /Stash the changes to 1 checked file/);
+  assert.match(dialog(view.root).textContent!, /Stash the changes to a\.txt/);
   const message = dialog(view.root).querySelector<HTMLInputElement>("input")!;
   await settled(() => {
     message.value = "just a";

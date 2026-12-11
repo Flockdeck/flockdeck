@@ -338,7 +338,8 @@ type Base = { projectId: string; checkout: string };
 
 /** Asks for a message and puts the checkout's tracked changes aside: all of them, or only those of paths. */
 function stash(app: Controller, base: Base, paths?: string[]): void {
-  const some = paths ? `${paths.length} checked ${paths.length === 1 ? "file" : "files"}` : "";
+  // One file is named: it may be the row the menu was opened on, not a checked one.
+  const some = !paths ? "" : paths.length === 1 ? visible(paths[0]!) : `${paths.length} checked files`;
   app.store.set({
     dialog: {
       kind: "rename",
