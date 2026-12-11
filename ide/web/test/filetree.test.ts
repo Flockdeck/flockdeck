@@ -207,6 +207,8 @@ test("Move to... moves a row into a folder typed as a path, for a touch screen, 
   await settled(() => button(dialog(view.root), "Move").click());
   await until(() => file("lib/a.txt") === "a\n");
   assert.equal(file("a.txt"), undefined);
+  // The focus goes to the moved row, not the page.
+  await until(() => (document.activeElement as HTMLElement | null)?.dataset.path === "lib/a.txt");
   assert.deepEqual([folderPath(""), folderPath(" / "), folderPath("a/./b")], [{ dir: "" }, { dir: "" }, { error: "That is not a folder in the project" }]);
 });
 

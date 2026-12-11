@@ -158,6 +158,8 @@ Fixes:
 - A screen reader hears each step of a bisect, and the first bad commit
   when it is found. The focus then moves to Show commit rather than being
   lost with the Good, Bad and Skip buttons.
+- After Move to... or a drag moves a file or folder, the focus goes to its
+  row in the file tree, not the page.
 
 ## v1.0.9 (11 December 2026)
 
