@@ -151,6 +151,8 @@ Fixes:
   characters in the folder names it lists, as the rest of the window does.
 - A commit's short id has the same length everywhere: the merge card,
   its confirmation and the checks name a commit as the git log does.
+- The phone's review counts the project's checks as the desk does, by
+  check rather than by run, so the two always agree.
 
 ## v1.0.10 (11 December 2026)
 
