@@ -281,3 +281,25 @@ test("Find in folder opens Find in files on the folder's files, and leaves the p
   assert.equal(box.root.querySelector<HTMLInputElement>("input[aria-label='File mask']")!.value, "lib/");
   assert.equal(app.storage.getItem(`flockdeck.searchMask.${app.state.projectId}`), "*.go", "the kept mask is not changed until the field is");
 });
+
+test("a folder the host lists only part of ends in a note that is a treeitem at its level, which the arrow keys pass by", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.treeLimit = 2;
+  const project = host.addProject("orchard", "/work/orchard", { "a.ts": "", "b.ts": "", "c.ts": "" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: project.id, checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+  });
+  await until(() => !!view.root.querySelector(".tree-note"));
+  const note = view.root.querySelector<HTMLElement>(".tree-note")!;
+  assert.equal(note.getAttribute("role"), "treeitem");
+  assert.equal(note.getAttribute("aria-level"), (await row(view.root, "b.ts")).getAttribute("aria-level"));
+  assert.equal(note.getAttribute("aria-disabled"), "true");
+  assert.match(note.textContent!, /more entries than the tree lists/);
+  assert.equal(view.root.querySelector('[data-path="c.ts"]'), null);
+  assert.ok(!note.matches(".tree-row"), "the arrow keys move between rows, and it is not one");
+});

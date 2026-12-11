@@ -77,6 +77,20 @@ export function Placeholder(p: { children: ComponentChildren; status?: boolean }
   );
 }
 
+/**
+ * A line of a tree that is not a file or folder, such as a note that a folder
+ * lists only some of its entries. It is a treeitem at its level, as a tree's
+ * children must be, so a screen reader reads it in place; it cannot be chosen
+ * and the arrow keys pass it by.
+ */
+export function TreeNote(p: { depth: number; children: ComponentChildren }) {
+  return (
+    <div role="treeitem" aria-level={p.depth + 1} aria-disabled="true" class="placeholder tree-note" style={{ paddingLeft: `${10 + 12 * p.depth}px` }}>
+      {p.children}
+    </div>
+  );
+}
+
 /** Whether a key press or mouse press on a tab asks to close it: Delete, or the middle button. */
 export function closesTab(e: { key?: string; button?: number }): boolean {
   return e.key === "Delete" || e.button === 1;
