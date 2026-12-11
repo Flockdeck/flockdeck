@@ -10,6 +10,9 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The Notifications dialog, from the status bar, lists the last 30
+  notices this window showed, with their times. One about a session opens
+  that session.
 - F6 and Shift+F6 move the focus between the toolbar, the stripes, the
   panes, the editor, floating panes and the status bar, back to where it
   was in each. They work from a terminal too. In the editor, Shift+F6

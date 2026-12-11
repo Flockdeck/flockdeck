@@ -12,6 +12,8 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Shell } from "../src/app/Shell.tsx";
+import { addNotice } from "../src/notify/recent.ts";
+import { NotificationsDialog } from "../src/notify/Notifications.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -81,4 +83,27 @@ test("F6 and Shift+F6 move between the regions, back to where the focus was; the
   assert.ok(document.activeElement === toolbarButton, "back where the focus was in the toolbar");
   await press(document.activeElement!, { key: "F6", shiftKey: true });
   assert.equal(region()?.tagName, "FOOTER");
+});
+
+test("the Notifications dialog lists the notices this window showed, newest first, and a session's opens it", { timeout: 20000 }, async (t) => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ text: `n${i}`, at: new Date() })).reduce((l, n) => addNotice(l, n), [] as ReturnType<typeof addNotice>);
+  assert.equal(many.length, 30, "bounded");
+  assert.equal(many[0]!.text, "n39");
+  assert.ok(addNotice(many, { text: "n39", at: new Date() }) === many, "a repeat of the newest is not listed twice");
+
+  const { host, p, app } = await desk(t);
+  const s = host.addSession(p.id, "Moves", { state: "waiting" });
+  await settled(() => app.loadSessions());
+  app.say("Pushed 2 repositories.");
+  app.store.set({ toast: { title: "Flockdeck", text: "Moves is waiting", sessionId: s.id, waiting: true } });
+  let closed = 0;
+  const view = await mount(h(App.Provider, { value: app }, h(NotificationsDialog, { onClose: () => closed++ })));
+  t.after(() => view.unmount());
+  const items = [...view.root.querySelectorAll(".recent-notices-list li")].map((li) => li.textContent ?? "");
+  assert.equal(items.length, 2);
+  assert.match(items[0]!, /Moves is waiting$/);
+  assert.match(items[1]!, /Pushed 2 repositories\.$/);
+  await settled(() => view.root.querySelector<HTMLButtonElement>(".recent-notices-list button")!.click());
+  assert.equal(closed, 1);
+  assert.ok(app.activeTab()?.kind === "session");
 });
