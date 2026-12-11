@@ -23,14 +23,3 @@ export function optionsLine(o: { model: string; role?: string; mode: string; eff
   const set = [o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
   return set.length ? set.join(", ") : "defaults";
 }
-
-/** A branch name from the first message, to be edited or kept. */
-export const suggestBranch = (message: string): string =>
-  message
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .split("-")
-    .slice(0, 5)
-    .join("-")
-    .slice(0, 40);

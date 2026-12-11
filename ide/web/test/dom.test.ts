@@ -33,7 +33,7 @@ import { PushDevices } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, isOff, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -101,6 +101,29 @@ test("the new-session form opened while away reads its roles and branches on rec
   await until(() => app.state.conn.status === "connected");
   await settled();
   assert.ok(roles().includes("worker"), `roles after reconnect: ${roles().join(", ")}`);
+});
+
+test("a new session in a new worktree can start at once, on the first free session-n branch", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  host.branches = ["main", "session-1"];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId && typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  const field = () => {
+    const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Branch");
+    return label && view.root.querySelector<HTMLInputElement>(`[id="${label.htmlFor}"]`);
+  };
+  await until(() => field()?.value === "session-2");
+  assert.ok(!isOff(button(view.root, "Start session")), "Start session needs no typing");
+  await settled(() => {
+    field()!.value = "fix-login";
+    field()!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await settled(() => button(view.root, "Start session").click());
+  await until(() => host.branches.includes("fix-login"));
 });
 
 test("Earlier does not show the last project's conversations while the new one's are read", { timeout: 20000 }, async (t) => {

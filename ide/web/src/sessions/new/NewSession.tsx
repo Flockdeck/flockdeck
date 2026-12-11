@@ -6,7 +6,7 @@ import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorT
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, checkoutName, efforts, imageTypes, models, permissionModes, setupURL, termSize } from "../model.ts";
+import { branchError, checkoutName, efforts, imageTypes, models, nextSessionBranch, permissionModes, setupURL, termSize } from "../model.ts";
 import { ownerOnly } from "../../devices/model.ts";
 
 export function NewSession(p: { checkout?: string | undefined }) {
@@ -14,7 +14,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const { projectId, checkout, status, conn } = useAppPick("projectId", "checkout", "status", "conn", "projects");
   const git = typeof status === "object";
   const [where, setWhere] = useState<"worktree" | "shared">("worktree");
-  const [branch, setBranch] = useState("");
+  // Until a name is typed, the first free session-n, so Start session works at once.
+  const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
@@ -33,6 +34,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [showOutput, setShowOutput] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const worktree = git && where === "worktree" && !p.checkout;
+  const branch = typed ?? nextSessionBranch(branches);
   // A shared session starts in the open checkout, which can be a worktree.
   const open = checkout ? checkoutName({ checkout }) : app.project?.name;
 
@@ -166,7 +168,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
           </span>
         </div>
       )}
-      {worktree && <Input label="Branch" value={branch} onInput={setBranch} error={branch ? bad : undefined} />}
+      {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Input label="Name" value={name} onInput={setName} />
       <div class="role-row">
         <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
