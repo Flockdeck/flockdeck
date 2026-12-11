@@ -2,6 +2,7 @@ package push
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -281,5 +282,32 @@ func TestShownSessionIsNotPushed(t *testing.T) {
 	s.Wait()
 	if relay.count() != 1 {
 		t.Fatalf("after the window closed: sent %d, want 1", relay.count())
+	}
+}
+
+// A Watch device's screen stands only for that device: the session it shows
+// still reaches every other device, and one window counts a bounded list.
+func TestAWatchScreenKeepsOnlyItsOwnPush(t *testing.T) {
+	s, relay, devices, _ := service(proto.PushKinds{Waiting: true})
+	other := "https://fcm.googleapis.com/fcm/send/tablet"
+	devices.subs["tablet"] = trust.PushSub{Endpoint: other, Kinds: proto.PushKinds{Waiting: true}}
+	many := make([]string, maxShowing+10)
+	for i := range many {
+		many[i] = "x"
+	}
+	s.show(nil, viewer{device: "tablet", sessions: append([]string{"1"}, many...)})
+	s.mu.Lock()
+	kept := len(s.showing[nil].sessions)
+	s.mu.Unlock()
+	if kept != maxShowing {
+		t.Errorf("a window counts %d sessions, want %d", kept, maxShowing)
+	}
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	relay.mu.Lock()
+	got := slices.Clone(relay.got)
+	relay.mu.Unlock()
+	if !slices.Equal(got, []string{endpoint}) {
+		t.Errorf("pushed to %v, want only the phone", got)
 	}
 }

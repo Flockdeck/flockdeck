@@ -12,6 +12,7 @@ import (
 	"io"
 	"log"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,23 @@ const (
 
 type kind int
 
+// viewer is what a connection has on screen, and whose screen it is. What an
+// Owner window or the machine's own has on screen is seen by the person, so
+// nobody is told of it. A Watch device's screen stands only for that device:
+// it cannot keep a session from another device.
+type viewer struct {
+	device   string // the caller, trust.Shell for the machine's own windows
+	everyone bool
+	sessions []string
+}
+
+// maxShowing is how many sessions one window counts as on screen, and
+// maxSessionID how long an id may be; more are not kept.
+const (
+	maxShowing   = 64
+	maxSessionID = 128
+)
+
 // told is a device and a kind of notification, which has its own minute.
 type told struct {
 	device string
@@ -85,8 +103,8 @@ type Service struct {
 	states map[string]proto.SessionState // by session
 	sent   map[told]time.Time            // when a push of a kind last went to a device
 	busy   map[told]bool                 // a push of a kind is waiting its turn or being sent
-	// showing is the sessions each connection has on screen, by push.showing.
-	showing map[*api.Conn][]string
+	// showing is what each connection has on screen, by push.showing.
+	showing map[*api.Conn]viewer
 	tested  map[string]time.Time
 	// watchTested is the last test any watching device asked for.
 	watchTested time.Time
@@ -100,7 +118,7 @@ func New(devices Devices, logger *log.Logger) *Service {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	return &Service{devices: devices, log: logger, now: time.Now, sleep: sleep, ctx: ctx, stop: stop,
-		states: map[string]proto.SessionState{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn][]string{}, tested: map[string]time.Time{}}
+		states: map[string]proto.SessionState{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn]viewer{}, tested: map[string]time.Time{}}
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -167,17 +185,18 @@ func wants(k proto.PushKinds, what kind) bool {
 // told of this kind within the last minute is told when the minute is up, and
 // one already waiting its turn or being told is not told twice: the browser
 // shows only the latest, and a notification has no content of its own.
-// Nobody is told a session waits while someone has it on screen.
+// A device is not told a session waits while it, an Owner window or the
+// machine has it on screen.
 func (s *Service) notify(what kind, session string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.relay == nil || s.ctx.Err() != nil || what == waiting && s.shownLocked(session) {
+	if s.relay == nil || s.ctx.Err() != nil {
 		return
 	}
 	relay, now := s.relay, s.now()
 	for _, d := range s.devices.PushDevices() {
 		k := told{d.ID, what}
-		if !wants(d.Sub.Kinds, what) || s.busy[k] {
+		if !wants(d.Sub.Kinds, what) || s.busy[k] || what == waiting && s.shownLocked(session, d.ID) {
 			continue
 		}
 		s.busy[k] = true
@@ -186,24 +205,22 @@ func (s *Service) notify(what kind, session string) {
 	}
 }
 
-// shownLocked is whether a connected window has the session on screen.
-func (s *Service) shownLocked(session string) bool {
-	for _, shown := range s.showing {
-		for _, id := range shown {
-			if id == session {
-				return true
-			}
+// shownLocked is whether the session is on a screen that stands for device.
+func (s *Service) shownLocked(session, device string) bool {
+	for _, v := range s.showing {
+		if (v.everyone || v.device == device) && slices.Contains(v.sessions, session) {
+			return true
 		}
 	}
 	return false
 }
 
-// stillWaiting is whether a session waits that nobody has on screen.
-func (s *Service) stillWaiting() bool {
+// stillWaiting is whether a session waits that device is not shown.
+func (s *Service) stillWaiting(device string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, state := range s.states {
-		if state == proto.StateWaiting && !s.shownLocked(id) {
+		if state == proto.StateWaiting && !s.shownLocked(id, device) {
 			return true
 		}
 	}
@@ -211,11 +228,13 @@ func (s *Service) stillWaiting() bool {
 }
 
 // show keeps what a connection has on screen until it closes.
-func (s *Service) show(c *api.Conn, sessions []string) {
+func (s *Service) show(c *api.Conn, v viewer) {
+	v.sessions = slices.DeleteFunc(slices.Clone(v.sessions), func(id string) bool { return id == "" || len(id) > maxSessionID })
+	v.sessions = v.sessions[:min(len(v.sessions), maxShowing)]
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, known := s.showing[c]
-	s.showing[c] = sessions
+	s.showing[c] = v
 	if known || c == nil {
 		return
 	}
@@ -238,7 +257,7 @@ func (s *Service) deliver(relay Relay, k told, delay time.Duration) {
 		delete(s.busy, k)
 		s.mu.Unlock()
 	}()
-	if delay > 0 && (!s.sleep(s.ctx, delay) || k.what == waiting && !s.stillWaiting()) {
+	if delay > 0 && (!s.sleep(s.ctx, delay) || k.what == waiting && !s.stillWaiting(k.device)) {
 		return
 	}
 	id, what := k.device, k.what
@@ -427,10 +446,11 @@ func Register(srv *api.Server, s *Service) {
 	}))
 	srv.Handle("push.showing", api.Func(func(ctx context.Context, c *api.Conn, p proto.PushShowingParams) (proto.Empty, error) {
 		// The machine's own windows count too: whoever looks has seen it.
-		if _, err := trust.Caller(ctx); err != nil {
+		id, err := trust.Caller(ctx)
+		if err != nil {
 			return proto.Empty{}, err
 		}
-		s.show(c, p.Sessions)
+		s.show(c, viewer{device: id, everyone: c.Role() == proto.RoleOwner, sessions: p.Sessions})
 		return proto.Empty{}, nil
 	}))
 	srv.Handle("push.unsubscribe", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.Empty, error) {

@@ -279,3 +279,8 @@ test("a window tells the host which sessions it has on screen, and none while th
   app.dispose();
   app.transport.close();
 });
+
+test("a worker scope is only ever under /push/, for a base64url machine id", () => {
+  assert.equal(pushScope("aB3_-x"), "/push/aB3_-x/");
+  for (const bad of ["..", "../x", "a/b", "a?b", "a%2fb", ""]) assert.throws(() => pushScope(bad), bad);
+});

@@ -22,8 +22,15 @@ export const defaultKinds: PushKinds = { waiting: true, finished: false, error: 
 export const pushBrowser = (): PushBrowser | undefined =>
   typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in globalThis ? navigator : undefined;
 
-/** The worker's scope for a machine. public/sw.js reads the id back from it. */
-export const pushScope = (machine: string) => `/push/${machine}/`;
+/**
+ * The worker's scope for a machine. public/sw.js reads the id back from it. A
+ * machine id is base64url; anything else could climb out of /push/ (a "..")
+ * and register the worker over the whole site, so it is refused.
+ */
+export function pushScope(machine: string): string {
+  if (!/^[\w-]+$/.test(machine)) throw new Error("not a machine id");
+  return `/push/${machine}/`;
+}
 
 const remember = (storage: Storage, machine: string, on: boolean) => {
   const rest = readStrings(storage, key).filter((m) => m !== machine);
