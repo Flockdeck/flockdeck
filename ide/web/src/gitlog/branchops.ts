@@ -6,6 +6,7 @@ import type { Store } from "../app/store.ts";
 import { HostError, type Transport } from "../net/transport.ts";
 import { operate, type OperationWindow } from "./ops.ts";
 import { shortId } from "./model.ts";
+import { visible } from "../app/text.ts";
 
 /** A branch picked in the popup. */
 export interface Picked {
@@ -32,12 +33,12 @@ export function newBranch(w: BranchWindow, base: Base, from: string, fromLabel: 
   w.store.set({
     dialog: {
       kind: "rename",
-      title: `New branch from ${fromLabel}`,
+      title: `New branch from ${visible(fromLabel)}`,
       value: "",
       label: "Branch name",
       action: "Create",
       run: (name) =>
-        operate(w, base.checkout, () => w.transport.call("vcs.branchCreate", { ...base, name, from, switch: true }), `Checked out the new branch ${name}.`),
+        operate(w, base.checkout, () => w.transport.call("vcs.branchCreate", { ...base, name, from, switch: true }), `Checked out the new branch ${visible(name)}.`),
     },
   });
 }
@@ -47,14 +48,14 @@ export function deleteBranch(w: BranchWindow, base: Base, name: string): void {
   const del = (force: boolean) => async () => {
     try {
       await w.transport.call("vcs.branchDelete", { ...base, name, force });
-      w.say(`Deleted the branch ${name}.`);
+      w.say(`Deleted the branch ${visible(name)}.`);
     } catch (e) {
       if (force || !(e instanceof HostError) || e.code !== "conflict") throw e;
       w.store.set({
         dialog: {
           kind: "confirm",
-          title: `Delete ${name} anyway?`,
-          text: `${name} has commits that are not merged. Deleting it loses them unless another branch holds them.`,
+          title: `Delete ${visible(name)} anyway?`,
+          text: `${visible(name)} has commits that are not merged. Deleting it loses them unless another branch holds them.`,
           action: "Delete anyway",
           busy: "Deleting...",
           danger: true,
@@ -64,7 +65,7 @@ export function deleteBranch(w: BranchWindow, base: Base, name: string): void {
     }
   };
   w.store.set({
-    dialog: { kind: "confirm", title: `Delete the branch ${name}?`, text: "Only the branch is deleted; its commits stay where another branch holds them.", action: "Delete", busy: "Deleting...", danger: true, run: del(false) },
+    dialog: { kind: "confirm", title: `Delete the branch ${visible(name)}?`, text: "Only the branch is deleted; its commits stay where another branch holds them.", action: "Delete", busy: "Deleting...", danger: true, run: del(false) },
   });
 }
 
@@ -79,7 +80,7 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
   const fromHere: BranchAction = { label: "New branch from here...", run: async () => newBranch(w, base, b.remote ? b.name : `refs/heads/${b.name}`, b.name) };
   if (b.remote) {
     return [
-      { label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name, remote: true }), `Checked out ${b.name}.`)) },
+      { label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name, remote: true }), `Checked out ${visible(b.name)}.`)) },
       fromHere,
     ];
   }
@@ -90,23 +91,23 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
       w.store.set({
         dialog: {
           kind: "rename",
-          title: `Rename ${b.name}`,
+          title: `Rename ${visible(b.name)}`,
           value: b.name,
           run: async (to) => {
             await call("vcs.branchRename", { ...base, name: b.name, to });
-            w.say(`Renamed ${b.name} to ${to}.`);
+            w.say(`Renamed ${visible(b.name)} to ${visible(to)}.`);
           },
         },
       }),
   };
   if (b.name === current) return [fromHere, rename];
   const actions: BranchAction[] = [];
-  if (!local?.worktree) actions.push({ label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name }), `Checked out ${b.name}.`)) });
+  if (!local?.worktree) actions.push({ label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name }), `Checked out ${visible(b.name)}.`)) });
   actions.push(fromHere);
   if (current) {
     actions.push(
-      { label: `Merge into ${current}`, run: andClose(() => operate(w, base.checkout, () => call("vcs.integrate", { ...base, branch: b.name }), `Merged ${b.name} into ${current}.`)) },
-      { label: `Rebase ${current} onto ${b.name}`, run: andClose(() => operate(w, base.checkout, () => call("vcs.integrate", { ...base, branch: b.name, rebase: true }), `Rebased ${current} onto ${b.name}.`)) },
+      { label: `Merge into ${visible(current)}`, run: andClose(() => operate(w, base.checkout, () => call("vcs.integrate", { ...base, branch: b.name }), `Merged ${visible(b.name)} into ${visible(current)}.`)) },
+      { label: `Rebase ${visible(current)} onto ${visible(b.name)}`, run: andClose(() => operate(w, base.checkout, () => call("vcs.integrate", { ...base, branch: b.name, rebase: true }), `Rebased ${visible(current)} onto ${visible(b.name)}.`)) },
     );
   }
   actions.push(rename);

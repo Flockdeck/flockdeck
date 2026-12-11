@@ -7,6 +7,7 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { operate } from "./ops.ts";
 import { whenText } from "./model.ts";
+import { visible } from "../app/text.ts";
 
 export function StashesTab({ checkout }: { checkout: string }) {
   const app = useApp();
@@ -27,7 +28,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
       dialog: {
         kind: "confirm",
         title: "Drop this stash?",
-        text: `${s.message}. Its changes are lost.`,
+        text: `${visible(s.message)}. Its changes are lost.`,
         action: "Drop",
         busy: "Dropping...",
         danger: true,
@@ -43,16 +44,16 @@ export function StashesTab({ checkout }: { checkout: string }) {
         {list.value.stashes.map((s) => (
           <div role="listitem" class="change" key={s.id}>
             <div class="grow change-names">
-              <span class="change-path">{s.message}</span>
+              <span class="change-path">{visible(s.message)}</span>
               <span class="list-line">{whenText(s.date)}</span>
             </div>
-            <Button small variant="link" label={`Pop ${s.message}`} disabledReason={why} onClick={() => void unstash(s, false)}>
+            <Button small variant="link" label={`Pop ${visible(s.message)}`} disabledReason={why} onClick={() => void unstash(s, false)}>
               Pop
             </Button>
-            <Button small variant="link" label={`Apply ${s.message}`} disabledReason={why} onClick={() => void unstash(s, true)}>
+            <Button small variant="link" label={`Apply ${visible(s.message)}`} disabledReason={why} onClick={() => void unstash(s, true)}>
               Apply
             </Button>
-            <Button small variant="link" label={`Drop ${s.message}`} disabledReason={why} onClick={() => drop(s)}>
+            <Button small variant="link" label={`Drop ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>
               Drop
             </Button>
           </div>

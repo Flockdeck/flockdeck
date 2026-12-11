@@ -10,6 +10,7 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { baseOf } from "../files/ops.ts";
 import { branchActions, type Picked } from "./branchops.ts";
+import { visible } from "../app/text.ts";
 
 export function BranchesDialog({ close }: { close: () => void }) {
   const app = useApp();
@@ -30,7 +31,7 @@ export function BranchesDialog({ close }: { close: () => void }) {
           <Input label="Filter" query value={filter} onInput={setFilter} />
           <BranchRows list={list} filter={filter} picked={picked} onPick={setPicked} />
           {picked && (
-            <div class="branch-actions" role="group" aria-label={`Actions for ${picked.name}`}>
+            <div class="branch-actions" role="group" aria-label={`Actions for ${visible(picked.name)}`}>
               {actions.map((a) => (
                 <Button key={a.label} small variant={a.danger ? "danger" : undefined} disabledReason={app.whyReadOnly ?? (action.busy ? "Working..." : undefined)} onClick={() => void action.run(a.run)}>
                   {a.label}
@@ -66,10 +67,10 @@ function BranchRows(p: { list: RefList; filter: string; picked: Picked | undefin
     <div class="diff-rows branch-list">
       <b>Local</b>
       {local.length === 0 && <Placeholder>No local branch matches.</Placeholder>}
-      {local.map((b) => row({ name: b.name, remote: false }, b.name, localNote(b, p.list.current)))}
+      {local.map((b) => row({ name: b.name, remote: false }, visible(b.name), localNote(b, p.list.current)))}
       <b>Remote</b>
       {remote.length === 0 && <Placeholder>No remote branch matches.</Placeholder>}
-      {remote.map((name) => row({ name, remote: true }, name, ""))}
+      {remote.map((name) => row({ name, remote: true }, visible(name), ""))}
     </div>
   );
 }
@@ -78,8 +79,8 @@ function BranchRows(p: { list: RefList; filter: string; picked: Picked | undefin
 export function localNote(b: LocalBranch, current: string): string {
   const parts = [];
   if (b.name === current) parts.push("checked out here");
-  else if (b.worktree) parts.push(`checked out in ${baseOf(b.worktree)}`);
-  if (b.upstream) parts.push(`tracks ${b.upstream}`);
-  if (!b.merged) parts.push(`not merged into ${current || "HEAD"}`);
+  else if (b.worktree) parts.push(`checked out in ${visible(baseOf(b.worktree))}`);
+  if (b.upstream) parts.push(`tracks ${visible(b.upstream)}`);
+  if (!b.merged) parts.push(`not merged into ${current ? visible(current) : "HEAD"}`);
   return parts.join(", ");
 }

@@ -168,3 +168,14 @@ test("a Watch device is offered no branch, stash or cherry-pick actions", { time
   const labels = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
   assert.ok(labels.length > 0 && !labels.some((l) => /Cherry-pick|New branch/.test(l!)), String(labels));
 });
+
+test("a branch name that would reorder itself is shown with the character spelled out, and sent as it is", { timeout: 20000 }, async (t) => {
+  const { host, view } = await setup(t);
+  host.branches = ["main", "fix‮dlo"];
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "fix\\u{202e}dlo").click());
+  await settled(() => button(dialog(view.root), "Delete...").click());
+  assert.ok(dialog(view.root).textContent!.includes("Delete the branch fix\\u{202e}dlo?"));
+  await settled(() => button(dialog(view.root), "Delete").click());
+  assert.deepEqual(sent(host, "vcs.branchDelete").map((p) => p.name), ["fix‮dlo"]);
+});

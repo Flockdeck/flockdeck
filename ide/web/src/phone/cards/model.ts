@@ -1,10 +1,8 @@
 // What a card says about a pending request. Pure, so it is tested without a browser. A card shows the
 // whole of what it asks to allow, or offers no Allow.
 import type { PendingRequest } from "../../../../proto/ts/proto.ts";
+import { visible } from "../../app/text.ts";
 
-/** Control and bidirectional characters, shown so that text cannot hide or reorder itself. */
-export const visible = (s: string): string =>
-  s.replace(/[^\P{Cc}\n\t]|\p{Cf}|\p{Zl}|\p{Zp}/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
 
 // A run of this many blank lines or more is collapsed.
 const blanks = 3;
