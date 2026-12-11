@@ -269,6 +269,8 @@ export function CommentsBar() {
   const [chosen, setChosen] = useState<string>();
   const sending = useAction();
   const busy = sending.busy;
+  const bar = useRef<HTMLDivElement>(null);
+  const sendRow = useRef<HTMLDivElement>(null);
   if (!c || (c.comments.length === 0 && !c.error)) return null;
   const at = { projectId: projectId!, checkout: c.checkout };
   const working = sessionsIn(sessions, at, app.project?.root ?? "");
@@ -284,10 +286,13 @@ export function CommentsBar() {
       await say(app, target, reviewPrompt(batch, new Set(c.outdated.map((x) => x.id))));
       await app.transport.call("review.markSent", { ...at, ids: batch.map((x) => x.id), to: target.name });
     });
-    if (ok) app.say(`Sent ${plural(batch.length, "comment")} to ${target.name}. Resolve each once it is dealt with.`);
+    if (!ok) return;
+    app.say(`Sent ${plural(batch.length, "comment")} to ${target.name}. Resolve each once it is dealt with.`);
+    // Send goes with the last draft: the focus stays on the bar, not the page.
+    if (sendRow.current) refocusWhenGone(sendRow.current, bar.current);
   };
   return (
-    <div class="comments-bar" role="region" aria-label="Review comments">
+    <div class="comments-bar" role="region" aria-label="Review comments" tabIndex={-1} ref={bar}>
       {c.error && <ErrorText>{c.error}</ErrorText>}
       {sent.length > 0 && (
         <span class="muted">
@@ -295,7 +300,7 @@ export function CommentsBar() {
         </span>
       )}
       {drafts.length > 0 && (
-        <div class="comments-send">
+        <div class="comments-send" ref={sendRow}>
           <b class="grow">{plural(drafts.length, "draft comment")}</b>
           {working.length > 1 && (
             <Select label="Session" value={target!.id} options={working.map((s) => ({ value: s.id, label: s.name }))} onInput={setChosen} />
