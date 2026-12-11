@@ -76,6 +76,8 @@ test("Compare with branch asks for a branch, then shows the file there beside th
   assert.deepEqual(app.activeTab(), { kind: "compareRef", checkout: "", path: "a.ts", ref: "side" });
   await until(() => !!view.root.querySelector(".cm-mergeView"));
   assert.match(text(), /Left: a\.ts on side\. Right: the working copy\./);
+  // The focus stays on the pick, so the result is said.
+  assert.equal(view.root.querySelector("[role=status]")?.textContent, "Left: a.ts on side. Right: the working copy.");
   const sides = [...view.root.querySelectorAll(".cm-content")].map((c) => c.textContent);
   assert.deepEqual(sides, ["then", "now"]);
   assert.deepEqual(

@@ -7,6 +7,7 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ResultsDock } from "../src/editor/lsp/Results.tsx";
 import { byFile, todoWords } from "../src/todo/model.ts";
+import { focusResultsSoon } from "../src/app/dockfocus.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { mount, settled, until, window } from "./dom.ts";
 
@@ -30,6 +31,8 @@ test("the view lists the checkout's items, opens one at its line, and follows ch
   const view = await mount(h(App.Provider, { value: app }, h(ResultsDock, {})));
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes("2 items in 2 files"));
+  const said = () => view.root.querySelector(".lsp-results [role=status]")?.textContent;
+  assert.equal(said(), "2 items in 2 files.");
   assert.match(view.root.textContent!, /main\.go3\/\/ TODO: name this/);
 
   const row = [...view.root.querySelectorAll("button.lsp-row")].find((b) => b.textContent!.includes("FIXME")) as HTMLButtonElement;
@@ -39,4 +42,22 @@ test("the view lists the checkout's items, opens one at its line, and follows ch
   host.files.get(p.id)!.set("run.py", { text: "print(1)\n", version: 2 });
   host.emit("files.changed", { projectId: p.id, checkout: "", paths: ["run.py"] });
   await until(() => view.root.textContent!.includes("1 item in 1 file"));
+  assert.equal(said(), "1 item in 1 file.");
+});
+
+test("TODO from the search box puts the focus on the view's tab, after the search box has given it back", { timeout: 20000 }, async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(ResultsDock, {})));
+  t.after(() => view.unmount());
+  const before = document.createElement("button");
+  document.body.append(before);
+  t.after(() => before.remove());
+  app.showResults("todo");
+  focusResultsSoon();
+  // The search box gives the focus back to what opened it in the next frame.
+  requestAnimationFrame(() => before.focus());
+  const tab = () => view.root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  await until(() => document.activeElement === tab());
+  assert.equal(tab()?.textContent, "TODO");
 });

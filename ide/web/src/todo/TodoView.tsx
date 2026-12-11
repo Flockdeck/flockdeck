@@ -1,9 +1,9 @@
 // The dock's TODO view: the TODO items of the checkout, by file. It searches
 // again when files change, while it is shown.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { SearchHit } from "../../../proto/ts/proto.ts";
 import { MaxSearchResults } from "../../../proto/ts/proto.ts";
-import { ErrorText, Placeholder } from "../controls/index.ts";
+import { Announce, ErrorText, Placeholder } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { plural } from "../app/text.ts";
 import { todoSearch, type SearchState } from "../search/search.ts";
@@ -18,6 +18,8 @@ export function TodoView() {
   const [found, setFound] = useState<{ hits: SearchHit[]; state: SearchState }>({ hits: [], state: "running" });
   // The first search runs at once and the ones after a change wait for quiet.
   const [first, setFirst] = useState(true);
+  // What the view last said: a search after a change on disk that finds the same says nothing.
+  const said = useRef("");
   useEffect(() => {
     if (!projectId) return;
     let search: { cancel(): void } | undefined;
@@ -35,14 +37,24 @@ export function TodoView() {
   }, [projectId, checkout, treeTick]);
   if (!projectId) return <Placeholder>Open a project to see its TODO items.</Placeholder>;
   const { hits, state } = found;
-  if (typeof state === "object") return <ErrorText>{state.error}</ErrorText>;
-  if (state === "done" && hits.length === 0) return <Placeholder>No TODO items</Placeholder>;
   const files = byFile(hits);
+  const count = `${hits.length >= MaxSearchResults ? "First " : ""}${plural(hits.length, "item")} in ${plural(files.length, "file")}`;
+  if (state === "done") said.current = hits.length ? count + "." : "No TODO items.";
+  const announce = <Announce text={said.current} />;
+  if (typeof state === "object") return <ErrorText>{state.error}</ErrorText>;
+  if (state === "done" && hits.length === 0) {
+    return (
+      <>
+        {announce}
+        <Placeholder>No TODO items</Placeholder>
+      </>
+    );
+  }
   return (
     <>
+      {announce}
       <div>
-        {hits.length >= MaxSearchResults ? "First " : ""}
-        {plural(hits.length, "item")} in {plural(files.length, "file")}
+        {count}
         {state === "running" && <span class="muted"> Searching...</span>}
       </div>
       {files.map((f) => (

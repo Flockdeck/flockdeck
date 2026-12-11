@@ -1,19 +1,25 @@
 // The changed files, commit, push, pull and fetch. A file's diff opens in a
 // tab of its own (DiffTab.tsx), as review does.
 import { useEffect } from "preact/hooks";
-import type { Change } from "../../../proto/ts/proto.ts";
-import { Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
+import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
+import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
-import { recentMessages } from "./messages.ts";
+import { recentByFirstLine, recentMessages } from "./messages.ts";
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { gitLogItem } from "../gitlog/model.ts";
+
+/** What an amend replaces, and what pushing it then meets. */
+const amendText = (last: LastCommit) =>
+  last.pushed.length > 0
+    ? `Replaces "${last.subject}", which is already on ${last.pushed.join(", ")}. Push will then be refused there; only a force push from a terminal replaces it.`
+    : `Replaces "${last.subject}".`;
 
 export function ChangesTool() {
   const app = useApp();
@@ -229,20 +235,22 @@ export function ChangesTool() {
             onClick={(e) =>
               menu.open(
                 e,
-                recent.map((m) => ({ label: m.split("\n", 1)[0]!, run: () => setMessage(m) })),
+                recentByFirstLine(recent).map(([label, m]) => ({
+                  label,
+                  run: () => {
+                    setMessage(m);
+                    // The box, not the button, is where the next key goes.
+                    document.querySelector<HTMLTextAreaElement>(".commit textarea")?.focus();
+                  },
+                })),
               )
             }
           >
             Recent messages
           </button>
         </div>
-        {amending && (
-          <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"} role="status">
-            {amending.pushed.length > 0
-              ? `Replaces "${amending.subject}", which is already on ${amending.pushed.join(", ")}. Push will then be refused there; only a force push from a terminal replaces it.`
-              : `Replaces "${amending.subject}".`}
-          </span>
-        )}
+        {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}
+        <Announce text={amending ? amendText(amending) : ""} />
         {unsaved.length > 0 && <span class="muted">{plural(unsaved.length, "checked file has", "checked files have")} unsaved edits that will not be committed.</span>}
         {error && (
           <pre class="output is-bad" role="alert">

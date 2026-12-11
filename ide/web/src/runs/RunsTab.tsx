@@ -102,10 +102,10 @@ export function RunsTab() {
                 </td>
                 <td>{r.folder || "top"}</td>
                 <td class="table-actions">
-                  <Button small disabledReason={why} onClick={() => void app.runs.start(r)}>
+                  <Button small label={`Run ${r.name}`} disabledReason={why} onClick={() => void app.runs.start(r)}>
                     Run
                   </Button>
-                  <Button small disabledReason={why} onClick={() => setEditing(r)}>
+                  <Button small label={`Edit ${r.name}`} disabledReason={why} onClick={() => setEditing(r)}>
                     Edit
                   </Button>
                 </td>

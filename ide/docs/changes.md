@@ -19,6 +19,12 @@ Flockdeck/flockdeck.
 - Shortcuts changed on a Mac apply to Macs, and those changed on Windows or
   Linux apply there, so each keeps a key that works on it. Shortcuts changed
   before this keep applying to Windows and Linux.
+- Screen readers hear more of the new views: how many symbols the Structure
+  filter leaves, the TODO count when a search ends, the search box's result
+  count, a bookmark put on or taken off, what Compare with branch shows, and
+  what an amend replaces. Run configurations name their Run and Edit buttons.
+  TODO from the search box moves the focus to the TODO view, and picking a
+  recent commit message moves it to the message box.
 - On a Mac, Back and Forward are Cmd+[ and Cmd+], and Structure is
   Cmd+Shift+7, so Option keeps typing characters such as the en dash. A
   shortcut that works from a terminal can use Cmd on a Mac.

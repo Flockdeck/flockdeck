@@ -103,6 +103,7 @@ test("the structure works from the keyboard: arrows fold and move, the filter na
   filter.value = "st";
   await settled(() => filter.dispatchEvent(new Event("input", { bubbles: true })));
   assert.deepEqual(names(), ["Start", "Stop"]);
+  assert.equal(view.root.querySelector("[role=status]")?.textContent, "2 symbols match.", "a screen reader hears what the filter left");
   assert.match(rows()[0]!.textContent ?? "", /Server · method/);
   filter.focus();
   await press(filter, "ArrowDown");

@@ -1,6 +1,6 @@
 // The window: toolbar, stripe, tool window, editor groups, dock and status bar.
 import { useEffect } from "preact/hooks";
-import { Button, Chip, Logo, Placeholder } from "../controls/index.ts";
+import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
@@ -22,6 +22,7 @@ import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
 import { plural } from "./text.ts";
+import { useStore } from "./store.ts";
 
 // The smallest the dock can be dragged to, in px, and the largest share of the window's height.
 const minDock = 96;
@@ -220,6 +221,7 @@ export function Shell() {
         </div>
       </div>
       <StatusBar />
+      <NavSaid />
       {command && <CommandBox />}
       <SpawnAsk />
       <Dialogs />
@@ -227,4 +229,10 @@ export function Shell() {
       <Toast />
     </div>
   );
+}
+
+/** What a bookmark key did, for a screen reader. It stays on the page so that each new text is read. */
+function NavSaid() {
+  const app = useApp();
+  return <Announce text={useStore(app.nav.store).said} />;
 }

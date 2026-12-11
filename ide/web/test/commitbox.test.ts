@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
-import { keptMessages, maxKeptMessage, recentMessages, rememberMessage } from "../src/changes/messages.ts";
+import { keptMessages, maxKeptMessage, recentByFirstLine, recentMessages, rememberMessage } from "../src/changes/messages.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, window } from "./dom.ts";
@@ -13,6 +13,13 @@ import { button, mount, settled, window } from "./dom.ts";
 after(() => window.happyDOM.close());
 
 const change = { path: "a.txt", index: ".", worktree: "M", conflict: false };
+
+test("the menu offers one message for each first line, the newest", () => {
+  assert.deepEqual(recentByFirstLine(["Fix\n\nnew", "Other", "Fix\n\nold"]), [
+    ["Fix", "Fix\n\nnew"],
+    ["Other", "Other"],
+  ]);
+});
 
 test("a message used again moves to the top, and only the newest are kept, for each project", () => {
   const s = memoryStorage();
@@ -40,6 +47,8 @@ test("Amend fills in the last message, warns when it was pushed, and replaces th
   await settled(() => amendBox().click());
   assert.equal(box().value, "first\n\nwith a body");
   assert.match(view.root.textContent ?? "", /Replaces "first", which is already on origin\/main\. Push will then be refused there; only a force push from a terminal replaces it\./);
+  // Said into a live region that was there before it, so a screen reader reads it.
+  assert.match(view.root.querySelector(".commit [role=status]")?.textContent ?? "", /^Replaces "first", which is already on origin\/main\./);
   // With no file checked, an amend changes only the message.
   for (const c of view.root.querySelectorAll<HTMLInputElement>(".change input[type=checkbox]")) await settled(() => c.click());
   const amendButton = button(view.root, "Amend");
@@ -104,6 +113,7 @@ test("Recent messages puts a message used before back in the box", { timeout: 20
   assert.ok(item, "the menu names a message by its first line");
   await settled(() => item.click());
   assert.equal(x.app.state.commitMessage, "Fix the parser\n\nIt dropped tabs.");
+  assert.ok(document.activeElement === view.root.querySelector(".commit textarea"), "the focus goes to the message");
 });
 
 test("stored messages give at most the kept number, of a sane length, and damaged storage gives none", () => {

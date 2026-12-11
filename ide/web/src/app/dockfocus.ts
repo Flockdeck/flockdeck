@@ -14,6 +14,18 @@ export function restoreTarget<T extends Target>(before: T | null | undefined, fa
 }
 
 /**
+ * Moves the focus to the results dock's chosen tab once it is drawn, for an
+ * action that shows the dock from somewhere the focus would otherwise go back
+ * to, as the search box does when it closes. Two frames: the search box puts
+ * the focus back in the first.
+ */
+export function focusResultsSoon(): void {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.dock [role="tablist"] [role="tab"][aria-selected="true"]')?.focus()),
+  );
+}
+
+/**
  * After the control in use has gone from the page or been disabled, which drops
  * the focus on the body, gives it to the first of these that can take it. Waits
  * a frame, so that the page has been redrawn. A function is asked then, for an
