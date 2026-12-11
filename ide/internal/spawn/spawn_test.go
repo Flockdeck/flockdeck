@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -318,8 +319,8 @@ func TestToolsOverMCP(t *testing.T) {
 	srv := httptest.NewServer(team.Handler("secret"))
 	defer srv.Close()
 	run := func(token, launch, session string) []map[string]any {
-		t.Setenv(envToken, token)
-		t.Setenv(envLaunch, launch)
+		t.Setenv(api.EnvHelperToken, token)
+		t.Setenv(api.EnvLaunch, launch)
 		in := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}

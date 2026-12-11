@@ -141,6 +141,19 @@ const (
 // next, so that a word split across two chunks is still found.
 const carryLen = 64
 
+// carryOver is the last carryLen bytes of carry followed by p, kept in
+// carry's storage.
+func carryOver(carry, p []byte) []byte {
+	if len(p) >= carryLen {
+		return append(carry[:0], p[len(p)-carryLen:]...)
+	}
+	carry = append(carry, p...)
+	if len(carry) > carryLen {
+		carry = carry[len(carry)-carryLen:]
+	}
+	return carry
+}
+
 // watchScreen reads a launch's output for the interrupted notice and the
 // spinner until its terminal's output ends. It holds no lock while it waits.
 func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
@@ -192,14 +205,7 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 		}
 		was = state
 		text := stripEscapes(append(carry, p...))
-		if len(p) >= carryLen {
-			carry = append(carry[:0], p[len(p)-carryLen:]...)
-		} else {
-			carry = append(carry, p...)
-			if len(carry) > carryLen {
-				carry = carry[len(carry)-carryLen:]
-			}
-		}
+		carry = carryOver(carry, p)
 		at := time.Now()
 		if state != proto.StateWorking {
 			seen = false
