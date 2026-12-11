@@ -352,6 +352,33 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   assert.ok(named(lapsed.root, "Choose another machine"));
 });
 
+test("the phone asks for the new address when its token is refused, as the desk does, and connects with it", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  host.refuseToken = true;
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => app.state.conn.status === "unauthorized");
+  await until(() => !!view.root.querySelector("form.phone-page input"));
+  assert.match(view.root.textContent!, /access token no longer works/);
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Reload"), "Reload cannot bring a new token");
+  const field = view.root.querySelector<HTMLInputElement>("form.phone-page input")!;
+  const type = (v: string) =>
+    settled(() => {
+      field.value = v;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    });
+  await type("not an address");
+  await settled(() => button(view.root, "Connect").click());
+  assert.match(view.root.textContent!, /Paste the full address, starting http:\/\/localhost\//);
+  host.refuseToken = false;
+  await type("http://localhost/#token=fresh");
+  await settled(() => button(view.root, "Connect").click());
+  await until(() => app.state.conn.status === "connected");
+});
+
 test("a tap that opens the remote page goes to its machine, or the only one, and with more and none named says one needs you", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/");
   const machine = (id: string, name: string) => ({ id, name, token: id }) as unknown as Machine;

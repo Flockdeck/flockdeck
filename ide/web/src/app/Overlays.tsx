@@ -2,7 +2,7 @@
 import { Fragment } from "preact";
 import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
-import { keepToken, tokenIn } from "../net/socket.ts";
+import { useNewAddress } from "./newAddress.tsx";
 import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
 import { useAction } from "./action.ts";
 import { BreakpointDialog } from "../debug/BreakpointDialog.tsx";
@@ -210,24 +210,13 @@ export function Disconnected() {
   const remote = useContext(RemoteContext);
   const dirty = useUnsaved().length;
   const [copied, setCopied] = useState<boolean>();
-  const [address, setAddress] = useState("");
-  const [addressError, setAddressError] = useState<string>();
+  const { connect, field } = useNewAddress(app);
   // A restarted host refuses the old token.
   const refused = useRef(false);
   if (conn.status === "unauthorized") refused.current = true;
   else if (conn.status === "connected") refused.current = false;
   // Stays up while a reconnect attempt is in flight.
   if (!everConnected || conn.status === "connected" || conn.status === "outdated") return null;
-  const connect = () => {
-    const token = tokenIn(address, location.origin);
-    if (!token) {
-      setAddressError(`Paste the full address, starting ${location.origin}/. If the address has changed, copy your unsaved text first.`);
-      return;
-    }
-    setAddressError(undefined);
-    keepToken(token);
-    app.transport.retryNow();
-  };
   return (
     <Dialog
       title={`Lost connection to ${app.machine}`}
@@ -257,7 +246,7 @@ export function Disconnected() {
       {refused.current ? (
         <form onSubmit={(e) => (e.preventDefault(), connect())}>
           <p>Flockdeck was restarted on that machine, so this window's access token no longer works. Paste the new address it printed, or run flockdeck there with no command to open a new window.</p>
-          <Input label="New address" value={address} onInput={setAddress} error={addressError} />
+          {field}
         </form>
       ) : (
         <div>{lostText(app.machine, remote?.trouble, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
