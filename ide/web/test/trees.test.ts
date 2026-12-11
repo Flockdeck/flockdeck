@@ -195,7 +195,8 @@ async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, r
 }
 
 test("a worktree far behind is marked stale, and one with uncommitted work cannot be rebased", async (t) => {
-  const { row, button } = await treesPage(t, { path: "/work/orchard-wt/moves", branch: "moves", behind: 25, ahead: 2, dirty: 1 });
+  const { row, button, until } = await treesPage(t, { path: "/work/orchard-wt/moves", branch: "moves", behind: 25, ahead: 2, dirty: 1 });
+  await until(() => !!button(row, "Rebase onto main"));
   assert.match(row.textContent!, /25 commits behind main, stale/);
   const rebase = button(row, "Rebase onto main");
   assert.ok(rebase.disabled || rebase.getAttribute("aria-disabled") === "true", "a rebase over uncommitted work is offered");
@@ -203,6 +204,7 @@ test("a worktree far behind is marked stale, and one with uncommitted work canno
 
 test("rebasing a worktree a session runs in asks twice, then rebases onto the project's branch", async (t) => {
   const { host, view, row, button, settled, until } = await treesPage(t, { path: "/work/orchard-wt/moves", branch: "moves", behind: 3, ahead: 2 }, true);
+  await until(() => !!button(row, "Rebase onto main"));
   await settled(() => button(row, "Rebase onto main").click());
   const dialog = () => view.root.querySelector("[role=dialog]")!;
   assert.match(dialog().textContent!, /A session is running in it/);
@@ -218,6 +220,9 @@ test("rebasing a worktree a session runs in asks twice, then rebases onto the pr
 test("a merged worktree is removed with its branch in one step, or its branch is kept", async (t) => {
   for (const [label, deleted] of [["Remove with branch", true], ["Remove, keep branch", false]] as const) {
     const { host, view, row, button, settled, until } = await treesPage(t, { path: "/work/orchard-wt/moves", branch: "moves", merged: true }, false, ["moves"]);
+    // The branch list loads beside the worktrees; the dialog needs it.
+    await until(() => host.calls.some((c) => c.method === "vcs.branches"));
+    await settled();
     await settled(() => button(row, "Remove").click());
     const dialog = () => view.root.querySelector("[role=dialog]")!;
     await until(() => /and branch moves, which is merged/.test(dialog()?.textContent ?? ""));

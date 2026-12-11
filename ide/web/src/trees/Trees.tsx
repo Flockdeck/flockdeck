@@ -212,7 +212,7 @@ export function Trees() {
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>
                 <td>
                   {stateText(w)}
-                  {behindText(w, onto) && <div class={w.behind! >= StaleBehind ? "is-waiting" : undefined}>{behindText(w, onto)}</div>}
+                  {behindText(w, projectBranch) && <div class={w.behind! >= StaleBehind ? "is-waiting" : undefined}>{behindText(w, projectBranch)}</div>}
                 </td>
                 <td class="is-waiting">
                   {sharedIn(w.path).length > 0 && <div>{sharedIn(w.path).join(", ")} shared</div>}
