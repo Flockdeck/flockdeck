@@ -6,25 +6,6 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## Unreleased
-
-Fixes:
-
-- The host no longer keeps a note for every checkout git ever ran in for
-  as long as it runs; each goes a few seconds after git finishes there.
-- A folder of more than 20,000 entries open in the file tree, such as
-  node_modules, is no longer read in full once a second. The host watches
-  its time instead and reports the folder when a file is added, removed or
-  renamed in it.
-- After the disk ran out of room during a local history write, the next
-  version recorded could be lost along with the cut-short one. Each now
-  starts on a line of its own, and a write that fails is taken back.
-- The audit log does the same: an entry written after a write the disk
-  cut short is no longer lost with it.
-- A save or any other write the disk has no room for now says "the disk
-  is full; free some space, then try again", not "something went wrong".
-  The text stays in the editor, and the file on disk is the old one.
-
 ## v1.0.10 (11 December 2026)
 
 Security fixes:
@@ -181,6 +162,18 @@ Fixes:
   row in the file tree, not the page.
 - Filtering the git log tells a screen reader how many commits match, or
   that none does.
+- A folder of more than 20,000 entries open in the file tree, such as
+  node_modules, is no longer read in full once a second. The host watches
+  its time instead and reports the folder when a file is added, removed or
+  renamed in it.
+- After the disk ran out of room during a local history write, the next
+  version recorded could be lost along with the cut-short one. Each now
+  starts on a line of its own, and a write that fails is taken back.
+- The audit log does the same: an entry written after a write the disk
+  cut short is no longer lost with it.
+- A save or any other write the disk has no room for now says "the disk
+  is full; free some space, then try again", not "something went wrong".
+  The text stays in the editor, and the file on disk is the old one.
 
 ## v1.0.9 (11 December 2026)
 
