@@ -52,7 +52,7 @@ func (s Status) HasChanges() bool { return s.Dirty > 0 || s.Untracked > 0 }
 // same information would otherwise take.
 func StatusOf(dir string) Status {
 	st, err := status(dir, commandTimeout)
-	var unsafe *UnsafeReadConfigError
+	var unsafe *UnsafeConfigError
 	var unread *ConfigUnreadableError
 	if errors.As(err, &unsafe) || errors.As(err, &unread) {
 		st.Unreadable = true

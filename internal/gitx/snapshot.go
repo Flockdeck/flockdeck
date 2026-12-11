@@ -179,7 +179,7 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 			staged = realGitlinks(ctx, dir, env)
 		}
 		if scratchSubmodulesUnsafe(dir, env, staged) {
-			return Snap{}, &UnsafeReadConfigError{Key: "a submodule's config"}
+			return Snap{}, &UnsafeConfigError{Key: "a submodule's config"}
 		}
 		if err := addAll(ctx, dir, env, staged); err != nil {
 			return Snap{}, err

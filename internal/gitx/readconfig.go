@@ -19,16 +19,27 @@ import (
 // conversion or external diff runs only without --no-textconv and --no-ext-diff,
 // which every diff here passes.
 
-// unsafeReadKeys are the keys that make git run a program when it compares the
+// readPrograms are the keys that make git run a program when it compares the
 // working tree with the index, or that pull in more configuration.
-const unsafeReadKeys = `^(filter\..*\.(clean|process)|include.*|lfs\..*)$`
+const readPrograms = `filter\..*\.(clean|process)|include.*|lfs\..*`
 
-// UnsafeReadConfigError says which setting of the repository's own configuration
+// writePrograms are the keys that make git run a program only when it writes
+// the working tree or makes a commit: a smudge filter as files are checked
+// out, a merge driver on a content conflict, and a signing program or the
+// command that names an SSH signing key.
+const writePrograms = `filter\..*\.smudge|merge\..*\.driver|gpg\.(.*\.)?program|gpg\.ssh\.defaultkeycommand`
+
+const (
+	unsafeReadKeys  = `^(` + readPrograms + `)$`
+	unsafeWriteKeys = `^(` + readPrograms + `|` + writePrograms + `)$`
+)
+
+// UnsafeConfigError says which setting of the repository's own configuration
 // would run a program when the working tree is compared with the index, or, from
 // UnsafeWriteConfig, when it is written.
-type UnsafeReadConfigError struct{ Key string }
+type UnsafeConfigError struct{ Key string }
 
-func (e *UnsafeReadConfigError) Error() string {
+func (e *UnsafeConfigError) Error() string {
 	return fmt.Sprintf("its config runs programs: %s", cleanKey(e.Key))
 }
 
@@ -42,13 +53,13 @@ func (e *ConfigUnreadableError) Unwrap() error { return e.Err }
 // UnsafeReadConfig reports the first setting of dir's repository-local or worktree
 // configuration that would run a program when git compares the working tree with
 // the index, or nil when there is none. An error that is not an
-// *UnsafeReadConfigError is a *ConfigUnreadableError: the configuration could not be
+// *UnsafeConfigError is a *ConfigUnreadableError: the configuration could not be
 // read, which callers must treat as not safe.
 //
 // The answer holds for readConfigTTL, so that the several git calls of one read pass
-// ask once. It is a check at one moment, as the merge's is: a process control among
-// cooperating agents, not protection against an agent that writes the config between
-// the check and the read.
+// ask once. It is a check at one moment: a process control among cooperating
+// agents, not protection against an agent that writes the config between the
+// check and the read.
 func UnsafeReadConfig(ctx context.Context, dir string) error {
 	if recentReadConfig(dir) {
 		return nil
@@ -59,12 +70,6 @@ func UnsafeReadConfig(ctx context.Context, dir string) error {
 	keepReadConfig(dir)
 	return nil
 }
-
-// unsafeWriteKeys are unsafeReadKeys and the keys that make git run a program
-// when it writes the working tree or makes a commit: a smudge filter as files
-// are checked out, a merge driver on a content conflict, and a signing program
-// or the command that names an SSH signing key.
-const unsafeWriteKeys = `^(filter\..*\.(clean|process|smudge)|include.*|lfs\..*|merge\..*\.driver|gpg\.(.*\.)?program|gpg\.ssh\.defaultkeycommand)$`
 
 // UnsafeWriteConfig is UnsafeReadConfig for a command that writes the working
 // tree, merges or commits: checking out a branch, merging, rebasing,
@@ -84,7 +89,7 @@ func unsafeConfig(ctx context.Context, dir, pattern string) error {
 	}
 	for _, e := range entries {
 		if !allowedConfig(e[0], e[1]) {
-			return &UnsafeReadConfigError{Key: e[0]}
+			return &UnsafeConfigError{Key: e[0]}
 		}
 	}
 	return nil
