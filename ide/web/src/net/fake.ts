@@ -271,6 +271,13 @@ export class FakeHost {
     for (const link of [...this.#links]) this.#drop(link);
   }
 
+  /** Stops an operation on stopOn: those files become the project's conflicts. */
+  #stop(projectId: string) {
+    const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
+    this.changes.set(projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
+    return files;
+  }
+
   connect: Connect = (handlers) => {
     const link: Link = { handlers, open: true, greeted: false, credit: new Map(), queued: new Map(), ending: new Set() };
     queueMicrotask(() => {
@@ -1085,9 +1092,7 @@ export class FakeHost {
         if (method === "vcs.pull" && mode && this.stopOn.length > 0) {
           if (mode === "rebase") this.operation = "rebase";
           else this.merging = "Merge branch 'main' of origin";
-          const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
-          this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
-          return { output: "", conflicts: files };
+          return { output: "", conflicts: this.#stop(p.projectId) };
         }
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
@@ -1136,6 +1141,10 @@ export class FakeHost {
       case "vcs.merge":
         if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);
+        if (this.stopOn.length > 0) {
+          this.merging = "Merge branch '" + this.merge.branch + "'";
+          return { conflicts: this.#stop(p.projectId) };
+        }
         return { commit: "9b01e44" };
       case "vcs.abort":
         this.merging = undefined;
@@ -1194,9 +1203,7 @@ export class FakeHost {
         if (this.stopOn.length === 0) return {};
         this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.revertCommit" ? "revert" : (method === "vcs.integrate" && p.rebase) || method === "vcs.rebase" ? "rebase" : undefined;
         if (method === "vcs.integrate" && !p.rebase) this.merging = "Merge branch '" + p.branch + "'";
-        const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
-        this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
-        return { conflicts: files };
+        return { conflicts: this.#stop(p.projectId) };
       }
       case "vcs.patch":
         return { diff: "diff --git a/" + p.paths.join(" ") + "\n", binary: false, truncated: false };

@@ -221,7 +221,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
                   {fileLines?.length === 0 && "No differences to show."}
                   {diff?.truncated && "\nDiff truncated."}
                 </pre>
-                {c.conflict && <Button onClick={() => openTab({ kind: "conflict", path: c.path, checkout })}>Resolve conflict</Button>}
+                {c.conflict && !app.watchOnly && <Button onClick={() => openTab({ kind: "conflict", path: c.path, checkout })}>Resolve conflict</Button>}
                 <Button variant="link" onClick={() => p.onOpen(c.path)}>
                   Open file
                 </Button>

@@ -62,3 +62,40 @@ test("a block whose sides git wrote unclearly sends the phone to a computer", { 
   await until(() => view.root.textContent!.includes("Conflict 1"));
   assert.match(view.root.textContent!, /Conflict 1: a line of ======= makes the sides unclear\. Resolve it on a computer\./);
 });
+
+test("a watching phone lists a conflicted file but offers no Resolve conflict", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "c.txt": "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> other\n" });
+  host.changes.set(p.id, [{ path: "c.txt", index: "U", worktree: "U", conflict: true }]);
+  host.role = "watch";
+  const app = new Controller(createClient(host.connect), memoryStorage(), 320);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelector(".phone-change button[aria-expanded]") !== null);
+  await settled(() => view.root.querySelector<HTMLButtonElement>(".phone-change button[aria-expanded]")!.click());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Open file"));
+  assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Resolve conflict"), false);
+});
+
+test("a merge that stops on a conflict opens the conflict on the phone, and back goes to Review", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "c.txt": "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> side\n" });
+  host.worktrees.push({ path: "/o-wt/side", branch: "side", ahead: 1 });
+  host.stopOn = ["c.txt"];
+  const app = new Controller(createClient(host.connect), memoryStorage(), 320);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Merge..."));
+  await settled(() => button(view.root, "Merge...").click());
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await until(() => dialog() !== null);
+  await settled(() => button(dialog(), "Merge").click());
+  await until(() => view.root.querySelector(".conflict-phone .conflict-sides") !== null);
+  assert.match(view.root.textContent!, /c\.txt changed on both sides/);
+  await settled(() => button(view.root, "Back to Review").click());
+  await until(() => view.root.querySelector(".conflict-phone") === null && view.root.querySelector(".phone-change") !== null);
+});
