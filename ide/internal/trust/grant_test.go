@@ -135,6 +135,11 @@ type forge struct {
 	flags            byte
 	badMLDSA, badEd  bool
 	badPasskey       bool
+	// The passkey signs each of these as it is, so only the check of that
+	// one field stands in the way.
+	badChallenge bool
+	crossOrigin  bool
+	shortAuth    bool // authenticator data without its whole counter
 }
 
 // prove asks for a challenge and answers it as the device's browser would.
@@ -164,9 +169,19 @@ func (g *grants) prove(d *granter, method, target string, role proto.Role, targe
 		f.flags = 0x05
 	}
 	sum := sha512.Sum384(msg)
-	cd, _ := json.Marshal(map[string]any{"type": f.kind, "challenge": b64.EncodeToString(sum[:]), "origin": f.origin})
+	if f.badChallenge {
+		sum[0] ^= 1
+	}
+	client := map[string]any{"type": f.kind, "challenge": b64.EncodeToString(sum[:]), "origin": f.origin}
+	if f.crossOrigin {
+		client["crossOrigin"] = true
+	}
+	cd, _ := json.Marshal(client)
 	rp := sha256.Sum256([]byte(f.rp))
 	auth := append(rp[:], f.flags, 0, 0, 0, 1)
+	if f.shortAuth {
+		auth = auth[:36]
+	}
 	cdh := sha256.Sum256(cd)
 	signed := sha256.Sum256(append(append([]byte{}, auth...), cdh[:]...))
 	if f.badPasskey {
@@ -249,6 +264,9 @@ func TestGrantRefusals(t *testing.T) {
 		"passkey signature": {badPasskey: true},
 		"ML-DSA signature":  {badMLDSA: true},
 		"Ed25519 signature": {badEd: true},
+		"challenge":         {badChallenge: true},
+		"cross origin":      {crossOrigin: true},
+		"short auth data":   {shortAuth: true},
 	} {
 		p := proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, f)}
 		if e := boss.conn.Call("devices.setRole", p, nil); !refused(e) || g.role(id) != proto.RoleWatch {
