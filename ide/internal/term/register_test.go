@@ -93,7 +93,7 @@ func TestMethodsOverAConnection(t *testing.T) {
 }
 
 func TestReplayLenCountsWhatAReaderStartsWith(t *testing.T) {
-	r := ring{buf: make([]byte, 8)}
+	r := newRing(8)
 	for _, p := range []string{"abc", "defg", "hij", "klmnopqrst"} {
 		r.write([]byte(p))
 		if r.len() != len(r.bytes()) {
