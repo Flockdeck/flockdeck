@@ -3,6 +3,7 @@ package gitx
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -140,5 +141,32 @@ func TestGitNeverOpensAnEditor(t *testing.T) {
 		if got, err := run(dir, "var", name); err != nil || strings.TrimSpace(got) != ":" {
 			t.Errorf("git's %s is %q (%v), want :", name, got, err)
 		}
+	}
+}
+
+// A rebase's todo is the file the caller wrote, and a path git could not be
+// given in its shell is refused before git starts.
+func TestARebaseTakesItsTodoFromTheCallersFile(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.name", "T"}, {"config", "user.email", "t@example.com"}, {"commit", "-q", "--allow-empty", "-m", "one"}, {"commit", "-q", "--allow-empty", "-m", "two"}} {
+		if _, err := run(dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	todo := filepath.Join(t.TempDir(), "todo")
+	if err := os.WriteFile(todo, []byte("drop HEAD\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteIndexWithTodo(dir, todo, "rebase", "--interactive", "HEAD~1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := run(dir, "log", "--format=%s"); strings.TrimSpace(got) != "one" {
+		t.Errorf("log %q", got)
+	}
+	if err := WriteIndexWithTodo(dir, filepath.Join(t.TempDir(), "it's"), "rebase", "--interactive", "HEAD"); err == nil {
+		t.Error("a path with a quote was given to git")
 	}
 }

@@ -49,6 +49,17 @@ Security fixes:
   (Alt+F8, Cmd+Option+F8 on a Mac) reads an expression in the frame shown.
   A stopped program's goroutines can be chosen from a list, to see their
   frames and step them.
+- Interactive rebase from the git log: "Rebase the commits after this..."
+  opens a dialog that reorders the commits after that one and picks,
+  rewords, squashes, fixes up or drops each. Commits already on the
+  upstream are rewritten only after a second question. A stop for
+  conflicts shows the rebase card.
+- Push in Changes is "Push...", a dialog that shows the commits a push
+  sends and where, and for a new branch whether to track it as the
+  upstream. After an amend or a rebase of pushed commits it warns that
+  the push replaces commits on the remote and offers only a force push
+  with lease, which is refused if the remote branch moved since the last
+  fetch.
 
 ## v1.0.7 (11 December 2026)
 

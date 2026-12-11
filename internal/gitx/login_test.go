@@ -24,7 +24,7 @@ func TestARemoteWantingALoginSaysHowToGiveIt(t *testing.T) {
 	gitRun(t, repo, "config", "credential.helper", "")
 	gitRun(t, repo, "remote", "add", "origin", srv.URL+"/x.git")
 
-	for name, op := range map[string]func(string) (string, error){"push": Push, "fetch": Fetch} {
+	for name, op := range map[string]func(string) (string, error){"push": func(d string) (string, error) { return Push(d, PushOptions{}) }, "fetch": Fetch} {
 		_, err := op(repo)
 		if err == nil || !strings.Contains(err.Error(), "Sign in once from a terminal") ||
 			!strings.Contains(err.Error(), srv.URL) || strings.Contains(err.Error(), "terminal prompts disabled") {

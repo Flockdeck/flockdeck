@@ -1,6 +1,8 @@
 package gitx
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,10 +56,13 @@ var lockWait = 3 * time.Second
 // command gets: another brief git, an agent's next command, can have it again
 // by then, and on Windows a file just deleted can still be refused to git for
 // a moment. The commit then failed on a lock it had already waited for.
-func writingIndex(dir, input string, args ...string) error {
+func writingIndex(dir, input string, env []string, args ...string) error {
 	deadline := time.Now().Add(lockWait)
 	for attempt := 1; ; attempt++ {
-		_, _, err := runWithInput(networkTimeout, dir, input, args...)
+		// stdin carries what is too long for a command line: Windows allows
+		// one of about 32,000 characters.
+		var out bytes.Buffer
+		_, err := runToEnv(context.Background(), networkTimeout, dir, env, strings.NewReader(input), &out, args...)
 		if err == nil {
 			return nil
 		}

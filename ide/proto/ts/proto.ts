@@ -36,6 +36,7 @@ export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
 export type Operation = "merge" | "cherry-pick" | "revert" | "rebase";
 export type ResetMode = "soft" | "mixed";
+export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AccountDeleted {
@@ -996,6 +997,20 @@ export interface PushKinds {
 
 export interface PushParams extends CheckoutParams {
   confirm?: string;
+  lease?: string;
+  noUpstream?: boolean;
+}
+
+export interface PushPlan {
+  branch: string;
+  remote: string;
+  target: string;
+  newBranch?: boolean;
+  commits: CommitInfo[];
+  more?: boolean;
+  replaced: CommitInfo[];
+  moreReplaced?: boolean;
+  lease?: string;
 }
 
 export interface PushSetParams {
@@ -1022,6 +1037,19 @@ export interface ReadResult {
   stream: number;
   version: string;
   size: number;
+}
+
+export interface RebaseParams extends CheckoutParams {
+  onto: string;
+  steps: RebaseStep[];
+  expectedHead: string;
+  rewrite?: boolean;
+}
+
+export interface RebaseStep {
+  commit: string;
+  action: RebaseAction;
+  message?: string;
 }
 
 export interface RefList {
@@ -1617,6 +1645,7 @@ export interface Methods {
   "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
+  "vcs.pushPlan": { params: CheckoutParams; result: PushPlan };
   "vcs.push": { params: PushParams; result: GitOutput };
   "vcs.branches": { params: ProjectParams; result: BranchList };
   "vcs.worktrees.list": { params: ProjectParams; result: WorktreeList };
@@ -1638,6 +1667,7 @@ export interface Methods {
   "vcs.revertCommit": { params: ShowParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
+  "vcs.rebase": { params: RebaseParams; result: OperationResult };
   "vcs.stashes": { params: CheckoutParams; result: StashList };
   "vcs.stash": { params: StashParams; result: Empty };
   "vcs.unstash": { params: StashIDParams; result: OperationResult };
@@ -1819,6 +1849,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.lastCommit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
+  "vcs.pushPlan": "owner",
   "vcs.push": "owner",
   "vcs.branches": "watch",
   "vcs.worktrees.list": "owner",
@@ -1840,6 +1871,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.revertCommit": "owner",
   "vcs.reset": "owner",
   "vcs.integrate": "owner",
+  "vcs.rebase": "owner",
   "vcs.stashes": "owner",
   "vcs.stash": "owner",
   "vcs.unstash": "owner",

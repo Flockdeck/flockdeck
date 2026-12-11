@@ -23,7 +23,7 @@ func TestPushThatWouldSendMoreNeedsConfirming(t *testing.T) {
 	git(t, work, "config", "push.default", "matching")
 	before := git(t, remote, "rev-parse", "unpublished")
 
-	_, err := Push(ctx, work, "")
+	_, err := Push(ctx, work, proto.PushParams{})
 	var e *proto.Error
 	if !errors.As(err, &e) || e.Code != proto.CodeConflict || e.Detail == "" {
 		t.Fatalf("push: %v", err)
@@ -31,10 +31,10 @@ func TestPushThatWouldSendMoreNeedsConfirming(t *testing.T) {
 	if git(t, remote, "rev-parse", "unpublished") != before || git(t, remote, "rev-parse", "main") == git(t, work, "rev-parse", "main") {
 		t.Fatal("something was pushed")
 	}
-	if _, err := Push(ctx, work, "another reason"); err == nil {
+	if _, err := Push(ctx, work, proto.PushParams{Confirm: "another reason"}); err == nil {
 		t.Fatal("a different confirmation was accepted")
 	}
-	if _, err := Push(ctx, work, e.Detail); err != nil {
+	if _, err := Push(ctx, work, proto.PushParams{Confirm: e.Detail}); err != nil {
 		t.Fatal(err)
 	}
 }

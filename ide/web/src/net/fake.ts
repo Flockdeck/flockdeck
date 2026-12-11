@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -114,6 +114,11 @@ export class FakeHost {
   operation: "cherry-pick" | "revert" | "rebase" | undefined;
   /** Where vcs.reset last moved the branch, and how. */
   resetTo: { commit: string; mode: string } | undefined;
+  /** Whole commit messages by id, for vcs.show; the subject otherwise. */
+  bodies = new Map<string, string>();
+  pushPlan: PushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
+  /** Commits on the upstream already, refused by vcs.rebase until it is told to rewrite them. */
+  pushedCommits = 0;
   /** Local branches for vcs.refs, beside branches; merged unless listed in unmerged. */
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
@@ -902,7 +907,7 @@ export class FakeHost {
       case "vcs.show": {
         const c = this.commits.find((x) => x.id.startsWith(p.commit));
         if (!c) throw new HostError("not_found", "no commit called " + p.commit);
-        return { ...c, body: c.subject, files: this.commitFiles.get(c.id) ?? [] };
+        return { ...c, body: this.bodies.get(c.id) ?? c.subject, files: this.commitFiles.get(c.id) ?? [] };
       }
       case "vcs.hunk":
         return {};
@@ -954,6 +959,8 @@ export class FakeHost {
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
+      case "vcs.pushPlan":
+        return this.pushPlan;
       case "vcs.push":
         if (this.pushRisk && p.confirm !== this.pushRisk) throw new HostError("conflict", "this push needs confirmation: " + this.pushRisk, this.pushRisk);
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
@@ -1019,13 +1026,16 @@ export class FakeHost {
       case "vcs.reset":
         this.resetTo = { commit: p.commit, mode: p.mode };
         return {};
+      case "vcs.rebase":
+        if (this.pushedCommits > 0 && !p.rewrite) throw new HostError("conflict", `${this.pushedCommits} of these commits are on origin/main already`, "rewrite");
+      // falls through
       case "vcs.cherryPick":
       case "vcs.revertCommit":
       case "vcs.integrate":
       case "vcs.unstash": {
         if (method === "vcs.unstash" && !p.keep) this.stashList = this.stashList.filter((s) => s.id !== p.id);
         if (this.stopOn.length === 0) return {};
-        this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.revertCommit" ? "revert" : method === "vcs.integrate" && p.rebase ? "rebase" : undefined;
+        this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.revertCommit" ? "revert" : (method === "vcs.integrate" && p.rebase) || method === "vcs.rebase" ? "rebase" : undefined;
         if (method === "vcs.integrate" && !p.rebase) this.merging = "Merge branch '" + p.branch + "'";
         const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
         this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));

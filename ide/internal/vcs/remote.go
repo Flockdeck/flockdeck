@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
@@ -35,14 +36,71 @@ func Pull(ctx context.Context, dir string) (proto.GitOutput, error) {
 // Where the repository's settings would send more than that branch, or send it
 // elsewhere, it is refused with a conflict whose detail names the setting, until
 // confirm repeats that detail.
-func Push(ctx context.Context, dir, confirm string) (proto.GitOutput, error) {
+func Push(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
 	if _, err := repo(ctx, dir); err != nil {
 		return proto.GitOutput{}, err
 	}
-	if risk := gitx.PushSettingsRisk(dir); risk != "" && risk != confirm {
+	if risk := gitx.PushSettingsRisk(dir); risk != "" && risk != p.Confirm {
 		return proto.GitOutput{}, &proto.Error{Code: proto.CodeConflict, Message: "this push needs confirmation: " + risk, Detail: risk}
 	}
-	return network(ctx, dir, gitx.Push)
+	return network(ctx, dir, func(dir string) (string, error) {
+		return gitx.Push(dir, gitx.PushOptions{Lease: p.Lease, NoUpstream: p.NoUpstream})
+	})
+}
+
+// PlanPush says what a push of the checked-out branch would send and where,
+// and what on the remote branch it would replace, by the remote-tracking
+// branches as the last fetch left them.
+func PlanPush(ctx context.Context, dir string) (proto.PushPlan, error) {
+	plan := proto.PushPlan{Commits: []proto.CommitInfo{}, Replaced: []proto.CommitInfo{}}
+	if _, err := repo(ctx, dir); err != nil {
+		return plan, err
+	}
+	if plan.Branch = gitx.CurrentBranch(dir); plan.Branch == "" {
+		return plan, coded(proto.CodeConflict, "check out a branch first: HEAD is detached")
+	}
+	head, err := resolveCommit(ctx, dir, "HEAD")
+	if err != nil {
+		return plan, coded(proto.CodeConflict, "nothing to push yet: commit something first")
+	}
+	var ok bool
+	if plan.Remote, plan.Target, ok = gitx.PushTarget(dir); !ok {
+		return plan, coded(proto.CodeConflict, "there is no remote to push to, or more than one and none called origin")
+	}
+	plan.NewBranch = gitx.UpstreamOf(dir) == ""
+	remoteAt, err := resolveCommit(ctx, dir, "refs/remotes/"+plan.Remote+"/"+plan.Target)
+	if err != nil {
+		// Not there yet: what goes is what no branch of that remote has.
+		plan.Commits, plan.More, err = commitsIn(ctx, dir, head, "--not", "--remotes="+plan.Remote)
+		return plan, err
+	}
+	if plan.Commits, plan.More, err = commitsIn(ctx, dir, head, "--not", remoteAt); err != nil {
+		return plan, err
+	}
+	if plan.Replaced, plan.MoreReplaced, err = commitsIn(ctx, dir, remoteAt, "--not", head); err != nil {
+		return plan, err
+	}
+	if len(plan.Replaced) > 0 {
+		plan.Lease = remoteAt
+	}
+	return plan, nil
+}
+
+// commitsIn lists the commits revs select, newest first, at most
+// MaxPushPlanCommits of them, and says whether there are more. revs are full
+// ids and --not, never text from a request.
+func commitsIn(ctx context.Context, dir string, revs ...string) ([]proto.CommitInfo, bool, error) {
+	layout := newCommitLayout()
+	args := append(append(append([]string(nil), logArgs...), layout.format(false), "-n", strconv.Itoa(proto.MaxPushPlanCommits+1)), revs...)
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, append(args, "--")...)
+	if err != nil {
+		return nil, false, gitFailed(err)
+	}
+	commits, _ := layout.parse(out, false)
+	if len(commits) > proto.MaxPushPlanCommits {
+		return commits[:proto.MaxPushPlanCommits], true, nil
+	}
+	return commits, false, nil
 }
 
 // Branches lists the local branches, most recently used first.

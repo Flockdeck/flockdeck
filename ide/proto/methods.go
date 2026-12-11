@@ -100,6 +100,7 @@ var Methods = []Method{
 	owner("vcs.lastCommit", CheckoutParams{}, LastCommit{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
+	owner("vcs.pushPlan", CheckoutParams{}, PushPlan{}),
 	owner("vcs.push", PushParams{}, GitOutput{}),
 	watch("vcs.branches", ProjectParams{}, BranchList{}),
 	owner("vcs.worktrees.list", ProjectParams{}, WorktreeList{}),
@@ -121,6 +122,7 @@ var Methods = []Method{
 	owner("vcs.revertCommit", ShowParams{}, OperationResult{}),
 	owner("vcs.reset", ResetParams{}, Empty{}),
 	owner("vcs.integrate", IntegrateParams{}, OperationResult{}),
+	owner("vcs.rebase", RebaseParams{}, OperationResult{}),
 	owner("vcs.stashes", CheckoutParams{}, StashList{}),
 	owner("vcs.stash", StashParams{}, Empty{}),
 	owner("vcs.unstash", StashIDParams{}, OperationResult{}),
@@ -259,5 +261,6 @@ var Enums = []any{
 	[]HunkAction{HunkStage, HunkUnstage, HunkRevert},
 	[]Operation{OperationMerge, OperationCherryPick, OperationRevert, OperationRebase},
 	[]ResetMode{ResetSoft, ResetMixed},
+	[]RebaseAction{RebasePick, RebaseReword, RebaseSquash, RebaseFixup, RebaseDrop},
 	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
 }
