@@ -744,12 +744,17 @@ type LineRange struct {
 	Lines   []string `json:"lines"`
 }
 
-// ReviewComment is a draft comment on lines of a checkout's diff. The host
-// keeps it until it is sent to a session or deleted.
+// ReviewComment is a comment on lines of a checkout's diff, kept by the host
+// until it is deleted. A draft has no SentAt; a sent one names the session it
+// went to and when (RFC 3339), and Resolved once the user says it was dealt
+// with.
 type ReviewComment struct {
 	ID string `json:"id"`
 	LineRange
-	Body string `json:"body"`
+	Body     string `json:"body"`
+	SentTo   string `json:"sentTo,omitempty"`
+	SentAt   string `json:"sentAt,omitempty"`
+	Resolved bool   `json:"resolved,omitempty"`
 }
 
 // ReviewCommentList is a checkout's draft comments, oldest first.
@@ -771,7 +776,23 @@ type EditCommentParams struct {
 	Body string `json:"body"`
 }
 
-// DeleteCommentsParams deletes draft comments. An id already gone is ignored.
+// MarkSentParams marks drafts as sent to the session named To, now. An id
+// gone, or a comment already sent, is left as it is.
+type MarkSentParams struct {
+	CheckoutParams
+	IDs []string `json:"ids"`
+	To  string   `json:"to"`
+}
+
+// ResolveCommentsParams marks sent comments resolved, or open again. A draft
+// or an id gone is left as it is.
+type ResolveCommentsParams struct {
+	CheckoutParams
+	IDs      []string `json:"ids"`
+	Resolved bool     `json:"resolved"`
+}
+
+// DeleteCommentsParams deletes comments, drafts or sent. An id already gone is ignored.
 type DeleteCommentsParams struct {
 	CheckoutParams
 	IDs []string `json:"ids"`

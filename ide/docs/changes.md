@@ -47,6 +47,9 @@ Features:
   diff, on the desk or the phone: it is taken back out of the file in the
   agent's worktree, as an uncommitted change the agent sees, after a
   confirmation. The phone's merge cards show the branch's diff.
+- Review comments sent to a session are kept on their lines, saying which
+  session they went to and when, and can be marked resolved or reopened.
+  Only drafts are sent; a sent comment is no longer edited.
 
 Fixes:
 

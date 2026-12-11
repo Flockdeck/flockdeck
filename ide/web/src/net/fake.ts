@@ -1084,6 +1084,8 @@ export class FakeHost {
       case "review.comments":
       case "review.addComment":
       case "review.editComment":
+      case "review.markSent":
+      case "review.resolveComments":
       case "review.deleteComments": {
         const checkout = p.checkout ?? "";
         if (method === "review.addComment") {
@@ -1091,8 +1093,13 @@ export class FakeHost {
           this.comments.push({ ...c, id: "rc" + this.#nextId++, checkout });
         } else if (method === "review.editComment") {
           const c = this.comments.find((x) => x.id === p.id && x.checkout === checkout);
-          if (!c) throw new HostError("not_found", "that comment was sent or deleted");
+          if (!c) throw new HostError("not_found", "that comment was deleted");
+          if (c.sentAt) throw new HostError("conflict", "that comment was sent, so it is no longer a draft");
           c.body = p.body;
+        } else if (method === "review.markSent") {
+          for (const c of this.comments) if (c.checkout === checkout && p.ids.includes(c.id) && !c.sentAt) Object.assign(c, { sentTo: p.to, sentAt: new Date().toISOString() });
+        } else if (method === "review.resolveComments") {
+          for (const c of this.comments) if (c.checkout === checkout && p.ids.includes(c.id) && c.sentAt) c.resolved = p.resolved;
         } else if (method === "review.deleteComments") {
           this.comments = this.comments.filter((x) => x.checkout !== checkout || !p.ids.includes(x.id));
         }

@@ -49,4 +49,20 @@ func Register(srv *api.Server, d *Drafts, checkout func(proto.CheckoutParams) (s
 		list, err := d.Delete(dir, p.IDs)
 		return changed(p.CheckoutParams, dir, list, err)
 	}))
+	srv.Handle("review.markSent", api.Func(func(_ context.Context, _ *api.Conn, p proto.MarkSentParams) (proto.ReviewCommentList, error) {
+		dir, err := checkout(p.CheckoutParams)
+		if err != nil {
+			return proto.ReviewCommentList{}, err
+		}
+		list, err := d.MarkSent(dir, p.IDs, p.To)
+		return changed(p.CheckoutParams, dir, list, err)
+	}))
+	srv.Handle("review.resolveComments", api.Func(func(_ context.Context, _ *api.Conn, p proto.ResolveCommentsParams) (proto.ReviewCommentList, error) {
+		dir, err := checkout(p.CheckoutParams)
+		if err != nil {
+			return proto.ReviewCommentList{}, err
+		}
+		list, err := d.Resolve(dir, p.IDs, p.Resolved)
+		return changed(p.CheckoutParams, dir, list, err)
+	}))
 }

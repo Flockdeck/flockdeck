@@ -1038,6 +1038,11 @@ export interface LogTail {
   lines: string[];
 }
 
+export interface MarkSentParams extends CheckoutParams {
+  ids: string[];
+  to: string;
+}
+
 export interface MergeHurt {
   path: string;
   files: string[];
@@ -1366,6 +1371,11 @@ export interface ResetParams extends CheckoutParams {
   expectedHead: string;
 }
 
+export interface ResolveCommentsParams extends CheckoutParams {
+  ids: string[];
+  resolved: boolean;
+}
+
 export interface ResolveParams extends CheckoutParams {
   path: string;
   take?: string;
@@ -1399,6 +1409,9 @@ export interface ResultList {
 export interface ReviewComment extends LineRange {
   id: string;
   body: string;
+  sentTo?: string;
+  sentAt?: string;
+  resolved?: boolean;
 }
 
 export interface ReviewCommentList {
@@ -2018,6 +2031,8 @@ export interface Methods {
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
   "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
   "review.deleteComments": { params: DeleteCommentsParams; result: ReviewCommentList };
+  "review.markSent": { params: MarkSentParams; result: ReviewCommentList };
+  "review.resolveComments": { params: ResolveCommentsParams; result: ReviewCommentList };
   "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
   "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
   "lsp.close": { params: PathParams; result: Empty };
@@ -2256,6 +2271,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "review.addComment": "owner",
   "review.editComment": "owner",
   "review.deleteComments": "owner",
+  "review.markSent": "owner",
+  "review.resolveComments": "owner",
   "lsp.status": "watch",
   "lsp.sync": "owner",
   "lsp.close": "owner",

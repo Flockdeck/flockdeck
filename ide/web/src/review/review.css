@@ -182,3 +182,9 @@
   justify-content: flex-end;
   padding-inline: 8px;
 }
+.diff-comment.is-sent {
+  border-left-color: var(--mu);
+}
+.diff-comment.is-resolved .diff-comment-body {
+  color: var(--mu);
+}

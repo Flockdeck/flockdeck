@@ -1,5 +1,6 @@
-// Package review keeps the draft comments a user writes on a checkout's diff,
-// until they are sent to a session or deleted. They are kept on the host, in
+// Package review keeps the comments a user writes on a checkout's diff: drafts
+// until they are sent to a session, then sent, to be resolved, until they are
+// deleted or the working tree is removed. They are kept on the host, in
 // reviews.json, so that every device of the user sees the same drafts and a
 // reload loses none.
 package review
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -28,6 +30,7 @@ const (
 	maxLines       = 200
 	maxLineText    = 2 << 10
 	maxPerCheckout = 200
+	maxName        = 200
 	maxAll         = 2000
 	// maxFile is the most reviews.json may hold; a change past it is refused.
 	maxFile = 4 << 20
@@ -42,13 +45,14 @@ type entry struct {
 // Drafts is reviews.json.
 type Drafts struct {
 	path string
+	now  func() time.Time
 	mu   sync.Mutex
 	list []entry
 }
 
 // Open reads the drafts kept in dir.
 func Open(dir string) (*Drafts, error) {
-	d := &Drafts{path: filepath.Join(dir, "reviews.json")}
+	d := &Drafts{path: filepath.Join(dir, "reviews.json"), now: time.Now}
 	if _, _, err := statefile.Recover(d.path, &d.list); err != nil {
 		return nil, err
 	}
@@ -103,10 +107,16 @@ func (d *Drafts) Add(dir string, at proto.LineRange, body string) (proto.ReviewC
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if len(d.list) >= maxAll || len(d.listLocked(dir).Comments) >= maxPerCheckout {
-		return proto.ReviewCommentList{}, api.Errorf(proto.CodeInvalid, "there are too many draft comments. Send or delete some first")
+	list := slices.Clone(d.list)
+	if len(list) >= maxAll || len(d.listLocked(dir).Comments) >= maxPerCheckout {
+		// The oldest resolved comment makes room: it was dealt with.
+		i := slices.IndexFunc(list, func(e entry) bool { return e.Dir == dir && e.Comment.Resolved })
+		if i < 0 {
+			return proto.ReviewCommentList{}, api.Errorf(proto.CodeInvalid, "there are too many comments. Send, resolve or delete some first")
+		}
+		list = slices.Delete(list, i, i+1)
 	}
-	list := append(slices.Clone(d.list), entry{dir, proto.ReviewComment{ID: id, LineRange: at, Body: body}})
+	list = append(list, entry{dir, proto.ReviewComment{ID: id, LineRange: at, Body: body}})
 	if err := d.save(list); err != nil {
 		return proto.ReviewCommentList{}, err
 	}
@@ -123,7 +133,10 @@ func (d *Drafts) Edit(dir, id, body string) (proto.ReviewCommentList, error) {
 	defer d.mu.Unlock()
 	i := slices.IndexFunc(d.list, func(e entry) bool { return e.Dir == dir && e.Comment.ID == id })
 	if i < 0 {
-		return proto.ReviewCommentList{}, api.Errorf(proto.CodeNotFound, "that comment was sent or deleted")
+		return proto.ReviewCommentList{}, api.Errorf(proto.CodeNotFound, "that comment was deleted")
+	}
+	if d.list[i].Comment.SentAt != "" {
+		return proto.ReviewCommentList{}, api.Errorf(proto.CodeConflict, "that comment was sent to %s, so it is no longer a draft", d.list[i].Comment.SentTo)
 	}
 	list := slices.Clone(d.list)
 	list[i].Comment.Body = body
@@ -147,7 +160,56 @@ func (d *Drafts) Delete(dir string, ids []string) (proto.ReviewCommentList, erro
 	return d.listLocked(dir), nil
 }
 
-// Forget deletes every draft on the checkout at dir.
+// MarkSent keeps the drafts ids on the checkout at dir as sent to the session
+// named to, now. A comment already sent keeps whom and when it was first sent
+// to, as two devices can send the same drafts; ids gone are ignored.
+func (d *Drafts) MarkSent(dir string, ids []string, to string) (proto.ReviewCommentList, error) {
+	if to == "" || len(to) > maxName || !utf8.ValidString(to) || strings.IndexFunc(to, unicode.IsControl) >= 0 {
+		return proto.ReviewCommentList{}, api.Errorf(proto.CodeInvalid, "name the session in one line of plain text")
+	}
+	at := d.now().UTC().Format(time.RFC3339)
+	return d.change(dir, ids, func(c *proto.ReviewComment) bool {
+		if c.SentAt != "" {
+			return false
+		}
+		c.SentTo, c.SentAt = to, at
+		return true
+	})
+}
+
+// Resolve marks the sent comments ids on the checkout at dir resolved, or open
+// again. Drafts and ids gone are left as they are.
+func (d *Drafts) Resolve(dir string, ids []string, resolved bool) (proto.ReviewCommentList, error) {
+	return d.change(dir, ids, func(c *proto.ReviewComment) bool {
+		if c.SentAt == "" || c.Resolved == resolved {
+			return false
+		}
+		c.Resolved = resolved
+		return true
+	})
+}
+
+// change applies f to the comments ids on the checkout at dir, and keeps the
+// list if f changed any.
+func (d *Drafts) change(dir string, ids []string, f func(*proto.ReviewComment) bool) (proto.ReviewCommentList, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	list := slices.Clone(d.list)
+	changed := false
+	for i := range list {
+		if list[i].Dir == dir && slices.Contains(ids, list[i].Comment.ID) && f(&list[i].Comment) {
+			changed = true
+		}
+	}
+	if changed {
+		if err := d.save(list); err != nil {
+			return proto.ReviewCommentList{}, err
+		}
+	}
+	return d.listLocked(dir), nil
+}
+
+// Forget deletes every comment on the checkout at dir.
 func (d *Drafts) Forget(dir string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

@@ -156,6 +156,8 @@ var Methods = []Method{
 	owner("review.addComment", AddCommentParams{}, ReviewCommentList{}),
 	owner("review.editComment", EditCommentParams{}, ReviewCommentList{}),
 	owner("review.deleteComments", DeleteCommentsParams{}, ReviewCommentList{}),
+	owner("review.markSent", MarkSentParams{}, ReviewCommentList{}),
+	owner("review.resolveComments", ResolveCommentsParams{}, ReviewCommentList{}),
 
 	watch("lsp.status", CheckoutParams{}, LSPStatusResult{}),
 	owner("lsp.sync", LSPSyncParams{}, LSPSyncResult{}),

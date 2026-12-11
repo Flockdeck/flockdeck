@@ -371,6 +371,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
 | `review.editComment` | Owner | |
 | `review.deleteComments` | Owner | An id already gone is ignored: two devices can send the same drafts |
+| `review.markSent` | Owner | Keeps the drafts `ids` as sent to session `to` (one line of plain text), with the host's time in `sentAt`. A comment already sent keeps its first `sentTo` and `sentAt`; a sent comment can no longer be edited |
+| `review.resolveComments` | Owner | Sets `resolved` on sent comments; drafts are left as they are. A checkout full of comments drops its oldest resolved one to make room for a new draft |
 | `lsp.status` | Watch | |
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |
