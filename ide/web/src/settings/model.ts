@@ -159,7 +159,7 @@ export type EditorKey =
   | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
   | "toggleBreakpoint" | "editBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem"
-  | "comment" | "blockComment" | "joinLines" | "toggleCase" | "pasteFromHistory" | "refactorThis";
+  | "comment" | "blockComment" | "joinLines" | "toggleCase" | "pasteFromHistory" | "refactorThis" | "surroundWith";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -197,6 +197,9 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
   // Ctrl+T on a Mac, as in JetBrains IDEs there; no browser binds it.
   { id: "refactorThis", label: "Refactor this: the language server's refactorings here", keys: "Mod+Alt+Shift+KeyT", mac: "Ctrl+KeyT" },
+  // Ctrl+Alt+T, the JetBrains key, is AltGr+T on Windows, which types a
+  // character; Cmd+Option+T as in JetBrains IDEs on a Mac, which no browser binds.
+  { id: "surroundWith", label: "Surround with: if, for, try, a block, brackets or quotes", keys: "Alt+Shift+KeyT", mac: "Mod+Alt+KeyT" },
   // Ctrl+P, the JetBrains key, is Search here.
   { id: "signatureHelp", label: "Show the parameters of the call", keys: "Mod+Shift+Space" },
   { id: "duplicate", label: "Duplicate the selection, or the line", keys: "Mod+KeyD" },

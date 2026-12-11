@@ -56,6 +56,11 @@ Features:
 - Settings has a key: Cmd+, on a Mac and Ctrl+, on Windows and Linux,
   where JetBrains' Ctrl+Alt+S would be AltGr+S. A shortcut can now be
   Ctrl or Cmd with a comma.
+- Surround with: Alt+Shift+T (Cmd+Option+T on a Mac) lists templates
+  that take the selection, or the caret's line: if, for and a block in
+  Go; if, for, try and a block in TypeScript and JavaScript; if, for,
+  try and with in Python; and brackets and quotes in any file. Their
+  fields fill in with Tab, as a live template's do.
 
 Fixes:
 
