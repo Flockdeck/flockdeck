@@ -177,12 +177,25 @@ func (g *Debugger) SetBreakpoints(ctx context.Context, p proto.DebugSetBreakpoin
 	s := g.byProject[p.ProjectID]
 	g.mu.Unlock()
 	if s != nil {
-		if err := s.setBreakpoints(ctx, p.Path, lines); err != nil {
+		if _, err := s.setBreakpoints(ctx, p.Path, lines); err != nil {
 			g.d.Log.Printf("debug: breakpoints of %s: %v", p.Path, err)
 		}
 	}
 	g.d.Broadcast("debug.breakpointsChanged", proto.ProjectParams{ProjectID: p.ProjectID})
-	return listed(g.d.Breakpoints.Of(p.ProjectID)), nil
+	return g.Breakpoints(p.ProjectID), nil
+}
+
+// Breakpoints is the project's breakpoints, with those its running session
+// could not place.
+func (g *Debugger) Breakpoints(project string) proto.DebugBreakpoints {
+	g.mu.Lock()
+	s := g.byProject[project]
+	g.mu.Unlock()
+	var unplaced map[string][]int
+	if s != nil {
+		unplaced = s.unplacedLines()
+	}
+	return listed(g.d.Breakpoints.Of(project), unplaced)
 }
 
 // Close ends every session, as the host stops.

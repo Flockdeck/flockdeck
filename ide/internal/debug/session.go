@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -35,6 +38,8 @@ type session struct {
 	stops int // counts stops and resumes, so a late stop does not win
 	ended bool
 	exit  *int
+	// unplaced is, by path, the breakpoint lines the adapter could not place.
+	unplaced map[string][]int
 }
 
 // run connects to the adapter, launches the program with the project's
@@ -102,10 +107,16 @@ func (s *session) launch(c *client, l GoLaunch) error {
 	case <-c.done:
 		return c.failure()
 	}
+	told := false
 	for path, lines := range s.g.d.Breakpoints.Of(s.state.ProjectID) {
-		if err := s.sendBreakpoints(ctx, c, path, lines); err != nil {
+		changed, err := s.sendBreakpoints(ctx, c, path, lines)
+		if err != nil {
 			s.g.d.Log.Printf("debug: breakpoints of %s: %v", path, err)
 		}
+		told = told || changed
+	}
+	if told {
+		s.g.d.Broadcast("debug.breakpointsChanged", proto.ProjectParams{ProjectID: s.state.ProjectID})
 	}
 	if err := c.call(ctx, "configurationDone", map[string]any{}, nil); err != nil {
 		return err
@@ -226,6 +237,8 @@ func (s *session) end(err error) {
 	}
 	s.state.ExitCode = s.exit
 	state := s.state
+	hadUnplaced := len(s.unplaced) > 0
+	s.unplaced = nil
 	s.mu.Unlock()
 	s.initOnce.Do(func() { close(s.initialized) })
 	s.endpoint.close()
@@ -234,6 +247,9 @@ func (s *session) end(err error) {
 	}
 	s.g.forget(s)
 	s.g.publish(state)
+	if hadUnplaced {
+		s.g.d.Broadcast("debug.breakpointsChanged", proto.ProjectParams{ProjectID: state.ProjectID})
+	}
 }
 
 // stop ends the program and the session.
@@ -396,20 +412,130 @@ func (s *session) variables(ctx context.Context, p proto.DebugVariablesParams) (
 	return out, nil
 }
 
-// setBreakpoints hands a file's breakpoints to the adapter, once it is connected.
-func (s *session) setBreakpoints(ctx context.Context, path string, lines []int) error {
+// setBreakpoints hands a file's breakpoints to the adapter, once it is
+// connected, and says whether what the window shows changed.
+func (s *session) setBreakpoints(ctx context.Context, path string, lines []int) (bool, error) {
 	c, err := s.connected()
 	if err != nil {
-		return nil // they go with the launch
+		return false, nil // they go with the launch
 	}
 	return s.sendBreakpoints(ctx, c, path, lines)
 }
 
-func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, lines []int) error {
+// sendBreakpoints sets one file's breakpoints in the adapter. A line it
+// moved, say to the next statement, is moved in the store, and one it could
+// not place is noted. It says whether either changed what the window shows.
+func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, lines []int) (bool, error) {
 	bps := make([]map[string]int, len(lines))
 	for i, l := range lines {
 		bps[i] = map[string]int{"line": l}
 	}
 	source := map[string]string{"path": filepath.Join(s.dir, filepath.FromSlash(path))}
-	return c.call(ctx, "setBreakpoints", map[string]any{"source": source, "breakpoints": bps}, nil)
+	var b struct {
+		Breakpoints []struct {
+			Verified bool `json:"verified"`
+			Line     int  `json:"line"`
+		} `json:"breakpoints"`
+	}
+	if err := c.call(ctx, "setBreakpoints", map[string]any{"source": source, "breakpoints": bps}, &b); err != nil {
+		return false, err
+	}
+	var unplaced []int
+	placed := slices.Clone(lines)
+	moved := false
+	// The answer lists the breakpoints in the order they were sent.
+	for i, bp := range b.Breakpoints[:min(len(b.Breakpoints), len(lines))] {
+		switch {
+		case !bp.Verified:
+			unplaced = append(unplaced, lines[i])
+		case bp.Line > 0 && bp.Line != lines[i]:
+			placed[i], moved = bp.Line, true
+		}
+	}
+	if moved {
+		if _, err := s.g.d.Breakpoints.Set(s.state.ProjectID, path, placed); err != nil {
+			s.g.d.Log.Printf("debug: moving breakpoints of %s: %v", path, err)
+		}
+	}
+	s.mu.Lock()
+	was := s.unplaced[path]
+	if s.unplaced == nil {
+		s.unplaced = map[string][]int{}
+	}
+	if len(unplaced) == 0 {
+		delete(s.unplaced, path)
+	} else {
+		s.unplaced[path] = unplaced
+	}
+	s.mu.Unlock()
+	return moved || !slices.Equal(was, unplaced), nil
 }
+
+// unplacedLines is, by path, the breakpoints the adapter could not place.
+func (s *session) unplacedLines() map[string][]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string][]int{}
+	for p, l := range s.unplaced {
+		out[p] = slices.Clone(l)
+	}
+	return out
+}
+
+// pause stops the running program, by its first thread.
+func (s *session) pause(ctx context.Context) error {
+	var b struct {
+		Threads []struct {
+			ID int `json:"id"`
+		} `json:"threads"`
+	}
+	if err := s.ask(ctx, "threads", map[string]any{}, &b); err != nil {
+		return err
+	}
+	thread := 1
+	if len(b.Threads) > 0 {
+		thread = b.Threads[0].ID
+	}
+	return s.ask(ctx, "pause", map[string]any{"threadId": thread}, nil)
+}
+
+// evaluate reads a watch expression in a frame. It is asked in the watch
+// context, never the repl, where Delve also takes its own commands, and an
+// expression that would call a function or name a Delve command is refused.
+func (s *session) evaluate(ctx context.Context, p proto.DebugEvaluateParams) (proto.DebugVariable, error) {
+	expr := strings.TrimSpace(p.Expression)
+	if err := watchable(expr); err != nil {
+		return proto.DebugVariable{}, err
+	}
+	var b struct {
+		Result  string `json:"result"`
+		Type    string `json:"type"`
+		Ref     int    `json:"variablesReference"`
+		Indexed int    `json:"indexedVariables"`
+	}
+	if err := s.ask(ctx, "evaluate", map[string]any{"expression": expr, "frameId": p.Frame, "context": "watch"}, &b); err != nil {
+		return proto.DebugVariable{}, err
+	}
+	return proto.DebugVariable{Name: cut(expr, maxName), Value: cut(b.Result, maxValue), Type: cut(b.Type, maxName), Ref: b.Ref, Indexed: b.Indexed}, nil
+}
+
+// watchable refuses an expression that is empty, too long, or starts with the
+// word call or dlv, in any case.
+func watchable(expr string) error {
+	switch {
+	case expr == "":
+		return api.Errorf(proto.CodeInvalid, "type an expression to watch")
+	case len(expr) > proto.MaxDebugExpression:
+		return api.Errorf(proto.CodeTooLarge, "an expression is at most %d bytes", proto.MaxDebugExpression)
+	}
+	lower := strings.ToLower(expr)
+	for _, word := range []string{"call", "dlv"} {
+		rest, ok := strings.CutPrefix(lower, word)
+		if ok && (rest == "" || !identifier(rune(rest[0]))) {
+			return api.Errorf(proto.CodeInvalid, "a watch reads values; it cannot call a function or run a debugger command")
+		}
+	}
+	return nil
+}
+
+func identifier(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }

@@ -10,7 +10,16 @@ const (
 	MaxDebugVariables = 100
 	// MaxDebugFrames is the most frames one debug.stack returns.
 	MaxDebugFrames = 200
+	// MaxDebugExpression is the longest watch expression, in bytes.
+	MaxDebugExpression = 1000
 )
+
+// DebugEvaluateParams evaluates a watch expression in a stopped frame.
+type DebugEvaluateParams struct {
+	Session    string `json:"session"`
+	Frame      int    `json:"frame"`
+	Expression string `json:"expression"`
+}
 
 // DebugStartParams debugs a run configuration in a checkout. Command is the
 // command as the person was shown it, as for runs.start.
@@ -103,10 +112,12 @@ type DebugVariables struct {
 }
 
 // DebugFileBreakpoints is the lines of one file that have a breakpoint,
-// counted from 1, path relative to the checkout.
+// counted from 1, path relative to the checkout. Unplaced is those of them a
+// running session's debugger could not place, such as a line with no code.
 type DebugFileBreakpoints struct {
-	Path  string `json:"path"`
-	Lines []int  `json:"lines"`
+	Path     string `json:"path"`
+	Lines    []int  `json:"lines"`
+	Unplaced []int  `json:"unplaced,omitempty"`
 }
 
 // DebugBreakpoints is a project's breakpoints, which every checkout of it

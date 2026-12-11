@@ -126,10 +126,10 @@ func (b *Breakpoints) Forget(known func(project string) bool) error {
 }
 
 // listed is a project's breakpoints as the methods give them, by path.
-func listed(lines Lines) proto.DebugBreakpoints {
+func listed(lines Lines, unplaced map[string][]int) proto.DebugBreakpoints {
 	out := proto.DebugBreakpoints{Files: []proto.DebugFileBreakpoints{}}
 	for _, p := range slices.Sorted(maps.Keys(lines)) {
-		out.Files = append(out.Files, proto.DebugFileBreakpoints{Path: p, Lines: lines[p]})
+		out.Files = append(out.Files, proto.DebugFileBreakpoints{Path: p, Lines: lines[p], Unplaced: unplaced[p]})
 	}
 	return out
 }

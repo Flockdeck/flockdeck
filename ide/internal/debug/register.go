@@ -31,6 +31,20 @@ func Register(srv *api.Server, g *Debugger) {
 			return proto.Empty{}, s.step(ctx, command, p.Thread)
 		}))
 	}
+	srv.Handle("debug.pause", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugSessionParams) (proto.Empty, error) {
+		s, err := g.session(p.Session)
+		if err != nil {
+			return proto.Empty{}, err
+		}
+		return proto.Empty{}, s.pause(ctx)
+	}))
+	srv.Handle("debug.evaluate", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugEvaluateParams) (proto.DebugVariable, error) {
+		s, err := g.session(p.Session)
+		if err != nil {
+			return proto.DebugVariable{}, err
+		}
+		return s.evaluate(ctx, p)
+	}))
 	srv.Handle("debug.stack", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugThreadParams) (proto.DebugStack, error) {
 		s, err := g.session(p.Session)
 		if err != nil {
@@ -62,7 +76,7 @@ func Register(srv *api.Server, g *Debugger) {
 		if _, err := g.d.Resolve(proto.CheckoutParams{ProjectID: p.ProjectID}); err != nil {
 			return proto.DebugBreakpoints{}, err
 		}
-		return listed(g.d.Breakpoints.Of(p.ProjectID)), nil
+		return g.Breakpoints(p.ProjectID), nil
 	}))
 	srv.Handle("debug.setBreakpoints", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugSetBreakpointsParams) (proto.DebugBreakpoints, error) {
 		bps, err := g.SetBreakpoints(ctx, p)

@@ -2,7 +2,9 @@
 // walks the lines of one file, stopping at breakpoints, as a program running
 // top to bottom would. Step into enters a function "inner" at line 1 of the
 // same file, and step out returns to the line after the call. Its variables
-// are fixed: n, a slice items of 250 ints, and a struct opts with a Port.
+// are fixed: n, a slice items of 250 ints, and a struct opts with a Port. A
+// breakpoint past the last line cannot be placed, and Moves moves a line, as
+// an adapter moves one to the next statement. Watches know n and items.
 package fakedap
 
 import (
@@ -18,6 +20,7 @@ import (
 type Adapter struct {
 	Path  string
 	Lines int
+	Moves map[int]int
 
 	mu       sync.Mutex
 	requests []Request
@@ -131,9 +134,17 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		bps, _ := args["breakpoints"].([]any)
 		for _, b := range bps {
 			line := num(b.(map[string]any)["line"])
+			if to, ok := a.Moves[line]; ok {
+				line = to
+			}
+			if line > a.Lines {
+				verified = append(verified, map[string]any{"verified": false, "line": line, "message": "no code at this line"})
+				continue
+			}
 			a.breaks = append(a.breaks, line)
 			verified = append(verified, map[string]any{"verified": true, "line": line})
 		}
+		slices.Sort(a.breaks)
 		a.reply(m, map[string]any{"breakpoints": verified})
 	case "configurationDone":
 		a.reply(m, nil)
@@ -154,6 +165,18 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 			a.frames = a.frames[:len(a.frames)-1]
 		}
 		a.stepTo(a.top().line + 1)
+	case "pause":
+		a.reply(m, nil)
+		a.event("stopped", map[string]any{"reason": "pause", "threadId": 1})
+	case "evaluate":
+		switch args["expression"] {
+		case "n":
+			a.reply(m, map[string]any{"result": "3", "type": "int"})
+		case "items":
+			a.reply(m, map[string]any{"result": "[]int len: 250", "type": "[]int", "variablesReference": 2000, "indexedVariables": 250})
+		default:
+			a.send(message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "could not find symbol value for " + fmt.Sprint(args["expression"])})
+		}
 	case "threads":
 		a.reply(m, map[string]any{"threads": []any{map[string]any{"id": 1, "name": "main"}}})
 	case "stackTrace":

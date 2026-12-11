@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -300,5 +301,82 @@ func TestAnAdapterThatIsNotUnderTheShellIsRefused(t *testing.T) {
 	}
 	for _, r := range f.terms.adapter.Requests() {
 		t.Errorf("the adapter was sent %s", r.Command)
+	}
+}
+
+func TestWatchesAreEvaluatedInTheWatchContextAndCannotCall(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{3}})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	ctx := context.Background()
+	got, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: 1, Expression: "  items "})
+	if err != nil || got.Name != "items" || got.Indexed != 250 || got.Ref == 0 {
+		t.Fatalf("items: %+v, %v", got, err)
+	}
+	if _, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: 1, Expression: "nope"}); err == nil {
+		t.Error("an unknown name had a value")
+	}
+	for _, expr := range []string{"call f()", "CALL f()", "call", "dlv config", "Dlv help", "", strings.Repeat("x", proto.MaxDebugExpression+1)} {
+		if _, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: 1, Expression: expr}); err == nil {
+			t.Errorf("%q was evaluated", expr)
+		}
+	}
+	for _, expr := range []string{"caller", "dlvx", "calls[0]"} {
+		if err := watchable(expr); err != nil {
+			t.Errorf("%q was refused: %v", expr, err)
+		}
+	}
+	evaluated := 0
+	for _, r := range f.terms.adapter.Requests() {
+		if r.Command == "evaluate" {
+			evaluated++
+			if r.Arguments["context"] != "watch" {
+				t.Errorf("evaluated in %v", r.Arguments["context"])
+			}
+		}
+	}
+	if evaluated != 2 {
+		t.Errorf("the adapter was asked %d times", evaluated)
+	}
+}
+
+func TestPauseStopsTheRunningProgram(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{3}})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	if err := s.pause(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.until(t, proto.DebugStopped); got.Reason != "pause" {
+		t.Fatalf("stopped %+v", got)
+	}
+}
+
+// A line the adapter cannot place is shown as such while the session runs,
+// and one it moves is moved in the store.
+func TestUnplacedAndMovedBreakpoints(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.terms.adapter.Moves = map[int]int{4: 5}
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Lines: []int{4, 30}})
+	started := f.start(t, command)
+	if got := f.until(t, proto.DebugStopped); got.Line != 5 {
+		t.Fatalf("stopped %+v", got)
+	}
+	want := proto.DebugBreakpoints{Files: []proto.DebugFileBreakpoints{{Path: "main.go", Lines: []int{5, 30}, Unplaced: []int{30}}}}
+	if got := f.g.Breakpoints("p"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("breakpoints %+v", got)
+	}
+	s, _ := f.g.session(started.Session)
+	s.stop()
+	f.until(t, proto.DebugEnded)
+	if got := f.g.Breakpoints("p").Files[0]; got.Unplaced != nil {
+		t.Errorf("unplaced after the end: %+v", got)
 	}
 }

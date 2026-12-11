@@ -251,9 +251,16 @@ export interface DebugBreakpoints {
   files: DebugFileBreakpoints[];
 }
 
+export interface DebugEvaluateParams {
+  session: string;
+  frame: number;
+  expression: string;
+}
+
 export interface DebugFileBreakpoints {
   path: string;
   lines: number[];
+  unplaced?: number[];
 }
 
 export interface DebugFrame {
@@ -1533,6 +1540,8 @@ export interface Methods {
   "debug.next": { params: DebugThreadParams; result: Empty };
   "debug.stepIn": { params: DebugThreadParams; result: Empty };
   "debug.stepOut": { params: DebugThreadParams; result: Empty };
+  "debug.pause": { params: DebugSessionParams; result: Empty };
+  "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
   "debug.stack": { params: DebugThreadParams; result: DebugStack };
   "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
   "debug.variables": { params: DebugVariablesParams; result: DebugVariables };
@@ -1729,6 +1738,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "debug.next": "owner",
   "debug.stepIn": "owner",
   "debug.stepOut": "owner",
+  "debug.pause": "owner",
+  "debug.evaluate": "owner",
   "debug.stack": "owner",
   "debug.scopes": "owner",
   "debug.variables": "owner",
