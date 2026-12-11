@@ -10,6 +10,7 @@ import { applyEdits, editMatches, errorCounts, languageName, Lsp } from "../src/
 import { plain, symbolsAt } from "../src/editor/lsp/extension.ts";
 import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
+import { MaxLSPText } from "../../proto/ts/proto.ts";
 
 const at = (line: number, character: number) => ({ line, character });
 const edit = (a: number, b: number, c: number, d: number, newText: string) => ({ range: { start: at(a, b), end: at(c, d) }, newText });
@@ -48,6 +49,33 @@ test("a Python file reaches its server, and its errors are counted under Python"
   await until(() => lsp.store.get().problems[fileKey(ref)] !== undefined);
   const counts = errorCounts(lsp.store.get().problems, p.id, "");
   assert.deepEqual(counts.map((c) => `${languageName(c.language)}: ${c.errors}`), ["Python: 1"]);
+  lsp.dispose();
+});
+
+test("a file too large for its server is measured once, not again as other files are typed in", async () => {
+  const host = new FakeHost();
+  const big = "x".repeat(MaxLSPText + 1);
+  const p = host.addProject("orchard", "/o", { "big.ts": big, "a.ts": "let a = 1;\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  await buffers.open({ projectId: p.id, checkout: "", path: "big.ts" });
+  const small = { projectId: p.id, checkout: "", path: "a.ts" };
+  await buffers.open(small);
+  const encode = TextEncoder.prototype.encode;
+  let measured = 0;
+  TextEncoder.prototype.encode = function (this: TextEncoder, s?: string) {
+    if (s === big) measured++;
+    return encode.call(this, s);
+  };
+  try {
+    for (let i = 0; i < 5; i++) buffers.edit(fileKey(small), `let a = ${i};\n`);
+  } finally {
+    TextEncoder.prototype.encode = encode;
+  }
+  assert.equal(measured, 0);
   lsp.dispose();
 });
 
