@@ -147,6 +147,7 @@ function Machines(p: {
     <main class="remote-page">
       <h1>Flockdeck</h1>
       {p.badLink && <Banner tone="error" title="That pairing link is incomplete. Make a new one." />}
+      {held && held.machines.length === 0 && <p>{scanToPairText}</p>}
       {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these machines needs you. Open it to see what." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
@@ -179,12 +180,16 @@ function Machines(p: {
       </form>
       <Button onClick={add}>Pair a machine</Button>
       <p class="muted">
-        Run <code>flockdeck remote pair</code> on the machine, then open the link or scan its code. {homeScreenText}
+        {held?.machines.length ? <>To add a machine, scan the code shown in Flockdeck there, or run <code>flockdeck remote pair</code> on it. </> : null}
+        {homeScreenText}
       </p>
       <p class="muted">{sealedText}</p>
     </main>
   );
 }
+
+/** What the page says with no machine paired: where the code to scan is. */
+export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Remote and account > Pair a device. Or run flockdeck remote pair there and open the link it prints.";
 
 function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
