@@ -239,10 +239,14 @@ type ReplaceParams struct {
 	Files []ReplacePick `json:"files"`
 }
 
-// ReplacedFile is a file that was changed, and how many matches were replaced.
+// ReplacedFile is a file that was changed, and how many matches were
+// replaced. Before and After are its local history versions either side of
+// the replace, when both were kept: restoring Before undoes it.
 type ReplacedFile struct {
-	Path  string `json:"path"`
-	Count int    `json:"count"`
+	Path   string `json:"path"`
+	Count  int    `json:"count"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
 }
 
 // RefusedFile is a file left as it was, and why.

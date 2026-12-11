@@ -99,3 +99,31 @@ test("a preview is not replaced once the search has changed since", { timeout: 2
   await settled(() => button(view.root, "Preview").click());
   await until(() => host.calls.findLast((c) => c.method === "files.replacePreview")?.params.mask === "*.ts");
 });
+
+test("Undo replace puts back each file still as the replace left it, and says which it left", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old\n", "b.ts": "old\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
+  t.after(() => view.unmount());
+  await settled(() => type(view.root, "Replace with", "new"));
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => view.root.textContent!.includes("2 matches in 2 files"));
+  await settled(() => button(view.root, "Replace 2").click());
+  await until(() => view.root.textContent!.includes("Undo replace"));
+  // Something writes b.ts after the replace: undo leaves it alone.
+  host.touch(p.id, "b.ts", "new, then edited\n");
+  host.keep(p.id, "b.ts", "new, then edited\n");
+
+  const undo = button(view.root, "Undo replace");
+  undo.focus();
+  await settled(() => undo.click());
+  await until(() => /Put back 1 file\./.test(view.root.textContent!));
+  assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "old\n");
+  assert.equal(host.files.get(p.id)!.get("b.ts")!.text, "new, then edited\n");
+  assert.match(view.root.querySelector(".replace-outcome")!.textContent!, /b\.ts: it changed since the replace/);
+  assert.equal(view.root.textContent!.includes("Undo replace"), false, "a replace is undone once");
+  await until(() => document.activeElement === view.root.querySelector(".replace-outcome"));
+});

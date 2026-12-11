@@ -13,10 +13,12 @@ import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
 import { MatchText } from "./MatchText.tsx";
 import { maskExample, useMask } from "./mask.ts";
+import { undoReplace, undoable, undoneText, type Undone } from "./undo.ts";
 import "./replace.css";
 
 type Asked = Omit<ReplacePreviewParams, "projectId" | "checkout">;
-type Outcome = ReplaceResult & { unsaved: string[] };
+/** What a replace did, and what undoing it did once asked. */
+type Outcome = ReplaceResult & { unsaved: string[]; undone?: Undone };
 
 const foundText = (p: ReplacePreview) =>
   `${plural(p.files.reduce((n, f) => n + f.matches.length, 0), "match", "matches")} in ${plural(p.files.length, "file")}`;
@@ -26,6 +28,10 @@ const replacedText = (r: Outcome) =>
 
 /** What a screen reader hears once a preview or a replace is done: what the page now shows first. */
 function saidText(shown: { asked: Asked; preview: ReplacePreview } | undefined, result: Outcome | undefined): string {
+  if (result?.undone) {
+    const left = result.undone.left.length;
+    return left > 0 ? `${undoneText(result.undone)} ${plural(left, "file")} left as they are.` : undoneText(result.undone);
+  }
   if (result) {
     const left = result.refused.length + result.unsaved.length;
     return left > 0 ? `${replacedText(result)} ${plural(left, "file")} left as they were.` : replacedText(result);
@@ -46,7 +52,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview }>();
   const [unpicked, setUnpicked] = useState<Unpicked>(new Set());
   const [result, setResult] = useState<Outcome>();
-  const action = useAction<"preview" | "replace">();
+  const action = useAction<"preview" | "replace" | "undo">();
   const { busy, error } = action;
 
   const at = { projectId: projectId!, checkout };
@@ -79,6 +85,17 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
       setShown(undefined);
       if (from) refocusWhenGone(from, () => outcome.current);
     }, "replace");
+  };
+
+  const undo = async () => {
+    if (!result || result.undone || busy) return;
+    const from = document.activeElement;
+    await action.run(async () => {
+      const undone = await undoReplace(app.transport, at, result.replaced);
+      setResult({ ...result, undone });
+      // The button goes once it has done its work.
+      if (from) refocusWhenGone(from, () => outcome.current);
+    }, "undo");
   };
 
   const toggle = (keys: string[], on: boolean) => {
@@ -116,6 +133,13 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
       {result && (
         <div class="replace-outcome" ref={outcome} tabIndex={-1}>
           <Done result={result} />
+          {!result.undone && undoable(result.replaced) && (
+            <div class="actions">
+              <Button disabledReason={why} busyLabel={busy === "undo" ? "Putting back..." : undefined} onClick={() => void undo()}>
+                Undo replace
+              </Button>
+            </div>
+          )}
         </div>
       )}
       {shown && shown.preview.files.length === 0 && <Placeholder>No matches for "{shown.asked.query}".</Placeholder>}
@@ -181,6 +205,23 @@ function Done({ result: r }: { result: Outcome }) {
               <li key={p}>{visible(p)}</li>
             ))}
           </ul>
+        </>
+      )}
+      {r.undone && (
+        <>
+          <b>{undoneText(r.undone)}</b>
+          {r.undone.left.length > 0 && (
+            <>
+              <span>Left as they are:</span>
+              <ul>
+                {r.undone.left.map((f) => (
+                  <li key={f.path}>
+                    {visible(f.path)}: {f.reason}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </>
       )}
     </>
