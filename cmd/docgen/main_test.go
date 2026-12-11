@@ -122,6 +122,25 @@ func TestRun(t *testing.T) {
 		t.Error("a self-hosting page's sidebar does not link the Using Flockdeck pages")
 	}
 
+	// Each page links the next one in its section, and the one before it, so a
+	// reader at the foot of a page can go on without the sidebar.
+	first, err := os.ReadFile(filepath.Join(out, "ide", ideOrder[0]+".html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := `<a class="next" href="/ide/` + ideOrder[1] + `.html">`
+	if !bytes.Contains(first, []byte(next)) || bytes.Contains(first, []byte(`class="prev"`)) {
+		t.Errorf("the first Using Flockdeck page does not link only the next page, %s", next)
+	}
+	last, err := os.ReadFile(filepath.Join(out, "self-hosting", selfHostOrder[len(selfHostOrder)-1]+".html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := `<a class="prev" href="/self-hosting/` + selfHostOrder[len(selfHostOrder)-2] + `.html">`
+	if !bytes.Contains(last, []byte(prev)) || bytes.Contains(last, []byte(`class="next"`)) {
+		t.Errorf("the last self-hosting page does not link only the page before it, %s", prev)
+	}
+
 	if err := run(t.TempDir(), self, filepath.Join(out, "no-such-dir"), defaultURL, defaultRepo); err == nil {
 		t.Error("a run with no Using Flockdeck pages: no error")
 	}

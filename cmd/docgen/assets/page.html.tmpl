@@ -14,6 +14,10 @@
   <article class="prose">
     <p class="eyebrow">{{.Section}}</p>
 {{.Body}}
+    {{if or .Prev .Next}}<nav class="docs-pager" aria-label="Previous and next pages">
+      {{with .Prev}}<a class="prev" href="/{{.Href}}"><span class="eyebrow">Previous</span> {{.Title}}</a>{{end}}
+      {{with .Next}}<a class="next" href="/{{.Href}}"><span class="eyebrow">Next</span> {{.Title}}</a>{{end}}
+    </nav>{{end}}
   </article>
 </main>
 
