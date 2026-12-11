@@ -6,6 +6,16 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+Fixes:
+
+- When a file open in the editor changes on disk, only the lines that
+  changed are replaced. The caret, folds, coverage marks and the lines that
+  stay keep their place, where the whole text was replaced and the caret
+  went to the top. A bookmark or breakpoint moves with its line when lines
+  are added or removed above it.
+
 ## v1.0.10 (11 December 2026)
 
 Security fixes:
