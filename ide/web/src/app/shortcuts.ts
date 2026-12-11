@@ -17,6 +17,7 @@ export type Action =
   | { type: "rerun" }
   | { type: "runToCursor" }
   | { type: "evaluate" }
+  | { type: "settings" }
   | { type: "help" }
   | { type: "escape" };
 
@@ -52,6 +53,8 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "commandBox", chip: "Recent locations" };
       case "bookmarks":
         return { type: "commandBox", chip: "Bookmarks" };
+      case "settings":
+        return { type: "settings" };
       case "back":
         return { type: "go", step: -1 };
       case "forward":

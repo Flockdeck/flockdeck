@@ -257,9 +257,7 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 			}
 		}
 	}
-	if _, err := New(f.o); err != nil {
-		t.Fatal(err)
-	}
+	sweepAtStart(t, f.o)
 	for path, kept := range paths {
 		_, err := os.Stat(filepath.Dir(path))
 		if kept != (err == nil) {
@@ -273,10 +271,44 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(old, "p-p", "0000000000000004", "image-new.png"), month, month); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(f.o); err != nil {
-		t.Fatal(err)
-	}
+	sweepAtStart(t, f.o)
 	if _, err := os.Stat(old); err == nil {
 		t.Error("the old uploads folder in the state directory was kept")
 	}
+}
+
+// Loading the saved sessions leaves their old uploads alone: sweeping a
+// checkout that holds one asks git, a tenth of a second each on Windows, and
+// the host does that after it can answer.
+func TestNewLeavesOldUploadsForLater(t *testing.T) {
+	f := newFixture(t)
+	f.start(t, proto.SessionStartParams{})
+	path := filepath.Join(attach.Dir(f.root), "0000000000000001", "image-old.png")
+	writeImage(t, path)
+	month := time.Now().Add(-31 * 24 * time.Hour)
+	for _, p := range []string{path, filepath.Dir(path)} {
+		if err := os.Chtimes(p, month, month); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := New(f.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("New swept the upload: %v", err)
+	}
+	m.SweepUploads(context.Background())
+	if _, err := os.Stat(path); err == nil {
+		t.Error("SweepUploads kept the old upload")
+	}
+}
+
+func sweepAtStart(t *testing.T, o Options) {
+	t.Helper()
+	m, err := New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SweepUploads(context.Background())
 }

@@ -165,7 +165,8 @@ type Manager struct {
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
-// "unknown" and with no process. StartAgain starts those that were running.
+// "unknown" and with no process. StartAgain starts those that were running,
+// and SweepUploads deletes their old uploads.
 func New(o Options) (*Manager, error) {
 	if o.Log == nil {
 		o.Log = log.New(io.Discard, "", 0)
@@ -180,7 +181,6 @@ func New(o Options) (*Manager, error) {
 		return nil, err
 	}
 	if !found {
-		m.sweepAttachments(time.Now())
 		return m, nil
 	}
 	for _, x := range list {
@@ -194,7 +194,6 @@ func New(o Options) (*Manager, error) {
 		}
 		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live})
 	}
-	m.sweepAttachments(time.Now())
 	return m, nil
 }
 

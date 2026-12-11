@@ -9,6 +9,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/gocmd"
 	"github.com/jmwri/flockdeck/ide/internal/jscmd"
+	"github.com/jmwri/flockdeck/ide/internal/pycmd"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -35,9 +36,12 @@ func launchOf(command, dir, at string, only []proto.TestPick, parts [][]string, 
 		l.cover = &coverage{dir: coverDir, report: profile, read: readGoProfile}
 		return l, nil
 	}
+	if c, err := pycmd.Parse(command); err == nil {
+		return pytestLaunch(c, dir, at, only, parts, coverDir)
+	}
 	c, err := jscmd.Parse(command)
 	if err != nil {
-		return launch{}, api.Errorf(proto.CodeInvalid, "only a go test, node --test or vitest command runs in the test runner")
+		return launch{}, api.Errorf(proto.CodeInvalid, "only a go test, node --test, vitest or pytest command runs in the test runner")
 	}
 	picked, pattern, err := jsPicks(dir, at, only, parts)
 	if err != nil {

@@ -267,7 +267,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     else if (msg.same) {
       // Read again from the text, so no one shares the object with its next caller.
       if (p.kept) p.resolve(((JSON.parse(p.kept.text) as Message).result ?? {}) as never);
-      else p.reject(new HostError("internal", "The host said the answer had not changed, but none was kept"));
+      else p.reject(new HostError("internal", "The reply from the host was lost. Try again."));
     } else {
       if (msg.digest) answers.put(p.key, { digest: msg.digest, text });
       p.resolve((msg.result ?? {}) as never);

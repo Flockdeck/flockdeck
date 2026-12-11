@@ -56,13 +56,36 @@ test("Ctrl+Shift+V lists what was copied in the editor, pastes the one chosen, a
   editor.contentDOM.dispatchEvent(new window.Event("copy", { bubbles: true, cancelable: true }) as unknown as Event);
   assert.equal(clips.list()[0], "'hunter2'");
 
+  await settled(() => editor.dispatch({ selection: { anchor: 0, head: 5 } }));
+  editor.contentDOM.dispatchEvent(new window.Event("copy", { bubbles: true, cancelable: true }) as unknown as Event);
+
   await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.length } }));
-  const key = new KeyboardEvent("keydown", { code: "KeyV", key: "V", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
-  Object.defineProperty(key, "getModifierState", { value: () => false });
+  editor.focus();
+  const pressed = (k: string, code = k, more: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent("keydown", { key: k, code, bubbles: true, cancelable: true, ...more });
+    Object.defineProperty(e, "getModifierState", { value: () => false });
+    return e;
+  };
+  const key = pressed("V", "KeyV", { ctrlKey: true, shiftKey: true });
   await settled(() => editor.contentDOM.dispatchEvent(key));
   assert.ok(key.defaultPrevented);
   await until(() => !!view.root.querySelector("[role=menu]"));
-  const item = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")][0]!;
+  const menu = view.root.querySelector<HTMLElement>("[role=menu]")!;
+  assert.equal(menu.getAttribute("aria-label"), "Paste from history");
+  const items = () => [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  assert.deepEqual(items().map((i) => i.textContent), ["const", "'hunter2'"]);
+  // The keyboard alone: End and Home reach the ends, and Esc puts the focus back in the editor.
+  await settled(() => document.activeElement!.dispatchEvent(pressed("End")));
+  assert.equal(document.activeElement, items()[1]);
+  await settled(() => document.activeElement!.dispatchEvent(pressed("Home")));
+  assert.equal(document.activeElement, items()[0]);
+  await settled(() => document.activeElement!.dispatchEvent(pressed("Escape")));
+  assert.equal(view.root.querySelector("[role=menu]"), null);
+  assert.ok(editor.contentDOM.contains(document.activeElement), "the focus is back in the editor");
+
+  await settled(() => editor.contentDOM.dispatchEvent(pressed("V", "KeyV", { ctrlKey: true, shiftKey: true })));
+  await until(() => items().length === 2);
+  const item = items()[1]!;
   assert.equal(item.textContent, "'hunter2'");
   await settled(() => item.click());
   assert.equal(editor.state.sliceDoc(), "const secret = 'hunter2';\nlet b;\n'hunter2'");

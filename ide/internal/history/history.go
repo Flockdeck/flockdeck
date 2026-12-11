@@ -118,6 +118,13 @@ type Options struct {
 type Book struct {
 	o Options
 
+	// loaded is closed once the store has been read. Everything that holds
+	// mu waits for it first.
+	loaded chan struct{}
+	// off is why the store could not be read: history then keeps nothing
+	// until the host starts again, so that what it holds is not written over.
+	off error
+
 	mu      sync.Mutex
 	entries []Entry // oldest first
 	next    int
@@ -149,20 +156,36 @@ func (b *Book) failed(what string, err error) {
 	}
 }
 
-// Open reads what the store holds and prunes it.
-func Open(o Options) (*Book, error) {
-	all, err := o.Store.Entries()
-	if err != nil {
-		return nil, err
-	}
-	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}, shells: map[string][]shellRun{},
+// Open returns the book at once and reads what the store holds, and prunes
+// it, in the background: a long history took the host a fifth of a second to
+// read before it could answer anyone. Whatever needs the history waits for it.
+func Open(o Options) *Book {
+	b := &Book{o: o, loaded: make(chan struct{}), gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}, shells: map[string][]shellRun{},
 		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}, plans: map[string]*sweepPlan{}}
-	if o.Commits != nil {
+	go func() {
+		defer close(b.loaded)
+		if err := b.load(); err != nil {
+			b.off = err
+			b.entries = nil
+			b.failed("it could not be read, so no version is kept until the host starts again", err)
+		}
+	}()
+	return b
+}
+
+// load reads the store and prunes it, before anything else holds mu.
+func (b *Book) load() error {
+	all, err := b.o.Store.Entries()
+	if err != nil {
+		return err
+	}
+	b.entries = all
+	if b.o.Commits != nil {
 		// Only which session made a commit is lost with a damaged file, so
-		// the host starts without it rather than not at all.
-		made, err := o.Commits.Load()
+		// the history goes on without it.
+		made, err := b.o.Commits.Load()
 		if err != nil && !errors.Is(err, statefile.ErrDamaged) {
-			return nil, err
+			return err
 		}
 		if err == nil {
 			b.made = made
@@ -173,8 +196,17 @@ func Open(o Options) (*Book, error) {
 			b.next = n + 1
 		}
 	}
-	return b, b.Prune()
+	return b.prune()
 }
+
+// lock holds mu once the store has been read.
+func (b *Book) lock() {
+	<-b.loaded
+	b.mu.Lock()
+}
+
+// errOff is what keeping a version says while history is off.
+var errOff = errors.New("local history could not be read when the host started")
 
 // Text reports whether data is kept: small enough, and with no NUL.
 func Text(data []byte) bool {
@@ -263,7 +295,7 @@ func (b *Book) Changed(dir string, rels []string) {
 	}
 	by := proto.HistoryAuthor{}
 	var fresh []string
-	b.mu.Lock()
+	b.lock()
 	b.nudgeLocked(dir)
 	git := b.gitBusyLocked(dir)
 	shells := slices.Clone(b.shells[dir])
@@ -314,11 +346,11 @@ func (b *Book) gitBusyLocked(dir string) bool {
 // only the folders a client has open.
 func (b *Book) Git(dir string, rels []string) (done func()) {
 	b.RecordAll(dir, rels, proto.HistoryAuthor{})
-	b.mu.Lock()
+	b.lock()
 	b.gitNow[dir]++
 	b.mu.Unlock()
 	return func() {
-		b.mu.Lock()
+		b.lock()
 		if b.gitNow[dir]--; b.gitNow[dir] <= 0 {
 			delete(b.gitNow, dir)
 		}
@@ -347,7 +379,7 @@ func (b *Book) paths(dir string) []string {
 func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restored bool) (string, error) {
 	hash := b.o.Source.Version(data)
 	now := b.o.Now()
-	b.mu.Lock()
+	b.lock()
 	defer b.mu.Unlock()
 	if last, i := b.latest(dir, rel); i >= 0 && last.Hash == hash && !restored {
 		// A writer claims a version seen a moment ago with none.
@@ -358,6 +390,9 @@ func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restore
 			}
 		}
 		return last.ID, nil
+	}
+	if b.off != nil {
+		return "", errOff
 	}
 	e := Entry{ID: strconv.Itoa(b.next), Dir: dir, Path: rel, At: now, By: by, Hash: hash, Size: int64(len(data)), Restored: restored}
 	if err := b.o.Store.Add(e, data); err != nil {
@@ -383,7 +418,7 @@ func (b *Book) latest(dir, rel string) (Entry, int) {
 
 // File returns a file's versions, newest first.
 func (b *Book) File(dir, rel string) []Entry {
-	b.mu.Lock()
+	b.lock()
 	defer b.mu.Unlock()
 	var out []Entry
 	for i := len(b.entries) - 1; i >= 0; i-- {
@@ -405,7 +440,7 @@ type FolderFile struct {
 // have versions kept, deleted ones included, newest change first.
 func (b *Book) Folder(dir, folder string) []FolderFile {
 	folder = strings.Trim(path.Clean("/"+folder), "/")
-	b.mu.Lock()
+	b.lock()
 	byPath := map[string]*FolderFile{}
 	var order []string
 	for i := len(b.entries) - 1; i >= 0; i-- {
@@ -442,7 +477,7 @@ func (b *Book) Content(dir, rel, id string) (Entry, []byte, error) {
 }
 
 func (b *Book) find(dir, rel, id string) (Entry, error) {
-	b.mu.Lock()
+	b.lock()
 	defer b.mu.Unlock()
 	for _, e := range b.entries {
 		if e.ID == id && e.Dir == dir && e.Path == rel {
@@ -501,7 +536,7 @@ func (b *Book) Restore(dir, rel, id, while string) error {
 // is kept fits the size limit. Each content counts once, however many
 // versions share it.
 func (b *Book) Prune() error {
-	b.mu.Lock()
+	b.lock()
 	defer b.mu.Unlock()
 	return b.prune()
 }
@@ -512,7 +547,7 @@ func (b *Book) prune() error {
 	b.pruneCommitsLocked(l.Age)
 	cut := b.o.Now().Add(-l.Age)
 	keep := fitSize(slices.DeleteFunc(slices.Clone(b.entries), func(e Entry) bool { return e.At.Before(cut) }), l.Bytes)
-	if len(keep) == len(b.entries) {
+	if len(keep) == len(b.entries) || b.off != nil {
 		return nil
 	}
 	if err := b.o.Store.Keep(keep); err != nil {

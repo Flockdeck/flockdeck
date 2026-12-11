@@ -7,7 +7,7 @@ import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { keptMessages, maxKeptMessage, recentByFirstLine, recentMessages, rememberMessage } from "../src/changes/messages.ts";
 import { memoryStorage } from "../src/app/storage.ts";
-import { commitBlocked } from "../src/changes/git.ts";
+import { commitBlocked, noChangesText } from "../src/changes/git.ts";
 import type { StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, window } from "./dom.ts";
@@ -37,6 +37,11 @@ test("Commit waits for a checked file and a message, except where the operation 
     ["a rebase", status({ operation: "rebase", changes: [change] }), { checked: 1, amending: false, message: "m" }, "Continue the rebase instead"],
   ];
   for (const [name, s, o, want] of cases) assert.equal(commitBlocked(s, o), want, name);
+});
+
+test("with no changes the list names the branch, or says only that on a detached HEAD", () => {
+  assert.equal(noChangesText("main"), "No changes in main");
+  assert.equal(noChangesText(""), "No changes");
 });
 
 test("a message used again moves to the top, and only the newest are kept, for each project", () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
 import { isMac, useApp, useAppPick, useDelayed } from "./ctx.ts";
-import { arrowFocus } from "./arrows.ts";
+import { menuKey } from "./arrows.ts";
 import { opener } from "../controls/opener.ts";
 import { fieldOf } from "./fields.ts";
 
@@ -45,6 +45,8 @@ interface MenuAt {
   items: MenuItem[];
   /** A new menu for each open, so that one opened over another is placed again. */
   n: number;
+  /** What a screen reader calls it, where nothing it was opened on says. */
+  label?: string;
 }
 
 let opened = 0;
@@ -59,7 +61,7 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
     el.style.left = Math.max(0, Math.min(at.x, innerWidth - el.offsetWidth - 8)) + "px";
     el.style.top = Math.max(0, Math.min(at.y, innerHeight - el.offsetHeight - 8)) + "px";
     // With no item enabled the menu itself takes the focus, so Esc reaches it.
-    (el.querySelector<HTMLElement>("button:enabled") ?? el).focus();
+    (el.querySelector<HTMLElement>("button:not(:disabled)") ?? el).focus();
     const outside = (e: Event) => {
       if (!el.contains(e.target as Node)) onClose();
     };
@@ -69,16 +71,9 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
       if (el.contains(document.activeElement) || document.activeElement === document.body) back?.focus();
     };
   }, []);
-  const onKeyDown = (e: KeyboardEvent) => {
-    const items = [...box.current!.querySelectorAll<HTMLElement>("button:enabled")];
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") arrowFocus(e.key, items, document.activeElement, true);
-    else if (e.key === "Escape" || e.key === "Tab") onClose();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
+  const onKeyDown = (e: KeyboardEvent) => void menuKey(e, [...box.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")], onClose);
   return (
-    <div class="menu" role="menu" tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
+    <div class="menu" role="menu" aria-label={at.label} tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
       {at.items.map((item) => (
         <button
           key={item.label}
@@ -116,8 +111,8 @@ export function useMenu() {
   // A menu drawn outside the window, as in a test, has no controller.
   const app: { watchOnly: boolean } | null = useApp();
   const [at, setAt] = useState<MenuAt>();
-  const show = (place: { x: number; y: number }, items: MenuItem[]) =>
-    setAt({ ...place, items: app?.watchOnly ? items.filter((i) => !i.owner) : items, n: ++opened });
+  const show = (place: { x: number; y: number }, items: MenuItem[], label?: string) =>
+    setAt({ ...place, items: app?.watchOnly ? items.filter((i) => !i.owner) : items, n: ++opened, label });
   return {
     /** Shows items at a place, for a caller that has already handled the event. */
     show,

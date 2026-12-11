@@ -637,6 +637,11 @@ export class FakeHost {
       case "lsp.codeActions": {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
         const actions: LSPAction[] = [{ title: "Replace with ok", kind: "quickfix", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }];
+        // A selection can be extracted, as a refactoring.
+        const { start, end } = p.range;
+        if (start.line !== end.line || start.character !== end.character) {
+          actions.push({ title: "Extract to constant", kind: "refactor.extract.constant", files: [{ path: p.path, edits: [{ range: p.range, newText: "extracted" }] }] });
+        }
         // Tidying the imports sorts the file's first lines that are imports.
         const lines = (this.synced.get(p.path) ?? this.#project(p.projectId).get(p.path)?.text ?? "").split("\n");
         const n = lines.findIndex((l) => !l.startsWith("import "));

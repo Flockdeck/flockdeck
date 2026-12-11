@@ -45,6 +45,22 @@ Features:
 - The editor's menu has Comment or uncomment, Join lines and Toggle case,
   with their keys. In a browser tab, where the browser keeps Ctrl+Shift+J
   for its console, the menu is the way to Join lines.
+- The test runner runs pytest: a pytest or python -m pytest
+  configuration has Test beside Run, and its tests list by file, class
+  and test, with each failure's output. Rerun and Rerun failed run tests
+  by their node ids, and a test_ function or Test class in a test_*.py
+  or *_test.py file has a run mark that runs it alone.
+- Refactor This: Ctrl+Alt+Shift+T (Ctrl+T on a Mac) lists the language
+  server's refactorings of the selection, or at the caret, such as
+  extract or inline, without its quick fixes.
+- Settings has a key: Cmd+, on a Mac and Ctrl+, on Windows and Linux,
+  where JetBrains' Ctrl+Alt+S would be AltGr+S. A shortcut can now be
+  Ctrl or Cmd with a comma.
+- Surround with: Alt+Shift+T (Cmd+Option+T on a Mac) lists templates
+  that take the selection, or the caret's line: if, for and a block in
+  Go; if, for, try and a block in TypeScript and JavaScript; if, for,
+  try and with in Python; and brackets and quotes in any file. Their
+  fields fill in with Tab, as a live template's do.
 
 Fixes:
 
@@ -113,6 +129,30 @@ Fixes:
   link with 150 ms round trips; it now reads eight at a time and takes
   0.3 s. On the desk, the merge card is read with the checks instead of
   after them.
+- The host answers sooner after a start with a long local history. It
+  read and pruned the whole history before it answered anyone: 50,000
+  saved versions held the window back 0.2 s. It now reads them after it
+  can answer, and a file saved meanwhile waits for them.
+- The host answers sooner when saved sessions' checkouts hold old image
+  uploads. It deleted those before it answered, asking git about each
+  checkout first, so with 30 such checkouts a start took 5 s; it now
+  takes 25 ms and deletes them afterwards.
+- The window opens about 80 ms sooner when it starts the host. It looked
+  for the new host every 100 ms and now looks every 10 ms.
+- A phone or browser paired with a desktop whose Flockdeck Remote trial
+  or subscription has ended says so, and to subscribe in Flockdeck on the
+  desktop under Settings > Remote and account. It said the machine could
+  not be reached and to check that it was on.
+- When the relay restarts, the host tries again every 0.5 to 1.5 s for
+  about a minute, instead of backing off towards a minute between tries,
+  so it is back within seconds of the relay.
+- The remote client asks for its channel code while its script loads,
+  which saves one round trip before the machine list shows.
+- The Remote account calls each machine a desktop throughout Settings and
+  `flockdeck remote`, where it said computer in some places.
+- The host does less for a session's output and for its check of
+  branches every 2 seconds. A chunk of output cost a quarter of the time,
+  and on Windows a check of 500 branches took 0.76 ms instead of 27 ms.
 
 ## v1.0.11 (11 December 2026)
 

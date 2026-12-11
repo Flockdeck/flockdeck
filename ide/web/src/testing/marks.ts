@@ -1,8 +1,9 @@
 // What the editor's gutter can run, read from a file's lines: Go test
-// functions, a Go program's func main, and node --test or vitest test cases.
+// functions, a Go program's func main, node --test or vitest test cases, and
+// pytest's test functions and Test classes.
 import type { RunConfig } from "../../../proto/ts/proto.ts";
 import { dirOf } from "../files/ops.ts";
-import { testFuncOf, whyNoTests, type Tests } from "./tests.ts";
+import { pytestCommand, testFuncOf, whyNoTests, type Tests } from "./tests.ts";
 
 /**
  * A line, from 1, that declares something to run, with its name in parts. A
@@ -159,6 +160,37 @@ class Brackets {
   }
 }
 
+// A def or class, with its indent and name.
+const pyBlock = /^(\s*)(?:async\s+)?(def|class)\s+(\w+)/;
+
+/**
+ * Each test function and Test class of a pytest file, a test named by its
+ * classes' names and its own, as its node id has them. A def or class that
+ * pytest would not collect ends the one above, and hides what it holds.
+ */
+export const pyTests: Finder = (lines) => {
+  const out: Found[] = [];
+  const blocks: { indent: number; name: string | undefined }[] = [];
+  let n = 0;
+  for (const text of lines) {
+    n++;
+    const m = pyBlock.exec(text);
+    if (!m) continue;
+    const [, space, kind, name] = m;
+    const indent = space!.length;
+    while (blocks.length && blocks.at(-1)!.indent >= indent) blocks.pop();
+    const inside = blocks.every((b) => b.name !== undefined);
+    const collected = inside && (kind === "class" ? name!.startsWith("Test") : name!.startsWith("test"));
+    const parts = [...blocks.map((b) => b.name!), name!];
+    if (kind === "class") blocks.push({ indent, name: collected ? name : undefined });
+    out.push({ line: n, name: collected && parts.length <= maxParts ? parts : undefined });
+  }
+  return out;
+};
+
+/** Whether a file is one pytest would take as a test file. */
+export const isPyTest = (path: string) => /(^|\/)test_[^/]*\.py$|_test\.py$/.test(path);
+
 /** Whether a file is one node --test or vitest would take as a test file. */
 export const isJsTest = (path: string) => /\.[cm]?[jt]sx?$/i.test(path) && /(^|\/)(test|tests|__tests__)\/|[._-](test|spec)\.[cm]?[jt]sx?$/i.test(path);
 
@@ -167,6 +199,7 @@ export function finderOf(path: string): Finder | undefined {
   if (path.endsWith("_test.go")) return goTests;
   if (path.endsWith(".go")) return goMain;
   if (isJsTest(path)) return jsTests;
+  if (isPyTest(path)) return pyTests;
   return undefined;
 }
 
@@ -203,14 +236,18 @@ function folderOf(path: string): string | undefined {
 /** A new configuration for the Go program in dir. */
 export const newMainConfig = (dir: string): RunConfig => ({ id: "", name: dir ? `go run ${dir}` : "go run .", command: "go run .", ...(dir && { folder: dir }) });
 
+/** Whether a configuration runs pytest, or node --test or vitest. */
+const runsPytest = (r: RunConfig) => pytestCommand.test(r.command);
+const runsJs = (r: RunConfig) => whyNoTests(r) === undefined && !/^\s*go\s/.test(r.command) && !runsPytest(r);
+
 /**
- * The node --test or vitest configuration to run a test file's tests with:
- * of those whose folder holds the file, the one with the deepest folder.
+ * The configuration to run a test file's tests with: of those of its kind
+ * whose folder holds the file, the one with the deepest folder.
  */
-export function jsConfig(runs: readonly RunConfig[], path: string): RunConfig | undefined {
+export function testConfig(runs: readonly RunConfig[], path: string, find: Finder): RunConfig | undefined {
+  const kind = find === pyTests ? runsPytest : runsJs;
   const holds = (r: RunConfig) => !r.folder || path.startsWith(r.folder.replace(/\/$/, "") + "/");
-  const js = runs.filter((r) => !/^\s*go\s/.test(r.command) && whyNoTests(r) === undefined && holds(r));
-  return js.sort((a, b) => (b.folder ?? "").length - (a.folder ?? "").length)[0];
+  return runs.filter((r) => kind(r) && holds(r)).sort((a, b) => (b.folder ?? "").length - (a.folder ?? "").length)[0];
 }
 
 /** The name of something to run, as titles and menus say it. */
@@ -266,15 +303,17 @@ export function runActions(w: RunWindow, path: string): RunActions | undefined {
       },
     };
   }
-  if (find === jsTests) {
+  if (find === jsTests || find === pyTests) {
+    // The test runner's name of the test: a pytest node id's, or vitest's.
+    const sep = find === pyTests ? "::" : " > ";
     const run = (name: string[], how: "run" | "debug") => {
       if (how === "debug") return w.say("The debugger runs Go programs and tests. Use Run for this one.");
-      const c = jsConfig(w.configs(), path);
+      const c = testConfig(w.configs(), path, find);
       if (!c) {
         w.showRuns();
-        return w.say("To run this test, add a node --test or vitest run configuration.");
+        return w.say(find === pyTests ? "To run this test, add a pytest run configuration." : "To run this test, add a node --test or vitest run configuration.");
       }
-      void w.tests.start(c, [{ package: path, test: nameText(name), name }]);
+      void w.tests.start(c, [{ package: path, test: name.join(sep), name }]);
     };
     return { find, run, items: (name) => [{ label: `Run ${nameText(name)}`, run: () => run(name, "run") }] };
   }

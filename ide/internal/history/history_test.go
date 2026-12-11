@@ -49,20 +49,16 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) reopen(t *testing.T) *Book {
 	t.Helper()
-	b, err := Open(Options{Store: f.store, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := Open(Options{Store: f.store, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	<-b.loaded // the tests read its fields
 	return b
 }
 
 // reopenWith opens the Book again with commits kept in file.
 func (f *fixture) reopenWith(t *testing.T, file CommitStore) *Book {
 	t.Helper()
-	b, err := Open(Options{Store: f.store, Source: f.src, Commits: file, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := Open(Options{Store: f.store, Source: f.src, Commits: file, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	<-b.loaded // the tests read its fields
 	return b
 }
 
@@ -236,10 +232,7 @@ func TestARestoreThatCannotKeepTheFileLeavesItAlone(t *testing.T) {
 	f.save("a.go", "first", you)
 	first := f.File(dir, "a.go")[0].ID
 	f.src.Put(dir, "a.go", []byte("changed outside")) // not seen yet
-	b, err := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
 	if err := b.Restore(dir, "a.go", first, ""); err == nil {
 		t.Error("the restore went ahead without keeping the file")
 	}
@@ -253,11 +246,8 @@ func TestARestoreThatCannotKeepTheFileLeavesItAlone(t *testing.T) {
 func TestAVersionThatCannotBeKeptIsLogged(t *testing.T) {
 	f := newFixture(t)
 	var logged bytes.Buffer
-	b, err := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim },
+	b := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim },
 		Log: log.New(&logged, "", 0)})
-	if err != nil {
-		t.Fatal(err)
-	}
 	f.src.Put(dir, "a.go", []byte("first"))
 	b.Record(dir, "a.go", you)
 	if got := logged.String(); !strings.Contains(got, "history: recording a version: disk full") {
@@ -548,5 +538,94 @@ func TestKeepingNamesTheVersionOfTheBytesGiven(t *testing.T) {
 	}
 	if id := keep("bin.dat", []byte{0, 1, 2}, you); id != "" {
 		t.Errorf("a binary file was kept as %q", id)
+	}
+}
+
+// slowRead is a store whose log takes until read is closed to read, or fails
+// to read when broken is set.
+type slowRead struct {
+	*DiskStore
+	read   chan struct{}
+	broken bool
+}
+
+func (s slowRead) Entries() ([]Entry, error) {
+	<-s.read
+	if s.broken {
+		return nil, errors.New("access denied")
+	}
+	return s.DiskStore.Entries()
+}
+
+// A long history is read after Open returns, so that the host can answer while
+// it reads, and a version recorded meanwhile waits for it rather than being
+// numbered over one already kept.
+func TestOpenReturnsBeforeTheHistoryIsRead(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	slow := slowRead{DiskStore: f.store, read: make(chan struct{})}
+	b := Open(Options{Store: slow, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	recorded := make(chan struct{})
+	go func() {
+		f.src.Put(dir, "a.go", []byte("second"))
+		b.Record(dir, "a.go", you)
+		close(recorded)
+	}()
+	select {
+	case <-recorded:
+		t.Fatal("a version was recorded before the history was read")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(slow.read)
+	<-recorded
+	got := b.File(dir, "a.go")
+	if len(got) != 2 || got[0].ID == got[1].ID {
+		t.Errorf("versions %+v, want the first and the second with their own ids", got)
+	}
+}
+
+// A history that cannot be read leaves the host running, keeping nothing, and
+// does not write over what the store holds.
+func TestAHistoryThatCannotBeReadKeepsNothing(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	var logged bytes.Buffer
+	slow := slowRead{DiskStore: f.store, read: make(chan struct{}), broken: true}
+	close(slow.read)
+	b := Open(Options{Store: slow, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }, Log: log.New(&logged, "", 0)})
+	f.src.Put(dir, "a.go", []byte("second"))
+	b.Record(dir, "a.go", you)
+	if got := b.File(dir, "a.go"); len(got) != 0 {
+		t.Errorf("listed %+v while history is off", got)
+	}
+	if !strings.Contains(logged.String(), "access denied") {
+		t.Errorf("logged %q", logged.String())
+	}
+	f.Book = f.reopen(t)
+	if got := texts(t, f, "a.go"); !slices.Equal(got, []string{"first"}) {
+		t.Errorf("the store holds %q, want it as it was", got)
+	}
+}
+
+// A replace's Keep waits for the history to be read too, so the versions it
+// names are not numbered over ones already kept.
+func TestKeepWaitsForTheHistoryToBeRead(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	slow := slowRead{DiskStore: f.store, read: make(chan struct{})}
+	b := Open(Options{Store: slow, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	keep := b.Keeping(dir, []string{"a.go"})
+	kept := make(chan string, 1)
+	go func() { kept <- keep("a.go", []byte("replaced"), you) }()
+	select {
+	case id := <-kept:
+		t.Fatalf("version %q was kept before the history was read", id)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(slow.read)
+	id := <-kept
+	got := b.File(dir, "a.go")
+	if len(got) != 2 || got[0].ID != id || got[1].ID == id {
+		t.Errorf("kept %q, versions %+v", id, got)
 	}
 }

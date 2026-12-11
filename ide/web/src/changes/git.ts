@@ -33,7 +33,7 @@ export const commitLabel = (checked: number, amending: boolean): string =>
   amending ? (checked > 0 ? `Amend with ${checked}` : "Amend") : checked > 0 ? `Commit ${checked}` : "Commit";
 
 /** What Changes says with nothing changed. */
-export const noChangesText = (branch: string): string => `No changes in ${branch || "Detached HEAD"}`;
+export const noChangesText = (branch: string): string => (branch ? `No changes in ${branch}` : "No changes");
 
 export type GitAction = "fetch" | "pull" | "push";
 
