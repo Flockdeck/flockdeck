@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,6 +50,33 @@ func wantCode(t *testing.T, err error, code proto.Code) {
 	var e *proto.Error
 	if !errors.As(err, &e) || e.Code != code {
 		t.Errorf("error %v, want code %s", err, code)
+	}
+}
+
+// A delete waits for a save that has checked the file's version to finish,
+// so it cannot land between the check and the rename and have the save bring
+// the file back.
+func TestADeleteWaitsForASaveInProgress(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	if err := os.WriteFile(path, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writes.Lock() // as Write holds it from the check to the rename
+	done := make(chan error, 1)
+	go func() { done <- Delete(dir, "a.txt") }()
+	select {
+	case err := <-done:
+		writes.Unlock()
+		t.Fatalf("the delete did not wait: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	writes.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file is still there: %v", err)
 	}
 }
 
