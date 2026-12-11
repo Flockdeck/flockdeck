@@ -103,12 +103,18 @@ func TestARemoteBranchChecksOutAsATrackingBranch(t *testing.T) {
 	work, _ := repos(t)
 	git(t, work, "push", "-q", "origin", "main:feature")
 	git(t, work, "fetch", "-q", "origin")
+	// A tag of the same name, as anything that writes the repository can make,
+	// does not stand in the way.
+	git(t, work, "tag", "origin/feature", "HEAD")
 	if err := Switch(ctx, work, "origin/feature", true); err != nil {
 		t.Fatal(err)
 	}
+	// git shows the upstream as remotes/origin/feature while the tag is
+	// there, so what it tracks is read from the branch's config.
 	b, ok := localNamed(refs(t, work), "feature")
-	if !ok || b.Upstream != "origin/feature" || status(t, work).Checkout.Branch != "feature" {
-		t.Errorf("feature %+v", b)
+	tracks := git(t, work, "config", "branch.feature.remote") + " " + git(t, work, "config", "branch.feature.merge")
+	if !ok || tracks != "origin refs/heads/feature" || status(t, work).Checkout.Branch != "feature" {
+		t.Errorf("feature %+v tracks %s", b, tracks)
 	}
 	code(t, Switch(ctx, work, "origin/nothing", true), proto.CodeNotFound)
 }
