@@ -85,6 +85,12 @@ test("a closed project is listed under Recently closed, newest first and at most
   await until(() => host.projects.some((x) => x.name === "p10"));
   await until(() => root.querySelector(".recently-closed td")!.textContent === "p9");
 
-  await settled(() => button(root, "Reopen").click());
+  const reopen = button(root, "Reopen");
+  assert.equal(reopen.getAttribute("aria-label"), "Reopen p9");
+  reopen.focus();
+  await settled(() => reopen.click());
   await until(() => host.projects.some((x) => x.name === "p9"));
+  // Its row goes, and the focus goes to the control nearest it, not the page.
+  await until(() => !reopen.isConnected);
+  await until(() => document.activeElement !== document.body && root.contains(document.activeElement));
 });

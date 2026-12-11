@@ -24,7 +24,7 @@ export const accents = [
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
   | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "findInFiles" | "replace" | "rerun" | "runToCursor" | "evaluate"
-  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks";
+  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -77,6 +77,9 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Ctrl+F11, the JetBrains key, is the browser's full screen with Ctrl.
   { id: "mnemonicBookmark", label: "Bookmark the line with a mnemonic", keys: "Alt+Shift+F2", mac: "Mod+Alt+F2", terminal: false },
   { id: "bookmarks", label: "Bookmarks", keys: "Mod+Shift+F2", terminal: false },
+  // Cmd+, as every Mac app has it. JetBrains' Ctrl+Alt+S is AltGr+S on
+  // Windows, which types a character, so Ctrl+, there, which no browser binds.
+  { id: "settings", label: "Settings", keys: "Mod+Comma", terminal: false },
 ];
 
 /**
@@ -129,7 +132,7 @@ export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
  * AltGr on Windows. Ctrl on a Mac is the editor's own keys' alone.
  */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
-  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight)$/.test(e.code)) return undefined;
+  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight|Comma)$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (!mod && !e.altKey) return undefined;
   if (mod && e.altKey && !mac) return undefined;
@@ -137,7 +140,7 @@ export function comboOf(e: Pressed, mac: boolean): string | undefined {
   return pressedCombo(e, mac);
 }
 
-const symbols: Record<string, string> = { Minus: "-", Equal: "=", Slash: "/", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
+const symbols: Record<string, string> = { Minus: "-", Equal: "=", Slash: "/", Comma: ",", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
 
 export function comboLabel(combo: string, mac: boolean): string {
   const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
@@ -156,7 +159,7 @@ export type EditorKey =
   | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
   | "toggleBreakpoint" | "editBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem"
-  | "comment" | "blockComment" | "joinLines" | "toggleCase" | "pasteFromHistory";
+  | "comment" | "blockComment" | "joinLines" | "toggleCase" | "pasteFromHistory" | "refactorThis" | "surroundWith";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -192,6 +195,11 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
   // system's cancel key), so Ctrl+Enter, which no browser binds.
   { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
+  // Ctrl+T on a Mac, as in JetBrains IDEs there; no browser binds it.
+  { id: "refactorThis", label: "Refactor this: the language server's refactorings here", keys: "Mod+Alt+Shift+KeyT", mac: "Ctrl+KeyT" },
+  // Ctrl+Alt+T, the JetBrains key, is AltGr+T on Windows, which types a
+  // character; Cmd+Option+T as in JetBrains IDEs on a Mac, which no browser binds.
+  { id: "surroundWith", label: "Surround with: if, for, try, a block, brackets or quotes", keys: "Alt+Shift+KeyT", mac: "Mod+Alt+KeyT" },
   // Ctrl+P, the JetBrains key, is Search here.
   { id: "signatureHelp", label: "Show the parameters of the call", keys: "Mod+Shift+Space" },
   { id: "duplicate", label: "Duplicate the selection, or the line", keys: "Mod+KeyD" },
@@ -278,6 +286,7 @@ const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
  */
 export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = onMac()): string | undefined {
   if (!mac && combo.startsWith("Mod+Alt+")) return "Ctrl+Alt is AltGr on Windows, which types characters.";
+  if (combo.endsWith("+Comma") && combo !== "Mod+Comma") return mac ? "A comma goes with Cmd alone." : "A comma goes with Ctrl alone.";
   if (browser.test(combo)) return "The browser uses that one.";
   if (shell.test(combo)) return "Terminals use that one.";
   const action = shortcutList.find((s) => s.id === id)!;

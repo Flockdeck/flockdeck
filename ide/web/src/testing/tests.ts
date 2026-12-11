@@ -185,14 +185,14 @@ export function failedPicks(nodes: readonly TestNode[]): TestPick[] {
 export const nodeName = (n: TestNode): string => n.name || n.package;
 
 /** What ran a run's tests, as the counts name it. */
-const kindNames: Record<string, string> = { go: "go test", node: "node --test", vitest: "vitest" };
+const kindNames: Record<string, string> = { go: "go test", node: "node --test", vitest: "vitest", pytest: "pytest" };
 
 /** An elapsed time, as the tree shows it. */
 export const elapsedText = (ms: number): string => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`);
 
 /** What the counts say: "3 passed, 1 failed". */
 export function countsText(s: TestSummary | undefined): string {
-  if (!s) return "No tests have run. Run a go test, node --test or vitest configuration from Run configurations, or a Go test from its func.";
+  if (!s) return "No tests have run. Run a go test, node --test, vitest or pytest configuration from Run configurations, or a Go test from its func.";
   const c = s.counts;
   const parts = [c.passed && `${c.passed} passed`, c.failed && `${c.failed} failed`, c.skipped && `${c.skipped} skipped`, c.running && `${c.running} running`].filter(Boolean);
   const said = parts.length ? parts.join(", ") : "No tests";
@@ -242,7 +242,10 @@ function joined(dir: string, name: string): string | undefined {
 }
 
 // go test; node with --test; vitest, alone or through a package manager, but not its other commands.
-const testCommand = /^\s*(?:go\s+test(?:\s|$)|node\s(?:.*\s)?--test(?:\s|$)|(?:(?:npx|bunx|pnpm(?:\s+exec)?|yarn(?:\s+exec)?|npm\s+exec(?:\s+--)?)\s+)?vitest(?:\s|$)(?!\s*(?:bench|related|list|typecheck|init)\b))/;
+/** A pytest command, as the host reads one: pytest, or python -m pytest. */
+export const pytestCommand = /^\s*(?:pytest|(?:python3?|py)\s+-m\s+pytest)(?:\s|$)/;
+
+const testCommand = /^\s*(?:go\s+test(?:\s|$)|pytest(?:\s|$)|(?:python3?|py)\s+-m\s+pytest(?:\s|$)|node\s(?:.*\s)?--test(?:\s|$)|(?:(?:npx|bunx|pnpm(?:\s+exec)?|yarn(?:\s+exec)?|npm\s+exec(?:\s+--)?)\s+)?vitest(?:\s|$)(?!\s*(?:bench|related|list|typecheck|init)\b))/;
 
 /** The lines of a file the editor marks with coverage, if coverage of it is shown. */
 export function spansIn(v: TestsView, checkout: string, path: string): readonly CoverSpan[] | undefined {
@@ -252,7 +255,7 @@ export function spansIn(v: TestsView, checkout: string, path: string): readonly 
 
 /** Whether a run configuration can run with coverage. */
 export function whyNoCoverage(run: Pick<RunConfig, "command">): string | undefined {
-  return whyNoTests(run) || /^\s*node\s/.test(run.command) ? "Coverage runs for go test and vitest configurations." : undefined;
+  return whyNoTests(run) || /^\s*node\s/.test(run.command) || pytestCommand.test(run.command) ? "Coverage runs for go test and vitest configurations." : undefined;
 }
 
 /** A share of statements, as the Tests view shows it: "75.0%". */
@@ -293,7 +296,7 @@ export function byPackage(files: readonly FileCoverage[]): PackageCoverage[] {
 
 /** Whether a run configuration can run in the test runner. The host reads the command again. */
 export function whyNoTests(run: Pick<RunConfig, "command">): string | undefined {
-  return testCommand.test(run.command) ? undefined : "Only a go test, node --test or vitest command runs in the test runner.";
+  return testCommand.test(run.command) ? undefined : "Only a go test, node --test, vitest or pytest command runs in the test runner.";
 }
 
 /** The test function a line of a _test.go file declares, if one. */

@@ -5,7 +5,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, s
 import { syntaxTree } from "@codemirror/language";
 import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPFold, LSPInlayHint, LSPPosition, LSPRange, LSPSignatureHelp, LSPTextEdit } from "../../../../proto/ts/proto.ts";
-import { arrowFocus } from "../../app/arrows.ts";
+import { menuKey } from "../../app/arrows.ts";
 import { comboLabel, editorKey } from "../../settings/model.ts";
 import { isMac } from "../../app/ctx.ts";
 import { serverFolding } from "./folds.ts";
@@ -135,18 +135,31 @@ const fixes = StateField.define<Tooltip | null>({
   provide: (f) => showTooltip.from(f),
 });
 
-function fixMenu(pos: number, list: LSPAction[], on: Intelligence): Tooltip {
+/** Whether a code action is a refactoring: of kind refactor, or refactor.something. */
+export const isRefactor = (a: LSPAction) => a.kind === "refactor" || !!a.kind?.startsWith("refactor.");
+
+/** What a list of code actions is called, and what is said when it is empty. */
+const quickFixes = { label: "Quick fixes", none: "No quick fixes here" };
+const refactorings = { label: "Refactorings", none: "No refactorings here" };
+
+function fixMenu(pos: number, list: LSPAction[], on: Intelligence, what = quickFixes): Tooltip {
   return {
     pos,
     create(view) {
       const dom = document.createElement("div");
       dom.className = "lsp-fixes";
+      // With nothing to choose, a note a screen reader reads out as it is
+      // written, and the focus stays in the editor, where Esc closes it.
+      if (list.length === 0) {
+        dom.setAttribute("role", "status");
+        return { dom, mount: () => void (dom.textContent = what.none) };
+      }
       dom.setAttribute("role", "menu");
+      dom.setAttribute("aria-label", what.label);
       const shut = () => {
         view.dispatch({ effects: setFixes.of(null) });
         view.focus();
       };
-      if (list.length === 0) dom.textContent = "No quick fixes here";
       for (const action of list) {
         const b = dom.appendChild(document.createElement("button"));
         b.type = "button";
@@ -158,14 +171,7 @@ function fixMenu(pos: number, list: LSPAction[], on: Intelligence): Tooltip {
           on.apply(action);
         };
       }
-      dom.onkeydown = (e) => {
-        const items = [...dom.querySelectorAll("button")];
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") arrowFocus(e.key, items, document.activeElement, true);
-        else if (e.key === "Escape" || e.key === "Tab") shut();
-        else return;
-        e.preventDefault();
-        e.stopPropagation();
-      };
+      dom.onkeydown = (e) => void menuKey(e, [...dom.querySelectorAll("button")], shut);
       return { dom, mount: () => dom.querySelector("button")?.focus() };
     },
   };
@@ -322,6 +328,14 @@ export const lspCommands = {
     const [a, b] = from === to && found ? [found.range.start, found.range.end] : [posAt(doc, from), posAt(doc, to)];
     void o.actions(a, b).then((list) => {
       if (view.state.doc === doc) view.dispatch({ effects: setFixes.of(fixMenu(pos, list, o)) });
+    });
+  }),
+  // Refactor This: the server's refactorings of the selection, or at the caret.
+  refactorThis: asking((o, _, pos, view) => {
+    const { from, to } = view.state.selection.main;
+    const doc = view.state.doc;
+    void o.actions(posAt(doc, from), posAt(doc, to)).then((list) => {
+      if (view.state.doc === doc) view.dispatch({ effects: setFixes.of(fixMenu(pos, list.filter(isRefactor), o, refactorings)) });
     });
   }),
   signatureHelp: asking((o, at, pos, view) => askSignature(view, o, at, pos)),

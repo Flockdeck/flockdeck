@@ -1,5 +1,5 @@
 // Package testrun runs tests the way a JetBrains IDE's test runner does: a
-// go test, node --test or vitest run configuration, or one Go test from the
+// go test, node --test, vitest or pytest run configuration, or one Go test from the
 // editor, run with a machine-readable reporter and read into a tree of
 // packages (for JavaScript, files), tests and subtests with their output.
 // The trust rule is the run configurations': an Owner runs what it was shown,

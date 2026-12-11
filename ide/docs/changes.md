@@ -45,6 +45,22 @@ Features:
 - The editor's menu has Comment or uncomment, Join lines and Toggle case,
   with their keys. In a browser tab, where the browser keeps Ctrl+Shift+J
   for its console, the menu is the way to Join lines.
+- The test runner runs pytest: a pytest or python -m pytest
+  configuration has Test beside Run, and its tests list by file, class
+  and test, with each failure's output. Rerun and Rerun failed run tests
+  by their node ids, and a test_ function or Test class in a test_*.py
+  or *_test.py file has a run mark that runs it alone.
+- Refactor This: Ctrl+Alt+Shift+T (Ctrl+T on a Mac) lists the language
+  server's refactorings of the selection, or at the caret, such as
+  extract or inline, without its quick fixes.
+- Settings has a key: Cmd+, on a Mac and Ctrl+, on Windows and Linux,
+  where JetBrains' Ctrl+Alt+S would be AltGr+S. A shortcut can now be
+  Ctrl or Cmd with a comma.
+- Surround with: Alt+Shift+T (Cmd+Option+T on a Mac) lists templates
+  that take the selection, or the caret's line: if, for and a block in
+  Go; if, for, try and a block in TypeScript and JavaScript; if, for,
+  try and with in Python; and brackets and quotes in any file. Their
+  fields fill in with Tab, as a live template's do.
 
 Fixes:
 

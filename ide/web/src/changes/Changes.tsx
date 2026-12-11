@@ -345,7 +345,7 @@ export function ChangesTool() {
         <div class="actions">
           {!app.readOnly && (
             <>
-              <OwnerButton disabledReason={op ? "Finish what is under way first" : changes.length === 0 ? "No changes to stash" : undefined} onClick={() => stash(app, base)}>
+              <OwnerButton disabledReason={op ? "Finish or abort the operation in progress first" : changes.length === 0 ? "No changes to stash" : undefined} onClick={() => stash(app, base)}>
                 Stash...
               </OwnerButton>
               <Button onClick={() => app.open({ kind: "stashes", checkout })}>Stashes</Button>
