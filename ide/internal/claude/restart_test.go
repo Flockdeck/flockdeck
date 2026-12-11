@@ -306,3 +306,24 @@ func TestAForgottenProjectsSessionsGo(t *testing.T) {
 		t.Errorf("started %v again", startedIDs(terms))
 	}
 }
+
+// "Stop every session and quit", or a signal, ends the sessions for good: the
+// next host starts none of them again, not even one resumed by a restart.
+func TestAQuitStartsNoSessionAgain(t *testing.T) {
+	f := newFixture(t)
+	lead := f.start(t, proto.SessionStartParams{Name: "lead"})
+	f.Stop()
+	f.terms.started[0].Close()
+	again, _ := f.reopen(t)
+	again.StartAgain(context.Background())
+	if sessionOf(t, again, lead.ID).State != proto.StateStarting {
+		t.Fatal("the restart did not start the session again")
+	}
+
+	again.Quit()
+	third, terms := f.reopen(t)
+	third.StartAgain(context.Background())
+	if got := startedIDs(terms); len(got) != 0 {
+		t.Fatalf("a quit host's next start started %v", got)
+	}
+}

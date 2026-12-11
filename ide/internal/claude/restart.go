@@ -14,6 +14,20 @@ import (
 // it starts, so a host with many sessions does not start them all at once.
 const startAgainWait = 30 * time.Second
 
+// Quit is called as the host stops on purpose, from "Stop every session and
+// quit" or a signal, before its terminals close. The sessions end with it and
+// the next host starts none of them again; only a restart, for an update say,
+// brings them back.
+func (m *Manager) Quit() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stopping, m.quit = true, true
+	for _, s := range m.sessions {
+		s.resume = false
+	}
+	m.save()
+}
+
 // Stop is called as the host stops, before its terminals close. The sessions
 // whose processes end then stay saved as running.
 func (m *Manager) Stop() {

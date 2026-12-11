@@ -152,6 +152,7 @@ type Manager struct {
 	mu       sync.Mutex
 	sessions []*session
 	stopping bool // the host is stopping, and the processes end with it
+	quit     bool // the host was quit: no session is saved as running
 	stats    sampler
 	requests []*request // oldest first; memory only
 	screens  screenBudget
@@ -206,7 +207,7 @@ func (m *Manager) save() {
 		x := s.Session
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
-		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
+		live := !m.quit && !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
 		list = append(list, saved{Session: x, Live: live})
 	}
 	if err := statefile.Save(m.savedPath(), list); err != nil {

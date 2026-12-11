@@ -157,6 +157,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	// Run after the host has stopped: a signal stops it as a quit does.
 	defer quitIfSignalled(ctx, dir)
+	signals := ctx
 	ctx, end := context.WithCancel(ctx)
 	defer end()
 	ln, err := listenLoopback(*addr)
@@ -263,9 +264,15 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	// Before the terminals close, so the sessions running now stay saved as
-	// running.
-	defer sessions.Stop()
+	// Before the terminals close. A restart, for an update say, keeps the
+	// sessions running now saved as running; a signal stops them as a quit does.
+	defer func() {
+		if signals.Err() != nil {
+			sessions.Quit()
+			return
+		}
+		sessions.Stop()
+	}()
 	projects.WhenForgotten(sessions.ForgetProject)
 	claude.Register(host, sessions)
 	team.Bind(sessions)
@@ -356,7 +363,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	updates = hostctl.Updates{
 		Updater: updater, Sessions: count, Local: trust.IsLocal, Record: devices.Record,
 		// Marked first, so that an open window leaves the host stopped.
-		Quit: func() { _ = desk.MarkQuit(dir); end() },
+		Quit: func() { _ = desk.MarkQuit(dir); sessions.Quit(); end() },
 	}
 	hostctl.RegisterUpdates(host, version, updates)
 	go hostctl.Daily(ctx, updater,

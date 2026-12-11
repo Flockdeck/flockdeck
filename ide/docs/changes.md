@@ -105,7 +105,8 @@ Fixes:
   process until each was resumed by hand. They start one at a time, each
   in the permission mode it was last in. A session whose process had
   ended on its own stays stopped, and so does one whose project is closed
-  or whose folder is gone.
+  or whose folder is gone. Stop every session and quit, or a signal such
+  as Ctrl+C, stops them for good: the next start brings none back.
 - Helpers and sessions no longer wait at Claude Code's "is this a folder
   you trust?" question when they start. Attached images are kept in the
   session's own checkout, under `.flockdeck/attachments`, which a
