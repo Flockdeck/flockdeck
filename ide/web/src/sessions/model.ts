@@ -41,6 +41,9 @@ export function processLine(s: SessionStats): string {
   return `${cpu}memory ${Math.round(s.memory / (1 << 20))} MB, ${plural(s.processes, "process", "processes")}`;
 }
 
+/** The heading of what a session did on its branch. */
+export const branchTitle = (s: Pick<Session, "name">) => `${s.name} on its branch`;
+
 export const checkoutName = (s: Pick<Session, "checkout">) => visible(s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "");
 
 /** A file's breadcrumb. One from a worktree names it, so it does not read as the project folder's copy. */
