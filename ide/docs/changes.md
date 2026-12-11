@@ -12,6 +12,9 @@ Fixes:
 
 - Blame works in a repository of SHA-256 objects. It read only 40
   character commit ids, and showed no commits there.
+- In a repository of SHA-256 objects, the first commit opens with its
+  files, and a file's diff or patch before the first commit shows. git
+  refused the SHA-1 empty tree they were compared with.
 
 ## v1.0.10 (11 December 2026)
 

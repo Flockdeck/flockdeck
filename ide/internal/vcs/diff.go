@@ -23,8 +23,14 @@ const (
 var diffArgs = []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
 	"--ignore-submodules=dirty", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--relative"}
 
-// emptyTree is what a diff is against before the first commit.
-const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+// emptyTree is what a diff is against before the first commit: the id of a
+// tree with nothing in it, which depends on the repository's object format.
+func emptyTree(ctx context.Context, dir string) string {
+	if out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--show-object-format"); err == nil && strings.TrimSpace(out) == "sha256" {
+		return "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+	}
+	return "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+}
 
 // Side is which two states of a path a diff compares.
 type Side int
@@ -78,7 +84,7 @@ func diffText(ctx context.Context, dir, path string, side Side) (string, error) 
 		args = append(args, "--cached")
 	case side == Unstaged:
 	case st.Head == "":
-		args = append(args, emptyTree)
+		args = append(args, emptyTree(ctx, dir))
 	default:
 		args = append(args, "HEAD")
 	}

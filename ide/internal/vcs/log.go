@@ -261,7 +261,7 @@ func Show(ctx context.Context, dir, rev string) (proto.CommitDetail, error) {
 	if res.CommitInfo, res.Body, err = commitWithMessage(ctx, dir, id); err != nil {
 		return res, err
 	}
-	res.Files, res.Truncated, err = changedBetween(ctx, dir, parentOf(res.CommitInfo), res.ID)
+	res.Files, res.Truncated, err = changedBetween(ctx, dir, parentOf(ctx, dir, res.CommitInfo), res.ID)
 	return res, err
 }
 
@@ -281,9 +281,9 @@ func commitWithMessage(ctx context.Context, dir, id string) (proto.CommitInfo, s
 
 // parentOf is what a commit is compared with: its first parent, or the empty
 // tree for a first commit.
-func parentOf(c proto.CommitInfo) string {
+func parentOf(ctx context.Context, dir string, c proto.CommitInfo) string {
 	if len(c.Parents) == 0 {
-		return emptyTree
+		return emptyTree(ctx, dir)
 	}
 	return c.Parents[0]
 }
@@ -360,7 +360,7 @@ func CommitDiff(ctx context.Context, dir, rev, path string) (proto.DiffResult, e
 	if !found {
 		return res, nil
 	}
-	args := append(append([]string(nil), diffArgs...), parentOf(d.CommitInfo), d.ID, "--", literal(path))
+	args := append(append([]string(nil), diffArgs...), parentOf(ctx, dir, d.CommitInfo), d.ID, "--", literal(path))
 	if from != "" {
 		args = append(args, literal(from))
 	}
