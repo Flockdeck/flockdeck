@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -92,17 +93,39 @@ func OpenProjects(dir string) (*Projects, error) {
 	return p, nil
 }
 
-// save writes list and keeps it only if that worked.
-func (p *Projects) save(list []proto.Project) error {
-	raw, err := json.Marshal(list)
-	if err != nil {
+// write saves config.json with the keys in set changed, and keeps the change
+// only if that worked. Changing p.all first and saving after left a change
+// that failed to save in p.all, where the next save of any key wrote it.
+func (p *Projects) write(set map[string]any) error {
+	all := maps.Clone(p.all)
+	for key, v := range set {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		all[key] = raw
+	}
+	if err := statefile.Save(p.path, all); err != nil {
 		return err
 	}
-	p.all["projects"] = raw
-	if err := statefile.Save(p.path, p.all); err != nil {
+	p.all = all
+	return nil
+}
+
+// save writes list, and closed when it is not nil, and keeps them only if
+// that worked.
+func (p *Projects) save(list, closed []proto.Project) error {
+	set := map[string]any{"projects": list}
+	if closed != nil {
+		set["closedProjects"] = closed
+	}
+	if err := p.write(set); err != nil {
 		return err
 	}
 	p.list = list
+	if closed != nil {
+		p.closed = closed
+	}
 	return nil
 }
 
@@ -121,23 +144,9 @@ func (p *Projects) Value(key string, v any) error {
 // SetValue writes another key of config.json. The projects' own keys are not
 // set this way.
 func (p *Projects) SetValue(key string, v any) error {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	before, had := p.all[key]
-	p.all[key] = raw
-	if err := p.save(p.list); err != nil {
-		if had {
-			p.all[key] = before
-		} else {
-			delete(p.all, key)
-		}
-		return err
-	}
-	return nil
+	return p.write(map[string]any{key: v})
 }
 
 // List returns the projects in the order they were first opened.
@@ -202,12 +211,7 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 	}
 	if i := slices.IndexFunc(p.closed, func(x proto.Project) bool { return sameDir(x.Root, root) }); i >= 0 {
 		x := p.closed[i]
-		before := p.closed
-		if err := p.setClosed(slices.Delete(slices.Clone(p.closed), i, i+1)); err != nil {
-			return proto.Project{}, err
-		}
-		if err := p.save(append(slices.Clone(p.list), x)); err != nil {
-			p.closed = before
+		if err := p.save(append(slices.Clone(p.list), x), slices.Delete(slices.Clone(p.closed), i, i+1)); err != nil {
 			return proto.Project{}, err
 		}
 		return x, nil
@@ -216,7 +220,7 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 		ID: id.New(8), Name: filepath.Base(root), Root: root,
 		OpenedAt: time.Now().UTC().Format(time.RFC3339),
 	}
-	return x, p.save(append(slices.Clone(p.list), x))
+	return x, p.save(append(slices.Clone(p.list), x), nil)
 }
 
 // Rename changes a project's name, not its folder.
@@ -233,7 +237,7 @@ func (p *Projects) Rename(id, name string) (proto.Project, error) {
 	}
 	list := slices.Clone(p.list)
 	list[i].Name = name
-	return list[i], p.save(list)
+	return list[i], p.save(list, nil)
 }
 
 // SetModel keeps the model a project's sessions start with.
@@ -246,7 +250,7 @@ func (p *Projects) SetModel(id, model string) (proto.Project, error) {
 	}
 	list := slices.Clone(p.list)
 	list[i].Model = model
-	return list[i], p.save(list)
+	return list[i], p.save(list, nil)
 }
 
 // SetSpawnAsk keeps whether a project's spawns ask the user.
@@ -259,17 +263,7 @@ func (p *Projects) SetSpawnAsk(id string, ask bool) (proto.Project, error) {
 	}
 	list := slices.Clone(p.list)
 	list[i].SpawnUnasked = !ask
-	return list[i], p.save(list)
-}
-
-// setClosed changes what the next save writes under "closedProjects".
-func (p *Projects) setClosed(closed []proto.Project) error {
-	raw, err := json.Marshal(closed)
-	if err != nil {
-		return err
-	}
-	p.all["closedProjects"], p.closed = raw, closed
-	return nil
+	return list[i], p.save(list, nil)
 }
 
 // Close takes a project off the list. Nothing on disk or running changes.
@@ -294,10 +288,7 @@ func (p *Projects) close(id string) ([]proto.Project, func(string), error) {
 	}
 	closed := append(slices.Clone(p.closed), p.list[i])
 	cut := max(0, len(closed)-maxClosed)
-	if err := p.setClosed(closed[cut:]); err != nil {
-		return nil, nil, err
-	}
-	if err := p.save(slices.Delete(slices.Clone(p.list), i, i+1)); err != nil {
+	if err := p.save(slices.Delete(slices.Clone(p.list), i, i+1), closed[cut:]); err != nil {
 		return nil, nil, err
 	}
 	return closed[:cut], p.forgotten, nil

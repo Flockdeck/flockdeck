@@ -56,6 +56,12 @@ func TestHasBearer(t *testing.T) {
 	if !HasBearer(r, "secret") || HasBearer(r, "other") {
 		t.Error("the token is not compared")
 	}
+	for _, header := range []string{"secret", "Basic secret", "Bearer  secret", "bearer secret"} {
+		r.Header.Set("Authorization", header)
+		if HasBearer(r, "secret") {
+			t.Errorf("%q was taken as the bearer token", header)
+		}
+	}
 	r.Header.Del("Authorization")
 	if HasBearer(r, "") {
 		t.Error("an empty token matched a request without one")

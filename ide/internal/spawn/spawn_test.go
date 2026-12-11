@@ -175,6 +175,30 @@ func TestOnlySpawningRolesAndAFewAtOnce(t *testing.T) {
 	}
 }
 
+// An answer that comes as the question times out either counts or is refused:
+// it is never accepted, and recorded as allowed, for a helper that was not
+// started.
+func TestAnAnswerAtTheTimeoutIsNeverAcceptedAndIgnored(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), false)
+	team.askFor = time.Millisecond
+	var approved error
+	team.timedOut = func() {
+		p := team.Tree().Pending
+		if len(p) != 1 {
+			t.Fatalf("pending %+v", p)
+		}
+		approved = team.Approve(p[0].ID, true)
+	}
+	_, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x"})
+	started := len(f.started) == 1
+	if approved == nil && !started {
+		t.Errorf("Approve succeeded but the helper was refused: %v", err)
+	}
+	if approved != nil && started {
+		t.Errorf("the helper started though Approve said %v", approved)
+	}
+}
+
 func TestASpawnAsksFirst(t *testing.T) {
 	team, f := newTeam(t, t.TempDir(), false)
 	answer := func(allow bool) {
@@ -275,6 +299,17 @@ func TestSilenceIsUnknown(t *testing.T) {
 	}
 	if team.Handover("lead") != "" || team.Tree().Helpers[0].State != proto.StateUnknown || id == "" {
 		t.Fatalf("%+v", team.Tree())
+	}
+}
+
+// The session id goes into the URL's query as it is, so one that could add a
+// parameter of its own, or none at all, stops the server before it starts.
+func TestMCPRefusesASessionIDThatIsNotAnID(t *testing.T) {
+	for _, session := range []string{"", "lead&hold=1", "lead#x", "-lead", "a b"} {
+		code := RunMCP(context.Background(), []string{"--endpoint", "http://127.0.0.1:1/spawn", "--session", session}, strings.NewReader(""), io.Discard, io.Discard)
+		if code != 2 {
+			t.Errorf("session %q: exit %d, want 2", session, code)
+		}
 	}
 }
 
@@ -716,4 +751,64 @@ func TestADamagedRolesFileIsSetAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	movedAside()
+}
+
+// However the helpers are spread over sessions, no more than maxAll run on
+// the computer at once, and one that exits frees its place.
+func TestNoMoreThanMaxAllHelpersRunInAll(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	leads := []proto.Session{lead}
+	for i := 1; len(leads)*maxChildren <= maxAll; i++ {
+		l := lead
+		l.ID, l.LaunchID = fmt.Sprint("lead", i), fmt.Sprint("L", i)
+		leads = append(leads, l)
+	}
+	f.mu.Lock()
+	f.list = append([]proto.Session{}, leads...)
+	f.mu.Unlock()
+	started, refused := 0, 0
+	for _, l := range leads {
+		for range maxChildren {
+			if _, err := team.Spawn(context.Background(), l, SpawnArgs{Task: "x"}); err != nil {
+				if !strings.Contains(err.Error(), "on this computer") {
+					t.Fatal(err)
+				}
+				refused++
+			} else {
+				started++
+			}
+		}
+	}
+	if started != maxAll || refused == 0 {
+		t.Fatalf("%d started and %d refused, want %d started", started, refused, maxAll)
+	}
+	f.mu.Lock()
+	f.list[len(leads)].State, f.list[len(leads)].PID = proto.StateExited, 0 // the first helper
+	f.mu.Unlock()
+	if _, err := team.Spawn(context.Background(), leads[len(leads)-1], SpawnArgs{Task: "x"}); err != nil {
+		t.Errorf("a place freed by an exit: %v", err)
+	}
+}
+
+// A task or branch name the user would be shown differently from what runs,
+// or one too long or empty, is refused before anything is asked or started.
+func TestASpawnsInputIsCheckedFirst(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), false)
+	team.askFor = time.Millisecond // a check that let one through would ask
+	for name, a := range map[string]SpawnArgs{
+		"empty task":         {Task: "  "},
+		"long task":          {Task: strings.Repeat("x", maxTask+1)},
+		"hidden in the task": {Task: "fix it‮"},
+		"hidden in a branch": {Task: "x", Worktree: "a​b"},
+		"long branch":        {Task: "x", Worktree: strings.Repeat("b", 201)},
+		"not a model":        {Task: "x", Model: "opus; rm -rf /"},
+		"not a role":         {Task: "x", Role: "nobody"},
+	} {
+		if _, err := team.Spawn(context.Background(), lead, a); err == nil {
+			t.Errorf("%s was taken", name)
+		}
+	}
+	if asked := f.askedOf(); len(asked) != 0 || len(f.started) != 0 {
+		t.Errorf("asked %v, started %v", asked, f.started)
+	}
 }

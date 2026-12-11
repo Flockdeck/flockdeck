@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 )
 
 // Path is where the host serves the tools.
@@ -115,8 +116,9 @@ func RunMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	// The token must not leave this computer.
-	if !api.LoopbackEndpoint(*endpoint) {
+	// The token must not leave this computer, and the session goes into the
+	// URL's query as it is.
+	if !api.LoopbackEndpoint(*endpoint) || !id.Valid(*session) {
 		return 2
 	}
 	url := *endpoint + "?session=" + *session

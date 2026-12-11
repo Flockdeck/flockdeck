@@ -90,7 +90,9 @@ func (w *Watcher) Watch(c proto.CheckoutParams, dir string, held context.Context
 }
 
 // Seen adds a folder a client has listed or read a file of, if its checkout is
-// being watched.
+// being watched. A folder in git's own is not: what changes are reported to
+// every client of the checkout, watching devices included, which may not read
+// there.
 func (w *Watcher) Seen(c proto.CheckoutParams, folder string) {
 	if folder == "." {
 		folder = ""
@@ -98,7 +100,7 @@ func (w *Watcher) Seen(c proto.CheckoutParams, folder string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	t := w.trees[c]
-	if t == nil || len(t.folders) >= maxWatched {
+	if t == nil || len(t.folders) >= maxWatched || folder != "" && InGit(t.dir, folder) {
 		return
 	}
 	if _, ok := t.folders[folder]; ok {

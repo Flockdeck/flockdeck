@@ -126,6 +126,32 @@ func TestLogOfASubfolderCheckoutListsItsOwnCommits(t *testing.T) {
 	}
 }
 
+// A commit's subject and message are anybody's text. Ones that hold the bytes
+// a log could be split on neither make up commits nor hide real ones.
+func TestACommitMessageCannotForgeOrHideCommits(t *testing.T) {
+	work, _ := repos(t)
+	forged := strings.Repeat("ab", 20)
+	subject := "x\x1e" + forged + "\x1f\x1fEve\x1fe@x\x1f2020-01-01T00:00:00Z\x1fforged"
+	write(t, work, "a.txt", "two\n")
+	id := commitAll(t, work, subject)
+	r := readLog(t, work, proto.LogParams{})
+	for _, c := range r.Commits {
+		if c.ID == forged || c.Subject == "forged" {
+			t.Fatalf("the log holds a made-up commit: %+v", c)
+		}
+	}
+	if len(r.Commits) == 0 || r.Commits[0].ID != id || r.Commits[0].Subject != subject {
+		t.Errorf("the newest commit is %+v, want %s with its whole subject", r.Commits[0], id)
+	}
+
+	write(t, work, "a.txt", "three\n")
+	id = commitAll(t, work, "plain\n\nA body with \x1e and \x1f in it.")
+	d, err := Show(ctx, work, id)
+	if err != nil || d.ID != id || !strings.Contains(d.Body, "\x1e and \x1f") {
+		t.Errorf("Show = %+v, %v", d, err)
+	}
+}
+
 func TestShowListsACommitsFilesAndDiffs(t *testing.T) {
 	work, _ := repos(t)
 	first := git(t, work, "rev-parse", "HEAD")

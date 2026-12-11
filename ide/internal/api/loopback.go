@@ -10,10 +10,11 @@ import (
 )
 
 // HasBearer reports whether the request carries token in its Authorization
-// header, compared in constant time. An empty token matches nothing.
+// header as "Bearer <token>", compared in constant time. An empty token
+// matches nothing, and neither does a header without the "Bearer " scheme.
 func HasBearer(r *http.Request, token string) bool {
-	given, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	return token != "" && subtle.ConstantTimeCompare([]byte(given), []byte(token)) == 1
+	given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return ok && token != "" && subtle.ConstantTimeCompare([]byte(given), []byte(token)) == 1
 }
 
 // LoopbackEndpoint reports whether a URL handed to a child process points at
