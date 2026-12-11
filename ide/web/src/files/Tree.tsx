@@ -27,6 +27,7 @@ import { useRoving, type AllRows } from "../app/roving.ts";
 import { Windowed, type WindowControl } from "../app/windowed.tsx";
 import { lineKey, treeLines, type Edit, type TreeLine } from "./treerows.ts";
 import { plural, visible } from "../app/text.ts";
+import { folderMask } from "../search/mask.ts";
 
 /** What a row being dragged carries, so a drop from outside the tree is not taken for one. */
 const dragType = "application/x-flockdeck-path";
@@ -385,6 +386,11 @@ export function FileTree() {
       : []),
     ...(!dir ? [{ label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), checkout, path)) }] : []),
   ]);
+  // Find in files, reading only the folder's files.
+  const findInFolder = (dir: string): MenuItem[] => {
+    const mask = folderMask(dir);
+    return mask ? [{ label: "Find in folder...", run: () => app.store.set({ command: { chip: "Text in files", mask } }) }] : [];
+  };
   const items = (path: string, entry: Entry | undefined): MenuItem[] => {
     const dir = !entry ? "" : entry.kind === "dir" ? path : dirOf(path);
     const disabled = app.readOnly;
@@ -424,6 +430,7 @@ export function FileTree() {
       ...(entry && entry.kind !== "dir"
         ? fileHistoryItems((t) => app.open(t), checkout, path)
         : [
+            ...findInFolder(dir),
             { label: "Show history for this folder", run: () => app.open({ kind: "folderHistory", path: dir, checkout }) },
             { label: "Show git history", run: () => app.open({ kind: "gitLog", checkout, ...(dir && { path: dir, folder: true }) }) },
           ]),

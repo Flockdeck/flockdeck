@@ -142,7 +142,7 @@ export function CommandBox() {
   const [caseSensitive, setCase] = useState(false);
   const [regex, setRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
-  const [mask, setMask] = useMask(projectId);
+  const [mask, setMask] = useMask(projectId, command?.mask);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState<SearchState>("done");
   const field = useRef<HTMLInputElement>(null);

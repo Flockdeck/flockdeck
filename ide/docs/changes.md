@@ -62,6 +62,10 @@ Fixes:
 - Comment keys in the editor, as in JetBrains IDEs: Ctrl+/ (Cmd+/)
   comments or uncomments the lines, and Ctrl+Shift+/ (Cmd+Option+/ on a
   Mac) puts a block comment round the selection or takes it away.
+- Find in folder..., on a folder in the file tree, opens Find in files
+  reading only that folder's files: the file mask starts as the folder,
+  and the project's kept mask is left as it was until the field is
+  changed.
 
 ## v1.0.11 (11 December 2026)
 

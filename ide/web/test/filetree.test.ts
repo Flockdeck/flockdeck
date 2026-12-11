@@ -10,6 +10,9 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { FileTree } from "../src/files/Tree.tsx";
+import { CommandBox } from "../src/search/CommandBox.tsx";
+import { folderMask } from "../src/search/mask.ts";
+import { MaxMaskBytes } from "../../proto/ts/proto.ts";
 import { tabMenu } from "../src/app/TabStrip.tsx";
 import { copyName, droppable, folderPath, treeCopyKey } from "../src/files/ops.ts";
 import { fileName, goPackage, starters } from "../src/files/newfile.ts";
@@ -258,4 +261,22 @@ test("a burst of changes on disk reads each open folder at most twice and redraw
   // Before, each change read all four folders and drew all 60 rows again.
   assert.ok(reads() - before <= 2 * 4, `${reads() - before} folder reads for 10 changes`);
   assert.equal(drawn.get("FileLine") ?? 0, 10, "only the ten files whose size changed are drawn again");
+});
+
+test("Find in folder opens Find in files on the folder's files, and leaves the project's kept mask be", { timeout: 20000 }, async (t) => {
+  assert.equal(folderMask("lib"), "lib/");
+  assert.equal(folderMask("/src/api/"), "src/api/");
+  assert.equal(folderMask(""), undefined, "the top is every file, no mask");
+  assert.equal(folderMask("a,b"), undefined, "a comma would split the mask");
+  assert.equal(folderMask("!x"), undefined, "a leading ! would leave the folder out");
+  assert.equal(folderMask("x".repeat(MaxMaskBytes)), undefined);
+
+  const { app, view } = await setup(t);
+  app.storage.setItem(`flockdeck.searchMask.${app.state.projectId}`, "*.go");
+  await choose(view.root, "lib", "Find in folder...");
+  assert.deepEqual(app.state.command, { chip: "Text in files", mask: "lib/" });
+  const box = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => box.unmount());
+  assert.equal(box.root.querySelector<HTMLInputElement>("input[aria-label='File mask']")!.value, "lib/");
+  assert.equal(app.storage.getItem(`flockdeck.searchMask.${app.state.projectId}`), "*.go", "the kept mask is not changed until the field is");
 });
