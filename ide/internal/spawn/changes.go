@@ -66,7 +66,7 @@ func (Git) Changes(dir, base string) (branch string, commits, files []string) {
 		branch = l[0]
 	}
 	if base != "" {
-		commits = append(commits, split("\n", true, "log", "--format=%h %s", base+"..HEAD", "--")...)
+		commits = append(commits, split("\n", true, "log", "--no-show-signature", "--format=%h %s", base+"..HEAD", "--")...)
 		// --no-renames: a moved or replaced file is listed under the name it
 		// left as well, so a deletion is not hidden from the reviewer.
 		diff := []string{"diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", base}

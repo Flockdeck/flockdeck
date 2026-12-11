@@ -812,3 +812,20 @@ func TestASpawnsInputIsCheckedFirst(t *testing.T) {
 		t.Errorf("asked %v, started %v", asked, f.started)
 	}
 }
+
+// Listing a helper's commits checks no signatures: with log.showSignature
+// set, git would run the gpg.program the repository names on a signed one.
+func TestGitListsCommitsWithoutCheckingSignatures(t *testing.T) {
+	root, g := t.TempDir(), Git{}
+	gittest.Run(t, root, "init", "-q", "-b", "main")
+	gittest.Run(t, root, "commit", "-q", "--allow-empty", "-m", "init")
+	base := g.Head(context.Background(), root)
+	_, marker := gittest.SignedHead(t, root)
+	_, commits, _ := g.Changes(root, base)
+	if len(commits) != 1 || !strings.HasSuffix(commits[0], " signed") {
+		t.Fatalf("commits %q", commits)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("listing the commits ran the repository's gpg.program")
+	}
+}

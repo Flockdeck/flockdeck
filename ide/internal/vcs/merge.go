@@ -70,7 +70,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 	case s.Commits == 0:
 		s.Blocked = "There is nothing to merge."
 	}
-	if s.Subject, err = line(ctx, from, "log", "-1", "--format=%s", s.Commit, "--"); err != nil {
+	if s.Subject, err = line(ctx, from, "log", "-1", "--no-show-signature", "--format=%s", s.Commit, "--"); err != nil {
 		return s, err
 	}
 	span := s.IntoCommit + "..." + s.Commit
