@@ -2,7 +2,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { alignedLine, hasMarkers, hunks, keep, panes } from "../src/conflict/model.ts";
+import { alignedLine, hasMarkers, hunks, keep, panes, sideName } from "../src/conflict/model.ts";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -162,4 +162,11 @@ test("Ctrl+F7 and Ctrl+Shift+F7 go to the next and previous conflict, and Apply 
   await settled(() => button(view.root, "Apply").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, undefined);
+});
+
+test("a side's name from the marker line shows its hidden characters spelled out", () => {
+  const [h] = hunks("<<<<<<< main‮\na\n=======\nb\n>>>>>>> feature\n");
+  assert.equal(sideName(h, "ours"), "main\\u{202e}");
+  assert.equal(sideName(h, "theirs"), "feature");
+  assert.equal(sideName(undefined, "theirs"), "theirs");
 });

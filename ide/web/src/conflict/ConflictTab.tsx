@@ -10,7 +10,7 @@ import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
 import { MergeEditor } from "../editor/views.ts";
 import { fileKey } from "../files/buffers.ts";
-import { hasMarkers, hunks, keep, type Kept } from "./model.ts";
+import { hasMarkers, hunks, keep, sideName, type Kept } from "./model.ts";
 import { BlockColumns } from "./BlockColumns.tsx";
 import { comboLabel, editorKey, onMac } from "../settings/model.ts";
 import "./conflict.css";
@@ -142,7 +142,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     setAt(block);
     setGo((g) => g + 1);
   };
-  const names: [string, string] = [found[0]?.oursName || "ours", found[0]?.theirsName || "theirs"];
+  const names: [string, string] = [sideName(found[0], "ours"), sideName(found[0], "theirs")];
 
   return (
     <div class="file-tab merge-editor">

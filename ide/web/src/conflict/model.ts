@@ -1,5 +1,7 @@
 // The conflicts git marked in a file's text.
 
+import { visible } from "../app/text.ts";
+
 export interface Hunk {
   /** Offsets of the whole marked block in the text, end exclusive. */
   start: number;
@@ -57,6 +59,11 @@ export function hunks(text: string): Hunk[] {
 export const hasMarkers = (text: string): boolean => text.split("\n").some((l) => marker(l, "<<<<<<<") || marker(l, "|||||||") || marker(l, ">>>>>>>"));
 
 /** Which lines of a block to keep: one side, what both started from, or both sides. */
+/** A side's name as git wrote it on its marker line, with hidden characters
+ * spelled out: whoever writes the file chooses it. */
+export const sideName = (h: Hunk | undefined, side: "ours" | "theirs"): string =>
+  visible(side === "ours" ? h?.oursName || "ours" : h?.theirsName || "theirs");
+
 export type Kept = "ours" | "base" | "theirs" | "both";
 
 export function keep(text: string, h: Hunk, side: Kept): string {

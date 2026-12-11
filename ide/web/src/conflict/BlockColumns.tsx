@@ -1,16 +1,16 @@
 // One conflict block in columns: yours, what both started from when git
 // wrote it, and theirs, each with Keep.
 import { Button } from "../controls/index.ts";
-import type { Hunk, Kept } from "./model.ts";
+import { sideName, type Hunk, type Kept } from "./model.ts";
 
 const keepLabel: Record<Kept, string> = { ours: "Keep yours", base: "Keep the original", theirs: "Keep theirs", both: "Keep both" };
 
 /** The columns of block n. why, when set, is why Keep cannot be used. */
 export function BlockColumns({ hunk, n, take, why }: { hunk: Hunk; n: number; take: (side: Kept) => void; why?: string | undefined }) {
   const columns: { side: Kept; title: string; text: string }[] = [
-    { side: "ours", title: `${hunk.oursName || "ours"} (yours)`, text: hunk.ours },
+    { side: "ours", title: `${sideName(hunk, "ours")} (yours)`, text: hunk.ours },
     ...(hunk.base !== undefined ? [{ side: "base" as const, title: "Before both changes", text: hunk.base }] : []),
-    { side: "theirs", title: `${hunk.theirsName || "theirs"} (theirs)`, text: hunk.theirs },
+    { side: "theirs", title: `${sideName(hunk, "theirs")} (theirs)`, text: hunk.theirs },
   ];
   return (
     <div class={"conflict-sides" + (columns.length === 3 ? " is-three" : "")} role="group" aria-label={`Block ${n + 1}, line ${hunk.line}`}>
