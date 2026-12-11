@@ -435,7 +435,7 @@ func Register(srv *api.Server, m *Manager) {
 		return m.Stats(), nil
 	}))
 	srv.Handle("sessions.attachImage", api.Func(func(ctx context.Context, c *api.Conn, p proto.AttachImageParams) (proto.AttachImageResult, error) {
-		path, err := m.imagePath(p)
+		checkout, path, err := m.imagePath(p)
 		if err != nil {
 			return proto.AttachImageResult{}, err
 		}
@@ -445,7 +445,7 @@ func Register(srv *api.Server, m *Manager) {
 		if err != nil {
 			return proto.AttachImageResult{}, err
 		}
-		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, path, p.Size) }, release)
+		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, checkout, path, p.Size) }, release)
 		if err != nil {
 			release()
 		}

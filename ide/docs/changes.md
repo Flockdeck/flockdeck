@@ -62,6 +62,12 @@ Features:
 
 Fixes:
 
+- Helpers and sessions no longer wait at Claude Code's "is this a folder
+  you trust?" question when they start. Attached images are kept in the
+  session's own checkout, under `.flockdeck/attachments`, which a
+  `.gitignore` inside it keeps out of git, and no other folder is added.
+  A session or helper started on a new branch gets copies of the images
+  its prompt or task names, in its worktree.
 - Staging, unstaging or reverting tens of thousands of changed files at
   once no longer keeps the host busy for seconds to match them up.
 - Blame works in a repository of SHA-256 objects. It read only 40

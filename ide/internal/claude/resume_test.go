@@ -36,7 +36,7 @@ func TestResumeAndEarlier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.ID != "aaaa" || s.Name != "Add a retry button" || !slices.Equal(f.terms.started[0].spec.Argv[3:5], []string{"--resume", "aaaa"}) {
+	if s.ID != "aaaa" || s.Name != "Add a retry button" || !slices.Equal(f.terms.started[0].spec.Argv[1:3], []string{"--resume", "aaaa"}) {
 		t.Errorf("%+v %v", s, f.terms.started[0].spec.Argv)
 	}
 	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"}); err != nil || len(f.terms.started) != 1 {
