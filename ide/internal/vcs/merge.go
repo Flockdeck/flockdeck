@@ -249,7 +249,7 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 	}
 	message := "Merge branch '" + s.Branch + "' into " + s.Into
 	// Merged by commit id, so that what runs is what was shown.
-	left, err := stopped(ctx, into, gitx.WriteIndex(into, "", "merge", "--no-ff", "--no-edit", "-m", message, commit))
+	left, err := mayConflict(ctx, into, "merge", "--no-ff", "--no-edit", "-m", message, commit)
 	if err != nil {
 		return res, err
 	}

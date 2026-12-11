@@ -100,7 +100,7 @@ func Unstash(ctx context.Context, dir, id string, keep bool) (proto.OperationRes
 	if _, err := stashRef(ctx, dir, id); err != nil {
 		return none, err
 	}
-	res, err := stopped(ctx, dir, gitx.WriteIndex(dir, "", "stash", "apply", id))
+	res, err := mayConflict(ctx, dir, "stash", "apply", id)
 	if err != nil || keep || len(res.Conflicts) > 0 {
 		return res, err
 	}

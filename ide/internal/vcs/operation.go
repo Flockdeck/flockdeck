@@ -74,6 +74,13 @@ func stopped(ctx context.Context, dir string, err error) (proto.OperationResult,
 	return proto.OperationResult{}, gitFailed(err)
 }
 
+// mayConflict runs a git command that can stop for conflicts, and says how it
+// ended. Each conflict block also holds the lines both sides started from, so
+// that the conflict view can show all three.
+func mayConflict(ctx context.Context, dir string, args ...string) (proto.OperationResult, error) {
+	return stopped(ctx, dir, gitx.WriteIndex(dir, "", append([]string{"-c", "merge.conflictStyle=diff3"}, args...)...))
+}
+
 // Abort puts the checkout back as it was before the operation under way.
 func Abort(ctx context.Context, dir string) error {
 	if err := writesFiles(ctx, dir); err != nil {
@@ -101,7 +108,7 @@ func Continue(ctx context.Context, dir string) (proto.OperationResult, error) {
 	} else if len(list.Files) > 0 {
 		return proto.OperationResult{}, coded(proto.CodeConflict, list.Files[0].Path+" has an unresolved conflict")
 	}
-	return stopped(ctx, dir, gitx.WriteIndex(dir, "", steps[op].continued...))
+	return mayConflict(ctx, dir, steps[op].continued...)
 }
 
 // CherryPick applies the changes of one commit to the checkout's branch as a
@@ -137,7 +144,7 @@ func applyCommit(ctx context.Context, dir, commit string, op proto.Operation) (p
 		return none, coded(proto.CodeInvalid, "a merge commit cannot be used for a "+string(op))
 	}
 	// A full id: neither command takes --end-of-options.
-	res, err := stopped(ctx, dir, gitx.WriteIndex(dir, "", string(op), "--no-edit", id))
+	res, err := mayConflict(ctx, dir, string(op), "--no-edit", id)
 	if err != nil && operation(ctx, dir) == op {
 		// Stopped with nothing to resolve, as when its changes are here
 		// already: nothing was changed, so nothing is left under way.
@@ -201,7 +208,7 @@ func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.Oper
 	if rebase {
 		args = []string{"rebase", "--end-of-options", branch}
 	}
-	return stopped(ctx, dir, gitx.WriteIndex(dir, "", args...))
+	return mayConflict(ctx, dir, args...)
 }
 
 // maxTouched is the most files Touched names, so that switching between

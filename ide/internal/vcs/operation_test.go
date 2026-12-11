@@ -3,6 +3,7 @@ package vcs
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -185,5 +186,19 @@ func TestASmudgeFilterOrMergeDriverStopsWhatWritesFiles(t *testing.T) {
 		if st := status(t, work); st.Checkout.Branch != "main" {
 			t.Errorf("%s: on %q", key, st.Checkout.Branch)
 		}
+	}
+}
+
+// A conflict block holds what both sides started from, between ||||||| and
+// =======, for the conflict view to show beside them.
+func TestAConflictBlockHoldsWhatBothSidesStartedFrom(t *testing.T) {
+	work, _ := diverged(t, "ours\n", "theirs\n")
+	before := git(t, work, "show", "HEAD~1:a.txt")
+	if res, err := Integrate(ctx, work, "other", false); err != nil || len(res.Conflicts) != 1 {
+		t.Fatal(res, err)
+	}
+	text := read(t, work, "a.txt")
+	if !strings.Contains(text, "ours\n|||||||") || !strings.Contains(text, "\n"+before+"\n=======\ntheirs\n") {
+		t.Errorf("no common ancestor in the block:\n%s", text)
 	}
 }
