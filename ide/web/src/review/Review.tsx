@@ -243,7 +243,13 @@ export function BranchDiff({ checkout }: { checkout: string }) {
           {selfMerge(merge) ? (
             <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>
           ) : (
-            merge.diffFiles.length === 0 && <Placeholder>No differences from {visible(merge.into)}</Placeholder>
+            merge.diffFiles.length === 0 &&
+            // The agent may have work in its worktree that it has not committed.
+            (merge.uncommittedFiles.length > 0 || merge.uncommittedHidden ? (
+              <Placeholder>No commits differ from {visible(merge.into)} yet.</Placeholder>
+            ) : (
+              <Placeholder>No differences from {visible(merge.into)}</Placeholder>
+            ))
           )}
           {!selfMerge(merge) &&
             merge.diffFiles.map((rf, i) => {
