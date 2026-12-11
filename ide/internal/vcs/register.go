@@ -320,6 +320,19 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
 			return CherryPick(ctx, dir, p.Commit)
 		})
+	handle(srv, resolve, h, "vcs.revertCommit",
+		func(ctx context.Context, dir string, p proto.ShowParams) []string {
+			return Touched(ctx, dir, p.Commit+"^!")
+		},
+		func(p proto.ShowParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
+			return RevertCommit(ctx, dir, p.Commit)
+		})
+	handle(srv, resolve, h, "vcs.reset", noFiles[proto.ResetParams],
+		func(p proto.ResetParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.ResetParams) (proto.Empty, error) {
+			return empty(Reset(ctx, dir, p.Commit, p.Mode, p.ExpectedHead))
+		})
 	handle(srv, resolve, h, "vcs.integrate",
 		func(ctx context.Context, dir string, p proto.IntegrateParams) []string {
 			if p.Rebase {

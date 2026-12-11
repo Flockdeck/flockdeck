@@ -102,6 +102,8 @@ var Methods = []Method{
 	owner("vcs.branchRename", BranchRenameParams{}, Empty{}),
 	owner("vcs.branchDelete", BranchDeleteParams{}, Empty{}),
 	owner("vcs.cherryPick", ShowParams{}, OperationResult{}),
+	owner("vcs.revertCommit", ShowParams{}, OperationResult{}),
+	owner("vcs.reset", ResetParams{}, Empty{}),
 	owner("vcs.integrate", IntegrateParams{}, OperationResult{}),
 	owner("vcs.stashes", CheckoutParams{}, StashList{}),
 	owner("vcs.stash", StashParams{}, Empty{}),
@@ -237,6 +239,7 @@ var Enums = []any{
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
 	[]HunkAction{HunkStage, HunkUnstage, HunkRevert},
-	[]Operation{OperationMerge, OperationCherryPick, OperationRebase},
+	[]Operation{OperationMerge, OperationCherryPick, OperationRevert, OperationRebase},
+	[]ResetMode{ResetSoft, ResetMixed},
 	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
 }

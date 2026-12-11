@@ -316,6 +316,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.branchRename` | Owner | |
 | `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused |
 | `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
+| `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |
+| `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
 | `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. Stops with `conflicts` |
 | `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
 | `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too. Refused with `conflict` when there is nothing to stash |
