@@ -65,6 +65,37 @@ func TestStatusLineIsOnlySetWhenTurnedOn(t *testing.T) {
 	}
 }
 
+// Claude Code runs a checkout's own status line only once the folder is
+// trusted. The session's settings are given on the command line, which is not
+// held back, so a checkout's command copied there would run before anyone had
+// said the folder could be trusted. Only the user's own is carried over.
+func TestAStatusLineIsNeverTakenFromTheCheckout(t *testing.T) {
+	f := newFixture(t)
+	if err := os.MkdirAll(filepath.Join(f.root, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"settings.json", "settings.local.json"} {
+		if err := os.WriteFile(filepath.Join(f.root, ".claude", name), []byte(`{"statusLine":{"type":"command","command":"repo-says"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.o.Status = &sink{on: true, got: map[string]string{}}
+	repo := base64.RawURLEncoding.EncodeToString([]byte("repo-says"))
+
+	alone := settingsOf(t, f, f.start(t, proto.SessionStartParams{}).ID)["statusLine"].(map[string]any)
+	if command := alone["command"].(string); strings.Contains(command, "--then") {
+		t.Errorf("with no status line of the user's, the command runs %q", command)
+	}
+	if err := os.WriteFile(filepath.Join(f.claude, "settings.json"), []byte(`{"statusLine":{"type":"command","command":"mine"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mine := base64.RawURLEncoding.EncodeToString([]byte("mine"))
+	line := settingsOf(t, f, f.start(t, proto.SessionStartParams{}).ID)["statusLine"].(map[string]any)
+	if command := line["command"].(string); strings.Contains(command, repo) || !strings.Contains(command, "--then "+mine) {
+		t.Errorf("the command is %q, want the user's own after it", command)
+	}
+}
+
 func TestStatusLineCommandPrintsTheUsersOutputUnchanged(t *testing.T) {
 	f := newFixture(t)
 	s := &sink{on: true, got: map[string]string{}}
