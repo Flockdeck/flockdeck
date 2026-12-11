@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/id"
@@ -271,6 +272,68 @@ func TestSettingsAndCommandLine(t *testing.T) {
 		if _, err := f.Preview(bad); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
+	}
+}
+
+// Caller is all that stands between the spawn tools and a process that has
+// the hook token: only the launch a running session was started with is a
+// caller. And RunningIn, which keeps a worktree with a live session in it from
+// being removed, sees the session from the folder or any above it, however
+// the path is written, and not once it has exited.
+func TestOnlyALiveLaunchIsACallerOrRunsInAFolder(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{Name: "one"})
+	if got, err := f.Caller(s.ID, s.LaunchID); err != nil || got.ID != s.ID {
+		t.Fatalf("the session's own launch: %+v, %v", got, err)
+	}
+	for name, c := range map[string][2]string{
+		"no launch":      {s.ID, ""},
+		"another launch": {s.ID, s.LaunchID + "x"},
+		"no session":     {"nobody", s.LaunchID},
+	} {
+		if _, err := f.Caller(c[0], c[1]); apitest.CodeOf(err) != proto.CodeForbidden {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	under := filepath.Dir(f.root)
+	for _, dir := range []string{f.root, under, strings.ToUpper(f.root[:1]) + f.root[1:] + string(filepath.Separator)} {
+		if !f.RunningIn(dir) {
+			t.Errorf("not running in %s", dir)
+		}
+	}
+	if runtime.GOOS == "windows" {
+		if dir := strings.ToLower(f.root); !f.RunningIn(dir) {
+			t.Errorf("not running in %s", dir)
+		}
+	}
+	if other := t.TempDir(); f.RunningIn(other) || f.RunningIn(f.root+"x") {
+		t.Error("running in a folder it is not in")
+	}
+
+	f.terms.started[0].Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for f.get(t, s.ID).State != proto.StateExited {
+		if time.Now().After(deadline) {
+			t.Fatal("the exit was not seen")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := f.Caller(s.ID, s.LaunchID); apitest.CodeOf(err) != proto.CodeForbidden {
+		t.Errorf("an exited session's launch: %v", err)
+	}
+	if f.RunningIn(f.root) {
+		t.Error("an exited session still runs in its folder")
+	}
+
+	// After a restart of the host a session is listed with no launch and no
+	// state until it is started again; an empty launch is no caller.
+	live := f.start(t, proto.SessionStartParams{Name: "two"})
+	again, err := New(f.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := again.Caller(live.ID, ""); apitest.CodeOf(err) != proto.CodeForbidden {
+		t.Errorf("a session from before a restart, with no launch: %v", err)
 	}
 }
 
