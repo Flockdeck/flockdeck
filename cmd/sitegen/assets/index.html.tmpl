@@ -483,8 +483,9 @@ make app        <span class="c"># the desktop window</span></code></pre>
          release, and GitHub if that fails. It tells you, and installs nothing
          until you say so, in Settings or with <code>flockdeck update</code>.
          It accepts a release only when the release key has signed it. A
-         restart stops running sessions, whose conversations can be resumed, so
-         you can have it wait until none is working. The install scripts above
+         restart ends any turn in progress, then starts the running sessions
+         again, each resuming its conversation, so you can have it wait until
+         none is working. The install scripts above
          update once, right after installing. A copy from a
          <code>.deb</code> or <code>.rpm</code> is updated by installing the
          newer package. To stop the daily check, turn it off in Settings or set
