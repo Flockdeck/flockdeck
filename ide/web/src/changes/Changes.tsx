@@ -29,6 +29,7 @@ import { applyClipboardPatch, copyPatch } from "./patch.ts";
 import type { Controller } from "../app/controller.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { RepoPicker } from "../repos/RepoPicker.tsx";
+import { AllChanges } from "../repos/AllChanges.tsx";
 import { severalRepos } from "../repos/repos.ts";
 
 /** What an amend replaces, and what pushing it then meets. */
@@ -58,7 +59,7 @@ function sameEdits(a: readonly Session[], b: readonly Session[]): boolean {
 export function ChangesTool() {
   const app = useApp();
   const { status, statusError, projectId, repos, pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
-    "status", "statusError", "projectId", "checkout", "repos", "repo", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
+    "status", "statusError", "projectId", "checkout", "repos", "repo", "changesRepo", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
   );
   // In a project folder that holds repositories, the one picked.
   const checkout = app.gitCheckout();
@@ -85,6 +86,8 @@ export function ChangesTool() {
     </ToolHeader>
   );
   if (!app.project) return header;
+  // Every repository of the folder, each in its own group.
+  if (app.grouped()) return <AllChanges header={header} />;
   // A folder of repositories is not one itself; which it holds is read first.
   if (status === "nogit" && repos !== undefined && !severalRepos(repos)) {
     return (
@@ -381,7 +384,7 @@ type Base = { projectId: string; checkout: string };
 /** Asks for a message and puts the checkout's tracked changes aside: all of them, or only those of paths. */
 const noHandlers: RowHandlers = { menu() {}, check() {}, open() {}, unstage() {}, revert() {} };
 
-interface RowHandlers {
+export interface RowHandlers {
   menu(e: MouseEvent, c: Change): void;
   check(path: string, on: boolean): void;
   open(path: string, conflict: boolean): void;
@@ -390,7 +393,7 @@ interface RowHandlers {
 }
 
 /** A changed file's row. Drawn again only when its own props change. */
-const ChangeRow = memo(function ChangeRow(
+export const ChangeRow = memo(function ChangeRow(
   p: Change & { checked: boolean; by: string; why: string | undefined; place: number; of: number; on: { current: RowHandlers } },
 ) {
   const c: Change = { path: p.path, from: p.from, index: p.index, worktree: p.worktree, conflict: p.conflict };
@@ -422,7 +425,7 @@ const ChangeRow = memo(function ChangeRow(
   );
 });
 
-function stash(app: Controller, base: Base, paths?: string[]): void {
+export function stash(app: Controller, base: Base, paths?: string[]): void {
   // One file is named: it may be the row the menu was opened on, not a checked one.
   const some = !paths ? "" : paths.length === 1 ? visible(paths[0]!) : `${paths.length} checked files`;
   app.store.set({

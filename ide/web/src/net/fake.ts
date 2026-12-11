@@ -252,6 +252,10 @@ export class FakeHost {
    */
   repos: Repo[] | undefined;
   repoChanges = new Map<string, Change[]>();
+  /** Commits each repository's folder has to push. */
+  repoAhead = new Map<string, number>();
+  /** Methods answered only after this many ms, as a host running git would. */
+  took = new Map<string, number>();
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
   /** Methods whose calls wait for release(), as a slow host's would. */
@@ -427,12 +431,14 @@ export class FakeHost {
     this.#streams.delete(id);
   }
 
-  #receive(link: Link, bytes: Uint8Array<ArrayBuffer>): void {
+  #receive(link: Link, bytes: Uint8Array<ArrayBuffer>, waited = false): void {
     const f = decodeFrame(bytes);
     if (!f) return this.#drop(link);
     if (f.type === FrameControl) {
       const { id, method, params, have } = JSON.parse(text(f.payload));
       if (this.holding.has(method)) return void this.#held.push(() => this.#receive(link, bytes));
+      const wait = this.took.get(method);
+      if (wait && !waited) return void setTimeout(() => this.#receive(link, bytes, true), wait);
       this.calls.push({ method, params });
       try {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
@@ -550,7 +556,7 @@ export class FakeHost {
       if (this.repos) {
         const { repo, checkout } = inRepo();
         const changes = this.repoChanges.get(checkout) ?? [];
-        return { checkout: { path: checkout, branch: repo.branch, projectId: p.projectId, dirty: changes.length > 0, ahead: 0, behind: 0 }, head: "h-" + repo.path, changes };
+        return { checkout: { path: checkout, branch: repo.branch, projectId: p.projectId, dirty: changes.length > 0, ahead: this.repoAhead.get(checkout) ?? 0, behind: 0 }, head: "h-" + repo.path, changes };
       }
       return {
         checkout: {
@@ -1211,6 +1217,7 @@ export class FakeHost {
         if (this.repos) {
           const { checkout } = inRepo();
           this.repoChanges.set(checkout, (this.repoChanges.get(checkout) ?? []).filter((c) => !p.paths.includes(c.path)));
+          this.repoAhead.set(checkout, (this.repoAhead.get(checkout) ?? 0) + 1);
           return { commit: "c" + this.#nextId++ };
         }
         if (p.expectedHead && p.expectedHead !== this.head) throw new HostError("conflict", "The branch moved");
@@ -1251,6 +1258,10 @@ export class FakeHost {
       case "vcs.pushPlan":
         return this.pushPlan;
       case "vcs.push":
+        if (this.repos) {
+          this.repoAhead.delete(inRepo().checkout);
+          return { output: "" };
+        }
         if (this.pushRisk && p.confirm !== this.pushRisk) throw new HostError("conflict", "this push needs confirmation: " + this.pushRisk, this.pushRisk);
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
         this.ahead = 0;

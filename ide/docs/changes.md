@@ -10,6 +10,19 @@ Flockdeck/flockdeck.
 
 Features:
 
+- In a project folder of several repositories, Changes shows every
+  repository in a group of its own, the repository of the file open first,
+  each as soon as it is read; a change reads only its own repository again,
+  and a closed group is read when opened. Commit makes one commit in each
+  repository with checked files, with the same message ("Commit to 2
+  repositories"), and Pull and Push act on each repository with something
+  to pull or push. The Repository list picks one repository instead. The
+  phone's Review groups them the same way.
+- A session working in a project folder of several repositories can start
+  helpers in worktrees. The spawn tool's repo names the repository; without
+  it, the helper's worktree is of the repository holding the file the
+  session changed last. The question before a helper starts names the
+  repository.
 - The sessions running when the host stops start again the next time it
   starts, whatever stopped it: Quit Flockdeck in Settings, Ctrl+C,
   SIGTERM or SIGHUP, signing out, shutting down the computer, an update or
