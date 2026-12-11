@@ -34,6 +34,23 @@ test("the notice that a session is waiting goes once it is not", async () => {
   app.dispose();
 });
 
+test("the notice that a session is waiting goes once the session has ended", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  host.setSession(s.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  await settle();
+  assert.equal(app.state.toast?.sessionId, s.id);
+  // Ended from another device while it waited.
+  await app.transport.call("sessions.end", { id: s.id });
+  await settle();
+  assert.equal(app.state.sessions?.some((x) => x.id === s.id), false);
+  assert.equal(app.state.toast, undefined);
+  app.dispose();
+});
+
 test("a session ended while the window was away loses its tabs and terminal", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");

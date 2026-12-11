@@ -21,6 +21,9 @@ Fixes:
   at once, and the connection stays up.
 - A terminal no longer shows some of its output twice after the
   connection to the host is replaced while output is arriving.
+- The notice that a session is waiting goes when the session ends, from
+  this window or another, rather than staying to open a session that is
+  gone.
 - Typing in the merge editor's result no longer changes every line
   ending of a file written with CRLF, or a lone CR, to LF when it is
   saved.
