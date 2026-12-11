@@ -46,6 +46,19 @@ test("a body larger than the window arrives whole, both ways", async () => {
   t.close();
 });
 
+// A body within the window can arrive, close and all, before it is read: the
+// buffer of a 200 KB file once got only its first 64 KiB.
+test("a body that has ended before it is read arrives whole", async () => {
+  const host = new FakeHost();
+  const body = "z".repeat(200_000);
+  const p = host.addProject("orchard", "/o", { "a.txt": body });
+  const t = await connected(host);
+  const r = await t.call("files.read", { projectId: p.id, path: "a.txt" });
+  await settle();
+  assert.equal((await readAll(t.stream(r.stream))).length, body.length);
+  t.close();
+});
+
 test("a save over a newer file is a conflict", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.txt": "one" });
