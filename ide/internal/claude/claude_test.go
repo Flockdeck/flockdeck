@@ -952,22 +952,53 @@ func TestADamagedSessionsFileIsSetAside(t *testing.T) {
 	movedAside()
 }
 
-// A missing claude says what to do next: install it and restart, since the
-// host reads PATH when it starts.
-func TestAMissingClaudeSaysToInstallAndRestart(t *testing.T) {
+// A missing claude says what to do next: install it, and restart only when
+// it is installed somewhere the host's PATH does not have.
+func TestAMissingClaudeSaysToInstallIt(t *testing.T) {
 	f := newFixture(t)
 	f.o.Program = filepath.Join(t.TempDir(), "no-claude-here")
 	_, err := f.program(context.Background())
 	var e *proto.Error
-	if !errors.As(err, &e) || e.Code != proto.CodeClaude || !strings.Contains(e.Message, "Install it from "+SetupURL+", then restart Flockdeck.") {
+	if !errors.As(err, &e) || e.Code != proto.CodeClaude || e.Message != "Claude Code was not found. "+NotFoundFix {
 		t.Fatalf("program() = %v", err)
+	}
+}
+
+// Installed by the native installer after the host started, claude is in
+// ~/.local/bin, which the host's PATH does not have: it is found there.
+func TestClaudeIsFoundInTheInstallersFolderOffThePath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PATH", t.TempDir())
+	if _, err := findProgram(""); err == nil {
+		t.Fatal("found a claude with none installed")
+	}
+	file := "claude"
+	if runtime.GOOS == "windows" {
+		file += ".exe"
+	}
+	want := filepath.Join(home, ".local", "bin", file)
+	if err := os.MkdirAll(filepath.Dir(want), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := findProgram(""); err != nil || got != want {
+		t.Errorf("findProgram = %q, %v; want %q", got, err, want)
+	}
+	// Only the default name is looked for there.
+	if _, err := findProgram("other-claude"); err == nil {
+		t.Error("another program name was looked for in the installer's folder")
 	}
 }
 
 // Repos with a new branch starts the session in a worktree set of the project
 // folder, and the session counts as running in each of the set's worktrees,
 // which keeps them from removal; a session in the project folder does not
-// keep a worktree made inside it.
+// keep a worktree made inside it. The session names the set's worktrees, in
+// the order the repositories were named, and still does after a restart.
 func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 	f := newFixture(t)
 	root := gittest.MultiRepo(t)
@@ -976,7 +1007,7 @@ func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.start(t, proto.SessionStartParams{Name: "in the folder"})
+	plain := f.start(t, proto.SessionStartParams{Name: "in the folder"})
 	if f.RunningIn(beside) {
 		t.Error("a session in the project folder keeps a worktree inside it")
 	}
@@ -990,6 +1021,13 @@ func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 			t.Errorf("not running in its worktree of %s", r)
 		}
 	}
+	want := []string{filepath.Join(s.Checkout, "api"), filepath.Join(s.Checkout, "web")}
+	if !slices.Equal(s.Worktrees, want) {
+		t.Errorf("worktrees %v, want %v", s.Worktrees, want)
+	}
+	if plain.Worktrees != nil {
+		t.Errorf("a session in the project folder names worktrees %v", plain.Worktrees)
+	}
 	for _, p := range []proto.SessionStartParams{
 		{Repos: []string{"api", "web"}},
 		{NewBranch: "other", Repos: []string{"api", "web"}, CheckoutParams: proto.CheckoutParams{Repo: "api"}},
@@ -997,5 +1035,51 @@ func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 		if _, err := f.Start(context.Background(), p); apitest.CodeOf(err) != proto.CodeInvalid {
 			t.Errorf("%+v: %v", p, err)
 		}
+	}
+	f.Stop()
+	again, _ := f.reopen(t)
+	if got := sessionOf(t, again, s.ID).Worktrees; !slices.Equal(got, want) {
+		t.Errorf("after a restart, worktrees %v, want %v", got, want)
+	}
+}
+
+// The installer's folder never stands in for a claude on the PATH, and a
+// claude in the folder the host runs in, or on a relative PATH entry, is
+// never run: a repository could hold one.
+func TestClaudeOnThePathWinsAndNoneIsTakenFromTheCurrentFolder(t *testing.T) {
+	file := "claude"
+	if runtime.GOOS == "windows" {
+		file += ".exe"
+	}
+	plant := func(dir string) string {
+		t.Helper()
+		p := filepath.Join(dir, file)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	plant(filepath.Join(home, ".local", "bin"))
+	onPath := plant(t.TempDir())
+	t.Setenv("PATH", filepath.Dir(onPath))
+	if got, err := findProgram(""); err != nil || got != onPath {
+		t.Errorf("with claude on the PATH: %q, %v; want %q", got, err, onPath)
+	}
+
+	if err := os.RemoveAll(filepath.Join(home, ".local")); err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	plant(repo)
+	t.Chdir(repo)
+	t.Setenv("PATH", ".")
+	if got, err := findProgram(""); err == nil {
+		t.Errorf("ran %q from the current folder", got)
 	}
 }

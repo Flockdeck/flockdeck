@@ -334,6 +334,12 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if err != nil {
 		return none, err
 	}
+	// A helper has no one to ask: the session that asked for it was.
+	if parentID == "" && !p.StartAnyway {
+		if err := m.roomFor(); err != nil {
+			return none, err
+		}
+	}
 	dir, err := m.o.Projects.Checkout(p.CheckoutParams)
 	if err != nil {
 		return none, err
@@ -352,6 +358,8 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if parent, ok := m.checkoutOf(parentID); ok {
 		from = append(from, parent)
 	}
+	// A worktree set's worktree of each repository.
+	var members []string
 	switch {
 	case len(p.Repos) > 0:
 		if p.NewBranch == "" || p.Repo != "" || p.Checkout != "" {
@@ -359,6 +367,9 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 		}
 		if dir, err = vcs.NewWorktreeSet(ctx, dir, p.Repos, p.NewBranch); err != nil {
 			return none, err
+		}
+		for _, r := range p.Repos {
+			members = append(members, vcs.SetMember(dir, r))
 		}
 	case p.NewBranch != "":
 		if dir, err = vcs.NewWorktree(ctx, dir, p.NewBranch); err != nil {
@@ -373,7 +384,7 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	s := &session{Session: proto.Session{
 		ID: id, ConversationID: id, ProjectID: p.ProjectID, Checkout: dir,
 		Model: p.Model, PermissionMode: p.PermissionMode, Effort: p.Effort, StartedBy: "user", FilesTouched: []string{},
-		RoleID: p.RoleID, ParentID: parentID,
+		RoleID: p.RoleID, ParentID: parentID, Worktrees: members,
 	}, prompt: p.Prompt, images: p.Images}
 	if parentID != "" {
 		s.StartedBy = "session"
@@ -485,6 +496,11 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 // the session's, so a restart resumes the copy and not the original.
 func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.Session, error) {
 	var none proto.Session
+	if !p.StartAnyway {
+		if err := m.roomFor(); err != nil {
+			return none, err
+		}
+	}
 	found, err := m.conversation(p.ProjectID, p.ConversationID)
 	if err != nil {
 		return none, err
@@ -525,6 +541,23 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 	return s.view(), nil
 }
 
+// roomFor is nil when the computer has memory for another session's
+// process, or the question to ask the user first.
+func (m *Manager) roomFor() error {
+	if m.o.Memory == nil {
+		return nil
+	}
+	m.mu.Lock()
+	var running []int
+	for _, s := range m.sessions {
+		if s.term != nil && s.PID != 0 && s.State != proto.StateExited {
+			running = append(running, s.PID)
+		}
+	}
+	m.mu.Unlock()
+	return m.o.Memory.BeforeStart(running)
+}
+
 // Restart ends a session's process and starts it again.
 func (m *Manager) Restart(ctx context.Context, id string) (proto.Session, error) {
 	s, old, err := m.claim(id)
@@ -557,6 +590,11 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 		return have.view(), nil
 	}
 	m.mu.Unlock()
+	if !p.StartAnyway {
+		if err := m.roomFor(); err != nil {
+			return none, err
+		}
+	}
 	if have != nil {
 		s, old, err := m.claim(have.ID)
 		if err != nil {

@@ -14,7 +14,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountRows, bindingOf, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
+import { accountRows, bindingOf, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, billingTabs, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -157,6 +157,7 @@ test("Billing is opened by the host at its own computer, and in a tab that canno
   assert.equal(await openBilling(given, false, browser), undefined);
   assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "tab https://billing.example/start opener=null"]);
   // A relay with no such link is said to have none, and nothing is opened.
+  assert.equal(billingElsewhere, "Billing is not available on this Flockdeck Remote service.");
   assert.equal(await openBilling(refuse("not_found"), false, browser), billingElsewhere);
   assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "closed"]);
   assert.equal(await openBilling(refuse("not_found"), true, browser), billingElsewhere);
@@ -166,6 +167,24 @@ test("Billing is opened by the host at its own computer, and in a tab that canno
   // No tab: nothing is asked of the relay.
   await assert.rejects(openBilling(given, false, { ...browser, tab: () => null }), /No new tab/);
   assert.deepEqual(seen, []);
+});
+
+test("Billing's tab opens blank, with a handle to send on, and reaches the billing page", async () => {
+  const asked: unknown[][] = [];
+  const sent: string[] = [];
+  const win = {
+    // As a browser does: noopener gives back no tab.
+    open: (...args: unknown[]) => {
+      asked.push(args);
+      if (String(args[2] ?? "").includes("noopener")) return null;
+      const t = { opener: "app" as unknown, location: { replace: (url: string) => void sent.push(`${url} opener=${t.opener}`) }, close: () => {} };
+      return t;
+    },
+  };
+  const host = { call: async () => ({ url: "https://billing.example/start" }) } as never;
+  assert.equal(await openBilling(host, false, billingTabs(win)), undefined);
+  assert.deepEqual(asked, [["", "_blank"]]);
+  assert.deepEqual(sent, ["https://billing.example/start opener=null"]);
 });
 
 test("a join code is made here once this computer is on an account, and one is entered only before remote access is on", () => {
@@ -222,6 +241,12 @@ test("Check this computer, in Help and logs, lists each check with what to do, a
   const check = () => [...view.root.querySelectorAll("button")].find((b) => /^Check( again)?$/.test(b.textContent!));
   await until(() => check() !== undefined);
   assert.equal(view.root.querySelector(".doctor"), null, "nothing is checked until asked");
+  // The log's last lines are folded, and read only once opened.
+  const last = view.root.querySelector<HTMLDetailsElement>("details.log-last")!;
+  assert.ok(!last.open && !host.calls.some((c) => c.method === "host.logs"));
+  last.open = true;
+  await settled(() => last.dispatchEvent(new window.Event("toggle") as unknown as Event));
+  await until(() => host.calls.some((c) => c.method === "host.logs"));
 
   await settled(() => check()!.click());
   await until(() => view.root.querySelectorAll(".doctor li").length === 2);

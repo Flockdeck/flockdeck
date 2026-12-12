@@ -4,7 +4,7 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { Changed } from "./Changed.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { tabId, type Tab } from "../app/layout.ts";
+import { locationTab, tabId, type Tab } from "../app/layout.ts";
 import { useSelect, useStore } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
 import { CodeEditor, Compare } from "../editor/views.ts";
@@ -25,7 +25,7 @@ import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn } from "../testing/tests.ts";
 import { runActions, type RunWindow } from "../testing/marks.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
-import { plural, visible } from "../app/text.ts";
+import { plural } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
@@ -97,8 +97,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
         const { to, listed } = await app.desk.lsp.places(kind, ref, at, word);
         if (listed) return app.showDock("usages");
         if (!to) return app.say(`No ${what} found`);
-        if (to.external) return app.say(`The ${what} is outside the project: ${visible(to.path)}`);
-        app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
+        app.open(locationTab(to, ref.checkout));
       });
     },
     hierarchy(at, kind) {
@@ -391,8 +390,8 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           annotate={annotate}
           onSymbol={(next) => setSymbols((was) => (sameCrumbs(was, next) ? was : next))}
           onChange={(text) => app.buffers.edit(key, text)}
-          onCursor={(line, col) => {
-            if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col } });
+          onCursor={(line, col, selected) => {
+            if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col, ...(selected && { selected }) } });
           }}
         />
       </>

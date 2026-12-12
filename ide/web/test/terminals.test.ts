@@ -11,7 +11,8 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { terminal } from "../src/term/terminals.ts";
+import { keptHidden, terminal } from "../src/term/terminals.ts";
+import { FileNames } from "../src/term/files.ts";
 import { all } from "../src/term/held.ts";
 import { until, window } from "./dom.ts";
 
@@ -83,4 +84,51 @@ test("attaching again on a replaced socket draws the screen once, with no output
   await until(() => lines().includes("> one"));
   await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(lines(), ["claude: Moves", "> one"]);
+});
+
+test("the file lists of checkouts not asked about for a while are let go, and a fresh one is used", async () => {
+  let now = 0;
+  const asked: string[] = [];
+  const call = async (_method: string, p: { checkout: string }) => (asked.push(p.checkout), { paths: ["a.ts"] });
+  const names = new FileNames({ call } as never, () => now);
+  await names.names("p", "/wt/one");
+  now += 10_000;
+  await names.names("p", "/wt/two");
+  assert.equal(names.size, 2);
+  // An ended session's worktree is asked about no more.
+  now += 25_000;
+  await names.names("p", "/wt/three");
+  assert.equal(names.size, 2, "the list read 35 seconds ago goes");
+  await names.names("p", "/wt/two");
+  assert.deepEqual(asked, ["/wt/one", "/wt/two", "/wt/three"], "the list read 25 seconds ago is used without asking again");
+});
+
+test("a window keeps the hidden terminals it showed last, never a shown one, and attaches one it let go of again", { timeout: 30000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const ids = Array.from({ length: keptHidden + 3 }, (_, i) => host.addSession(p.id, `S${i}`, { state: "working" }).termId!);
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.conn.status === "connected");
+  const box = window.document.createElement("div");
+  window.document.body.append(box);
+  const show = async (id: string) => {
+    const held = terminal(app, id, "claude");
+    const hide = held.mount(box as unknown as HTMLElement);
+    await new Promise<void>((r) => held.onReady(r));
+    return { held, hide };
+  };
+  const onScreen = await show(ids[0]!);
+  for (const id of ids.slice(1)) (await show(id)).hide();
+  const held = all.get(app)!;
+  assert.equal(held.size, keptHidden + 1, "the hidden ones shown last, and the one on screen");
+  assert.ok(held.has(ids[0]!), "the terminal on screen is kept, though shown first");
+  assert.ok(!held.has(ids[1]!) && held.has(ids.at(-1)!));
+  onScreen.hide();
+  // One let go of shows its output again, from the host's replay.
+  host.output(ids[1]!, "later\r\n");
+  const again = await show(ids[1]!);
+  const b = again.held.term.buffer.active;
+  await until(() => Array.from({ length: b.length }, (_, i) => b.getLine(i)!.translateToString(true)).some((l) => l.includes("later")));
+  again.hide();
 });

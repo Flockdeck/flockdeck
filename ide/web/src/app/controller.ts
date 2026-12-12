@@ -17,7 +17,7 @@ import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
-import { Requests } from "../sessions/requests.ts";
+import { Requests, type AnswerExtra } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
 import type { LastRun } from "../runs/runs.ts";
@@ -86,9 +86,21 @@ export type DialogSpec =
   | { kind: "newScratch" }
   | { kind: "help" };
 
+/** How many closed tabs Reopen closed tab keeps. */
+const closedKept = 10;
+
 export interface Cursor {
   line: number;
   col: number;
+  /** What is selected, when more than a caret is. */
+  selected?: Selected;
+}
+
+/** The size of a selection: its characters, the lines it touches, and its carets. */
+export interface Selected {
+  chars: number;
+  lines: number;
+  carets: number;
 }
 
 export interface State {
@@ -135,7 +147,8 @@ export interface State {
   runsUnreadable: string | undefined;
   lastRun: LastRun | undefined;
   /** query: what the search starts with, such as the selected text; mask: the files it reads, if not the kept mask. */
-  command: { chip: string; find?: boolean; query?: string; mask?: string } | undefined;
+  /** Search, open. find opens Find in terminal, on the terminal term when given. */
+  command: { chip: string; find?: boolean; term?: string; query?: string; mask?: string } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
   /** The notes of the release the host runs, once read; offered says the notice after an update is showing. */
@@ -164,8 +177,12 @@ export interface State {
   recording: boolean;
   /** The session whose Queue prompt form is open, from its header, menu or Search. */
   queueing?: string | undefined;
+  /** The checkout whose review diff takes the focus once it is drawn, once. */
+  focusReview?: string | undefined;
   /** Work typed for a new session, carried to the team tab's task by Start a team instead, once. */
   teamTask?: string | undefined;
+  /** The helper the team tab picks when it opens, from the Team tool window, once. */
+  teamPick?: string | undefined;
   /** Rises when folders may have changed on disk. */
   treeTick: number;
   pushRejected: string | undefined;
@@ -666,7 +683,7 @@ export class Controller {
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
-  answer(id: string, mine: Answered, extra?: { reason?: string; choice?: string }): Promise<void> {
+  answer(id: string, mine: Answered, extra?: AnswerExtra): Promise<void> {
     return this.#requests.answer(id, mine, extra);
   }
 
@@ -697,6 +714,8 @@ export class Controller {
     this.#desk?.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.repoReads.forget();
+    // Closed tabs were the other project's.
+    this.#closed = [];
     this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
     return this.#watchProject();
@@ -1099,7 +1118,7 @@ export class Controller {
    * the rest to the one picked. A file in no repository's stays.
    */
   gitTab(tab: Tab): Tab {
-    if (!("checkout" in tab) || tab.checkout !== "" || !severalRepos(this.state.repos)) return tab;
+    if (!("checkout" in tab) || tab.checkout !== "" || !severalRepos(this.state.repos) || (tab.kind === "compareRef" && tab.topAt)) return tab;
     switch (tab.kind) {
       case "diff":
       case "compareRef":
@@ -1127,6 +1146,7 @@ export class Controller {
   }
 
   open(tab: Tab): void {
+    this.#closed = this.#closed.filter((t) => tabId(t) !== tabId(tab));
     // Its pane, wherever it is, shows the search it was opened with.
     if (tab.kind === "replace") this.store.set({ replaceSearch: tab });
     // Settings, Worktrees, Run configurations and Replace in files moved out of the editor open where they are.
@@ -1339,10 +1359,25 @@ export class Controller {
     return at && this.#heldOnlyBy(this.state.layout.groups[at.group]!.tabs[at.index]!);
   }
 
+  /** The tabs closed last in this project, newest first, that Reopen closed tab brings back. */
+  #closed: Tab[] = [];
+
+  closedTabs(): readonly Tab[] {
+    return this.#closed;
+  }
+
+  /** Opens a closed tab again, the one closed last unless told which. */
+  reopenClosed(tab: Tab | undefined = this.#closed[0]): void {
+    if (!tab) return this.say("No closed tab to reopen.");
+    this.open(tab);
+  }
+
   #shut(id: string): void {
     const at = find(this.state.layout, id);
     if (!at) return;
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
+    // The sign-in tab goes with its terminal, which closes with it.
+    if (tab.kind !== "signin") this.#closed = [tab, ...this.#closed.filter((t) => tabId(t) !== id)].slice(0, closedKept);
     const held = this.#heldOnlyBy(tab);
     if (held) this.buffers.forget(held);
     dropClipboard(id);
@@ -1585,6 +1620,12 @@ export class Controller {
     this.open({ kind: "team" });
   }
 
+  /** The team tab with a helper picked, its answers and the way to its branch beside it. */
+  showTeamNode(id: string): void {
+    this.store.set({ teamPick: id });
+    this.open({ kind: "team" });
+  }
+
   /** The team outline beside the team's graph and roles. */
   showTeam(): void {
     this.showTool("team", false);
@@ -1592,8 +1633,9 @@ export class Controller {
   }
 
   /** Checks in the tool window, the branch's diff, and the merge beside it. */
+  /** The review of checkout: its diff, focused, with Confirm merge beside it and the Review tool window. */
   showReview(checkout: string): void {
-    this.store.set({ reviewCheckout: checkout });
+    this.store.set({ reviewCheckout: checkout, focusReview: checkout });
     const merge: Tab = { kind: "merge", checkout };
     if (!find(this.state.layout, tabId(merge))) {
       this.open(merge);
@@ -1601,8 +1643,10 @@ export class Controller {
       // Beside the diff, where there is room for another group.
       if (this.state.layout.groups.length < groupsAllowed(this.state.width)) this.split(tabId(merge));
     }
-    this.open({ kind: "review", checkout });
+    // The tool window first: one moved into the editor is a tab, which would
+    // otherwise be the one in front.
     this.showTool("review", false);
+    this.open({ kind: "review", checkout });
   }
 
   showTool(tool: Tool, toggle = true): void {
@@ -1701,6 +1745,13 @@ export class Controller {
   /** Opens a shell in the dock and returns its id, or nothing if it did not open. */
   openShell(): Promise<string | undefined> {
     return this.#shells.open();
+  }
+
+  /** Asks for a shell's new name, and gives it. */
+  askRenameShell(id: string): void {
+    const t = this.state.dockTerms.find((x) => x.id === id);
+    if (!t || this.readOnly) return;
+    this.store.set({ dialog: { kind: "rename", title: `Rename ${t.title}`, value: t.title, run: (name) => this.#shells.rename(id, name) } });
   }
 
   closeShell(id: string): Promise<void> {

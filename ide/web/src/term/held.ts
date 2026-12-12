@@ -31,6 +31,8 @@ export interface Held {
 export interface Inner extends Held {
   /** Attaches again on a new connection, keeping the element and its focus. */
   reattach(): void;
+  /** Whether it is in a view now. */
+  shown(): boolean;
   dispose(): void;
 }
 

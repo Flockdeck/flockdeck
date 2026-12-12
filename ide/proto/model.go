@@ -100,6 +100,10 @@ type Session struct {
 	// Queued is the prompt the host types into the session once Claude
 	// waits at its prompt.
 	Queued string `json:"queued,omitempty"`
+	// Worktrees are the worktrees of a session started in a worktree set,
+	// one per repository in the order they were named; Checkout is the
+	// set's folder. Each is reviewed and merged on its own.
+	Worktrees []string `json:"worktrees,omitempty"`
 	// Notice says in a sentence why the host did not start the session again
 	// when it started, or why its last launch began a new conversation.
 	Notice string `json:"notice,omitempty"`
@@ -164,6 +168,9 @@ type RequestAnswerParams struct {
 	Decision Decision `json:"decision"`
 	Reason   string   `json:"reason,omitempty"` // with deny and dismiss
 	Choice   string   `json:"choice,omitempty"` // the label picked, with choice
+	// Typed: Choice is the person's own answer, as the question's Other
+	// takes in the terminal, rather than one of the labels.
+	Typed bool `json:"typed,omitempty"`
 }
 
 // Result is what a finished helper session returns to the one that started it.

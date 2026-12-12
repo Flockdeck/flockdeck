@@ -18,6 +18,12 @@ export function Updates() {
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");
   const [asking, setAsking] = useState<Asking | undefined>(() => (app.takeQuitAsk() ? { what: "quit" } : undefined));
+  // Why the first read failed, said in place of the page until a read works.
+  const [failed, setFailed] = useState<string>();
+  const read = () => {
+    setFailed(undefined);
+    app.transport.call("host.updateStatus", {}).then(take, (e: Error) => setFailed(e.message));
+  };
 
   const take = (s: UpdateStatus) => {
     setStatus(s);
@@ -28,12 +34,24 @@ export function Updates() {
     // Read again on every connection: the host that restarted sends nothing to
     // say it is back.
     if (conn.status !== "connected") return;
-    call(() => app.transport.call("host.updateStatus", {}));
+    read();
     // A broadcast does not know who it is for, so local stays as it was.
     return app.transport.on("host.update", setStatus);
   }, [conn.status]);
 
-  if (!status) return <Loading text="Loading..." />;
+  if (!status)
+    return failed ? (
+      <Banner tone="error" title="Could not read the version and updates">
+        <span>{failed}</span>
+        <div class="actions">
+          <Button small onClick={read}>
+            Try again
+          </Button>
+        </div>
+      </Banner>
+    ) : (
+      <Loading text="Loading..." />
+    );
   // Counted from the live list, so the dialog says what is busy as it is now.
   const live = busyCounts(sessions ?? []);
   const busy = status.phase !== "idle";

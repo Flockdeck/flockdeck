@@ -602,3 +602,20 @@ func TestALargeAnswerTheClientHoldsIsNotSentAgain(t *testing.T) {
 		t.Errorf("an answer that opens a stream was digested")
 	}
 }
+
+// A client of an older minor version is served, and is told this host's,
+// which says what the host has that an older one does not.
+func TestHelloSaysTheHostsMinorVersion(t *testing.T) {
+	c, _ := connect(t, New(Options{Machine: "m"}), proto.RoleOwner)
+	r := c.call("hello", proto.HelloParams{Major: proto.Major, Minor: 0})
+	if r.Error != nil {
+		t.Fatal(r.Error)
+	}
+	var hello proto.HelloResult
+	if err := json.Unmarshal(r.Result, &hello); err != nil {
+		t.Fatal(err)
+	}
+	if hello.Major != proto.Major || hello.Minor != proto.Minor || hello.Minor < 1 {
+		t.Errorf("hello said %+v", hello)
+	}
+}

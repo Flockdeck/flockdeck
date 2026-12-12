@@ -11,9 +11,8 @@ import { baseOf } from "../files/ops.ts";
 import { useUnsaved } from "../files/held.ts";
 import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
 import { ForgetMachine, RemoteContext } from "../devices/Remote.tsx";
-import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural, visible } from "./text.ts";
-import { BranchesDialog, BreakpointDialog, EditsPreview, HelpDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
+import { BranchesDialog, BreakpointDialog, EditsPreview, HelpDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, NotificationsDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
 import { OwnerButton } from "./owner.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
@@ -251,9 +250,11 @@ export function Toast({ onOpen, onReview }: { onOpen?: (sessionId: string) => vo
     app.store.set({ toast: undefined });
   };
   // A notice with an action, such as Undo, stays until it is dismissed, so
-  // there is time to reach it from the keyboard (F6) or a screen reader.
+  // there is time to reach it from the keyboard (F6) or a screen reader. So
+  // does one with Open or Review, such as a session waiting for you, which
+  // goes once it no longer waits.
   useEffect(() => {
-    if (!toast || held || toast.action) return;
+    if (!toast || held || toast.action || toast.sessionId) return;
     const t = setTimeout(close, toastTime);
     return () => clearTimeout(t);
   }, [toast, held]);

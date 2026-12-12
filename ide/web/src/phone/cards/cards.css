@@ -90,3 +90,9 @@
 .req-live {
   display: contents;
 }
+/* A question's own answer, under its choices. */
+.req-own {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}

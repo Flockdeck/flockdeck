@@ -2,7 +2,8 @@
 // reported. Overlap between working trees comes from the host, from git.
 import { MaxIgnoredPaths, type IgnoredFiles, type MergeOrder, type Overlap, type Session, type Worktree, type WorktreeList } from "../../../proto/ts/proto.ts";
 import { baseOf } from "../files/ops.ts";
-import { plural, sizeText, visible } from "../app/text.ts";
+import { nameList, plural, sizeText, visible } from "../app/text.ts";
+import { folderKey } from "../repos/repos.ts";
 import { checkoutName } from "../sessions/model.ts";
 
 export interface Shared {
@@ -109,3 +110,30 @@ export function ignoredText(i: IgnoredFiles): string {
   const some = i.more || i.paths.length === MaxIgnoredPaths ? ", among them" : "";
   return `It also deletes ${files}, that git does not keep${some}: ${i.paths.map(visible).join(", ")}.`;
 }
+
+/** The project's own worktrees, past the main one and any whose folder is gone. */
+export const ownTrees = (list: WorktreeList) => list.worktrees.filter((w) => !w.main && !w.prunable);
+
+/** The worktrees whose branch is not merged yet: those with work left to merge. */
+export const toMerge = (list: WorktreeList) => ownTrees(list).filter((w) => !w.merged);
+
+/** Said at the top of Review with branches to merge. */
+export const toMergeText = (n: number) => `${plural(n, "branch", "branches")} to merge`;
+
+/**
+ * The other repositories of the worktree set that the worktree at checkout
+ * belongs to, as paths from the set's folder, from the session started in
+ * the set; none for a worktree in no set.
+ */
+export function setOthers(sessions: readonly Pick<Session, "checkout" | "worktrees">[], checkout: string): string[] {
+  const key = folderKey(checkout);
+  const s = sessions.find((s) => s.worktrees?.some((w) => folderKey(w) === key));
+  if (!s) return [];
+  const slashed = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "");
+  const set = slashed(s.checkout);
+  return s.worktrees!.filter((w) => folderKey(w) !== key).map((w) => slashed(w).slice(set.length + 1) || w);
+}
+
+/** What a merge card says of the rest of a worktree set, or undefined for no set. */
+export const setText = (others: readonly string[]) =>
+  others.length ? `One of a worktree set: ${nameList(others.map(visible), 4)} ${others.length === 1 ? "is merged on its own card" : "are merged on their own cards"}.` : undefined;

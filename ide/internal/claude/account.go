@@ -35,10 +35,7 @@ func Inspect(ctx context.Context) proto.ClaudeStatus {
 // saved in Flockdeck for the project asked about.
 func account(ctx context.Context, name, goos string, saved []string) proto.ClaudeStatus {
 	var st proto.ClaudeStatus
-	if name == "" {
-		name = "claude"
-	}
-	exe, err := exec.LookPath(name)
+	exe, err := findProgram(name)
 	if err != nil {
 		return st
 	}

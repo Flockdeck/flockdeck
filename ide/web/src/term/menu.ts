@@ -8,8 +8,8 @@ import { pastable } from "./paste.ts";
 type TerminalMenuApp = Pick<Controller, "readOnly" | "say">;
 type TerminalMenuTerm = { term: Pick<Held["term"], "getSelection" | "paste" | "selectAll" | "clear" | "focus"> } & Partial<Pick<Held, "zoomed" | "resetZoom">>;
 
-/** Copy, paste, select all and clear for a terminal. */
-export function terminalItems(app: TerminalMenuApp, t: TerminalMenuTerm): MenuItem[] {
+/** Copy, paste, select all, find and clear for a terminal. find opens Find in terminal on it. */
+export function terminalItems(app: TerminalMenuApp, t: TerminalMenuTerm, find?: () => void): MenuItem[] {
   const text = t.term.getSelection();
   const say = (s: string) => app.say(s);
   return [
@@ -31,6 +31,7 @@ export function terminalItems(app: TerminalMenuApp, t: TerminalMenuTerm): MenuIt
         t.term.focus();
       },
     },
+    ...(find ? [{ label: "Find in terminal", run: find }] : []),
     { label: "Clear", hint: "this window only", run: () => t.term.clear() },
     // Ctrl and the wheel changed the text size in this window.
     ...(t.zoomed?.() ? [{ label: "Reset text size", run: () => t.resetZoom?.() }] : []),

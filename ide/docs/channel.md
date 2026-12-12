@@ -280,6 +280,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
 | `term.input` | Owner | |
 | `term.resize` | Owner | `by` names the window. The window that typed last sizes the terminal; the host keeps its name as `sizedBy` and sends `term.resized` to every window, and the others fit that size without sending one |
+| `term.rename` | Owner | Names a terminal of a project: one line of at most 60 characters, trimmed. The host keeps the name while the terminal runs and sends `term.renamed`, the terminal, to every window |
 | `term.close` | Owner | |
 | `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands or `env` values, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
 | `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Optional `envFile`, a path in the checkout, and `env`, at most 100 variables, each a name a shell can set and one line of value of at most 4000 bytes. Every change sends `runs.changed` with the project |
@@ -327,7 +328,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `sessions.attachImage` | Owner | |
 | `sessions.stats` | Watch | |
 | `requests.list` | Watch | |
-| `requests.answer` | Owner | |
+| `requests.answer` | Owner | A question takes one of its labels as `choice`, or with `typed` the person's own answer, as its Other does in the terminal |
 | `vcs.repos` | Watch | The repositories of the project: the folder itself when it is in one, otherwise each folder up to three levels down that holds a `.git` folder, with its `path` and current `branch`. Hidden folders, package and build folders such as `node_modules` and `vendor`, linked worktrees, submodules and links are not looked in. At most 200, read again every 15 seconds; a folder with none is read again less often, up to every 4 minutes, until one is found |
 | `vcs.status` | Watch | `ahead` and `behind` against the branch's upstream. A branch with no upstream that a push would publish has `newBranch`, and `ahead` counts its commits the remote does not have, as `vcs.pushPlan` does |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
@@ -338,7 +339,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.branchSummary` | Watch | What the checkout's branch holds that the project's own checkout does not: `total` commits, the newest 20 of them in `commits` (with `session` as in `vcs.log`), and each file the branch changed since it left, with lines `added` and `removed`, or `binary`. At most 200 files, with `filesCut` past that. The project's own checkout has none |
 | `vcs.patch` | Watch | The diff of `paths` (1 to 1000) since the last commit, as `git apply` takes it, in a `DiffResult`. Untracked files are not in it |
 | `vcs.applyPatch` | Owner | Applies `patch` (at most 512 KB) to the working tree, all of it or none, and lists the files it changes; with `check` only checks. Refused with `invalid` before git writes when the patch makes or changes a link or submodule, names a path outside the checkout, in `.git` or in the state directory, or reaches a path through a link on disk; with `conflict` when it does not apply. Local history keeps each file first |
-| `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file |
+| `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file. With `top`, `path` is from the top of the repository, as a review names a file outside the checkout, and no rename is followed |
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.lineLog` | Watch | `git log -L` on lines `start` to `end` of the file on disk, placed in the last commit through the uncommitted diff (`start` and `end` in the answer; `uncommitted` counts the lines with no history, and with only those there are no commits; `renamedFrom` is the name in the last commit of a file whose rename is not committed, which -L follows): up to 100 commits, newest first, each with the diff of those lines. Refused, as blame is, when the repository's config names a program reading would run; no textconv or external diff runs; refused after 10 seconds or past 4 MB |
 | `vcs.stage` | Owner | |
@@ -403,6 +404,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `lsp.close` | Owner | |
 | `lsp.hover` | Owner | |
 | `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.external` | Owner | Reads a file outside the project, only one a language server named as a location; text up to 5 MB, else `too_large` or `invalid` |
 | `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.implementation` | Owner | Where the interface, method or type at a place is implemented, at most 200 places; `unavailable` from a server that cannot say |
 | `lsp.typeDefinition` | Owner | Where the type of what is at a place is defined |
@@ -571,10 +573,10 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 | b-link code | "Check this matches build-01." |
 | b-link buttons | "It matches", "It does not match" |
 | b-link waiting | "Waiting to be verified on build-01", then "Run flockdeck remote verify there." |
-| b-link failed | "Pairing failed", then "This link no longer works. On the machine, run flockdeck remote pair for a new link." |
+| b-link failed | "Pairing failed", then "This link no longer works. Check that Flockdeck is running on your desktop, then make a new link there with Pair a device or flockdeck remote pair." A relay that cannot be reached, a limit and a lapsed account each say so instead, as does a desktop that refuses the device or a pairing that expires. |
 | Mismatch after yes | "Revoke this device on build-01", then "build-01 accepted this device before you said the codes did not match. On build-01, run flockdeck remote revoke and choose Work laptop." |
 | Same name, new identity | "You already have a machine called build-01 with a different identity. This is a different machine, or someone pretending to be yours." |
-| Changed host key | "This is not the machine you paired with", then "Nothing was sent." While connected: "The identity key of build-01 changed. Nothing was sent." |
+| Changed host key | "This is not the machine you paired with", then "Nothing was sent." While pairing, it adds "Make a new link on your desktop with Pair a device or flockdeck remote pair, and open that one." While connected: "The identity key of build-01 changed. Nothing was sent." |
 | h-pair | "Open this on your phone or laptop. It works once and expires in 10 minutes.", the link, then "Then run: flockdeck remote verify" |
 | h-verify | "Does the device show the same code? [y/N]", then "Work laptop verified" and "It can watch. To let it act: flockdeck remote role "Work laptop" owner" |
 

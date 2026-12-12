@@ -1,5 +1,5 @@
 // What goes with a session's terminal on the phone: Claude's choices, the key
-// row, the field to type in, the tools, and a way back to the latest output.
+// row, the field to type in and the tools.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
@@ -7,7 +7,7 @@ import { copyOrSay } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { attachToSession } from "../../sessions/actions.ts";
-import { imageTypes } from "../../sessions/model.ts";
+import { imageTypes, queueHelps } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
 import { queuePrompt } from "../../sessions/actions.ts";
 import { QueuedLine } from "../../sessions/Queue.tsx";
@@ -211,10 +211,10 @@ export function Controls(p: {
                 void send();
               }}
             />
-            {/* While Claude works, what is typed can wait for its prompt. */}
-            {p.session.state === "working" && (
+            {/* While Claude works or asks, what is typed can wait for its prompt. One is queued at a time. */}
+            {queueHelps(p.session) && (
               <Button disabledReason={!online ? "Not connected" : !text.trim() ? "Type what to queue" : undefined} onClick={() => void queuePrompt(app, p.session, text).then((ok) => ok && setText(""))}>
-                Queue
+                {p.session.queued ? "Replace queued" : "Queue"}
               </Button>
             )}
             <Button submit variant="primary" disabledReason={!online ? "Not connected" : !text ? "Type what to send" : undefined} busyLabel={sending ? "Sending..." : undefined}>
@@ -275,24 +275,5 @@ export function Controls(p: {
         {p.tools}
       </div>
     </>
-  );
-}
-
-/** Shown while the terminal is scrolled up from its newest output, and goes back to it. */
-export function Latest(p: { term: Pick<PhoneTerm["term"], "buffer" | "onScroll" | "scrollToBottom"> }) {
-  const up = () => p.term.buffer.active.viewportY < p.term.buffer.active.baseY;
-  const [away, setAway] = useState(up);
-  useEffect(() => {
-    setAway(up());
-    const off = p.term.onScroll(() => setAway(up()));
-    return () => off.dispose();
-  }, [p.term]);
-  if (!away) return null;
-  return (
-    <div class="phone-latest">
-      <Button small onClick={() => p.term.scrollToBottom()}>
-        Latest
-      </Button>
-    </div>
   );
 }

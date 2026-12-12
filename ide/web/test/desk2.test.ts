@@ -16,6 +16,8 @@ import { addNotice } from "../src/notify/recent.ts";
 import { pathsIn } from "../src/term/links.ts";
 import { fileOpener, findFile } from "../src/term/files.ts";
 import { NotificationsDialog } from "../src/notify/Notifications.tsx";
+import { reopenItem } from "../src/app/TabStrip.tsx";
+import { CommandBox } from "../src/search/CommandBox.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -125,6 +127,14 @@ test("a terminal finds file paths with their line and column, and not inside a w
   assert.equal(line.slice(first!.start, first!.end), "src/a.ts:12:5");
 });
 
+test("a terminal reads the line and column as other tools print them, and Windows paths", () => {
+  const found = (line: string) => pathsIn(line).map((f) => [f.path, f.line, f.col, line.slice(f.start, f.end)]);
+  assert.deepEqual(found("src/app.ts(12,5): error TS2322"), [["src/app.ts", 12, 5, "src/app.ts(12,5)"]], "tsc and MSBuild");
+  assert.deepEqual(found('  File "/o/tool.py", line 40, in main'), [["/o/tool.py", 40, undefined, "/o/tool.py"]], "a Python traceback links the path alone");
+  assert.deepEqual(found(".\\cmd\\main.go:5:2: undefined: x"), [["./cmd/main.go", 5, 2, ".\\cmd\\main.go:5:2"]], "go on Windows");
+  assert.deepEqual(found("at C:\\o\\api\\main.go:9"), [["C:/o/api/main.go", 9, undefined, "C:\\o\\api\\main.go:9"]]);
+});
+
 test("a path is a file of the first checkout that lists it: the session's, then the one on screen, then the project", async () => {
   const lists: Record<string, string[]> = { "/o/api": ["main.go"], "": ["api/main.go", "README.md"] };
   const names = async (c: string) => new Set(lists[c] ?? []);
@@ -134,6 +144,9 @@ test("a path is a file of the first checkout that lists it: the session's, then 
   assert.deepEqual(await findFile("./README.md", [""], "/o", names), { checkout: "", path: "README.md" });
   assert.equal(await findFile("v1.2", ["/o/api", ""], "/o", names), undefined, "text that only looks like a path is not linked");
   assert.equal(await findFile("/etc/hosts.txt", [""], "/o", names), undefined);
+  // A Windows host gives its folders with backslashes, and a tool may print the drive in either case.
+  assert.deepEqual(await findFile("c:/o/api/main.go", ["", "C:\\o\\api"], "C:\\o", names), { checkout: "", path: "api/main.go" });
+  assert.equal(await findFile("D:/o/api/main.go", [""], "C:\\o", names), undefined);
 });
 
 test("Ctrl+click on a project file's path in a terminal opens it at its line", { timeout: 20000 }, async (t) => {
@@ -145,4 +158,27 @@ test("Ctrl+click on a project file's path in a terminal opens it at its line", {
   await settled(() => go());
   const tab = app.activeTab();
   assert.ok(tab?.kind === "file" && tab.path === "src/b.ts" && tab.line === 1 && tab.col === 2);
+});
+
+test("Reopen closed tab brings back the tab closed last, and Search lists the closed tabs even with none open", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  assert.equal(reopenItem(app).disabled, true, "nothing closed yet");
+  await settled(() => app.openFile("a.ts"));
+  await settled(() => app.openFile("src/b.ts"));
+  await settled(() => app.close(app.activeTabId()!));
+  await settled(() => app.close(app.activeTabId()!));
+  assert.equal(app.activeTab(), undefined);
+  assert.equal(reopenItem(app).hint, "a.ts", "the menu names the tab it brings back");
+
+  app.store.set({ command: { chip: "Actions", query: "Reopen" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".command-row").length > 0);
+  const labels = [...view.root.querySelectorAll(".command-row")].map((r) => r.children[1]!.textContent);
+  assert.deepEqual(labels, ["Reopen a.ts", "Reopen b.ts"]);
+
+  await settled(() => reopenItem(app).run());
+  const tab = app.activeTab();
+  assert.ok(tab?.kind === "file" && tab.path === "a.ts");
+  assert.equal(reopenItem(app).hint, "b.ts", "a tab reopened leaves the list");
 });

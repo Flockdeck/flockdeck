@@ -30,7 +30,13 @@ textarea {
 /* White on blue and selected fills, dark on yellow. */
 .row.is-selected:focus-visible,
 .seg [aria-pressed="true"]:focus-visible,
-.stripe[aria-pressed="true"]:focus-visible {
+.stripe[aria-pressed="true"]:focus-visible,
+.tree-row.is-selected:focus-visible,
+.change.is-selected:focus-visible,
+.command-row.is-selected:focus-visible,
+.debug-frames button.on:focus-visible,
+.settings-nav button[aria-current="page"]:focus-visible,
+.diff-num.is-picked:focus-visible {
   outline-color: var(--tx-hi);
 }
 .card-waiting :focus-visible {

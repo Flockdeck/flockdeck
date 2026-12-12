@@ -16,9 +16,14 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked } from "../src/phone/start/rules.ts";
-import { permissionModes } from "../src/sessions/model.ts";
+import { permissionModes, queueHelps } from "../src/sessions/model.ts";
+import { Roster } from "../src/phone/sessions/Roster.tsx";
+import { Cards } from "../src/phone/cards/Cards.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
+import { toMergeText } from "../src/trees/model.ts";
 import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
-import { Controls, Latest } from "../src/phone/term/Controls.tsx";
+import { Controls } from "../src/phone/term/Controls.tsx";
+import { Latest } from "../src/term/Latest.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { App } from "../src/app/ctx.ts";
@@ -32,11 +37,11 @@ import { readWebFile, ruleOf } from "./webfiles.ts";
 after(() => window.happyDOM.close());
 
 /** A phone's controls under a fake terminal, on a host with one working session. */
-async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner", send?: (d: string) => Promise<unknown>) {
+async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner", send?: (d: string) => Promise<unknown>, extra: Partial<Session> = {}) {
   const host = new FakeHost();
   host.role = role;
   const p = host.addProject("orchard", "/work/orchard");
-  const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
+  const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1", ...extra });
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.sessions);
@@ -123,6 +128,30 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   await until(() => field.value === "");
   assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params), [{ id: session.id, text: "then run the tests" }]);
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
+});
+
+test("while Claude asks, Queue is offered too, and says it replaces the prompt already queued; at its prompt there is only Send", { timeout: 20000 }, async (t) => {
+  const asking = await phoneControls(t, "owner", undefined, { state: "waiting", waitingFor: "permission", tool: "Bash", queued: "then run the tests" });
+  const labels = (root: HTMLElement) => [...root.querySelectorAll(".phone-say button")].map((b) => b.textContent);
+  assert.deepEqual(labels(asking.root), ["Replace queued", "Send"]);
+  const idle = await phoneControls(t, "owner", undefined, { state: "idle" });
+  assert.deepEqual(labels(idle.root), ["Send"]);
+  assert.ok(queueHelps({ state: "starting" }) && !queueHelps({ state: "finished" }));
+});
+
+test("Needs you says how long each session has waited", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question", stateSince: new Date(Date.now() - 5 * 60_000).toISOString() });
+  host.addSession(p.id, "Works", { state: "working", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
+  t.after(() => view.unmount());
+  const line = (name: string) => [...view.root.querySelectorAll(".phone-row-text")].find((r) => r.querySelector("b")?.textContent === name)?.querySelector(".muted")?.textContent;
+  await until(() => !!line("Asks"));
+  assert.equal(line("Asks"), "asked a question, 5 min ago");
+  assert.equal(line("Works"), "Bash", "only those waiting for you say how long");
 });
 
 test("Send and Queue say why they are off: nothing typed, or no connection", { timeout: 20000 }, async (t) => {
@@ -827,4 +856,61 @@ test("a first connection that takes a while says what to check, and offers Retry
   await until(() => view.root.textContent!.includes("longer than usual"));
   assert.match(view.root.textContent!, /This is taking longer than usual\. Check that Flockdeck is running on .+ and that it is online\./);
   assert.ok(button(view.root, "Retry"));
+});
+
+test("a question card takes an answer of one's own, sent as typed, beside its choices", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question", tool: "AskUserQuestion" });
+  const questions = [{ question: "Which colour?", multiSelect: false, options: [{ label: "Red", description: "" }, { label: "Blue", description: "" }] }];
+  host.requests.push({ id: "q1", sessionId: s.id, kind: "question", toolName: "AskUserQuestion", toolInput: { questions }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.requests.length === 1 && app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".req-own"));
+  assert.equal(button(view.root, "Send answer").getAttribute("title"), "Type an answer");
+  assert.doesNotMatch(view.root.textContent!, /use the terminal/, "nothing sends it to the terminal for this");
+  await typeInto(view.root.querySelector<HTMLTextAreaElement>(".req-own textarea")!, "  Teal, please ");
+  await settled(() => button(view.root, "Send answer").click());
+  await until(() => host.calls.some((c) => c.method === "requests.answer"));
+  assert.deepEqual(host.calls.find((c) => c.method === "requests.answer")!.params, { id: "q1", decision: "choice", choice: "Teal, please", typed: true });
+});
+
+test("Start session is kept at the bottom of the form, in reach with the keyboard up", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-start-go"));
+  assert.ok(button(view.root, "Start session").closest(".phone-start-go"));
+  assert.ok(view.root.querySelector("textarea")!.compareDocumentPosition(view.root.querySelector(".phone-start-go")!) & 4, "after the message");
+  assert.match(ruleOf("src/phone/start/start.css", ".phone-start-go"), /position: sticky;\s*bottom: 0;/);
+});
+
+test("Review says at the top how many branches wait to be merged, and the line goes to their merge cards", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push(
+    { path: "/o-wt/moves", branch: "moves", ahead: 2 },
+    { path: "/o-wt/fix", branch: "fix", ahead: 1 },
+    { path: "/o-wt/done", branch: "done", merged: true },
+    { path: "/o-wt/gone", branch: "gone", prunable: true },
+  );
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined })));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "2 branches to merge"));
+  const line = button(view.root, "2 branches to merge");
+  const heading = view.root.querySelector<HTMLElement>("#phone-merges")!;
+  assert.ok(line.compareDocumentPosition(heading) & 4, "the line is above the merge cards");
+  await settled(() => line.click());
+  assert.ok(document.activeElement === heading, "and takes the focus to them");
+  assert.equal(toMergeText(1), "1 branch to merge");
 });

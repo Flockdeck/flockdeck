@@ -1,28 +1,35 @@
 // The team of a project: who started whom, what a
 // finished helper answered, the roles, and starting a team.
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { StateDot } from "../app/bits.tsx";
+import { StateDot, useMenu } from "../app/bits.tsx";
+import { queuePrompt, sessionMenu } from "../sessions/actions.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
-import { nodeLine, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
+import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
+import { finishedBranches, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { startOrAsk } from "../sessions/memory.ts";
 
 // The role a team starts with, if the project has one of this name.
 const managerRole = "manager";
 
-/** What the helpers of node returned to it, for an Owner. */
-export function Results({ node }: { node: Node }) {
+/**
+ * What the helpers of node returned to it, for an Owner. actions gives what
+ * goes with each answer, by the helper's session: the way to its branch.
+ */
+export function Results({ node, actions }: { node: Node; actions?: (sessionId: string) => ComponentChildren }) {
   const app = useApp();
   useAppPick("conn");
   const team = useTeam();
@@ -33,19 +40,128 @@ export function Results({ node }: { node: Node }) {
     { skip: app.watchOnly },
   ).value;
   if (app.watchOnly || !results?.length) return null;
+  const unread = results.filter((r) => !r.readByParent).length;
   return (
     <>
       <b>Returned to {node.name}</b>
+      {unread > 0 && <SendNow node={node} unread={unread} />}
       {results.map((r) => (
         <div class="team-result" key={r.sessionId}>
           <div class="muted">
             {[r.branch, plural(r.commits.length, "commit"), plural(r.files.length, "file"), r.readByParent ? "" : "waiting to be read"].filter(Boolean).join(", ")}
           </div>
           <pre class="output">{r.finalMessage || "No final answer."}</pre>
+          {actions && <div class="actions">{actions(r.sessionId)}</div>}
         </div>
       ))}
     </>
   );
+}
+
+/**
+ * The finished helpers' branches, reviewed one after another: Next finished
+ * opens the review of the next, and says which of them it is.
+ */
+function NextFinished({ nodes, onPick }: { nodes: readonly Node[]; onPick: (id: string) => void }) {
+  const app = useApp();
+  const { reviewCheckout } = useAppPick("reviewCheckout");
+  const list = finishedBranches(nodes);
+  if (list.length === 0) return null;
+  const at = list.findIndex((b) => b.checkout === reviewCheckout);
+  const next = nextFinished(list, reviewCheckout)!;
+  return (
+    <div class="actions team-next">
+      <span class="muted grow" aria-live="polite">
+        {at >= 0 ? `Reviewing ${at + 1} of ${list.length} finished: ${list[at]!.label}` : plural(list.length, "finished branch", "finished branches") + " to review"}
+      </span>
+      <Button
+        small
+        hint={`Review ${next.label}`}
+        disabledReason={at >= 0 && list.length === 1 ? "It is the only finished branch" : undefined}
+        onClick={() => {
+          onPick(next.id);
+          app.showReview(next.checkout);
+        }}
+      >
+        {at >= 0 ? "Next finished" : "Review finished"}
+      </Button>
+    </div>
+  );
+}
+
+/** What a session is asked to send it the answers its helpers left: the host adds them to the turn. */
+export const readAnswersPrompt = "Read what your helpers returned, then carry on.";
+
+/**
+ * Sends a session the answers waiting for it now, rather than at its next
+ * turn: the host types a prompt once it waits at its prompt, and adds the
+ * answers to that turn, as it does to every turn.
+ */
+function SendNow({ node, unread }: { node: Node; unread: number }) {
+  const app = useApp();
+  const s = useSelect(app.store, (st) => st.sessions?.find((x) => x.id === node.id));
+  const action = useAction();
+  const why =
+    action.busy ? "Sending..."
+    : !s || s.state === "exited" ? `${node.name} is not running`
+    : s.queued ? `${node.name} has a prompt queued, and gets the answers with it`
+    : undefined;
+  const send = () =>
+    void action.run(async () => {
+      if (!s || !(await queuePrompt(app, s, readAnswersPrompt))) return;
+      app.say(`${s.name} gets ${unread === 1 ? "the answer" : `the ${unread} answers`} as soon as it waits at its prompt.`);
+    });
+  return (
+    <div class="actions">
+      <OwnerButton small disabledReason={why} hint={`Ask ${node.name} to read ${unread === 1 ? "it" : "them"} now, not at its next turn`} onClick={send}>
+        Send to {node.name} now
+      </OwnerButton>
+    </div>
+  );
+}
+
+/**
+ * Open session, and the way to review and merge a helper's work. named puts
+ * the session's name in each button's spoken name, for a result's buttons.
+ */
+function NodeButtons({ node, named }: { node: Node; named?: boolean }) {
+  const app = useApp();
+  const of = (text: string) => (named ? `${text} of ${node.name}` : undefined);
+  return (
+    <>
+      <Button small label={of("Open session")} disabledReason={node.open ? undefined : "The session has ended"} onClick={() => app.openSession(node.id)}>
+        Open session
+      </Button>
+      {/* A helper in a worktree of its own: its branch is its work, to review and merge. In a
+          worktree set each repository's branch is reviewed and merged on its own. */}
+      {node.checkout !== "" && node.worktrees.length === 0 && (
+        <Button small label={of("Review branch")} onClick={() => app.showReview(node.checkout)}>
+          Review branch
+        </Button>
+      )}
+      {node.checkout !== "" &&
+        node.worktrees.map((w) => (
+          <Button small key={w} label={of(`Review ${worktreeName(node.checkout, w)}`)} onClick={() => app.showReview(w)}>
+            Review {worktreeName(node.checkout, w)}
+          </Button>
+        ))}
+    </>
+  );
+}
+
+/**
+ * A team node's menu, with its session's: end it, rename it, find in its
+ * terminal. A helper whose session has ended has none. The menu is drawn by
+ * the Team view, from menu.node.
+ */
+function useNodeMenu(): ((e: MouseEvent, id: string) => void) & { node: ComponentChildren } {
+  const app = useApp();
+  const menu = useMenu();
+  const open = (e: MouseEvent, id: string) => {
+    const s = app.state.sessions?.find((x) => x.id === id);
+    if (s) menu.open(e, sessionMenu(app, s));
+  };
+  return Object.assign(open, { node: menu.node });
 }
 
 /** A node of the team as drawn, with the dot of its session. */
@@ -80,8 +196,8 @@ function useNodes() {
   return { team, roles, rolesRead: read !== undefined, nodes, roleName, projectId };
 }
 
-/** The sessions whose ended helpers are shown, not folded, and what opens or folds them. */
-function useOpenFolds(): [ReadonlySet<string>, (parent: string) => void] {
+/** The sessions whose ended helpers are shown, not folded, what opens or folds them, and what opens them. */
+function useOpenFolds(): [ReadonlySet<string>, (parent: string) => void, (parent: string) => void] {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   return [
     open,
@@ -90,6 +206,7 @@ function useOpenFolds(): [ReadonlySet<string>, (parent: string) => void] {
       if (!next.delete(parent)) next.add(parent);
       setOpen(next);
     },
+    (parent) => setOpen((was) => (was.has(parent) ? was : new Set([...was, parent]))),
   ];
 }
 
@@ -109,6 +226,7 @@ const noManagerText = 'No role can start helpers. Edit a role under Roles and ti
 export function TeamTool() {
   const app = useApp();
   useAppPick("conn");
+  const nodeMenu = useNodeMenu();
   const { nodes, roleName } = useNodes();
   const [open, toggle] = useOpenFolds();
   const summary = teamSummary(nodes);
@@ -121,6 +239,7 @@ export function TeamTool() {
   return (
     <>
       <ToolHeader title="Team" />
+      {nodeMenu.node}
       <div class="tool-body" ref={lines} onKeyDown={arrows}>
         {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
         {summary && <p class="muted team-summary">{summary}</p>}
@@ -134,8 +253,10 @@ export function TeamTool() {
               class="row team-line"
               data-key={r.node.id}
               style={{ paddingLeft: `${10 + 16 * r.node.depth}px` }}
-              disabled={!r.node.open}
-              onClick={() => app.openSession(r.node.id)}
+              // An ended helper has no session to open: Team shows what it returned.
+              title={r.node.open ? undefined : "Show it in Team"}
+              onClick={() => (r.node.open ? app.openSession(r.node.id) : app.showTeamNode(r.node.id))}
+              onContextMenu={(e) => nodeMenu(e, r.node.id)}
             >
               <StateDot state={r.node.dot} />
               <span class="ellipsis">{[r.node.name, roleName(r.node.roleId)].filter(Boolean).join(" · ")}</span>
@@ -170,7 +291,7 @@ export function TeamTab() {
   useAppPick("conn");
   const { team, roles, rolesRead, nodes, roleName, projectId } = useNodes();
   const [picked, setPicked] = useState<string>();
-  const [open, toggle] = useOpenFolds();
+  const [open, toggle, unfold] = useOpenFolds();
   const summary = teamSummary(nodes);
   const [task, setTask] = useState("");
   // What was typed for a new session before Start a team instead, taken once.
@@ -180,8 +301,19 @@ export function TeamTab() {
     setTask(carried);
     app.store.set({ teamTask: undefined });
   }, [carried]);
+  // A helper picked in the Team tool window, taken once.
+  const asked = useSelect(app.store, (s) => s.teamPick);
+  useEffect(() => {
+    if (asked === undefined || nodes.length === 0) return;
+    setPicked(asked);
+    // An ended helper may be folded under the session that started it.
+    const parent = parentOf(nodes, asked);
+    if (parent) unfold(parent);
+    app.store.set({ teamPick: undefined });
+  }, [asked, nodes.length]);
   const starting = useAction();
   const why = app.whyReadOnly;
+  const nodeMenu = useNodeMenu();
 
   const manager = roles.find((r) => r.maySpawn && r.name === managerRole) ?? roles.find((r) => r.maySpawn);
   const chosen = nodes.find((n) => n.id === picked);
@@ -190,9 +322,11 @@ export function TeamTab() {
 
   const start = () =>
     void starting.run(async () => {
-      const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, ...termSize });
-      setTask("");
-      app.openSession(s.id);
+      await startOrAsk(app, async (startAnyway) => {
+        const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, startAnyway, ...termSize });
+        setTask("");
+        app.openSession(s.id);
+      });
     });
 
   const graph = useRef<HTMLDivElement>(null);
@@ -204,14 +338,17 @@ export function TeamTab() {
 
   return (
     <div class="team">
+      {nodeMenu.node}
       <div class="page team-graph">
-        {team?.pending.map((a) => (
-          <div class="muted" key={a.id}>
-            "{a.parent}" wants to start a helper: {a.task}
+        {(team?.pending.length ?? 0) > 1 && (
+          <div class="actions">
+            <AnswerAll asks={team!.pending} />
           </div>
-        ))}
+        )}
+        {team?.pending.map((a) => <AskRow key={a.id} ask={a} />)}
         {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
         {summary && <p class="muted team-summary">{summary}</p>}
+        <NextFinished nodes={nodes} onPick={setPicked} />
         <div ref={graph} onKeyDown={arrows}>
           {teamRows(nodes, open).map((r) => {
             const depth = "fold" in r ? r.fold.depth : r.node.depth;
@@ -225,7 +362,15 @@ export function TeamTab() {
             const n = r.node;
             return (
               <div key={n.id} {...place}>
-                <button type="button" class="team-node" data-key={n.id} aria-pressed={n.id === withResults?.id} onClick={() => setPicked(n.id)} onDblClick={() => n.open && app.openSession(n.id)}>
+                <button
+                  type="button"
+                  class="team-node"
+                  data-key={n.id}
+                  aria-pressed={n.id === withResults?.id}
+                  onClick={() => setPicked(n.id)}
+                  onDblClick={() => n.open && app.openSession(n.id)}
+                  onContextMenu={(e) => nodeMenu(e, n.id)}
+                >
                   <StateDot state={n.dot} />
                   <span>
                     <b>{n.name}</b>
@@ -239,24 +384,16 @@ export function TeamTab() {
         {withResults && (
           <>
             <div class="actions">
-              <Button small disabledReason={withResults.open ? undefined : "The session has ended"} onClick={() => app.openSession(withResults.id)}>
-                Open session
-              </Button>
-              {/* A helper in a worktree of its own: its branch is its work, to review and merge. In a
-                  worktree set each repository's branch is reviewed and merged on its own. */}
-              {withResults.checkout !== "" && withResults.worktrees.length === 0 && (
-                <Button small onClick={() => app.showReview(withResults.checkout)}>
-                  Review branch
-                </Button>
-              )}
-              {withResults.checkout !== "" &&
-                withResults.worktrees.map((w) => (
-                  <Button small key={w} onClick={() => app.showReview(w)}>
-                    Review {worktreeName(withResults.checkout, w)}
-                  </Button>
-                ))}
+              <NodeButtons node={withResults} />
             </div>
-            <Results key={withResults.id} node={withResults} />
+            <Results
+              key={withResults.id}
+              node={withResults}
+              actions={(id) => {
+                const helper = nodes.find((n) => n.id === id);
+                return helper && <NodeButtons node={helper} named />;
+              }}
+            />
           </>
         )}
         <span class="muted">When a helper finishes, its final answer returns to the session that started it.</span>

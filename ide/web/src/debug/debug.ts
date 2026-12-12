@@ -186,6 +186,10 @@ export class Debug {
 
   async #launch(start: () => Promise<{ terminal: Terminal }>): Promise<void> {
     if (this.#w.readOnly()) return;
+    // A new session's values are not compared with the last one's.
+    this.#lastValues.clear();
+    this.#lastStop.clear();
+    this.#changedAt.clear();
     await this.#w.attempt(async () => {
       const earlier = this.#terminal;
       const { terminal } = await start();
@@ -274,6 +278,29 @@ export class Debug {
     this.#w.showDebug();
     this.store.set((s) => ({ evaluating: { text: text.trim(), n: (s.evaluating?.n ?? 0) + 1 } }));
   }
+
+  // Each watch's value at the last stop, read in the top frame, for marking one that changed.
+  #lastValues = new Map<string, string>();
+
+  /**
+   * Whether a watch read in the top frame at a stop has another value than at
+   * the stop before. Each stop's value is kept for the next; the first is
+   * not a change.
+   */
+  watchChanged(expression: string, stop: number, value: string): boolean {
+    const key = expression;
+    const was = this.#lastValues.get(key);
+    const at = this.#lastStop.get(key);
+    // Read again at the same stop, such as when the view redraws: the answer stands.
+    if (at === stop) return this.#changedAt.get(key) ?? false;
+    const changed = was !== undefined && was !== value;
+    this.#lastValues.set(key, value);
+    this.#lastStop.set(key, stop);
+    this.#changedAt.set(key, changed);
+    return changed;
+  }
+  #lastStop = new Map<string, number>();
+  #changedAt = new Map<string, boolean>();
 
   addWatch(expression: string): void {
     const e = expression.trim();

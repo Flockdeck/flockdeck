@@ -78,7 +78,7 @@ test("a review reads again for its own checkout and the branch it merges into", 
 
 test("a file marked viewed stays viewed until its diff changes, on this device", async () => {
   const { memoryStorage } = await import("../src/app/storage.ts");
-  const { isViewed, readViewed, setViewed } = await import("../src/review/viewed.ts");
+  const { changedSinceViewed, isViewed, readViewed, setViewed, viewedText } = await import("../src/review/viewed.ts");
   const storage = memoryStorage();
   const file = (path: string, blobs: string, text: string) => `diff --git a/${path} b/${path}\nindex ${blobs} 100644\n@@ -1 +1 @@\n-a\n+${text}\n`;
   const [x, y] = branchFiles(file("x", "aaaa..bbbb", "b") + file("y", "cccc..dddd", "d"));
@@ -89,6 +89,9 @@ test("a file marked viewed stays viewed until its diff changes, on this device",
   // Marked by its blobs, not its text: the same lines with other blobs are a change.
   const [again] = branchFiles(file("x", "aaaa..eeee", "b"));
   assert.ok(!isViewed(marks, again!), "a file changed since it was viewed still counts as viewed");
+  assert.ok(changedSinceViewed(marks, again!) && !changedSinceViewed(marks, x!) && !changedSinceViewed(marks, y!));
+  assert.equal(viewedText(marks, [again!, y!]), "0 of 2 files viewed, 1 changed since it was");
+  assert.equal(viewedText(marks, [x!, y!]), "1 of 2 files viewed");
   marks = setViewed(storage, "k", marks, x!, false).marks;
   // A full storage keeps the mark for the page, and says it was not saved.
   const full = { ...storage, setItem: () => { throw new DOMException("full", "QuotaExceededError"); } };
@@ -100,7 +103,7 @@ test("a file marked viewed stays viewed until its diff changes, on this device",
   assert.equal(readViewed(storage, "k").size, 0);
 });
 
-test("the branch diff folds a viewed file and counts the files viewed", async (t) => {
+test("the branch diff folds a viewed file, counts the files viewed, and marks one changed since", async (t) => {
   const { mount, settled, until, window } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
@@ -110,7 +113,8 @@ test("the branch diff folds a viewed file and counts the files viewed", async (t
   const { BranchDiff } = await import("../src/review/Review.tsx");
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
-  host.merge = { ...host.merge, diff: "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\n@@ -1 +1 @@\n-c\n+d\n" };
+  const diff = (xBlobs: string) => `diff --git a/x b/x\nindex ${xBlobs} 100644\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\nindex cccc..dddd 100644\n@@ -1 +1 @@\n-c\n+d\n`;
+  host.merge = { ...host.merge, diff: diff("aaaa..bbbb") };
   const storage = memoryStorage();
   const app = deskController(createClient(host.connect), storage);
   await settled();
@@ -122,13 +126,25 @@ test("the branch diff folds a viewed file and counts the files viewed", async (t
     window.happyDOM.close();
   });
   await until(() => view.root.textContent!.includes("0 of 2 files viewed"));
+  // The count is read out when a file is marked, not as the diff changes.
+  assert.equal(view.root.querySelector(".review-viewed")!.getAttribute("role"), null);
+  const said = view.root.querySelector('.diff > [role="status"]')!;
+  assert.equal(said.textContent, "");
   const box = view.root.querySelector<HTMLInputElement>(".diff-file-head input")!;
   await settled(() => box.click());
   assert.match(view.root.textContent!, /1 of 2 files viewed/);
+  assert.equal(said.textContent, "1 of 2 files viewed");
   const sections = [...view.root.querySelectorAll("section")];
   assert.equal(sections[0]!.querySelectorAll(".branch-line").length, 0, "a viewed file's lines are shown");
   assert.equal(sections[1]!.querySelectorAll(".branch-line").length, 2);
   assert.ok(storage.getItem(`flockdeck.viewed.${p.id}:/work/orchard-wt/side`), "the mark is not kept on the device");
+  assert.ok(view.root.querySelector(".review-changed") === null);
+  // The agent changes x again: its mark no longer counts, and it says why.
+  host.merge = { ...host.merge, diff: diff("aaaa..eeee"), commit: "4a0d2b3" };
+  host.emit("vcs.changed", { projectId: p.id, checkout: "/work/orchard-wt/side" });
+  await until(() => view.root.textContent!.includes("0 of 2 files viewed, 1 changed since it was"));
+  assert.equal(view.root.querySelectorAll(".review-changed").length, 1);
+  assert.equal(view.root.querySelector("section .review-changed")?.textContent, "Changed since viewed");
 });
 
 test("a branch diff's hunks are read with their bodies as git writes them", async () => {

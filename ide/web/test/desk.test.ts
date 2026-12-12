@@ -17,7 +17,7 @@ import { StatusBar } from "../src/app/StatusBar.tsx";
 import { fileTabNames } from "../src/app/TabStrip.tsx";
 import { Chip } from "../src/controls/index.ts";
 import { SessionTab } from "../src/sessions/SessionTab.tsx";
-import { findSettings, SettingsTab } from "../src/settings/Settings.tsx";
+import { findSettings, SettingsTab, shownMatches } from "../src/settings/Settings.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -121,6 +121,8 @@ test("Go to line, from Search or the caret in the status bar, opens Search ready
   assert.ok(caret, "a 1280 px window shows where the caret is");
   await settled(() => caret.click());
   assert.equal(app.state.command?.query, ":");
+  await settled(() => app.store.set({ cursor: { line: 2, col: 1, selected: { chars: 12, lines: 2, carets: 1 } } }));
+  assert.ok([...bar.root.querySelectorAll("button")].some((b) => b.textContent === "Ln 2, Col 1 (12 chars, 2 lines)"), "a selection's size shows beside the caret");
 
   // From an action, Search opens again with the line query in place of what was typed.
   app.store.set({ command: { chip: "Actions" } });
@@ -173,7 +175,7 @@ test("a session's state is said as it changes, and an ended session offers Resum
 });
 
 test("Settings search narrows the pages to those with a matching setting, and Enter opens the first", { timeout: 20000 }, async (t) => {
-  assert.deepEqual(findSettings("scrollback").map((f) => f.id), ["general"]);
+  assert.deepEqual(findSettings("scrollback").map((f) => f.id), ["terminal"]);
   assert.deepEqual(findSettings("scrollback")[0]!.matched, ["Scrollback"]);
   assert.equal(findSettings("").length, findSettings("  ").length);
   assert.deepEqual(findSettings("zzzz"), []);
@@ -191,10 +193,54 @@ test("Settings search narrows the pages to those with a matching setting, and En
     field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
   });
   const nav = [...view.root.querySelectorAll(".settings-nav button")].map((b) => b.textContent);
-  assert.deepEqual(nav, ["GeneralReset layout"]);
+  assert.deepEqual(nav, ["General", "Reset layout"]);
   await settled(() => {
     field.value = "zzzz";
     field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
   });
   assert.match(view.root.querySelector(".settings-nav")!.textContent!, /No settings match "zzzz"\./);
+});
+
+test("Settings search finds a keyboard shortcut by its action, each setting found is its own link, and a long list is counted", { timeout: 20000 }, async (t) => {
+  assert.deepEqual(findSettings("go to symbol"), [{ id: "keys", matched: ["Go to symbol"] }]);
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
+  t.after(() => view.unmount());
+  const field = view.root.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!;
+  const search = (q: string) =>
+    settled(() => {
+      field.value = q;
+      field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+  await search("go to symbol");
+  assert.deepEqual([...view.root.querySelectorAll(".settings-nav button")].map((b) => b.textContent), ["Keys", "Go to symbol"]);
+  await settled(() => view.root.querySelector<HTMLElement>(".settings-nav .settings-matched")!.click());
+  await until(() => !!view.root.querySelector(".settings-body .is-found"));
+  const row = view.root.querySelector(".settings-body .is-found")!;
+  assert.match(row.textContent!, /^Go to symbol/);
+  assert.ok(document.activeElement === row.querySelector("button"), "its Change button has the focus");
+  // More than shownMatches on a page: the rest are counted, not listed.
+  await search("o");
+  const keys = [...view.root.querySelectorAll(".settings-hit")].find((x) => x.querySelector("button")!.textContent === "Keys")!;
+  assert.equal(keys.querySelectorAll(".settings-matched").length, shownMatches);
+  assert.match(keys.querySelector(".settings-more")!.textContent!, /^and \d+ more$/);
+});
+
+test("Settings search finds a setting by another word for it, and opens its page on it, marked", { timeout: 20000 }, async (t) => {
+  assert.deepEqual(findSettings("theme"), [{ id: "general", matched: ["Accent"] }]);
+  assert.deepEqual(findSettings("keybindings"), [{ id: "keys", matched: ["Keyboard shortcuts"] }]);
+  assert.deepEqual(findSettings("format on save"), [{ id: "project", matched: ["Reformat files with the language server when they are saved"] }]);
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
+  t.after(() => view.unmount());
+  const field = view.root.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!;
+  await settled(() => {
+    field.value = "keep versions";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await settled(() => field.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event));
+  await until(() => !!view.root.querySelector(".settings-body .is-found"));
+  const found = view.root.querySelector(".settings-body .is-found")!;
+  assert.match(found.textContent!, /^Keep versions for/);
+  assert.ok(document.activeElement === found.querySelector("select"), "its control has the focus");
 });

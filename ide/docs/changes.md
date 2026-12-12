@@ -10,6 +10,215 @@ Flockdeck/flockdeck.
 
 Sessions:
 
+- After installing Claude Code with its installer, Check again finds it
+  without restarting Flockdeck: the installer's folder, ~/.local/bin, is
+  looked in when Claude Code is not on the PATH Flockdeck started with.
+- A project with no sessions says what would stop the first one, such as
+  Claude Code not signed in, with Sign in and Check again, before New
+  session is pressed.
+- A project with no sessions offers Resume only when it has an earlier
+  conversation to resume.
+- The notice that a session is waiting for you stays until it is dismissed
+  or the session no longer waits, so there is time to reach it with F6 or
+  a screen reader.
+- Filtering the session list says how many sessions are shown, and a search
+  of earlier conversations says how many it found, to a screen reader.
+- A session's terminal input is named by its session, and a dock shell's by
+  its tab, so a screen reader tells them apart.
+- A notice with Open or Review stays until it is dismissed, as the waiting
+  notice does.
+- The merge card reads out when a merge becomes blocked or would conflict.
+- A review reads out the viewed count when you mark a file, and no longer
+  each time the diff changes.
+- The focus ring is white on every selected fill: tree rows, changes,
+  Search results, debug frames, Settings' current page and picked line
+  numbers.
+- On the first screen, Connect to another machine says it opens
+  app.flockdeck.ai in your browser.
+- When starting a session would leave less than 1.5 GB of memory free,
+  Flockdeck says how much is free and about how much a Claude Code
+  session uses, measured from the sessions running, and starts it only
+  if you choose Start anyway. Opening or forking an earlier conversation
+  asks the same, on the desk, the phone and a remote device. Turn it off
+  in Settings, General: Ask before starting a session when memory is low.
+- A window keeps the terminals of the eight sessions or shells shown last
+  that are not on screen now, with their scrollback. One shown before
+  them opens again with its recent output, so a window that has shown
+  many sessions over a day holds a fixed amount of memory.
+
+Team and helpers:
+
+- Team lists each helper waiting for an answer with Start helper and
+  Refuse beside it, on the desktop and on the phone, so several can be
+  answered in any order.
+- A helper that ended without an answer reads "stopped without an answer"
+  in Team, and the summary counts it as stopped, not finished.
+- Each answer a helper returned has Open session and Review branch beside
+  it, under the session that started it.
+- In the Team window, a helper that has ended opens in the team tab,
+  picked, with what it returned.
+- A node in Team has its session's menu on right-click: Rename, Session
+  info, Review its branch, Merge its branch and the rest.
+- In the dialog that asks to start a helper, Esc and the new Later button
+  leave it waiting in Team. A helper is only refused with Refuse.
+- With two or more helpers waiting, the dialog and Team have Start all and
+  Refuse all, which list the helpers and ask once before answering them.
+- Send to the manager now, beside answers waiting to be read, gives the
+  session its helpers' answers as soon as it waits at its prompt, rather
+  than at its next turn.
+- Team has Next finished, which opens the review of each finished
+  helper's branch in turn and says which of them is under review.
+
+Editor and changes:
+
+- On a computer short of memory, a git command that could not start is
+  started once more a moment later, so a listing or a status is not left
+  incomplete.
+
+Review and merge:
+
+- Confirm merge lists the commits the merge takes in, newest first.
+- Review comments go to the session's queue, after any prompt queued
+  there, so they can be sent while Claude works or asks a question. The
+  host types them once Claude waits at its prompt.
+- With no conflicting file left, a merge under way has Commit merge, which
+  commits it with git's message, and resolving the last conflicting file
+  offers it too.
+- A merge that would conflict offers Rebase onto the branch first, so the
+  conflicts are resolved in the worktree, not the project folder.
+- In a review diff, a binary file and a rename with nothing else changed
+  say so in place of lines.
+- The merge card of a worktree in a worktree set names the set's other
+  repositories, each merged on its own card.
+- A session in the project folder has Review its changes in its menu, as
+  one in its own worktree has Review its branch, when the folder is a
+  repository. Opening a review puts the focus on its first change.
+- A file too large to show that is outside the checkout, in a project
+  folder inside a larger repository, opens in Compare at the two commits.
+- A file marked viewed that has changed since reads "Changed since viewed",
+  and the count of files viewed says how many have.
+- The desktop window's first load is 133 KB, down from 150 KB: tool
+  windows and tabs that are not open at first load their code when opened.
+
+Running and testing:
+
+- The Debug view lists the project's breakpoints, before and during a
+  debug session. A breakpoint opens its line, and Delete or its x removes
+  it.
+- While a program runs, the Debug view says how many breakpoints it can
+  stop at, and with none, how to set one.
+- Watches can be added before the program stops, and are read at the next
+  stop.
+- A watch whose value changed since the last stop is marked, and a screen
+  reader is told.
+- With nothing debugged or tested yet, the Debug and Tests views have a
+  Run configurations button.
+- The run configuration dialog says, as the command is typed, whether it
+  can also run in the test runner and be debugged.
+- The run configuration dialog's folder field is now "Folder to run in,
+  inside the checkout".
+- The Tests view's Rerun on save says why it is off on a Watch device.
+
+Settings:
+
+- Search in Settings opens the page on the setting it found, marks it a
+  moment, and puts the focus on it.
+- Search in Settings also finds a setting by other words for it: theme
+  finds Accent, keybindings finds Keyboard shortcuts, and format on save
+  finds the project's reformat setting.
+- General and Live templates say they are kept for every project, and This
+  project says it is kept for that project alone.
+- Settings has Editor, Terminal and Keys pages of their own, taken out of
+  General, which keeps Appearance, Layout, Startup, Sessions and Local
+  history.
+- Search in Settings finds a keyboard shortcut by its action, such as Go
+  to symbol, and opens Keys on its row. Each setting found is its own link
+  under its page, up to four, with how many more.
+- This project, with no project open, has Open a project.
+- A search in Settings says how many pages and settings it found, and
+  that Enter opens the first, to a screen reader.
+- Updates says why when the version cannot be read, with Try again, in
+  place of loading until the page is closed.
+- Model for new sessions says what Claude's own default is, and that
+  sessions already running keep the model they started with.
+- Help and logs folds the last lines of the host log under a heading, and
+  reads them only once opened.
+- General and Terminal say, above them, that the settings kept on this
+  device say so, and Layout and Screen reader mode each do.
+
+Editor and terminal:
+
+- A terminal scrolled up from its newest output shows Latest, which goes
+  back to it, on the desktop as on the phone.
+- Paths in a terminal open at their line in the forms tools print them:
+  src/app.ts(12,5) from tsc and MSBuild, File "tool.py", line 40 from
+  Python, and Windows paths with backslashes or a drive letter.
+- Shells of the same name are told apart in the terminal's tabs, as
+  "bash (2)", and a shell tab's menu has Close other shells.
+- With text selected, the status bar shows how many characters and lines,
+  as "Ln 4, Col 7 (12 chars, 2 lines)", and with more than one caret, how
+  many carets.
+- Find in files marks the text that matched in each line it lists.
+- A terminal's menu has Find in terminal, which searches that terminal.
+- A tab's menu has Reopen closed tab, which names the tab it brings back,
+  and Search lists the last five closed tabs as Reopen, also with no tab
+  open.
+- Go to definition, Find usages and the call hierarchy open a file outside
+  the project, such as a standard library's source, read only at its line.
+- A shell tab's menu has Rename shell. The name shows in every window
+  until the shell is closed.
+- Match case, Whole word and Regex look the same in Find in files as in
+  Replace in files.
+
+Remote:
+
+- A pairing link that cannot reach Flockdeck Remote, or meets a limit,
+  says so and to open the link again, instead of saying the link no
+  longer works. A desktop that refuses the device, and a pairing that
+  expires before it is verified, each say so by the desktop's name.
+- Pairing by email says to wait a few minutes when it meets a limit, on
+  opening a link as on asking for one, and names Flockdeck Remote rather
+  than the relay when it cannot reach it.
+- A page open from before an update says to reload when a view it has
+  not opened yet cannot load, instead of offering Try again.
+- The remote page's own start says so when it cannot load, with Reload
+  after an update or Try again otherwise, instead of staying blank.
+- With browser storage closed to the remote page, Email me a link no
+  longer adds a connection error under the storage message.
+- A phone or browser updated before its desktop leaves out what the
+  desktop's version does not have. Rename shell and the low-memory
+  setting are hidden. A typed answer and a file outside the project say
+  to update Flockdeck on the desktop.
+
+Phone:
+
+- The sessions list offers to notify the phone when a session needs an
+  answer, until you choose Turn on notifications or Not now. In Safari on
+  an iPhone it says to add Flockdeck to the Home Screen first.
+- Needs you says how long each session has waited, as "asked a question,
+  5 min ago".
+- Queue is offered while Claude asks as well as while it works, and reads
+  Replace queued when a prompt is already queued.
+- A terminal sized by another window has Fit to this window beside the
+  note, so a long answer can be read without typing into the session. The
+  desktop has it too.
+- A drop of a few seconds, as when the phone wakes or changes network,
+  shows only in the status line. The band with Retry shows if the drop
+  lasts.
+- A question card takes an answer of your own beside its choices, as
+  Other does in the terminal, and sends it as typed. A question with no
+  choices takes one too.
+- Start session stays at the bottom of the screen while the form scrolls,
+  so it is in reach with the keyboard up.
+- Review says at the top how many branches wait to be merged, as "2
+  branches to merge", and the line goes to their merge cards.
+- In Team, a helper more than two levels down is indented no further and
+  says which session started it.
+
+## v1.0.14 (12 December 2026)
+
+Sessions:
+
 - With five or more open sessions, Sessions has All, Waiting, Working and
   Finished, each with its count, and a field that filters by name, folder
   or state. Finished lists sessions whose turn ended and those that exited.

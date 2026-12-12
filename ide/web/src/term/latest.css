@@ -1,0 +1,5 @@
+.term-latest {
+  position: absolute;
+  right: var(--s-8);
+  bottom: var(--s-8);
+}

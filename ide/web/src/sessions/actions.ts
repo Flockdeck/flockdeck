@@ -5,10 +5,11 @@ import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
 import { readAll, writeAll } from "../net/transport.ts";
 import { saveToBrowser } from "../files/download.ts";
-import { endable, imageError, imageTypes, termSize } from "./model.ts";
+import { askText, endable, imageError, imageTypes, queueHelps, termSize } from "./model.ts";
 import { nameList, plural } from "../app/text.ts";
-import { sameCheckout } from "../repos/repos.ts";
+import { sameCheckout, severalRepos } from "../repos/repos.ts";
 import { isScratch } from "../scratch/model.ts";
+import { startOrAsk } from "./memory.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -108,6 +109,18 @@ export function queuePrompt(app: Controller, s: Session, text: string): Promise<
   });
 }
 
+/**
+ * Gives the session text to act on: queued after any prompt queued already,
+ * so the host types it once Claude waits at its prompt, which is at once if
+ * it waits there now, and never into a question. Returns what to tell the
+ * person.
+ */
+export async function queueAfter(app: Controller, s: Pick<Session, "id" | "name" | "queued" | "state">, text: string): Promise<string> {
+  await app.transport.call("sessions.queue", { id: s.id, text: askText(s.queued, text) });
+  await app.loadSessions();
+  return queueHelps(s) ? `Queued for ${s.name}, to send once it waits at its prompt.` : `Sent to ${s.name}.`;
+}
+
 /** Pins the session to the top of the lists on every device, or unpins it. */
 export function pin(app: Controller, s: Session): void {
   void app.attempt(async () => {
@@ -126,12 +139,14 @@ export function exportTranscript(app: Controller, projectId: string, conversatio
 
 /** Opens an earlier conversation, or with fork a new session on a copy of it. */
 export async function resume(app: Controller, projectId: string, conversationId: string, fork = false): Promise<void> {
-  await app.attempt(async () => {
-    const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, ...termSize });
-    app.keepSession(s);
-    await app.loadSessions();
-    app.openSession(s.id);
-  });
+  await app.attempt(() =>
+    startOrAsk(app, async (startAnyway) => {
+      const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, startAnyway, ...termSize });
+      app.keepSession(s);
+      await app.loadSessions();
+      app.openSession(s.id);
+    }),
+  );
 }
 
 /** Uploads an image and returns where the host put it. */
@@ -190,6 +205,16 @@ export function onOwnBranch(app: Pick<Controller, "state">, s: Pick<Session, "pr
   return !!s.checkout && !isScratch(s.checkout) && !sameCheckout(s.checkout, "", root);
 }
 
+/**
+ * Whether s works in the project folder of the open project, and that folder
+ * is one repository, whose branch and uncommitted work can be reviewed. A
+ * folder of repositories is not one itself.
+ */
+function inOneRepo(app: Pick<Controller, "state">, s: Pick<Session, "projectId" | "checkout">): boolean {
+  const st = app.state;
+  return !isScratch(s.checkout) && s.projectId === st.projectId && typeof st.status === "object" && !severalRepos(st.repos);
+}
+
 export function sessionMenu(app: Controller, s: Session): MenuItem[] {
   const disabled = app.readOnly;
   const exited = s.state === "exited";
@@ -203,10 +228,12 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     // The last steps for work on its own branch, without the summary in between.
     ...(onOwnBranch(app, s)
       ? [
-          { label: "Review its branch", run: () => app.toSessionFolder(s, () => app.showReview(s.checkout)), owner: true },
+          { label: "Review its branch", run: () => app.reviewSession(s.id), owner: true },
           { label: "Merge its branch...", run: () => app.toSessionFolder(s, () => app.open({ kind: "merge", checkout: s.checkout })), owner: true },
         ]
-      : []),
+      : inOneRepo(app, s)
+        ? [{ label: "Review its changes", run: () => app.reviewSession(s.id), owner: true }]
+        : []),
     // Opens the form in the session's header, which a queued prompt is typed in.
     { label: "Queue prompt...", run: () => (app.openSession(s.id), app.store.set({ queueing: s.id })), disabled, owner: true },
     { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },

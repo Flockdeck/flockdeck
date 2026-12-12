@@ -6,6 +6,8 @@ import { h } from "preact";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { lazy } from "../src/app/lazy.tsx";
+import { entryOf, pageUpdated } from "../src/app/updated.ts";
+import { bootRemote } from "../src/pair/boot.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 import { readWebFile } from "./webfiles.ts";
 
@@ -35,6 +37,57 @@ test("a view that fails to load offers Try again, which loads it", { timeout: 20
   await settled(() => button(view.root, "Try again").click());
   await until(() => view.root.textContent === "Hello Ada");
   assert.ok(tries === 2);
+});
+
+test("a view that fails to load because Flockdeck was updated since the page opened says to reload, not to try again", { timeout: 20000 }, async (t) => {
+  let tries = 0;
+  // The old page's chunk is gone from the server.
+  const View = lazy<{ name: string }>(() => (tries++, Promise.reject(new Error("404"))), "Loading...", async () => true);
+  const view = await mount(h(View, { name: "Ada" }));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent?.includes("Reload") ?? false);
+  assert.match(view.root.textContent!, /^Flockdeck was updated since this page opened\. Reload the page to open this view\./);
+  assert.ok(!view.root.textContent!.includes("Try again"));
+  assert.ok(tries === 1);
+});
+
+test("the page is out of date when the page the server sends now starts other code than this one", async () => {
+  const page = (src: string) => `<!doctype html><html><head><script type="module" crossorigin src="${src}"></script></head></html>`;
+  const running = "/assets/index-AAAAAAAA.js";
+  assert.equal(await pageUpdated(async () => page("/assets/index-BBBBBBBB.js"), running), true);
+  assert.equal(await pageUpdated(async () => page(running), running), false);
+  // Nothing learned is not an update: the connection may be down.
+  assert.equal(await pageUpdated(async () => Promise.reject(new Error("offline")), running), false);
+  assert.equal(await pageUpdated(async () => "<!doctype html>", running), false);
+  assert.equal(await pageUpdated(async () => page("/assets/index-BBBBBBBB.js"), undefined), false);
+});
+
+test("the code a page runs is the module its document starts", () => {
+  const doc = new window.DOMParser().parseFromString(`<html><head><script type="module" crossorigin src="/assets/index-AAAAAAAA.js"></script></head></html>`, "text/html");
+  assert.equal(entryOf(doc), "/assets/index-AAAAAAAA.js");
+});
+
+test("the remote client's code that fails to load after an update says to reload", async () => {
+  const root = document.createElement("div");
+  let reloads = 0;
+  await bootRemote(root, () => Promise.reject(new Error("404")), async () => true, () => reloads++);
+  assert.match(root.textContent!, /^Flockdeck was updated since this page opened\. Reload the page to continue\./);
+  button(root, "Reload").click();
+  assert.ok(reloads === 1);
+});
+
+test("the remote client's code that fails to load otherwise says so, and Try again reloads the page", async () => {
+  // A browser may keep a failed import, so loading it again in the same page can fail again.
+  const root = document.createElement("div");
+  let tries = 0;
+  let reloads = 0;
+  await bootRemote(root, async () => {
+    tries++;
+    throw new Error("offline");
+  }, async () => false, () => reloads++);
+  assert.match(root.textContent!, /^This page did not load\. Check that this device is online, then try again\./);
+  button(root, "Try again").click();
+  assert.ok(reloads === 1 && tries === 1);
 });
 
 test("once loaded, the next view of its kind shows at once", { timeout: 20000 }, async (t) => {

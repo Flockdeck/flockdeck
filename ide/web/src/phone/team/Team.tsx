@@ -5,9 +5,11 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { nodeLine, tree, worktreeName, type Node } from "../../team/model.ts";
+import { nodeLine, parentOf, tree, worktreeName, type Node } from "../../team/model.ts";
+import { indentOf, startedBy } from "./model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { Results } from "../../team/TeamTab.tsx";
+import { AnswerAll, AskRow } from "../../team/SpawnAsk.tsx";
 
 export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void; onBack: () => void }) {
   const app = useApp();
@@ -17,38 +19,51 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
   const [picked, setPicked] = useState<string>();
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
   const groups = projects.map((x) => ({ project: x, nodes: tree(sessions, team?.helpers ?? [], x.id) })).filter((g) => g.nodes.length > 0);
+  const nodes = groups.flatMap((g) => g.nodes);
+  /** Open session, and the way to a helper's branch to merge it. */
+  const buttons = (n: Node) => (
+    <>
+      <Button disabledReason={n.open ? undefined : "The session has ended"} label={`Open session ${n.name}`} onClick={() => p.onOpen(n.id)}>
+        Open session
+      </Button>
+      {n.open && n.checkout !== "" && n.worktrees.length === 0 && (
+        <Button variant="primary" label={`Branch and merge ${n.name}`} onClick={() => p.onBranch(n.id)}>
+          Branch and merge
+        </Button>
+      )}
+      {/* In a worktree set each repository's branch merges on its own. */}
+      {n.open &&
+        n.checkout !== "" &&
+        n.worktrees.map((w) => (
+          <Button key={w} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
+            Branch and merge {worktreeName(n.checkout, w)}
+          </Button>
+        ))}
+    </>
+  );
   const row = (n: Node) => {
     const s = sessions.find((x) => x.id === n.id);
+    const by = startedBy(n.depth, nodes.find((x) => x.id === parentOf(nodes, n.id))?.name);
     return (
       <div key={n.id}>
-        <button type="button" class="phone-row" style={{ paddingLeft: `${12 + 16 * n.depth}px` }} aria-expanded={picked === n.id} onClick={() => setPicked(picked === n.id ? undefined : n.id)}>
+        <button type="button" class="phone-row" style={{ paddingLeft: `${indentOf(n.depth)}px` }} aria-expanded={picked === n.id} onClick={() => setPicked(picked === n.id ? undefined : n.id)}>
           <StateDot state={n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed"} />
           <span class="phone-row-text">
             <b>{n.name}</b>
             <span class="muted">{nodeLine(n, roleName(n.roleId))}</span>
+            {by && <span class="muted">{by}</span>}
           </span>
         </button>
         {picked === n.id && (
           <div class="phone-page">
-            <div class="phone-actions">
-              <Button disabledReason={n.open ? undefined : "The session has ended"} onClick={() => p.onOpen(n.id)}>
-                Open session
-              </Button>
-              {n.open && n.checkout !== "" && n.worktrees.length === 0 && (
-                <Button variant="primary" onClick={() => p.onBranch(n.id)}>
-                  Branch and merge
-                </Button>
-              )}
-              {/* In a worktree set each repository's branch merges on its own. */}
-              {n.open &&
-                n.checkout !== "" &&
-                n.worktrees.map((w) => (
-                  <Button key={w} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
-                    Branch and merge {worktreeName(n.checkout, w)}
-                  </Button>
-                ))}
-            </div>
-            <Results node={n} />
+            <div class="phone-actions">{buttons(n)}</div>
+            <Results
+              node={n}
+              actions={(id) => {
+                const helper = nodes.find((x) => x.id === id);
+                return helper && buttons(helper);
+              }}
+            />
           </div>
         )}
       </div>
@@ -56,11 +71,12 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
   };
   return (
     <>
-      {team?.pending.map((a) => (
-        <p class="muted phone-page" key={a.id}>
-          "{a.parent}" wants to start a helper: {a.task}
-        </p>
-      ))}
+      {(team?.pending.length ?? 0) > 1 && (
+        <div class="phone-page phone-actions">
+          <AnswerAll asks={team!.pending} />
+        </div>
+      )}
+      {team?.pending.map((a) => <AskRow key={a.id} ask={a} class="phone-page" />)}
       {groups.length === 0 && <p class="muted phone-page">No helpers yet</p>}
       {groups.map((g) => (
         <section key={g.project.id} aria-label={g.project.name}>

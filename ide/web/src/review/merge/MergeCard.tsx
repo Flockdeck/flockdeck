@@ -3,7 +3,7 @@
 import { Loading } from "../../app/bits.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
-import { Card, ErrorText, Status } from "../../controls/index.ts";
+import { Announce, Card, ErrorText, Status } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useSelect } from "../../app/store.ts";
 import { refocus } from "../../controls/opener.ts";
@@ -18,9 +18,14 @@ import { plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { useTreesWith } from "../../trees/actions.ts";
+import { setOthers, setText } from "../../trees/model.ts";
 import { folderKey, sameCheckout } from "../../repos/repos.ts";
 import { endInFolder } from "../../sessions/actions.ts";
 import { isMac } from "../../app/ctx.ts";
+
+/** What a merge card reads out of its state: why it is blocked, or that it would conflict. */
+export const mergeStateText = (blocked: string | undefined, warning: string | undefined): string =>
+  [blocked && `Blocked: ${blocked}`, warning].filter(Boolean).join(". ");
 
 /** Where a project keeps whether a merge removes its worktree after. */
 export const removeAfterMergeKey = (projectId: string) => `flockdeck.removeAfterMerge.${projectId}`;
@@ -53,13 +58,16 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
           .join("\n")
       : "",
   );
+  // The rest of the worktree set this worktree is in, merged on their own.
+  const others = useSelect(app.store, (st) => setOthers(st.sessions ?? [], checkout).join("\n"));
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
   const asked = useRef(false);
   // The window's worktrees, with no read of its own: only removal is wanted,
   // which reads the sessions as it asks, so the card is not drawn again for
   // each session's change.
-  const { act } = useTreesWith(app, projectId, [], setError);
+  // The branch merged into is the one a rebase would go onto.
+  const { act } = useTreesWith(app, projectId, [], setError, merge ? [merge.into] : []);
   // Once merged, the worktree's work is in the project's branch, and the
   // worktree and its branch are done with.
   const tree = act?.list.worktrees.find((w) => !w.main && folderKey(w.path) === folderKey(checkout));
@@ -153,9 +161,12 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
             Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
           </span>
         )}
+        {others && <span class="muted">{setText(others.split("\n"))}</span>}
         {checks && <span class="muted">Checks: {mergeChecksText(checks, merge.commit)}</span>}
         {/* After a merge there is nothing left to merge, which is no news. */}
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}
+        {/* A merge that becomes blocked, or that would now conflict, is read out as it changes. */}
+        <Announce text={done ? "" : mergeStateText(merge.blocked, warning)} />
         {warning && <ErrorText as="span">{warning}</ErrorText>}
         {warning && !done && <ConflictRegions merge={merge} />}
         <Status as="span" text={done} />
@@ -164,6 +175,12 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
           <OwnerButton variant={merged ? undefined : "primary"} disabledReason={merge.blocked} onClick={confirm}>
             Merge...
           </OwnerButton>
+          {/* A merge that would conflict can be rebased first, so the conflicts are resolved in the worktree, not the project folder. */}
+          {warning && !done && act && tree && act.rebases(tree) && (
+            <OwnerButton hint="Resolve the conflicts in the worktree, so the project folder is not left mid-merge" disabledReason={act.rebaseBlocked(tree)} onClick={() => act.rebase(tree)}>
+              Rebase onto {visible(act.onto(tree))}...
+            </OwnerButton>
+          )}
           {!done && <AskForChanges checkout={checkout} />}
           {running.length > 0 && (
             <OwnerButton label={running.length === 1 ? `End session ${running[0]!.name}` : undefined} onClick={() => endInFolder(app, running)}>

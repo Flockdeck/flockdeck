@@ -493,6 +493,7 @@ p {
   min-width: 60px;
 }
 .term {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1122,6 +1123,14 @@ button.status-item.is-bad {
 .command-row.is-selected .muted {
   color: var(--mu-sel);
 }
+.command-match {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--bl);
+  text-underline-offset: 2px;
+}
 .toast-area {
   position: fixed;
   top: 50px;
@@ -1526,6 +1535,28 @@ button.status-item.is-offscreen {
 .debug-frames button {
   justify-content: space-between;
 }
+/* A watch whose value changed since the last stop. */
+.debug-value.is-changed {
+  color: var(--y);
+  font-weight: var(--fw-strong);
+}
+/* An empty dock: what it is for, then the way to start. */
+.dock-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* The breakpoints' heading, under the frames or alone before a stop. */
+.debug-heading {
+  margin: var(--s-8) var(--s-8) var(--s-2);
+  color: var(--mu);
+  font-size: var(--fs-2);
+  font-weight: var(--fw-strong);
+}
+.debug-frames .debug-row button.debug-frame {
+  flex: 1;
+  min-width: 0;
+}
 .debug-frames button.on {
   background: var(--sel);
 }
@@ -1600,9 +1631,8 @@ button.status-item.is-offscreen {
 .tests-history .is-error {
   color: var(--bad);
 }
-.tests-passed {
-  display: flex;
-  align-items: center;
+/* The Tests toolbar's boxes, at the size of its buttons' words. */
+.debug-steps .check {
   gap: var(--s-4);
   font-size: var(--fs-2);
 }

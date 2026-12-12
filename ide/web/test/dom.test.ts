@@ -11,7 +11,9 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import type { EmailPairing } from "../src/pair/emailpair.ts";
+import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
@@ -359,7 +361,7 @@ test("a phone that cannot reach its machine can go back to its machines, and is 
   t.after(() => (app.dispose(), app.transport.close()));
   const did: string[] = [];
   const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
-  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { fromPush: false })));
+  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { fromPush: false, bandAfter: 0 })));
   const away = await mount(shell("unreachable"));
   await until(() => app.state.conn.status === "connected");
   host.down = true;
@@ -372,11 +374,13 @@ test("a phone that cannot reach its machine can go back to its machines, and is 
   const forgets = (root: HTMLElement) => [...root.querySelectorAll("button")].filter((b) => b.textContent!.startsWith("Forget"));
   const refused = await mount(shell("refused"));
   t.after(() => refused.unmount());
+  await until(() => !!refused.root.querySelector(".phone-lost"));
   assert.match(refused.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
   assert.deepEqual(forgets(refused.root), [], "not offered to forget in the first two minutes");
   await refused.unmount();
   const long = await mount(shell("refused_long"));
   t.after(() => long.unmount());
+  await until(() => !!long.root.querySelector(".phone-lost"));
   assert.match(long.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
   const [forget] = forgets(long.root);
   assert.equal(forget?.textContent, `Forget ${app.machine}`);
@@ -564,6 +568,41 @@ test("a finished pairing that cannot open its machine says so, and offers the li
   assert.deepEqual(opened, ["m1", "m1"]);
   await settled(() => button(view.root, "Back").click());
   assert.equal(left, 1);
+});
+
+test("with browser storage closed to the page, asking for a link by email adds nothing to what the page already says", { timeout: 20000 }, async (t) => {
+  // This runner has no IndexedDB, as a browser that keeps it from the page has none.
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: createVault(indexedKeyValue("closed")),
+    tunnels: () => Promise.reject(new Error("offline")),
+    ask: () => Promise.reject(new Error("unreachable")),
+  } as unknown as Remote;
+  const view = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(undefined) }));
+  t.after(() => view.unmount());
+  const storage = "Could not open browser storage. Pair from a normal window, not a private one.";
+  await until(() => view.root.textContent!.includes(storage));
+  const field = view.root.querySelector<HTMLInputElement>("form.remote-email input")!;
+  await settled(() => {
+    field.value = "sam@example.com";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await settled(() => button(view.root, "Email me a link").click());
+  await until(() => !view.root.textContent!.includes("Sending..."));
+  await settled();
+  assert.equal(view.root.textContent!.split(storage).length - 1, 1, "the storage message shows once");
+  assert.doesNotMatch(view.root.textContent!, /Could not reach/);
+});
+
+test("a pairing that reached another machine, or a desktop that did not pair by email, says what to do next", async (t) => {
+  const pairing: Pairing = { state: { step: "wrongHost" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const wrong = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));
+  t.after(() => wrong.unmount());
+  assert.match(wrong.root.textContent!, /Nothing was sent\. Make a new link on your desktop/);
+  const email: EmailPairing = { state: { step: "desktops", desktops: [{ name: "build-01", state: { step: "failed" } }] }, watch: () => () => {}, stop() {} };
+  const failed = await mount(h(EmailPairingView, { pairing: email, onLeave: () => {}, onOpen: async () => {} }));
+  t.after(() => failed.unmount());
+  assert.match(failed.root.textContent!, /This desktop did not pair\. Check that Flockdeck is running on it, then ask for a new link\./);
 });
 
 test("a watching phone sees the checks on the review tab, which it may read", { timeout: 20000 }, async (t) => {

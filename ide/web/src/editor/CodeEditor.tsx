@@ -31,7 +31,8 @@ import { breakpointGutter, breakpoints as breakpointMarks, setLooks, setStopped,
 import type { Look } from "./linemarks.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
-import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
+import { allOccurrences, carets, dropOccurrence, nextOccurrence, selectedOf } from "./carets.ts";
+import type { Selected } from "../app/controller.ts";
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
 import { extendSelection, growing, shrinkSelection } from "./grow.ts";
@@ -144,7 +145,8 @@ interface CodeEditorProps {
   /** The functions and types the cursor is in, outermost first. */
   onSymbol?: (crumbs: Crumb[]) => void;
   onChange: (text: string) => void;
-  onCursor: (line: number, col: number) => void;
+  /** Where the caret is, from 1, and what is selected when more than a caret is. */
+  onCursor: (line: number, col: number, selected?: Selected) => void;
 }
 
 /** A blame of text, the file as it was on disk when the blame was read. */
@@ -290,7 +292,7 @@ function create(box: Box, markers: boolean, stuck: boolean, text = box.current.t
         if (u.selectionSet || u.docChanged || u.focusChanged) {
           const head = u.state.selection.main.head;
           const at = posAt(u.state.doc, head);
-          box.current.onCursor(at.line + 1, at.character + 1);
+          box.current.onCursor(at.line + 1, at.character + 1, selectedOf(u.state));
           box.current.onSymbol?.(symbolsAt(u.state, head));
         }
       }),

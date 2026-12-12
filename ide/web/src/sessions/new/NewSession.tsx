@@ -6,6 +6,7 @@ import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorT
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
+import { startOrAsk } from "../memory.ts";
 import { branchError, checkoutName, efforts, imageTypes, models, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
@@ -95,13 +96,16 @@ export function NewSession(p: { checkout?: string | undefined }) {
     if (why || starting) return;
     setStarting(true);
     setFailure(undefined);
-    try {
-      const s = await app.transport.call("sessions.start", params());
+    const go = async (startAnyway?: true) => {
+      const s = await app.transport.call("sessions.start", { ...params(), startAnyway });
       // Listed first, so its tab shows it even if reading the list fails.
       app.keepSession(s);
       await app.loadSessions();
       app.close("newSession");
       app.open({ kind: "session", sessionId: s.id });
+    };
+    try {
+      if (await startOrAsk(app, go)) setStarting(false);
     } catch (e) {
       const err = e as HostError;
       // A failed launch keeps the worktree; its output names it.

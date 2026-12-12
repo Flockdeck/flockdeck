@@ -551,3 +551,17 @@ test("a JavaScript test's mark debugs it as its node --test or vitest configurat
   assert.deepEqual(said, ["To debug this test, add a node --test or vitest run configuration."]);
   assert.deepEqual(runActions(w, "tests/test_math.py")!.items(["test_add"]).map((i) => i.label), ["Run test_add"], "a Python test is not debugged");
 });
+
+test("before any run the Tests view opens Run configurations, and its boxes are the shared ones, with a reason when off", { timeout: 20000 }, async (t) => {
+  const { app } = await setUp(t, "watch");
+  const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => dock.unmount());
+  const open = () => [...dock.root.querySelectorAll("button")].find((b) => b.textContent === "Run configurations");
+  await until(() => !!open());
+  await settled(() => open()!.click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "runs")));
+  const rerun = [...dock.root.querySelectorAll<HTMLLabelElement>("label.check")].find((l) => l.textContent === "Rerun on save")!;
+  assert.ok(rerun, "Rerun on save is the shared box");
+  assert.ok(rerun.querySelector("input")!.disabled);
+  assert.equal(rerun.title, app.whyReadOnly);
+});

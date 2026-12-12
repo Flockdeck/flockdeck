@@ -6,9 +6,15 @@ import { useApp, useAppPick, useEpoch } from "../app/ctx.ts";
 import { Loading, useMenu } from "../app/bits.tsx";
 import { terminalItems } from "./menu.ts";
 import { terminal } from "./terminals.ts";
-import { sizedElsewhereText } from "./fit.ts";
+import { SizedElsewhere } from "./SizedElsewhere.tsx";
+import { Latest } from "./Latest.tsx";
+import type { Held } from "./held.ts";
 
-export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
+/** The name a terminal's input is read by: what it is the terminal of, or else plainly a terminal. */
+export const inputName = (name: string | undefined) => (name ? `${name}, terminal input` : "Terminal input");
+
+/** name: what the terminal is of, such as its session, which a screen reader says on its input. */
+export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: string }) {
   const app = useApp();
   const menu = useMenu();
   const { conn, everConnected } = useAppPick("conn", "everConnected");
@@ -16,11 +22,13 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(false);
   const [elsewhere, setElsewhere] = useState(false);
+  const [held, setHeld] = useState<Held>();
   const epoch = useEpoch(conn);
 
   useEffect(() => {
     if (!everConnected) return;
     const t = terminal(app, p.id, p.kind);
+    setHeld(t);
     setReady(false);
     const off = t.onError(setError);
     const offReady = t.onReady(() => setReady(true));
@@ -33,13 +41,16 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
       unmount();
     };
   }, [p.id, epoch, everConnected]);
+  // Several sessions' terminals are told apart by name, and a rename is read too.
+  useEffect(() => held?.term.textarea?.setAttribute("aria-label", inputName(p.name)), [held, ready, p.name]);
 
   return (
-    <div class={"term term-" + p.kind} data-terminal={p.id} onContextMenu={(e) => everConnected && menu.open(e, terminalItems(app, terminal(app, p.id, p.kind)))}>
+    <div class={"term term-" + p.kind} data-terminal={p.id} onContextMenu={(e) => everConnected && menu.open(e, terminalItems(app, terminal(app, p.id, p.kind), () => app.store.set({ command: { chip: "Everything", find: true, term: p.id } })))}>
       {error && <Placeholder>{error}</Placeholder>}
       {!ready && !error && <Loading text={p.kind === "claude" ? "Loading terminal..." : "Starting shell..."} />}
       <div class="term-box" ref={box} />
-      {elsewhere && <p class="term-sized muted">{sizedElsewhereText(!app.readOnly)}</p>}
+      {held && <Latest term={held.term} />}
+      {elsewhere && <SizedElsewhere held={held} canType={!app.readOnly} />}
       {menu.node}
     </div>
   );

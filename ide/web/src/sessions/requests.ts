@@ -1,9 +1,12 @@
 // The permission requests Claude is waiting on, and this window's answers to them.
-import type { PendingRequest } from "../../../proto/ts/proto.ts";
+import type { PendingRequest, RequestAnswerParams } from "../../../proto/ts/proto.ts";
 import type { Transport } from "../net/transport.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { State } from "../app/controller.ts";
 import type { Store } from "../app/store.ts";
+
+/** What goes with a decision: a reason, or a question's choice or own answer. */
+export type AnswerExtra = Pick<RequestAnswerParams, "reason" | "choice" | "typed">;
 
 /** How many answered requests of one session are kept, newest first. */
 export const settledKept = 20;
@@ -62,7 +65,7 @@ export class Requests {
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
-  async answer(id: string, mine: Answered, extra: { reason?: string; choice?: string } = {}): Promise<void> {
+  async answer(id: string, mine: Answered, extra: AnswerExtra = {}): Promise<void> {
     const r = await this.#w.transport.call("requests.answer", { id, decision: mine.decision, ...extra });
     // Kept only once the host took it.
     this.#w.store.set((s) => ({ answers: { ...s.answers, [id]: mine } }));

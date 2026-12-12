@@ -131,3 +131,44 @@ func TestShellWithNoProjectIsOwnersOnly(t *testing.T) {
 		}
 	}
 }
+
+// A shell renamed keeps the name in the list, and every window is told; a
+// name that is empty, long or more than a line is refused.
+func TestRenameAShell(t *testing.T) {
+	m := NewManager()
+	defer m.CloseAll()
+	dir := t.TempDir()
+	srv := api.New(api.Options{})
+	Register(srv, m, func(proto.CheckoutParams) (string, error) { return dir, nil })
+	var renamed []proto.Terminal
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	c.OnFrame = func(f proto.Frame) {
+		var n proto.Notification
+		var r proto.Terminal
+		if f.Type == proto.FrameControl && json.Unmarshal(f.Payload, &n) == nil && n.Event == "term.renamed" && json.Unmarshal(n.Data, &r) == nil {
+			renamed = append(renamed, r)
+		}
+	}
+	var term proto.Terminal
+	if e := c.Call("term.open", proto.TermOpenParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p1"}, Cols: 80, Rows: 20}, &term); e != nil {
+		t.Fatal(e)
+	}
+	var got proto.Terminal
+	if e := c.Call("term.rename", proto.TermRenameParams{ID: term.ID, Title: "  server  "}, &got); e != nil || got.Title != "server" {
+		t.Fatalf("term.rename = %+v, %v", got, e)
+	}
+	var list proto.TermList
+	if e := c.Call("term.list", proto.ProjectParams{ProjectID: "p1"}, &list); e != nil || len(list.Terminals) != 1 || list.Terminals[0].Title != "server" {
+		t.Fatalf("term.list = %+v, %v", list, e)
+	}
+	if len(renamed) != 1 || renamed[0].ID != term.ID || renamed[0].Title != "server" {
+		t.Fatalf("term.renamed events %+v", renamed)
+	}
+	// A name is what a screen shows of it: nothing hidden, such as a bidi
+	// override, could make one shell's name pass for another's.
+	for _, bad := range []string{" ", "a\nb", string(bytes.Repeat([]byte("x"), maxTitle+1)), "server\u202etset", "ser\u200bver", "a\u2028b"} {
+		if e := c.Call("term.rename", proto.TermRenameParams{ID: term.ID, Title: bad}, nil); e == nil || e.Code != proto.CodeInvalid {
+			t.Errorf("term.rename %q = %v, want invalid", bad, e)
+		}
+	}
+}

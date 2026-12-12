@@ -2,8 +2,8 @@
 // dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
-  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -103,6 +103,8 @@ export class FakeHost {
   ];
   role: Role = "owner";
   machine = "build-01";
+  /** The protocol's minor version, as hello gives it. Below Minor, what came after is refused, as an older host refuses it. */
+  minor = Minor;
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
@@ -151,6 +153,8 @@ export class FakeHost {
   };
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
   team: TeamState = { helpers: [], pending: [] };
+  /** What helpers returned, by the session that started them, as team.results gives it. */
+  results = new Map<string, Result[]>();
   devices: Device[] = [];
   /** A stand-in for the host's QR code of text: a row of squares for each character. */
   qrOf(text: string): string[] {
@@ -228,6 +232,8 @@ export class FakeHost {
    * commit; a path not under it is missing there.
    */
   atRef = new Map<string, Map<string, { text: string; from?: string }>>();
+  /** Files outside the project a language server pointed to, by absolute path, as lsp.external reads them. */
+  external = new Map<string, string>();
   /** Where the host moved run configurations it could not read. */
   runsUnreadable: string | undefined;
   /** Draft review comments, with the checkout as the client named it. */
@@ -322,6 +328,8 @@ export class FakeHost {
   symbols = new Map<string, LSPDocumentSymbol[]>();
   /** What sessions.preview says a start would be refused for, if anything. */
   previewNote: string | undefined;
+  /** What the host says when a start would leave too little memory; undefined for plenty. */
+  lowMemory: string | undefined;
   lspState: LSPServer["state"] = "running";
   /** What lsp.willMove answers, or a refusal it throws; none by default. */
   moveEdits: LSPAction | Error | undefined;
@@ -375,7 +383,8 @@ export class FakeHost {
 
   output(termId: string, data: string): void {
     const t = this.terminals.get(termId)!;
-    t.output += data;
+    // The host keeps what a replay can carry, as the fake does.
+    t.output = (t.output + data).slice(-TermReplaySize);
     for (const [id, s] of this.#streams) if (s.term === termId) this.#send(s.link, id, utf8(data));
   }
 
@@ -465,6 +474,13 @@ export class FakeHost {
     }
     link.credit.set(id, credit);
     if (q.length === 0 && link.ending.delete(id)) this.#deliver(link, encodeFrame(FrameClose, id));
+  }
+
+  /** Closes a terminal as the host does: its streams end and it is forgotten. */
+  #closeTerminal(termId: string | undefined): void {
+    if (!termId) return;
+    this.terminals.delete(termId);
+    for (const [id, s] of this.#streams) if (s.term === termId) this.#end(s.link, id);
   }
 
   #end(link: Link, id: number): void {
@@ -628,12 +644,13 @@ export class FakeHost {
         ...(this.operation && this.progress && this.role === "owner" && { progress: this.progress }),
       };
     };
+    if (this.minor < 1 && (method === "term.rename" || method === "lsp.external")) throw new HostError("invalid", `unknown method ${method}`);
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
       case "hello":
         link.greeted = true;
-        return { major: Major, minor: Minor, version: this.version, role: this.role, machine: this.machine };
+        return { major: Major, minor: this.minor, version: this.version, role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
       case "files.browse": {
@@ -763,6 +780,11 @@ export class FakeHost {
         return {};
       case "lsp.hover":
         return { text: "const oops: never" };
+      case "lsp.external": {
+        const text = this.external.get(p.path);
+        if (text === undefined) throw new HostError("forbidden", "only a file a language server pointed to can be shown");
+        return { text };
+      }
       case "lsp.definition":
         // A place at character 9 has two definitions.
         if (p.character === 9) {
@@ -1012,8 +1034,17 @@ export class FakeHost {
         after.push(() => this.emit("term.resized", { id: t.id, cols: t.cols, rows: t.rows, by: p.by }));
         return {};
       }
+      case "term.rename": {
+        const t = terminal();
+        const title = p.title.trim();
+        if (!title || title.length > 60 || /[\x00-\x1f]/.test(title)) throw new HostError("invalid", "a name is one line of at most 60 characters");
+        t.title = title;
+        const { output: _o, input: _i, ...info } = t;
+        after.push(() => this.emit("term.renamed", info));
+        return info;
+      }
       case "term.close":
-        this.terminals.delete(terminal().id);
+        this.#closeTerminal(terminal().id);
         return {};
       case "devices.audit":
         return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
@@ -1045,6 +1076,11 @@ export class FakeHost {
       case "push.showing":
         this.showing = p.sessions;
         return {};
+      case "push.subscribe": {
+        const self = this.push.self;
+        this.push = { ...this.push, devices: [...this.push.devices.filter((d) => d.id !== self), { id: self, name: "this device", kinds: p.kinds }] };
+        return {};
+      }
       case "push.unsubscribe":
         this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
         return {};
@@ -1144,6 +1180,7 @@ export class FakeHost {
         const r = this.requests.find((x) => x.id === p.id);
         if (!r) throw new HostError("not_found", "that request is gone");
         if (r.outcome !== "open") throw new HostError("conflict", "that request was already answered");
+        if (this.minor < 1 && p.typed) throw new HostError("invalid", "that is not one of the choices");
         r.outcome = p.decision === "deny" || p.decision === "dismiss" ? "deniedSent" : "sent";
         after.push(() => this.emit("request.changed", { ...r }));
         return { ...r };
@@ -1184,7 +1221,7 @@ export class FakeHost {
         this.roles = this.roles.filter((r) => r.id !== p.id);
         return { roles: this.roles };
       case "team.results":
-        return { results: [] };
+        return { results: this.results.get(p.id) ?? [] };
       case "team.tree":
         return this.team;
       case "team.approveSpawn":
@@ -1230,6 +1267,7 @@ export class FakeHost {
       case "sessions.list":
         return { sessions: this.sessions };
       case "sessions.start": {
+        if (this.lowMemory && !p.startAnyway) throw new HostError("low_memory", this.lowMemory);
         if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "a branch with this name already exists");
         if (p.newBranch) this.branches.push(p.newBranch);
         return this.addSession(p.projectId, p.name || p.prompt?.slice(0, 40) || "New session", {
@@ -1237,6 +1275,7 @@ export class FakeHost {
         });
       }
       case "sessions.resume": {
+        if (this.lowMemory && !p.startAnyway) throw new HostError("low_memory", this.lowMemory);
         const c = this.earlier.find((x) => x.conversationId === p.conversationId);
         if (p.fork) return this.addSession(p.projectId, `Fork of ${c?.title ?? "a conversation"}`);
         return this.addSession(p.projectId, c?.title ?? "Resumed", { conversationId: p.conversationId });
@@ -1281,7 +1320,8 @@ export class FakeHost {
       case "sessions.end": {
         const s = session();
         this.sessions = this.sessions.filter((x) => x !== s);
-        after.push(() => this.emit("session.exited", { id: s.id, exitCode: 0 }));
+        this.#closeTerminal(s.termId);
+        after.push(() => this.emit("session.exited", { id: s.id, exitCode: 0, ended: true }));
         return {};
       }
       case "sessions.attachImage": {
@@ -1343,6 +1383,8 @@ export class FakeHost {
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         this.head = "c" + this.#nextId++;
         this.headMessage = p.message;
+        // A commit finishes the merge under way, as git's does.
+        this.merging = undefined;
         // An amend replaces a commit: one that was pushed is now one ahead and one behind.
         if (p.amend && this.ahead === 0) this.behind++;
         if (!p.amend || this.ahead === 0) this.ahead++;

@@ -16,14 +16,30 @@ import (
 // is followed. A file the commit does not have is Missing, with no data. git
 // gives the bytes as they are stored: no textconv driver or filter runs.
 func FileAt(ctx context.Context, dir, path, ref string) (proto.FileAtResult, []byte, error) {
+	return fileAt(ctx, dir, path, ref, false)
+}
+
+// FileAtTop is FileAt of a path from the top of the repository, which may be
+// outside the checkout at dir, as a review names such a file. The shield is
+// asked from the top, and no rename is followed.
+func FileAtTop(ctx context.Context, dir, path, ref string) (proto.FileAtResult, []byte, error) {
+	return fileAt(ctx, dir, path, ref, true)
+}
+
+func fileAt(ctx context.Context, dir, path, ref string, top bool) (proto.FileAtResult, []byte, error) {
 	res := proto.FileAtResult{Path: path}
-	if err := visible(dir, path); err != nil {
-		return res, nil, err
-	}
 	if err := checkRev(ref); err != nil {
 		return res, nil, err
 	}
-	if _, err := repo(ctx, dir); err != nil {
+	prefix, err := repo(ctx, dir)
+	if err != nil {
+		return res, nil, err
+	}
+	root := dir
+	if top {
+		root = topOf(dir, prefix)
+	}
+	if err := visible(root, path); err != nil {
 		return res, nil, err
 	}
 	id, err := resolveCommit(ctx, dir, ref)
@@ -31,13 +47,13 @@ func FileAt(ctx context.Context, dir, path, ref string) (proto.FileAtResult, []b
 		return res, nil, err
 	}
 	res.Commit = id
-	blob, size, err := blobAt(ctx, dir, id, path)
-	if err == nil && blob == "" {
+	blob, size, err := blobAt(ctx, dir, id, path, top)
+	if err == nil && blob == "" && !top {
 		if from, err := renamedFrom(ctx, dir, id, path); err != nil {
 			return res, nil, err
 		} else if from != "" {
 			res.Path = from
-			blob, size, err = blobAt(ctx, dir, id, from)
+			blob, size, err = blobAt(ctx, dir, id, from, false)
 		}
 	}
 	switch {
@@ -60,9 +76,14 @@ func FileAt(ctx context.Context, dir, path, ref string) (proto.FileAtResult, []b
 }
 
 // blobAt is the object and size of the file at path in commit id, or "" when
-// the commit has none there. A folder or a submodule there is not a file.
-func blobAt(ctx context.Context, dir, id, path string) (string, int64, error) {
-	out, err := gitx.ReadOnly(ctx, dir, "ls-tree", "-z", "-l", "--end-of-options", id, "--", path)
+// the commit has none there; path is from dir, or with top from the top of the
+// repository. A folder or a submodule there is not a file.
+func blobAt(ctx context.Context, dir, id, path string, top bool) (string, int64, error) {
+	args := []string{"ls-tree", "-z", "-l"}
+	if top {
+		args = append(args, "--full-tree")
+	}
+	out, err := gitx.ReadOnly(ctx, dir, append(args, "--end-of-options", id, "--", path)...)
 	if err != nil {
 		return "", 0, gitFailed(err)
 	}

@@ -13,6 +13,7 @@ import { find, tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { terminal } from "../src/term/terminals.ts";
+import { shellTitles } from "../src/term/shells.ts";
 import { DockArea, DropTargets, PaneLayer } from "../src/dock/Panes.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { CommandBox } from "../src/search/CommandBox.tsx";
@@ -227,6 +228,95 @@ test("a terminal moved to another area keeps its screen: it is not attached or d
   assert.ok(view.root.querySelector("main.groups .term-box") === screen, "and in the editor");
   assert.equal(host.calls.filter((c) => c.method === "term.attach").length, attaches, "not attached again");
   assert.ok(lines().includes("kept"));
+});
+
+test("a terminal scrolled up from its newest output offers Latest, which goes back to it", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const id = (await app.openShell())!;
+  app.showPane("terminal");
+  // xterm scrolls by its viewport, which needs a layout this DOM does not have: the scroll is stood in for.
+  const held = terminal(app, id, "shell");
+  const at = { viewportY: 30, baseY: 40 };
+  let scrolled = () => {};
+  Object.defineProperty(held.term, "buffer", { configurable: true, value: { active: at } });
+  Object.defineProperty(held.term, "onScroll", { configurable: true, value: (l: () => void) => ((scrolled = l), { dispose() {} }) });
+  held.term.scrollToBottom = () => {
+    at.viewportY = at.baseY;
+    scrolled();
+  };
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  const latest = () => [...view.root.querySelectorAll('[data-pane="terminal"] button')].find((x) => x.textContent === "Latest") as HTMLButtonElement | undefined;
+  await until(() => !!latest());
+  await settled(() => latest()!.click());
+  assert.equal(at.viewportY, at.baseY);
+  await until(() => !latest());
+});
+
+test("Find in terminal from a terminal's menu searches that terminal, not the one in front", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const first = (await app.openShell())!;
+  await app.openShell();
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  const held = terminal(app, first, "shell");
+  const asked: string[] = [];
+  held.find = (q) => void asked.push(q);
+  app.store.set({ command: { chip: "Everything", find: true, term: first } });
+  const box = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => box.unmount());
+  const field = box.root.querySelector<HTMLInputElement>("#find-term")!;
+  await settled(() => {
+    field.value = "kept";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  assert.deepEqual(asked, ["kept"]);
+});
+
+test("a shell renamed from its tab's menu keeps the name in its tab, in every window", { timeout: 20000 }, async (t) => {
+  const { host, app } = await desk(t);
+  const id = (await app.openShell())!;
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".dock [role=tab]").length === 1);
+  await settled(() => view.root.querySelector(".dock .tab")!.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }) as unknown as Event));
+  const item = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.startsWith("Rename shell"))!;
+  await settled(() => item.click());
+  const dialog = app.state.dialog;
+  assert.ok(dialog?.kind === "rename" && dialog.value === "shell");
+  await assert.rejects(dialog.run("a\nb"), /one line/);
+  await settled(() => dialog.run("server"));
+  await until(() => view.root.querySelector(".dock [role=tab]")!.textContent === "server");
+
+  // Another window has the new name told to it.
+  const other = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => other.dispose());
+  await until(() => other.state.conn.status === "connected");
+  await settled(() => other.switchProject(app.state.projectId!));
+  await until(() => other.state.dockTerms.some((x) => x.id === id));
+  await settled(() => (app.askRenameShell(id), (app.state.dialog as { run(n: string): Promise<void> }).run("api")));
+  await until(() => other.state.dockTerms.find((x) => x.id === id)?.title === "api");
+});
+
+test("shells of one name are told apart in their tabs, and Close other shells keeps the one asked for", { timeout: 20000 }, async (t) => {
+  assert.deepEqual([...shellTitles([{ id: "a", title: "bash" }, { id: "b", title: "Tests" }, { id: "c", title: "bash" }]).values()], ["bash", "Tests", "bash (2)"]);
+  const { app } = await desk(t);
+  for (let i = 0; i < 3; i++) await app.openShell();
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  const tabs = () => [...view.root.querySelectorAll(".dock [role=tab]")];
+  await until(() => tabs().length === 3);
+  assert.deepEqual(tabs().map((x) => x.textContent), ["shell", "shell (2)", "shell (3)"]);
+  const middle = app.state.dockTerms[1]!.id;
+  await settled(() => tabs()[1]!.parentElement!.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }) as unknown as Event));
+  const item = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.startsWith("Close other shells"))!;
+  await settled(() => item.click());
+  await until(() => app.state.dockTerms.length === 1);
+  assert.equal(app.state.dockTerms[0]!.id, middle);
+  assert.equal(app.state.dockActive, middle);
 });
 
 test("dragging a pane's head shows where it would land, drops it there, and Esc cancels", { timeout: 20000 }, async (t) => {

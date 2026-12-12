@@ -32,6 +32,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/hostlog"
 	"github.com/jmwri/flockdeck/ide/internal/keys"
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
+	"github.com/jmwri/flockdeck/ide/internal/memguard"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/runs"
@@ -86,6 +87,10 @@ Run flockdeck <command> -h for a command's flags.
 doctor exits 1 when a check fails. serve exits 3 when a host is already
 running for this user.
 `
+
+// served is given the host's API as serve makes it. A test serves remote
+// devices' connections on it, as the tunnel does.
+var served = func(*api.Server) {}
 
 // stopSignals end the host in order, so that its terminals are closed. SIGHUP
 // is what a closed console or a dropped ssh connection sends.
@@ -245,6 +250,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger})
 	defer devices.Close()
 	host := api.New(api.Options{Version: version, Machine: machine, Log: logger, Token: kept.Token, OnForbidden: devices.Forbidden})
+	served(host)
 	files.Protect(dir)
 	projects, err := files.OpenProjects(dir)
 	if err != nil {
@@ -322,6 +328,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
 		Log: logger, Status: book, History: local,
+		// A setting that cannot be read asks, as it does by default.
+		Memory: memguard.New(memguard.System{}, func() bool { s, err := prefs.Get(); return err != nil || s.MemoryAsk }),
 		Broadcast: func(event string, data any) {
 			host.Broadcast(event, data)
 			pushes.Observe(event, data)

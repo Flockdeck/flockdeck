@@ -122,11 +122,10 @@ test("a comment written on a range of a diff is kept by the host and sent to the
   await until(() => host.comments[0]?.sentTo === "Moves");
   // The button goes with the last draft; the focus stays with the comments.
   await until(() => !send.isConnected && !!document.activeElement?.closest(".comments-bar"));
-  const input = host.terminals.get(s.termId!)!.input;
-  assert.equal(
-    input,
-    "\x1b[200~I reviewed the diff of this worktree and left a comment. Please address it.\r\ra.ts:1-3\r> one\r> TWO\r> three\rKeep the case of these.\x1b[201~\r",
-  );
+  // Queued, so the host types it once Claude waits at its prompt, never into a question.
+  assert.equal(host.sessions.find((x) => x.id === s.id)!.queued, "I reviewed the diff of this worktree and left a comment. Please address it.\n\na.ts:1-3\n> one\n> TWO\n> three\nKeep the case of these.");
+  assert.equal(host.terminals.get(s.termId!)!.input ?? "", "", "nothing is typed past the host");
+  assert.match((app.state.toast as { text: string }).text, /^1 comment: Sent to Moves\. Resolve each/);
   // Sent, it stays on its lines, says to whom, and is resolved rather than edited.
   await until(() => /Sent to Moves at /.test(view.root.querySelector(".diff-comment")?.textContent ?? ""));
   assert.match(view.root.querySelector(".comments-bar")!.textContent!, /1 sent comment, 1 open/);
@@ -140,6 +139,26 @@ test("a comment written on a range of a diff is kept by the host and sent to the
   await settled(() => button(view.root.querySelector(".diff-comment")!, "Reopen").click());
   await until(() => host.comments[0]!.resolved === false);
   await until(() => /^Reopened the comment/.test((app.state.toast as { text: string }).text));
+});
+
+test("comments to a session that is working or asking are queued after what it has queued, not typed into it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "one\n" });
+  host.diffs.set("a.ts", "@@ -1 +1 @@\n-zero\n+one\n");
+  host.comments.push({ id: "c1", path: "a.ts", side: "new", line: 1, endLine: 1, lines: ["one"], body: "Rename.", checkout: "" });
+  host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash", queued: "Then run the tests" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Send to Moves"));
+  const send = button(view.root, "Send to Moves");
+  assert.ok(!isOff(send), "a session asking a question can still be sent comments");
+  await settled(() => send.click());
+  await until(() => host.comments[0]?.sentTo === "Moves");
+  assert.match(host.sessions[0]!.queued!, /^Then run the tests\n\nI reviewed the diff/);
+  assert.match((app.state.toast as { text: string }).text, /^1 comment: Queued for Moves, to send once it waits at its prompt\./);
 });
 
 test("a comment whose lines changed is listed as outdated, and a watch device sees no way to comment", { timeout: 20000 }, async (t) => {

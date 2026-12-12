@@ -23,11 +23,6 @@
   touch-action: none;
   inset: var(--s-4) var(--s-6);
 }
-.phone-latest {
-  position: absolute;
-  right: var(--s-8);
-  bottom: var(--s-8);
-}
 .phone-term-ended {
   display: flex;
   align-items: center;

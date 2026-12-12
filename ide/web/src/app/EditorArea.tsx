@@ -13,22 +13,22 @@ import { notGitText } from "../sessions/model.ts";
 import type { Repo } from "../../../proto/ts/proto.ts";
 import { GroupTab, MergedTab, panelDomId, TabHeading, TabRow, tabDomId } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
+import { ClaudeBlockerBanner } from "../claude/ClaudeBlocker.tsx";
+import { useLoad } from "./load.ts";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
-import { NewSession } from "../sessions/new/NewSession.tsx";
 // Review is also a tool window, so its code is there from the start.
-import { BranchDiff, CommitTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
+import { NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
-import { WhatsNewView } from "../whatsnew/WhatsNew.tsx";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;
 
 // The views of files and of git that draw no heading of their own; the tab's
 // title heads them for a screen reader.
-const untitled = new Set<Tab["kind"]>(["file", "diff", "compare", "compareRef", "fileAt", "compareTree", "compareBranches", "compareFiles", "compareFolders", "lineHistory", "gitLog", "commit", "stashes", "history", "folderHistory", "conflict"]);
+const untitled = new Set<Tab["kind"]>(["file", "diff", "compare", "compareRef", "fileAt", "external", "compareTree", "compareBranches", "compareFiles", "compareFolders", "lineHistory", "gitLog", "commit", "stashes", "history", "folderHistory", "conflict"]);
 
 function TabBody({ tab }: { tab: Tab }) {
   switch (tab.kind) {
@@ -42,6 +42,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <CompareRefTab key={tabId(tab)} tab={tab} />;
     case "fileAt":
       return <FileAtTab key={tabId(tab)} tab={tab} />;
+    case "external":
+      return <ExternalTab key={tabId(tab)} tab={tab} />;
     case "compareTree":
       return <CompareTreeTab key={tabId(tab)} tab={tab} />;
     case "compareBranches":
@@ -111,12 +113,20 @@ function NoSessions() {
   const { status, repos } = useAppPick("projectId", "conn", "projects", "status", "repos");
   const none = useSelect(app.store, (st) => !(st.sessions ?? []).some((s) => s.projectId === st.projectId));
   const keys = useKeys();
+  // A project with no sessions offers Resume only when it has a conversation to resume.
+  const projectId = app.state.projectId;
+  const earlier = useLoad(() => app.transport.call("sessions.listEarlier", { projectId: projectId! }).then((r) => r.conversations.length), [projectId, none], {
+    skip: !none || !projectId || app.watchOnly,
+  });
+  const resumes = !none || (earlier.value ?? 0) > 0;
   return (
     <div class="centre">
       <b>{none ? `No sessions in ${app.project?.name}` : "No tab is open"}</b>
-      <span class="muted">Start Claude, resume an earlier conversation, or open a file.</span>
+      <span class="muted">{resumes ? "Start Claude, resume an earlier conversation, or open a file." : "Start Claude, or open a file."}</span>
       {/* What the folder is decides what a new session can be given. */}
       {none && <span class="muted">{folderKindText(status, repos)}</span>}
+      {/* A first session would fail: what stops it, and its fix, come first. */}
+      {none && <ClaudeBlockerBanner />}
       <div class="actions">
         <OwnerButton
           variant="primary"
@@ -124,7 +134,7 @@ function NoSessions() {
         >
           New session
         </OwnerButton>
-        <Button onClick={() => app.showTool("sessions", false)}>Resume</Button>
+        {resumes && <Button onClick={() => app.showTool("sessions", false)}>Resume</Button>}
         <Button onClick={() => app.store.set({ command: { chip: "Files" } })}>Go to file {keys("commandBox")}</Button>
       </div>
     </div>

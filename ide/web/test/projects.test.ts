@@ -51,6 +51,7 @@ test("Open says what to type while the field is empty, and empties it once the f
 test("the first screen, after the last project is closed, offers it again under Recently closed", { timeout: 20000 }, async (t) => {
   const { host, app, root } = await screen(t, h(FirstOpen, {}));
   assert.match(root.textContent!, /Choose the folder, or type its path, such as ~\/code\/app\./);
+  assert.match(root.textContent!, /Connect to another machine: opens app\.flockdeck\.ai in your browser\./);
   host.addProject("orchard", "/work/orchard");
   await settled(() => app.openProject("/work/orchard"));
   await app.closeProject(host.projects[0]!.id);

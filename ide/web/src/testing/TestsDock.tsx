@@ -15,7 +15,7 @@ import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
-import { Placeholder } from "../controls/index.ts";
+import { Button, Checkbox, Placeholder } from "../controls/index.ts";
 import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, historyDiff, listed, nodeName, percentText, pickOf, places, startedText } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
@@ -46,17 +46,9 @@ export function TestsDock() {
           <OwnerButton small pressed={historyShown} onClick={() => void app.desk.tests.showHistory(!historyShown)}>
             History
           </OwnerButton>
-          <label class="tests-passed" title={app.whyReadOnly}>
-            <input type="checkbox" checked={rerunOnSave} disabled={!!app.whyReadOnly} onChange={(e) => void app.desk.tests.setRerunOnSave(e.currentTarget.checked)} /> Rerun on save
-          </label>
-          <label class="tests-passed">
-            <input type="checkbox" checked={passedShown} onChange={(e) => app.desk.tests.showPassed(e.currentTarget.checked)} /> Show passed
-          </label>
-          {coverage && (
-            <label class="tests-passed">
-              <input type="checkbox" checked={coverageShown} onChange={(e) => app.desk.tests.showCoverage(e.currentTarget.checked)} /> Show coverage in the editor
-            </label>
-          )}
+          <Checkbox label="Rerun on save" checked={rerunOnSave} disabledReason={app.whyReadOnly ?? (app.project ? undefined : "Open a project first")} onChange={(on) => void app.desk.tests.setRerunOnSave(on)} />
+          <Checkbox label="Show passed" checked={passedShown} onChange={(on) => app.desk.tests.showPassed(on)} />
+          {coverage && <Checkbox label="Show coverage in the editor" checked={coverageShown} onChange={(on) => app.desk.tests.showCoverage(on)} />}
         </div>
         <span class="debug-state muted">
           {countsText(summary)}
@@ -71,7 +63,16 @@ export function TestsDock() {
           {chosen === coverageNode ? <CoverageList /> : <Output tree={ran} />}
         </div>
       ) : (
-        <Placeholder>{countsText(summary)}</Placeholder>
+        <div class="dock-empty">
+          <Placeholder>{countsText(summary)}</Placeholder>
+          {!summary && (
+            <div class="actions">
+              <Button small onClick={() => app.open({ kind: "runs" })}>
+                Run configurations
+              </Button>
+            </div>
+          )}
+        </div>
       )}
     </section>
   );

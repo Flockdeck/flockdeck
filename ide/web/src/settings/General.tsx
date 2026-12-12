@@ -7,8 +7,10 @@ import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { capital, plural, sentence, visible } from "../app/text.ts";
 import { useStore } from "../app/store.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
+import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
+import { deviceNote } from "./Row.tsx";
 import { turnOnAtComputer } from "../devices/model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
@@ -150,14 +152,12 @@ function StartAtSignIn() {
   );
 }
 
+/** The settings of the window and the computer that are not the editor's, the terminal's or the keys'. */
 export function General() {
   const app = useApp();
-  const { settings, screenReader } = useAppPick("settings", "conn", "projects", "projectId", "screenReader");
-  const [recording, setRecording] = useState<Shortcut>();
-  const t = settings.terminal;
+  const { settings } = useAppPick("settings", "conn", "projects", "projectId");
   const h = settings.history;
   const readOnly = app.readOnly;
-  const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
   // From what most people change to what few do.
   return (
     <div class="settings-rows">
@@ -181,7 +181,54 @@ export function General() {
         </div>
       </div>
 
-      <h3>Editor</h3>
+      <h3>Layout</h3>
+      <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. {deviceNote}</p>
+      <div>
+        <Button onClick={() => app.resetLayout()}>Reset layout</Button>
+      </div>
+
+      <StartAtSignIn />
+
+      {hostHas(app, "memoryAsk") && (
+        <>
+          <h3>Sessions</h3>
+          <Switch
+            label="Ask before starting a session when memory is low"
+            hint="When a new session would leave less than 1.5 GB free, Flockdeck says how much is free and what a session uses, and you choose whether to start it."
+            checked={settings.memoryAsk}
+            disabledReason={app.whyReadOnly}
+            onChange={(memoryAsk) => void app.saveSettings({ memoryAsk })}
+          />
+        </>
+      )}
+
+      <h3>Local history</h3>
+      <p class="muted">Earlier versions of the text files in your projects, kept on this computer. Open one from a file's tab menu or the file tree.</p>
+      <Select
+        label="Keep versions for"
+        value={String(h.keepDays)}
+        disabled={readOnly}
+        options={options([7, 14, 30, 90, 365], (v) => plural(Number(v), "day"))}
+        onInput={(v) => void app.saveSettings({ history: { ...h, keepDays: Number(v) } })}
+      />
+      <Select
+        label="Space for versions"
+        hint="The oldest versions go first once they take more than this."
+        value={String(h.maxMB)}
+        disabled={readOnly}
+        options={options([64, 256, 1024, 4096], (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
+        onInput={(v) => void app.saveSettings({ history: { ...h, maxMB: Number(v) } })}
+      />
+    </div>
+  );
+}
+
+/** How the editor shows code, the words the TODO view lists, and where the debugger is. */
+export function EditorSettings() {
+  const app = useApp();
+  const { settings } = useAppPick("settings", "conn");
+  return (
+    <div class="settings-rows">
       <Switch
         label="Fold markers beside the line numbers"
         checked={settings.editor.foldGutter}
@@ -203,7 +250,21 @@ export function General() {
         onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
       />
 
-      <h3>Terminal</h3>
+      <TodoSetting />
+      <DebugSetting />
+    </div>
+  );
+}
+
+/** How terminals look, and screen reader mode, which each device has its own. */
+export function TerminalPage() {
+  const app = useApp();
+  const { settings, screenReader } = useAppPick("settings", "conn", "screenReader");
+  const t = settings.terminal;
+  const readOnly = app.readOnly;
+  const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
+  return (
+    <div class="settings-rows">
       <Select
         label="Font size"
         value={String(t.fontSize)}
@@ -236,6 +297,18 @@ export function General() {
         onChange={(on) => app.setScreenReader(on)}
       />
 
+    </div>
+  );
+}
+
+/** The keyboard shortcuts, each changed by pressing the new keys. */
+export function KeysSettings() {
+  const app = useApp();
+  const { settings } = useAppPick("settings", "conn");
+  const [recording, setRecording] = useState<Shortcut>();
+  const readOnly = app.readOnly;
+  return (
+    <div class="settings-rows">
       <h3>Keyboard shortcuts</h3>
       <p class="muted">{isMac() ? "JetBrains-style keys, as on a Mac. Windows and Linux keep their own." : "JetBrains-style keys, as on Windows and Linux. A Mac keeps its own."}</p>
       <dl class="settings-keys">
@@ -257,37 +330,10 @@ export function General() {
         </Button>
       )}
 
-      <h3>Layout</h3>
-      <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. This device keeps the layout.</p>
-      <div>
-        <Button onClick={() => app.resetLayout()}>Reset layout</Button>
-      </div>
-
-      <StartAtSignIn />
-
-      <h3>Local history</h3>
-      <p class="muted">Earlier versions of the text files in your projects, kept on this computer. Open one from a file's tab menu or the file tree.</p>
-      <Select
-        label="Keep versions for"
-        value={String(h.keepDays)}
-        disabled={readOnly}
-        options={options([7, 14, 30, 90, 365], (v) => plural(Number(v), "day"))}
-        onInput={(v) => void app.saveSettings({ history: { ...h, keepDays: Number(v) } })}
-      />
-      <Select
-        label="Space for versions"
-        hint="The oldest versions go first once they take more than this."
-        value={String(h.maxMB)}
-        disabled={readOnly}
-        options={options([64, 256, 1024, 4096], (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
-        onInput={(v) => void app.saveSettings({ history: { ...h, maxMB: Number(v) } })}
-      />
-      <TodoSetting />
-      <DebugSetting />
       {recording && <Record id={recording} onClose={() => setRecording(undefined)} />}
     </div>
   );
 }
 
 /** What screen reader mode does, and that each device has its own. */
-export const screenReaderHint = "Terminals give a screen reader their text as lines it can read. Kept on this device, so each device has its own.";
+export const screenReaderHint = `Terminals give a screen reader their text as lines it can read. ${deviceNote}`;

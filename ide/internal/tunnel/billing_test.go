@@ -40,11 +40,25 @@ func TestBillingLinkFromALocalRelay(t *testing.T) {
 		t.Errorf("link %q, error %v", link, err)
 	}
 
+	// Flockdeck Remote's own words are passed on as they are, and none of
+	// these names the relay or a status code.
 	answer = `{"error":"wait a moment and try again"}`
 	for _, status = range []int{http.StatusConflict, http.StatusTooManyRequests} {
-		if _, _, err := r.BillingLink(ctx); err == nil || err.Error() != "the relay said: wait a moment and try again" {
+		if _, _, err := r.BillingLink(ctx); err == nil || err.Error() != "wait a moment and try again" {
 			t.Errorf("%d: %v", status, err)
 		}
+	}
+	status, answer = http.StatusInternalServerError, ""
+	if _, _, err := r.BillingLink(ctx); err == nil || err.Error() != "Flockdeck Remote could not do that. Try again in a few minutes." {
+		t.Errorf("an answer with no message: %v", err)
+	}
+	status, answer = http.StatusOK, "not an answer"
+	if _, _, err := r.BillingLink(ctx); err == nil || err.Error() != "Flockdeck could not read Flockdeck Remote's answer. Check for a Flockdeck update, then try again." {
+		t.Errorf("an answer that cannot be read: %v", err)
+	}
+	gone := &Remote{set: settings{Relay: "http://127.0.0.1:1", Credential: "cred"}, cfg: Config{Log: log.New(io.Discard, "", 0)}}
+	if _, _, err := gone.BillingLink(ctx); err == nil || err.Error() != "Flockdeck Remote could not be reached. Check that this computer is online, then try again." {
+		t.Errorf("no answer: %v", err)
 	}
 	for _, status = range []int{http.StatusNotFound, http.StatusMethodNotAllowed} {
 		if _, _, err := r.BillingLink(ctx); !errors.Is(err, account.ErrBillingUnsupported) {

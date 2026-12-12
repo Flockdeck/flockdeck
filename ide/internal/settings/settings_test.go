@@ -285,3 +285,56 @@ func TestARemovedSettingIsDroppedFromTheFile(t *testing.T) {
 		t.Error("a file with nothing removed was written")
 	}
 }
+
+// Asking before a session starts on a computer short of memory is on until
+// it is turned off, which a restart keeps.
+func TestAskingWhenMemoryIsLowIsOnUntilTurnedOff(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := open(t, dir)
+	if got, _ := s.Get(); !got.MemoryAsk {
+		t.Fatal("off before it was turned off")
+	}
+	off := false
+	if _, err := s.Set(proto.SettingsPatch{MemoryAsk: &off}); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := open(t, dir)
+	if got, _ := again.Get(); got.MemoryAsk {
+		t.Error("on again after a restart")
+	}
+}
+
+// config.json as v1.0.14 wrote it, with settings changed from their
+// defaults, loads here: what it holds is kept, and memoryAsk, which came
+// after it, is on. A change made here keeps the rest.
+func TestTheSettingsV1014WroteLoad(t *testing.T) {
+	dir := t.TempDir()
+	b, err := os.ReadFile(filepath.Join("testdata", "v1.0.14-config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kept := func(got proto.Settings) bool {
+		return got.Accent == "#56c2a8" && got.Shortcuts["waitingNext"] == "Alt+KeyN" && !got.UpdateCheck &&
+			slices.Equal(got.Todo, []string{"TODO", "FIXME", "HACK"}) &&
+			got.Terminal == proto.TerminalSettings{FontSize: 14, Scrollback: 5000, Cursor: "bar", CursorBlink: false}
+	}
+	s, _ := open(t, dir)
+	got, err := s.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !kept(got) || !got.MemoryAsk {
+		t.Fatalf("read %+v", got)
+	}
+	off := false
+	if _, err := s.Set(proto.SettingsPatch{MemoryAsk: &off}); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := open(t, dir)
+	if got, _ := again.Get(); !kept(got) || got.MemoryAsk {
+		t.Errorf("after a change and a restart: %+v", got)
+	}
+}

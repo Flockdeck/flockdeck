@@ -9,19 +9,16 @@ import { BookmarksView } from "../../nav/BookmarksView.tsx";
 import { HierarchyView } from "./Hierarchy.tsx";
 import { ProblemsView } from "./Problems.tsx";
 import { DockHead } from "../../app/DockHead.tsx";
+import { locationTab } from "../../app/layout.ts";
+import type { LSPLocation } from "../../../../proto/ts/proto.ts";
 
-function Row(p: { path: string; checkout: string; line: number; col: number; text: string; external?: boolean }) {
+function Row(p: { at: LSPLocation; checkout: string }) {
   const app = useApp();
-  const label = `${visible(p.path)}:${p.line + 1}`;
+  const label = `${visible(p.at.path)}:${p.at.range.start.line + 1}`;
   return (
-    <button
-      type="button"
-      class="lsp-row"
-      disabled={p.external}
-      onClick={() => app.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line + 1, col: p.col + 1 })}
-    >
+    <button type="button" class="lsp-row" onClick={() => app.open(locationTab(p.at, p.checkout))}>
       <span class="muted">{label}</span>
-      <span>{p.text}</span>
+      <span>{p.at.preview}</span>
     </button>
   );
 }
@@ -68,7 +65,7 @@ export function ResultsDock() {
               {plural(usages.locations.length, named ? named[0] : "usage")} in {plural(files, "file")}
             </div>
             {usages.locations.map((l) => (
-              <Row key={`${l.path}:${l.range.start.line}:${l.range.start.character}`} path={l.path} checkout={usages.checkout} line={l.range.start.line} col={l.range.start.character} text={l.preview} external={l.external} />
+              <Row key={`${l.path}:${l.range.start.line}:${l.range.start.character}`} at={l} checkout={usages.checkout} />
             ))}
           </>
         )}

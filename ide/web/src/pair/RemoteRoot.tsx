@@ -17,7 +17,7 @@ import { retryOnReturn } from "../net/wake.ts";
 import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
-import type { Machine } from "../net/remote/vault.ts";
+import { StorageUnavailable, type Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
 import { HomeScreenHint } from "../phone/pair/hint.tsx";
 import { CodeStep, sameNameText } from "./CodeStep.tsx";
@@ -162,7 +162,7 @@ function Machines(p: {
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
       ([machines, pending]) => (setHeld({ machines, pending }), machines),
-      () => (setError("Could not open browser storage. Pair from a normal window, not a private one."), []),
+      () => (setError(new StorageUnavailable().message), []),
     );
   useEffect(
     () =>
@@ -240,7 +240,8 @@ function EmailLink({ remote }: { remote: Remote }) {
     setError(undefined);
     askForLink(remote, email).then(
       () => (setSending(false), setSent(true)),
-      (e: unknown) => (setSending(false), setError(emailRelayText(e))),
+      // The list above says already that storage is closed to the page.
+      (e: unknown) => (setSending(false), setError(e instanceof StorageUnavailable ? undefined : emailRelayText(e))),
     );
   };
   return (
@@ -315,7 +316,7 @@ export const emailPairedText =
 export const noEmailDesktopsText =
   "No desktop on this account allows pairing by email right now. Turn it on at the computer under Settings > Devices, or run flockdeck remote email-pairing on there.";
 
-const desktopFailedText = "This desktop did not pair. Ask for a new link, or pair with the link from flockdeck remote pair.";
+const desktopFailedText = "This desktop did not pair. Check that Flockdeck is running on it, then ask for a new link.";
 const desktopFullText = "This desktop has the most devices it can pair. Remove one in Settings > Devices on the desktop, then ask for a new link.";
 
 /** The line under the landing page's title: what the page is for. */
@@ -428,7 +429,11 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
         back,
       );
     case "wrongHost":
-      return page("This is not the machine you paired with", <p>Nothing was sent.</p>, back);
+      return page(
+        "This is not the machine you paired with",
+        <p>Nothing was sent. Make a new link on your desktop with Pair a device or flockdeck remote pair, and open that one.</p>,
+        back,
+      );
     case "outdated":
       return page("Update this page to continue", <Button onClick={() => location.reload()}>Reload</Button>);
   }

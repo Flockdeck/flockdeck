@@ -10,8 +10,8 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
-import { General } from "../src/settings/General.tsx";
-import { DebugDock } from "../src/debug/DebugDock.tsx";
+import { EditorSettings } from "../src/settings/General.tsx";
+import { DebugDock, runningText } from "../src/debug/DebugDock.tsx";
 import { DebugKeys } from "../src/debug/keys.tsx";
 import { carried, stateText, whyNoDebug } from "../src/debug/debug.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
@@ -143,7 +143,7 @@ test("the Debug view lists frames and opens variables one level, and an array a 
   const text = () => view.root.textContent ?? "";
   await until(() => text().includes("items"));
   assert.match(text(), /Stopped at a breakpoint, main\.go line 2/);
-  assert.equal(view.root.querySelectorAll(".debug-frames li").length, 2);
+  assert.equal(view.root.querySelectorAll("[aria-label=Frames] li").length, 2);
   assert.match(text(), /proc\.go:250/, "a frame outside the checkout names its file");
   const row = (name: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".debug-var")].find((b) => b.textContent?.includes(name))!;
   assert.ok(!text().includes("[0]"), "an array was read before it was opened");
@@ -156,7 +156,7 @@ test("the Debug view lists frames and opens variables one level, and an array a 
   assert.equal(row("items").getAttribute("aria-expanded"), "true");
   await key(row("[0]"), "ArrowLeft");
   assert.ok(document.activeElement === row("items"), "Left did not go to the item above");
-  assert.equal(view.root.querySelectorAll(".debug-frames [tabindex='0']").length, 1, "the frames are one Tab stop");
+  assert.equal(view.root.querySelectorAll("[aria-label=Frames] [tabindex='0']").length, 1, "the frames are one Tab stop");
   assert.ok(!text().includes("[100]"));
   const more = [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith("Show 100 more of 250"))!;
   await settled(() => more.click());
@@ -257,6 +257,10 @@ test("watches are read in the frame shown, kept for the project, and a call is r
   assert.equal(app.storage.getItem("flockdeck.watches." + p.id), JSON.stringify(["n", "items", "call f()"]));
   await app.desk.debug.step("next");
   await until(() => watches().includes("n 5"));
+  // n changed since the last stop and is marked; items did not.
+  await until(() => view.root.querySelector("[aria-label=Watches] .is-changed")?.textContent === " 5");
+  assert.equal(view.root.querySelectorAll("[aria-label=Watches] .is-changed").length, 1);
+  assert.match(watches(), /n 5 \(changed since the last stop\)/);
   const remove = view.root.querySelector<HTMLButtonElement>('button[aria-label="Stop watching call f()"]')!;
   await settled(() => remove.click());
   assert.deepEqual(app.desk.debug.store.get().watches, ["n", "items"]);
@@ -278,6 +282,36 @@ test("Pause stops a program that is running", { timeout: 20000 }, async (t) => {
   await until(() => app.desk.debug.store.get().status?.state === "stopped");
   assert.equal(stateText(app.desk.debug.store.get().status), "Paused");
   assert.ok(isOff(pause), "Pause is offered while stopped");
+});
+
+test("while the program runs, the dock says where it will stop, and how to set a breakpoint when it has none", () => {
+  assert.equal(runningText(0, "Ctrl+F8"), "The program is running. No breakpoints are set. Click beside a line number, or press Ctrl+F8 on a line, to set one. Until then it stops only when paused.");
+  assert.equal(runningText(1, "Ctrl+F8"), "The program is running. It stops at its breakpoint.");
+  assert.equal(runningText(3, "Ctrl+F8"), "The program is running. It stops at one of its 3 breakpoints.");
+});
+
+test("before a stop the Debug view lists the breakpoints, each opening its line and removed with Delete, and takes watches for the next stop", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  await app.desk.debug.setLines("main.go", [2, 4]);
+  const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
+  t.after(() => view.unmount());
+  const rows = () => [...view.root.querySelectorAll<HTMLButtonElement>('[aria-label="Breakpoints"] .debug-frame')];
+  await until(() => rows().length === 2);
+  assert.match(view.root.querySelector('[aria-label="Breakpoints"] h3')!.textContent!, /Breakpoints \(2\)/);
+  assert.deepEqual(rows().map((r) => r.textContent), ["main.go:2", "main.go:4"]);
+  await settled(() => rows()[1]!.click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "file" && x.path === "main.go" && x.line === 4)), "its line opens");
+  await settled(() => rows()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
+  await until(() => kept(host, p.id) === "4");
+
+  const field = view.root.querySelector<HTMLInputElement>('input[aria-label="Add a watch"]')!;
+  await settled(() => {
+    field.value = "n";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settled(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  assert.match(view.root.querySelector('[aria-label="Watches"]')!.textContent!, /n Read when the program stops/);
+  assert.deepEqual(app.desk.debug.store.get().watches, ["n"]);
 });
 
 test("a breakpoint the debugger cannot place is hollow while the session lasts", { timeout: 20000 }, async (t) => {
@@ -426,7 +460,7 @@ test("a Node.js program and test are debugged once the host has js-debug, whose 
 
   // Without js-debug, Debug says how to install it, here and in Settings.
   host.debug.jsDebug = undefined;
-  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  const view = await mount(h(App.Provider, { value: app }, h(EditorSettings, null)));
   t.after(() => view.unmount());
   const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "js-debug path")!;
   const input = view.root.querySelector<HTMLInputElement>(`[id="${label.getAttribute("for")}"]`)!;
@@ -450,4 +484,14 @@ test("the keyboard shortcuts list has the debugger's keys and F6", { timeout: 20
   await until(() => view.root.textContent!.includes("F6 / Shift+F6"));
   const text = view.root.textContent!;
   for (const s of ["F9Continue, while the debugger is paused", "Shift+F8Step out, while the debugger is paused", "F6 / Shift+F6Next or previous part of the window"]) assert.ok(text.includes(s), s);
+});
+
+test("with nothing debugged yet, the Debug view opens Run configurations", { timeout: 20000 }, async (t) => {
+  const { app } = await setUp(t);
+  const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
+  t.after(() => view.unmount());
+  const open = () => [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Run configurations");
+  await until(() => !!open());
+  await settled(() => open()!.click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "runs")));
 });

@@ -1,21 +1,22 @@
 // The Review tool window (checks and the merge card), the branch's diff and the
 // "Confirm merge" tab.
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Fragment } from "preact";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
-import { Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
+import { Announce, Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
-import { branchFiles, fileStatText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
+import { branchFiles, fileStatText, noLinesText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
 import { MaxReviewFiles, type ReviewFile } from "../../../proto/ts/proto.ts";
 import type { Hunk } from "./undo.ts";
-import { useChecks, useMerge } from "./use.ts";
+import { useBranchSummary, useChecks, useMerge } from "./use.ts";
+import { CommitList } from "./BranchSummary.tsx";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
-import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
+import { changedSinceViewed, isViewed, readViewed, setViewed, viewedKey, viewedText } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
 import { visible } from "../app/text.ts";
 import { diffMove, focusAgainst, stepFrom } from "./keys.ts";
@@ -158,7 +159,10 @@ function ReviewFileView(p: {
   lines: DiffFile | undefined;
   compareWith: string;
   checkout: string;
-  viewed?: { on: boolean; set: (on: boolean) => void };
+  /** The commit of the branch's side, for a committed file outside the checkout: Compare reads it there by its path from the top. */
+  topAt?: string;
+  /** changed: marked viewed once, and changed since. */
+  viewed?: { on: boolean; changed: boolean; set: (on: boolean) => void };
   undo?: (h: Hunk) => void;
 }) {
   const open = useOpen();
@@ -170,18 +174,27 @@ function ReviewFileView(p: {
       <div class="diff-hunk diff-file-head" tabIndex={-1}>
         <span class="grow">{rf.from ? `${visible(rf.from)} → ${visible(rf.path)}` : visible(rf.path)}</span>
         <span class="muted diff-file-stat">{fileStatText(rf)}</span>
+        {p.viewed?.changed && <span class="review-changed">Changed since viewed</span>}
         {p.viewed && <Checkbox label="Viewed" name={`${visible(rf.path)} viewed`} checked={p.viewed.on} onChange={p.viewed.set} />}
       </div>
       {(rf.cut || rf.generated) && (
         <div class="review-cut">
           <span class="muted">{rf.generated ? "Generated file, not shown." : "Too large to show here."}</span>
-          {rf.rel && (
+          {rf.rel ? (
             <Button small variant="link" onClick={() => open({ kind: "compareRef", path: rf.rel!, checkout: p.checkout, ref: p.compareWith })}>
               Open it in Compare
             </Button>
+          ) : (
+            // Outside the checkout, only committed versions are read, by the path from the top.
+            p.topAt && (
+              <Button small variant="link" onClick={() => open({ kind: "compareRef", path: rf.path, checkout: p.checkout, ref: p.compareWith, topAt: p.topAt })}>
+                Open it in Compare
+              </Button>
+            )
           )}
         </div>
       )}
+      {!p.viewed?.on && noLinesText(rf) && <div class="review-cut muted">{noLinesText(rf)}</div>}
       {f &&
         !p.viewed?.on &&
         f.lines.map((l, i) => {
@@ -249,6 +262,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const { value: merge, error } = useMerge(checkout);
   const key = viewedKey(projectId ?? "", checkout);
   const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
+  const [said, setSaid] = useState("");
   // Another checkout's diff reads its own marks.
   const viewed = marks.key === key ? marks.marks : readViewed(app.storage, key);
   const paired = useMemo(() => pairFiles(merge?.diffFiles ?? [], branchFiles(merge?.diff ?? "")), [merge?.diffFiles, merge?.diff]);
@@ -257,6 +271,8 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const mark = (f: DiffFile, on: boolean) => {
     const r = setViewed(app.storage, key, viewed, f, on);
     setMarks({ key, marks: r.marks });
+    // Read out when the user marks a file, not each time the diff changes.
+    setSaid(viewedText(r.marks, files));
     if (!r.saved) app.say("This device's storage is full, so the viewed marks last only until the page is closed.");
   };
   const lines = useMemo(
@@ -264,6 +280,14 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     [files],
   );
   const commenting = useCommenting(checkout, lines);
+  const rows = useRef<HTMLDivElement>(null);
+  // Opened to review: the first change takes the focus, else the diff.
+  const focusing = useAppPick("focusReview").focusReview === checkout;
+  useEffect(() => {
+    if (!focusing || !merge || !rows.current) return;
+    app.store.set({ focusReview: undefined });
+    (rows.current.querySelector<HTMLElement>('[tabindex="0"]') ?? rows.current).focus();
+  }, [focusing, !!merge]);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
   return (
@@ -279,12 +303,13 @@ export function BranchDiff({ checkout }: { checkout: string }) {
           </div>
         )}
         <CommentsBar />
+        <Announce text={said} />
         {files.length > 1 && (
-          <div class="review-viewed muted" role="status">
-            {files.filter((f) => isViewed(viewed, f)).length} of {files.length} files viewed
+          <div class="review-viewed muted">
+            {viewedText(viewed, files)}
           </div>
         )}
-        <div class="diff-rows" onKeyDown={moveInDiff}>
+        <div class="diff-rows" ref={rows} tabIndex={-1} onKeyDown={moveInDiff}>
           {selfMerge(merge) ? (
             <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>
           ) : (
@@ -306,7 +331,8 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                   lines={f}
                   compareWith={merge.intoCommit}
                   checkout={checkout}
-                  viewed={f ? { on: isViewed(viewed, f), set: (on) => mark(f, on) } : undefined}
+                  topAt={merge.commit}
+                  viewed={f ? { on: isViewed(viewed, f), changed: changedSinceViewed(viewed, f), set: (on) => mark(f, on) } : undefined}
                   undo={app.whyReadOnly ? undefined : (hunk) => askUndoHunk(app, projectId!, checkout, merge, rf.path, hunk)}
                 />
               );
@@ -358,9 +384,22 @@ export function MergeTab({ checkout }: { checkout: string }) {
         <dt>Confirmed by</dt>
         <dd>you, at {remote ? "this device" : "this computer"}</dd>
       </dl>
+      <MergeCommits checkout={checkout} commit={merge.commit} />
       <p class="muted">You confirm the exact commit before it merges. {isMac() ? "Cmd+Enter" : "Ctrl+Enter"} opens the confirmation.</p>
       {/* Where Merge... in a session's menu leads: the merge itself is here too. */}
       <MergeCard checkout={checkout} mergeKey />
     </div>
+  );
+}
+
+/** The commits a merge takes in, once the branch read is of the commit the merge shows. */
+function MergeCommits({ checkout, commit }: { checkout: string; commit: string }) {
+  const { value: s } = useBranchSummary(checkout);
+  if (!s || s.commit !== commit || s.total === 0) return null;
+  return (
+    <section class="merge-commits" aria-label="Commits to merge">
+      <h3 class="review-heading">Commits to merge</h3>
+      <CommitList summary={s} />
+    </section>
   );
 }

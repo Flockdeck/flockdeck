@@ -7,3 +7,12 @@ export function teamText(helpers: readonly Pick<Helper, "finished">[]): string {
   const done = helpers.filter((h) => h.finished).length;
   return `Team: ${plural(helpers.length, "helper")}${done ? `, ${done} finished` : ""}`;
 }
+
+/** How many levels a row is indented at most: a 375 px screen keeps room for the names. */
+export const maxIndent = 2;
+
+/** A row's left padding, in px, for its depth in the team. */
+export const indentOf = (depth: number) => 12 + 16 * Math.min(depth, maxIndent);
+
+/** Past the indent, a row says who started it, as the indent no longer can. */
+export const startedBy = (depth: number, parent: string | undefined) => (depth > maxIndent && parent ? `started by ${parent}` : undefined);

@@ -6,7 +6,9 @@ import { PaneOptions } from "../dock/ToolHeader.tsx";
 import { toggleDockWithFocus } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { lazy } from "../app/lazy.tsx";
+import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { shellTitles } from "./shells.ts";
 
 /** A terminal. Its code, with xterm.js, loads the first time one shows. */
 export const TerminalView = lazy(() => import("./Terminal.tsx").then((m) => m.TerminalView), "Loading terminal...");
@@ -18,6 +20,11 @@ export function Dock() {
   const menu = useMenu();
   const close = (id: string) => void app.closeShell(id).then(() => refocus(".dock [role=tab][aria-selected=true]", ".dock-head > button"));
   const active = dockTerms.find((t) => t.id === dockActive) ?? dockTerms[0];
+  const titles = shellTitles(dockTerms);
+  const closeOthers = (keep: string) => {
+    app.store.set({ dockActive: keep });
+    for (const t of dockTerms) if (t.id !== keep) close(t.id);
+  };
   return (
     <section class="dock" aria-label="Terminal">
       {menu.node}
@@ -27,7 +34,7 @@ export function Dock() {
           {dockTerms.map((t) => (
             <Tab
               key={t.id}
-              title={t.title}
+              title={titles.get(t.id) ?? t.title}
               selected={t.id === active?.id}
               id={`shell-tab-${t.id}`}
               controls="shell-panel"
@@ -37,6 +44,8 @@ export function Dock() {
               onMenu={(e) =>
                 menu.open(e, [
                   { label: "Close shell", run: () => close(t.id) },
+                  ...(hostHas(app, "renameShell") ? [{ label: "Rename shell...", owner: true, disabled: !!app.whyReadOnly, run: () => app.askRenameShell(t.id) }] : []),
+                  { label: "Close other shells", disabled: dockTerms.length < 2, run: () => closeOthers(t.id) },
                   { label: "New shell", owner: true, disabled: !!app.whyReadOnly, run: () => void app.openShell() },
                 ])
               }
@@ -57,7 +66,7 @@ export function Dock() {
       </div>
       {active ? (
         <div class="shell-panel" id="shell-panel" role="tabpanel" aria-labelledby={`shell-tab-${active.id}`}>
-          <TerminalView key={active.id} id={active.id} kind="shell" />
+          <TerminalView key={active.id} id={active.id} kind="shell" name={titles.get(active.id) ?? active.title} />
         </div>
       ) : (
         <Placeholder>No shell is open.</Placeholder>

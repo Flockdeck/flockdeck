@@ -1,6 +1,6 @@
 // This project: what the host keeps for the open project, apart from the
 // settings of the window and the computer.
-import { Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
+import { Button, Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { modelOptions } from "../sessions/model.ts";
@@ -10,13 +10,23 @@ export function ProjectSettings() {
   useAppPick("projects", "projectId", "conn");
   const project = app.project;
   const saving = useAction();
-  if (!project) return <Placeholder>Open a project to change its settings.</Placeholder>;
+  if (!project)
+    return (
+      <Placeholder>
+        <span>Open a project to change its settings.</span>
+        <div class="actions">
+          <Button small onClick={() => app.open({ kind: "projects" })}>
+            Open a project
+          </Button>
+        </div>
+      </Placeholder>
+    );
   const save = (call: () => Promise<unknown>) => void saving.run(call);
   return (
     <div class="settings-stack">
-      <p class="muted">Kept for {project.name} on {app.machine}, for every device.</p>
       <Select
         label="Model for new sessions"
+        hint={modelHint}
         value={project.model ?? ""}
         options={modelOptions(project.model)}
         onInput={(model) => save(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: project.id, model })))}
@@ -47,3 +57,7 @@ export function ProjectSettings() {
     </div>
   );
 }
+
+/** What the model choice means: the empty choice, and that it is for new sessions only. */
+export const modelHint =
+  "Claude's own default is the model Claude Code picks for your account, or the one its own settings name. Sessions already running keep the model they started with.";

@@ -57,6 +57,9 @@ test("only one single-choice question gets buttons", () => {
   assert.deepEqual(ask([one]).question!.choices.map((c) => c.value), ["Now", "Later"]);
   assert.equal(ask([{ ...one, multiSelect: true }]).question, undefined);
   assert.equal(ask([one, one]).question, undefined);
+  // One question with one answer also takes an answer of one's own, with choices or none.
+  assert.ok(ask([one]).own && ask([{ question: "Name?", options: [] }]).own);
+  assert.ok(!ask([{ ...one, multiSelect: true }]).own && !ask([one, one]).own);
 });
 
 test("the answer buttons are held when a card changes height", () => {

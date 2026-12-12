@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import { whyNoDebug } from "../debug/debug.ts";
 import { whyNoCoverage, whyNoTests } from "../testing/tests.ts";
-import type { RunConfig } from "../../../proto/ts/proto.ts";
+import type { DebugAdapters, RunConfig } from "../../../proto/ts/proto.ts";
 import { Announce, Banner, Button, Dialog, Input, Placeholder, TextArea } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
@@ -16,8 +16,19 @@ import { severalRepos } from "../repos/repos.ts";
 
 const blank: RunConfig = { id: "", name: "", command: "" };
 
+/** What a command can do besides run, said in the dialog as it is typed: run as tests, and be debugged. */
+export function abilities(run: Pick<RunConfig, "command">, adapters?: DebugAdapters): string {
+  const tests = whyNoTests(run);
+  const debug = whyNoDebug({ id: "", name: "", command: run.command }, adapters);
+  if (!tests && !debug) return "It can also run in the test runner, and be debugged.";
+  if (!debug) return `It can be debugged. ${tests}`;
+  if (!tests) return `It can also run in the test runner. ${debug}`;
+  return `It runs in a terminal. ${tests} ${debug}`;
+}
+
 function RunDialog(p: { run: RunConfig; done: () => void }) {
   const app = useApp();
+  const { adapters } = useStore(app.desk.debug.store);
   const [run, setRun] = useState(p.run);
   const [envLines, setEnvLines] = useState(envText(p.run.env));
   const saving = useAction();
@@ -65,7 +76,12 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
     >
       <Input label="Name" value={run.name} onInput={(name) => set({ name })} error={saving.error} />
       <Input label="Command" value={run.command} onInput={(command) => set({ command })} />
-      <Input label="Folder inside this folder" value={run.folder ?? ""} onInput={(folder) => set({ folder: folder || undefined })} />
+      {run.command.trim() && (
+        <p class="muted" aria-live="polite">
+          {abilities(run, adapters)}
+        </p>
+      )}
+      <Input label="Folder to run in, inside the checkout" value={run.folder ?? ""} onInput={(folder) => set({ folder: folder || undefined })} />
       <Input label="Env file in this folder" value={run.envFile ?? ""} onInput={(envFile) => set({ envFile: envFile || undefined })} />
       <TextArea label="Environment variables, one NAME=value a line" rows={3} value={envLines} onInput={setEnvLines} error={"error" in env ? env.error : undefined} />
       <p class="muted">The env file is read each time the configuration runs, tests or debugs. The variables here are set over it.</p>

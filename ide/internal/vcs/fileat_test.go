@@ -35,6 +35,30 @@ func TestFileAtIsTheFileAsABranchOrCommitHasIt(t *testing.T) {
 	}
 }
 
+// A review of a checkout in a subfolder lists files outside it by their
+// path from the top, and reads them so.
+func TestFileAtTopReadsAFileOutsideASubfolderCheckout(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/in.txt", "inside\n")
+	commitAll(t, work, "a subfolder")
+	sub := filepath.Join(work, "sub")
+	res, data, err := FileAtTop(ctx, sub, "a.txt", "main")
+	if err != nil || string(data) != "one\n" || res.Path != "a.txt" || res.Missing {
+		t.Errorf("outside: %+v %q %v", res, data, err)
+	}
+	if res, _, err := FileAtTop(ctx, sub, "sub/in.txt", "main"); err != nil || res.Missing {
+		t.Errorf("inside, from the top: %+v %v", res, err)
+	}
+	if res, _, err := FileAt(ctx, sub, "a.txt", "main"); err != nil || !res.Missing {
+		t.Errorf("a path from the checkout is not from the top: %+v %v", res, err)
+	}
+	for _, path := range []string{"../a.txt", ".git/config"} {
+		if _, _, err := FileAtTop(ctx, sub, path, "main"); apitest.CodeOf(err) != proto.CodeInvalid {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
 func TestFileAtSaysWhenTheCommitHasNoSuchFile(t *testing.T) {
 	work, _ := repos(t)
 	write(t, work, "new.txt", "fresh\n")
@@ -133,5 +157,33 @@ func TestAWatchDeviceReadsAFileAtABranchOnAStream(t *testing.T) {
 	var missing proto.FileAtResult
 	if e := c.Call("vcs.fileAt", proto.FileAtParams{PathParams: proto.PathParams{Path: "none.txt"}, Ref: "main"}, &missing); e != nil || !missing.Missing || missing.Stream != 0 {
 		t.Errorf("a missing file: %+v %v", missing, e)
+	}
+}
+
+// The project is the folder the user opened: a device that can only watch
+// reads no file of the repository outside it, though an Owner may, to
+// compare one a review names.
+func TestAWatchDeviceReadsNothingFromTheTopOutsideTheCheckout(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/in.txt", "inside\n")
+	commitAll(t, work, "a subfolder")
+	sub := filepath.Join(work, "sub")
+	srv := api.New(api.Options{})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return sub, nil }, &gitHistory{before: map[string]string{}}, nil, nil)
+	top := func(path string) proto.FileAtParams {
+		return proto.FileAtParams{PathParams: proto.PathParams{Path: path}, Ref: "main", Top: true}
+	}
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	if e := watch.Call("vcs.fileAt", top("a.txt"), nil); e == nil || e.Code != proto.CodeForbidden {
+		t.Errorf("outside the checkout: %v, want forbidden", e)
+	}
+	var in proto.FileAtResult
+	if e := watch.Call("vcs.fileAt", top("sub/in.txt"), &in); e != nil || in.Missing {
+		t.Errorf("inside the checkout, from the top: %+v %v", in, e)
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	var out proto.FileAtResult
+	if e := owner.Call("vcs.fileAt", top("a.txt"), &out); e != nil || out.Missing {
+		t.Errorf("an Owner, outside the checkout: %+v %v", out, e)
 	}
 }

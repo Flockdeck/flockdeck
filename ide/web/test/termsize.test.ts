@@ -10,7 +10,9 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fitFont, minFontSize } from "../src/term/fit.ts";
 import { terminal } from "../src/term/terminals.ts";
-import { until, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
+import { h } from "preact";
+import { SizedElsewhere } from "../src/term/SizedElsewhere.tsx";
 
 after(() => window.happyDOM.close());
 
@@ -65,4 +67,18 @@ test("the window that types sizes the terminal; the other sends no size and is t
   ph.h.takeSize();
   await until(() => true);
   assert.deepEqual(resizes, ["desk", "phone"]);
+});
+
+test("under a terminal another window sized, Fit to this window takes the size without typing; a window that cannot type is only told", async (t) => {
+  let took = 0;
+  const held = { takeSize: () => void took++ };
+  const owner = await mount(h(SizedElsewhere, { held, canType: true }));
+  t.after(() => owner.unmount());
+  assert.match(owner.root.textContent!, /^Sized by another window\./);
+  await settled(() => button(owner.root, "Fit to this window").click());
+  assert.equal(took, 1);
+  const watcher = await mount(h(SizedElsewhere, { held, canType: false }));
+  t.after(() => watcher.unmount());
+  assert.equal(watcher.root.textContent, "Sized by another window.");
+  assert.equal(watcher.root.querySelector("button"), null);
 });

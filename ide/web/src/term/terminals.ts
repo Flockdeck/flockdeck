@@ -44,7 +44,8 @@ function options({ terminal: t }: Settings, screenReader: boolean) {
   };
 }
 
-function make(app: Controller, id: string, background: "--tty" | "--ed", lineHeight: number, sayEnd: boolean): Inner {
+/** hidden is called when the terminal leaves the last view it was in. */
+function make(app: Controller, id: string, background: "--tty" | "--ed", lineHeight: number, sayEnd: boolean, hidden: () => void): Inner {
   const css = getComputedStyle(document.documentElement);
   const token = (name: string) => css.getPropertyValue(name).trim();
   const element = document.createElement("div");
@@ -104,6 +105,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   };
   let replay = replayGate(Infinity); // until the attach says how much
   let opened = false;
+  let views = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
 
@@ -281,6 +283,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     element,
     term,
     mount(container) {
+      views++;
       container.appendChild(element);
       if (!opened) {
         term.open(element);
@@ -306,12 +309,17 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         () => {}, // the fallback font stays, and its measure is right
       );
       fail(error);
+      let out = false;
       return () => {
+        if (out) return;
+        out = true;
         observer.disconnect();
         clearTimeout(timer);
         element.remove();
+        if (--views === 0) hidden();
       };
     },
+    shown: () => views > 0,
     zoomed: () => zoom !== 0,
     resetZoom: () => setZoom(0),
     setFontSize(px) {
@@ -398,7 +406,29 @@ export function terminal(app: Controller, id: string, kind: "claude" | "shell"):
       all.delete(app);
     });
   }
+  const kept = held;
   let t = held.get(id);
-  if (!t) held.set(id, (t = make(app, id, kind === "claude" ? "--tty" : "--ed", kind === "claude" ? 1.2 : 1.27, kind === "shell")));
+  if (!t) t = make(app, id, kind === "claude" ? "--tty" : "--ed", kind === "claude" ? 1.2 : 1.27, kind === "shell", () => letGoOfHidden(kept));
+  // Last in the map, as the one asked for last.
+  held.delete(id);
+  held.set(id, t);
+  letGoOfHidden(held, id);
   return t;
+}
+
+/**
+ * How many terminals not in any view are kept, those shown last. Each holds
+ * its scrollback, 10,000 lines by default and some 14 MB at 120 columns, so a
+ * window that had shown 30 sessions' terminals would hold them all. One let
+ * go of is attached again when it is next shown, from the host's replay.
+ */
+export const keptHidden = 8;
+
+/** Disposes the terminals not in a view beyond keptHidden, those asked for longest ago first, never keep. */
+function letGoOfHidden(held: Map<string, Inner>, keep?: string): void {
+  const hidden = [...held.values()].filter((t) => t.id !== keep && !t.shown());
+  for (const t of hidden.slice(0, Math.max(0, hidden.length - keptHidden))) {
+    t.dispose();
+    held.delete(t.id);
+  }
 }
