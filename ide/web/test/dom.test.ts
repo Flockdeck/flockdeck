@@ -13,6 +13,7 @@ import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
 import { addDesktopText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
+import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
@@ -565,6 +566,30 @@ test("a finished pairing that cannot open its machine says so, and offers the li
   assert.deepEqual(opened, ["m1", "m1"]);
   await settled(() => button(view.root, "Back").click());
   assert.equal(left, 1);
+});
+
+test("with browser storage closed to the page, asking for a link by email adds nothing to what the page already says", { timeout: 20000 }, async (t) => {
+  // This runner has no IndexedDB, as a browser that keeps it from the page has none.
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: createVault(indexedKeyValue("closed")),
+    tunnels: () => Promise.reject(new Error("offline")),
+    ask: () => Promise.reject(new Error("unreachable")),
+  } as unknown as Remote;
+  const view = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(undefined) }));
+  t.after(() => view.unmount());
+  const storage = "Could not open browser storage. Pair from a normal window, not a private one.";
+  await until(() => view.root.textContent!.includes(storage));
+  const field = view.root.querySelector<HTMLInputElement>("form.remote-email input")!;
+  await settled(() => {
+    field.value = "sam@example.com";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await settled(() => button(view.root, "Email me a link").click());
+  await until(() => !view.root.textContent!.includes("Sending..."));
+  await settled();
+  assert.equal(view.root.textContent!.split(storage).length - 1, 1, "the storage message shows once");
+  assert.doesNotMatch(view.root.textContent!, /Could not reach/);
 });
 
 test("a pairing that reached another machine, or a desktop that did not pair by email, says what to do next", async (t) => {

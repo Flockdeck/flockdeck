@@ -17,7 +17,7 @@ import { retryOnReturn } from "../net/wake.ts";
 import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
-import type { Machine } from "../net/remote/vault.ts";
+import { StorageUnavailable, type Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
 import { HomeScreenHint } from "../phone/pair/hint.tsx";
 import { CodeStep, sameNameText } from "./CodeStep.tsx";
@@ -162,7 +162,7 @@ function Machines(p: {
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
       ([machines, pending]) => (setHeld({ machines, pending }), machines),
-      () => (setError("Could not open browser storage. Pair from a normal window, not a private one."), []),
+      () => (setError(new StorageUnavailable().message), []),
     );
   useEffect(
     () =>
@@ -240,7 +240,8 @@ function EmailLink({ remote }: { remote: Remote }) {
     setError(undefined);
     askForLink(remote, email).then(
       () => (setSending(false), setSent(true)),
-      (e: unknown) => (setSending(false), setError(emailRelayText(e))),
+      // The list above says already that storage is closed to the page.
+      (e: unknown) => (setSending(false), setError(e instanceof StorageUnavailable ? undefined : emailRelayText(e))),
     );
   };
   return (
