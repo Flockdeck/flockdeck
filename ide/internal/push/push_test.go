@@ -311,3 +311,22 @@ func TestAWatchScreenKeepsOnlyItsOwnPush(t *testing.T) {
 		t.Errorf("pushed to %v, want only the phone", got)
 	}
 }
+
+// A helper finishing is its work done: pushed to a device that wants
+// helpers, though it does not want finished turns, which another session's
+// finished turn is.
+func TestAFinishedHelperIsPushed(t *testing.T) {
+	s, relay, _, _ := service(proto.PushKinds{Helpers: true})
+	s.Observe("session.changed", proto.Session{ID: "lead", State: proto.StateWorking})
+	s.Observe("session.changed", proto.Session{ID: "lead", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatalf("a finished turn was pushed: %d", relay.count())
+	}
+	s.Observe("session.changed", proto.Session{ID: "fix", ParentID: "lead", State: proto.StateWorking})
+	s.Observe("session.changed", proto.Session{ID: "fix", ParentID: "lead", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != 1 {
+		t.Fatalf("a finished helper: sent %d, want 1", relay.count())
+	}
+}

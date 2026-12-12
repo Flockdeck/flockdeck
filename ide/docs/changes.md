@@ -72,9 +72,8 @@ Helpers and worktrees:
 - A helper that finishes is told in the window, and by the browser's
   notification or the desktop app's system notification where that is on,
   also with the desktop app's window closed, even with finished turns left
-  untold. A
-  helper with a worktree of its own gets Review on the notice, which opens
-  its branch's diff and merge card. "When a helper finishes" in
+  untold. A helper with a worktree of its own gets Review on the notice,
+  which opens its branch's diff and merge card. "When a helper finishes" in
   Notifications turns this off.
 - Two worktrees newly predicted to conflict are told as soon as the
   forecast finds it, while the sessions in them can still change course:
@@ -84,6 +83,15 @@ Helpers and worktrees:
   tool it is using, and how many files it has edited. A helper with a
   worktree of its own has Review branch next to Open session, which opens
   its branch's diff and merge card.
+- The phone's Sessions list has Team above the sessions while there are
+  helpers. It lists each project's helpers under the session that started
+  them, with what each is doing, the files it has edited, and what finished
+  helpers returned. Branch and merge opens a helper's branch with its merge
+  card, which a session row's Branch now shows too.
+- Push to devices has a Helper done column, on for devices that turn push on
+  from now: a helper finishing is pushed even with Finished off. Tapping the
+  notification with nothing waiting opens the helper that has just finished
+  on its branch, or the team when several have.
 
 Running and testing:
 

@@ -17,7 +17,7 @@ export interface PushBrowser {
 /** The machines this browser turned push on for, by id, so one the host dropped is noticed. */
 const key = "flockdeck.push";
 
-export const defaultKinds: PushKinds = { waiting: true, finished: false, error: true };
+export const defaultKinds: PushKinds = { waiting: true, finished: false, error: true, helpers: true };
 
 export const pushBrowser = (): PushBrowser | undefined =>
   typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in globalThis ? navigator : undefined;

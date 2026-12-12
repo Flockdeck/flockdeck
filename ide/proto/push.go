@@ -5,6 +5,8 @@ type PushKinds struct {
 	Waiting  bool `json:"waiting"`
 	Finished bool `json:"finished"`
 	Error    bool `json:"error"`
+	// Helpers is a helper finishing, which Finished covers as well.
+	Helpers bool `json:"helpers,omitempty"`
 }
 
 // PushDevice is a device that takes push notifications.

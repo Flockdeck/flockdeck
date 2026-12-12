@@ -6,12 +6,15 @@ import { dot } from "../../sessions/model.ts";
 import { reason, roster, usageLine } from "./groups.ts";
 import { useStore } from "../../app/store.ts";
 import { clashText, sessionClashes } from "../../trees/forecast.ts";
+import { useTeam } from "../../team/state.ts";
+import { teamText } from "../team/model.ts";
 
-export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string) => void; onStart: () => void }) {
+export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string) => void; onStart: () => void; onTeam: () => void }) {
   const app = useApp();
   const { sessions, projects = [], usage, requests } = useAppPick("sessions", "projects", "usage", "requests", "conn");
   const [only, setOnly] = useState<string>();
   const forecast = useStore(app.forecast.store);
+  const helpers = useTeam()?.helpers ?? [];
   if (!sessions) return <Loading text="Connecting..." />;
   const filter = projects.some((x) => x.id === only) ? only : undefined;
   const groups = roster(sessions, filter);
@@ -25,6 +28,15 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
             </button>
           ))}
         </div>
+      )}
+      {helpers.length > 0 && (
+        <button type="button" class="phone-row" onClick={p.onTeam}>
+          <span class="phone-row-text">
+            <b>{teamText(helpers)}</b>
+            <span class="muted">Who started whom, what each is doing, and their branches</span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
       )}
       {groups.length === 0 && (
         <div class="phone-page">

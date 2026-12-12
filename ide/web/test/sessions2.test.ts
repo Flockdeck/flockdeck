@@ -27,7 +27,7 @@ test("a pinned session is listed first on the desk and the phone, and every devi
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
-  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {}), h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {}), h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
   t.after(() => view.unmount());
   const desk = () => [...view.root.querySelectorAll(".session-row .list-title")].map((r) => r.textContent);
   const phone = () => [...view.root.querySelectorAll(".phone-row b")].map((r) => r.textContent);

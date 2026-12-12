@@ -208,9 +208,23 @@ test("the phone takes the push mark out of the address, and opens the one sessio
   assert.equal(takePushTap({ pathname: "/", search: "", hash: "" }, (u) => urls.push(u)), false);
   assert.deepEqual(urls, ["/#k", "/?fake=1"]);
   const s = (id: string, state: Session["state"]) => ({ id, state }) as Session;
-  assert.equal(tapTarget([s("a", "working"), s("b", "waiting")]), "b");
+  assert.deepEqual(tapTarget([s("a", "working"), s("b", "waiting")]), { kind: "session", sessionId: "b" });
   assert.equal(tapTarget([s("a", "waiting"), s("b", "waiting")]), undefined);
   assert.equal(tapTarget([]), undefined);
+});
+
+test("with nothing waiting, a tap opens the helper that just finished on its branch, or the team for several", () => {
+  const now = Date.parse("2026-12-12T10:00:00Z");
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const s = (id: string, state: Session["state"], extra: Partial<Session> = {}) => ({ id, state, stateSince: ago(1), ...extra }) as Session;
+  const fix = s("fix", "finished", { parentId: "lead" });
+  const docs = s("docs", "finished", { parentId: "lead", stateSince: ago(3) });
+  const old = s("old", "finished", { parentId: "lead", stateSince: ago(60) });
+  assert.deepEqual(tapTarget([s("lead", "working"), fix, old], now), { kind: "branch", sessionId: "fix" });
+  assert.deepEqual(tapTarget([s("lead", "working"), fix, docs, old], now), { kind: "team" });
+  // A session waiting comes first, and a helper finished long ago is no news.
+  assert.deepEqual(tapTarget([fix, s("ask", "waiting")], now), { kind: "session", sessionId: "ask" });
+  assert.equal(tapTarget([old, s("lead", "finished")], now), undefined);
 });
 
 test("a tap names the machine whose worker showed it, and a window acts only on its own machine's", () => {

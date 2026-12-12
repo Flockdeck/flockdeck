@@ -7,7 +7,11 @@ type PhoneTab = (typeof tabs)[number];
 
 export const tabNames: Record<PhoneTab, string> = { sessions: "Sessions", start: "Start", review: "Review", files: "Files", more: "More" };
 
-export type Screen = { kind: "session"; sessionId: string; cards?: boolean } | { kind: "branch"; sessionId: string } | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
+export type Screen =
+  | { kind: "session"; sessionId: string; cards?: boolean }
+  | { kind: "branch"; sessionId: string }
+  | { kind: "team" }
+  | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
 
 export interface Nav {
   tab: PhoneTab;

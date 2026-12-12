@@ -48,6 +48,8 @@ const File = lazy(() => import("../files/File.tsx").then((m) => m.File), "Openin
 const Review = lazy(() => import("../review/Review.tsx").then((m) => m.Review));
 const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
 const BranchSummaryView = lazy(() => import("../../review/BranchSummary.tsx").then((m) => m.BranchSummaryView));
+const MergeCard = lazy(() => import("../../review/merge/MergeCard.tsx").then((m) => m.MergeCard));
+const Team = lazy(() => import("../team/Team.tsx").then((m) => m.Team));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
 export function PhoneShell({ fromPush }: PhoneProps) {
@@ -69,7 +71,14 @@ export function PhoneShell({ fromPush }: PhoneProps) {
     else show();
   };
   const branchOf = screen?.kind === "branch" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
-  const showBranch = (sessionId: string) => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId } });
+  // In the session's project, whose branch its merge card merges into.
+  const showBranch = (sessionId: string) => {
+    const s = app.state.sessions?.find((x) => x.id === sessionId);
+    const show = () => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId } });
+    if (s && app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
+    else show();
+  };
+  const showTeam = () => nav.set({ tab: "sessions", screen: { kind: "team" } });
   // Its Review is of the session's project and folder.
   const review = (s: Session) => app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined }));
   // One that ended leaves the list, and its screen goes with it.
@@ -105,8 +114,10 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   useEffect(() => {
     if (!tapped || !sessions) return;
     setTapped(false);
-    const id = tapTarget(sessions);
-    if (id) openSession(id);
+    const target = tapTarget(sessions);
+    if (target?.kind === "session") openSession(target.sessionId);
+    else if (target?.kind === "branch") showBranch(target.sessionId);
+    else if (target?.kind === "team") showTeam();
     else nav.set({ tab: "sessions", screen: undefined });
   }, [tapped, sessions]);
   const cards = screen?.kind === "session" && screen.cards === true;
@@ -184,9 +195,12 @@ export function PhoneShell({ fromPush }: PhoneProps) {
       <div class="phone-page">
         <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
         <EditedFiles session={branchOf} level={2} />
+        {/* A session in a worktree of its own merges from here, as from Review. */}
+        {branchOf.checkout !== "" && branchOf.projectId === projectId && <MergeCard checkout={branchOf.checkout} />}
       </div>
     );
-  else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} />;
+  else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
+  else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} />;
   else body = <More />;

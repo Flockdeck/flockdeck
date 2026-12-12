@@ -10,6 +10,7 @@ import { defaultKinds, noPushText, pushBrowser, pushPlace, subscribe, unsubscrib
 const columns = [
   ["waiting", "Waiting"],
   ["finished", "Finished"],
+  ["helpers", "Helper done"],
   ["error", "Error"],
 ] as const;
 
@@ -82,7 +83,7 @@ export function PushDevices() {
                       <Switch
                         label={`${label} on ${d.name}`}
                         hideLabel
-                        checked={d.kinds[k]}
+                        checked={!!d.kinds[k]}
                         disabled={!may || busy}
                         onChange={(v) => void run(() => app.transport.call("push.set", { id: d.id, kinds: { ...d.kinds, [k]: v } }))}
                       />

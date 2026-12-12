@@ -20,7 +20,8 @@ import { OwnerButton } from "../app/owner.tsx";
 // The role a team starts with, if the project has one of this name.
 const managerRole = "manager";
 
-function Results({ node }: { node: Node }) {
+/** What the helpers of node returned to it, for an Owner. */
+export function Results({ node }: { node: Node }) {
   const app = useApp();
   useAppPick("conn");
   const team = useTeam();
