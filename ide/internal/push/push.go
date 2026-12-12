@@ -183,7 +183,7 @@ func (s *Service) Observe(event string, data any) {
 
 func wants(k proto.PushKinds, what kind) bool {
 	return what == waiting && k.Waiting || what == finished && k.Finished || what == failed && k.Error ||
-		what == helperDone && (k.Helpers || k.Finished)
+		what == helperDone && (k.HelpersOn() || k.Finished)
 }
 
 // notify has each device that wants this kind told about session. A device
@@ -435,7 +435,7 @@ func Register(srv *api.Server, s *Service) {
 			}
 		}
 		for _, d := range s.devices.PushDevices() {
-			res.Devices = append(res.Devices, proto.PushDevice{ID: d.ID, Name: d.Name, Kinds: d.Sub.Kinds})
+			res.Devices = append(res.Devices, proto.PushDevice{ID: d.ID, Name: d.Name, Kinds: d.Sub.Kinds.Said()})
 		}
 		return res, nil
 	}))

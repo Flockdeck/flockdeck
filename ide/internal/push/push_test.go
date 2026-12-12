@@ -2,6 +2,7 @@ package push
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"sync"
@@ -314,9 +315,14 @@ func TestAWatchScreenKeepsOnlyItsOwnPush(t *testing.T) {
 
 // A helper finishing is its work done: pushed to a device that wants
 // helpers, though it does not want finished turns, which another session's
-// finished turn is.
+// finished turn is. A subscription from before there was a helpers kind
+// has none stored, and wants them, as the desktop app does by default.
 func TestAFinishedHelperIsPushed(t *testing.T) {
-	s, relay, _, _ := service(proto.PushKinds{Helpers: true})
+	var old proto.PushKinds
+	if err := json.Unmarshal([]byte(`{"waiting":true,"finished":false,"error":true}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	s, relay, _, _ := service(old)
 	s.Observe("session.changed", proto.Session{ID: "lead", State: proto.StateWorking})
 	s.Observe("session.changed", proto.Session{ID: "lead", State: proto.StateFinished})
 	s.Wait()
@@ -328,5 +334,25 @@ func TestAFinishedHelperIsPushed(t *testing.T) {
 	s.Wait()
 	if relay.count() != 1 {
 		t.Fatalf("a finished helper: sent %d, want 1", relay.count())
+	}
+}
+
+// Helper done turned off is stored as false and kept, and a device's
+// switches show every kind, an old subscription's helpers as on.
+func TestHelperDoneOffIsKept(t *testing.T) {
+	off := false
+	s, relay, devices, _ := service(proto.PushKinds{Waiting: true, Helpers: &off})
+	s.Observe("session.changed", proto.Session{ID: "fix", ParentID: "lead", State: proto.StateWorking})
+	s.Observe("session.changed", proto.Session{ID: "fix", ParentID: "lead", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatalf("pushed with Helper done off: %d", relay.count())
+	}
+	b, err := json.Marshal(devices.subs["phone"].Kinds)
+	if err != nil || !strings.Contains(string(b), `"helpers":false`) {
+		t.Fatalf("stored %s %v", b, err)
+	}
+	if k := (proto.PushKinds{Waiting: true}).Said(); k.Helpers == nil || !*k.Helpers {
+		t.Fatalf("an old subscription shows %+v", k)
 	}
 }
