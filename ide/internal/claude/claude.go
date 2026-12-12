@@ -119,14 +119,16 @@ type session struct {
 	// of the last Stop, which covers what the events do not.
 	agents  map[string]bool
 	shells  int
-	stopped bool   // the last turn event was a stop
-	named   bool   // the name was chosen or taken from a prompt
-	busy    bool   // being restarted or ended
-	typing  bool   // the queued prompt is about to be typed
-	cards   bool   // this launch holds permission requests for devices
-	final   string // the answer the last stop reported
-	asking  int    // spawns of it the user is being asked about
-	deskRan bool   // the screen showed a permission answered at the desk
+	stopped bool // the last turn event was a stop
+	named   bool // the name was chosen or taken from a prompt
+	busy    bool // being restarted or ended
+	typing  bool // the queued prompt is about to be typed
+	// queuedIn is the conversation the queued prompt was written for.
+	queuedIn string
+	cards    bool   // this launch holds permission requests for devices
+	final    string // the answer the last stop reported
+	asking   int    // spawns of it the user is being asked about
+	deskRan  bool   // the screen showed a permission answered at the desk
 	// resume says the session had a process when the last host stopped, and
 	// is to be started again.
 	resume bool
@@ -199,7 +201,7 @@ func New(o Options) (*Manager, error) {
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID})
 	}
 	return m, nil
 }
@@ -247,6 +249,11 @@ func (s *session) view() proto.Session {
 // changed tells the devices of the session, and types its queued prompt once
 // it is at its prompt. The caller holds m.mu.
 func (m *Manager) changed(s *session) {
+	if s.Queued != "" && s.queuedIn != s.ConversationID {
+		// Written for a conversation the session no longer holds.
+		s.Queued = ""
+		m.save()
+	}
 	m.o.Broadcast("session.changed", s.view())
 	m.typeQueued(s)
 }
