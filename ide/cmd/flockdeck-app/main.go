@@ -163,9 +163,9 @@ func (s *appShell) keepHost(dir string) {
 }
 
 // onMessage answers the page's messages that are not Wails' own. Only the
-// local host's page may send them.
+// host's page the window shows may send them.
 func (s *appShell) onMessage(w application.Window, message string, from *application.OriginInfo) {
-	if from == nil || !local(from.Origin) {
+	if from == nil || !fromPage(from.Origin, s.win.page()) {
 		return
 	}
 	m, ok := readMessage(message)

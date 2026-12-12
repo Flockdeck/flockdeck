@@ -134,6 +134,14 @@ func (a *appWindow) SetURL(url string) {
 	}
 }
 
+// page is the host's page the window shows, or "" when it shows why there
+// is none.
+func (a *appWindow) page() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.url
+}
+
 // IsOpen reports whether the window is open.
 func (a *appWindow) IsOpen() bool {
 	a.mu.Lock()
