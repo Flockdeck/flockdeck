@@ -6,13 +6,43 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useTeam } from "./state.ts";
 import { plural, visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
+import type { Controller } from "../app/controller.ts";
+
+/** Starts the helper asked for, or refuses it. */
+const answerSpawn = (app: Controller, id: string, allow: boolean) => app.transport.call("team.approveSpawn", { id, allow });
+
+/**
+ * A helper waiting for an answer, as the Team views list it, with Start and
+ * Refuse there too: with several waiting, each can be answered in any order.
+ */
+export function AskRow({ ask, class: cls }: { ask: SpawnRequest; class?: string }) {
+  const app = useApp();
+  const action = useAction();
+  const why = action.busy ? "Sending..." : undefined;
+  return (
+    <div class={"team-ask" + (cls ? ` ${cls}` : "")}>
+      <span>
+        "{ask.parent}" wants to start a helper: <span class="spawn-task">{ask.task}</span>
+      </span>
+      <span class="actions">
+        <OwnerButton small variant="primary" label={`Start helper for ${ask.parent}`} disabledReason={why} onClick={() => void action.attempt(() => answerSpawn(app, ask.id, true))}>
+          Start helper
+        </OwnerButton>
+        <OwnerButton small label={`Refuse helper for ${ask.parent}`} disabledReason={why} onClick={() => void action.attempt(() => answerSpawn(app, ask.id, false))}>
+          Refuse
+        </OwnerButton>
+      </span>
+    </div>
+  );
+}
 
 /** more: how many other helpers wait for an answer after this one. */
 function Ask({ ask, more }: { ask: SpawnRequest; more: number }) {
   const app = useApp();
   const action = useAction();
   const sending = !!action.busy;
-  const answer = (allow: boolean) => action.attempt(() => app.transport.call("team.approveSpawn", { id: ask.id, allow }));
+  const answer = (allow: boolean) => action.attempt(() => answerSpawn(app, ask.id, allow));
   const why = sending ? "Sending..." : undefined;
   return (
     <Dialog

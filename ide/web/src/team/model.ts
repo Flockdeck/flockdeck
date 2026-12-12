@@ -67,10 +67,24 @@ const seen = (s: Session) => ({ doing: s.state === "exited" ? undefined : stateL
 export const worktreeName = (checkout: string, worktree: string): string =>
   (worktree.startsWith(checkout) ? worktree.slice(checkout.length).replace(/^[\\/]/, "") : worktree).replaceAll("\\", "/");
 
+/** A helper whose session ended with no answer stored: stopped, or it failed. */
+export const stopped = (n: Node) => n.depth > 0 && n.state === "exited" && !n.finished;
+
+/** What a stopped helper's line says. */
+export const stoppedText = "stopped without an answer";
+
 export function nodeLine(n: Node, role: string | undefined): string {
-  const state = n.finished && n.state === "exited" ? "finished" : (n.doing ?? n.state);
+  const state = n.finished && n.state === "exited" ? "finished" : stopped(n) ? stoppedText : (n.doing ?? n.state);
   const waiting = n.unread ? `${plural(n.unread, "result")} waiting to be read` : "";
   return [role, waiting || state, n.files ? `${plural(n.files, "file")} edited` : ""].filter(Boolean).join(", ");
+}
+
+/** The session that started the node id, from the depths of the walk, if any. */
+export function parentOf(nodes: readonly Node[], id: string): string | undefined {
+  const i = nodes.findIndex((n) => n.id === id);
+  if (i < 0) return undefined;
+  for (let j = i - 1; j >= 0; j--) if (nodes[j]!.depth < nodes[i]!.depth) return nodes[j]!.id;
+  return undefined;
 }
 
 /** A row of the team as drawn: a node, or the fold that holds a session's ended helpers. */
@@ -113,7 +127,7 @@ export function teamRows<N extends Node>(nodes: readonly N[], open: ReadonlySet<
   return out;
 }
 
-/** What the team's helpers are doing, in a line: "12 helpers: 2 waiting, 5 working, 5 finished". */
+/** What the team's helpers are doing, in a line: "12 helpers: 2 waiting, 5 working, 4 finished, 1 stopped". */
 export function teamSummary(nodes: readonly Node[]): string {
   const helpers = nodes.filter((n) => n.depth > 0);
   if (helpers.length === 0) return "";
@@ -121,7 +135,8 @@ export function teamSummary(nodes: readonly Node[]): string {
   const parts = [
     [count((n) => n.state === "waiting"), "waiting"],
     [count((n) => n.state === "working" || n.state === "starting"), "working"],
-    [count((n) => n.finished || n.state === "finished" || n.state === "exited"), "finished"],
+    [count((n) => n.finished || n.state === "finished"), "finished"],
+    [count(stopped), "stopped"],
   ] as const;
   const said = parts.filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`);
   return `${plural(helpers.length, "helper")}${said.length ? `: ${said.join(", ")}` : ""}`;

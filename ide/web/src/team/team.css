@@ -70,3 +70,12 @@
     min-height: var(--target);
   }
 }
+.team-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8);
+  padding: var(--s-6) 0;
+  border-bottom: 1px solid var(--ln);
+}

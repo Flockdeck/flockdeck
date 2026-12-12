@@ -179,6 +179,8 @@ export interface State {
   queueing?: string | undefined;
   /** Work typed for a new session, carried to the team tab's task by Start a team instead, once. */
   teamTask?: string | undefined;
+  /** The helper the team tab picks when it opens, from the Team tool window, once. */
+  teamPick?: string | undefined;
   /** Rises when folders may have changed on disk. */
   treeTick: number;
   pushRejected: string | undefined;
@@ -1613,6 +1615,12 @@ export class Controller {
   /** Opens the team tab with task in its field, as typed for a new session. */
   startTeamWith(task: string): void {
     if (task.trim()) this.store.set({ teamTask: task });
+    this.open({ kind: "team" });
+  }
+
+  /** The team tab with a helper picked, its answers and the way to its branch beside it. */
+  showTeamNode(id: string): void {
+    this.store.set({ teamPick: id });
     this.open({ kind: "team" });
   }
 

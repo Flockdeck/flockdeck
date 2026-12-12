@@ -11,7 +11,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Helper, Session } from "../../proto/ts/proto.ts";
-import { TeamTool } from "../src/team/TeamTab.tsx";
+import { TeamTab, TeamTool } from "../src/team/TeamTab.tsx";
 import { endable, filterOf, sessionMatches, stateCounts, withHelpers } from "../src/sessions/model.ts";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { foldFrom, teamRows, teamSummary, type Node } from "../src/team/model.ts";
@@ -124,6 +124,8 @@ test("a team with many helpers folds a session's ended helpers into one row and 
   assert.deepEqual(teamRows([node("lead", 0), gone("h1"), gone("h2")], new Set()).length, 3);
   assert.deepEqual(teamRows([node("lead", 0), gone("h1"), node("x", 2), gone("h2"), gone("h3")], new Set()).map((r) => ("fold" in r ? "fold" : r.node.id)), ["lead", "h1", "x", "h2", "h3"]);
   assert.equal(teamSummary(nodes), "6 helpers: 1 waiting, 2 working, 3 finished");
+  // One that ended with no answer stopped, or failed: it is not counted as finished.
+  assert.equal(teamSummary([...nodes, node("h7", 1, { state: "exited", open: false })]), "7 helpers: 1 waiting, 2 working, 3 finished, 1 stopped");
   assert.equal(teamSummary([node("lead", 0)]), "");
 });
 
@@ -181,4 +183,14 @@ test("the Team window folds ended helpers into a row that shows them, and folds 
   assert.deepEqual(lines(), ["Lead", "live", "g1", "g2", "g3", "g4", "Fold 4 ended helpers"]);
   await settled(() => button(view.root, "Fold 4 ended helpers").click());
   assert.equal(lines().length, 3);
+
+  // An ended helper has no session to open: it is shown in the team tab, picked.
+  await settled(() => button(view.root, "4 ended helpers").click());
+  await settled(() => button(view.root, "g2").click());
+  assert.equal(app.activeTab()?.kind, "team");
+  const tab = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => tab.unmount());
+  await until(() => !!tab.root.querySelector(".team-node[aria-pressed=true]"));
+  assert.match(tab.root.querySelector(".team-node[aria-pressed=true]")!.textContent!, /^g2/);
+  assert.equal(app.state.teamPick, undefined, "taken once");
 });
