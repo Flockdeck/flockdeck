@@ -6,7 +6,7 @@ import { Button, Placeholder, Segmented } from "../controls/index.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, needsLine, otherFolders, pinnedFirst, stateLine, waiting } from "./model.ts";
+import { ago, checkoutName, dot, needsLine, otherFolders, sessionGroups, stateLine, waiting } from "./model.ts";
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
@@ -151,7 +151,7 @@ export function SessionsTool() {
   const menu = useMenu();
   const current = app.activeTab();
   const currentId = current?.kind === "session" ? current.sessionId : undefined;
-  const groups = projects.map((p) => ({ p, list: pinnedFirst((sessions ?? []).filter((s) => s.projectId === p.id)) })).filter((g) => g.list.length > 0);
+  const groups = sessionGroups(sessions ?? [], projects);
   const others = otherFolders(sessions ?? [], listed);
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);

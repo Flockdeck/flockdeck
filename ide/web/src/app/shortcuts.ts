@@ -12,6 +12,7 @@ export type Action =
   | { type: "dock" }
   | { type: "problems" }
   | { type: "waiting"; step: 1 | -1 }
+  | { type: "session"; step: 1 | -1 }
   | { type: "save" }
   | { type: "replace" }
   | { type: "rerun" }
@@ -94,6 +95,10 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "waiting", step: 1 };
       case "waitingPrev":
         return { type: "waiting", step: -1 };
+      case "sessionNext":
+        return { type: "session", step: 1 };
+      case "sessionPrev":
+        return { type: "session", step: -1 };
       default:
         return { type: "tool", tool: hit.id };
     }

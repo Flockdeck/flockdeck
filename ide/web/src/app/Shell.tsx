@@ -61,6 +61,7 @@ function useShortcuts() {
       else if (action.type === "dock") void toggleDockWithFocus(app);
       else if (action.type === "problems") app.toggleDockView("problems");
       else if (action.type === "waiting") app.nextWaiting(action.step);
+      else if (action.type === "session") app.nextSession(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
       else if (action.type === "region") cycleRegion(action.step);
       else if (action.type === "selectInFiles") {

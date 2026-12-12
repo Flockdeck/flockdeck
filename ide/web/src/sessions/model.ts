@@ -68,13 +68,25 @@ export const waitingText = (s: Session) =>
   `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
 
 /** The waiting session one step on from the current one, going round. */
-export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
-  const list = waiting(sessions);
+export const nextWaiting = (sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined =>
+  stepThrough(waiting(sessions), current, step);
+
+/** The session step places from current in list, round from the end; from none, the first or the last. */
+function stepThrough(list: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
   if (list.length === 0) return undefined;
   const at = list.findIndex((s) => s.id === current);
   if (at < 0) return list[step === 1 ? 0 : list.length - 1];
   return list[(at + step + list.length) % list.length];
 }
+
+/** The open projects that have sessions, in the projects' order, each with its sessions pinned first: the Sessions list. */
+export function sessionGroups<P extends { id: string }>(sessions: readonly Session[], projects: readonly P[]): { p: P; list: Session[] }[] {
+  return projects.map((p) => ({ p, list: pinnedFirst(sessions.filter((s) => s.projectId === p.id)) })).filter((g) => g.list.length > 0);
+}
+
+/** The next or previous session of the open projects, as the Sessions list orders them. */
+export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1) =>
+  stepThrough(sessionGroups(sessions, projects).flatMap((g) => g.list), current, step);
 
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));

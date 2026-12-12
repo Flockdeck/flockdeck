@@ -69,6 +69,10 @@ Sessions and starting:
 - Pin a session from its menu (Pin to top) to list it first in Sessions and
   on the phone's list. Pins are shown on every device and kept across
   restarts.
+- Next session and Previous session go through every open session in the
+  Sessions list's order, pinned ones first, from a terminal too: Alt+Shift+J
+  and Alt+Shift+K, or Cmd+Option+9 and Cmd+Option+8 on a Mac. Both are in
+  Search's actions and can be changed in Settings.
 
 Panes:
 
