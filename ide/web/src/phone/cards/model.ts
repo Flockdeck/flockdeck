@@ -227,9 +227,6 @@ export const shown = (requests: readonly PendingRequest[], sessionId: string, se
 /** Changes when a card comes, goes or changes height, which moves the buttons below. */
 export const layoutKey = (list: readonly PendingRequest[]): string => list.map((r) => `${r.id}:${r.outcome}`).join(" ");
 
-export const openCount = (requests: readonly PendingRequest[], sessionId: string): number =>
-  requests.filter((r) => r.sessionId === sessionId && r.outcome === "open").length;
-
 /** The counter of each open card, by id, when more than one is open. Answered cards are not counted. */
 export function cardPositions(list: readonly PendingRequest[]): Map<string, string> {
   const open = list.filter((r) => r.outcome === "open");

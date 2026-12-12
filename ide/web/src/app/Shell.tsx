@@ -12,7 +12,7 @@ import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { Announcer } from "./announce.tsx";
 import { Desk } from "../desk/desk.ts";
 import { TestsSaid } from "../testing/said.tsx";
-import { WhatsNewNotice } from "../whatsnew/WhatsNew.tsx";
+import { WhatsNewNotice } from "../whatsnew/Notice.tsx";
 import { actionFor, doubleShift, focusOf } from "./shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
 import { EditorArea } from "./EditorArea.tsx";

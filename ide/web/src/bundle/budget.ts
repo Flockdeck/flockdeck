@@ -18,7 +18,7 @@ const kb = 1024;
 export const budgets: Budget[] = [
   { label: "The entry chunk", start: "index", limit: 51 * kb },
   { label: "The desktop window's first load", start: "Shell", limit: 152 * kb },
-  { label: "The phone's first load", start: "PhoneShell", limit: 70 * kb },
+  { label: "The phone's first load", start: "PhoneShell", limit: 66 * kb },
 ];
 
 /** The chunk named start (index matches index-hash.js) and every chunk it imports up front, at any depth. */

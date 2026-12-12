@@ -11,9 +11,8 @@ import { baseOf } from "../files/ops.ts";
 import { useUnsaved } from "../files/held.ts";
 import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
 import { ForgetMachine, RemoteContext } from "../devices/Remote.tsx";
-import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural, visible } from "./text.ts";
-import { BranchesDialog, BreakpointDialog, EditsPreview, HelpDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
+import { BranchesDialog, BreakpointDialog, EditsPreview, HelpDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, NotificationsDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
 import { OwnerButton } from "./owner.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {

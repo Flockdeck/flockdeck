@@ -10,7 +10,7 @@ import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import { SizedElsewhere } from "../../term/SizedElsewhere.tsx";
 import "../cards/cards.css";
-import { openCount } from "../cards/model.ts";
+import { openCount } from "../cards/count.ts";
 import { Controls } from "./Controls.tsx";
 import { Latest } from "../../term/Latest.tsx";
 import { OwnerButton } from "../../app/owner.tsx";

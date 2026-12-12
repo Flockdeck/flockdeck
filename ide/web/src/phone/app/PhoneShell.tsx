@@ -13,7 +13,7 @@ import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { Announcer } from "../../app/announce.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
-import { Histories, type HistoryView } from "../files/Histories.tsx";
+import type { HistoryView } from "../files/Histories.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Announce, Button } from "../../controls/index.ts";
@@ -25,7 +25,7 @@ import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
 import { useNewAddress } from "../../app/newAddress.tsx";
-import { openCount } from "../cards/model.ts";
+import { openCount } from "../cards/count.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { PhoneNav } from "./navContext.ts";
 import { useKeyboard } from "./keyboard.ts";
@@ -36,9 +36,7 @@ import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 import { roster } from "../sessions/groups.ts";
 import { followBack } from "./back.ts";
 import { visible } from "../../app/text.ts";
-import { EditedFiles } from "../../sessions/EditedFiles.tsx";
-import { worktreeName } from "../../team/model.ts";
-import { WhatsNewNotice, WhatsNewView } from "../../whatsnew/WhatsNew.tsx";
+import { WhatsNewNotice } from "../../whatsnew/Notice.tsx";
 
 interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
@@ -62,11 +60,12 @@ const Search = lazy(() => import("../files/Search.tsx").then((m) => m.Search));
 const File = lazy(() => import("../files/File.tsx").then((m) => m.File), "Opening...");
 const Review = lazy(() => import("../review/Review.tsx").then((m) => m.Review));
 const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
-const BranchSummaryView = lazy(() => import("../../review/BranchSummary.tsx").then((m) => m.BranchSummaryView));
 // A session's cards load the first time they show, as the roster comes first.
 const Cards = lazy(() => import("../cards/Cards.tsx").then((m) => m.Cards));
-const MergeCard = lazy(() => import("../../review/merge/MergeCard.tsx").then((m) => m.MergeCard));
 const Team = lazy(() => import("../team/Team.tsx").then((m) => m.Team));
+const Branch = lazy(() => import("../review/Branch.tsx").then((m) => m.Branch));
+const WhatsNewView = lazy(() => import("../../whatsnew/WhatsNew.tsx").then((m) => m.WhatsNewView));
+const Histories = lazy(() => import("../files/Histories.tsx").then((m) => m.Histories));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
 export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
@@ -248,22 +247,16 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
       />
     );
   else if (branchOf) {
-    // A session in a worktree set shows one repository's worktree at a time, with the way to the others.
-    const at = (screen?.kind === "branch" && screen.worktree) || branchOf.checkout;
     const set = screen?.kind === "branch" ? (screen.worktrees ?? []) : [];
-    const others = set.filter((w) => w !== at).map((w) => ({ label: `Branch of ${worktreeName(branchOf.checkout, w)}`, run: () => showBranch(branchOf.id, set, w) }));
     body = (
-      <div class="phone-page">
-        <BranchSummaryView
-          projectId={branchOf.projectId}
-          checkout={at}
-          level={2}
-          links={[{ label: "Review", run: () => review({ ...branchOf, checkout: at }) }, ...others, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]}
-        />
-        <EditedFiles session={branchOf} level={2} show={(f) => review({ ...branchOf, checkout: at }, f)} />
-        {/* A session in a worktree of its own merges from here, as from Review. */}
-        {at !== "" && branchOf.projectId === projectId && <MergeCard checkout={at} />}
-      </div>
+      <Branch
+        session={branchOf}
+        at={(screen?.kind === "branch" && screen.worktree) || branchOf.checkout}
+        set={set}
+        onBranch={(w) => showBranch(branchOf.id, set, w)}
+        review={(checkout, f) => review({ ...branchOf, checkout }, f)}
+        onBack={() => nav.set({ screen: undefined })}
+      />
     );
   } else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
