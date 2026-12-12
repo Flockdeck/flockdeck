@@ -7,7 +7,7 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
-import { hunkActions, pickedByHunk, sideBySide, sidesOf } from "../src/changes/diff.ts";
+import { changedKeys, hunkActions, pickRange, pickedByHunk, sideBySide, sidesOf } from "../src/changes/diff.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Change } from "../../proto/ts/proto.ts";
@@ -169,4 +169,40 @@ test("in one file's diff, Ctrl+F7 goes from change to change and Alt+Down to the
   await press({ key: "ArrowDown", altKey: true });
   const diffs = app.state.layout.groups.flatMap((g) => g.tabs).filter((x) => x.kind === "diff").map((x) => x.kind === "diff" && x.path);
   assert.deepEqual(diffs, ["b.txt"], "the next file's diff takes this tab's place");
+});
+
+test("a range of lines is picked from the last line picked to this one, either way round", () => {
+  const order = changedKeys(sideBySide("@@ -1,2 +1,2 @@\n-a\n-b\n+c\n+d\n"));
+  assert.deepEqual(order, ["old:1", "new:1", "old:2", "new:2"]);
+  assert.deepEqual([...pickRange(order, new Set(), "new:2", "new:1")].sort(), ["new:1", "new:2", "old:2"]);
+  assert.deepEqual([...pickRange(order, new Set(["old:1"]), undefined, "new:2")].sort(), ["new:2", "old:1"], "with no line before, only this one");
+});
+
+test("lines are picked with Shift and a click or Shift+Space, and Down and Up go between them", { timeout: 20000 }, async (t) => {
+  const { view } = await diffTab(t, change(".", "M"));
+  const picks = () => [...view.root.querySelectorAll<HTMLButtonElement>(".diff-pick")];
+  assert.equal(picks().length, 4);
+  await settled(() => picks()[0]!.click());
+  await settled(() => picks()[3]!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true })));
+  assert.deepEqual(picks().map((b) => b.getAttribute("aria-pressed")), ["true", "true", "true", "true"]);
+  assert.deepEqual([...view.root.querySelectorAll(".diff-hunk button")].map((b) => b.textContent).filter((x) => x!.startsWith("Stage")), ["Stage 2 lines", "Stage 2 lines"]);
+
+  const key = (el: Element, init: KeyboardEventInit) => settled(() => el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
+  for (const b of picks()) if (b.getAttribute("aria-pressed") === "true") await settled(() => b.click());
+  picks()[0]!.focus();
+  await key(picks()[0]!, { key: "ArrowDown" });
+  assert.equal(document.activeElement, picks()[1]);
+  await key(picks()[1]!, { key: "ArrowUp" });
+  assert.equal(document.activeElement, picks()[0]);
+  await settled(() => picks()[0]!.click());
+  await key(picks()[2]!, { key: " ", shiftKey: true });
+  assert.deepEqual(picks().map((b) => b.getAttribute("aria-pressed")), ["true", "true", "true", "false"]);
+});
+
+test("after a hunk is staged, what was staged and what is left is said", { timeout: 20000 }, async (t) => {
+  const { app, view } = await diffTab(t, change(".", "M"));
+  const stage = [...view.root.querySelectorAll<HTMLButtonElement>(".diff-hunk button")].filter((b) => b.textContent === "Stage");
+  await settled(() => stage[0]!.click());
+  await settled();
+  assert.equal(app.state.toast?.text, "Staged a hunk of a.txt. 2 hunks left to stage.");
 });

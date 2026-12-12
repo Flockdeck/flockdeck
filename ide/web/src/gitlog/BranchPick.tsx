@@ -25,7 +25,7 @@ export function BranchPick(p: {
   const shown = !!branches.value;
   useEffect(() => {
     if (shown && p.focus) box.current?.querySelector("select")?.focus();
-  }, [shown]);
+  }, [shown, p.focus]);
   if (branches.error) return <ErrorText>The branches could not be read: {branches.error}</ErrorText>;
   if (!branches.value) return null;
   return (

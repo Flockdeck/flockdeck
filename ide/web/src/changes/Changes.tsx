@@ -314,6 +314,8 @@ export function ChangesTool() {
                     document.querySelector<HTMLTextAreaElement>(".commit textarea")?.focus();
                   },
                 })),
+                undefined,
+                "Filter recent messages",
               )
             }
           >

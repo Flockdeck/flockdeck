@@ -37,6 +37,8 @@ interface MenuAt {
   n: number;
   /** What a screen reader calls it, where nothing it was opened on says. */
   label?: string;
+  /** With a filter, a field above the items narrows them by label; this names it. */
+  filter?: string;
 }
 
 let opened = 0;
@@ -44,14 +46,18 @@ let opened = 0;
 /** A popup menu. Arrows move, Enter chooses, Esc and a click outside close. */
 function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const items = q ? at.items.filter((i) => i.label.toLowerCase().includes(q)) : at.items;
   useEffect(() => {
     const back = opener();
     const el = box.current!;
     // Keep the menu inside the window.
     el.style.left = Math.max(0, Math.min(at.x, innerWidth - el.offsetWidth - 8)) + "px";
     el.style.top = Math.max(0, Math.min(at.y, innerHeight - el.offsetHeight - 8)) + "px";
-    // With no item enabled the menu itself takes the focus, so Esc reaches it.
-    (el.querySelector<HTMLElement>("button:not(:disabled)") ?? el).focus();
+    // The filter takes the focus, so typing narrows at once. With no item
+    // enabled the menu itself takes it, so Esc reaches it.
+    (el.querySelector<HTMLElement>(".menu-filter") ?? el.querySelector<HTMLElement>("button:not(:disabled)") ?? el).focus();
     const outside = (e: Event) => {
       if (!el.contains(e.target as Node)) onClose();
     };
@@ -61,10 +67,25 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
       if (el.contains(document.activeElement) || document.activeElement === document.body) back?.focus();
     };
   }, []);
-  const onKeyDown = (e: KeyboardEvent) => void menuKey(e, [...box.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")], onClose);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const buttons = [...box.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")];
+    // In the filter, Home and End move the caret, and Enter takes the first item left.
+    if ((e.target as HTMLElement).classList.contains("menu-filter")) {
+      if (e.key === "Home" || e.key === "End") return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        return buttons[0]?.click();
+      }
+    }
+    menuKey(e, buttons, onClose);
+  };
   return (
     <div class="menu" role="menu" aria-label={at.label} tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
-      {at.items.map((item) => (
+      {at.filter !== undefined && (
+        <input class="input menu-filter" aria-label={at.filter} placeholder="Filter" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+      )}
+      {at.filter !== undefined && items.length === 0 && <span class="menu-empty muted">Nothing matches</span>}
+      {items.map((item) => (
         <button
           key={item.label}
           type="button"
@@ -101,20 +122,20 @@ export function useMenu() {
   // A menu drawn outside the window, as in a test, has no controller.
   const app: { watchOnly: boolean } | null = useApp();
   const [at, setAt] = useState<MenuAt>();
-  const show = (place: { x: number; y: number }, items: MenuItem[], label?: string) =>
-    setAt({ ...place, items: app?.watchOnly ? items.filter((i) => !i.owner) : items, n: ++opened, label });
+  const show = (place: { x: number; y: number }, items: MenuItem[], label?: string, filter?: string) =>
+    setAt({ ...place, items: app?.watchOnly ? items.filter((i) => !i.owner) : items, n: ++opened, label, ...(filter !== undefined && { filter }) });
   return {
     /** Shows items at a place, for a caller that has already handled the event. */
     show,
-    /** Opens items for e. at overrides where, as for an editor's cursor. */
-    open(e: Event, items: MenuItem[], place?: { x: number; y: number }) {
+    /** Opens items for e. place overrides where, as for an editor's cursor. filter names a field that narrows the items. */
+    open(e: Event, items: MenuItem[], place?: { x: number; y: number }, filter?: string) {
       // A text field gets its own menu, from ContextMenus.
       if (e.type === "contextmenu" && fieldOf(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
       // A menu shown inside its surface is not the surface.
       if (e.target instanceof Element && e.target.closest("[role=menu]")) return;
-      show(place ?? menuPlace(e), items);
+      show(place ?? menuPlace(e), items, undefined, filter);
     },
     node: at ? <Menu key={at.n} at={at} onClose={() => setAt(undefined)} /> : null,
     /** Whether the menu is open, for its button's aria-expanded. */
