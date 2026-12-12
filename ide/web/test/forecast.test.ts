@@ -81,6 +81,46 @@ test("the forecast is read one at a time, and changes to files ask at most once 
   f.dispose();
 });
 
+test("in a folder of repositories, a change reads again only the repositories whose trees it is in", async () => {
+  const trees: Record<string, string[]> = { api: ["/w/api", "/w/api-topic"], web: ["/w/web"], "libs/db": ["/w/libs/db"] };
+  const asked: string[] = [];
+  let now = 0;
+  const f = new Forecast(
+    {
+      transport: {
+        call: (async (_m: string, p: { repo: string }) => {
+          asked.push(p.repo);
+          return { order: [], overlaps: [], worktrees: trees[p.repo]!.map((path, i) => ({ path, branch: p.repo + i, main: i === 0 })) };
+        }) as never,
+      },
+      watchOnly: () => false,
+      machine: () => "the desk",
+      repos: () => Object.keys(trees),
+    },
+    1000,
+    () => now,
+  );
+  await f.load("p");
+  assert.deepEqual(asked.sort(), ["api", "libs/db", "web"]);
+  assert.equal(f.store.get().list?.worktrees.length, 4);
+  const reads = async (ask: () => void): Promise<string[]> => {
+    asked.length = 0;
+    now += 1000;
+    ask();
+    await new Promise((r) => setTimeout(r, 300));
+    return asked.sort();
+  };
+  // A file in a worktree beside its repository, spelled as Windows does.
+  assert.deepEqual(await reads(() => f.soon({ folders: ["\\W\\api-topic\\src\\a.ts"] })), ["api"]);
+  assert.deepEqual(await reads(() => f.soon({ folders: ["/w/libs/db/x.sql", "/w/web/index.html"] })), ["libs/db", "web"]);
+  assert.deepEqual(await reads(() => f.soon({ folders: ["/w/notes.md", "/w/apix/a"] })), [], "a file in no tree reads nothing");
+  assert.deepEqual(await reads(() => f.changed("p", { repo: "web" })), ["web"]);
+  assert.deepEqual(await reads(() => f.changed("p", { folders: ["/w/api-topic"] })), ["api"]);
+  assert.deepEqual(await reads(() => f.soon()), ["api", "libs/db", "web"], "a change it cannot place reads them all");
+  assert.equal(f.store.get().list?.worktrees.length, 4);
+  f.dispose();
+});
+
 test("a session's row, the status bar and the phone show the forecast, and the row's menu opens Worktrees", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });

@@ -326,13 +326,15 @@ export class Controller {
         if (sameCheckout(e.checkout ?? "", "", this.project?.root ?? "")) this.repoReads.paths(e.paths);
         else this.repoReads.checkout({ projectId: e.projectId, checkout: e.checkout });
         if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
-        this.forecast.soon();
+        // Only the repositories whose trees hold the files are compared again.
+        const base = e.checkout || this.project?.root;
+        this.forecast.soon(base ? { folders: e.paths.map((p) => repoFolder(base, p)) } : undefined);
       }),
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.repoReads.checkout(e);
         if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
-        this.forecast.changed(e.projectId);
+        this.forecast.changed(e.projectId, { repo: e.repo, folders: e.checkout ? [e.checkout] : undefined });
       }),
       transport.on("vcs.repos", (e) => {
         if (e.projectId !== this.state.projectId) return;
