@@ -486,8 +486,11 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
   const name = machine.name;
   const forget = () =>
     setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void forgetMachine(remote, machine.id, live.app).then(onLeave) });
-  const stop = is === "host_key";
-  const [title, text] = stop
+  const wrongHost = is === "host_key";
+  // Nothing more is tried by itself: its stored keys name a machine that has
+  // changed, or the machine kept turning this device away.
+  const stop = wrongHost || is === "turned_away";
+  const [title, text] = wrongHost
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
     : is === "pending"
       ? [`Waiting to be verified on ${name}`, "Verify it there under Settings, Devices, or run flockdeck remote verify."]
@@ -517,10 +520,11 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <h1>{title}</h1>
       {text && <p>{text}</p>}
       <div class="remote-actions">
-        {!stop && retryHelps(is) && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
+        {!wrongHost && retryHelps(is) && (conn.status === "disconnected" || conn.status === "unauthorized") && (
+          <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>
+        )}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-        {(stop || is === "refused") && (
-          // Its stored keys name a machine that has changed, or it turned this device away.
+        {stop && (
           <Button variant="danger" onClick={forget}>
             Forget this machine
           </Button>
@@ -530,7 +534,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "refused" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
   if (!everConnected && !plain)
     return (
       <>
@@ -540,7 +544,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     );
   return (
     <App.Provider value={live.app}>
-      <RemoteContext.Provider value={{ machineId: machine.id, leave, forget, trouble: is, granting: grant }}>
+      <RemoteContext.Provider value={{ machineId: machine.id, leave, trouble: is, granting: grant }}>
         <Adaptive />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <Over label={title}>{screen}</Over>}

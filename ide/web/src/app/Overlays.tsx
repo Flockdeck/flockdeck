@@ -245,11 +245,6 @@ export function Disconnected() {
           )}
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
           {remote?.trouble === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-          {remote?.trouble === "refused" && (
-            <Button variant="danger" onClick={() => remote.forget()}>
-              Forget this machine
-            </Button>
-          )}
           {remote && <Button onClick={() => remote.leave()}>Choose another machine</Button>}
         </>
       }

@@ -322,6 +322,9 @@ Pairing:
   restarts, instead of waiting out its usual backoff.
 - A pairing link or QR code shown before the relay restarts still works
   after it.
+- A phone or browser that a desktop turns away says the desktop isn't
+  available right now and keeps trying. After two minutes of that it
+  stops, and offers Retry and Forget this machine.
 
 First run:
 
