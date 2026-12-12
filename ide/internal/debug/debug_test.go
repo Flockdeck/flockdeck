@@ -2,12 +2,14 @@ package debug
 
 import (
 	"context"
+	"github.com/jmwri/flockdeck/ide/internal/runs"
 	"io"
 	"log"
 	"net"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +21,8 @@ import (
 )
 
 type fakeRuns map[string]proto.RunConfig
+
+func (fakeRuns) Environ(dir string, r proto.RunConfig) ([]string, error) { return runs.Environ(dir, r) }
 
 func (r fakeRuns) Get(_, id string) (proto.RunConfig, error) {
 	if c, ok := r[id]; ok {
@@ -34,6 +38,7 @@ type adapterTerminals struct {
 	t       *testing.T
 	adapter *fakedap.Adapter
 	typed   []string
+	envs    [][]string
 	printed []string
 	mu      sync.Mutex
 }
@@ -53,9 +58,10 @@ func at(lines ...int) []proto.DebugBreakpoint {
 	return out
 }
 
-func (a *adapterTerminals) Launch(project, dir, title, command string, cols, rows int) (proto.Terminal, int, error) {
+func (a *adapterTerminals) Launch(project, dir, title, command string, env []string, cols, rows int) (proto.Terminal, int, error) {
 	a.mu.Lock()
 	a.typed = append(a.typed, command)
+	a.envs = append(a.envs, env)
 	a.mu.Unlock()
 	_, addr, _ := strings.Cut(command, "--client-addr=")
 	addr = strings.Trim(addr, "'")
@@ -288,6 +294,20 @@ func TestStopEndsTheSessionAndAStartReplacesOne(t *testing.T) {
 	s.stop()
 	if got := f.until(t, proto.DebugEnded); got.Session != second.Session {
 		t.Fatalf("ended %+v", got)
+	}
+}
+
+// The program debugged gets its configuration's environment.
+func TestADebuggedConfigurationGetsItsEnvironment(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.d.Runs = fakeRuns{"r1": {ID: "r1", Name: "server", Command: command, Env: []proto.EnvVar{{Name: "PORT", Value: "9000"}}}}
+	f.start(t, command)
+	f.until(t, proto.DebugRunning)
+	f.terms.mu.Lock()
+	defer f.terms.mu.Unlock()
+	if len(f.terms.envs) != 1 || !slices.Equal(f.terms.envs[0], []string{"PORT=9000"}) {
+		t.Errorf("env %q", f.terms.envs)
 	}
 }
 

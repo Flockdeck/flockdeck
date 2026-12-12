@@ -26,9 +26,10 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// Programs starts a program, such as go or node, with the arguments given, in dir.
+// Programs starts a program, such as go or node, with the arguments given, in
+// dir, with env added to the host's environment.
 type Programs interface {
-	Start(dir, name string, args []string) (Proc, error)
+	Start(dir, name string, args, env []string) (Proc, error)
 }
 
 // Proc is a started test command: its output, stdout and stderr together,
@@ -44,6 +45,8 @@ type Proc interface {
 // Runs finds a project's run configurations.
 type Runs interface {
 	Get(project, runID string) (proto.RunConfig, error)
+	// Environ is what a configuration adds to the environment it runs in.
+	Environ(dir string, r proto.RunConfig) ([]string, error)
 }
 
 // Deps are what the runner uses.
@@ -108,6 +111,7 @@ type launch struct {
 	reader     reader
 	sep        string
 	cover      *coverage // if it measures coverage
+	env        []string  // added to the host's environment
 }
 
 // Start runs a test run configuration as the person was shown it, or the
@@ -139,6 +143,9 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 		}
 	}
 	l, err := launchOf(rc.Command, dir, at, p.Only, parts, coverDir)
+	if err == nil {
+		l.env, err = r.d.Runs.Environ(dir, rc)
+	}
 	if err != nil {
 		removeCoverDir(coverDir)
 		return proto.TestStarted{}, err
@@ -188,7 +195,7 @@ func (r *Runner) StartOne(ctx context.Context, p proto.TestStartOneParams) (prot
 // run what it ran.
 func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, l launch, what func(*run)) (proto.TestStarted, error) {
 	r.stopProject(where.ProjectID)
-	proc, err := r.d.Programs.Start(at, l.name, l.args)
+	proc, err := r.d.Programs.Start(at, l.name, l.args, l.env)
 	if err != nil {
 		if l.cover != nil {
 			removeCoverDir(l.cover.dir)

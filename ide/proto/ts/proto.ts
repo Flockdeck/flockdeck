@@ -643,6 +643,11 @@ export interface Entry {
   target?: EntryKind;
 }
 
+export interface EnvVar {
+  name: string;
+  value: string;
+}
+
 export interface Error {
   code: Code;
   message: string;
@@ -1611,6 +1616,8 @@ export interface RunConfig {
   name: string;
   command: string;
   folder?: string;
+  envFile?: string;
+  env?: EnvVar[];
 }
 
 export interface RunList {

@@ -9,7 +9,19 @@ const (
 	// in bytes.
 	MaxRunName    = 100
 	MaxRunCommand = 2000
+	// MaxRunEnv is how many environment variables a configuration sets, and
+	// MaxRunEnvValue the longest value, in bytes.
+	MaxRunEnv      = 100
+	MaxRunEnvValue = 4000
+	// MaxEnvFile is the largest env file a configuration reads, in bytes.
+	MaxEnvFile = 64 << 10
 )
+
+// EnvVar is an environment variable a run configuration sets.
+type EnvVar struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
 // RunConfig is a named command, typed into a new terminal in Folder of the
 // checkout. ID is the host's; a new one is saved without it.
@@ -19,10 +31,15 @@ type RunConfig struct {
 	Command string `json:"command"`
 	// Folder is where it runs, relative to the checkout; empty is its top.
 	Folder string `json:"folder,omitempty"`
+	// EnvFile is a file of NAME=value lines, relative to the checkout, read
+	// each time the configuration runs; Env is set over it.
+	EnvFile string   `json:"envFile,omitempty"`
+	Env     []EnvVar `json:"env,omitempty"`
 }
 
 // RunList is a project's run configurations, in the order they were made. A
-// Watch connection gets them without their commands, which can hold a secret.
+// Watch connection gets them without their commands or environment values,
+// which can hold a secret.
 type RunList struct {
 	Runs []RunConfig `json:"runs"`
 	// Unreadable is set, for an Owner, when the host could not read the

@@ -9,9 +9,21 @@ import { actionFor } from "../src/app/shortcuts.ts";
 import { RunsTab } from "../src/runs/RunsTab.tsx";
 import { scriptOffers } from "../src/runs/scripts.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { Dialogs } from "../src/app/Overlays.tsx";
+import { button, isOff, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
+
+const dialog = (root: HTMLElement) => root.querySelector<HTMLElement>('[role="dialog"]')!;
+/** The field labelled label in root. */
+const field = (root: HTMLElement, label: string) => {
+  const l = [...root.querySelectorAll("label")].find((x) => x.textContent === label)!;
+  return root.ownerDocument.getElementById(l.htmlFor) as HTMLInputElement;
+};
+const typeIn = (el: HTMLInputElement, value: string) => {
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
 
 const starts = (host: { calls: { method: string; params: any }[] }) => host.calls.filter((c) => c.method === "runs.start").map((c) => c.params);
 
@@ -81,10 +93,29 @@ test("the tab lists the configurations and runs one", async (t) => {
   assert.match(view.root.textContent!, /Lint \(last run\)/);
 });
 
+test("a configuration's env file and variables are edited in its dialog and shown in the list", async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  await app.runs.save({ id: "", name: "Serve", command: "go run ." });
+  const view = await mount(h(App.Provider, { value: app }, [h(RunsTab, {}), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Edit").click());
+  const d = dialog(view.root);
+  await settled(() => typeIn(field(d, "Env file in the checkout"), ".env"));
+  await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nnot a line"));
+  assert.ok(d.textContent!.includes("Line 2 is not NAME=value"));
+  assert.ok(isOff(button(d, "Save")));
+  await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nMODE=dev=1"));
+  await settled(() => button(d, "Save").click());
+  await until(() => host.runs.get(p.id)![0]!.envFile === ".env");
+  assert.deepEqual(host.runs.get(p.id)![0]!.env, [{ name: "PORT", value: "8080" }, { name: "MODE", value: "dev=1" }]);
+  await until(() => view.root.textContent!.includes("env file .env, 2 variables"));
+});
+
 test("a watching device sees the names, and neither the commands nor a way to run them", async (t) => {
   const { host, p, t: transport, done } = await fakeDesk();
   t.after(done);
-  host.runs.set(p.id, [{ id: "r1", name: "Deploy", command: "TOKEN=secret ./deploy" }]);
+  host.runs.set(p.id, [{ id: "r1", name: "Deploy", command: "TOKEN=secret ./deploy", env: [{ name: "KEY", value: "hidden-value" }] }]);
   host.role = "watch";
   transport.close();
   const { Controller } = await import("../src/app/controller.ts");
@@ -94,7 +125,7 @@ test("a watching device sees the names, and neither the commands nor a way to ru
   await until(() => app.state.runs.length === 1);
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
-  assert.doesNotMatch(view.root.textContent!, /secret/);
+  assert.doesNotMatch(view.root.textContent!, /secret|hidden-value|variable/);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Run"), "a watching device is offered Run");
 });
 

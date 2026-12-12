@@ -948,8 +948,8 @@ export class FakeHost {
       }
       case "runs.list":
         this.#project(p.projectId);
-        // As the host does, a watching device is not shown the commands.
-        if (this.role !== "owner") return { runs: (this.runs.get(p.projectId) ?? []).map((r) => ({ ...r, command: "" })) };
+        // As the host does, a watching device is not shown the commands or the variables.
+        if (this.role !== "owner") return { runs: (this.runs.get(p.projectId) ?? []).map(({ env: _, ...r }) => ({ ...r, command: "" })) };
         return { runs: this.runs.get(p.projectId) ?? [], ...(this.runsUnreadable ? { unreadable: this.runsUnreadable } : {}) };
       case "runs.told":
         this.runsUnreadable = undefined;

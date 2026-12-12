@@ -3,12 +3,13 @@ import { useState } from "preact/hooks";
 import { whyNoDebug } from "../debug/debug.ts";
 import { whyNoCoverage, whyNoTests } from "../testing/tests.ts";
 import type { RunConfig } from "../../../proto/ts/proto.ts";
-import { Announce, Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
+import { Announce, Banner, Button, Dialog, Input, Placeholder, TextArea } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
 import { loadScriptOffers, type ScriptOffer } from "./scripts.ts";
+import { envSummary, envText, parseEnv } from "./runs.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { severalRepos } from "../repos/repos.ts";
 
@@ -17,9 +18,17 @@ const blank: RunConfig = { id: "", name: "", command: "" };
 function RunDialog(p: { run: RunConfig; done: () => void }) {
   const app = useApp();
   const [run, setRun] = useState(p.run);
+  const [envLines, setEnvLines] = useState(envText(p.run.env));
   const saving = useAction();
   const set = (patch: Partial<RunConfig>) => setRun((r) => ({ ...r, ...patch }));
-  const save = () => saving.run(async () => (await app.runs.save(run), p.done()));
+  const env = parseEnv(envLines);
+  const save = () =>
+    saving.run(async () => {
+      if ("error" in env) return;
+      const { env: _, ...rest } = run;
+      await app.runs.save({ ...rest, ...(env.env.length > 0 && { env: env.env }) });
+      p.done();
+    });
   const remove = () => {
     app.store.set({
       dialog: {
@@ -34,7 +43,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
     });
     p.done();
   };
-  const missing = !run.name.trim() ? "Name the configuration" : !run.command.trim() ? "Write the command" : undefined;
+  const missing = !run.name.trim() ? "Name the configuration" : !run.command.trim() ? "Write the command" : "error" in env ? env.error : undefined;
   return (
     <Dialog
       title={p.run.id ? "Edit run configuration" : "New run configuration"}
@@ -56,6 +65,9 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
       <Input label="Name" value={run.name} onInput={(name) => set({ name })} error={saving.error} />
       <Input label="Command" value={run.command} onInput={(command) => set({ command })} />
       <Input label="Folder in the checkout" value={run.folder ?? ""} onInput={(folder) => set({ folder: folder || undefined })} />
+      <Input label="Env file in the checkout" value={run.envFile ?? ""} onInput={(envFile) => set({ envFile: envFile || undefined })} />
+      <TextArea label="Environment variables, one NAME=value a line" rows={3} value={envLines} onInput={setEnvLines} error={"error" in env ? env.error : undefined} />
+      <p class="muted">The env file is read each time the configuration runs, tests or debugs. The variables here are set over it.</p>
     </Dialog>
   );
 }
@@ -105,6 +117,7 @@ export function RunsTab() {
                 </td>
                 <td>
                   <code>{app.watchOnly ? "Hidden from a watching device" : r.command}</code>
+                  {envSummary(r) && <div class="muted">{visible(envSummary(r))}</div>}
                 </td>
                 <td>{r.folder || "top"}</td>
                 <td class="table-actions">

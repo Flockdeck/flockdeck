@@ -53,6 +53,14 @@ Editor and changes:
 - Completion fetches an item's documentation when you choose it, from
   language servers that send it on request.
 
+Running and testing:
+
+- A run configuration can name an env file in the checkout and set its own
+  environment variables, one NAME=value a line in its dialog. The env file
+  is read each time the configuration runs, tests or debugs, and its own
+  variables are set over it. The list says what each one sets. Watch
+  devices see neither the values nor the commands.
+
 Desktop app:
 
 - The desktop app has a tray icon (the menu bar on a Mac). It shows the

@@ -9,9 +9,10 @@ import (
 
 // Terminals runs commands in a project's shells.
 type Terminals interface {
-	// Run starts the user's shell in dir as a terminal of the project,
-	// titled title, and types command into it with Enter.
-	Run(project, dir, title, command string, cols, rows int) (proto.Terminal, error)
+	// Run starts the user's shell in dir as a terminal of the project, with
+	// env added to the host's environment, titled title, and types command
+	// into it with Enter.
+	Run(project, dir, title, command string, env []string, cols, rows int) (proto.Terminal, error)
 	// Close ends a terminal of the project. One that is gone, or is not one
 	// of the project's shells, is left as it is.
 	Close(project, id string)
@@ -42,6 +43,7 @@ func Register(srv *api.Server, b *Book, d Deps) {
 		if c.Role() != proto.RoleOwner {
 			for i := range list {
 				list[i].Command = ""
+				list[i].Env = nil
 			}
 			return proto.RunList{Runs: list}, nil
 		}
@@ -94,10 +96,14 @@ func Register(srv *api.Server, b *Book, d Deps) {
 		if err != nil {
 			return proto.Terminal{}, err
 		}
+		env, err := Environ(dir, r)
+		if err != nil {
+			return proto.Terminal{}, err
+		}
 		if p.Replace != "" {
 			d.Terminals.Close(p.ProjectID, p.Replace)
 		}
-		t, err := d.Terminals.Run(p.ProjectID, at, r.Name, r.Command, p.Cols, p.Rows)
+		t, err := d.Terminals.Run(p.ProjectID, at, r.Name, r.Command, env, p.Cols, p.Rows)
 		if err != nil {
 			return t, err
 		}

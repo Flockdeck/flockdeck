@@ -2,6 +2,7 @@ package testrun
 
 import (
 	"context"
+	"github.com/jmwri/flockdeck/ide/internal/runs"
 	"io"
 	"log"
 	"os"
@@ -21,6 +22,8 @@ import (
 
 type fakeRuns map[string]proto.RunConfig
 
+func (fakeRuns) Environ(dir string, r proto.RunConfig) ([]string, error) { return runs.Environ(dir, r) }
+
 func (f fakeRuns) Get(_, id string) (proto.RunConfig, error) {
 	if c, ok := f[id]; ok {
 		return c, nil
@@ -37,14 +40,15 @@ type fakeGo struct {
 	asked  [][]string
 	dirs   []string
 	names  []string
+	envs   [][]string
 	// before, if set, is called with each start's arguments, as a test
 	// command would write its reports.
 	before func(args []string)
 }
 
-func (f *fakeGo) Start(dir, name string, args []string) (Proc, error) {
+func (f *fakeGo) Start(dir, name string, args, env []string) (Proc, error) {
 	f.mu.Lock()
-	f.asked, f.dirs, f.names = append(f.asked, args), append(f.dirs, dir), append(f.names, name)
+	f.asked, f.dirs, f.names, f.envs = append(f.asked, args), append(f.dirs, dir), append(f.names, name), append(f.envs, env)
 	f.mu.Unlock()
 	if f.before != nil {
 		f.before(args)
@@ -87,6 +91,7 @@ func newFixture(t *testing.T, goTest Programs) *fixture {
 		Runs: fakeRuns{
 			"r1":    {ID: "r1", Name: "unit", Command: "go test -v ./... -run Old -args -flag"},
 			"build": {ID: "build", Name: "build", Command: "go build ./..."},
+			"env":   {ID: "env", Name: "env", Command: "go test ./...", EnvFile: "test.env", Env: []proto.EnvVar{{Name: "B", Value: "own"}}},
 		},
 		Resolve:   func(proto.CheckoutParams) (string, error) { return f.dir, nil },
 		Folder:    files.Folder,
@@ -151,6 +156,28 @@ func TestARunReadsItsTestsIntoATree(t *testing.T) {
 	}
 	if _, err := f.r.Start(context.Background(), proto.TestStartParams{ID: "r1", Command: "go test -v ./... -run Old -args -flag", Only: []proto.TestPick{{Package: "example.com/m/b"}}}); err != nil {
 		t.Errorf("a package of the run: %v", err)
+	}
+}
+
+// A configuration's env file and variables reach the test command; one test
+// run from the editor, which has no configuration, gets none.
+func TestARunGetsItsConfigurationsEnvironment(t *testing.T) {
+	f := newFixture(t, &fakeGo{stream: stream})
+	os.WriteFile(filepath.Join(f.dir, "test.env"), []byte("A=1\nB=file\n"), 0o600)
+	if _, err := f.r.Start(context.Background(), proto.TestStartParams{ID: "env", Command: "go test ./..."}); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.TestDone)
+	if _, err := f.r.StartOne(context.Background(), proto.TestStartOneParams{Dir: "a", Test: "TestA"}); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, proto.TestDone)
+	if want := [][]string{{"A=1", "B=file", "B=own"}, nil}; !reflect.DeepEqual(f.goTest.envs, want) {
+		t.Errorf("env %q", f.goTest.envs)
+	}
+	os.Remove(filepath.Join(f.dir, "test.env"))
+	if _, err := f.r.Start(context.Background(), proto.TestStartParams{ID: "env", Command: "go test ./..."}); err == nil {
+		t.Error("ran without its env file")
 	}
 }
 
