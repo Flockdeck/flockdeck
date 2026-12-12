@@ -32,13 +32,14 @@ export function parseLink(text: string): PairLink | undefined {
  */
 export function takeFragment(
   location: { hash: string; pathname: string; search: string },
-  history: { replaceState(data: unknown, unused: string, url: string): void },
+  history: { readonly state?: unknown; replaceState(data: unknown, unused: string, url: string): void },
 ): string | undefined {
   const emailed = location.pathname === emailLinkPath && location.hash.startsWith("#fdm_");
   if (!location.hash.startsWith("#1.") && !emailed) return undefined;
   const fragment = location.hash;
   // An emailed link's page is the client's own; the code is all it carries.
-  history.replaceState(null, "", (emailed ? "/" : location.pathname) + location.search);
+  // The entry keeps its state, which says how many screens deep it is.
+  history.replaceState(history.state ?? null, "", (emailed ? "/" : location.pathname) + location.search);
   return fragment;
 }
 

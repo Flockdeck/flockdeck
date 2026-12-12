@@ -7,7 +7,8 @@ import "../devices/devices.css";
 import { Controller } from "../app/controller.ts";
 import { App } from "../app/ctx.ts";
 import { viewportOf, widthClass } from "../app/layout.ts";
-import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
+import { createStore, useCurrent, useSelect, useStore, type Store } from "../app/store.ts";
+import { backEntry, type BackEntry } from "../phone/app/back.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { retryHelps, unreachableText } from "../devices/model.ts";
@@ -43,7 +44,7 @@ type Incoming = Store<{ fragment: string | undefined }>;
 export const incomingLinks = (fragment: string | undefined): Incoming => createStore<{ fragment: string | undefined }>({ fragment });
 
 /** Marks the address as opened by a tap, for the window of the machine opened next. */
-const markTap = () => history.replaceState(null, "", location.pathname + "?from=push" + location.hash);
+const markTap = () => history.replaceState(history.state, "", location.pathname + "?from=push" + location.hash);
 
 /**
  * tap: the page was opened by a tap on a notification. The machine it names
@@ -83,6 +84,20 @@ export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming
   }, [fragment, screen.at]);
 
   const home = () => setScreen({ at: "machines" });
+  // Every screen but the list holds a history entry, so the system's back
+  // returns to the list, stopping a pairing under way, instead of leaving the page.
+  const shown = useCurrent(screen);
+  const entry = useRef<BackEntry>(undefined);
+  useEffect(() => {
+    const e = backEntry(history, window, () => {
+      const s = shown.current;
+      if (s.at === "pairing" || s.at === "email") s.pairing.stop();
+      home();
+    });
+    entry.current = e;
+    return () => e.stop();
+  }, []);
+  useEffect(() => entry.current?.set(screen.at !== "machines"), [screen.at]);
   switch (screen.at) {
     case "machines":
       return (
