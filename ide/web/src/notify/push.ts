@@ -58,6 +58,20 @@ export async function subscribe(browser: PushBrowser, vapidKey: string, machine:
   return sub.endpoint;
 }
 
+export const blockedText = "Notifications are blocked. Allow them in your browser settings.";
+
+/** What turning push on needs of the window and the machine's host. */
+export interface PushOn {
+  ask(): Promise<Permission>;
+  subscribe(endpoint: string, kinds: PushKinds): Promise<unknown>;
+}
+
+/** Asks the browser, subscribes it for the machine and hands the host the endpoint, with the usual kinds. */
+export async function pushHere(browser: PushBrowser, host: PushOn, vapidKey: string, machine: string, storage: Storage): Promise<void> {
+  if ((await host.ask()) !== "granted") throw new Error(blockedText);
+  await host.subscribe(await subscribe(browser, vapidKey, machine, storage), defaultKinds);
+}
+
 /** Ends the machine's subscription here, and its worker. A host that pushes to it is told it is gone. */
 export async function unsubscribe(browser: PushBrowser, machine: string, storage: Storage): Promise<void> {
   remember(storage, machine, false);
@@ -139,9 +153,13 @@ export const pushPlace = (): PushPlace => ({
 });
 
 /** Why this browser cannot take push, and what to do about it. */
-export function noPushText(p: PushPlace): string {
+/** Safari on iPhone and iPad gives push only to a page opened from the Home Screen. */
+export function needsHomeScreen(p: PushPlace): boolean {
   const apple = /iPhone|iPad|iPod/.test(p.platform) || (p.platform === "MacIntel" && p.touchPoints > 1);
-  // Safari on iPhone and iPad gives push only to a page opened from the Home Screen.
-  if (apple && !p.standalone) return "On iPhone and iPad, push works from the Home Screen. In Safari, tap Share, then Add to Home Screen, and open Flockdeck from there.";
+  return apple && !p.standalone;
+}
+
+export function noPushText(p: PushPlace): string {
+  if (needsHomeScreen(p)) return "On iPhone and iPad, push works from the Home Screen. In Safari, tap Share, then Add to Home Screen, and open Flockdeck from there.";
   return "This browser does not support push notifications.";
 }

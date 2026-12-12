@@ -1,8 +1,9 @@
-import { useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 import { Loading, StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
-import { dot } from "../../sessions/model.ts";
+import { ago, dot } from "../../sessions/model.ts";
+import { useNow } from "../../app/now.ts";
 import { raiseText } from "../../devices/model.ts";
 import { reason, roster, usageLine } from "./groups.ts";
 import { useStore } from "../../app/store.ts";
@@ -10,6 +11,19 @@ import { clashText, sessionClashes } from "../../trees/forecast.ts";
 import { useTeam } from "../../team/state.ts";
 import { teamText } from "../team/model.ts";
 import { useMoved } from "../app/hold.ts";
+import { RemoteContext } from "../../devices/Remote.tsx";
+import { offerPutOff } from "./offer.ts";
+
+type Offer = typeof import("./PushOffer.tsx").PushOffer;
+
+/** The offer to notify this phone, whose code loads only when it is to show. */
+function useOffer(load: boolean): Offer | undefined {
+  const [offer, setOffer] = useState<Offer>();
+  useEffect(() => {
+    if (load) void import("./PushOffer.tsx").then((m) => setOffer(() => m.PushOffer), () => {});
+  }, [load]);
+  return offer;
+}
 
 export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[]) => void; onStart: () => void; onTeam: () => void }) {
   const app = useApp();
@@ -19,14 +33,20 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
   const helpers = useTeam()?.helpers ?? [];
   const filter = projects.some((x) => x.id === only) ? only : undefined;
   const groups = roster(sessions ?? [], filter);
+  // How long each in Needs you has waited, kept current while one does.
+  const now = useNow(groups[0]?.title === "Needs you");
   // A session that changes state moves to another group. A tap that lands
   // just after is held: it was meant for the row that was there. A key
   // press is not, as it acts on the row that has the focus.
   const moved = useMoved(groups.map((g) => `${g.title}:${g.sessions.map((s) => s.id).join(",")}`).join("\n"));
   const tap = (e: MouseEvent, go: () => void) => (moved && e.detail > 0 ? undefined : go());
+  // Only a remote window is a device of the machine's, which push reaches.
+  const machine = useContext(RemoteContext)?.machineId;
+  const PushOffer = useOffer(!!machine && !offerPutOff(app.storage, machine));
   if (!sessions) return <Loading text="Connecting..." />;
   return (
     <>
+      {PushOffer && machine && <PushOffer machine={machine} />}
       {projects.length > 1 && (
         <div class="phone-filter" role="group" aria-label="Project">
           {[{ id: undefined, name: "All" }, ...projects].map((x) => (
@@ -77,7 +97,10 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
                     {s.name}
                     {s.pinned && <span class="muted"> (pinned)</span>}
                   </b>
-                  <span class="muted">{reason(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests)}</span>
+                  <span class="muted">
+                    {reason(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests)}
+                    {g.title === "Needs you" && `, ${ago(s.stateSince, now)} ago`}
+                  </span>
                   {sessionClashes(forecast, s).length > 0 && <span class="muted">{clashText(sessionClashes(forecast, s))}</span>}
                 </span>
                 <span aria-hidden="true">›</span>

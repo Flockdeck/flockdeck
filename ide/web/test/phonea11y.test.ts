@@ -73,6 +73,25 @@ test("on the phone a card that arrives on the open session is read out", { timeo
   assert.ok(screen.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING, "the button comes after the terminal");
 });
 
+test("on the phone a drop that is over quickly shows only in the status line, with no band", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Fixes", { state: "working", termId: "t1" });
+  const app = new Controller(createClient(host.connect, { backoff: [0.3] }), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  const status = () => view.root.querySelector(".phone-status")!.textContent;
+  await until(() => app.state.conn.status === "connected" && !!view.root.querySelector(".phone-row"));
+  host.disconnect();
+  await until(() => status() === "offline");
+  assert.ok(!view.root.querySelector(".phone-lost"), "no band yet");
+  await until(() => app.state.conn.status === "connected");
+  await until(() => status() !== "offline");
+  assert.ok(!view.root.querySelector(".phone-lost"), "and none after");
+});
+
 test("on the phone a dropped connection keeps the screen under a band, and the return is said", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();
@@ -81,7 +100,7 @@ test("on the phone a dropped connection keeps the screen under a band, and the r
   // Tried again at once, and closed after, so no retry outlives the test.
   const app = new Controller(createClient(host.connect, { backoff: [0.05] }), memoryStorage());
   t.after(() => (app.dispose(), app.transport.close()));
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false, bandAfter: 50 })));
   t.after(() => view.unmount());
   const row = () => view.root.querySelector<HTMLButtonElement>(`[data-focus-key="${s.id}"]`);
   await until(() => !!row());

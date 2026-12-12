@@ -76,3 +76,10 @@
   color: var(--lk);
   font: inherit;
 }
+/* The offer to notify this phone, above the list until answered. */
+.phone-offer {
+  border-bottom: 1px solid var(--ln);
+}
+.phone-offer p {
+  margin: 0;
+}
