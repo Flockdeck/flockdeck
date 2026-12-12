@@ -1627,6 +1627,7 @@ export interface ReviewFile {
   removed: number;
   binary?: boolean;
   cut?: boolean;
+  generated?: boolean;
 }
 
 export interface RevokeResult {

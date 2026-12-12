@@ -115,7 +115,7 @@ export function branchFiles(diff: string): DiffFile[] {
 export function pairFiles(list: readonly ReviewFile[], patch: readonly DiffFile[]): (DiffFile | undefined)[] {
   let next = 0;
   return list.map((rf) => {
-    if (rf.cut) return undefined;
+    if (rf.cut || rf.generated) return undefined;
     const f = patch[next++];
     return f && { ...f, path: rf.path };
   });

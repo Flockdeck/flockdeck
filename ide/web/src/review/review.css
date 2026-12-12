@@ -55,6 +55,12 @@
   font-size: var(--fs-2);
 }
 
+/* A long diff lays out and paints only the files in sight. */
+.diff-rows > section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
+}
+
 .branch-line {
   display: grid;
   grid-template-columns: 48px 14px minmax(0, 1fr);

@@ -16,7 +16,7 @@ import { Controls } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { Start } from "../src/phone/start/Start.tsx";
 import { draftKey } from "../src/phone/app/draft.ts";
-import { followBack } from "../src/phone/app/back.ts";
+import { backEntry, followBack } from "../src/phone/app/back.ts";
 import { createNav } from "../src/phone/app/nav.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
 
@@ -55,39 +55,76 @@ test("with one session's cards answered, the phone offers the next session that 
   assert.ok(!view.root.textContent?.includes("Next:"));
 });
 
-test("the system's back gesture closes the screen that is open, and the header's Back leaves no entry behind", () => {
-  const nav = createNav();
-  const entries = [{}];
+/** A history as a browser keeps it: entries with their state, and a popstate after each step back. */
+function browserHistory() {
+  const entries: unknown[] = [null];
+  let at = 0;
   const heard = new Set<() => void>();
   const page = { addEventListener: (_: "popstate", l: () => void) => void heard.add(l), removeEventListener: (_: "popstate", l: () => void) => void heard.delete(l) };
-  const pop = () => heard.forEach((l) => l());
-  // A history as a browser keeps it: back pops an entry, then says so.
   const history = {
-    pushState: (data: unknown) => void entries.push(data as object),
-    back: () => {
-      entries.pop();
-      pop();
+    get state() {
+      return entries[at];
+    },
+    pushState(data: unknown) {
+      entries.splice(at + 1, Infinity, data);
+      at++;
+    },
+    go(delta: number) {
+      at = Math.max(0, at + delta);
+      heard.forEach((l) => l());
     },
   };
-  const stop = followBack(nav, history, page);
+  // The system's back gesture.
+  const back = () => history.go(-1);
+  return { history, page, back, length: () => at + 1 };
+}
+
+test("the system's back gesture closes the screen that is open, and the header's Back leaves no entry behind", () => {
+  const nav = createNav();
+  const b = browserHistory();
+  const stop = followBack(nav, b.history, b.page);
   nav.set({ screen: { kind: "team" } });
-  assert.equal(entries.length, 2, "an open screen has an entry");
+  assert.equal(b.length(), 2, "an open screen has an entry");
   // Another screen over it is still one entry.
   nav.set({ screen: { kind: "session", sessionId: "s1" } });
-  assert.equal(entries.length, 2);
-  // The system's back: the browser pops the entry, and the screen closes.
-  entries.pop();
-  pop();
+  assert.equal(b.length(), 2);
+  b.back();
   assert.equal(nav.get().screen, undefined);
-  assert.equal(entries.length, 1);
+  assert.equal(b.length(), 1);
   // The header's Back takes the entry away, and the popstate it causes closes nothing more.
   nav.set({ tab: "more", screen: { kind: "whatsNew" } });
   nav.set({ screen: undefined });
-  assert.equal(entries.length, 1);
+  assert.equal(b.length(), 1);
   assert.equal(nav.get().tab, "more");
   stop();
   nav.set({ screen: { kind: "team" } });
-  assert.equal(entries.length, 1, "nothing is added once stopped");
+  assert.equal(b.length(), 1, "nothing is added once stopped");
+});
+
+test("entries nest: back closes a session's screen first, then the machine it is in, and leaving the machine takes both", () => {
+  const b = browserHistory();
+  const closed: string[] = [];
+  const machine = backEntry(b.history, b.page, () => closed.push("machine"));
+  const nav = createNav();
+  machine.set(true);
+  const stop = followBack(nav, b.history, b.page);
+  nav.set({ screen: { kind: "team" } });
+  assert.equal(b.length(), 3);
+  b.back();
+  assert.equal(nav.get().screen, undefined, "the screen closed");
+  assert.deepEqual(closed, [], "the machine stays open");
+  b.back();
+  assert.deepEqual(closed, ["machine"]);
+  assert.equal(b.length(), 1);
+  // Choose another machine with a screen open: both entries go at once.
+  machine.set(true);
+  nav.set({ screen: { kind: "team" } });
+  assert.equal(b.length(), 3);
+  stop();
+  machine.set(false);
+  assert.equal(b.length(), 1);
+  assert.deepEqual(closed, ["machine"], "a screen closed in the page is not closed again");
+  machine.stop();
 });
 
 async function controls(t: { after(f: () => unknown): void }, storage: Storage) {

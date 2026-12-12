@@ -1602,16 +1602,19 @@ type MergeState struct {
 // ReviewFile is one file of a diff the review shows: its name as the diff
 // names it, from the top of the repository, and the name it had (From) when
 // renamed; Rel, its name from the checkout, or "" when it is outside it; its
-// lines added and removed, none for a Binary file; and Cut when its hunks are
-// not in the diff, which stops at a size.
+// lines added and removed, none for a Binary file; Cut when its hunks are
+// not in the diff, which stops at a size; and Generated for a file a program
+// writes, such as a lockfile, whose hunks are left out so they do not use up
+// that size.
 type ReviewFile struct {
-	Path    string `json:"path"`
-	From    string `json:"from,omitempty"`
-	Rel     string `json:"rel"`
-	Added   int    `json:"added"`
-	Removed int    `json:"removed"`
-	Binary  bool   `json:"binary,omitempty"`
-	Cut     bool   `json:"cut,omitempty"`
+	Path      string `json:"path"`
+	From      string `json:"from,omitempty"`
+	Rel       string `json:"rel"`
+	Added     int    `json:"added"`
+	Removed   int    `json:"removed"`
+	Binary    bool   `json:"binary,omitempty"`
+	Cut       bool   `json:"cut,omitempty"`
+	Generated bool   `json:"generated,omitempty"`
 }
 
 // MaxReviewFiles is the most files a review diff lists.

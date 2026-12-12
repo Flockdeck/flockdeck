@@ -437,6 +437,22 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   await until(() => dialled.includes("b"));
 });
 
+test("on the remote page the system's back returns from a machine to the list instead of leaving the page", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: { machines: async () => [{ id: "a", name: "jim-pc", token: "a" }], pending: async () => [], open: () => Promise.reject(new Error("locked")) },
+    tunnels: () => Promise.reject(new Error("offline")),
+  } as unknown as Remote;
+  const view = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(undefined), tap: {} }));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelector("h1")?.textContent === "Cannot reach jim-pc");
+  const depth = window.history.length;
+  await settled(() => window.history.back());
+  await until(() => view.root.querySelector("h1")?.textContent === "Flockdeck");
+  assert.ok(window.history.length >= depth, "the page was not left");
+});
+
 test("the remote page with no link says what it is for, how to pair from Settings, and only on a phone about the Home Screen", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/");
   const machine = (id: string, name: string) => ({ id, name, token: id }) as unknown as Machine;

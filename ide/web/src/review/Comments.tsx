@@ -76,8 +76,12 @@ export function useCommenting(checkout: string, lines: DiffLineAt[]): Commenting
 
 const inRange = (at: DiffLineAt, r: LineRange) => at.path === r.path && at.side === r.side && at.line >= r.line && at.line <= r.endLine;
 
-/** A line's number, which starts a comment on it. Shift extends the one being written. */
-export function LineNumber({ at, class: cls }: { at: DiffLineAt; class?: string }) {
+/**
+ * A line's number, which starts a comment on it. Shift extends the one being
+ * written. tabbable false leaves it out of the Tab order, for a diff that
+ * moves between its lines with the arrow keys.
+ */
+export function LineNumber({ at, class: cls, tabbable = true }: { at: DiffLineAt; class?: string; tabbable?: boolean }) {
   const c = useContext(Context);
   const picked = c?.draft && inRange(at, c.draft.range) ? " is-picked" : "";
   if (!c || c.why) return <span class={(cls ?? "diff-num") + picked}>{at.line}</span>;
@@ -85,6 +89,7 @@ export function LineNumber({ at, class: cls }: { at: DiffLineAt; class?: string 
     <button
       type="button"
       class={(cls ?? "diff-num") + " is-commentable" + picked}
+      tabIndex={tabbable ? undefined : -1}
       data-line={lineKey(at)}
       aria-label={`Comment on ${at.side === "old" ? "removed " : ""}line ${at.line}`}
       title="Comment on this line. Shift-click another to comment on the lines between."

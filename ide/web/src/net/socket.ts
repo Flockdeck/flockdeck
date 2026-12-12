@@ -9,7 +9,7 @@ export function takeToken(): string | undefined {
   const m = location.hash.match(/(?:^#|&)token=([^&]+)/);
   if (m) {
     sessionStorage.setItem(key, m[1]!);
-    history.replaceState(null, "", location.pathname + location.search);
+    history.replaceState(history.state, "", location.pathname + location.search);
   }
   return sessionStorage.getItem(key) ?? undefined;
 }
