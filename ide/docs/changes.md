@@ -8,6 +8,103 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Sessions:
+
+- Pin a session from its menu (Pin to top) to list it first in Sessions and
+  on the phone's list. Pins are shown on every device and kept across
+  restarts.
+- Next session and Previous session go through every open session in the
+  Sessions list's order, pinned ones first, from a terminal too: Alt+Shift+J
+  and Alt+Shift+K, or Cmd+Option+9 and Cmd+Option+8 on a Mac. Both are in
+  Search's actions and can be changed in Settings.
+- What it did on its branch lists the files the session edited, newest
+  first, each with Show diff, which opens the file's diff in the session's
+  folder. A session tab links to the list once it has edited more than one
+  file, and the phone's Branch page shows the same list.
+- Queue prompt, in a session tab's header, writes the next instruction while
+  Claude works. The host types it into the session once Claude waits at its
+  prompt, so it is sent with no window open, and keeps it across restarts.
+  A question or permission prompt is never answered with it. The queued
+  prompt shows under the header with Clear, and on the phone, Queue next
+  to Send does the same while Claude works.
+- Search conversations, in Sessions' Earlier list and the phone's Resume,
+  finds what you or Claude said in the project's conversations, case aside.
+  Each match shows a few lines around the words, marked with who said them.
+  A conversation a session holds opens that session; the others offer
+  Resume and Fork.
+- Export transcript, in a session's menu, and Export on each conversation in
+  Earlier and the phone's Resume, save the conversation as a Markdown file
+  named after it: what you and Claude said, turn by turn, and the tools
+  Claude used.
+
+Editor and changes:
+
+- Shelve and Unshelve put checked files, untracked ones included, or
+  single hunks of a diff on a named shelf that Flockdeck keeps for the
+  repository, outside it. The Shelf list in Changes brings a shelf back
+  with a three-way merge, shows its diff, and deletes it; a shelf that
+  meets conflicts is kept, and the files are named.
+- Scratch files are notes and snippets that belong to a project but live
+  outside its folder and git. Make one in any language from Search or the
+  Scratches list at the foot of Files. They open with full editor
+  features, with language servers where the language supports loose
+  files, and are kept across restarts.
+- Completion fetches an item's documentation when you choose it, from
+  language servers that send it on request.
+
+Desktop app:
+
+- The desktop app has a tray icon (the menu bar on a Mac). It shows the
+  waiting mark and, on a Mac, the number of sessions that need you. Its
+  menu has Open Flockdeck, each waiting session, Pair a device, Start at
+  sign-in and Quit Flockdeck. Quit asks first and says what it stops.
+- Closing the desktop app's window leaves the app in the tray, and frees
+  the window's memory. After sign-in the app starts in the tray with no
+  window. Opening the app again shows the window of the one running.
+- The desktop app shows the system's notifications when a session waits,
+  or finishes its turn if asked for, while its window is not in front,
+  and with the window closed. Clicking one opens the session. They follow
+  "System notification" and "Also when a session finishes its turn" in
+  Notifications, and are on until turned off. Send test sends one.
+- The taskbar button on Windows and the dock icon on a Mac show how many
+  sessions need you.
+- Signing in on macOS and Linux starts the desktop app in the tray too,
+  where it is installed, as on Windows. With only the host installed,
+  the host starts by itself. The systemd user unit still starts the host
+  alone, as a service.
+- On a Mac the desktop app comes as `Flockdeck.app`, with its icon, so
+  notifications, the dock badge and the menu-bar icon work as macOS
+  expects. The host is inside it, beside the window. The install script
+  puts it in `~/Applications` and links `~/.local/bin/flockdeck` to the
+  host, and replaces a window an earlier install left in `~/.local/bin`.
+  The archive names are unchanged.
+- Updating `Flockdeck.app` replaces the bundle's whole `Contents`
+  folder, so its version, icon and signature stay those of the programs
+  inside it. If the update cannot go in, the app is left as it was and
+  the update stays ready for the next restart. A Mac install with the
+  programs in a folder of their own updates as before.
+- On a Mac the desktop app has a menu bar: Settings and Pair a device in
+  the Flockdeck menu, the tool windows in View, and the rest of the
+  shortcuts in Go, each with the keys Settings gives it, beside Edit and
+  Window. Cmd+W closes the window.
+
+Checking the computer:
+
+- `flockdeck doctor` checks the computer Flockdeck runs on and prints a
+  line for each check, marked ok, warn or fail, with what to do under
+  each warn and fail: the Claude Code version and sign-in, git, the host
+  and its port, the data folder's permissions and free space, start at
+  sign-in, the relay's answer time and the clock against it when remote
+  access is on, the update waiting, and for each project its folder,
+  its repositories and the language servers its languages need. It
+  exits 1 when a check fails. `--json` prints the same report for
+  support. The relay is the only computer it asks over the network, and
+  the report holds no token, credential or account email.
+- Settings > General has Check this computer, which shows the same
+  report for the host's computer. Only an owner device sees it.
+
+## v1.0.12 (12 December 2026)
+
 Projects with several repositories:
 
 - A project folder can hold several git repositories, such as a folder of
@@ -66,32 +163,6 @@ Sessions and starting:
   `session-1`, or the next number no branch has, so Start session works
   at once. The name can be changed. The phone's Start does the same, in
   place of a name made from the first message.
-- Pin a session from its menu (Pin to top) to list it first in Sessions and
-  on the phone's list. Pins are shown on every device and kept across
-  restarts.
-- Next session and Previous session go through every open session in the
-  Sessions list's order, pinned ones first, from a terminal too: Alt+Shift+J
-  and Alt+Shift+K, or Cmd+Option+9 and Cmd+Option+8 on a Mac. Both are in
-  Search's actions and can be changed in Settings.
-- What it did on its branch lists the files the session edited, newest
-  first, each with Show diff, which opens the file's diff in the session's
-  folder. A session tab links to the list once it has edited more than one
-  file, and the phone's Branch page shows the same list.
-- Queue prompt, in a session tab's header, writes the next instruction while
-  Claude works. The host types it into the session once Claude waits at its
-  prompt, so it is sent with no window open, and keeps it across restarts.
-  A question or permission prompt is never answered with it. The queued
-  prompt shows under the header with Clear, and on the phone, Queue next
-  to Send does the same while Claude works.
-- Search conversations, in Sessions' Earlier list and the phone's Resume,
-  finds what you or Claude said in the project's conversations, case aside.
-  Each match shows a few lines around the words, marked with who said them.
-  A conversation a session holds opens that session; the others offer
-  Resume and Fork.
-- Export transcript, in a session's menu, and Export on each conversation in
-  Earlier and the phone's Resume, save the conversation as a Markdown file
-  named after it: what you and Claude said, turn by turn, and the tools
-  Claude used.
 
 Panes:
 
@@ -411,72 +482,6 @@ Accessibility:
 - Close and Reopen in Projects leave the focus on the nearest control,
   not at the top of the page, and each row's Rename and Close name the
   project.
-
-Editor and changes:
-
-- Shelve and Unshelve put checked files, untracked ones included, or
-  single hunks of a diff on a named shelf that Flockdeck keeps for the
-  repository, outside it. The Shelf list in Changes brings a shelf back
-  with a three-way merge, shows its diff, and deletes it; a shelf that
-  meets conflicts is kept, and the files are named.
-- Scratch files are notes and snippets that belong to a project but live
-  outside its folder and git. Make one in any language from Search or the
-  Scratches list at the foot of Files. They open with full editor
-  features, with language servers where the language supports loose
-  files, and are kept across restarts.
-- Completion fetches an item's documentation when you choose it, from
-  language servers that send it on request.
-
-Desktop app:
-
-- The desktop app has a tray icon (the menu bar on a Mac). It shows the
-  waiting mark and, on a Mac, the number of sessions that need you. Its
-  menu has Open Flockdeck, each waiting session, Pair a device, Start at
-  sign-in and Quit Flockdeck. Quit asks first and says what it stops.
-- Closing the desktop app's window leaves the app in the tray, and frees
-  the window's memory. After sign-in the app starts in the tray with no
-  window. Opening the app again shows the window of the one running.
-- The desktop app shows the system's notifications when a session waits,
-  or finishes its turn if asked for, while its window is not in front,
-  and with the window closed. Clicking one opens the session. They follow
-  "System notification" and "Also when a session finishes its turn" in
-  Notifications, and are on until turned off. Send test sends one.
-- The taskbar button on Windows and the dock icon on a Mac show how many
-  sessions need you.
-- Signing in on macOS and Linux starts the desktop app in the tray too,
-  where it is installed, as on Windows. With only the host installed,
-  the host starts by itself. The systemd user unit still starts the host
-  alone, as a service.
-- On a Mac the desktop app comes as `Flockdeck.app`, with its icon, so
-  notifications, the dock badge and the menu-bar icon work as macOS
-  expects. The host is inside it, beside the window. The install script
-  puts it in `~/Applications` and links `~/.local/bin/flockdeck` to the
-  host, and replaces a window an earlier install left in `~/.local/bin`.
-  The archive names are unchanged.
-- Updating `Flockdeck.app` replaces the bundle's whole `Contents`
-  folder, so its version, icon and signature stay those of the programs
-  inside it. If the update cannot go in, the app is left as it was and
-  the update stays ready for the next restart. A Mac install with the
-  programs in a folder of their own updates as before.
-- On a Mac the desktop app has a menu bar: Settings and Pair a device in
-  the Flockdeck menu, the tool windows in View, and the rest of the
-  shortcuts in Go, each with the keys Settings gives it, beside Edit and
-  Window. Cmd+W closes the window.
-
-Checking the computer:
-
-- `flockdeck doctor` checks the computer Flockdeck runs on and prints a
-  line for each check, marked ok, warn or fail, with what to do under
-  each warn and fail: the Claude Code version and sign-in, git, the host
-  and its port, the data folder's permissions and free space, start at
-  sign-in, the relay's answer time and the clock against it when remote
-  access is on, the update waiting, and for each project its folder,
-  its repositories and the language servers its languages need. It
-  exits 1 when a check fails. `--json` prints the same report for
-  support. The relay is the only computer it asks over the network, and
-  the report holds no token, credential or account email.
-- Settings > General has Check this computer, which shows the same
-  report for the host's computer. Only an owner device sees it.
 
 Fixes:
 
