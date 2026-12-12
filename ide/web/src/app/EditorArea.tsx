@@ -11,7 +11,7 @@ import { severalRepos } from "../repos/repos.ts";
 import { plural } from "./text.ts";
 import { notGitText } from "../sessions/model.ts";
 import type { Repo } from "../../../proto/ts/proto.ts";
-import { GroupTab, MergedTab, panelDomId, TabHeading, tabDomId } from "./TabStrip.tsx";
+import { GroupTab, MergedTab, panelDomId, TabHeading, TabRow, tabDomId } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
@@ -207,8 +207,21 @@ export function EditorArea() {
             onPointerDownCapture={() => !isMerged(i) && app.focus(i)}
           >
             {g.tabs.length > 0 && (
-              <div class="tabs-row">
-                <div class="tabs" role="tablist" aria-label="Open tabs">
+              <TabRow
+                tabs={g.tabs}
+                onSelect={(tab) => (isMerged(i) ? select(tab) : app.focus(i, g.tabs.indexOf(tab)))}
+                note={
+                  isMerged(i) &&
+                  mergedNote && (
+                    <span
+                      class="tabs-note"
+                      title={`The window is too narrow to show ${layout.groups.length} editor groups side by side. Widen it to see them again.`}
+                    >
+                      {mergedNote}
+                    </span>
+                  )
+                }
+              >
                   {g.tabs.map((tab, index) =>
                     isMerged(i) ? (
                       <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
@@ -218,16 +231,7 @@ export function EditorArea() {
                       <GroupTab key={tabId(tab)} tab={tab} group={i} index={index} selected={index === g.active} focused={i === shown.focused} />
                     ),
                   )}
-                </div>
-                {isMerged(i) && mergedNote && (
-                  <span
-                    class="tabs-note"
-                    title={`The window is too narrow to show ${layout.groups.length} editor groups side by side. Widen it to see them again.`}
-                  >
-                    {mergedNote}
-                  </span>
-                )}
-              </div>
+              </TabRow>
             )}
             <div
               class="group-body"

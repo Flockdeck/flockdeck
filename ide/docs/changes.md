@@ -465,6 +465,33 @@ Review and merge:
   keys are in the keyboard shortcuts list.
 - Confirm merge, which a session's Merge... opens, has the merge card:
   Merge..., Ask for changes and, once merged, Remove worktree.
+- In Confirm merge, Ctrl+Enter (Cmd+Enter on a Mac) opens the merge
+  confirmation.
+- The merge confirmation has "Remove the worktree and its branch after
+  merging". It is off at first, and each project keeps the choice. A
+  worktree with a session running in it, or with unsaved edits, stays, and
+  a message says why.
+
+Editor and terminal:
+
+- Go to file ranks a file whose name holds the letters typed, or whose
+  words start with them, first: "ctrl" finds controller.ts. Among equal
+  matches, the files opened last in this checkout come first, and with
+  nothing typed Search lists them before the open tabs.
+- Find in files shows how many matches it found, in how many files, while
+  it searches and after. Match case, Whole word and Regex stay as they were
+  left, in Find in files and in Replace in files.
+- In the Replace in files preview, a match's line number opens the file at
+  that line.
+- A tab strip too long for its group scrolls with the mouse wheel, and a
+  button at its end lists every tab, to pick one.
+- A tab's menu has Move to the group on the left and on the right, when
+  the editor is split.
+- In a terminal, Ctrl and the mouse wheel (Cmd on a Mac) zoom the text in
+  this window, and the terminal menu has Reset text size. Ctrl+Shift+C and
+  Ctrl+Shift+V copy and paste, leaving Ctrl+C and Ctrl+V to the program.
+- A terminal's red, green, yellow and blue are the editor's colours for
+  errors, success, warnings and links, and follow the accent colour.
 
 ## v1.0.13 (12 December 2026)
 

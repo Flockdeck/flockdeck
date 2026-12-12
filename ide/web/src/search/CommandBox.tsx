@@ -18,7 +18,7 @@ import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
-import { useMask } from "./mask.ts";
+import { useMask, useModes } from "./mask.ts";
 import { MaskField } from "./MaskField.tsx";
 import { useStore } from "../app/store.ts";
 import { heldLine } from "../files/buffers.ts";
@@ -163,6 +163,9 @@ function FindInTerminal({ focus }: { focus: boolean }) {
 const typingPause = 200;
 
 /** Search, as the popup. */
+/** "12 matches in 3 files". */
+export const matchCount = (hits: readonly { path: string }[]) => `${plural(hits.length, "match", "matches")} in ${plural(new Set(hits.map((h) => h.path)).size, "file")}`;
+
 export function CommandBox() {
   return <Search docked={false} />;
 }
@@ -182,9 +185,7 @@ function Search({ docked }: { docked: boolean }) {
   const [query, setQuery] = useState(command?.query ?? "");
   const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
   const [at, setAt] = useState(0);
-  const [caseSensitive, setCase] = useState(false);
-  const [regex, setRegex] = useState(false);
-  const [wholeWord, setWholeWord] = useState(false);
+  const [{ caseSensitive, regex, wholeWord }, setModes] = useModes();
   const [mask, setMask] = useMask(projectId, command?.mask);
   // An action can open the search again as it closes, as Go to line and
   // Find in files do: what it asks for replaces what was typed.
@@ -294,14 +295,21 @@ function Search({ docked }: { docked: boolean }) {
     const fileRows = (list: string[]): Row[] =>
       list.map((p) => ({ kind: "File", label: visible(baseOf(p)), detail: visible(dirOf(p)), run: () => app.openFile(p) }));
     const ordered = [...waiting(sessions), ...sessions.filter((s) => dot(s) !== "waiting")];
-    if (query === "" && chip === "Everything") {
-      const recent = app.state.layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" ? [t.path] : []));
-      return [...sessionRows(ordered), ...fileRows(recent)];
-    }
+    // The files of this checkout seen last, newest first, then those open in tabs; not the one on screen.
+    const shownFile = tab?.kind === "file" ? tab.path : undefined;
+    const recent = [
+      ...new Set([
+        ...nav.files.filter((f) => f.checkout === checkout).map((f) => f.path),
+        ...app.state.layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" && t.checkout === checkout ? [t.path] : [])),
+      ]),
+    ].filter((p) => p !== shownFile);
+    if (query === "" && chip === "Everything") return [...sessionRows(ordered), ...fileRows(recent)];
+    // A recent file comes before others that match as well, the newest first.
+    const recency = new Map(recent.map((p, i) => [p, 5 - i / 1000]));
     const wanted = (c: Chip) => chip === "Everything" || chip === c;
     return sections<Row>(query, [
       ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
-      ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30 }] : []),
+      ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30, boost: (p: string) => recency.get(p) ?? 0 }] : []),
       ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
       ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: 5 }] : []),
       ...(chip === "Everything" && symbols.length ? [{ items: symbols, text: (s: LSPSymbol) => s.name, rows: symbolRows, limit: 8 }] : []),
@@ -367,6 +375,9 @@ function Search({ docked }: { docked: boolean }) {
   else if (list.length === 0 && query === ":" && app.activeTab()?.kind === "file") note = "Type a line number, then press Enter.";
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
+  // How much a text search found, as it finds it.
+  const found = text && hits.length > 0 ? matchCount(hits) : undefined;
+
   const body = (
     <>
       <input
@@ -389,15 +400,15 @@ function Search({ docked }: { docked: boolean }) {
         {text && (
           <>
             <label class="check">
-              <input type="checkbox" checked={caseSensitive} onChange={(e) => setCase(e.currentTarget.checked)} />
+              <input type="checkbox" checked={caseSensitive} onChange={(e) => setModes({ caseSensitive: e.currentTarget.checked })} />
               <span>Match case</span>
             </label>
             <label class="check">
-              <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.currentTarget.checked)} />
+              <input type="checkbox" checked={wholeWord} onChange={(e) => setModes({ wholeWord: e.currentTarget.checked })} />
               <span>Whole word</span>
             </label>
             <label class="check">
-              <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.currentTarget.checked)} />
+              <input type="checkbox" checked={regex} onChange={(e) => setModes({ regex: e.currentTarget.checked })} />
               <span>Regex</span>
             </label>
             <MaskField class="input command-mask" mask={mask} onMask={setMask} />
@@ -410,8 +421,9 @@ function Search({ docked }: { docked: boolean }) {
         )}
       </div>
       {/* The options are read one at a time: how many there are, or why there are none, is said here. */}
-      <Announce text={note ?? `${plural(list.length, "result")}.`} />
+      <Announce text={note ?? `${found ?? plural(list.length, "result")}.`} />
       {note && <Placeholder>{note}</Placeholder>}
+      {found && (!note || searching === "running") && <p class="muted command-count">{searching === "running" ? `${found} so far` : found}</p>}
       {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {names.error}</Placeholder>}
       <div class="command-results" role="listbox" id={ids + "-results"}>
         {list.map((row, i) => (

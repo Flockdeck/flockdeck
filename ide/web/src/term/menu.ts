@@ -6,7 +6,7 @@ import { pastable } from "./paste.ts";
 
 /** What the terminal menu needs of the app and of the terminal. */
 type TerminalMenuApp = Pick<Controller, "readOnly" | "say">;
-type TerminalMenuTerm = { term: Pick<Held["term"], "getSelection" | "paste" | "selectAll" | "clear" | "focus"> };
+type TerminalMenuTerm = { term: Pick<Held["term"], "getSelection" | "paste" | "selectAll" | "clear" | "focus"> } & Partial<Pick<Held, "zoomed" | "resetZoom">>;
 
 /** Copy, paste, select all and clear for a terminal. */
 export function terminalItems(app: TerminalMenuApp, t: TerminalMenuTerm): MenuItem[] {
@@ -32,5 +32,7 @@ export function terminalItems(app: TerminalMenuApp, t: TerminalMenuTerm): MenuIt
       },
     },
     { label: "Clear", hint: "this window only", run: () => t.term.clear() },
+    // Ctrl and the wheel changed the text size in this window.
+    ...(t.zoomed?.() ? [{ label: "Reset text size", run: () => t.resetZoom?.() }] : []),
   ];
 }

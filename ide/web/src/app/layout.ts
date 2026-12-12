@@ -251,6 +251,25 @@ export function unsplitAll(l: Layout): Layout {
   return { ...out, focused: 0 };
 }
 
+/**
+ * Moves a tab to the end of another group, where it is shown and focused. Its
+ * own group closes if it was the last tab there. Pinned, it stays pinned.
+ */
+export function moveToGroup(l: Layout, id: string, to: number): Layout {
+  const at = find(l, id);
+  if (!at || at.group === to || !l.groups[to]) return l;
+  const from = l.groups[at.group]!;
+  const tab = from.tabs[at.index]!;
+  const pinned = from.pinned?.includes(id);
+  const left = closeTab({ ...l, focused: to }, id);
+  // closeTab drops an emptied group, so the target may now sit one to the left.
+  const target = left.groups.length < l.groups.length && at.group < to ? to - 1 : to;
+  const g = left.groups[target]!;
+  const tabs = [...g.tabs, tab];
+  const moved = replace(left, target, { ...g, tabs, active: tabs.length - 1 });
+  return pinned ? pinTab({ ...moved, focused: target }, id, true) : { ...moved, focused: target };
+}
+
 /** Moves a tab into a new group to the right of its own. */
 export function splitRight(l: Layout, id: string): Layout {
   const at = find(l, id);

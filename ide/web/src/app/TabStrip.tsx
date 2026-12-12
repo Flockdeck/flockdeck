@@ -1,11 +1,12 @@
 // The tabs of an editor group, their titles and their context menu.
-import { useEffect, useRef } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Tab as TabControl } from "../controls/index.ts";
 import { useMenu, type MenuItem } from "./bits.tsx";
 import { fileItems } from "../files/fileMenu.ts";
 import type { Controller } from "./controller.ts";
 import { useApp, useAppPick } from "./ctx.ts";
-import { groupsAllowed, isPinned, tabId, tabsToClose, type Tab } from "./layout.ts";
+import { groupsAllowed, isPinned, moveToGroup, tabId, tabsToClose, type Tab } from "./layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf, dirOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
@@ -16,10 +17,17 @@ import { askRenameFile } from "../files/move.ts";
 import { visible } from "./text.ts";
 import { paneNames } from "../dock/model.ts";
 
-function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean; unsaved?: boolean } {
+function useTabTitle(tab: Tab): TabTitle {
   const app = useApp();
   // A file's conflict mark follows the statuses read.
   useAppPick("status", "repoStatus", "repos");
+  return tabTitle(app, tab);
+}
+
+type TabTitle = { title: string; waiting?: boolean; conflict?: boolean; unsaved?: boolean };
+
+/** A tab's title, and the marks beside it. */
+export function tabTitle(app: Controller, tab: Tab): TabTitle {
   switch (tab.kind) {
     case "file": {
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
@@ -138,6 +146,7 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
   };
   const pinned = isPinned(layout, id);
   const holderIndex = holder ? layout.groups.indexOf(holder) : -1;
+  const shownGroups = groupsAllowed(app.state.width);
   return [
     { label: "Close", run: () => app.close(id) },
     closeItem("Close others", "others"),
@@ -151,6 +160,13 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
       run: () => app.split(id),
       disabled: layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
+    // To a group beside this one, when the window shows them side by side.
+    ...(holderIndex > 0 && holderIndex < shownGroups
+      ? [{ label: "Move to the group on the left", run: () => app.setLayout(moveToGroup(layout, id, holderIndex - 1)) }]
+      : []),
+    ...(holderIndex >= 0 && holderIndex + 1 < Math.min(layout.groups.length, shownGroups)
+      ? [{ label: "Move to the group on the right", run: () => app.setLayout(moveToGroup(layout, id, holderIndex + 1)) }]
+      : []),
     { label: "Unsplit", run: () => app.unsplit(holderIndex), disabled: layout.groups.length < 2 || holderIndex < 0 },
     ...(layout.groups.length > 2 ? [{ label: "Unsplit all", run: () => app.unsplit("all") }] : []),
   ];
@@ -209,6 +225,55 @@ export function MergedTab({ tab, selected, strip }: { tab: Tab; selected: boolea
   return (
     <div role="none" class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={(e) => menu.open(e, tabMenu(app, tab, strip))}>
       <TabControl title={t.title} pinned={isPinned(app.state.layout, tabId(tab))} {...fileTabNames(tab, strip)} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
+      {menu.node}
+    </div>
+  );
+}
+
+/**
+ * A group's row of tabs. The wheel scrolls a strip too long for its group
+ * sideways, and while tabs are out of sight a button at its end lists them
+ * all, to pick one.
+ */
+export function TabRow(p: { tabs: readonly Tab[]; onSelect: (tab: Tab) => void; note?: ComponentChildren; children: ComponentChildren }) {
+  const app = useApp();
+  const menu = useMenu();
+  const strip = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const measure = () => setOver(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    const seen = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    seen?.observe(el);
+    return () => seen?.disconnect();
+  }, [p.tabs.length]);
+  const wheel = (e: WheelEvent) => {
+    const el = strip.current;
+    if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+    el.scrollLeft += e.deltaY;
+    e.preventDefault();
+  };
+  return (
+    <div class="tabs-row">
+      <div class="tabs" role="tablist" aria-label="Open tabs" ref={strip} onWheel={wheel}>
+        {p.children}
+      </div>
+      {over && (
+        <button
+          type="button"
+          class="icon-btn tabs-all"
+          aria-label={`All ${p.tabs.length} tabs`}
+          title="All tabs"
+          aria-haspopup="menu"
+          aria-expanded={menu.isOpen}
+          onClick={(e) => menu.open(e, p.tabs.map((t) => ({ label: tabTitle(app, t).title, run: () => p.onSelect(t) })))}
+        >
+          <span aria-hidden="true">⌄</span>
+        </button>
+      )}
+      {p.note}
       {menu.node}
     </div>
   );

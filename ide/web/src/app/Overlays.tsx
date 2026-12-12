@@ -171,6 +171,8 @@ const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
   ["Alt+Shift+drag", "Select a column, in the editor"],
   ...editorKeyList.map((k): [string, string] => [comboLabel(editorKeyOf(k, mac), mac), `${k.label}, in the editor`]),
   ["F6 / Shift+F6", "Next or previous part of the window"],
+  ...(mac ? [] : ([["Ctrl+Shift+C / Ctrl+Shift+V", "Copy or paste, in a terminal"]] as [string, string][])),
+  [mac ? "Cmd+wheel" : "Ctrl+wheel", "Bigger or smaller text, in a terminal"],
   ...diffKeys(mac),
   ...debugSteps.map((s): [string, string] => [s.key, `${s.text}, while the debugger is paused`]),
 ];

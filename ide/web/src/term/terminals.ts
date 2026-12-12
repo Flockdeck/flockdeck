@@ -2,6 +2,7 @@
 // connected; its element is in the page only while it is on screen, so nothing
 // can type into a terminal that cannot be seen.
 import { Terminal as Xterm } from "@xterm/xterm";
+import { terminalTheme } from "./theme.ts";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { actionFor } from "../app/shortcuts.ts";
@@ -20,6 +21,9 @@ import { reducedMotion } from "../app/motion.ts";
 import { announce } from "../app/announce.tsx";
 import { linkClicks, watchFileLinks, watchLinks } from "./links.ts";
 import { fileOpener } from "./files.ts";
+import { clipboardKey, zoomAfter, zoomsBy } from "./zoom.ts";
+import { copyOrSay, pasteOrSay } from "../app/bits.tsx";
+import { pastable } from "./paste.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
 const decorations = (accent: string): ISearchOptions["decorations"] => ({
@@ -49,7 +53,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     lineHeight,
     ...options(app.state.settings, app.state.screenReader),
     allowProposedApi: true, // the search addon's match decorations
-    theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
+    theme: terminalTheme(token, background),
   });
   // Drag to scroll, and pastes without control keys. The listeners go with the element.
   const touch = watchTouch(element, term);
@@ -77,8 +81,10 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   let size: { cols: number; rows: number } | undefined;
   let sizedBy: string | undefined;
   const sizer = () => sizedBy === app.windowId;
-  // The text size this window would use, before any fitting.
+  // The text size this window would use, before any fitting, and how far
+  // Ctrl and the wheel moved it from the setting.
   let base = app.state.settings.terminal.fontSize;
+  let zoom = 0;
   const elsewheres = new Set<(elsewhere: boolean) => void>();
   let elsewhere = false;
   const tellElsewhere = () => {
@@ -100,8 +106,39 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     if (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey) return false;
     // Ctrl+C copies only when text is selected.
     if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
+    const clip = clipboardKey(e, isMac());
+    if (clip) {
+      if (e.type === "keydown") {
+        e.preventDefault();
+        const say = (s: string) => app.say(s);
+        if (clip === "copy") {
+          if (term.hasSelection()) void copyOrSay(term.getSelection(), say);
+        } else if (!app.readOnly) pasteOrSay((data) => term.paste(pastable(data)), say);
+      }
+      return false;
+    }
     return true;
   });
+
+  // Ctrl and the wheel zoom this window's text, before xterm scrolls.
+  const setZoom = (next: number) => {
+    if (next === zoom) return;
+    zoom = next;
+    base = app.state.settings.terminal.fontSize + zoom;
+    fitNow();
+    if (element.isConnected) sendSize();
+    app.say(`Terminal text ${base} px`);
+  };
+  element.addEventListener(
+    "wheel",
+    (e) => {
+      if (!zoomsBy(e, isMac()) || app.state.width === "phone") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setZoom(zoomAfter(zoom, app.state.settings.terminal.fontSize, e.deltaY));
+    },
+    { capture: true, passive: false },
+  );
 
   // Sends this window's size, once it is the one that sizes the terminal.
   const sendSize = (claim = false) => {
@@ -144,9 +181,11 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     reader = app.state.screenReader;
     const { fontSize, ...rest } = options(next, reader);
     Object.assign(term.options, rest);
+    // The accent is one of its colours, read again from the page.
+    term.options.theme = terminalTheme((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), background);
     // The phone picks its own text size.
     if (!sameSize && app.state.width !== "phone") {
-      base = fontSize;
+      base = fontSize + zoom;
       fitNow();
       if (element.isConnected) sendSize();
     }
@@ -264,6 +303,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         element.remove();
       };
     },
+    zoomed: () => zoom !== 0,
+    resetZoom: () => setZoom(0),
     setFontSize(px) {
       if (base === px) return;
       base = px;

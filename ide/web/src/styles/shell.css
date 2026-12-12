@@ -243,6 +243,12 @@ p {
   flex: 1;
   min-width: 0;
 }
+/* Lists the tabs scrolled out of sight. */
+.tabs-all {
+  flex: none;
+  align-self: center;
+  margin: 0 var(--s-4);
+}
 .tabs-note {
   align-self: center;
   padding: 0 var(--s-8);
@@ -1001,6 +1007,10 @@ button.status-item.is-bad {
 .command-chips .seg {
   gap: var(--s-6);
   border: 0;
+}
+.command-count {
+  margin: 0;
+  font-size: var(--fs-label);
 }
 .command-mask {
   flex: 1 1 12rem;
