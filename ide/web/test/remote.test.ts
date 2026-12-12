@@ -628,6 +628,16 @@ test("a link that opens nothing, or one this browser did not ask for, says to as
   assert.deepEqual(await settled(openEmailLink(refused, "fdm_code", "phone")), { step: "failed", reason: emailLinkGone });
 });
 
+test("asking for a second link leaves the first one working on this device", async () => {
+  const { remote, asked } = emailRig();
+  await askForLink(remote, "sam@example.com");
+  await askForLink(remote, "sam@example.com");
+  const [first, second] = asked;
+  // The relay binds each link to the secret it was asked with; the link opens with the one kept.
+  assert.equal(second!.request.bind, first!.request.bind);
+  assert.equal(toBase64url((await remote.vault.bind())!), first!.request.bind);
+});
+
 test("the relay's email-pair socket answers once, and a close without an answer is its code", async () => {
   const sent: unknown[] = [];
   const ws: any = { send: (v: unknown) => sent.push(v), close: () => ws.onclose({ code: 1000 }) };
