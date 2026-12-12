@@ -7,6 +7,7 @@ import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { caretBlinkRate } from "../app/motion.ts";
 import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp, toggleBlockComment, toggleComment } from "@codemirror/commands";
 import { joinLines, toggleCase } from "./textops.ts";
 import { clipLabel, clips, keepClips, pasteText } from "./clips.ts";
@@ -236,7 +237,7 @@ function create(box: Box, markers: boolean, stuck: boolean, text = box.current.t
       blameField,
       highlightActiveLine(),
       highlightActiveLineGutter(),
-      drawSelection(),
+      drawSelection({ cursorBlinkRate: caretBlinkRate() }),
       carets,
       growing,
       history(),

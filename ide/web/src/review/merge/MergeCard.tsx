@@ -2,7 +2,7 @@
 // says whether the branch may be merged, and merges only the commits shown.
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
-import { Card, Placeholder, ErrorText } from "../../controls/index.ts";
+import { Card, Placeholder, ErrorText, Status } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../controls/opener.ts";
 import { useOpen } from "../../app/open.ts";
@@ -105,7 +105,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}
         {warning && <ErrorText as="span">{warning}</ErrorText>}
         {warning && !done && <ConflictRegions merge={merge} />}
-        {done && <span role="status">{done}</span>}
+        <Status as="span" text={done} />
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">
           <OwnerButton variant="primary" disabledReason={merge.blocked} onClick={confirm}>

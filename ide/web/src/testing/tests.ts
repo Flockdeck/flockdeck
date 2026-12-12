@@ -259,6 +259,17 @@ export function countsText(s: TestSummary | undefined): string {
   return s.exitCode && !c.failed ? `${said}. ${kindNames[s.kind ?? "go"] ?? "The tests"} ended with exit code ${s.exitCode}` : said;
 }
 
+/**
+ * What a screen reader is told of a run: that it started, and its counts once
+ * it ends. The counts shown change with every result, which would be read out
+ * one by one.
+ */
+export function announcedText(s: TestSummary | undefined): string {
+  if (!s) return "";
+  if (s.state === "running") return "Tests running";
+  return countsText(s);
+}
+
 /** A file and line named in a test's output, and where it is in the text. */
 export interface Place {
   from: number;

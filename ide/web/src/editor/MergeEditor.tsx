@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Compartment, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, drawSelection, gutter, keymap, lineNumbers, type Command } from "@codemirror/view";
+import { caretBlinkRate } from "../app/motion.ts";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { look } from "./CodeEditor.tsx";
 import { editorKeys } from "./keys.ts";
@@ -167,7 +168,7 @@ export function MergeEditor(props: MergeEditorProps) {
       left: make("left", laid.current.left, readOnlyText(first.path, `Yours, ${first.names[0]}`)),
       mid: make("mid", first.text, [
         lineNumbers(),
-        drawSelection(),
+        drawSelection({ cursorBlinkRate: caretBlinkRate() }),
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         syntaxOf(first.path),

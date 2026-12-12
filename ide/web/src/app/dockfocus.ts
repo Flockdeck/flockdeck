@@ -68,7 +68,7 @@ export function focusEditor(): void {
 }
 
 // The regions F6 moves between, in the order the page has them.
-const regions = "header.toolbar, .stripe-bar, .dock-area, main.groups, .pane-float, footer.statusbar";
+const regions = "header.toolbar, .stripe-bar, .dock-area, main.groups, .pane-float, footer.statusbar, .toast";
 // Where the focus was in each region, to go back to.
 const lastIn = new WeakMap<Element, HTMLElement>();
 

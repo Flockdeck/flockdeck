@@ -48,7 +48,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   return (
     <div class="phone-page cards">
       {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
-      <p class="sr-only" role="status">
+      <p class="sr" role="status">
         {open > 0 && (open === 1 ? "1 card waiting for an answer" : `${open} cards waiting for an answer`)}
       </p>
       {list.map((r) => (

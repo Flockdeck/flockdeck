@@ -16,14 +16,14 @@ import { askRenameFile } from "../files/move.ts";
 import { visible } from "./text.ts";
 import { paneNames } from "../dock/model.ts";
 
-function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
+function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean; unsaved?: boolean } {
   const app = useApp();
   // A file's conflict mark follows the statuses read.
   useAppPick("status", "repoStatus", "repos");
   switch (tab.kind) {
     case "file": {
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
-      return { title: visible(baseOf(tab.path)) + (b && isDirty(b) ? " •" : ""), conflict: app.conflicted(tab.checkout, tab.path) };
+      return { title: visible(baseOf(tab.path)), unsaved: !!b && isDirty(b), conflict: app.conflicted(tab.checkout, tab.path) };
     }
     case "diff":
       return { title: visible(baseOf(tab.path)) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };
@@ -45,7 +45,7 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: tab.a && tab.b ? `${refLabel(tab.a)} vs ${refLabel(tab.b)}` : "Compare branches" };
     case "compareFiles": {
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
-      return { title: `${visible(baseOf(tab.path))}${b && isDirty(b) ? " •" : ""} vs ${tab.with ? visible(baseOf(tab.with)) : "clipboard"}` };
+      return { title: `${visible(baseOf(tab.path))} vs ${tab.with ? visible(baseOf(tab.with)) : "clipboard"}`, unsaved: !!b && isDirty(b) };
     }
     case "compareFolders":
       return { title: `${visible(baseOf(tab.path)) || "Project"} vs ${visible(baseOf(tab.with)) || "project"}` };
@@ -154,6 +154,11 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
   ];
 }
 
+/** A heading for a tab whose view has none of its own, for a screen reader's list of headings. */
+export function TabHeading(p: { tab: Tab }) {
+  return <h2 class="sr">{useTabTitle(p.tab).title}</h2>;
+}
+
 export function GroupTab(p: { tab: Tab; group: number; index: number; selected: boolean; focused: boolean }) {
   const app = useApp();
   useAppPick("layout");
@@ -178,6 +183,8 @@ export function GroupTab(p: { tab: Tab; group: number; index: number; selected: 
         selected={p.selected}
         focusedGroup={p.focused}
         waiting={t.waiting}
+        unsaved={t.unsaved}
+        conflict={t.conflict}
         onSelect={() => app.focus(p.group, p.index)}
         onClose={() => app.close(id)}
       />

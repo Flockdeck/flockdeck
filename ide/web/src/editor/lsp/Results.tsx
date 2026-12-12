@@ -50,7 +50,7 @@ export function ResultsDock() {
   return (
     <section class="dock" aria-label="Results">
       <DockHead title={dockView === "usages" ? (named ? named[1] : "Find usages") : dockView === "hierarchy" ? "Hierarchy" : dockView === "todo" ? "TODO" : dockView === "bookmarks" ? "Bookmarks" : "Problems"} hide="Hide results" terminal>
-        <div class="tabs" role="tablist">
+        <div class="tabs" role="tablist" aria-label="Results">
           {usages && (
             <Tab title={usages.query || (named ? named[1] : "Usages")} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
           )}

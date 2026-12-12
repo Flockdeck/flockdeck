@@ -16,6 +16,7 @@ import { watchTouch } from "./touch.ts";
 import { cleanPastes } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
 import { fitFont } from "./fit.ts";
+import { reducedMotion } from "../app/motion.ts";
 import { linkClicks, watchFileLinks, watchLinks } from "./links.ts";
 import { fileOpener } from "./files.ts";
 
@@ -32,7 +33,7 @@ function options({ terminal: t }: Settings) {
     fontSize: t.fontSize,
     scrollback: t.scrollback,
     cursorStyle: t.cursor as "block" | "bar" | "underline",
-    cursorBlink: t.cursorBlink && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    cursorBlink: t.cursorBlink && !reducedMotion(),
     screenReaderMode: t.screenReader,
   };
 }

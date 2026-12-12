@@ -38,7 +38,7 @@ export function PaneOptions() {
   if (!pane || !app) return null;
   return (
     <>
-      <button type="button" class="icon-btn pane-options" aria-label={`Options for ${paneNames[pane]}`} aria-haspopup="menu" title="Move to, hide or reset" onClick={(e) => menu.open(e, paneMenu(app, pane))}>
+      <button type="button" class="icon-btn pane-options" aria-label={`Options for ${paneNames[pane]}`} aria-haspopup="menu" aria-expanded={menu.isOpen} title="Move to, hide or reset" onClick={(e) => menu.open(e, paneMenu(app, pane))}>
         ⋮
       </button>
       {menu.node}
@@ -146,6 +146,8 @@ export function useMenu() {
       show(place ?? menuPlace(e), items);
     },
     node: at ? <Menu key={at.n} at={at} onClose={() => setAt(undefined)} /> : null,
+    /** Whether the menu is open, for its button's aria-expanded. */
+    isOpen: at !== undefined,
   };
 }
 
@@ -195,6 +197,11 @@ export function Splitter(p: {
         if (e.key === back || e.key === on) {
           e.preventDefault();
           p.onDrag(e.key === on ? 16 : -16);
+        }
+        // Enter puts it back, as a double click does.
+        if (e.key === "Enter" && p.onReset) {
+          e.preventDefault();
+          p.onReset();
         }
       }}
     />

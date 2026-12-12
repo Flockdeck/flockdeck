@@ -22,7 +22,7 @@ export function Dock() {
       {menu.node}
       <div class="dock-head">
         <h2>Terminal</h2>
-        <div class="tabs" role="tablist">
+        <div class="tabs" role="tablist" aria-label="Terminals">
           {dockTerms.map((t) => (
             <Tab
               key={t.id}

@@ -109,7 +109,7 @@ export function AllChanges(p: { header: ComponentChildren }) {
           <button
             type="button"
             class="btn btn-link btn-small"
-            aria-haspopup="menu"
+            aria-haspopup="menu" aria-expanded={menu.isOpen}
             disabled={app.readOnly || recent.length === 0}
             onClick={(e) => menu.open(e, recentByFirstLine(recent).map(([label, m]) => ({ label, run: () => setMessage(m) })))}
           >
