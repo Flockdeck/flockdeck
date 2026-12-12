@@ -219,6 +219,18 @@ test("F8 steps over from anywhere while the program is stopped", { timeout: 2000
     ),
   );
   await until(() => app.debug.store.get().frames[0]?.line === 7);
+
+  // A terminal's program has F8 to itself.
+  const term = document.createElement("div");
+  term.className = "term";
+  const inner = document.createElement("textarea");
+  term.append(inner);
+  view.root.append(term);
+  const press = new KeyboardEvent("keydown", { key: "F8", bubbles: true, cancelable: true });
+  inner.dispatchEvent(press);
+  await settled();
+  assert.equal(press.defaultPrevented, false);
+  assert.equal(app.debug.store.get().frames[0]?.line, 7);
 });
 
 test("watches are read in the frame shown, kept for the project, and a call is refused", { timeout: 20000 }, async (t) => {
@@ -386,4 +398,13 @@ test("Evaluate reads an expression in the frame shown, and Alt+F8 fills it", { t
   await settled(() => app.debug.askEvaluate("call f()"));
   await settled(() => box()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   await until(() => result().includes("cannot call a function"));
+});
+
+test("the keyboard shortcuts list has the debugger's keys and F6", { timeout: 20000 }, async (t) => {
+  const { app } = await setUp(t);
+  app.store.set({ dialog: { kind: "help" } });
+  const view = await mount(h(App.Provider, { value: app }, h(Dialogs, {})));
+  t.after(() => view.unmount());
+  const text = view.root.textContent!;
+  for (const s of ["F9Continue, while the debugger is paused", "Shift+F8Step out, while the debugger is paused", "F6 / Shift+F6Next or previous part of the window"]) assert.ok(text.includes(s), s);
 });
