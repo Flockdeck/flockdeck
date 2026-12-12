@@ -10,9 +10,9 @@ Flockdeck/flockdeck.
 
 Sessions:
 
-- Pin a session from its menu (Pin session to top) to list it first in Sessions and
-  on the phone's list. Pins are shown on every device and kept across
-  restarts.
+- Pin a session from its menu (Pin session to top), or on the phone from
+  its screen, to list it first in Sessions and on the phone's list. Pins
+  are shown on every device and kept across restarts.
 - Next session and Previous session go through every open session in the
   Sessions list's order, pinned ones first, from a terminal too: Alt+Shift+J
   and Alt+Shift+K, or Cmd+Option+9 and Cmd+Option+8 on a Mac. Both are in
@@ -20,9 +20,10 @@ Sessions:
 - What it did on its branch lists the files the session edited, newest
   first, each with Show diff, which opens the file's diff in the session's
   folder. A session tab links to the list once it has edited more than one
-  file, and the phone's Branch page shows the same list.
-- Queue prompt, in a session tab's header, writes the next instruction while
-  Claude works. The host types it into the session once Claude waits at its
+  file, and the phone's Branch page shows the same list, where Show diff
+  opens Review on that file.
+- Queue prompt, in a session tab's header, the session menu and Search,
+  writes the next instruction while Claude works. The host types it into the session once Claude waits at its
   prompt, so it is sent with no window open, and keeps it across restarts.
   A question or permission prompt is never answered with it, and it is
   dropped if the session starts another conversation, by /clear say. The queued
@@ -65,8 +66,8 @@ Helpers and worktrees:
   branch has not moved since the branch started, which takes the branch's
   commits in as they are, with no merge commit. Its History line says which
   of the two the merge can be.
-- After a merge, the merge card offers Remove worktree, which removes the
-  worktree and its merged branch after the usual confirmation. Remove
+- Once a branch is merged, its merge card offers Remove worktree..., which
+  removes the worktree and its merged branch after the usual confirmation. Remove
   merged, next to Create worktree on the desk and the phone, removes every
   merged worktree with no uncommitted work and no session running in it,
   with its branch, in one step, and names any it could not remove.
@@ -215,7 +216,7 @@ Checking the computer:
   exits 1 when a check fails. `--json` prints the same report for
   support. The relay is the only computer it asks over the network, and
   the report holds no token, credential or account email.
-- Settings > General has Check this computer, which shows the same
+- Settings, Help and logs has Check this computer, which shows the same
   report for the host's computer. Only an Owner device sees it.
 
 One product:
@@ -234,18 +235,13 @@ One product:
   shortcuts list shows them and F6.
 - Review's tab is "Review: <folder>", and a session's branch page links to
   Review. A worktree row's Show git history is Git log.
-- The merge card offers Remove worktree... whenever the branch is merged.
 - Roles read Owner and Watch throughout: Make Owner, Make Watch.
 - The editor's occurrence keys are Alt+G, Alt+Shift+G and
   Ctrl+Alt+Shift+G, so Alt+J and Alt+Shift+J reach the next waiting
   session and the next session from a file too.
 - Settings has a This project page: the model for new sessions, Ask before
   a session starts a helper, Format on save and Rerun on save. The host
-  keeps Rerun on save for each project. Check this computer is in Help and
-  logs.
-- The phone pins a session from its screen, and Show diff beside a file a
-  session edited opens Review on that file.
-- Queue prompt... is in the session menu and Search.
+  keeps Rerun on save for each project.
 - A Watch device reads no scratch files, on the host as in the window.
 - A control ends in ... only when a confirmation or more input follows.
   The project menu's Open folder... and Search's All projects are
@@ -276,8 +272,6 @@ Pairing:
   link.
 - A desktop with the most devices it can pair says so to a device pairing by
   email, and says to remove one in Settings, Devices.
-- An emailed link opened near the end of its 10 minutes has 5 minutes from
-  then to reach every desktop.
 
 ## v1.0.13 (12 December 2026)
 
