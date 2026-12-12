@@ -320,3 +320,58 @@ func TestUnshelveMergesWithWhatChangedSince(t *testing.T) {
 		})
 	}
 }
+
+// A repository renamed in the project folder keeps its shelves: they are
+// kept under its old path, and the first shelf call in the renamed one takes
+// them, known by the repository's first commit. Another repository does not.
+func TestShelvesFollowARenamedRepository(t *testing.T) {
+	root := t.TempDir()
+	for _, r := range []string{"app", "lib"} {
+		dir := filepath.Join(root, r)
+		git(t, root, "init", "-q", "--initial-branch=main", r)
+		setup(t, dir)
+		write(t, dir, "a.txt", r+"\n")
+		commitAll(t, dir, "first")
+	}
+	srv := api.New(api.Options{})
+	resolve := func(p proto.CheckoutParams) (string, error) {
+		if p.Checkout != "" {
+			return p.Checkout, nil
+		}
+		return root, nil
+	}
+	RegisterShelf(srv, resolve, &gitHistory{before: map[string]string{}}, OpenShelves(t.TempDir()))
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	at := func(repo string) proto.CheckoutParams {
+		return proto.CheckoutParams{ProjectID: shelfProject, Checkout: filepath.Join(root, repo)}
+	}
+	list := func(repo string) []proto.Shelf {
+		t.Helper()
+		var l proto.ShelfList
+		if e := owner.Call("vcs.shelves", at(repo), &l); e != nil {
+			t.Fatal(e)
+		}
+		return l.Shelves
+	}
+	write(t, filepath.Join(root, "lib"), "a.txt", "changed\n")
+	var s proto.Shelf
+	if e := owner.Call("vcs.shelve", proto.ShelveParams{CheckoutParams: at("lib"), Name: "lib's", Paths: []string{"a.txt"}}, &s); e != nil {
+		t.Fatal(e)
+	}
+	if err := os.Rename(filepath.Join(root, "lib"), filepath.Join(root, "libs")); err != nil {
+		t.Fatal(err)
+	}
+	if l := list("app"); len(l) != 0 {
+		t.Fatalf("app took lib's shelf: %+v", l)
+	}
+	if l := list("libs"); len(l) != 1 || l[0].ID != s.ID {
+		t.Fatalf("the renamed repository's shelves: %+v", l)
+	}
+	var res proto.UnshelveResult
+	if e := owner.Call("vcs.unshelve", proto.ShelfIDParams{CheckoutParams: at("libs"), ID: s.ID}, &res); e != nil || len(res.Failed) != 0 {
+		t.Fatal(res, e)
+	}
+	if read(t, filepath.Join(root, "libs"), "a.txt") != "changed\n" {
+		t.Error("the shelf did not come back")
+	}
+}
