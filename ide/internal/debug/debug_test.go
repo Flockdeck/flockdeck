@@ -521,6 +521,25 @@ func TestUnplacedAndMovedBreakpoints(t *testing.T) {
 	}
 }
 
+// An adapter that places a breakpoint once its code has loaded, as js-debug
+// does through a source map, answers it as not yet verified and says later,
+// in a breakpoint event, that it is. The window then lists it as placed, and
+// a line with no code stays unplaced.
+func TestABreakpointPlacedLaterIsListedAsPlaced(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.terms.adapter.BindLate = true
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(5, 30)})
+	f.start(t, command)
+	if got := f.until(t, proto.DebugStopped); got.Line != 5 {
+		t.Fatalf("stopped %+v", got)
+	}
+	want := proto.DebugBreakpoints{Files: []proto.DebugFileBreakpoints{{Path: "main.go", Breakpoints: at(5, 30), Unplaced: []proto.DebugUnplaced{{Line: 30, Message: "no code at this line"}}}}}
+	if got := f.g.Breakpoints("p"); !reflect.DeepEqual(got, want) {
+		t.Errorf("breakpoints %+v", got)
+	}
+}
+
 // A condition and a hit count go to the adapter, which stops only when they
 // hold; a condition it cannot parse is listed with its reason.
 func TestConditionsAndHitCounts(t *testing.T) {

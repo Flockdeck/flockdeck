@@ -40,6 +40,10 @@ type Adapter struct {
 	Parent bool
 	// Exited is called once the program has ended.
 	Exited func()
+	// BindLate answers each breakpoint it takes as not yet verified, and
+	// says it is in a breakpoint event at configurationDone, as js-debug
+	// does for a script that has not loaded yet.
+	BindLate bool
 
 	mu       sync.Mutex
 	requests []Request
@@ -51,6 +55,8 @@ type Adapter struct {
 	frames   []frame // innermost last
 	pass     int
 	n        string // the value of n, once set
+	ids      int    // the last breakpoint id given
+	late     []map[string]any
 }
 
 type breakpoint struct {
@@ -221,12 +227,22 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 				continue
 			}
 			a.breaks = append(a.breaks, bp)
-			verified = append(verified, map[string]any{"verified": true, "line": bp.line})
+			a.ids++
+			if a.BindLate {
+				verified = append(verified, map[string]any{"id": a.ids, "verified": false, "line": bp.line, "message": "not yet loaded"})
+				a.late = append(a.late, map[string]any{"id": a.ids, "verified": true, "line": bp.line})
+				continue
+			}
+			verified = append(verified, map[string]any{"id": a.ids, "verified": true, "line": bp.line})
 		}
 		slices.SortFunc(a.breaks, func(x, y breakpoint) int { return x.line - y.line })
 		a.reply(m, map[string]any{"breakpoints": verified})
 	case "configurationDone":
 		a.reply(m, nil)
+		for _, bp := range a.late {
+			a.event("breakpoint", map[string]any{"reason": "changed", "breakpoint": bp})
+		}
+		a.late = nil
 		if !a.Parent {
 			a.runFrom(1)
 		}
