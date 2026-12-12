@@ -242,6 +242,11 @@ Git:
   first and a revert undoes the newest first; one whose changes are already
   on the branch is passed over, and a conflict stops at that commit for
   Continue.
+- A rebase, cherry-pick or revert that stops says where, on Changes and the
+  phone's Review: the commit and its subject, and its step of how many for a
+  rebase, or how many commits are left. Continue now goes on with a
+  cherry-pick or revert too, and Skip commit, after a question, leaves out
+  the commit it stopped at and goes on with the rest.
 
 Running and testing:
 

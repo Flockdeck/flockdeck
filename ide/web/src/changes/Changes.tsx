@@ -230,7 +230,7 @@ export function ChangesTool() {
             </OwnerButton>
           </Card>
         )}
-        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
+        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} progress={status?.progress} />}
         {changes.length === 0 && <Placeholder>{noChangesText(branch)}</Placeholder>}
         {changes.length > 0 && (
           <div role="list" aria-label="Changed files" onKeyDown={(e) => typing.key(e, e.currentTarget, ".change", everyChange)}>

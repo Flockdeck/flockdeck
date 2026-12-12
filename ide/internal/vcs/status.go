@@ -58,6 +58,7 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 	if res.Operation == proto.OperationMerge || res.Operation == proto.OperationCherryPick || res.Operation == proto.OperationRevert {
 		res.MergeMessage = mergeMessage(ctx, dir)
 	}
+	res.Progress = progress(ctx, dir, res.Operation)
 	return res, nil
 }
 

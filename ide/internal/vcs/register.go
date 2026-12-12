@@ -191,7 +191,7 @@ func forWatch[R any](res R) R {
 		if st.Operation != proto.OperationMerge {
 			st.MergeMessage = ""
 		}
-		st.Operation = ""
+		st.Operation, st.Progress = "", nil
 		return any(st).(R)
 	}
 	return res
@@ -516,6 +516,10 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit
 	handle(srv, resolve, h, "vcs.continue", changed[proto.CheckoutParams], target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.OperationResult, error) {
 			return Continue(ctx, dir)
+		})
+	handle(srv, resolve, h, "vcs.skip", changed[proto.CheckoutParams], target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.OperationResult, error) {
+			return Skip(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.abort", changed[proto.CheckoutParams], target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {

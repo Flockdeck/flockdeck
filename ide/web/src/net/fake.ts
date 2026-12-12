@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
+  type AuditEntry, type OperationProgress, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -227,6 +227,8 @@ export class FakeHost {
   merging: string | undefined;
   /** An operation under way other than a merge, told to an Owner only. */
   operation: "cherry-pick" | "revert" | "rebase" | "bisect" | undefined;
+  /** Where the operation under way stopped, as vcs.status says it. */
+  progress: OperationProgress | undefined;
   /** What vcs.bisect answers while operation is "bisect". */
   bisect: BisectState = { active: false, good: [], skipped: [], remaining: 0 };
   /** Where vcs.reset last moved the branch, and how. */
@@ -581,6 +583,7 @@ export class FakeHost {
         changes: this.changes.get(p.projectId) ?? [],
         ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
         ...(this.operation && this.role === "owner" && { operation: this.operation }),
+        ...(this.operation && this.progress && this.role === "owner" && { progress: this.progress }),
       };
     };
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
@@ -1349,7 +1352,9 @@ export class FakeHost {
         this.operation = undefined;
         return {};
       case "vcs.continue":
+      case "vcs.skip":
         this.operation = undefined;
+        this.progress = undefined;
         return {};
       case "vcs.refs":
         return {

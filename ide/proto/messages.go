@@ -477,6 +477,20 @@ type StatusResult struct {
 	// merge, a cherry-pick, a revert or a rebase, or a bisect. Only an
 	// Owner is told.
 	Operation Operation `json:"operation,omitempty"`
+	// Progress is how far a rebase, or a cherry-pick or revert of several
+	// commits, has got. Only an Owner is told.
+	Progress *OperationProgress `json:"progress,omitempty"`
+}
+
+// OperationProgress is where an operation that works through commits
+// stopped: the commit, and for a rebase its step of Total; Left is how many
+// commits come after it.
+type OperationProgress struct {
+	Commit  string `json:"commit,omitempty"`
+	Subject string `json:"subject,omitempty"`
+	Step    int    `json:"step,omitempty"`
+	Total   int    `json:"total,omitempty"`
+	Left    int    `json:"left"`
 }
 
 // Operation is a git operation that can stop part way for conflicts.

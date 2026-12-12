@@ -390,6 +390,24 @@ test("a rebase under way is continued from its card, and the commit box waits fo
   assert.ok(!view.root.textContent!.includes("Rebase in progress"));
 });
 
+test("an operation that works through commits says where it stopped, and skips that commit after a question", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  host.operation = "cherry-pick";
+  host.progress = { commit: "b".repeat(40), subject: "Add two", left: 1 };
+  await settled(() => app.refreshStatus());
+  assert.match(view.root.textContent!, /Stopped at bbbbbbbb Add two, with 1 more commit to apply\./);
+  assert.ok(button(view.root, "Continue cherry-pick"));
+  await settled(() => button(view.root, "Skip commit").click());
+  assert.match(dialog(view.root).textContent!, /Its changes are left out, and the cherry-pick goes on with the next commit\./);
+  await settled(() => button(dialog(view.root), "Skip commit").click());
+  await until(() => sent(host, "vcs.skip").length === 1);
+  await until(() => !view.root.textContent!.includes("Cherry-pick in progress"));
+  host.operation = "rebase";
+  host.progress = { commit: "c".repeat(40), subject: "Fix", step: 2, total: 5, left: 3 };
+  await settled(() => app.refreshStatus());
+  assert.match(view.root.textContent!, /Stopped at cccccccc Fix, commit 2 of 5\./);
+});
+
 test("changes are stashed with a message and brought back from the Stashes tab", { timeout: 20000 }, async (t) => {
   const { host, app, view, projectId } = await setup(t);
   host.changes.set(projectId, [{ path: "a.txt", index: ".", worktree: "M", conflict: false }]);

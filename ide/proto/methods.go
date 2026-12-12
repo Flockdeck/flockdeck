@@ -133,6 +133,7 @@ var Methods = []Method{
 	owner("vcs.resolve", ResolveParams{}, Empty{}),
 	owner("vcs.abort", CheckoutParams{}, Empty{}),
 	owner("vcs.continue", CheckoutParams{}, OperationResult{}),
+	owner("vcs.skip", CheckoutParams{}, OperationResult{}),
 	owner("vcs.refs", CheckoutParams{}, RefList{}),
 	owner("vcs.switch", SwitchParams{}, Empty{}),
 	owner("vcs.branchCreate", BranchCreateParams{}, Empty{}),

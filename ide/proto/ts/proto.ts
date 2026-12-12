@@ -1165,6 +1165,14 @@ export interface Notification {
   data?: unknown;
 }
 
+export interface OperationProgress {
+  commit?: string;
+  subject?: string;
+  step?: number;
+  total?: number;
+  left: number;
+}
+
 export interface OperationResult {
   conflicts?: ConflictFile[];
 }
@@ -1756,6 +1764,7 @@ export interface StatusResult {
   merging?: boolean;
   mergeMessage?: string;
   operation?: Operation;
+  progress?: OperationProgress;
 }
 
 export interface StreamResult {
@@ -2125,6 +2134,7 @@ export interface Methods {
   "vcs.resolve": { params: ResolveParams; result: Empty };
   "vcs.abort": { params: CheckoutParams; result: Empty };
   "vcs.continue": { params: CheckoutParams; result: OperationResult };
+  "vcs.skip": { params: CheckoutParams; result: OperationResult };
   "vcs.refs": { params: CheckoutParams; result: RefList };
   "vcs.switch": { params: SwitchParams; result: Empty };
   "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
@@ -2372,6 +2382,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.resolve": "owner",
   "vcs.abort": "owner",
   "vcs.continue": "owner",
+  "vcs.skip": "owner",
   "vcs.refs": "owner",
   "vcs.switch": "owner",
   "vcs.branchCreate": "owner",
