@@ -10,7 +10,7 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
-import { General } from "../src/settings/General.tsx";
+import { EditorSettings } from "../src/settings/General.tsx";
 import { DebugDock, runningText } from "../src/debug/DebugDock.tsx";
 import { DebugKeys } from "../src/debug/keys.tsx";
 import { carried, stateText, whyNoDebug } from "../src/debug/debug.ts";
@@ -460,7 +460,7 @@ test("a Node.js program and test are debugged once the host has js-debug, whose 
 
   // Without js-debug, Debug says how to install it, here and in Settings.
   host.debug.jsDebug = undefined;
-  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  const view = await mount(h(App.Provider, { value: app }, h(EditorSettings, null)));
   t.after(() => view.unmount());
   const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "js-debug path")!;
   const input = view.root.querySelector<HTMLInputElement>(`[id="${label.getAttribute("for")}"]`)!;

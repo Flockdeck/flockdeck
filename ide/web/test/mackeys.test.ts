@@ -10,7 +10,7 @@ import { editorKeys } from "../src/editor/keys.ts";
 import { changedOn, comboOf, defaultOf, editorKeyList, editorKeyOf, refused, shortcutList, shortcutsPatch, type Shortcut } from "../src/settings/model.ts";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
-import { General } from "../src/settings/General.tsx";
+import { KeysSettings } from "../src/settings/General.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
@@ -147,7 +147,7 @@ for (const [platform, mac] of [["Win32", false], ["MacIntel", true]] as const) {
     const { host, app, done } = await fakeDesk();
     t.after(done);
     await settled(() => app.saveSettings({ shortcuts: { files: "Alt+Digit9" }, macShortcuts: { files: "Mod+Alt+Digit8" } }));
-    const view = await mount(h(App.Provider, { value: app }, h(General, {})));
+    const view = await mount(h(App.Provider, { value: app }, h(KeysSettings, {})));
     t.after(() => view.unmount());
     const text = () => view.root.textContent ?? "";
     assert.match(text(), mac ? /JetBrains-style keys, as on a Mac\. Windows and Linux keep their own\./ : /JetBrains-style keys, as on Windows and Linux\. A Mac keeps its own\./);

@@ -39,11 +39,11 @@ func (c Claude) Run(ctx context.Context) []proto.DoctorCheck {
 	st := c.Code.Claude(ctx)
 	switch {
 	case !st.Installed:
-		return []proto.DoctorCheck{fail(name, "not found on PATH", "Install Claude Code from "+claude.SetupURL+", then restart Flockdeck.")}
+		return []proto.DoctorCheck{fail(name, "not found", claude.NotFoundFix)}
 	case st.Version == "":
 		return []proto.DoctorCheck{fail(name, "its version could not be read", "Run claude --version in a terminal to see what is wrong, then reinstall Claude Code if it does not answer.")}
 	case !claude.Supports(st.Version):
-		return []proto.DoctorCheck{fail(name, fmt.Sprintf("%s is older than %s", st.Version, claude.MinVersion), "Run claude update, then restart Flockdeck.")}
+		return []proto.DoctorCheck{fail(name, fmt.Sprintf("%s is older than %s", st.Version, claude.MinVersion), "Run claude update, then check again.")}
 	}
 	lines := []proto.DoctorCheck{ok(name, st.Version)}
 	switch {

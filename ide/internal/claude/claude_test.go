@@ -952,15 +952,45 @@ func TestADamagedSessionsFileIsSetAside(t *testing.T) {
 	movedAside()
 }
 
-// A missing claude says what to do next: install it and restart, since the
-// host reads PATH when it starts.
-func TestAMissingClaudeSaysToInstallAndRestart(t *testing.T) {
+// A missing claude says what to do next: install it, and restart only when
+// it is installed somewhere the host's PATH does not have.
+func TestAMissingClaudeSaysToInstallIt(t *testing.T) {
 	f := newFixture(t)
 	f.o.Program = filepath.Join(t.TempDir(), "no-claude-here")
 	_, err := f.program(context.Background())
 	var e *proto.Error
-	if !errors.As(err, &e) || e.Code != proto.CodeClaude || !strings.Contains(e.Message, "Install it from "+SetupURL+", then restart Flockdeck.") {
+	if !errors.As(err, &e) || e.Code != proto.CodeClaude || e.Message != "Claude Code was not found. "+NotFoundFix {
 		t.Fatalf("program() = %v", err)
+	}
+}
+
+// Installed by the native installer after the host started, claude is in
+// ~/.local/bin, which the host's PATH does not have: it is found there.
+func TestClaudeIsFoundInTheInstallersFolderOffThePath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PATH", t.TempDir())
+	if _, err := findProgram(""); err == nil {
+		t.Fatal("found a claude with none installed")
+	}
+	file := "claude"
+	if runtime.GOOS == "windows" {
+		file += ".exe"
+	}
+	want := filepath.Join(home, ".local", "bin", file)
+	if err := os.MkdirAll(filepath.Dir(want), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := findProgram(""); err != nil || got != want {
+		t.Errorf("findProgram = %q, %v; want %q", got, err, want)
+	}
+	// Only the default name is looked for there.
+	if _, err := findProgram("other-claude"); err == nil {
+		t.Error("another program name was looked for in the installer's folder")
 	}
 }
 

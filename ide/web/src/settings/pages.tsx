@@ -4,6 +4,7 @@
 import type { ComponentType } from "preact";
 import { lazy } from "../app/lazy.tsx";
 import { NotificationSettings } from "../app/views.ts";
+import { shortcutList } from "./model.ts";
 
 /**
  * keptBy says who a page's settings belong to: the host, which only an
@@ -29,21 +30,43 @@ export const pages: {
     keptBy: "host",
     allProjects: true,
     settings: [
-      "Appearance", "Accent", "Editor", "Fold markers beside the line numbers", "Sticky lines", "Inlay hints", "Terminal", "Font size", "Cursor", "Scrollback",
-      "Screen reader mode", "Keyboard shortcuts", "Layout", "Reset layout", "Startup", "Start Flockdeck when you sign in",
-      "Sessions", "Ask before starting a session when memory is low",
-      "Local history", "Keep versions for", "Space for versions", "TODO words", "Debugging", "js-debug path",
+      "Appearance", "Accent", "Layout", "Reset layout", "Startup", "Start Flockdeck when you sign in",
+      "Sessions", "Ask before starting a session when memory is low", "Local history", "Keep versions for", "Space for versions",
     ],
     aliases: {
       Accent: ["theme", "colour", "color"],
-      "Font size": ["text size", "zoom"],
-      "Keyboard shortcuts": ["keybindings", "keymap", "hotkeys", "keys"],
       "Start Flockdeck when you sign in": ["autostart", "login", "launch at startup"],
-      "Screen reader mode": ["accessibility"],
       "Ask before starting a session when memory is low": ["RAM", "out of memory"],
       "Local history": ["backup", "earlier versions"],
-      "js-debug path": ["debugger", "node debugging"],
     },
+  },
+  {
+    id: "editor",
+    label: "Editor",
+    page: lazy(() => import("./General.tsx").then((m) => m.EditorSettings)),
+    keptBy: "host",
+    allProjects: true,
+    settings: ["Fold markers beside the line numbers", "Sticky lines", "Inlay hints", "TODO words", "Debugging", "js-debug path"],
+    aliases: { "js-debug path": ["debugger", "node debugging"], "Fold markers beside the line numbers": ["folding", "gutter"] },
+  },
+  {
+    id: "terminal",
+    label: "Terminal",
+    page: lazy(() => import("./General.tsx").then((m) => m.TerminalPage)),
+    keptBy: "host",
+    allProjects: true,
+    settings: ["Font size", "Cursor", "Scrollback", "Screen reader mode"],
+    aliases: { "Font size": ["text size", "zoom"], "Screen reader mode": ["accessibility"] },
+  },
+  {
+    id: "keys",
+    label: "Keys",
+    page: lazy(() => import("./General.tsx").then((m) => m.KeysSettings)),
+    keptBy: "host",
+    allProjects: true,
+    // Each action is found by its name, which takes Search to its row.
+    settings: ["Keyboard shortcuts", ...shortcutList.map((s) => s.label)],
+    aliases: { "Keyboard shortcuts": ["keybindings", "keymap", "hotkeys", "keys"] },
   },
   {
     id: "project",

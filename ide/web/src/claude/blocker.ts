@@ -23,7 +23,7 @@ export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here
     return {
       kind: "install",
       title: `Claude Code isn't installed on ${machine}`,
-      text: `Sessions run Claude Code. Install it from ${setupURL}, then restart Flockdeck.`,
+      text: `Sessions run Claude Code. Install it from ${setupURL}, then choose Check again.`,
     };
   if (signedOut(s))
     return {

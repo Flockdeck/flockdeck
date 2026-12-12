@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,15 +67,41 @@ func readVersion(ctx context.Context, exe string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// program finds claude and refuses one too old to report its state.
-func (m *Manager) program(ctx context.Context) (string, error) {
-	name := m.o.Program
+// NotFoundFix is what to do when the host cannot find Claude Code. The
+// installer's own folder is looked in, so only an install elsewhere needs
+// the restart.
+var NotFoundFix = fmt.Sprintf("Install Claude Code from %s. If Flockdeck still does not find it, restart Flockdeck so that it reads the new PATH.", SetupURL)
+
+// findProgram is the program name names, found on PATH. For claude, the
+// default, the native installer's folder ~/.local/bin is looked in too: a
+// host started before the install does not have it on its PATH.
+func findProgram(name string) (string, error) {
 	if name == "" {
 		name = "claude"
 	}
 	exe, err := exec.LookPath(name)
+	if err == nil || name != "claude" {
+		return exe, err
+	}
+	home, herr := os.UserHomeDir()
+	if herr != nil {
+		return "", err
+	}
+	file := "claude"
+	if runtime.GOOS == "windows" {
+		file += ".exe"
+	}
+	if found, lerr := exec.LookPath(filepath.Join(home, ".local", "bin", file)); lerr == nil {
+		return found, nil
+	}
+	return "", err
+}
+
+// program finds claude and refuses one too old to report its state.
+func (m *Manager) program(ctx context.Context) (string, error) {
+	exe, err := findProgram(m.o.Program)
 	if err != nil {
-		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH. Install it from %s, then restart Flockdeck.", SetupURL)
+		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found. %s", NotFoundFix)
 	}
 	m.version.Lock()
 	defer m.version.Unlock()
