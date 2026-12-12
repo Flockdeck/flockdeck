@@ -90,6 +90,18 @@ Editor and terminal:
 - Match case, Whole word and Regex look the same in Find in files as in
   Replace in files.
 
+Remote:
+
+- A pairing link that cannot reach Flockdeck Remote, or meets a limit,
+  says so and to open the link again, instead of saying the link no
+  longer works. A desktop that refuses the device, and a pairing that
+  expires before it is verified, each say so by the desktop's name.
+- Pairing by email says to wait a few minutes when it meets a limit, on
+  opening a link as on asking for one, and names Flockdeck Remote rather
+  than the relay when it cannot reach it.
+- A page open from before an update says to reload when a view it has
+  not opened yet cannot load, instead of offering Try again.
+
 ## v1.0.14 (12 December 2026)
 
 Sessions:

@@ -11,7 +11,8 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
@@ -564,6 +565,17 @@ test("a finished pairing that cannot open its machine says so, and offers the li
   assert.deepEqual(opened, ["m1", "m1"]);
   await settled(() => button(view.root, "Back").click());
   assert.equal(left, 1);
+});
+
+test("a pairing that reached another machine, or a desktop that did not pair by email, says what to do next", async (t) => {
+  const pairing: Pairing = { state: { step: "wrongHost" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const wrong = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));
+  t.after(() => wrong.unmount());
+  assert.match(wrong.root.textContent!, /Nothing was sent\. Make a new link on your desktop/);
+  const email: EmailPairing = { state: { step: "desktops", desktops: [{ name: "build-01", state: { step: "failed" } }] }, watch: () => () => {}, stop() {} };
+  const failed = await mount(h(EmailPairingView, { pairing: email, onLeave: () => {}, onOpen: async () => {} }));
+  t.after(() => failed.unmount());
+  assert.match(failed.root.textContent!, /This desktop did not pair\. Check that Flockdeck is running on it, then ask for a new link\./);
 });
 
 test("a watching phone sees the checks on the review tab, which it may read", { timeout: 20000 }, async (t) => {

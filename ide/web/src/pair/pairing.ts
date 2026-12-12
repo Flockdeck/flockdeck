@@ -1,5 +1,7 @@
 // Pairing, from the link to the stored pin (ide/docs/channel.md sections 5.2 and 5.5).
-import { carry, dialMachine, troubleOf, type Remote } from "../net/remote/connect.ts";
+import { carry, dialMachine, troubleOf, type Remote, type Trouble } from "../net/remote/connect.ts";
+import { RelayError } from "../net/remote/relay.ts";
+import { lapsedText } from "../devices/model.ts";
 import { cleanName, fromBase64url } from "../net/remote/text.ts";
 import { codeOf, type Channel, type Dialing, type Keys } from "../net/remote/secure.ts";
 import { hostId, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
@@ -7,8 +9,34 @@ import { retryOnReturn, type Page } from "../net/wake.ts";
 import type { PairLink } from "./link.ts";
 import type { Passkey } from "./passkey.ts";
 
-/** What a failed pairing says, unless it has a reason of its own. channel.md 5.6 quotes it. */
-export const linkFailed = "This link no longer works. On the machine, run flockdeck remote pair for a new link.";
+/**
+ * What a failed pairing says, unless it has a reason of its own. The relay
+ * says the same of a link that was used, one that expired and one whose
+ * desktop is not connected. channel.md 5.6 quotes it.
+ */
+export const linkFailed = "This link no longer works. Check that Flockdeck is running on your desktop, then make a new link there with Pair a device or flockdeck remote pair.";
+
+/** Where to make a link, for the texts below. */
+const newLinkOn = (machine: string) => `make a new link on ${machine} with Pair a device or flockdeck remote pair`;
+
+/** What a pairing says when the relay could not be reached, refused at a limit, or the account has lapsed. */
+export function relayTroubleText(trouble: Trouble, again: string): string | undefined {
+  if (trouble === "lapsed") return lapsedText;
+  if (trouble === "limit") return `Too many tries. Wait a few minutes, then ${again}.`;
+  if (trouble === "unreachable") return `Could not reach Flockdeck Remote. Check that this device is online, then ${again}.`;
+  return undefined;
+}
+
+/**
+ * What a link pairing that did not start says. The relay closes with 4004
+ * for a link that opens nothing; every other close of its own is about the
+ * relay or the connection, and the link may still work.
+ */
+function failedText(e: unknown): string {
+  if (e instanceof UnsupportedBrowser) return e.message;
+  if (e instanceof RelayError && e.code !== 4004) return relayTroubleText(troubleOf(e), "open the pairing link again") ?? linkFailed;
+  return linkFailed;
+}
 
 export type PairState =
   | { step: "creating" }
@@ -114,7 +142,7 @@ function core(remote: Remote, options: PairOptions) {
     } else if (message.refused) {
       if (answer) return answer("refused");
       await remote.vault.dropPending(record!.id);
-      set({ step: "failed" });
+      set({ step: "failed", reason: `${record!.name} did not accept this device. To pair it, ${newLinkOn(record!.name)}.` });
     }
   };
 
@@ -135,8 +163,13 @@ function core(remote: Remote, options: PairOptions) {
       if (expired) {
         // The machine answered and the pairing has expired, so the keys are of no use.
         // An unreachable relay says nothing: the pairing may have been verified in time.
-        if (!unreached) await remote.vault.dropPending(record!.id);
-        return set({ step: "failed" });
+        const name = record!.name;
+        if (!unreached || !matched) {
+          if (!unreached) await remote.vault.dropPending(record!.id);
+          return set({ step: "failed", reason: `The pairing expired before ${name} verified this device. To pair it, ${newLinkOn(name)}, and verify it there.` });
+        }
+        // Kept, and offered again on the first screen.
+        return set({ step: "failed", reason: `Could not reach ${name} before the pairing expired. Check that Flockdeck is running there, then go back and choose Continue pairing with ${name}.` });
       }
       pollMs = unreached ? Math.min(pollMs * 2, maxPollMs) : basePollMs;
       poll();
@@ -220,8 +253,7 @@ function core(remote: Remote, options: PairOptions) {
   const fail = (e: unknown) => {
     if (codeOf(e) === "host_key") return set({ step: "wrongHost" });
     if (codeOf(e) === "version") return set({ step: "outdated" });
-    if (e instanceof UnsupportedBrowser) return set({ step: "failed", reason: e.message });
-    set({ step: "failed" });
+    set({ step: "failed", reason: failedText(e) });
   };
 
   return {

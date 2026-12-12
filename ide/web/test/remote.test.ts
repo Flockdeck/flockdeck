@@ -14,7 +14,7 @@ import { emailPairedText } from "../src/pair/RemoteRoot.tsx";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
 import { readFileSync } from "node:fs";
-import { cascade, dismiss, inDesktopWindow, lostText, noticeText, unseen, who } from "../src/devices/model.ts";
+import { cascade, dismiss, inDesktopWindow, lapsedText, lostText, noticeText, unseen, who } from "../src/devices/model.ts";
 
 function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>();
@@ -207,13 +207,34 @@ test("a host that is not the link's is told nothing", async () => {
   await reach(p, "wrongHost");
 });
 
-test("a refusal inside the channel deletes the new keys", async () => {
+test("a refusal inside the channel deletes the new keys, and names the desktop that refused", async () => {
   const rig = pairingRig();
   const p = startPairing(rig.remote, link, "x");
   await reach(p, "code");
   rig.ch.say({ refused: {} });
-  await reach(p, "failed");
+  const failed = await reach(p, "failed");
   assert.equal((await rig.remote.vault.pending()).length, 0);
+  assert.match(failed.reason ?? linkFailed, /^build-01 did not accept this device\. .*new link/);
+});
+
+test("a pairing that cannot reach Flockdeck Remote, or meets a limit, says so, not that the link is dead", async () => {
+  for (const [error, want] of [
+    [new RelayError(1006), /^Could not reach Flockdeck Remote\. Check that this device is online/],
+    [new RelayError(1001), /^Could not reach Flockdeck Remote\./],
+    [new RelayError(4008), /^Too many tries\. Wait a few minutes/],
+    [new RelayError(4003), lapsedText],
+    // Used, expired, or made by a desktop that is not connected: the relay cannot tell them apart.
+    [new RelayError(4004), linkFailed],
+    // The desktop closed the pairing: a wrong or used secret.
+    [codeError("closed"), linkFailed],
+  ] as const) {
+    const rig = fakeRemote(async () => Promise.reject(codeError("x")), async () => Promise.reject(error));
+    const remote = error instanceof RelayError ? { ...rig.remote, tunnels: () => Promise.reject(error) } : rig.remote;
+    const failed = await reach(startPairing(remote, link, "x"), "failed");
+    const said = failed.reason ?? linkFailed;
+    if (typeof want === "string") assert.equal(said, want, String(error));
+    else assert.match(said, want, String(error));
+  }
 });
 
 test("It does not match: removed by the host, or the user is told to revoke", async () => {
@@ -354,8 +375,11 @@ test("an expired pairing is deleted once the machine answers, and kept while the
     const p = resumePairing(rig.remote, m, { later: timers.later, now: () => Date.parse("2026-12-02T00:00:00Z") });
     t.after(() => p.stop());
     timers.fire();
-    await reach(p, "failed");
+    const failed = await reach(p, "failed");
     assert.equal((await rig.remote.vault.pending()).length, kept ? 1 : 0, String(error));
+    // Kept, it is offered again on the first screen.
+    const want = kept ? /^Could not reach build-01 before the pairing expired\. .*Continue pairing with build-01/ : /^The pairing expired before build-01 verified this device\. .*new link/;
+    assert.match(failed.reason ?? linkFailed, want, String(error));
   }
 });
 
@@ -756,9 +780,19 @@ test("asking for a second link leaves the first one working on this device", asy
   assert.equal(toBase64url((await remote.vault.bind())!), first!.request.bind);
 });
 
-test("an address the relay will not use is said to be the address, not the connection", () => {
-  assert.equal(emailRelayText(new RelayError(1008)), "Flockdeck cannot use that email address. Check it and try again.");
-  assert.equal(emailRelayText(new RelayError(1006)), "The relay could not be reached. Check the connection and try again.");
+test("each refusal of a pairing by email says what happened and what to do next", () => {
+  for (const [code, want] of [
+    // An address the relay will not use is said to be the address, not the connection.
+    [1008, /^Flockdeck cannot use that email address\. Check it and try again\.$/],
+    [4004, /^This link no longer works\. Ask for a new one on this device\.$/],
+    // On asking for a link and on opening one alike.
+    [4008, /^Too many tries\. Wait a few minutes, then try again\.$/],
+    [4010, /^Pairing by email is not available\. .*Pair a device/],
+    [1011, /^Flockdeck Remote could not do that\. Try again in a few minutes\.$/],
+    [1006, /^Could not reach Flockdeck Remote\. Check that this device is online, then try again\.$/],
+  ] as const) {
+    assert.match(emailRelayText(new RelayError(code)), want, String(code));
+  }
 });
 
 test("the relay's email-pair socket answers once, and a close without an answer is its code", async () => {
