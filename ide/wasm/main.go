@@ -58,6 +58,10 @@ func main() {
 				b.Ended(time.Duration(a[0].Int()) * time.Millisecond)
 				return nil
 			}),
+			"restarting": js.FuncOf(func(js.Value, []js.Value) any {
+				b.Restarting()
+				return nil
+			}),
 		}
 	})
 	set("dial", func(a []js.Value) any {

@@ -13,8 +13,9 @@ import { HostError, type ConnectionState, type EventName, type HostStream, type 
 export interface SocketHandlers {
   open(): void;
   message(bytes: Uint8Array<ArrayBuffer>): void;
-  /** unauthorized: the host refused the token or origin. */
-  close(unauthorized: boolean): void;
+  /** unauthorized: the host refused the token or origin. restarting: the relay
+   * between them closed it as it restarts, and will be back within a minute. */
+  close(unauthorized: boolean, restarting?: boolean): void;
   /** This socket is due to be replaced by a fresh one before it is cut. */
   replace?(): void;
 }
@@ -43,6 +44,8 @@ export interface Delays {
   /** Milliseconds to wait before the next try. */
   delay(): number;
   ended(readyMs: number): void;
+  /** The relay said it is restarting: the next tries come quickly, for about a minute. */
+  restarting?(): void;
 }
 
 // One socket and what was asked on it. A replaced socket keeps its own until
@@ -370,12 +373,12 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       replace: () => {
         if (link === current && !successor && !closed && state.status === "connected") dial(true);
       },
-      close: (unauthorized) => lost(link, unauthorized),
+      close: (unauthorized, restarting) => lost(link, unauthorized, restarting),
     });
   };
 
   // A socket that closed, or that stopped answering and was given up on.
-  const lost = (link: Link, unauthorized: boolean) => {
+  const lost = (link: Link, unauthorized: boolean, restarting = false) => {
     if (link.dead || closed) return;
     drop(link);
     // A successor that failed, or an old link that closed early, changes
@@ -394,6 +397,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       return;
     }
     if (unauthorized) return setState({ status: "unauthorized" });
+    if (restarting && !Array.isArray(backoff)) backoff.restarting?.();
     const wait = Array.isArray(backoff) ? backoff[Math.min(attempt, backoff.length - 1)]! * 1000 : backoff.delay();
     attempt++;
     timer = setTimeout(open, wait);

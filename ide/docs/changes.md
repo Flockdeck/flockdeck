@@ -291,6 +291,8 @@ Pairing:
   link.
 - A desktop with the most devices it can pair says so to a device pairing by
   email, and says to remove one in Settings, Devices.
+- A phone or browser reconnects within a second or two when the relay
+  restarts, instead of waiting out its usual backoff.
 
 First run:
 
