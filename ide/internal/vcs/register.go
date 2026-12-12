@@ -167,6 +167,8 @@ func readOf(p any) (paths []string, read int) {
 		return []string{p.Path}, maxLogRead
 	case proto.ShowParams, proto.WorktreeDiffParams:
 		return nil, maxLogRead
+	case proto.CompareBranchesParams:
+		return nil, 2 * maxLogRead
 	case proto.PathParams:
 		return []string{p.Path}, maxBlameRead
 	case proto.PathsParams:
@@ -310,7 +312,13 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 		})
 	handle(srv, resolve, h, "vcs.compareBranches", nil, target[proto.CompareBranchesParams],
 		func(ctx context.Context, dir string, p proto.CompareBranchesParams) (proto.CompareBranchesResult, error) {
-			return CompareBranches(ctx, dir, p.A, p.B)
+			res, err := CompareBranches(ctx, dir, p.A, p.B)
+			for _, side := range [][]proto.CommitInfo{res.OnlyA, res.OnlyB} {
+				for i := range side {
+					side[i].Session = h.CommitSession(side[i].ID)
+				}
+			}
+			return res, err
 		})
 	handle(srv, resolve, h, "vcs.show", nil, target[proto.ShowParams],
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {
