@@ -69,6 +69,9 @@ Running and testing:
   when each started, how long it took and how it
   went, the tests that failed newly and those fixed since the run before it
   of the same configuration, and its slowest tests.
+- Rerun on save, in the Tests view, runs the latest test run again each time
+  a file of the project is saved, once for saves made close together, and
+  not while the tests are still running.
 
 Desktop app:
 

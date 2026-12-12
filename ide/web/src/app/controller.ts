@@ -414,7 +414,9 @@ export class Controller {
         this.say(`Not formatted: ${errorText(e, this.machine)}`);
       }
     }
-    return this.buffers.save(key);
+    const saved = await this.buffers.save(key);
+    if (saved && b) this.tests.saved(b.ref.projectId);
+    return saved;
   }
 
   /** Asks for a mnemonic, a digit or letter, for a bookmark on the caret's line. */

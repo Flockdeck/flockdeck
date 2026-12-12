@@ -22,7 +22,7 @@ const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "sk
 
 export function TestsDock() {
   const app = useApp();
-  const { summary, tree, chosen, passedShown, coverage, coverageShown, historyShown } = useStore(app.tests.store);
+  const { summary, tree, chosen, passedShown, coverage, coverageShown, historyShown, rerunOnSave } = useStore(app.tests.store);
   const running = summary?.state === "running";
   const ran = tree?.summary.run ? tree : undefined;
   const failed = !!summary?.counts.failed || !!ran?.nodes.some((n) => n.state === "fail");
@@ -43,6 +43,9 @@ export function TestsDock() {
           <Button small pressed={historyShown} onClick={() => void app.tests.showHistory(!historyShown)}>
             History
           </Button>
+          <label class="tests-passed">
+            <input type="checkbox" checked={rerunOnSave} disabled={!!app.whyReadOnly} onChange={(e) => app.tests.setRerunOnSave(e.currentTarget.checked)} /> Rerun on save
+          </label>
           <label class="tests-passed">
             <input type="checkbox" checked={passedShown} onChange={(e) => app.tests.showPassed(e.currentTarget.checked)} /> Show passed
           </label>

@@ -22,10 +22,15 @@ export interface TestsView {
   /** Whether the view shows the project's earlier runs, and those runs, newest first, once read. */
   historyShown: boolean;
   history: TestHistoryEntry[] | undefined;
+  /** Whether saving a file of the project runs the latest run again. */
+  rerunOnSave: boolean;
 }
 
 /** The node chosen to show the coverage of the run, not a test's output. */
 export const coverageNode = -1;
+
+/** How long after a save Rerun on save waits for more saves, in milliseconds. */
+export const rerunDelay = 400;
 
 /** What the test runner needs from the window. */
 export interface TestsWindow {
@@ -42,7 +47,7 @@ export interface TestsWindow {
   showTests(): void;
 }
 
-const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true, historyShown: false, history: undefined });
+const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true, historyShown: false, history: undefined, rerunOnSave: false });
 
 export class Tests {
   readonly store: Store<TestsView> = createStore(empty());
@@ -59,6 +64,7 @@ export class Tests {
   /** Reads the project's latest run. */
   async load(projectId: string): Promise<void> {
     this.#project = projectId;
+    clearTimeout(this.#saveTimer);
     this.store.set(empty());
     if (!projectId || this.#w.watchOnly()) return;
     await this.#w.attempt(() => this.#read());
@@ -134,6 +140,28 @@ export class Tests {
     const run = this.#w.runs().find((r) => r.id === tree.config);
     if (!run) return this.#w.say("That run configuration is gone.");
     await this.start(run, picks, !!tree.coverage);
+  }
+
+  /** Turns running the latest run again on each save on or off. */
+  setRerunOnSave(on: boolean): void {
+    this.store.set({ rerunOnSave: on });
+    if (on) this.#w.say("Saving a file runs the tests again.");
+  }
+
+  #saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * A file of a project was saved: with Rerun on save, the latest run, once
+   * ended, runs again. Saves close together run it once.
+   */
+  saved(projectId: string): void {
+    const { rerunOnSave, tree, summary } = this.store.get();
+    if (!rerunOnSave || projectId !== this.#project || !tree?.summary.run || this.#w.readOnly()) return;
+    if (summary?.state === "running") return;
+    clearTimeout(this.#saveTimer);
+    this.#saveTimer = setTimeout(() => {
+      if (this.store.get().summary?.state !== "running") void this.rerun();
+    }, rerunDelay);
   }
 
   /** Shows or hides the project's earlier runs, reading them when shown. */

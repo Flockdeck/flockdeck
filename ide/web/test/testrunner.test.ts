@@ -19,6 +19,7 @@ import type { RunConfig } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
+import { fileKey } from "../src/files/buffers.ts";
 
 after(() => window.happyDOM.close());
 
@@ -144,6 +145,30 @@ test("a run of the history is compared with the run before it of the same config
   const runs = [e("u", "unit", ["A"]), e(undefined, "TestA", ["B"]), e("v", "other", ["C"]), e("u", "unit", ["C"])];
   assert.deepEqual(historyDiff(runs, 0), { newly: [{ package: "p", test: "A" }], fixed: [{ package: "p", test: "C" }] });
   assert.deepEqual(historyDiff(runs, 1), { newly: [], fixed: [] });
+});
+
+test("with Rerun on save, saving a file runs the latest run again, once for saves close together", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => dock.unmount());
+  const ref = { projectId: p.id, checkout: "", path: "main.go" };
+  await app.buffers.open(ref);
+  const save = async (text: string) => (app.buffers.edit(fileKey(ref), text), assert.ok(await app.save(fileKey(ref))));
+  await save("package main // 1");
+  await app.tests.start(app.state.runs[0]!);
+  await until(() => app.tests.store.get().summary?.state === "done");
+  await save("package main // 2");
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(host.tests.started.length, 1, "ran again with Rerun on save off");
+  const box = [...dock.root.querySelectorAll<HTMLLabelElement>("label")].find((l) => l.textContent!.includes("Rerun on save"))!.querySelector("input")!;
+  await settled(() => box.click());
+  assert.equal(app.tests.store.get().rerunOnSave, true);
+  await save("package main // 3");
+  await save("package main // 4");
+  await until(() => host.tests.started.length === 2);
+  assert.deepEqual(host.tests.started[1], { config: "u" });
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(host.tests.started.length, 2, "two saves close together ran it twice");
 });
 
 test("a run can be stopped, and what was running shows as stopped", { timeout: 20000 }, async (t) => {
