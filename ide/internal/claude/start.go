@@ -334,6 +334,12 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if err != nil {
 		return none, err
 	}
+	// A helper has no one to ask: the session that asked for it was.
+	if parentID == "" && !p.StartAnyway {
+		if err := m.roomFor(); err != nil {
+			return none, err
+		}
+	}
 	dir, err := m.o.Projects.Checkout(p.CheckoutParams)
 	if err != nil {
 		return none, err
@@ -485,6 +491,11 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 // the session's, so a restart resumes the copy and not the original.
 func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.Session, error) {
 	var none proto.Session
+	if !p.StartAnyway {
+		if err := m.roomFor(); err != nil {
+			return none, err
+		}
+	}
 	found, err := m.conversation(p.ProjectID, p.ConversationID)
 	if err != nil {
 		return none, err
@@ -525,6 +536,23 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 	return s.view(), nil
 }
 
+// roomFor is nil when the computer has memory for another session's
+// process, or the question to ask the user first.
+func (m *Manager) roomFor() error {
+	if m.o.Memory == nil {
+		return nil
+	}
+	m.mu.Lock()
+	var running []int
+	for _, s := range m.sessions {
+		if s.term != nil && s.PID != 0 && s.State != proto.StateExited {
+			running = append(running, s.PID)
+		}
+	}
+	m.mu.Unlock()
+	return m.o.Memory.BeforeStart(running)
+}
+
 // Restart ends a session's process and starts it again.
 func (m *Manager) Restart(ctx context.Context, id string) (proto.Session, error) {
 	s, old, err := m.claim(id)
@@ -557,6 +585,11 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 		return have.view(), nil
 	}
 	m.mu.Unlock()
+	if !p.StartAnyway {
+		if err := m.roomFor(); err != nil {
+			return none, err
+		}
+	}
 	if have != nil {
 		s, old, err := m.claim(have.ID)
 		if err != nil {

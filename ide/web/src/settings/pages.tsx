@@ -31,6 +31,7 @@ export const pages: {
     settings: [
       "Appearance", "Accent", "Editor", "Fold markers beside the line numbers", "Sticky lines", "Inlay hints", "Terminal", "Font size", "Cursor", "Scrollback",
       "Screen reader mode", "Keyboard shortcuts", "Layout", "Reset layout", "Startup", "Start Flockdeck when you sign in",
+      "Sessions", "Ask before starting a session when memory is low",
       "Local history", "Keep versions for", "Space for versions", "TODO words", "Debugging", "js-debug path",
     ],
     aliases: {
@@ -39,6 +40,7 @@ export const pages: {
       "Keyboard shortcuts": ["keybindings", "keymap", "hotkeys", "keys"],
       "Start Flockdeck when you sign in": ["autostart", "login", "launch at startup"],
       "Screen reader mode": ["accessibility"],
+      "Ask before starting a session when memory is low": ["RAM", "out of memory"],
       "Local history": ["backup", "earlier versions"],
       "js-debug path": ["debugger", "node debugging"],
     },

@@ -19,6 +19,9 @@ type Settings struct {
 	// finds them: whole words, in this letter case.
 	Todo  []string      `json:"todo"`
 	Debug DebugSettings `json:"debug"`
+	// MemoryAsk asks before a session starts when the computer would be left
+	// short of memory.
+	MemoryAsk bool `json:"memoryAsk"`
 }
 
 // DebugSettings are where the host finds a debug adapter it does not come
@@ -75,4 +78,5 @@ type SettingsPatch struct {
 	History      *HistorySettings   `json:"history,omitempty"`
 	Todo         *[]string          `json:"todo,omitempty"`
 	Debug        *DebugSettings     `json:"debug,omitempty"`
+	MemoryAsk    *bool              `json:"memoryAsk,omitempty"`
 }

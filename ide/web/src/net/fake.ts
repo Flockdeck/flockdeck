@@ -322,6 +322,8 @@ export class FakeHost {
   symbols = new Map<string, LSPDocumentSymbol[]>();
   /** What sessions.preview says a start would be refused for, if anything. */
   previewNote: string | undefined;
+  /** What the host says when a start would leave too little memory; undefined for plenty. */
+  lowMemory: string | undefined;
   lspState: LSPServer["state"] = "running";
   /** What lsp.willMove answers, or a refusal it throws; none by default. */
   moveEdits: LSPAction | Error | undefined;
@@ -1230,6 +1232,7 @@ export class FakeHost {
       case "sessions.list":
         return { sessions: this.sessions };
       case "sessions.start": {
+        if (this.lowMemory && !p.startAnyway) throw new HostError("low_memory", this.lowMemory);
         if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "a branch with this name already exists");
         if (p.newBranch) this.branches.push(p.newBranch);
         return this.addSession(p.projectId, p.name || p.prompt?.slice(0, 40) || "New session", {
@@ -1237,6 +1240,7 @@ export class FakeHost {
         });
       }
       case "sessions.resume": {
+        if (this.lowMemory && !p.startAnyway) throw new HostError("low_memory", this.lowMemory);
         const c = this.earlier.find((x) => x.conversationId === p.conversationId);
         if (p.fork) return this.addSession(p.projectId, `Fork of ${c?.title ?? "a conversation"}`);
         return this.addSession(p.projectId, c?.title ?? "Resumed", { conversationId: p.conversationId });

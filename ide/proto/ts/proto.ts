@@ -36,7 +36,7 @@ export const TokenProtocolPrefix = "token.";
 export const TokenFragment = "token";
 export const ScratchCheckout = "scratch";
 
-export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal";
+export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal" | "low_memory";
 export type Role = "owner" | "watch";
 export type SessionState = "starting" | "working" | "waiting" | "idle" | "finished" | "unknown" | "exited";
 export type WaitKind = "permission" | "question" | "plan" | "spawn" | "startup";
@@ -1753,6 +1753,7 @@ export interface SessionResumeParams {
   fork?: boolean;
   cols: number;
   rows: number;
+  startAnyway?: boolean;
 }
 
 export interface SessionSearchParams {
@@ -1777,6 +1778,7 @@ export interface SessionStartParams extends CheckoutParams {
   images?: string[];
   cols: number;
   rows: number;
+  startAnyway?: boolean;
 }
 
 export interface SessionStats {
@@ -1814,6 +1816,7 @@ export interface Settings {
   history: HistorySettings;
   todo: string[];
   debug: DebugSettings;
+  memoryAsk: boolean;
 }
 
 export interface SettingsPatch {
@@ -1826,6 +1829,7 @@ export interface SettingsPatch {
   history?: HistorySettings;
   todo?: string[];
   debug?: DebugSettings;
+  memoryAsk?: boolean;
 }
 
 export interface Shelf {

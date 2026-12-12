@@ -14,6 +14,7 @@ export const defaults: Settings = {
   editor: { foldGutter: true, inlayHints: false, stickyLines: true },
   todo: ["TODO", "FIXME", "HACK", "XXX"],
   debug: { jsDebug: "" },
+  memoryAsk: true,
 };
 
 export const accents = [

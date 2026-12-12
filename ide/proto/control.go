@@ -103,6 +103,7 @@ const (
 	CodeClaude       Code = "claude"       // Claude missing, too old, signed out or failed to start
 	CodeUnavailable  Code = "unavailable"  // relay or language server down
 	CodeInternal     Code = "internal"     // anything else; detail holds the id written to the log
+	CodeLowMemory    Code = "low_memory"   // a start would leave the computer short of memory; asked again with StartAnyway it goes ahead
 )
 
 // Error is why a method or a stream failed.

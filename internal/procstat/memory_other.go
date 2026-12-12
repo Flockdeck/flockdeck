@@ -11,3 +11,16 @@ func TreeMemory(pid int) uint64 {
 	}
 	return total
 }
+
+// TreesMemory is TreeMemory of each of pids, from one look at the process
+// table.
+func TreesMemory(pids []int) []uint64 {
+	kids := Children()
+	out := make([]uint64, len(pids))
+	for i, pid := range pids {
+		for _, m := range Tree(pid, kids, Read) {
+			out[i] += m.RSS
+		}
+	}
+	return out
+}

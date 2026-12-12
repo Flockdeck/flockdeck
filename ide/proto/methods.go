@@ -310,7 +310,7 @@ var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, AuditEntry
 
 // Enums lists the values of each string type, for the generated TypeScript.
 var Enums = []any{
-	[]Code{CodeUnauthorized, CodeForbidden, CodeConflict, CodeNotFound, CodeInvalid, CodeTooLarge, CodeGit, CodeClaude, CodeUnavailable, CodeInternal},
+	[]Code{CodeUnauthorized, CodeForbidden, CodeConflict, CodeNotFound, CodeInvalid, CodeTooLarge, CodeGit, CodeClaude, CodeUnavailable, CodeInternal, CodeLowMemory},
 	[]Role{RoleOwner, RoleWatch},
 	[]SessionState{StateStarting, StateWorking, StateWaiting, StateIdle, StateFinished, StateUnknown, StateExited},
 	[]WaitKind{WaitPermission, WaitQuestion, WaitPlan, WaitSpawn, WaitStartup},

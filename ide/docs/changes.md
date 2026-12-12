@@ -8,6 +8,15 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Sessions:
+
+- When starting a session would leave less than 1.5 GB of memory free,
+  Flockdeck says how much is free and about how much a Claude Code
+  session uses, measured from the sessions running, and starts it only
+  if you choose Start anyway. Opening or forking an earlier conversation
+  asks the same, on the desk, the phone and a remote device. Turn it off
+  in Settings, General: Ask before starting a session when memory is low.
+
 Editor and changes:
 
 - On a computer short of memory, a git command that could not start is

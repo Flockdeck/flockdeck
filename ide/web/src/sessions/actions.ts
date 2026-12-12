@@ -9,6 +9,7 @@ import { endable, imageError, imageTypes, termSize } from "./model.ts";
 import { nameList, plural } from "../app/text.ts";
 import { sameCheckout } from "../repos/repos.ts";
 import { isScratch } from "../scratch/model.ts";
+import { startOrAsk } from "./memory.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -126,12 +127,14 @@ export function exportTranscript(app: Controller, projectId: string, conversatio
 
 /** Opens an earlier conversation, or with fork a new session on a copy of it. */
 export async function resume(app: Controller, projectId: string, conversationId: string, fork = false): Promise<void> {
-  await app.attempt(async () => {
-    const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, ...termSize });
-    app.keepSession(s);
-    await app.loadSessions();
-    app.openSession(s.id);
-  });
+  await app.attempt(() =>
+    startOrAsk(app, async (startAnyway) => {
+      const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, startAnyway, ...termSize });
+      app.keepSession(s);
+      await app.loadSessions();
+      app.openSession(s.id);
+    }),
+  );
 }
 
 /** Uploads an image and returns where the host put it. */

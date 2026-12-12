@@ -418,6 +418,9 @@ type SessionStartParams struct {
 	Images []string `json:"images,omitempty"` // paths returned by sessions.attachImage
 	Cols   int      `json:"cols"`
 	Rows   int      `json:"rows"`
+	// StartAnyway starts the session though the computer is short of
+	// memory, after the user was asked (CodeLowMemory).
+	StartAnyway bool `json:"startAnyway,omitempty"`
 }
 
 // SessionPreview is the command line sessions.start would run for the same
@@ -453,6 +456,9 @@ type SessionResumeParams struct {
 	Fork bool `json:"fork,omitempty"`
 	Cols int  `json:"cols"`
 	Rows int  `json:"rows"`
+	// StartAnyway is SessionStartParams.StartAnyway, for a resume that
+	// starts a process.
+	StartAnyway bool `json:"startAnyway,omitempty"`
 }
 
 // EarlierConversation is a past Claude conversation of a project.
