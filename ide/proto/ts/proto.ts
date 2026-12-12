@@ -1602,6 +1602,7 @@ export interface Session {
   termId?: string;
   filesTouched: string[];
   mode?: string;
+  pinned?: boolean;
 }
 
 export interface SessionExited {
@@ -1612,6 +1613,11 @@ export interface SessionExited {
 
 export interface SessionList {
   sessions: Session[];
+}
+
+export interface SessionPinParams {
+  id: string;
+  pinned: boolean;
 }
 
 export interface SessionPreview {
@@ -2080,6 +2086,7 @@ export interface Methods {
   "sessions.resume": { params: SessionResumeParams; result: Session };
   "sessions.listEarlier": { params: ProjectParams; result: EarlierList };
   "sessions.rename": { params: RenameParams; result: Session };
+  "sessions.pin": { params: SessionPinParams; result: Session };
   "sessions.restart": { params: IDParams; result: Session };
   "sessions.end": { params: IDParams; result: Empty };
   "sessions.attachImage": { params: AttachImageParams; result: AttachImageResult };
@@ -2327,6 +2334,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "sessions.resume": "owner",
   "sessions.listEarlier": "owner",
   "sessions.rename": "owner",
+  "sessions.pin": "owner",
   "sessions.restart": "owner",
   "sessions.end": "owner",
   "sessions.attachImage": "owner",

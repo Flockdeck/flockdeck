@@ -341,6 +341,22 @@ func (m *Manager) Rename(id, name string) (proto.Session, error) {
 	return s.view(), nil
 }
 
+// Pin pins a session to the top of the lists, or unpins it.
+func (m *Manager) Pin(id string, pinned bool) (proto.Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(id)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	if s.Pinned != pinned {
+		s.Pinned = pinned
+		m.save()
+		m.changed(s)
+	}
+	return s.view(), nil
+}
+
 // claim marks a session as being worked on, so two restarts cannot both start
 // a process for it.
 func (m *Manager) claim(id string) (*session, Terminal, error) {
@@ -450,6 +466,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 	srv.Handle("sessions.rename", api.Func(func(_ context.Context, _ *api.Conn, p proto.RenameParams) (proto.Session, error) {
 		return m.Rename(p.ID, p.Name)
+	}))
+	srv.Handle("sessions.pin", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionPinParams) (proto.Session, error) {
+		return m.Pin(p.ID, p.Pinned)
 	}))
 	srv.Handle("sessions.end", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		return proto.Empty{}, m.End(p.ID)

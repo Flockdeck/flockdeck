@@ -667,6 +667,29 @@ func TestNamesHoldNoHiddenCharacters(t *testing.T) {
 	}
 }
 
+// A pin is told to every device and kept for the next host.
+func TestAPinIsToldAndKept(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	f.events = nil
+	if got, err := f.Pin(s.ID, true); err != nil || !got.Pinned {
+		t.Fatalf("Pin = %+v, %v", got, err)
+	}
+	if !slices.Contains(f.events, "session.changed") {
+		t.Errorf("events %v", f.events)
+	}
+	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 1 || !got[0].Pinned {
+		t.Errorf("after a restart %+v", got)
+	}
+	if _, err := f.Pin("gone", true); err == nil {
+		t.Error("pinned a session that is not there")
+	}
+}
+
 // The New session form shows the preview as the command that will run.
 func TestThePreviewTakesTheRolesModel(t *testing.T) {
 	f := newFixture(t)

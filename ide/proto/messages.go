@@ -27,6 +27,12 @@ type RenameParams struct {
 	Name string `json:"name"`
 }
 
+// SessionPinParams pins a session to the top of the lists, or unpins it.
+type SessionPinParams struct {
+	ID     string `json:"id"`
+	Pinned bool   `json:"pinned"`
+}
+
 // ProjectParams names a project.
 type ProjectParams struct {
 	ProjectID string `json:"projectId"`

@@ -1189,6 +1189,9 @@ export class FakeHost {
       case "sessions.rename":
         session().name = p.name;
         return session();
+      case "sessions.pin":
+        session().pinned = p.pinned || undefined;
+        return session();
       case "sessions.restart":
         Object.assign(session(), { state: "idle", exitCode: undefined });
         return session();

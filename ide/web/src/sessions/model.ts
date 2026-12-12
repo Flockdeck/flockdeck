@@ -52,6 +52,12 @@ export function crumbPath(project: { name: string; root: string } | undefined, c
   return [project?.name, worktree, ...path.split("/").map(visible)].filter(Boolean).join(" / ");
 }
 
+/** The list with its pinned sessions first, each part in the order it was in. */
+export const pinnedFirst = <T extends Pick<Session, "pinned">>(list: readonly T[]): T[] => [
+  ...list.filter((s) => s.pinned),
+  ...list.filter((s) => !s.pinned),
+];
+
 /** Waiting sessions, the one that has waited longest first, as the phone's
  * Needs you lists them. */
 export const waiting = (sessions: Session[]) =>

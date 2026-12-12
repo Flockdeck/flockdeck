@@ -92,6 +92,8 @@ type Session struct {
 	// Mode is the permission mode the session is in now, as its last hook
 	// said; PermissionMode is the one it was started with.
 	Mode string `json:"mode,omitempty"`
+	// Pinned sessions are listed before the others.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // Outcome is what became of a pending request.

@@ -44,7 +44,10 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
               <button type="button" class="phone-row" onClick={() => p.onOpen(s.id)}>
                 <StateDot state={dot(s)} />
                 <span class="phone-row-text">
-                  <b>{s.name}</b>
+                  <b>
+                    {s.name}
+                    {s.pinned && <span class="muted"> (pinned)</span>}
+                  </b>
                   <span class="muted">{reason(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests)}</span>
                   {sessionClashes(forecast, s).length > 0 && <span class="muted">{clashText(sessionClashes(forecast, s))}</span>}
                 </span>

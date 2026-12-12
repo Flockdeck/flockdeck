@@ -58,6 +58,14 @@ export function rename(app: Controller, s: Session): void {
   });
 }
 
+/** Pins the session to the top of the lists on every device, or unpins it. */
+export function pin(app: Controller, s: Session): void {
+  void app.attempt(async () => {
+    await app.transport.call("sessions.pin", { id: s.id, pinned: !s.pinned });
+    await app.loadSessions();
+  });
+}
+
 /** Opens an earlier conversation, or with fork a new session on a copy of it. */
 export async function resume(app: Controller, projectId: string, conversationId: string, fork = false): Promise<void> {
   await app.attempt(async () => {
@@ -123,6 +131,7 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
   const exited = s.state === "exited";
   return [
     { label: "Rename...", run: () => rename(app, s), disabled },
+    { label: s.pinned ? "Unpin" : "Pin to top", run: () => pin(app, s), disabled },
     { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "What it did on its branch", run: () => app.open({ kind: "branchSummary", sessionId: s.id }) },

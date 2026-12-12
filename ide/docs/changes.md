@@ -66,6 +66,9 @@ Sessions and starting:
   `session-1`, or the next number no branch has, so Start session works
   at once. The name can be changed. The phone's Start does the same, in
   place of a name made from the first message.
+- Pin a session from its menu (Pin to top) to list it first in Sessions and
+  on the phone's list. Pins are shown on every device and kept across
+  restarts.
 
 Panes:
 
