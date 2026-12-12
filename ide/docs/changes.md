@@ -127,6 +127,9 @@ Editor and changes:
   folder, and say which file it was.
 - Flockdeck runs no git command in a folder whose .git file points to a
   network location, and says why.
+- On a computer short of memory, a git command that could not start is
+  started once more a moment later, so a listing or a status is not left
+  incomplete.
 
 Helpers and worktrees:
 
