@@ -9,7 +9,8 @@ import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { baseOf } from "../files/ops.ts";
-import { branchActions, type Picked } from "./branchops.ts";
+import { useOpen } from "../app/open.ts";
+import { branchActions, type BranchWindow, type Picked } from "./branchops.ts";
 import { visible } from "../app/text.ts";
 import { shortId } from "./model.ts";
 import { tagActions } from "./tagops.ts";
@@ -24,11 +25,15 @@ export function BranchesDialog({ close }: { close: () => void }) {
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Picked>();
   const action = useAction();
+  // What an action opens goes where this popup's opener puts it: on the
+  // phone, its own screen.
+  const open = useOpen();
+  const w: BranchWindow = { transport: app.transport, store: app.store, open, say: (text) => app.say(text), refreshStatus: () => app.refreshStatus() };
 
   const list = refs.value;
   const base = { projectId: projectId!, checkout };
   const tag = picked?.tag ? list?.tags.find((t) => t.name === picked.name) : undefined;
-  const actions = !list || !picked ? [] : tag ? tagActions(app, base, tag) : picked.tag ? [] : branchActions(app, base, list, picked, close);
+  const actions = !list || !picked ? [] : tag ? tagActions(app, base, tag) : picked.tag ? [] : branchActions(w, base, list, picked, close);
   return (
     <Dialog title="Branches" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       {refs.error && <ErrorText>{refs.error}</ErrorText>}

@@ -10,6 +10,9 @@ import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
+import { Opener } from "../../app/open.ts";
+import type { Tab } from "../../app/layout.ts";
+import { Histories, type HistoryView } from "../files/Histories.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
@@ -91,6 +94,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   }, []);
   // A push notification tapped: acted on once the sessions are known.
   const [tapped, setTapped] = useState(!!fromPush);
+  const [compared, setCompared] = useState<HistoryView>();
   // A tap for another machine is the remote window's to open.
   const machineId = useContext(RemoteContext)?.machineId;
   useEffect(() => onPushTap((tap) => tapIsFor(tap, machineId) && setTapped(true)), []);
@@ -144,6 +148,8 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   let body: ComponentChildren;
   if (lost.current) body = <Unreachable />;
   else if (!everConnected) body = <Connecting />;
+  // A comparison opened from the Branches popup, over the screen it came from.
+  else if (compared) body = <Histories first={compared} back="Back" onClose={() => setCompared(undefined)} onOpenFile={openFile} />;
   else if (open && cards)
     body = <Cards key={open.id} session={open} onTerminal={() => setCards(false)} onBack={() => nav.set({ screen: undefined })} />;
   // A card that arrives does not take the terminal away while it is typed in.
@@ -191,7 +197,9 @@ export function PhoneShell({ fromPush }: PhoneProps) {
     <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
       <ViewOnly />
       {body}
-      <Dialogs />
+      <Opener.Provider value={(t: Tab) => (t.kind === "compareBranches" ? setCompared(t) : app.open(t))}>
+        <Dialogs />
+      </Opener.Provider>
       <SpawnAsk />
       <Toast onOpen={openSession} />
     </Frame>
