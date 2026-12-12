@@ -106,7 +106,7 @@ func (r *Remote) JoinCode(ctx context.Context) (string, time.Time, error) {
 		return "", time.Time{}, err
 	}
 	if answer.Code == "" {
-		return "", time.Time{}, errors.New("the relay's answer could not be read")
+		return "", time.Time{}, errors.New(errUnreadable)
 	}
 	return printable(answer.Code), answer.ExpiresAt, nil
 }

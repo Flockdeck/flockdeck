@@ -142,6 +142,10 @@ func TestBillingLink(t *testing.T) {
 	if _, err := ask(true); !errors.As(err, &coded) || coded.Code != proto.CodeNotFound || recorded != nil {
 		t.Fatal(err, recorded)
 	}
+	// Its words are the ones Settings shows for it.
+	if got := ErrBillingUnsupported.Error(); got != "Billing is not available on this Flockdeck Remote service." {
+		t.Errorf("a relay with no billing is said to be %q", got)
+	}
 }
 
 // desktops is a relay account as the tunnel sees it, keeping what was asked of

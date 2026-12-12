@@ -27,7 +27,7 @@ var ErrNotRegistered = errors.New("this desktop is not registered with a relay")
 
 // ErrBillingUnsupported is the answer of a relay with no billing, and of one
 // too old to have the route.
-var ErrBillingUnsupported = errors.New("this relay cannot open billing from here")
+var ErrBillingUnsupported = errors.New("Billing is not available on this Flockdeck Remote service.")
 
 // Tunnel is remote access as the running host has it.
 type Tunnel interface {

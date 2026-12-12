@@ -435,7 +435,7 @@ interface BillingBrowser {
 export const billingTabs = (win: { open(url: string, target: string): BillingTab | null }): BillingBrowser => ({ tab: () => win.open("", "_blank") });
 
 /** Said when the relay has no billing link to give. */
-export const billingElsewhere = "This relay has no billing to open.";
+export const billingElsewhere = "Billing is not available on this Flockdeck Remote service.";
 
 /**
  * The Billing button. The host asks the relay for a link that signs this
