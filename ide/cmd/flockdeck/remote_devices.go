@@ -66,7 +66,11 @@ func (c *remoteCmd) role(ctx context.Context, name string, role proto.Role) erro
 	}
 	q := trust.Request{ID: d.ID, Role: role}
 	if role == proto.RoleOwner && d.NeedsCode {
-		// Paired by email: the code is compared here before it can act.
+		// Paired by email: the code is compared here before it can act, by a
+		// person, as verify's is.
+		if !c.terminal {
+			return errors.New("making a device paired by email an Owner needs an interactive terminal, to compare its safety code")
+		}
 		if len(d.SafetyCode) != 8 {
 			return errors.New("the safety code could not be shown; run this on the computer itself")
 		}
