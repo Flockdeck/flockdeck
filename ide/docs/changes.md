@@ -28,6 +28,12 @@ Features:
   where it is installed, as on Windows. With only the host installed,
   the host starts by itself. The systemd user unit still starts the host
   alone, as a service.
+- On a Mac the desktop app comes as `Flockdeck.app`, with its icon, so
+  notifications, the dock badge and the menu-bar icon work as macOS
+  expects. The host is inside it, beside the window. The install script
+  puts it in `~/Applications` and links `~/.local/bin/flockdeck` to the
+  host, and replaces a window an earlier install left in `~/.local/bin`.
+  The archive names are unchanged.
 - On a Mac the desktop app has a menu bar: Settings and Pair a device in
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
