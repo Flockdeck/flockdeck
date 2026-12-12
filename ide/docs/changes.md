@@ -59,6 +59,14 @@ Sessions:
 - A session whose conversation was no longer stored says it started fresh.
 - Sessions starting again after a restart no longer wait on one that shows
   Claude's question about trusting a folder; the next one starts at once.
+- A session working in its own worktree has Review its branch and Merge
+  its branch... in its menu, in Sessions and on its tab.
+- Next waiting session says "No session is waiting." when none is, and
+  Next session says "No session is open." when none is, instead of doing
+  nothing.
+- An empty Sessions list says what a session is and how to start one.
+- A session from a closed project that cannot be reopened from Sessions
+  says to open its folder from Projects.
 
 Editor and changes:
 
@@ -84,6 +92,9 @@ Editor and changes:
 
 Helpers and worktrees:
 
+- When a session asks to start a helper, the question says how many more
+  helpers wait for an answer, and where to turn off being asked (Settings,
+  This project).
 - The merge dialog offers Fast-forward next to Merge when the project's
   branch has not moved since the branch started, which takes the branch's
   commits in as they are, with no merge commit. Its History line says which

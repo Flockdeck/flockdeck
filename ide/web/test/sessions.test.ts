@@ -258,6 +258,22 @@ test("next waiting passes over a session of a closed project", async () => {
   app.dispose();
 });
 
+test("next waiting with nothing waiting, and next session with nothing open, say so rather than doing nothing", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  await settle();
+  app.nextSession(1);
+  assert.equal(app.state.toast?.text, "No session is open.");
+  host.addSession(p.id, "Busy", { state: "working" });
+  await app.reload();
+  await settle();
+  app.nextWaiting(1);
+  assert.equal(app.state.toast?.text, "No session is waiting.");
+  assert.equal(app.activeTab(), undefined);
+  app.dispose();
+});
+
 test("the checkout Review shows is the open project's", async () => {
   const host = new FakeHost();
   const a = host.addProject("orchard", "/work/orchard");

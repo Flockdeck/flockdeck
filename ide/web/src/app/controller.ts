@@ -1707,7 +1707,9 @@ export class Controller {
     const { projects } = this.state;
     const reachable = (this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId));
     const next = nextWaiting(reachable, tab?.kind === "session" ? tab.sessionId : undefined, step);
+    // A key or button that seems to do nothing says why.
     if (next) this.openSession(next.id);
+    else this.say("No session is waiting.");
   }
 
   /** Opens the next or previous session of the open projects, in the Sessions list's order. */
@@ -1715,5 +1717,6 @@ export class Controller {
     const tab = this.activeTab();
     const next = nextSession(this.state.sessions ?? [], this.state.projects ?? [], tab?.kind === "session" ? tab.sessionId : undefined, step);
     if (next) this.openSession(next.id);
+    else this.say("No session is open.");
   }
 }

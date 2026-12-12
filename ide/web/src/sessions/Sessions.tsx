@@ -322,7 +322,11 @@ export function SessionsTool() {
         ) : !sessions ? (
           <Loading text="Loading sessions..." />
         ) : groups.length + others.length === 0 ? (
-          <Placeholder>{narrowing ? "No sessions match." : "No sessions"}</Placeholder>
+          narrowing ? (
+            <Placeholder>No sessions match.</Placeholder>
+          ) : (
+            <Empty title="No sessions yet">A session is Claude Code working in a project. Start one with New session, and it is listed here with its state.</Empty>
+          )
         ) : (
           <>
             {groups.map((g) => (
@@ -344,7 +348,7 @@ export function SessionsTool() {
                         <OwnerButton
                           small
                           variant="link"
-                          disabledReason={closed && !known ? "Open its folder with Open folder..." : undefined}
+                          disabledReason={closed && !known ? "Open its folder from Projects" : undefined}
                           busyLabel={!app.readOnly && !closed ? "Reading..." : undefined}
                           onClick={() => known && void app.reopenProject(known)}
                         >

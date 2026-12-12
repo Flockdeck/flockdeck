@@ -136,3 +136,18 @@ test("a helper with a worktree of its own has Review branch beside Open session"
   await settled(() => review.click());
   assert.equal(app.state.reviewCheckout, "/w/fix");
 });
+
+test("a helper's ask says how many more wait, and where asking is turned off", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const ask = (id: string) => ({ id, parentId: lead.id, parent: "Lead", projectId: p.id, task: `task ${id}`, worktree: "", role: "worker" });
+  host.team = { helpers: [], pending: [ask("q1"), ask("q2"), ask("q3")] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(SpawnAsk, {})));
+  t.after(() => view.unmount());
+  await until(() => /task q1/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /2 more helpers wait for an answer after this one\./);
+  assert.match(view.root.textContent!, /turn off Ask before a session starts a helper in Settings, This project/);
+});
