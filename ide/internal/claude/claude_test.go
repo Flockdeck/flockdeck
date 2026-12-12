@@ -959,7 +959,7 @@ func TestAMissingClaudeSaysToInstallAndRestart(t *testing.T) {
 	f.o.Program = filepath.Join(t.TempDir(), "no-claude-here")
 	_, err := f.program(context.Background())
 	var e *proto.Error
-	if !errors.As(err, &e) || e.Code != proto.CodeClaude || !strings.Contains(e.Message, "Install it, then restart Flockdeck.") {
+	if !errors.As(err, &e) || e.Code != proto.CodeClaude || !strings.Contains(e.Message, "Install it from "+SetupURL+", then restart Flockdeck.") {
 		t.Fatalf("program() = %v", err)
 	}
 }

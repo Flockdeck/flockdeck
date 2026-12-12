@@ -36,10 +36,10 @@ test("signing in needs no project, and closing the tab ends its terminal", async
 
 test("h-signin: a remote window signing in is on the last step of setup", () => {
   const signingIn = openTab(openTab(emptyLayout(), { kind: "signinHelp" }), { kind: "signin" });
-  assert.equal(setupStep(true, signingIn), "Setup: step 5 of 5");
+  assert.equal(setupStep(true, signingIn), "Last setup step: sign in to Claude");
   // On the machine itself there was no shell setup to count.
   assert.equal(setupStep(false, signingIn), undefined);
-  // "Done, open a project" closes the tab, and setup is over.
+  // Done closes the tab once signed in, and setup is over.
   assert.equal(setupStep(true, openTab(emptyLayout(), { kind: "projects" })), undefined);
   assert.equal(setupStep(true, emptyLayout()), undefined);
 });

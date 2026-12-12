@@ -7,6 +7,10 @@ import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
 import { useSelect } from "./store.ts";
 import { useUnsaved } from "../files/held.ts";
+import { severalRepos } from "../repos/repos.ts";
+import { plural } from "./text.ts";
+import { notGitText } from "../sessions/model.ts";
+import type { Repo } from "../../../proto/ts/proto.ts";
 import { GroupTab, MergedTab, panelDomId, TabHeading, tabDomId } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
@@ -93,15 +97,25 @@ function TabBody({ tab }: { tab: Tab }) {
   }
 }
 
+/** What a new session in this folder gets, by what the folder is; "" while it is read. */
+export function folderKindText(status: unknown, repos: readonly Repo[] | undefined): string {
+  if (severalRepos(repos)) return `This folder holds ${plural(repos.length, "repository", "repositories")}. A new session works on its own branch of the one you pick.`;
+  if (status === "nogit") return notGitText;
+  if (typeof status === "object") return "A new session gets its own branch and worktree, so sessions do not overwrite each other.";
+  return "";
+}
+
 function NoSessions() {
   const app = useApp();
-  useAppPick("projectId", "conn", "projects");
+  const { status, repos } = useAppPick("projectId", "conn", "projects", "status", "repos");
   const none = useSelect(app.store, (st) => !(st.sessions ?? []).some((s) => s.projectId === st.projectId));
   const keys = useKeys();
   return (
     <div class="centre">
       <b>{none ? `No sessions in ${app.project?.name}` : "No tab is open"}</b>
       <span class="muted">Start Claude, resume an earlier conversation, or open a file.</span>
+      {/* What the folder is decides what a new session can be given. */}
+      {none && <span class="muted">{folderKindText(status, repos)}</span>}
       <div class="actions">
         <OwnerButton
           variant="primary"

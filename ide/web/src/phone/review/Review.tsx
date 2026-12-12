@@ -26,7 +26,7 @@ import { PullModeNote } from "../../changes/PullModeNote.tsx";
 import { OperationCard } from "../../changes/OperationCard.tsx";
 import { commitBlocked, commitLabel, noChangesText } from "../../changes/git.ts";
 import { underWay } from "../../gitlog/ops.ts";
-import { noProjectText } from "../start/rules.ts";
+import { NoProject } from "../start/NoProject.tsx";
 import { Opener, useOpen } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
@@ -66,7 +66,7 @@ export function Review(p: { onOpen: (path: string) => void; show?: string | unde
   const opener = (t: Tab) => (t.kind === "conflict" || t.kind === "compareRef" || t.kind === "compareBranches" ? setShown(t) : app.open(t));
 
   let body;
-  if (!app.project) body = <Placeholder>{noProjectText(app.watchOnly)}</Placeholder>;
+  if (!app.project) body = <NoProject />;
   else if (app.grouped()) body = <PhoneAllChanges key={projectId} onOpen={p.onOpen} />;
   else if (noGit) body = <Placeholder>This folder is not a git repository</Placeholder>;
   else if (!status || status === "nogit") body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;

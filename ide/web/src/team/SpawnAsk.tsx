@@ -28,6 +28,7 @@ function Ask({ ask }: { ask: SpawnRequest }) {
         </>
       }
     >
+      <p class="muted">A helper is another Claude session. It works on this task, and its answer goes back to "{ask.parent}".</p>
       <dl class="facts">
         <dt>Task</dt>
         <dd class="spawn-task">{ask.task}</dd>

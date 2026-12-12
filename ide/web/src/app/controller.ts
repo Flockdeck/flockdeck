@@ -1,7 +1,7 @@
 // Window state and the actions that change it.
 import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
-import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
+import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
 import type { TodoScope } from "../todo/model.ts";
@@ -122,8 +122,8 @@ export interface State {
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
   signinTerm: string | undefined;
-  /** Whether claude on the host is signed in, once asked; undefined while unknown. */
-  claudeSignedIn: boolean | undefined;
+  /** Whether Claude Code is installed on the host and signed in, once asked; undefined while unknown. */
+  claude: ClaudeStatus | undefined;
   dockActive: string | undefined;
   /** The project's run configurations. */
   runs: RunConfig[];
@@ -245,7 +245,7 @@ export class Controller {
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
-      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
@@ -1100,29 +1100,32 @@ export class Controller {
   }
 
   /** Whether claude.status was asked, or is being asked, since the last sign-in. */
-  #askedSignedIn = false;
+  #askedClaude = false;
 
   /**
-   * Asks the host once whether claude is signed in, and keeps the answer
-   * until a sign-in starts. claude answers from its stored sign-in, without
-   * the network. Not for a Watch device, which cannot sign in.
+   * Asks the host once whether Claude Code is installed and signed in, and
+   * keeps the answer until a sign-in starts; again asks anew, as Check again
+   * does. claude answers from its stored sign-in, without the network. Not
+   * for a Watch device, which cannot install or sign in.
    */
-  async checkSignedIn(): Promise<void> {
-    if (this.#askedSignedIn || this.readOnly || this.watchOnly) return;
-    this.#askedSignedIn = true;
+  async checkClaude(again = false): Promise<ClaudeStatus | undefined> {
+    if ((this.#askedClaude && !again) || this.readOnly || this.watchOnly) return this.state.claude;
+    this.#askedClaude = true;
     try {
       const r = await this.transport.call("claude.status", {});
-      this.store.set({ claudeSignedIn: r.installed ? r.signedIn : undefined });
+      this.store.set({ claude: r });
+      return r;
     } catch {
-      // Unknown, so Sign in to Claude stays offered; asked again on the next screen.
-      this.#askedSignedIn = false;
+      // Unknown, so nothing is said to block; asked again on the next screen.
+      this.#askedClaude = false;
+      return undefined;
     }
   }
 
   /** The CLI's own sign-in in a terminal, and the steps. */
   async signIn(): Promise<void> {
-    this.#askedSignedIn = false;
-    this.store.set({ claudeSignedIn: undefined });
+    this.#askedClaude = false;
+    this.store.set({ claude: undefined });
     this.open({ kind: "signinHelp" });
     this.open({ kind: "signin" });
     if (this.state.signinTerm || this.readOnly) return;

@@ -3,6 +3,7 @@ import { Loading, StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
+import { raiseText } from "../../devices/model.ts";
 import { reason, roster, usageLine } from "./groups.ts";
 import { useStore } from "../../app/store.ts";
 import { clashText, sessionClashes } from "../../trees/forecast.ts";
@@ -40,10 +41,20 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
       )}
       {groups.length === 0 && (
         <div class="phone-page">
-          <b>No sessions</b>
+          {projects.length === 0 ? (
+            <>
+              <b>No project is open on {app.machine}</b>
+              <p class="muted">{app.watchOnly ? raiseText(app.machine) : "Open a folder of code in Start, and its sessions are listed here."}</p>
+            </>
+          ) : (
+            <>
+              <b>No sessions</b>
+              <p class="muted">A session is Claude Code working in a project. Start one, and it is listed here with its state.</p>
+            </>
+          )}
           {!app.watchOnly && (
             <Button variant="primary" onClick={p.onStart}>
-              New session
+              {projects.length === 0 ? "Open a project" : "New session"}
             </Button>
           )}
         </div>

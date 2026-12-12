@@ -101,14 +101,14 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
           </>
         ) : (
           <>
-            <p role="status">This code has expired.</p>
+            <p role="status">This link has expired.</p>
             <Button variant="primary" busyLabel={busy === "grant" ? "Making..." : undefined} onClick={again}>
-              New code
+              New link
             </Button>
           </>
         )}
         {error && <ErrorText>{error}</ErrorText>}
-        <p class="muted">Anyone with this link can ask to pair. Do not paste it into a terminal.</p>
+        <p class="muted">Anyone with this link can ask to pair, so send it only to your own device.</p>
       </Dialog>
     );
   }
@@ -143,6 +143,11 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         </>
       }
     >
+      {ask.kind === "link" && (
+        <p>
+          A one-time link, and a QR code, for your phone or another computer to pair with {app.machine}. Once you check its safety code, it can watch your sessions, and you can make it an Owner.
+        </p>
+      )}
       {ask.kind === "owner" && <p>It will be able to type in terminals, run commands, change files and grant access to others.</p>}
       {ask.kind === "verify" && <p>It will be able to watch.</p>}
       {device && (

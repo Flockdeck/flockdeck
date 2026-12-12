@@ -598,33 +598,44 @@ button.status-item.is-bad {
   font-size: var(--fs-section);
 }
 /* New session: 120 px muted labels beside fields of up to 640 px. */
-.new-session > .field {
+:is(.new-session, .new-options) > .field {
   display: grid;
   grid-template-columns: 120px minmax(0, 640px);
   gap: var(--s-4) var(--s-12);
   align-items: start;
 }
-.new-session > .field > * {
+:is(.new-session, .new-options) > .field > * {
   grid-column: 2;
   justify-self: start;
 }
-.new-session > .field > .field-label {
+:is(.new-session, .new-options) > .field > .field-label {
   grid-column: 1;
   grid-row: 1;
   padding-top: var(--s-4);
   color: var(--mu);
   font-weight: 400;
 }
-.new-session > .field > .input {
+:is(.new-session, .new-options) > .field > .input {
   width: min(320px, 100%);
 }
-.new-session > .field > textarea.input,
-.new-session > .field > .runs {
+:is(.new-session, .new-options) > .field > textarea.input,
+:is(.new-session, .new-options) > .field > .runs {
   width: 100%;
 }
 .new-session > .actions,
-.new-session > .field-error {
+.new-session > .field-error,
+.new-session > .hint,
+.new-options > summary {
   margin-left: calc(120px + var(--s-12));
+}
+/* Name, role, model, mode and effort, folded under Options. */
+.new-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-12);
+}
+.new-options > summary {
+  cursor: pointer;
 }
 .new-session textarea {
   resize: vertical;
@@ -1281,7 +1292,7 @@ button.status-item.is-offscreen {
 .new-session .hint {
   font-size: var(--fs-label);
 }
-.new-session > .field > .runs {
+:is(.new-session, .new-options) > .field > .runs {
   max-width: 640px;
   padding: var(--s-4) var(--s-8);
 }

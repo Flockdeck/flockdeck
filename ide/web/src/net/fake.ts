@@ -107,6 +107,8 @@ export class FakeHost {
   /** What claude.status says of the sign-in, and how often it was asked. */
   signedIn: boolean | undefined = true;
   claudeAsked = 0;
+  /** Whether claude.status finds Claude Code on the host. */
+  claudeInstalled = true;
   /** The most entries files.tree lists of a folder before it says the rest are left out. */
   treeLimit = Infinity;
   /** Projects whose folder was deleted from the disk under them. */
@@ -1133,7 +1135,7 @@ export class FakeHost {
       }
       case "claude.status":
         this.claudeAsked++;
-        return { installed: true, version: "2.1.300", signedIn: this.signedIn };
+        return this.claudeInstalled ? { installed: true, version: "2.1.300", signedIn: this.signedIn } : { installed: false };
       case "checks.get":
         return this.checks;
       case "checks.allow":

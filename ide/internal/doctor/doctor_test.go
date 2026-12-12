@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -174,6 +175,17 @@ func TestACheckThatDoesNotAnswerIsReportedAndTheRestKeepTheirOrder(t *testing.T)
 	expect(t, lines, []line{{proto.DoctorOK, "2.47.1"}, {proto.DoctorWarn, "did not answer"}, {proto.DoctorOK, "on"}})
 	if lines[1].Name != "Stuck" {
 		t.Errorf("the late check's line is named %q", lines[1].Name)
+	}
+}
+
+func TestClaudeFixesNameTheInstallPageAndTheSignInCommand(t *testing.T) {
+	missing := Claude{fakeClaude{}}.Run(context.Background())
+	if len(missing) != 1 || !strings.Contains(missing[0].Fix, claude.SetupURL) {
+		t.Errorf("missing Claude Code's fix is %q", missing[0].Fix)
+	}
+	out := Claude{fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no()}}.Run(context.Background())
+	if len(out) != 2 || !strings.Contains(out[1].Fix, "claude auth login") {
+		t.Errorf("signed out's fix is %q", out[len(out)-1].Fix)
 	}
 }
 
