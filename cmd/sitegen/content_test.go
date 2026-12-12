@@ -255,7 +255,7 @@ func TestRemoteIsDescribedAsAnAddOnNotATunnel(t *testing.T) {
 	_, pages := generate(t)
 	banned := []string{"from anywhere", "remote access", "no ports", "no port ", "vpn", "tunnel", "terminal traffic", "reaches only flockdeck", "no remote control", "no shell access",
 		"remote desktop", "remote support", "remote assistance", "remote-assistance", "bypass"}
-	for _, name := range []string{"index.html", "trust.html", "privacy.html", "refunds.html", "terms.html"} {
+	for _, name := range []string{"index.html", "how-it-works.html", "trust.html", "privacy.html", "refunds.html", "terms.html"} {
 		l := strings.ToLower(strings.Join(strings.Fields(pages[name]), " "))
 		if name == "terms.html" {
 			// The one negating sentence.
@@ -309,5 +309,45 @@ func TestThePrivacyPolicyDescribesTheRelayAsItIs(t *testing.T) {
 	}
 	if !strings.Contains(pages["terms.html"], "<code>flockdeck remote remove</code>") {
 		t.Error("terms.html does not say a computer can be removed with flockdeck remote remove")
+	}
+}
+
+// How it works walks the workflow in order, one heading a step, naming what
+// you press, and every page links to it from its header and its footer.
+func TestHowItWorksWalksTheWorkflowAndEveryPageLinksIt(t *testing.T) {
+	_, pages := generate(t)
+	page := strings.Join(strings.Fields(pages["how-it-works.html"]), " ")
+	at := 0
+	for _, step := range []string{
+		"Open a folder of repositories",
+		"Start sessions in their own worktrees",
+		"Follow them in Sessions and Needs you",
+		"Answer a prompt from the desktop or your phone",
+		"Review the branch",
+		"Merge, then tidy up",
+		"Pair your phone by QR code or email",
+	} {
+		i := strings.Index(page[at:], ">"+step+"</h2>")
+		if i < 0 {
+			t.Errorf("how-it-works.html has no step %q after the one before", step)
+			continue
+		}
+		at += i
+	}
+	for _, name := range []string{"Choose folder...", "New worktree", "Next waiting", "Allow", "Deny", "Review its branch", "Ask for changes...", "End session...", "Remove worktree...", "Pair a device", "Compare codes, then make Owner..."} {
+		if !strings.Contains(page, "<strong>"+name+"</strong>") {
+			t.Errorf("how-it-works.html does not name %q", name)
+		}
+	}
+	if strings.Contains(page, "<img") {
+		t.Error("how-it-works.html has a picture; it has no current screenshots to show")
+	}
+	for name, html := range pages {
+		if !strings.HasSuffix(name, ".html") {
+			continue
+		}
+		if n := strings.Count(html, `href="how-it-works.html"`); n < 2 {
+			t.Errorf("%s links How it works %d times, want the header and the footer", name, n)
+		}
 	}
 }

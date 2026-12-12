@@ -52,6 +52,7 @@
   {{if .Path}}<a class="wordmark" href="./">{{mark}}Flockdeck</a>{{else}}<span class="wordmark">{{mark}}Flockdeck</span>{{end}}
   <nav aria-label="Site">
     <a href="{{.Home}}#what">Features</a>
+    <a href="how-it-works.html"{{if eq .Path "how-it-works.html"}} aria-current="page"{{end}}>How it works</a>
     <a href="{{.Home}}#remote">Remote</a>
     <a href="{{.Home}}#install">Install</a>
     <a href="{{.Home}}#faq">FAQ</a>
@@ -80,6 +81,7 @@
        <span class="foot-note">Flockdeck is free, with its source available for noncommercial use.</span></p>
     <nav aria-label="Footer">
       <a href="{{.Home}}#install">Install</a>
+      <a href="how-it-works.html"{{if eq .Path "how-it-works.html"}} aria-current="page"{{end}}>How it works</a>
       <a href="{{.Home}}#remote">Flockdeck Remote</a>
       <a href="{{.Home}}#faq">FAQ</a>
       <a href="https://docs.flockdeck.ai/">Docs</a>
