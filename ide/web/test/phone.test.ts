@@ -725,7 +725,7 @@ test("Open the desktop layout on a phone has a way back: Phone layout in the sta
   const app = new Controller(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
-  const more = await mount(h(App.Provider, { value: app }, h(More, {})));
+  const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
   t.after(() => more.unmount());
   await settled(() => [...more.root.querySelectorAll("button")].find((b) => b.textContent!.includes("Open the desktop layout"))!.click());
   assert.equal(app.state.fullIde, true);

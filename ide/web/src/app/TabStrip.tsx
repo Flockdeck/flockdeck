@@ -71,6 +71,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Sign in to Claude" };
     case "signinHelp":
       return { title: "Help" };
+    case "whatsNew":
+      return { title: "What's new" };
     case "trees":
       return { title: "Worktrees" };
     case "conflict":

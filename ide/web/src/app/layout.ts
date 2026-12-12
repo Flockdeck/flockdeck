@@ -10,6 +10,7 @@ export type Tab =
   | { kind: "projects" }
   | { kind: "signin" }
   | { kind: "signinHelp" }
+  | { kind: "whatsNew" }
   | { kind: "trees" }
   | { kind: "team" }
   | { kind: "runs" }

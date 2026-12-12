@@ -62,6 +62,11 @@ export function Help() {
           Open help
         </a>
       </Row>
+      <Row label="What's new" help="The release notes of the version this computer runs">
+        <Button small onClick={() => app.showWhatsNew()}>
+          Open
+        </Button>
+      </Row>
       <Row label="Host log">
         <Button small onClick={() => app.open({ kind: "log" })}>
           Open

@@ -10,6 +10,7 @@ import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { Announcer } from "./announce.tsx";
+import { WhatsNewNotice } from "../whatsnew/WhatsNew.tsx";
 import { actionFor, doubleShift, focusOf } from "./shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
 import { EditorArea } from "./EditorArea.tsx";
@@ -214,6 +215,7 @@ export function Shell() {
       <Disconnected />
       <Toast />
       <Announcer />
+      <WhatsNewNotice />
       <DebugKeys />
     </div>
   );

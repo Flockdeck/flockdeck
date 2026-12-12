@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jmwri/flockdeck/docs/releases"
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/ide/internal/checks"
@@ -47,6 +48,7 @@ import (
 	meter "github.com/jmwri/flockdeck/ide/internal/usage"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/internal/webui"
+	"github.com/jmwri/flockdeck/ide/internal/whatsnew"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
@@ -425,6 +427,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	checked.Updater = hostUpdates{updater: updater, settings: prefs.Get}
 	checked.Workspace = workspace{list: func() ([]proto.Project, error) { return projects.List(), nil }}
 	doctor.Register(host, version, checked)
+	whatsnew.Register(host, version, whatsnew.Files{FS: releases.Notes})
 	go hostctl.Daily(ctx, updater,
 		func() bool { s, _ := prefs.Get(); return s.UpdateCheck },
 		func(v string) {

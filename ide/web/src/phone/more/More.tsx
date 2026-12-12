@@ -20,7 +20,7 @@ const describe = (d: Device, self: string | undefined) =>
     .filter(Boolean)
     .join(", ");
 
-export function More() {
+export function More(p: { onWhatsNew: () => void }) {
   const app = useApp();
   useAppPick("conn");
   const remote = useContext(RemoteContext);
@@ -77,6 +77,14 @@ export function More() {
 
       <h2 class="phone-section">{app.machine}</h2>
       {owner && <UpdateRow />}
+      <button type="button" class="phone-row" onClick={p.onWhatsNew}>
+        <StateDot state="idle" />
+        <span class="phone-row-text">
+          <b>What's new</b>
+          <span class="muted">the release notes of the version {app.machine} runs</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
       <button type="button" class="phone-row" onClick={() => app.store.set({ fullIde: true })}>
         <StateDot state="idle" />
         <span class="phone-row-text">
