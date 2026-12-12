@@ -220,3 +220,21 @@ func TestSearchLeavesOutARepositoryGitCannotList(t *testing.T) {
 		t.Errorf("the other repositories are not listed: %v", res.Paths)
 	}
 }
+
+// On a file system that ignores case, a repository named in another case is
+// the one found there, named as it is on disk.
+func TestARepositoryNamedInAnotherCaseIsNamedAsOnDisk(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	if _, err := os.Lstat(filepath.Join(root, "API")); err != nil {
+		t.Skip("this file system tells case apart")
+	}
+	for repo, want := range map[string]string{"API": "api", "Libs/SHARED": "libs/shared", "web": "web"} {
+		got, err := CanonicalRepo(root, repo)
+		if err != nil || got != want {
+			t.Errorf("CanonicalRepo(%q) = %q, %v; want %q", repo, got, err, want)
+		}
+		if dir, err := RepoDir(root, repo); err != nil || dir != filepath.Join(root, filepath.FromSlash(want)) {
+			t.Errorf("RepoDir(%q) = %q, %v", repo, dir, err)
+		}
+	}
+}

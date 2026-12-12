@@ -1,6 +1,7 @@
 package vcs
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -287,4 +288,42 @@ func resolveOr(t *testing.T, resolve func(proto.CheckoutParams) (string, error),
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// Where case is ignored, a repository named in another case is answered
+// and reported by its name on disk, as vcs.repos lists it.
+func TestARepositoryNamedInAnotherCaseIsAnsweredByItsOwnName(t *testing.T) {
+	root, c := multiRepoServer(t)
+	if _, err := os.Lstat(filepath.Join(root, "API")); err != nil {
+		t.Skip("this file system tells case apart")
+	}
+	var changed []proto.CheckoutParams
+	c.OnFrame = func(f proto.Frame) {
+		var n proto.Notification
+		var p proto.CheckoutParams
+		if f.Type == proto.FrameControl && json.Unmarshal(f.Payload, &n) == nil && n.Event == "vcs.changed" && json.Unmarshal(n.Data, &p) == nil {
+			changed = append(changed, p)
+		}
+	}
+	var list proto.WorktreeList
+	if e := c.Call("vcs.worktrees.list", proto.RepoParams{ProjectID: "p", Repo: "API"}, &list); e != nil || len(list.Worktrees) != 1 || list.Worktrees[0].Repo != "api" {
+		t.Fatalf("API's worktrees: %+v, %v", list.Worktrees, e)
+	}
+	var tree proto.Worktree
+	if e := c.Call("vcs.worktrees.create", proto.WorktreeCreateParams{RepoParams: proto.RepoParams{ProjectID: "p", Repo: "Libs/Shared"}, Branch: "topic"}, &tree); e != nil || tree.Repo != "libs/shared" {
+		t.Fatalf("the worktree made: %+v, %v", tree, e)
+	}
+	write(t, filepath.Join(root, "web"), "app.ts", "export {}\n")
+	web := proto.CheckoutParams{ProjectID: "p", Repo: "WEB"}
+	if e := c.Call("vcs.commit", proto.CommitParams{PathsParams: proto.PathsParams{CheckoutParams: web, Paths: []string{"app.ts"}}, Message: "app"}, nil); e != nil {
+		t.Fatal(e)
+	}
+	if len(changed) == 0 {
+		t.Fatal("no vcs.changed")
+	}
+	for _, p := range changed {
+		if p.Repo != "libs/shared" && p.Repo != "web" {
+			t.Errorf("vcs.changed named %q", p.Repo)
+		}
+	}
 }

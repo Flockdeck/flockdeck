@@ -918,7 +918,13 @@ func TestAHelpersWorktreeIsOfARepositoryOfTheFolder(t *testing.T) {
 	if err != nil || got.Repo != "libs/shared" || got.Checkout != "" || got.NewBranch != "touched" {
 		t.Fatalf("after touching files: %+v, %v", got.CheckoutParams, err)
 	}
-	if got, err := spawn(parent, SpawnArgs{Worktree: "named", Repo: "api"}); err != nil || got.Repo != "api" {
+	// Where case is ignored, a repository named in another case is named
+	// as it is on disk.
+	name := "api"
+	if _, err := os.Lstat(filepath.Join(root, "API")); err == nil {
+		name = "API"
+	}
+	if got, err := spawn(parent, SpawnArgs{Worktree: "named", Repo: name}); err != nil || got.Repo != "api" {
 		t.Fatalf("with a repository named: %+v, %v", got.CheckoutParams, err)
 	}
 	if got, err := spawn(parent, SpawnArgs{Repo: "api"}); err != nil || got.Repo != "" || got.Checkout != root {
