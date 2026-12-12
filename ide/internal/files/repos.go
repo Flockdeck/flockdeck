@@ -1,6 +1,7 @@
 package files
 
 import (
+	"context"
 	"os"
 	"path"
 	"path/filepath"
@@ -97,13 +98,17 @@ var notRepoFolders = map[string]bool{
 // looked inside: a nested clone, a linked worktree (its .git is a file) and
 // a submodule are left to the repository that holds them. Hidden folders and
 // those in notRepoFolders are passed over.
-func Repos(root string) []proto.Repo {
+func Repos(root string) []proto.Repo { return ReposUntil(context.Background(), root) }
+
+// ReposUntil is Repos, given up when ctx ends: git is stopped and the walk
+// ends, with what was found by then.
+func ReposUntil(ctx context.Context, root string) []proto.Repo {
 	// git is asked only when a folder on the way up has a .git: starting it
 	// costs more than the whole walk below.
-	if gitAbove(root) && gitx.IsRepo(root) {
+	if gitAbove(root) && gitx.IsRepoUntil(ctx, root) {
 		return []proto.Repo{{Path: "", Branch: HeadBranch(root)}}
 	}
-	own, _ := checkoutsIn(root)
+	own, _ := checkoutsIn(ctx, root)
 	found := make([]proto.Repo, len(own))
 	for i, rel := range own {
 		found[i] = proto.Repo{Path: rel, Branch: HeadBranch(filepath.Join(root, filepath.FromSlash(rel)))}
@@ -115,7 +120,7 @@ func Repos(root string) []proto.Repo {
 // finds repositories, as paths in dir, when dir holds no repository: a
 // worktree set's.
 func LinkedWorktrees(dir string) []string {
-	own, linked := checkoutsIn(dir)
+	own, linked := checkoutsIn(context.Background(), dir)
 	if len(own) > 0 {
 		return nil
 	}
@@ -126,11 +131,11 @@ func LinkedWorktrees(dir string) []string {
 // each a path in root, sorted: own are those whose .git is a folder,
 // repositories, and linked those whose .git is a file, linked worktrees and
 // submodules. Neither is looked inside.
-func checkoutsIn(root string) (own, linked []string) {
+func checkoutsIn(ctx context.Context, root string) (own, linked []string) {
 	read := 0
 	var walk func(dir, rel string, depth int)
 	walk = func(dir, rel string, depth int) {
-		if depth > repoDepth || len(own) >= maxRepos || read >= maxRepoDirs {
+		if depth > repoDepth || len(own) >= maxRepos || read >= maxRepoDirs || ctx.Err() != nil {
 			return
 		}
 		read++

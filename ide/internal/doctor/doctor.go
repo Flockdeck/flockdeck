@@ -32,7 +32,8 @@ const Timeout = 20 * time.Second
 
 // Run runs the checks side by side and returns their lines in the order the
 // checks were given. A check still running when ctx ends, or after Timeout,
-// is left behind and reported as not answering.
+// is reported as not answering. Each check stops when its ctx ends, stopping
+// any program it started, so nothing a report started outlives it.
 func Run(ctx context.Context, checks []Check) []proto.DoctorCheck {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
