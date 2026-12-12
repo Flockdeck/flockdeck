@@ -24,9 +24,16 @@
 }
 .phone-earlier {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-12);
+}
+/* A long title wraps, and on a narrow screen the buttons go below it. */
+.phone-earlier > span:first-child {
+  flex: 1 1 6em;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .phone-earlier-snippet {
   display: block;

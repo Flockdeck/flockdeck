@@ -203,3 +203,31 @@
 .phone-asking {
   display: contents;
 }
+/* A phone on its side has little height: the status line moves into the
+   header's row, and the tab bar keeps only a finger's height. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .phone {
+    --phone-tab-height: 44px;
+  }
+  .phone-status {
+    position: absolute;
+    top: env(safe-area-inset-top);
+    right: env(safe-area-inset-right);
+    align-items: center;
+    min-height: var(--target-phone);
+    padding-block: 0;
+    pointer-events: none;
+  }
+  .phone-head {
+    padding-right: 120px;
+  }
+  .phone-tabs button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s-4);
+  }
+  .phone-tab-count {
+    display: inline;
+  }
+}

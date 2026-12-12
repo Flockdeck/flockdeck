@@ -32,6 +32,10 @@ interface ClientOptions {
   backoff?: number[] | Delays;
   /** How long a replaced socket is given to answer what it was asked. */
   drainSeconds?: number;
+  /** After this long with nothing heard, retryNow asks the host whether the connection still works. */
+  quietSeconds?: number;
+  /** How long that question is given before the connection counts as lost. */
+  probeSeconds?: number;
 }
 
 /** A reconnect policy that is told how long each connection lasted. */
@@ -366,31 +370,50 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       replace: () => {
         if (link === current && !successor && !closed && state.status === "connected") dial(true);
       },
-      close: (unauthorized) => {
-        if (link.dead || closed) return;
-        drop(link);
-        // A successor that failed, or an old link that closed early, changes
-        // nothing: the current one carries on.
-        if (link === successor) {
-          successor = undefined;
-          return;
-        }
-        if (link !== current) return;
-        ended();
-        // A successor still on its way takes over as the connection.
-        if (successor) {
-          current = successor;
-          successor = undefined;
-          setState({ status: "connecting", attempt });
-          return;
-        }
-        if (unauthorized) return setState({ status: "unauthorized" });
-        const wait = Array.isArray(backoff) ? backoff[Math.min(attempt, backoff.length - 1)]! * 1000 : backoff.delay();
-        attempt++;
-        timer = setTimeout(open, wait);
-        setState({ status: "disconnected", attempt, lastSeen, retryAt: new Date(Date.now() + wait) });
-      },
+      close: (unauthorized) => lost(link, unauthorized),
     });
+  };
+
+  // A socket that closed, or that stopped answering and was given up on.
+  const lost = (link: Link, unauthorized: boolean) => {
+    if (link.dead || closed) return;
+    drop(link);
+    // A successor that failed, or an old link that closed early, changes
+    // nothing: the current one carries on.
+    if (link === successor) {
+      successor = undefined;
+      return;
+    }
+    if (link !== current) return;
+    ended();
+    // A successor still on its way takes over as the connection.
+    if (successor) {
+      current = successor;
+      successor = undefined;
+      setState({ status: "connecting", attempt });
+      return;
+    }
+    if (unauthorized) return setState({ status: "unauthorized" });
+    const wait = Array.isArray(backoff) ? backoff[Math.min(attempt, backoff.length - 1)]! * 1000 : backoff.delay();
+    attempt++;
+    timer = setTimeout(open, wait);
+    setState({ status: "disconnected", attempt, lastSeen, retryAt: new Date(Date.now() + wait) });
+  };
+
+  // A phone that slept can come back to a socket that looks open and is
+  // dead. Asking something cheap finds out; no answer in time ends it, and
+  // the connection starts again, reading everything afresh.
+  const probe = (link: Link) => {
+    let answered = false;
+    const late = setTimeout(() => {
+      if (answered || link !== current || link.dead) return;
+      link.socket.close();
+      lost(link, false);
+    }, (options.probeSeconds ?? 4) * 1000);
+    request(link, "projects.list", {}).then(
+      () => ((answered = true), clearTimeout(late)),
+      () => {},
+    );
   };
 
   const open = () => {
@@ -439,7 +462,9 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       return () => void set.delete(listener as (data: never) => void);
     },
     retryNow() {
-      if (state.status === "disconnected" || state.status === "unauthorized") open();
+      if (state.status === "disconnected" || state.status === "unauthorized") return open();
+      const quiet = Date.now() - (lastSeen?.getTime() ?? 0) >= (options.quietSeconds ?? 15) * 1000;
+      if (state.status === "connected" && current && !current.dead && !successor && quiet) probe(current);
     },
     close() {
       closed = true;

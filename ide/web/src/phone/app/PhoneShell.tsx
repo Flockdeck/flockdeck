@@ -34,6 +34,8 @@ import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
+import { roster } from "../sessions/groups.ts";
+import { followBack } from "./back.ts";
 import { visible } from "../../app/text.ts";
 import { EditedFiles } from "../../sessions/EditedFiles.tsx";
 import { worktreeName } from "../../team/model.ts";
@@ -64,6 +66,8 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   const { tab, screen, reviewFile } = useStore(nav);
 
   useWindow(app);
+  // The system's back gesture closes the screen that is open.
+  useEffect(() => followBack(nav, history, window), [nav]);
 
   const open = screen?.kind === "session" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // A session's project is the one Review and Files then show.
@@ -131,6 +135,8 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   const cards = screen?.kind === "session" && screen.cards === true;
   const setCards = (on: boolean) => open && nav.set({ screen: { kind: "session", sessionId: open.id, cards: on } });
   const asked = open ? openCount(requests, open.id) : 0;
+  // The session that has waited longest for an answer, after the one open.
+  const nextAsking = open && cards ? roster(sessions ?? []).find((g) => g.title === "Needs you")?.sessions.find((s) => s.id !== open.id && openCount(requests, s.id) > 0) : undefined;
 
   const [query, setQuery] = useState("");
   const file = screen?.kind === "file" ? screen : undefined;
@@ -174,7 +180,15 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   // A comparison opened from the Branches popup, over the screen it came from.
   else if (compared) body = <Histories first={compared} back="Back" onClose={() => setCompared(undefined)} onOpenFile={openFile} />;
   else if (open && cards)
-    body = <Cards key={open.id} session={open} onTerminal={() => setCards(false)} onBack={() => nav.set({ screen: undefined })} />;
+    body = (
+      <Cards
+        key={open.id}
+        session={open}
+        onTerminal={() => setCards(false)}
+        onBack={() => nav.set({ screen: undefined })}
+        next={nextAsking && { name: nextAsking.name, open: () => openSession(nextAsking.id) }}
+      />
+    );
   // A card that arrives does not take the terminal away while it is typed in.
   else if (open)
     body = (

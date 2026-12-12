@@ -417,6 +417,26 @@ Accessibility:
   button is at least 44 px, and Branch on a session row starts its name
   with Branch.
 
+Phone:
+
+- With a session's cards answered, Next opens the session that has waited
+  longest for an answer, with its cards.
+- What is typed to Claude, and a new session's first message, are kept on
+  the phone until they are sent, so they are still there when the browser
+  reloads a page it put in the background.
+- A page brought back after a quiet spell checks that its connection still
+  answers. One that died without closing, as after the phone slept, is
+  replaced at once, and the page reads everything again.
+- The back gesture or button closes the screen that is open, such as a
+  session or a branch, instead of leaving the page.
+- Added to the home screen, the icon shows the number of sessions waiting.
+  The icon fills its square on iPhone and takes the launcher's shape on
+  Android, and the dark page runs under the status bar.
+- A phone on its side keeps more of the screen: the status line moves into
+  the header's row and the tab bar is lower.
+- At 320 px an earlier conversation's long title wraps, with Resume, Fork
+  and Export below it.
+
 ## v1.0.13 (12 December 2026)
 
 Sessions:

@@ -20,7 +20,13 @@ const now = () => clock(new Date(), true);
 // say so when it comes back.
 const seenBy = new WeakMap<object, Set<string>>();
 
-export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void }) {
+/** Another session with cards to answer, and the way to it. */
+export interface NextAsking {
+  name: string;
+  open: () => void;
+}
+
+export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void; next?: NextAsking }) {
   const app = useApp();
   const { requests, answers } = useAppPick("requests", "answers", "conn");
   let seen = seenBy.get(app);
@@ -70,6 +76,12 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
         {open > 0 && !app.watchOnly && <p class="muted">You can also answer it there.</p>}
       </div>
       {asksQuestion && !app.watchOnly && <p class="muted">To type your own answer, or answer several questions, use the terminal.</p>}
+      {/* With this session answered, the next one asking is a tap away. */}
+      {open === 0 && p.next && !app.watchOnly && (
+        <Button variant="primary" onClick={p.next.open}>
+          {`Next: ${p.next.name} is asking`}
+        </Button>
+      )}
       {open === 0 && (
         <Button onClick={p.onBack}>
           Back to sessions
