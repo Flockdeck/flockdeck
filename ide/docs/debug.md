@@ -93,7 +93,13 @@ arguments. The launch is `runtimeExecutable` the first word and
 as `output` events and is written to the terminal like a logpoint's, and
 `autoAttachChildProcesses`. `outFiles` and `resolveSourceMapLocations` name
 the checkout, not `node_modules`, so a breakpoint in a TypeScript file is
-placed through the source maps. One test of a node --test or vitest
+placed through the source maps. `__workspaceFolder` names the checkout too:
+js-debug matches source maps against `resolveSourceMapLocations` as globs
+and escapes only that folder, so a checkout in a folder such as `app (2)`
+or `[work]` is read as it is named. A breakpoint in a script not yet loaded
+is answered as not verified; js-debug's `breakpoint` event says when it is
+placed, and the window shows it placed from then. The launch has a minute
+to be answered, where Delve, which builds the program first, has ten. One test of a node --test or vitest
 configuration is debugged with the configuration's own options and
 reporter, a name pattern for the test alone, and its file; vitest runs from
 the project's `node_modules`.
