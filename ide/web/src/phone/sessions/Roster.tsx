@@ -9,6 +9,7 @@ import { useStore } from "../../app/store.ts";
 import { clashText, sessionClashes } from "../../trees/forecast.ts";
 import { useTeam } from "../../team/state.ts";
 import { teamText } from "../team/model.ts";
+import { useMoved } from "../app/hold.ts";
 
 export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[]) => void; onStart: () => void; onTeam: () => void }) {
   const app = useApp();
@@ -16,9 +17,14 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
   const [only, setOnly] = useState<string>();
   const forecast = useStore(app.forecast.store);
   const helpers = useTeam()?.helpers ?? [];
-  if (!sessions) return <Loading text="Connecting..." />;
   const filter = projects.some((x) => x.id === only) ? only : undefined;
-  const groups = roster(sessions, filter);
+  const groups = roster(sessions ?? [], filter);
+  // A session that changes state moves to another group. A tap that lands
+  // just after is held: it was meant for the row that was there. A key
+  // press is not, as it acts on the row that has the focus.
+  const moved = useMoved(groups.map((g) => `${g.title}:${g.sessions.map((s) => s.id).join(",")}`).join("\n"));
+  const tap = (e: MouseEvent, go: () => void) => (moved && e.detail > 0 ? undefined : go());
+  if (!sessions) return <Loading text="Connecting..." />;
   return (
     <>
       {projects.length > 1 && (
@@ -64,7 +70,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
           <h2 class="phone-heading">{g.title}</h2>
           {g.sessions.map((s) => (
             <div key={s.id} class="phone-row-pair">
-              <button type="button" class="phone-row" data-focus-key={s.id} onClick={() => p.onOpen(s.id)}>
+              <button type="button" class="phone-row" data-focus-key={s.id} onClick={(e) => tap(e, () => p.onOpen(s.id))}>
                 <StateDot state={dot(s)} />
                 <span class="phone-row-text">
                   <b>
@@ -76,7 +82,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
                 </span>
                 <span aria-hidden="true">›</span>
               </button>
-              <button type="button" class="phone-row-side" data-focus-key={`${s.id} branch`} aria-label={`Branch: what ${s.name} did`} onClick={() => p.onBranch(s.id, helpers.find((h) => h.sessionId === s.id)?.worktrees)}>
+              <button type="button" class="phone-row-side" data-focus-key={`${s.id} branch`} aria-label={`Branch: what ${s.name} did`} onClick={(e) => tap(e, () => p.onBranch(s.id, helpers.find((h) => h.sessionId === s.id)?.worktrees))}>
                 Branch
               </button>
             </div>

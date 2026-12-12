@@ -1,7 +1,7 @@
 // Review on the phone: diff, commit, push, pull, and the merge of a
 // working tree's branch.
 import { Fragment } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -12,7 +12,7 @@ import { eachAtOnce } from "../../app/reads.ts";
 import { useChecks } from "../../review/use.ts";
 import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
-import { counts, diffLines } from "./diffLines.ts";
+import { changeMark, counts, diffLines, diffsToRead, namesChange } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
 import { StaleBehind, behindText, landFirstText, orderOf, orderText, stateText } from "../../trees/model.ts";
 import { useTrees } from "../../trees/actions.ts";
@@ -169,22 +169,44 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
   const s = typeof status === "object" ? status : undefined;
 
+  // Each file's diff is read again only when it may have changed: over the
+  // relay each read is a round trip. What its row said when it was read, and
+  // the files written to since.
+  const marks = useRef(new Map<string, string>());
+  const stale = useRef(new Set<string>());
+  useEffect(
+    () =>
+      app.transport.on("files.changed", (e) => {
+        if (e.projectId !== projectId) return;
+        for (const c of (typeof app.state.status === "object" ? app.state.status.changes : [])) if (e.paths.some((x) => namesChange(x, c.path))) stale.current.add(c.path);
+      }),
+    [projectId],
+  );
   useEffect(() => {
     if (!s || !p.fresh) return;
     let current = true;
+    const due = diffsToRead(s.changes, marks.current, stale.current);
     void (async () => {
       const read = new Map<string, DiffResult>();
       // Several at once: over the relay each is a round trip.
-      await eachAtOnce(s.changes, diffsAtOnce, async (c) => {
+      await eachAtOnce(due, diffsAtOnce, async (c) => {
         if (!current) return;
         try {
           read.set(c.path, await app.transport.call("vcs.diff", { projectId: projectId!, checkout, path: c.path, staged: false }));
+          marks.current.set(c.path, changeMark(c));
+          stale.current.delete(c.path);
         } catch {
           // the row is shown without a count
         }
       });
-      // In the list's order, whichever came back first.
-      if (current) setDiffs(Object.fromEntries(s.changes.flatMap((c) => (read.has(c.path) ? [[c.path, read.get(c.path)!]] : []))));
+      if (!current) return;
+      // In the list's order, whichever came back first; a file no longer listed goes.
+      for (const path of marks.current.keys()) if (!s.changes.some((c) => c.path === path)) marks.current.delete(path);
+      setDiffs((was) => {
+        const next = Object.fromEntries(s.changes.flatMap((c) => (read.has(c.path) ? [[c.path, read.get(c.path)!]] : was[c.path] ? [[c.path, was[c.path]!]] : [])));
+        // Nothing read and nothing gone: the rows are not drawn again.
+        return read.size === 0 && Object.keys(next).length === Object.keys(was).length ? was : next;
+      });
     })();
     return () => {
       current = false;

@@ -547,7 +547,7 @@ test("before its first connection a remote phone names the machine it is opening
   host.down = true;
   const app = deskController(createClient(host.connect, { backoff: [600_000] }), memoryStorage(), 400, "build-01");
   t.after(() => (app.dispose(), app.transport.close()));
-  const view = await mount(h(App.Provider, { value: app }, h(Connecting, {})));
+  const view = await mount(h(App.Provider, { value: app }, h(Connecting, null)));
   t.after(() => view.unmount());
   assert.equal(view.root.querySelector("b")?.textContent, "Connecting to build-01...");
 });
