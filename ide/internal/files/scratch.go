@@ -50,13 +50,47 @@ func (p *Projects) Folder(c proto.CheckoutParams) (string, error) {
 	return dir, nil
 }
 
-// folderFor is Folder for a request from c. Scratch files are an Owner's
-// notes, so a Watch device reads none of them.
-func (p *Projects) folderFor(c *api.Conn, q proto.CheckoutParams) (string, error) {
+// errScratchWatch refuses a Watch device the scratch files, which are an
+// Owner's notes.
+var errScratchWatch = api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read scratch files")
+
+// MayOpen refuses a Watch device the scratch checkout, for the methods that
+// take one without reading a file through MayRead.
+func MayOpen(c *api.Conn, q proto.CheckoutParams) error {
 	if q.Checkout == proto.ScratchCheckout && c.Role() != proto.RoleOwner {
-		return "", api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read scratch files")
+		return errScratchWatch
+	}
+	return nil
+}
+
+// folderFor is Folder for a request from c, which MayOpen allows.
+func (p *Projects) folderFor(c *api.Conn, q proto.CheckoutParams) (string, error) {
+	if err := MayOpen(c, q); err != nil {
+		return "", err
 	}
 	return p.Folder(q)
+}
+
+// inScratch reports whether path is the state directory's scratch folder or
+// inside it, however it is reached. A project rooted above the state
+// directory holds the folder as plain files.
+func inScratch(path string) bool {
+	scratch, ok := scratchFolderInfo()
+	if !ok {
+		return false
+	}
+	at, ok := resolve(path)
+	return !ok || under(at, scratch)
+}
+
+// scratchFolderInfo is the state directory's scratch folder, if it has one.
+func scratchFolderInfo() (os.FileInfo, bool) {
+	dir := protected.Load()
+	if dir == nil {
+		return nil, false
+	}
+	fi, err := os.Stat(filepath.Join(*dir, scratchFolder))
+	return fi, err == nil
 }
 
 // dropScratch removes the scratch files of a project that is no longer kept.
