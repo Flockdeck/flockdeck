@@ -6,6 +6,7 @@ import { useNewAddress } from "./newAddress.tsx";
 import { Button, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
 import { useAction } from "./action.ts";
 import { BreakpointDialog } from "../debug/BreakpointDialog.tsx";
+import { diffKeys } from "../review/keys.ts";
 import { debugSteps } from "../debug/debug.ts";
 import { copy } from "./bits.tsx";
 import { isMac, useApp, useAppPick } from "./ctx.ts";
@@ -168,6 +169,7 @@ const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
   ["Alt+Shift+drag", "Select a column, in the editor"],
   ...editorKeyList.map((k): [string, string] => [comboLabel(editorKeyOf(k, mac), mac), `${k.label}, in the editor`]),
   ["F6 / Shift+F6", "Next or previous part of the window"],
+  ...diffKeys(mac),
   ...debugSteps.map((s): [string, string] => [s.key, `${s.text}, while the debugger is paused`]),
 ];
 

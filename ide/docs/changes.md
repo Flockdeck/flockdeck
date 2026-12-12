@@ -436,6 +436,23 @@ Phone:
   the header's row and the tab bar is lower.
 - At 320 px an earlier conversation's long title wraps, with Resume, Fork
   and Export below it.
+- On the remote page, the back gesture returns from a desktop or a pairing
+  to the list of desktops.
+
+Review and merge:
+
+- Lockfiles, minified files, source maps and generated protocol buffer code
+  are listed in a branch's diff with their counts, folded, with Open it in
+  Compare. Their lines no longer use up the diff, so the files after a large
+  lockfile show their changes.
+- A long branch diff draws only the files in sight.
+- In a branch's diff, Ctrl+F7 and Ctrl+Shift+F7 (Cmd on a Mac) go to the
+  next and previous change, as in the conflict editor, and Alt+Down and
+  Alt+Up to the next and previous file. Each change is one Tab stop; Down
+  and Up move between its line numbers, where Enter starts a comment. The
+  keys are in the keyboard shortcuts list.
+- Confirm merge, which a session's Merge... opens, has the merge card:
+  Merge..., Ask for changes and, once merged, Remove worktree.
 
 ## v1.0.13 (12 December 2026)
 
