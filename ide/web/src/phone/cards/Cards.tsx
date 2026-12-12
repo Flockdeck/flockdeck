@@ -95,7 +95,8 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
  * A card in a live region that is on the page before its answer is, so a
  * screen reader reads the outcome when it replaces the buttons.
  */
-function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
+/** One request as a card, answered in place. Needs you on the desktop shows a session's permission prompt with it. */
+export function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
   return (
     <div class="req-live" aria-live="polite">
       <RequestBody {...p} />

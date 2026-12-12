@@ -67,6 +67,14 @@ Sessions:
 - An empty Sessions list says what a session is and how to start one.
 - A session from a closed project that cannot be reopened from Sessions
   says to open its folder from Projects.
+- Next waiting in Sessions shows how many sessions wait, and is dimmed,
+  with the reason, when none does.
+- Needs you answers a session's permission prompt in place, with Allow,
+  Deny and a reason, as the phone does. A Watch device still has Open.
+- Start session's reason for being unavailable is read out with the button
+  by a screen reader.
+- Start a team instead takes the first message typed for the new session
+  into the team's task.
 
 Editor and changes:
 
@@ -499,6 +507,9 @@ Phone:
 
 Review and merge:
 
+- Once a branch is merged from its card, Merge is no longer the main
+  action. The card offers End session... for the sessions still running
+  in that worktree, and Remove worktree... at once.
 - Lockfiles, minified files, source maps and generated protocol buffer code
   are listed in a branch's diff with their counts, folded, with Open it in
   Compare. Their lines no longer use up the diff, so the files after a large

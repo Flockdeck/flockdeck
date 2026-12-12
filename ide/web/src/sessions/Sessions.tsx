@@ -19,6 +19,7 @@ import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { clashText, sessionClashes } from "../trees/forecast.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { lazy } from "../app/lazy.tsx";
 import { ownerOnly } from "../devices/model.ts";
 
 interface RowHandlers {
@@ -269,6 +270,7 @@ export function SessionsTool() {
     .map((g) => ({ ...g, list: g.list.filter(shown) }))
     .filter((g) => g.list.length > 0);
   const counts = stateCounts(all);
+  const waitingNow = app.reachableWaiting().length;
   const finished = endable([...groups.flatMap((g) => g.list), ...others.flatMap((g) => g.list)]);
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);
@@ -283,8 +285,8 @@ export function SessionsTool() {
   return (
     <>
       <ToolHeader title="Sessions">
-        <Button small variant="link" onClick={() => app.nextWaiting(1)}>
-          Next waiting {keys("waitingNext")}
+        <Button small variant="link" disabledReason={waitingNow ? undefined : "No session is waiting"} onClick={() => app.nextWaiting(1)}>
+          Next waiting {waitingNow} {keys("waitingNext")}
         </Button>
       </ToolHeader>
       <div class="tool-bar tool-bar-start">
@@ -378,10 +380,13 @@ export function SessionsTool() {
   );
 }
 
+// The phone's card for a request, loaded the first time Needs you has a prompt to answer.
+const RequestCard = lazy(() => import("../phone/cards/Cards.tsx").then((m) => m.RequestCard));
+
 export function NeedsYou() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions = [], conn } = useAppPick("sessions", "conn");
+  const { sessions = [], conn, requests } = useAppPick("sessions", "conn", "requests");
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 10_000);
@@ -397,17 +402,26 @@ export function NeedsYou() {
         {list.length === 0 ? (
           <Empty title="Nothing needs you">Sessions waiting for you appear here.</Empty>
         ) : (
-          list.map((s, i) => (
-            <div class={i === 0 ? "card card-waiting" : "card"} key={s.id}>
-              <b>{s.name}</b>
-              <div class="needs-line">
-                {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
+          list.map((s, i) => {
+            // A permission prompt is answered here, as on the phone; a Watch device only opens the session.
+            const ask = app.watchOnly ? undefined : requests.find((r) => r.sessionId === s.id && r.outcome === "open" && r.kind === "permission");
+            return (
+              <div class={i === 0 ? "card card-waiting" : "card"} key={s.id}>
+                <b>{s.name}</b>
+                <div class="needs-line">
+                  {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
+                </div>
+                {ask && (
+                  <div class="cards needs-ask">
+                    <RequestCard moved={false} first request={ask} session={s} position={undefined} />
+                  </div>
+                )}
+                <Button small label={`Open ${s.name}`} onClick={() => app.openSession(s.id)}>
+                  Open
+                </Button>
               </div>
-              <Button small label={`Open ${s.name}`} onClick={() => app.openSession(s.id)}>
-                Open
-              </Button>
-            </div>
-          ))
+            );
+          })
         )}
         <p class="needs-note muted">
           {keys("waitingNext")} next, {keys("waitingPrev")} previous.

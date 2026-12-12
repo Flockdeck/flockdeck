@@ -877,12 +877,17 @@ button.status-item.is-bad {
 .dot-unknown {
   border-style: dashed;
 }
-.card-waiting .btn {
+.card-waiting > .btn {
   border-color: var(--on-y);
   color: var(--on-y);
 }
-.card .btn {
+.card > .btn {
   margin-top: var(--s-6);
+}
+/* A permission prompt answered in place is the phone's card, in its own colours. */
+.card > .needs-ask {
+  margin-top: var(--s-8);
+  color: var(--tx);
 }
 .card-waiting > .btn:first-of-type {
   background: var(--on-y);
