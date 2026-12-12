@@ -29,25 +29,73 @@ var steps = map[proto.Operation]struct{ continued, abort []string }{
 
 // operation is the operation under way in dir, or "" when there is none.
 func operation(ctx context.Context, dir string) proto.Operation {
-	// A rebase that replays a merge has MERGE_HEAD too, so it is asked first.
-	for _, state := range []string{"rebase-merge", "rebase-apply"} {
-		if gitPathExists(ctx, dir, state) {
-			return proto.OperationRebase
+	out, err := gitx.ReadOnly(ctx, dir, append([]string{"rev-parse"}, operationArgs()...)...)
+	if err != nil {
+		return ""
+	}
+	return operationFrom(ctx, dir, strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n"))
+}
+
+// operationArgs are the rev-parse options that ask where git keeps each of
+// operationMarks. Changes reads the operation with every status, so git is
+// asked once, with the status's other questions, and the marks are looked for
+// on disk.
+func operationArgs() []string {
+	args := []string{"--git-common-dir"}
+	for _, m := range operationMarks {
+		args = append(args, "--git-path", m.name)
+	}
+	return args
+}
+
+// operationFrom is the operation under way in dir, from git's answers to
+// operationArgs.
+func operationFrom(ctx context.Context, dir string, answers []string) proto.Operation {
+	if len(answers) < len(operationMarks)+1 {
+		return ""
+	}
+	at := func(p string) string {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
 		}
+		return p
 	}
-	if merging(ctx, dir) {
-		return proto.OperationMerge
+	exists := func(p string) bool {
+		_, err := os.Stat(p)
+		return err == nil
 	}
-	for op, head := range map[proto.Operation]string{proto.OperationCherryPick: "CHERRY_PICK_HEAD", proto.OperationRevert: "REVERT_HEAD"} {
-		if _, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", head); err == nil {
-			return op
+	// A repository that keeps its refs in reftable keeps CHERRY_PICK_HEAD
+	// and REVERT_HEAD in its tables, not as files: there git is asked.
+	reftable := exists(filepath.Join(at(answers[0]), "reftable"))
+	for i, m := range operationMarks {
+		if exists(at(answers[i+1])) {
+			return m.op
 		}
-	}
-	// Asked last: an operation that stopped during a bisect is the one to finish.
-	if bisecting(ctx, dir) {
-		return proto.OperationBisect
+		if m.ref && reftable {
+			if _, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", m.name); err == nil {
+				return m.op
+			}
+		}
 	}
 	return ""
+}
+
+// operationMarks are what git keeps in its folder while each operation is
+// under way, in the order they are looked for. A rebase that replays a merge
+// has MERGE_HEAD too, so it comes first; an operation that stopped during a
+// bisect is the one to finish, so the bisect comes last. ref marks a ref
+// rather than a file or folder of git's.
+var operationMarks = []struct {
+	op   proto.Operation
+	name string
+	ref  bool
+}{
+	{proto.OperationRebase, "rebase-merge", false},
+	{proto.OperationRebase, "rebase-apply", false},
+	{proto.OperationMerge, "MERGE_HEAD", true},
+	{proto.OperationCherryPick, "CHERRY_PICK_HEAD", true},
+	{proto.OperationRevert, "REVERT_HEAD", true},
+	{proto.OperationBisect, "BISECT_START", false},
 }
 
 func gitPathExists(ctx context.Context, dir, name string) bool {
