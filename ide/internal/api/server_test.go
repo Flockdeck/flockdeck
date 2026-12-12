@@ -413,6 +413,28 @@ func TestBroadcastReachesGreetedConnectionsOnly(t *testing.T) {
 	}
 }
 
+// An event about scratch files names them, and a diagnostic quotes their
+// words, so only Owner connections get it. Every other event reaches all.
+func TestAScratchEventReachesOwnersOnly(t *testing.T) {
+	s := New(Options{})
+	watch, _ := connect(t, s, proto.RoleWatch)
+	owner, _ := connect(t, s, proto.RoleOwner)
+	watch.hello()
+	owner.hello()
+	scratch := proto.CheckoutParams{ProjectID: "p", Checkout: proto.ScratchCheckout}
+	s.Broadcast("files.changed", proto.FilesChanged{CheckoutParams: scratch, Paths: []string{"secret.md"}})
+	s.Broadcast("lsp.diagnostics", proto.LSPFileDiagnostics{CheckoutParams: scratch, Path: "secret.md"})
+	s.Broadcast("files.changed", proto.FilesChanged{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Paths: []string{"main.go"}})
+	if f := watch.next(); bytes.Contains(f.Payload, []byte("secret.md")) || !bytes.Contains(f.Payload, []byte("main.go")) {
+		t.Errorf("the Watch connection got %s first", f.Payload)
+	}
+	for _, want := range []string{`"files.changed"`, `"lsp.diagnostics"`, "main.go"} {
+		if f := owner.next(); !bytes.Contains(f.Payload, []byte(want)) {
+			t.Errorf("the Owner got %s, want %s", f.Payload, want)
+		}
+	}
+}
+
 // A handler that panics is answered with an internal error, which keeps the
 // panic's text to the log, and the connection goes on answering.
 func TestAPanickingHandlerIsAnsweredAndTheConnectionLives(t *testing.T) {

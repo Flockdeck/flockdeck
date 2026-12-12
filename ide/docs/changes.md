@@ -50,8 +50,9 @@ Editor and changes:
 - Shelve and Unshelve put checked files, untracked ones included, or
   single hunks of a diff on a named shelf that Flockdeck keeps for the
   repository, outside it. The Shelf list in Changes brings a shelf back
-  with a three-way merge, shows its diff, and deletes it; a shelf that
-  meets conflicts is kept, and the files are named.
+  with a three-way merge, edits not yet staged included, shows its diff,
+  and deletes it. A shelf that merges cleanly goes from the list; one that
+  meets conflicts is kept, and its files show as conflicts to resolve.
 - Scratch files are notes and snippets that belong to a project but live
   outside its folder and git. Make one in any language from Search or the
   Scratches list at the foot of Files. They open with full editor
@@ -110,7 +111,10 @@ Helpers and worktrees:
   session row's Branch opens the first repository's branch, with a link to
   each of the others, and Review there opens the one shown. Each branch is
   reviewed and merged on its own, and removing the last of the set's
-  worktrees removes its folder.
+  worktrees removes its folder. A set stays whole if one of its
+  repositories is renamed or deleted later, and a branch name that clashes
+  with a branch in any of its repositories is refused before any worktree
+  is made.
 
 Projects with several repositories:
 
@@ -199,6 +203,10 @@ Desktop app:
   inside it. If the update cannot go in, the app is left as it was and
   the update stays ready for the next restart. A Mac install with the
   programs in a folder of their own updates as before.
+- On Linux and macOS an update renames each new program straight over
+  the old one, and `Flockdeck.app` swaps its `Contents` folder in one
+  step, so a crash or power cut while an update goes in leaves the old
+  version or the new one to start.
 - On a Mac the desktop app has a menu bar: Settings and Pair a device in
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
@@ -215,7 +223,8 @@ Checking the computer:
   its repositories and the language servers its languages need. It
   exits 1 when a check fails. `--json` prints the same report for
   support. The relay is the only computer it asks over the network, and
-  the report holds no token, credential or account email.
+  the report holds no token, credential or account email. It shows your
+  home folder as `~`.
 - Settings, Help and logs has Check this computer, which shows the same
   report for the host's computer. Only an Owner device sees it.
 

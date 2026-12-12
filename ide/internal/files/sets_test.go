@@ -87,3 +87,29 @@ func TestAWorktreeSetIsACheckoutOfTheProject(t *testing.T) {
 		t.Fatalf("a folder beside the project: %q", got)
 	}
 }
+
+// A set stays a set when one of its repositories is renamed or deleted in the
+// project folder: its worktree still names where the repository was. Read as
+// no set, a helper's folder was refused as a checkout and its other worktrees
+// could be removed while it ran.
+func TestAWorktreeSetOutlivesAMovedRepository(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	set := workSet(t, root, "login", "api", "web", "libs/shared")
+	if err := os.Rename(filepath.Join(root, "web"), filepath.Join(root, "frontend")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(root, "libs")); err != nil {
+		t.Fatal(err)
+	}
+	if got := SetMembers(root, set); !slices.Equal(got, []string{"api", "libs/shared", "web"}) {
+		t.Fatalf("SetMembers = %q", got)
+	}
+
+	// With none of its repositories left, it is not a set.
+	if err := os.RemoveAll(filepath.Join(root, "api")); err != nil {
+		t.Fatal(err)
+	}
+	if got := SetMembers(root, set); got != nil {
+		t.Fatalf("with no repository left: SetMembers = %q", got)
+	}
+}

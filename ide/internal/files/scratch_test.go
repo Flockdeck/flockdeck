@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -127,5 +128,71 @@ func TestAWatchDeviceReadsNoScratchFiles(t *testing.T) {
 	}
 	if e := owner.Call("files.tree", proto.PathParams{CheckoutParams: scratch}, &tree); e != nil || len(tree.Entries) != 1 {
 		t.Errorf("the Owner's scratch files: %+v %v", tree, e)
+	}
+}
+
+// A project rooted above the state directory, such as the home folder or a
+// dotfiles repository, holds the scratch folder as plain files. A Watch
+// device reads none of them that way either: not by path, through a link,
+// in a listing or in a search.
+func TestAWatchDeviceReadsNoScratchFilesThroughAProjectAboveThem(t *testing.T) {
+	home := t.TempDir()
+	state := filepath.Join(home, "config", "flockdeck-ide")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	Protect(state)
+	t.Cleanup(func() { Protect(filepath.Join(t.TempDir(), "none")) })
+	projects, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := projects.Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := api.New(api.Options{})
+	Register(srv, projects, nil)
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	scratch := proto.CheckoutParams{ProjectID: project.ID, Checkout: proto.ScratchCheckout}
+	if e := owner.Call("files.create", proto.CreateParams{PathParams: proto.PathParams{CheckoutParams: scratch, Path: "notes.md"}, Kind: proto.KindFile, Content: "secret\n"}, &proto.Empty{}); e != nil {
+		t.Fatal(e)
+	}
+	if err := os.WriteFile(filepath.Join(home, "plain.md"), []byte("secret too\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inside := "config/flockdeck-ide/scratch/" + project.ID
+	paths := []string{inside + "/notes.md"}
+	if err := os.Symlink(filepath.Join(state, "scratch", project.ID), filepath.Join(home, "notes")); err == nil {
+		paths = append(paths, "notes/notes.md")
+	} else {
+		t.Logf("no links here: %v", err)
+	}
+	in := proto.CheckoutParams{ProjectID: project.ID}
+	for _, p := range paths {
+		e := watch.Call("files.read", proto.ReadParams{PathParams: proto.PathParams{CheckoutParams: in, Path: p}}, &proto.ReadResult{})
+		if e == nil || e.Code != proto.CodeForbidden {
+			t.Errorf("read %s: %v, want forbidden", p, e)
+		}
+	}
+	if e := watch.Call("files.tree", proto.PathParams{CheckoutParams: in, Path: inside}, &proto.TreeResult{}); e == nil || e.Code != proto.CodeForbidden {
+		t.Errorf("listed the scratch folder: %v, want forbidden", e)
+	}
+	var names proto.NamesResult
+	if e := watch.Call("files.names", in, &names); e != nil {
+		t.Fatal(e)
+	}
+	for _, n := range names.Paths {
+		if strings.Contains(n, "scratch") || strings.HasPrefix(n, "notes/") {
+			t.Errorf("names listed %s", n)
+		}
+	}
+	if !slices.Contains(names.Paths, "plain.md") {
+		t.Errorf("names left out the project's own file: %v", names.Paths)
+	}
+	// The Owner still reads them as before.
+	if e := owner.Call("files.read", proto.ReadParams{PathParams: proto.PathParams{CheckoutParams: in, Path: inside + "/notes.md"}}, &proto.ReadResult{}); e != nil {
+		t.Errorf("the Owner: %v", e)
 	}
 }

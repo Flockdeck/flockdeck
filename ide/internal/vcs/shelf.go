@@ -304,9 +304,10 @@ func applyArgs(ctx context.Context, dir string, extra ...string) ([]string, erro
 }
 
 // Unshelve applies shelf id back to the checkout at dir. A patch that
-// applies as it is goes in, and the shelf is dropped. Otherwise git merges it
-// three ways, marking conflicts in the files, and the shelf is kept; a file
-// it cannot merge at all leaves the whole patch out.
+// applies as it is goes in. Otherwise git merges it three ways with the files
+// as they are, edits not staged included, and marks conflicts in them. The
+// shelf is dropped once it is in whole, and kept when a file has conflicts,
+// or git could not merge one at all, which leaves the whole patch out.
 func Unshelve(ctx context.Context, dir string, store ShelfStore, project, repo, shelf string) (proto.UnshelveResult, error) {
 	res := proto.UnshelveResult{Files: []string{}}
 	if err := startsOperation(ctx, dir); err != nil {
@@ -331,19 +332,22 @@ func Unshelve(ctx context.Context, dir string, store ShelfStore, project, repo, 
 	if err != nil {
 		return res, err
 	}
-	merged := gitx.WriteIndex(dir, s.Patch, append(args, "--3way", "-")...)
-	after, err := unmerged(ctx, dir)
-	if err != nil {
-		return res, err
-	}
 	for _, f := range s.Files {
-		if after[f] && !before[f] {
-			res.Failed = append(res.Failed, f)
+		if before[f] {
+			return res, coded(proto.CodeConflict, f+" has an unresolved merge conflict; resolve it first")
 		}
 	}
-	if merged != nil && len(res.Failed) == 0 {
+	conflicts, refused, err := gitx.ApplyThreeWay(dir, s.Patch, s.Files, args...)
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	res.Failed = conflicts
+	if refused == nil {
+		return res, store.Drop(project, repo, shelf)
+	}
+	if len(res.Failed) == 0 {
 		// Nothing was applied: git names the files it could not take.
-		res.Failed = failedIn(gitx.ErrorOutput(merged), s.Files)
+		res.Failed = failedIn(gitx.ErrorOutput(refused), s.Files)
 	}
 	return res, nil
 }

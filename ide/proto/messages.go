@@ -86,6 +86,10 @@ type CheckoutParams struct {
 // it; git, terminals and the rest refuse it.
 const ScratchCheckout = "scratch"
 
+// OwnersOnly reports whether an event about the checkout is for Owner
+// connections only: one about scratch files, which a Watch device never reads.
+func (c CheckoutParams) OwnersOnly() bool { return c.Checkout == ScratchCheckout }
+
 // RepoParams names one repository of a project, as CheckoutParams.Repo does.
 type RepoParams struct {
 	ProjectID string `json:"projectId"`
