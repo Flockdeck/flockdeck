@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -392,5 +393,46 @@ func TestRefWatcherBacksOffAFolderWithNoRepository(t *testing.T) {
 	w.Poll()
 	if looks != before+1 {
 		t.Fatalf("with a repository found, not looked through again after repoRescan: %d, %d", before, looks)
+	}
+}
+
+// A project forgotten while its folder is looked through again is not put
+// back once the look ends, and a project tracked while another is being
+// added does not take the watcher past maxRefProjects.
+func TestRefWatcherKeepsForgottenProjectsAndItsLimit(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	clock := time.Now()
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
+	w.now = func() time.Time { return clock }
+	w.Track("p", root)
+	w.find = func(root string) []proto.Repo {
+		w.Forget("p")
+		return files.Repos(root)
+	}
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	w.mu.Lock()
+	_, back := w.projects["p"]
+	w.mu.Unlock()
+	if back {
+		t.Error("a project forgotten during the look was put back")
+	}
+	w.Forget("p")
+
+	w.find = func(string) []proto.Repo { return nil }
+	for i := range maxRefProjects - 1 {
+		w.Track(fmt.Sprint("full", i), t.TempDir())
+	}
+	w.find = func(string) []proto.Repo {
+		w.find = func(string) []proto.Repo { return nil }
+		w.Track("during", t.TempDir())
+		return nil
+	}
+	w.Track("last", t.TempDir())
+	w.mu.Lock()
+	n := len(w.projects)
+	w.mu.Unlock()
+	if n > maxRefProjects {
+		t.Errorf("%d projects tracked, more than %d", n, maxRefProjects)
 	}
 }

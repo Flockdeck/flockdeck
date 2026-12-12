@@ -134,18 +134,17 @@ func (w *RefWatcher) Track(projectID, root string) []proto.Repo {
 	if !have && full {
 		return repos
 	}
-	w.update(projectID, root, repos)
+	w.update(projectID, root, repos, x)
 	return repos
 }
 
 // update puts repos in place as projectID's, keeping the ref files of each
 // repository it already had, and returns the project as it is now and
-// whether the set changed.
-func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) (*refProject, bool) {
+// whether the set changed. old is the project as the caller found it before
+// reading repos, nil for one not tracked. It returns nil for a project
+// forgotten since, or a new one past maxRefProjects.
+func (w *RefWatcher) update(projectID, root string, repos []proto.Repo, old *refProject) (*refProject, bool) {
 	trees := map[string]*refTree{}
-	w.mu.Lock()
-	old := w.projects[projectID]
-	w.mu.Unlock()
 	for _, r := range repos {
 		if old != nil && old.root == root && old.trees[r.Path] != nil {
 			trees[r.Path] = old.trees[r.Path]
@@ -159,6 +158,12 @@ func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) (*refPro
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	// The lock was let go while the repositories were read: a project
+	// forgotten meanwhile stays forgotten, and one added meanwhile counts
+	// against the limit.
+	if _, tracked := w.projects[projectID]; !tracked && (old != nil || len(w.projects) >= maxRefProjects) {
+		return nil, false
+	}
 	was := time.Duration(0)
 	if old != nil && len(old.repos) == 0 {
 		was = old.wait
@@ -198,8 +203,11 @@ func (w *RefWatcher) Poll() {
 	for id, x := range projects {
 		if x.pollDue(w.now()) {
 			var changed bool
-			if x, changed = w.update(id, x.root, w.find(x.root)); changed {
+			if x, changed = w.update(id, x.root, w.find(x.root), x); changed {
 				regrouped = append(regrouped, id)
+			}
+			if x == nil {
+				continue // forgotten while it was looked through
 			}
 		}
 		// The repositories the project has now: one that went is reported
