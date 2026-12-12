@@ -1299,6 +1299,7 @@ export interface Project {
   spawnUnasked?: boolean;
   pullMode?: PullMode;
   formatOnSave?: boolean;
+  rerunOnSave?: boolean;
 }
 
 export interface ProjectList {
@@ -1541,6 +1542,11 @@ export interface RequestAnswerParams {
 
 export interface RequestList {
   requests: PendingRequest[];
+}
+
+export interface RerunOnSaveParams {
+  projectId: string;
+  on: boolean;
 }
 
 export interface ResetParams extends CheckoutParams {
@@ -2209,6 +2215,7 @@ export interface Methods {
   "projects.closed": { params: Empty; result: ProjectList };
   "projects.setPullMode": { params: PullModeParams; result: Project };
   "projects.setFormatOnSave": { params: FormatOnSaveParams; result: Project };
+  "projects.setRerunOnSave": { params: RerunOnSaveParams; result: Project };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: ReadParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
@@ -2473,6 +2480,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.closed": "owner",
   "projects.setPullMode": "owner",
   "projects.setFormatOnSave": "owner",
+  "projects.setRerunOnSave": "owner",
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",

@@ -1,7 +1,7 @@
 // The test runner, for the open project: its latest run's packages, tests
 // and subtests, the output of the one chosen, and running them again. The
 // host runs go test and keeps the run; a Watch window has only the counts.
-import type { Coverage, CoverSpan, FileCoverage, RunConfig, TestHistoryEntry, TestNode, TestOutput, TestPick, TestRef, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
+import type { Coverage, CoverSpan, FileCoverage, Project, RunConfig, TestHistoryEntry, TestNode, TestOutput, TestPick, TestRef, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -25,7 +25,6 @@ export interface TestsView {
   /** The earlier runs could not be read. */
   historyFailed: boolean;
   /** Whether saving a file of the project runs the latest run again. */
-  rerunOnSave: boolean;
 }
 
 /** The node chosen to show the coverage of the run, not a test's output. */
@@ -47,9 +46,13 @@ export interface TestsWindow {
   say(text: string): void;
   /** Shows the dock's Tests view. */
   showTests(): void;
+  /** Whether the open project runs its latest tests again on each save, as the host keeps it. */
+  rerunOnSave(): boolean;
+  /** Keeps a project the host sent back after a change. */
+  replaceProject(p: Project): void;
 }
 
-const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true, historyShown: false, history: undefined, historyFailed: false, rerunOnSave: false });
+const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true, historyShown: false, history: undefined, historyFailed: false });
 
 export class Tests {
   readonly store: Store<TestsView> = createStore(empty());
@@ -145,9 +148,10 @@ export class Tests {
   }
 
   /** Turns running the latest run again on each save on or off. */
-  setRerunOnSave(on: boolean): void {
-    this.store.set({ rerunOnSave: on });
-    if (on) this.#w.say("Saving a file runs the tests again.");
+  async setRerunOnSave(on: boolean): Promise<void> {
+    const projectId = this.#project;
+    const done = await this.#w.attempt(async () => this.#w.replaceProject(await this.#w.transport.call("projects.setRerunOnSave", { projectId, on })));
+    if (done && on) this.#w.say("Saving a file runs the tests again.");
   }
 
   #saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -157,8 +161,8 @@ export class Tests {
    * ended, runs again. Saves close together run it once.
    */
   saved(projectId: string): void {
-    const { rerunOnSave, tree, summary } = this.store.get();
-    if (!rerunOnSave || projectId !== this.#project || !tree?.summary.run || this.#w.readOnly()) return;
+    const { tree, summary } = this.store.get();
+    if (!this.#w.rerunOnSave() || projectId !== this.#project || !tree?.summary.run || this.#w.readOnly()) return;
     if (summary?.state === "running") return;
     clearTimeout(this.#saveTimer);
     this.#saveTimer = setTimeout(() => {

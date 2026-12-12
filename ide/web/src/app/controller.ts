@@ -299,6 +299,8 @@ export class Controller {
       runs: () => this.state.runs,
       watchOnly: () => this.watchOnly,
       showTests: () => this.showDock("tests"),
+      rerunOnSave: () => !!this.project?.rerunOnSave,
+      replaceProject: (p) => this.replaceProject(p),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),

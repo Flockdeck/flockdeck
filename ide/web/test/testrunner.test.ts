@@ -162,7 +162,8 @@ test("with Rerun on save, saving a file runs the latest run again, once for save
   assert.equal(host.tests.started.length, 1, "ran again with Rerun on save off");
   const box = [...dock.root.querySelectorAll<HTMLLabelElement>("label")].find((l) => l.textContent!.includes("Rerun on save"))!.querySelector("input")!;
   await settled(() => box.click());
-  assert.equal(app.tests.store.get().rerunOnSave, true);
+  await until(() => !!app.project?.rerunOnSave);
+  assert.equal(host.projects.find((x) => x.id === p.id)!.rerunOnSave, true, "the host keeps it for the project");
   await save("package main // 3");
   await save("package main // 4");
   await until(() => host.tests.started.length === 2);

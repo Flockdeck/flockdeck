@@ -320,11 +320,14 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 	if _, err := p.SetFormatOnSave(a.ID, true); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := p.SetRerunOnSave(a.ID, true); err != nil {
+		t.Fatal(err)
+	}
 	p, err = OpenProjects(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID || p.PullMode(a.ID) != proto.PullRebase || !l[0].FormatOnSave {
+	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID || p.PullMode(a.ID) != proto.PullRebase || !l[0].FormatOnSave || !l[0].RerunOnSave {
 		t.Fatalf("after restart: %+v", l)
 	}
 	if _, err := p.SetPullMode(a.ID, ""); err != nil || p.PullMode(a.ID) != "" {

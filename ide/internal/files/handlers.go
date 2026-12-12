@@ -68,6 +68,9 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("projects.setPullMode", api.Func(func(_ context.Context, _ *api.Conn, q proto.PullModeParams) (proto.Project, error) {
 		return p.SetPullMode(q.ProjectID, q.Mode)
 	}))
+	srv.Handle("projects.setRerunOnSave", api.Func(func(_ context.Context, _ *api.Conn, q proto.RerunOnSaveParams) (proto.Project, error) {
+		return p.SetRerunOnSave(q.ProjectID, q.On)
+	}))
 	srv.Handle("projects.setFormatOnSave", api.Func(func(_ context.Context, _ *api.Conn, q proto.FormatOnSaveParams) (proto.Project, error) {
 		return p.SetFormatOnSave(q.ProjectID, q.On)
 	}))
