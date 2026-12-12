@@ -51,6 +51,11 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             Session menu
           </button>
         </div>
+        {s.notice && (
+          <div class="session-line">
+            <span class="muted">{s.notice}</span>
+          </div>
+        )}
         <div class="session-line">
           <span class="muted">{checkoutName(s)}</span>
           {file && (

@@ -182,7 +182,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	}
 	s.begin()
 	m.settle(s.ID, e)
-	before, prompted := s.view(), s.prompt != "" || len(s.images) > 0
+	before, prompted, said := s.view(), s.prompt != "" || len(s.images) > 0, s.said
 	// A subagent may run in a mode of its own.
 	if e.AgentID == "" && slices.Contains(permissionModes, e.PermissionMode) {
 		s.Mode = e.PermissionMode
@@ -206,7 +206,8 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	after := s.view()
 	// The mode too, which the next host starts the session again in.
 	if after.ConversationID != before.ConversationID || after.Name != before.Name || after.Mode != before.Mode ||
-		len(after.FilesTouched) != len(before.FilesTouched) || prompted && s.prompt == "" && s.images == nil {
+		len(after.FilesTouched) != len(before.FilesTouched) || prompted && s.prompt == "" && s.images == nil ||
+		said != s.said || after.Notice != before.Notice {
 		m.save()
 	}
 	m.tell(s)
@@ -247,6 +248,7 @@ func (s *session) follow(e Event) bool {
 		s.working("")
 		s.final = ""
 		s.prompt, s.images = "", nil
+		s.said, s.Notice = true, ""
 		if !s.named && shorten(e.Prompt) != "" {
 			s.Name, s.named = shorten(e.Prompt), true
 		}
@@ -314,7 +316,7 @@ func (s *session) follow(e Event) bool {
 func same(a, b proto.Session) bool {
 	return a.State == b.State && a.WaitingFor == b.WaitingFor && a.Tool == b.Tool && a.Name == b.Name &&
 		a.Background == b.Background && a.ConversationID == b.ConversationID &&
-		len(a.FilesTouched) == len(b.FilesTouched)
+		len(a.FilesTouched) == len(b.FilesTouched) && a.Notice == b.Notice
 }
 
 // touch records a file a tool changed, relative to the checkout when inside.

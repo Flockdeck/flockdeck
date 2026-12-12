@@ -97,6 +97,9 @@ type Session struct {
 	// Queued is the prompt the host types into the session once Claude
 	// waits at its prompt.
 	Queued string `json:"queued,omitempty"`
+	// Notice says in a sentence why the host did not start the session again
+	// when it started, or why its last launch began a new conversation.
+	Notice string `json:"notice,omitempty"`
 }
 
 // Outcome is what became of a pending request.

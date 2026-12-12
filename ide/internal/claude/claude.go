@@ -146,6 +146,9 @@ type session struct {
 	// so its next launch is given them again.
 	prompt string
 	images []string
+	// said is whether something was said in the session's conversation, so
+	// that Claude has stored it and a launch that finds it gone says so.
+	said bool
 }
 
 // saved is a session as sessions.json keeps it. Live says it had a process
@@ -156,6 +159,7 @@ type saved struct {
 	Live   bool     `json:"live,omitempty"`
 	Prompt string   `json:"prompt,omitempty"`
 	Images []string `json:"images,omitempty"`
+	Said   bool     `json:"said,omitempty"`
 }
 
 // Manager holds the sessions.
@@ -213,7 +217,7 @@ func New(o Options) (*Manager, error) {
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said})
 	}
 	return m, nil
 }
@@ -228,7 +232,7 @@ func (m *Manager) save() {
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
-		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images})
+		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images, Said: s.said})
 	}
 	if err := statefile.Save(m.savedPath(), list); err != nil {
 		m.o.Log.Printf("claude: saving sessions: %v", err)
