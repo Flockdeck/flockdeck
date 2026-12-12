@@ -540,6 +540,30 @@ func TestABreakpointPlacedLaterIsListedAsPlaced(t *testing.T) {
 	}
 }
 
+// quickDelve is Delve with a launch limit short enough for a test.
+type quickDelve struct{ delve }
+
+func (quickDelve) LaunchWithin() time.Duration { return 100 * time.Millisecond }
+
+// An adapter that answers initialize and then never the launch ends the
+// session at its adapter's launch limit, and says so in words. js-debug,
+// which builds nothing first, has a much shorter limit than Delve.
+func TestALaunchThatIsNeverAnsweredEndsAtTheAdaptersLimit(t *testing.T) {
+	f := newFixture(t, "go run .")
+	f.terms.adapter.NoLaunch = true
+	adapter := quickDelve{delve{GoLaunch{Mode: "debug", Program: "."}}}
+	if _, err := f.g.launch(target{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Title: "Debug", Adapter: fixed(adapter)}); err != nil {
+		t.Fatal(err)
+	}
+	got := f.until(t, proto.DebugEnded)
+	if !strings.Contains(got.Error, "did not start the program within") || strings.Contains(got.Error, "context") {
+		t.Errorf("ended with %q", got.Error)
+	}
+	if j := (jsDebug{}).LaunchWithin(); j >= (delve{}).LaunchWithin() {
+		t.Errorf("js-debug waits %s for a launch, as long as Delve's build", j)
+	}
+}
+
 // A condition and a hit count go to the adapter, which stops only when they
 // hold; a condition it cannot parse is listed with its reason.
 func TestConditionsAndHitCounts(t *testing.T) {

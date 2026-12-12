@@ -3,6 +3,7 @@ package debug
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/cmdline"
 	"github.com/jmwri/flockdeck/ide/internal/gocmd"
@@ -68,6 +69,10 @@ func (delve) ID() string { return "go" }
 func (delve) WatchContext() string { return "watch" }
 
 func (delve) Children() bool { return false }
+
+// LaunchWithin is long enough for go build of a large program, which Delve
+// runs before it answers the launch.
+func (delve) LaunchWithin() time.Duration { return 10 * time.Minute }
 
 // quoteFlags joins build flags for Delve, which splits them as a shell does.
 func quoteFlags(flags []string) string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"path/filepath"
@@ -20,8 +21,6 @@ import (
 )
 
 const (
-	// launchWithin is how long a build and launch may take.
-	launchWithin = 10 * time.Minute
 	// askWithin is how long any other request may take.
 	askWithin = 30 * time.Second
 )
@@ -198,9 +197,14 @@ func (s *session) start(p *proc, command string, args any, breakpoints bool) err
 	}
 	launched := make(chan error, 1)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), launchWithin)
+		within := s.adapter.LaunchWithin()
+		ctx, cancel := context.WithTimeout(context.Background(), within)
 		defer cancel()
-		launched <- c.call(ctx, command, args, nil)
+		err := c.call(ctx, command, args, nil)
+		if errors.Is(err, errNoAnswer) {
+			err = fmt.Errorf("the debugger did not start the program within %s", plainDuration(within))
+		}
+		launched <- err
 	}()
 	// Delve says initialized once the program is built; others before the
 	// launch is answered. Breakpoints go in between.
@@ -236,6 +240,18 @@ func (s *session) start(p *proc, command string, args any, breakpoints bool) err
 		return err
 	}
 	return <-launched
+}
+
+// plainDuration is d as a person reads it: "10 minutes", "a minute", or
+// as Go writes it otherwise.
+func plainDuration(d time.Duration) string {
+	switch {
+	case d == time.Minute:
+		return "a minute"
+	case d > time.Minute && d%time.Minute == 0:
+		return fmt.Sprintf("%d minutes", d/time.Minute)
+	}
+	return d.String()
 }
 
 // follow handles a connection's events until it ends. The session ends with

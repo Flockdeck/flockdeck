@@ -44,6 +44,9 @@ type Adapter struct {
 	// says it is in a breakpoint event at configurationDone, as js-debug
 	// does for a script that has not loaded yet.
 	BindLate bool
+	// NoLaunch answers initialize and never the launch, as an adapter
+	// that hangs at its start does.
+	NoLaunch bool
 
 	mu       sync.Mutex
 	requests []Request
@@ -199,6 +202,9 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 	case "initialize":
 		a.reply(m, map[string]any{"supportsConfigurationDoneRequest": true})
 	case "launch":
+		if a.NoLaunch {
+			return true
+		}
 		a.frames = []frame{{"main.main", 1}}
 		a.reply(m, nil)
 		a.event("initialized", nil)

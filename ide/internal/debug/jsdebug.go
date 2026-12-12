@@ -83,6 +83,10 @@ func (jsDebug) WatchContext() string { return "hover" }
 
 func (jsDebug) Children() bool { return true }
 
+// LaunchWithin is a start: js-debug answers the launch once it has started
+// the program, which builds nothing first.
+func (jsDebug) LaunchWithin() time.Duration { return time.Minute }
+
 // address is where an adapter that listens itself is told to listen: the
 // path the host dials, the adapter's arguments saying the same, and what
 // removes what was made for it.
