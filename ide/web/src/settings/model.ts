@@ -425,6 +425,14 @@ interface BillingBrowser {
   tab(): BillingTab | null;
 }
 
+/**
+ * Billing's tabs, opened by win. The tab is opened without noopener, since
+ * that gives back no tab to send on. The remote client's
+ * Cross-Origin-Opener-Policy is same-origin-allow-popups so that this tab
+ * still reaches the billing service.
+ */
+export const billingTabs = (win: { open(url: string, target: string): BillingTab | null }): BillingBrowser => ({ tab: () => win.open("", "_blank") });
+
 /** Said when the relay has no billing link to give. */
 export const billingElsewhere = "This relay has no billing to open.";
 
