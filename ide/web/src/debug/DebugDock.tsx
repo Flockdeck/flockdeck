@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { DebugThread, DebugVariable } from "../../../proto/ts/proto.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
-import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel, editorKey } from "../settings/model.ts";
 import { useStore } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { visible } from "../app/text.ts";
@@ -16,6 +16,7 @@ import { listKeyDown, treeKeyDown } from "../app/arrows.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { debugSteps, maxWatches, stateText } from "./debug.ts";
 import { DockHead } from "../app/DockHead.tsx";
+import { baseOf } from "../files/ops.ts";
 
 /** A page of an array or slice's elements. */
 const page = 100;
@@ -24,7 +25,9 @@ export function DebugDock() {
   const app = useApp();
   const { runs, settings } = useAppPick("runs", "settings");
   const runToKey = comboLabel(bindingOf("runToCursor", changedOn(settings)), isMac());
-  const { status, frame, stop } = useStore(app.desk.debug.store);
+  const breakKey = comboLabel(editorKey("toggleBreakpoint"), isMac());
+  const { status, frame, stop, breakpoints } = useStore(app.desk.debug.store);
+  const set = breakpointCount(breakpoints);
   const name = runs.find((r) => r.id === status?.run)?.name;
   const stopped = status?.state === "stopped";
   const live = !!status && status.state !== "ended";
@@ -57,6 +60,7 @@ export function DebugDock() {
           <div class="debug-frames">
             <Threads key={stop} />
             <Frames />
+            <Breakpoints />
           </div>
           {frame !== undefined && (
             <div class="debug-vars">
@@ -66,7 +70,18 @@ export function DebugDock() {
           )}
         </div>
       ) : (
-        <Placeholder>{status?.state === "running" ? "The program is running. It stops at a breakpoint." : stateText(status)}</Placeholder>
+        // Before it stops: the breakpoints it will stop at, and the watches it will read.
+        <div class="debug-body">
+          <div class="debug-frames">
+            <Breakpoints />
+          </div>
+          <div class="debug-vars">
+            <Placeholder>
+              {status?.state === "running" ? runningText(set, breakKey) : !live && set === 0 ? `${stateText(status)} ${noBreakpointsText(breakKey)}` : stateText(status)}
+            </Placeholder>
+            <Watches />
+          </div>
+        </div>
       )}
     </section>
   );
@@ -200,17 +215,81 @@ const Variables = memo(function Variables(p: { frame: number }) {
   );
 });
 
-/** The watch expressions, read in the frame shown, and a field to add one. */
-function Watches(p: { frame: number }) {
+/** How many breakpoints the project has, in all its files. */
+export const breakpointCount = (bps: Record<string, readonly unknown[]>) => Object.values(bps).reduce((n, list) => n + list.length, 0);
+
+/** How to set a breakpoint, with the key that does it. */
+export const noBreakpointsText = (key: string) => `No breakpoints are set. Click beside a line number, or press ${key} on a line, to set one.`;
+
+/** What the dock says while the program runs: where it will stop, if anywhere. */
+export function runningText(set: number, key: string): string {
+  if (set === 0) return `The program is running. ${noBreakpointsText(key)} Until then it stops only when paused.`;
+  return `The program is running. It stops at ${set === 1 ? "its breakpoint" : `one of its ${set} breakpoints`}.`;
+}
+
+/** The project's breakpoints, each opening its line, and each removed with Delete or its ×. */
+function Breakpoints() {
+  const app = useApp();
+  useAppPick("checkout", "conn");
+  const { breakpoints } = useStore(app.desk.debug.store);
+  const list = Object.entries(breakpoints).flatMap(([path, bps]) => bps.map((b) => ({ path, ...b })));
+  const box = useRef<HTMLUListElement>(null);
+  useRoving(box, ".debug-frame");
+  if (list.length === 0) return null;
+  const remove = (path: string, line: number) => void app.attempt(() => app.desk.debug.removeBreakpoint(path, line));
+  return (
+    <section aria-label="Breakpoints">
+      <h3 class="debug-heading">Breakpoints ({list.length})</h3>
+      <ul ref={box}>
+        {list.map((b) => {
+          const name = `${visible(baseOf(b.path))}:${b.line}`;
+          const how = b.condition ? `if ${visible(b.condition)}` : b.log ? `logs ${visible(b.log)}` : b.hits ? `after ${visible(b.hits)} hits` : "";
+          return (
+            <li key={`${b.path}:${b.line}`} class="debug-row">
+              <button
+                type="button"
+                class="debug-frame"
+                data-key={`${b.path}:${b.line}`}
+                title={visible(b.path)}
+                aria-keyshortcuts={app.readOnly ? undefined : "Delete"}
+                onKeyDown={(e) => {
+                  if (e.key === "Delete" && !app.readOnly) return (e.preventDefault(), remove(b.path, b.line));
+                  listKeyDown(e, box.current, ".debug-frame");
+                }}
+                onClick={() => app.open({ kind: "file", path: b.path, checkout: app.state.checkout ?? "", line: b.line })}
+              >
+                <span>{name}</span>
+                {how && <span class="muted">{how}</span>}
+              </button>
+              {!app.readOnly && (
+                // Delete on the row does the same from the keyboard, so this is not a Tab stop of its own.
+                <button type="button" class="icon-btn debug-unwatch" tabIndex={-1} aria-label={`Remove the breakpoint at ${name}`} onClick={() => remove(b.path, b.line)}>
+                  ×
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** The watch expressions, read in the frame shown, and a field to add one. With no frame, they wait for the next stop. */
+function Watches(p: { frame?: number }) {
   const app = useApp();
   const { watches } = useStore(app.desk.debug.store);
   const [typed, setTyped] = useState("");
   return (
     <>
       <VarTree label="Watches">
-        {watches.map((w) => (
-          <Watch key={w} frame={p.frame} expression={w} />
-        ))}
+        {watches.map((w) =>
+          p.frame === undefined ? (
+            <Node key={w} v={{ name: w, value: "Read when the program stops" }} failed remove={() => app.desk.debug.removeWatch(w)} />
+          ) : (
+            <Watch key={w} frame={p.frame} expression={w} />
+          ),
+        )}
       </VarTree>
       <div class="debug-watch-add">
         <input

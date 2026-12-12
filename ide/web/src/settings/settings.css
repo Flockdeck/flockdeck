@@ -159,3 +159,5 @@
   display: block;
   color: var(--mu);
 }
+/* The setting Search went to, marked a moment. */
+.settings-body .is-found { outline: 2px solid var(--bl); outline-offset: 2px; border-radius: var(--r); }

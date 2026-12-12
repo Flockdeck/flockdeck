@@ -14,7 +14,6 @@ export function ProjectSettings() {
   const save = (call: () => Promise<unknown>) => void saving.run(call);
   return (
     <div class="settings-stack">
-      <p class="muted">Kept for {project.name} on {app.machine}, for every device.</p>
       <Select
         label="Model for new sessions"
         value={project.model ?? ""}

@@ -1526,6 +1526,17 @@ button.status-item.is-offscreen {
 .debug-frames button {
   justify-content: space-between;
 }
+/* The breakpoints' heading, under the frames or alone before a stop. */
+.debug-heading {
+  margin: var(--s-8) var(--s-8) var(--s-2);
+  color: var(--mu);
+  font-size: var(--fs-2);
+  font-weight: var(--fw-strong);
+}
+.debug-frames .debug-row button.debug-frame {
+  flex: 1;
+  min-width: 0;
+}
 .debug-frames button.on {
   background: var(--sel);
 }

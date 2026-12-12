@@ -47,6 +47,20 @@ test("each page says whose settings it holds: this device's, or the host's, whic
   assert.equal(owner.root.textContent, "");
 });
 
+test("a page of settings says whether they are this project's or every project's", async (t) => {
+  const { app, p, done } = await fakeDesk();
+  t.after(done);
+  await settled(() => app.switchProject(p.id));
+  assert.deepEqual(pages.filter((x) => x.keptBy === "project").map((x) => x.id), ["project"]);
+  assert.deepEqual(pages.filter((x) => x.allProjects).map((x) => x.id), ["general", "templates"]);
+  const project = await mount(h(App.Provider, { value: app }, h(KeptBy, { keptBy: "project" })));
+  t.after(() => project.unmount());
+  assert.equal(words(project.root), `Kept for orchard on ${app.machine}, for every device. Other projects have their own.`);
+  const every = await mount(h(App.Provider, { value: app }, h(KeptBy, { keptBy: "host", allProjects: true })));
+  t.after(() => every.unmount());
+  assert.equal(words(every.root), `Kept on ${app.machine} for every project, and the same on every device.`);
+});
+
 test("General shows every word Search finds for it, has no row that cannot change, and runs from common to rare", async (t) => {
   const { app, done } = await fakeDesk();
   t.after(done);

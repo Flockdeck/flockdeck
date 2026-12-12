@@ -198,3 +198,22 @@ test("Settings search narrows the pages to those with a matching setting, and En
   });
   assert.match(view.root.querySelector(".settings-nav")!.textContent!, /No settings match "zzzz"\./);
 });
+
+test("Settings search finds a setting by another word for it, and opens its page on it, marked", { timeout: 20000 }, async (t) => {
+  assert.deepEqual(findSettings("theme"), [{ id: "general", matched: ["Accent"] }]);
+  assert.deepEqual(findSettings("keybindings"), [{ id: "general", matched: ["Keyboard shortcuts"] }]);
+  assert.deepEqual(findSettings("format on save"), [{ id: "project", matched: ["Reformat files with the language server when they are saved"] }]);
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
+  t.after(() => view.unmount());
+  const field = view.root.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!;
+  await settled(() => {
+    field.value = "keep versions";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await settled(() => field.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event));
+  await until(() => !!view.root.querySelector(".settings-body .is-found"));
+  const found = view.root.querySelector(".settings-body .is-found")!;
+  assert.match(found.textContent!, /^Keep versions for/);
+  assert.ok(document.activeElement === found.querySelector("select"), "its control has the focus");
+});

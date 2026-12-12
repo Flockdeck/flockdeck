@@ -214,6 +214,13 @@ Projects with several repositories:
 
 Running and testing:
 
+- The Debug view lists the project's breakpoints, before and during a
+  debug session. A breakpoint opens its line, and Delete or its x removes
+  it.
+- While a program runs, the Debug view says how many breakpoints it can
+  stop at, and with none, how to set one.
+- Watches can be added before the program stops, and are read at the next
+  stop.
 - Debugging a Node.js program shows the variables of the frame it stopped
   in, and a watch reads them there.
 - A run configuration can name an env file in the checkout and set its own
@@ -457,6 +464,13 @@ Command line:
 
 Settings:
 
+- Search in Settings opens the page on the setting it found, marks it a
+  moment, and puts the focus on it.
+- Search in Settings also finds a setting by other words for it: theme
+  finds Accent, keybindings finds Keyboard shortcuts, and format on save
+  finds the project's reformat setting.
+- General and Live templates say they are kept for every project, and This
+  project says it is kept for that project alone.
 - Screen reader mode for terminals is each device's own, kept by the window,
   so a Watch device can turn it on. The host drops the old shared setting
   (settings.terminal.screenReader) from config.json at its next start, and
