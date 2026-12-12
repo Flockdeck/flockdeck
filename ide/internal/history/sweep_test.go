@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -273,5 +274,32 @@ func TestAFolderOfRepositoriesIsReadRepositoryByRepository(t *testing.T) {
 		if i > 0 && m.Moved.After(moves[i-1].Moved) {
 			t.Errorf("moves are not newest first: %+v", moves)
 		}
+	}
+}
+
+// A sweep of a folder of repositories asks each repository for its status
+// and nothing more. git was also asked for the folder's own prefix at every
+// sweep, which failed every time, as the folder is in no repository.
+func TestSweepOfAFolderOfReposAsksOnlyEachRepository(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	if _, err := (Checkouts{}).Modified(root); err != nil {
+		t.Fatal(err)
+	}
+	runs := gittest.Runs(t, func() {
+		if _, err := (Checkouts{}).Modified(root); err != nil {
+			t.Fatal(err)
+		}
+	})
+	statuses := 0
+	for _, r := range runs {
+		switch {
+		case strings.Contains(r, " status "):
+			statuses++
+		case !strings.Contains(r, " config "):
+			t.Errorf("a sweep ran %s", r)
+		}
+	}
+	if statuses != 3 {
+		t.Errorf("%d statuses for 3 repositories", statuses)
 	}
 }

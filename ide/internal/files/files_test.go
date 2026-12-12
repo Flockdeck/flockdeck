@@ -445,6 +445,31 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 	}
 }
 
+// A search reads the next files while it looks at one. Its hits still come
+// in the order of the files, and a search cancelled ends with its error.
+func TestSearchHitsKeepTheOrderOfTheFiles(t *testing.T) {
+	dir := t.TempDir()
+	var want []string
+	for i := range 3 * readAhead {
+		name := fmt.Sprintf("f%02d.txt", i)
+		put(t, dir, name, "hay\nneedle\n")
+		want = append(want, name+":2:1")
+	}
+	put(t, dir, "bin.dat", "needle\x00")
+	var out bytes.Buffer
+	if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := hits(t, out.Bytes()); !slices.Equal(got, want) {
+		t.Fatalf("hits %v, want %v", got, want)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Search(ctx, dir, Query{Text: "needle"}, io.Discard); err == nil {
+		t.Fatal("a cancelled search ended without its error")
+	}
+}
+
 // A search looked only at the first 50,000 files the command box lists, so in
 // a larger checkout it said nothing of the files after them.
 func TestSearchLooksPastTheNamesListed(t *testing.T) {

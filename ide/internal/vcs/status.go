@@ -21,7 +21,9 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 		Checkout: proto.Checkout{Path: filepath.Clean(dir), ProjectID: projectID},
 		Changes:  []proto.Change{},
 	}
-	prefix, err := repo(ctx, dir)
+	// Where git keeps the marks of an operation under way is asked with the
+	// prefix: one run of git rather than seven.
+	prefix, answers, err := repoAsking(ctx, dir, operationArgs()...)
 	if err != nil {
 		return res, err
 	}
@@ -52,7 +54,7 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 		}
 	}
 	res.Checkout.Dirty = len(res.Changes) > 0
-	res.Operation = operation(ctx, dir)
+	res.Operation = operationFrom(ctx, dir, answers)
 	res.Merging = res.Operation == proto.OperationMerge
 	// A cherry-pick that stopped leaves its message where a merge does.
 	if res.Operation == proto.OperationMerge || res.Operation == proto.OperationCherryPick || res.Operation == proto.OperationRevert {
