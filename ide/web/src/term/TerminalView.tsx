@@ -6,6 +6,7 @@ import { PaneOptions } from "../dock/ToolHeader.tsx";
 import { toggleDockWithFocus } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { lazy } from "../app/lazy.tsx";
+import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { shellTitles } from "./shells.ts";
 
@@ -43,7 +44,7 @@ export function Dock() {
               onMenu={(e) =>
                 menu.open(e, [
                   { label: "Close shell", run: () => close(t.id) },
-                  { label: "Rename shell...", owner: true, disabled: !!app.whyReadOnly, run: () => app.askRenameShell(t.id) },
+                  ...(hostHas(app, "renameShell") ? [{ label: "Rename shell...", owner: true, disabled: !!app.whyReadOnly, run: () => app.askRenameShell(t.id) }] : []),
                   { label: "Close other shells", disabled: dockTerms.length < 2, run: () => closeOthers(t.id) },
                   { label: "New shell", owner: true, disabled: !!app.whyReadOnly, run: () => void app.openShell() },
                 ])

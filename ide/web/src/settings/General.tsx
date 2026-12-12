@@ -7,6 +7,7 @@ import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { capital, plural, sentence, visible } from "../app/text.ts";
 import { useStore } from "../app/store.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
+import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
 import { turnOnAtComputer } from "../devices/model.ts";
@@ -265,14 +266,18 @@ export function General() {
 
       <StartAtSignIn />
 
-      <h3>Sessions</h3>
-      <Switch
-        label="Ask before starting a session when memory is low"
-        hint="When a new session would leave less than 1.5 GB free, Flockdeck says how much is free and what a session uses, and you choose whether to start it."
-        checked={settings.memoryAsk}
-        disabledReason={app.whyReadOnly}
-        onChange={(memoryAsk) => void app.saveSettings({ memoryAsk })}
-      />
+      {hostHas(app, "memoryAsk") && (
+        <>
+          <h3>Sessions</h3>
+          <Switch
+            label="Ask before starting a session when memory is low"
+            hint="When a new session would leave less than 1.5 GB free, Flockdeck says how much is free and what a session uses, and you choose whether to start it."
+            checked={settings.memoryAsk}
+            disabledReason={app.whyReadOnly}
+            onChange={(memoryAsk) => void app.saveSettings({ memoryAsk })}
+          />
+        </>
+      )}
 
       <h3>Local history</h3>
       <p class="muted">Earlier versions of the text files in your projects, kept on this computer. Open one from a file's tab menu or the file tree.</p>

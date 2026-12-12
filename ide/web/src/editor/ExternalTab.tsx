@@ -2,13 +2,24 @@
 // standard library's source, read only.
 import { Banner } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import { whyHostCannot } from "../app/hostcaps.ts";
 import { externalName, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
 import { Viewer } from "./views.ts";
 
-export function ExternalTab({ tab }: { tab: Extract<Tab, { kind: "external" }> }) {
+type External = Extract<Tab, { kind: "external" }>;
+
+export function ExternalTab({ tab }: { tab: External }) {
+  const app = useApp();
+  useAppPick("conn");
+  const cannot = whyHostCannot(app, "externalFiles");
+  if (cannot) return <Banner tone="info" title={`Cannot show ${externalName(tab.path)}`}>{cannot}</Banner>;
+  return <ExternalFile tab={tab} />;
+}
+
+function ExternalFile({ tab }: { tab: External }) {
   const app = useApp();
   const file = useLoad(() => app.transport.call("lsp.external", { path: tab.path }), [tab.path]);
   const name = externalName(tab.path);

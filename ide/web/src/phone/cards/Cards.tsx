@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
+import { whyHostCannot } from "../../app/hostcaps.ts";
 import { Button, ErrorText, TextArea } from "../../controls/index.ts";
 import type { AnswerExtra } from "../../sessions/requests.ts";
 import "./cards.css";
@@ -156,9 +157,9 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
             </div>
           )}
           {c.own && (
-            <form class="req-own" onSubmit={(e) => (e.preventDefault(), own.trim() && !off && void answer("choice", { choice: own.trim(), typed: true }))}>
+            <form class="req-own" onSubmit={(e) => (e.preventDefault(), own.trim() && !off && !whyHostCannot(app, "typedAnswers") && void answer("choice", { choice: own.trim(), typed: true }))}>
               <TextArea label={c.question ? "Or your own answer" : "Your answer"} rows={2} value={own} onInput={setOwn} />
-              <Button submit variant={c.question ? "secondary" : "primary"} busyLabel={held} disabledReason={off ?? (own.trim() ? undefined : "Type an answer")}>
+              <Button submit variant={c.question ? "secondary" : "primary"} busyLabel={held} disabledReason={off ?? whyHostCannot(app, "typedAnswers") ?? (own.trim() ? undefined : "Type an answer")}>
                 Send answer
               </Button>
             </form>

@@ -6,10 +6,15 @@ import (
 	"fmt"
 )
 
-// Version of the protocol. A change of Major breaks older clients.
+// Version of the protocol. A change of Major breaks older clients. Minor
+// counts what was added, which a client checks before it offers something a
+// host older than it does not have (web/src/app/hostcaps.ts):
+//
+//   - 1: term.rename, lsp.external, an answer's Typed, and CodeLowMemory
+//     with StartAnyway.
 const (
 	Major = 1
-	Minor = 0
+	Minor = 1
 )
 
 // How a local client connects.
