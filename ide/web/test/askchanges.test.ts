@@ -24,8 +24,8 @@ test("changes are asked of the helper running in the worktree, before anyone els
   assert.equal(askTarget([old], "p", "/w/fix"), old);
   assert.equal(askTarget([parent], "p", "/w/fix"), undefined);
   assert.equal(whyNotAsk(undefined), "No session works in this worktree");
-  assert.equal(whyNotAsk(old), "old has ended. Resume it to ask for changes");
-  assert.equal(whyNotAsk(helper), undefined);
+  assert.equal(whyNotAsk({ name: "old", ended: true }), "old has ended. Resume it to ask for changes");
+  assert.equal(whyNotAsk({ name: "helper", ended: false }), undefined);
   // A prompt the user queued already is kept, the request after it.
   assert.equal(askText("Also run the tests", " Rename the flag \n"), "Also run the tests\n\nRename the flag");
   assert.equal(askText(undefined, "Rename the flag"), "Rename the flag");

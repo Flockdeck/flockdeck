@@ -20,8 +20,15 @@ export const useBranches = (app: Controller, projectId: string | undefined): str
  * share it.
  */
 export function useTrees(app: Controller, projectId: string | undefined, sessions: Session[], fail: (message: string) => void) {
+  return useTreesWith(app, projectId, sessions, fail, useBranches(app, projectId));
+}
+
+/**
+ * useTrees without reading the project's branches, which only rebasing
+ * needs: for removing a worktree, as a merge card does.
+ */
+export function useTreesWith(app: Controller, projectId: string | undefined, sessions: Session[], fail: (message: string) => void, branches: string[] = []) {
   const forecast = useStore(app.forecast.store);
-  const branches = useBranches(app, projectId);
   const list = forecast.projectId === projectId ? forecast.list : undefined;
   const act = list && projectId ? treeActions(app, { projectId, list, branches, sessions, fail }) : undefined;
   return { error: forecast.error, list, act };
@@ -86,7 +93,7 @@ export function treeActions(app: Controller, c: TreeContext) {
     if (unsaved) return c.fail(unsaved);
     const ignored = await ignoredIn(w);
     // A merged branch is done with: it goes with its folder unless kept.
-    const withBranch = branches.includes(w.branch);
+    const withBranch = !!w.merged && w.branch !== "";
     const removeIt = (deleteBranch: boolean) => async () => {
       try {
         await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });

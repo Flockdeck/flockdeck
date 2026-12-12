@@ -210,9 +210,9 @@ export function askTarget(sessions: readonly Session[], projectId: string, check
 }
 
 /** Why changes cannot be asked of s now, if they cannot. */
-export function whyNotAsk(s: Session | undefined): string | undefined {
+export function whyNotAsk(s: { name: string; ended: boolean } | undefined): string | undefined {
   if (!s) return "No session works in this worktree";
-  if (s.state === "exited") return `${s.name} has ended. Resume it to ask for changes`;
+  if (s.ended) return `${s.name} has ended. Resume it to ask for changes`;
   return undefined;
 }
 
