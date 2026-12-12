@@ -20,7 +20,8 @@ import (
 //
 // A program running from a macOS app bundle, with a bundle staged, has the
 // bundle's whole Contents folder replaced instead (swapContents), so that its
-// Info.plist, signature and icon stay those of the programs beside them.
+// Info.plist, signature and icon stay those of the programs beside them. One
+// with no bundle staged is refused (Fits), and the update discarded.
 func Apply(dir, exePath string) error {
 	p, ok := Load(dir)
 	if !ok {
@@ -31,7 +32,11 @@ func Apply(dir, exePath string) error {
 	if err != nil {
 		return err
 	}
-	if contents, ok := bundleContents(exePath); ok && p.Bundle != "" {
+	if err := Fits(p, exePath); err != nil {
+		Discard(dir)
+		return err
+	}
+	if contents, ok := bundleContents(exePath); ok {
 		if err := swapContents(p.Bundle, contents); err != nil {
 			return err
 		}
@@ -57,6 +62,20 @@ func Apply(dir, exePath string) error {
 	}
 
 	Discard(dir)
+	return nil
+}
+
+// ErrNotABundle is why a release that is a single program cannot replace a
+// program running from Flockdeck.app.
+var ErrNotABundle = errors.New("This version installs as a single program; download it from the releases page to switch back")
+
+// Fits says whether the staged update p can replace the program at exePath:
+// a program inside a macOS app bundle takes only a bundle, as writing a
+// single program into it would break the bundle's signature.
+func Fits(p *Pending, exePath string) error {
+	if _, ok := bundleContents(exePath); ok && p.Bundle == "" {
+		return ErrNotABundle
+	}
 	return nil
 }
 

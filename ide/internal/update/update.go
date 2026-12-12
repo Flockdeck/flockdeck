@@ -261,7 +261,18 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 	if r, err := siteRelease(ctx, rel.Version); err == nil {
 		rel = r
 	}
-	if _, err := selfupdate.Stage(ctx, rel, u.o.Dir); err != nil {
+	p, err := selfupdate.Stage(ctx, rel, u.o.Dir)
+	if err != nil {
+		return err
+	}
+	// Refused here, a release that cannot go in is said as it is asked for,
+	// not as the host ends.
+	exe, err := filepath.EvalSymlinks(u.o.Exe)
+	if err == nil {
+		err = selfupdate.Fits(p, exe)
+	}
+	if err != nil {
+		selfupdate.Discard(u.o.Dir)
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(u.o.Dir, fromFile), []byte(u.o.Current), 0o600); err != nil {

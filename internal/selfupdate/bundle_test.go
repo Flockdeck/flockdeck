@@ -218,3 +218,28 @@ func TestApplyToAFlatInstallTakesTheProgramsFromTheBundle(t *testing.T) {
 		t.Errorf("window = %q", got)
 	}
 }
+
+// A program running from Flockdeck.app is never replaced by a release that
+// is a single program: writing it into the bundle would break the bundle's
+// signature. The update is refused with what to do instead, the bundle is
+// left as it was, and the staged update, which can never go in, is removed.
+func TestApplyRefusesAProgramWithoutABundleInsideABundle(t *testing.T) {
+	withCompanion(t)
+	dir, flat := t.TempDir(), t.TempDir()
+	contents, exe := installBundle(t)
+	writeTree(t, flat, map[string]string{binaryName: "new program"})
+	if err := save(dir, &Pending{Version: "v1.0.0", Binary: filepath.Join(flat, binaryName)}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := Apply(dir, exe)
+	if err == nil || err.Error() != ErrNotABundle.Error() {
+		t.Fatalf("Apply: %v, want %v", err, ErrNotABundle)
+	}
+	if got := readTree(t, contents); !sameTree(got, newBundle("old")) {
+		t.Errorf("installed bundle = %v, want the old one whole", got)
+	}
+	if _, ok := Load(dir); ok {
+		t.Error("an update that cannot go in is still staged")
+	}
+}

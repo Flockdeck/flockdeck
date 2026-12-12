@@ -327,3 +327,27 @@ func TestInstallSaysWhyTheProgramCannotBeReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Installing a single-program release into Flockdeck.app is refused as it is
+// asked for, with what to do instead, rather than as the host ends, where
+// no one would read it. Nothing stays staged and the host does not restart.
+func TestInstallRefusesASingleProgramForTheBundle(t *testing.T) {
+	u, _, _, restarts := setup(t, true)
+	u.o.Exe = filepath.Join(t.TempDir(), "Flockdeck.app", "Contents", "MacOS", program())
+	if err := os.MkdirAll(filepath.Dir(u.o.Exe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(u.o.Exe, []byte("old program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Install(context.Background(), "", false); !errors.Is(err, selfupdate.ErrNotABundle) {
+		t.Fatalf("Install: %v", err)
+	}
+	if _, ok := selfupdate.Load(u.o.Dir); ok || u.State().Staged != "" {
+		t.Error("the release is staged")
+	}
+	time.Sleep(10 * replyFirst)
+	if restarts.Load() != 0 {
+		t.Error("the host restarted")
+	}
+}
