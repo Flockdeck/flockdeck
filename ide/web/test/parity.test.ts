@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -17,7 +17,7 @@ import { mount, settled, until, window } from "./dom.ts";
 test("the phone's search takes the project's file mask, and shows file names spelled out", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "needle\n", "b‮.md": "needle\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => !!app.state.projects);
   app.store.set({ projectId: p.id });
@@ -45,7 +45,7 @@ test("a watching device's branch summary offers neither the diff nor the merge, 
   const p = host.addProject("orchard", "/work/orchard");
   host.role = "watch";
   const s = host.addSession(p.id, "Fixes", { checkout: "/work/orchard-wt/side" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.sessions);
   app.store.set({ projectId: p.id });
@@ -65,7 +65,7 @@ test("the phone names the branches that can land first, as Worktrees does", { ti
     { path: "/o-wt/alpha", clean: true, breaks: [{ path: "/o-wt/beta", files: ["shared.txt"] }] },
     { path: "/o-wt/beta", clean: true },
   ];
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => typeof app.state.status === "object");
   const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined })));

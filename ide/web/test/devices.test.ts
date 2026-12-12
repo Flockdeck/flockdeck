@@ -4,7 +4,7 @@ import "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { Grant } from "../src/devices/Grant.tsx";
@@ -23,7 +23,7 @@ import { button, mount, settled, until } from "./dom.ts";
 const fill = (n: number, v: number): Bytes => new Uint8Array(n).fill(v);
 
 test("a pairing link the browser will not copy says so", async (t) => {
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   t.after(() => app.dispose());
   const call = app.transport.call.bind(app.transport);
   app.transport.call = (async (method: string, params: unknown) =>
@@ -43,7 +43,7 @@ test("the pairing link dialog draws the host's QR code, square by square inside 
   // Each row's dark runs are one rectangle, four squares in from the edge.
   assert.equal(qrPath(["1101", "0011"]), "M4 4h2v1h-2zM7 4h1v1h-1zM6 5h2v1h-2z");
   const rows = ["1111111", "1000001", "1011101", "1011101", "1011101", "1000001", "1111111"];
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   t.after(() => app.dispose());
   const call = app.transport.call.bind(app.transport);
   app.transport.call = (async (method: string, params: unknown) =>
@@ -65,7 +65,7 @@ test("a pairing link counts down, and once it has expired offers a new code", { 
   assert.equal(timeLeft("2026-12-11T10:10:00Z", Date.parse("2026-12-11T10:10:00Z")), undefined);
   const host = new FakeHost();
   host.pairingFor = 1500;
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const made: unknown[] = [];
   const call = app.transport.call.bind(app.transport);
@@ -87,7 +87,7 @@ test("a pairing link counts down, and once it has expired offers a new code", { 
 
 test("when a device opens the pairing link, the dialog moves on to its safety code", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
@@ -189,7 +189,7 @@ test("a passkey that does not confirm says so plainly, not in the browser's word
 
 test("Allow pairing by email shows the host's setting, turns it off and on, and says why the host refused", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
@@ -217,7 +217,7 @@ test("Allow pairing by email shows the host's setting, turns it off and on, and 
 test("a device paired by email is made an Owner at the computer only with the fingerprint of the code compared", async (t) => {
   const host = new FakeHost();
   const d = host.emailDevice("Pixel");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
 

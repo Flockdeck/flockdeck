@@ -27,7 +27,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
     saving.run(async () => {
       if ("error" in env) return;
       const { env: _, ...rest } = run;
-      await app.runs.save({ ...rest, ...(env.env.length > 0 && { env: env.env }) });
+      await app.desk.runs.save({ ...rest, ...(env.env.length > 0 && { env: env.env }) });
       p.done();
     });
   const remove = () => {
@@ -39,7 +39,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
         action: "Delete",
         busy: "Deleting...",
         danger: true,
-        run: () => app.runs.remove(p.run.id),
+        run: () => app.desk.runs.remove(p.run.id),
       },
     });
     p.done();
@@ -76,7 +76,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
 export function RunsTab() {
   const app = useApp();
   const { runs, runsUnreadable, lastRun, projectId } = useAppPick("runs", "runsUnreadable", "lastRun", "projectId", "conn");
-  const { adapters } = useStore(app.debug.store);
+  const { adapters } = useStore(app.desk.debug.store);
   const keys = useKeys();
   const [editing, setEditing] = useState<RunConfig>();
   if (!projectId) return <Placeholder>Open a project to run its commands.</Placeholder>;
@@ -91,7 +91,7 @@ export function RunsTab() {
           <p>
             Flockdeck started without them. The file is kept at <code>{runsUnreadable}</code>.
           </p>
-          <Button small onClick={() => void app.runs.told()}>
+          <Button small onClick={() => void app.desk.runs.told()}>
             OK
           </Button>
         </Banner>
@@ -123,16 +123,16 @@ export function RunsTab() {
                 </td>
                 <td>{r.folder || "top"}</td>
                 <td class="table-actions">
-                  <OwnerButton small label={`Run ${r.name}`} onClick={() => void app.runs.start(r)}>
+                  <OwnerButton small label={`Run ${r.name}`} onClick={() => void app.desk.runs.start(r)}>
                     Run
                   </OwnerButton>
-                  <OwnerButton small label={`Run ${r.name} in the test runner`} disabledReason={whyNoTests(r)} onClick={() => void app.tests.start(r)}>
+                  <OwnerButton small label={`Run ${r.name} in the test runner`} disabledReason={whyNoTests(r)} onClick={() => void app.desk.tests.start(r)}>
                     Test
                   </OwnerButton>
-                  <OwnerButton small label={`Run ${r.name} with coverage`} disabledReason={whyNoCoverage(r)} onClick={() => void app.tests.start(r, undefined, true)}>
+                  <OwnerButton small label={`Run ${r.name} with coverage`} disabledReason={whyNoCoverage(r)} onClick={() => void app.desk.tests.start(r, undefined, true)}>
                     Coverage
                   </OwnerButton>
-                  <OwnerButton small label={`Debug ${r.name}`} disabledReason={whyNoDebug(r, adapters)} onClick={() => void app.debug.start(r)}>
+                  <OwnerButton small label={`Debug ${r.name}`} disabledReason={whyNoDebug(r, adapters)} onClick={() => void app.desk.debug.start(r)}>
                     Debug
                   </OwnerButton>
                   <OwnerButton small label={`Edit ${r.name}`} onClick={() => setEditing(r)}>
@@ -177,7 +177,7 @@ function ScriptOffers() {
   const [said, setSaid] = useState("");
   const add = (o: ScriptOffer) =>
     void app.attempt(async () => {
-      await app.runs.save({ id: "", name: o.name, command: o.command, ...(o.folder ? { folder: o.folder } : {}) });
+      await app.desk.runs.save({ id: "", name: o.name, command: o.command, ...(o.folder ? { folder: o.folder } : {}) });
       setSaid(`Added ${o.name}.`);
     });
   const all = offers.value ?? [];

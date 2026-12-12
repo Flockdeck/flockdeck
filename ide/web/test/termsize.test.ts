@@ -4,6 +4,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -27,7 +28,7 @@ test("the window that types sizes the terminal; the other sends no size and is t
   const s = host.addSession(p.id, "Moves", { state: "working" });
   const resizes: unknown[] = [];
   const window = () => {
-    const app = new Controller(createClient(host.connect), memoryStorage());
+    const app = deskController(createClient(host.connect), memoryStorage());
     const call = app.transport.call.bind(app.transport);
     app.transport.call = ((method: string, params: { by?: string }) => {
       if (method === "term.resize") resizes.push(params.by === desk.windowId ? "desk" : "phone");

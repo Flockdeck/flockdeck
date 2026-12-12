@@ -5,7 +5,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -21,7 +21,7 @@ async function watching(t: { after(f: () => unknown): void }) {
   host.role = "watch";
   const p = host.addProject("orchard", "/o");
   const s = host.addSession(p.id, "Lead", { state: "idle" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 1);
   return { host, app, session: app.state.sessions!.find((x) => x.id === s.id)! };

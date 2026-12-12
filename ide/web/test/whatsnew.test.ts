@@ -4,7 +4,7 @@ import { mount, settled, until, window, button } from "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -75,7 +75,7 @@ test("after an update the first window offers the notes, Read opens them in a ta
   const host = updatedHost();
   const storage = memoryStorage();
   storage.setItem("flockdeck.whatsNew", "1.0.13");
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));
   t.after(() => view.unmount());
@@ -88,7 +88,7 @@ test("after an update the first window offers the notes, Read opens them in a ta
   assert.match(view.root.querySelector(".whatsnew h1")!.textContent!, /What's new in Flockdeck 1\.0\.14/);
   assert.match(view.root.querySelector(".whatsnew")!.textContent!, /Queue prompt takes the next one/);
 
-  const again = new Controller(createClient(host.connect), storage);
+  const again = deskController(createClient(host.connect), storage);
   t.after(() => again.dispose());
   await until(() => again.state.conn.status === "connected");
   await settled();
@@ -97,7 +97,7 @@ test("after an update the first window offers the notes, Read opens them in a ta
 
 test("a first install offers nothing and asks the host nothing, and Help's What's new still opens the notes", { timeout: 20000 }, async (t) => {
   const host = updatedHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   await settled();
@@ -115,7 +115,7 @@ test("Dismiss puts the notice away, and an update on a device that used Flockdec
   const host = updatedHost();
   const storage = memoryStorage();
   storage.setItem("flockdeck.project", "p1");
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));
   t.after(() => view.unmount());
@@ -130,7 +130,7 @@ test("on the phone the notice's Read opens the notes, and More has What's new", 
   const host = updatedHost();
   const storage = memoryStorage();
   storage.setItem("flockdeck.whatsNew", "1.0.13");
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());

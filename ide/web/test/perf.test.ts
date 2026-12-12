@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Shell } from "../src/app/Shell.tsx";
@@ -33,7 +33,7 @@ async function desk() {
   host.commits = Array.from({ length: 100000 }, (_, i) => ({ id: i.toString(16).padStart(40, "0"), parents: [], author: "Ada", email: "a@x", date: "2026-03-01T10:00:00Z", subject: `Change ${i}` }));
   const storage = memoryStorage();
   storage.setItem(`flockdeck.bookmarks.${p.id}`, JSON.stringify(Array.from({ length: 200 }, (_, i) => ({ checkout: "", path: "big.go", line: i * 50 + 1, col: 1 }))));
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   await settled();
   return { host, p, app };
 }

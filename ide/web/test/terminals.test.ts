@@ -7,7 +7,7 @@ import { nextEpoch, onConnection } from "../src/app/ctx.ts";
 import type { ConnectionState } from "../src/net/transport.ts";
 import { remeasureWhenLoaded } from "../src/term/fonts.ts";
 import { replayGate } from "../src/term/replay.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -67,7 +67,7 @@ test("attaching again on a replaced socket draws the screen once, with no output
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => (app.dispose(), app.transport.close()));
   await until(() => app.state.conn.status === "connected");
   const held = terminal(app, s.termId!, "claude");

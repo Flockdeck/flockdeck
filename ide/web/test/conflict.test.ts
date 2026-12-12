@@ -5,6 +5,7 @@ import { h } from "preact";
 import { EditorView } from "@codemirror/view";
 import { alignedLine, hasMarkers, hunks, keep, panes, sideName } from "../src/conflict/model.ts";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
@@ -54,7 +55,7 @@ async function conflictTab(t: { after(f: () => unknown): void }, file: string) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": file });
   host.changes.set(p.id, [{ path: "a.txt", index: "U", worktree: "U", conflict: true }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });
   await app.refreshStatus();
@@ -208,7 +209,7 @@ test("a submodule both sides moved is resolved by keeping a side, not opened as 
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
   host.changes.set(p.id, [{ path: "mod", index: "U", worktree: "U", conflict: true }]);
   host.submodules.add("mod");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });
   await app.refreshStatus();

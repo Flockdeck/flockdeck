@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -24,7 +24,7 @@ test("a pinned session is listed first on the desk and the phone, and every devi
   const p = host.addProject("orchard", "/work/orchard");
   host.addSession(p.id, "Docs");
   const later = host.addSession(p.id, "Login");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {}), h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
@@ -58,7 +58,7 @@ test("Alt+Shift+J and K go through every session in the Sessions list's order, f
   const docs = host.addSession(a.id, "Docs");
   const login = host.addSession(a.id, "Login", { pinned: true });
   const plum = host.addSession(b.id, "Plum");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.sessions?.length === 3 && app.state.projects?.length === 2);
   const shown = () => {
@@ -81,7 +81,7 @@ test("what a session edited is listed newest first, each with its diff, in the s
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a", "src/b.ts": "b" });
   host.worktrees.push({ path: "/work/login", branch: "fix-login" });
   const s = host.addSession(p.id, "Login", { checkout: "/work/login", filesTouched: ["a.txt", "src/b.ts", "/etc/hosts"] });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions?.length);
   const view = await mount(h(App.Provider, { value: app }, h(SessionBranch, { sessionId: s.id })));
@@ -100,7 +100,7 @@ test("a prompt queued on the desk is shown with Clear, which takes it away", asy
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Login", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions?.length);
   let done = 0;
@@ -131,7 +131,7 @@ test("Earlier searches what was said in the project's conversations, and opens o
   host.transcripts.set("c-old", "You: Add a Retry button\nClaude: The retry button is in.");
   host.transcripts.set(open.conversationId, "You: why does retry fail?");
   host.transcripts.set("c-none", "nothing here");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions?.length);
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
@@ -163,7 +163,7 @@ test("the phone's Earlier searches the conversations too, and opens the session 
   host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
   host.transcripts.set("c-old", "You: Add a Retry button");
   host.transcripts.set(open.conversationId, "You: why does retry fail?");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions?.length);
   app.store.set({ projects: host.projects, projectId: p.id });
@@ -204,7 +204,7 @@ test("Export transcript saves the conversation as a Markdown file, from the sess
     URL.createObjectURL = create;
     window.HTMLAnchorElement.prototype.click = click;
   });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions?.length);
   const item = sessionMenu(app, app.state.sessions![0]!).find((m) => m.label === "Export transcript")!;
@@ -227,7 +227,7 @@ test("why a session did not start again, or started fresh, is said on the desk's
   const fresh = "The conversation was no longer stored, so this session started fresh.";
   const stopped = host.addSession(p.id, "Docs", { state: "unknown", termId: undefined, notice: gone });
   host.addSession(p.id, "Login", { notice: fresh });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(
@@ -247,7 +247,7 @@ test("Queue prompt... in the session menu, and so in Search, opens the form in t
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Login", { state: "working", termId: undefined });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions?.length);
   app.store.set({ projects: host.projects, projectId: p.id });

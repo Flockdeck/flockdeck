@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { conflictWarning, regionsTitle, reviewTitle, selfMerge } from "../src/review/model.ts";
@@ -24,7 +24,7 @@ test("the project's own checkout has no merge, and review tabs are told apart", 
 
 test("a merge under way fills in git's message, once, so Commit is ready", async () => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect, { backoff: [0.01] }));
+  const app = deskController(createClient(host.connect, { backoff: [0.01] }));
   await settle();
   app.store.set({ projectId: "p", checkout: "" });
   host.merging = "Merge branch 'feat-a' into main";
@@ -47,7 +47,7 @@ test("a merge under way fills in git's message, once, so Commit is ready", async
 
 test("a merge resolved to our side, with nothing changed, can be committed", async () => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect, { backoff: [0.01] }));
+  const app = deskController(createClient(host.connect, { backoff: [0.01] }));
   await settle();
   app.store.set({ projectId: "p", checkout: "", commitMessage: "merge side", status: { ...(app.state.status as object), changes: [], merging: true } as never });
   const sent: string[] = [];

@@ -4,7 +4,7 @@ import { sideBySide } from "../src/changes/diff.ts";
 import { branchError, crumbPath, nextSessionBranch, imageError, needsLine, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import type { Session } from "../../proto/ts/proto.ts";
 
@@ -67,7 +67,7 @@ async function window() {
   const host = new FakeHost();
   const a = host.addProject("orchard", "/o", { "src/a.ts": "a" });
   const b = host.addProject("ferry", "/f");
-  const app = new Controller(createClient(host.connect, { backoff: [0.01] }));
+  const app = deskController(createClient(host.connect, { backoff: [0.01] }));
   const settle = () => new Promise((r) => setTimeout(r, 20));
   await settle();
   return { host, a, b, app, settle };
@@ -124,7 +124,7 @@ test("a reloaded window finds the shells the host still holds", async () => {
   const shell = x.app.state.dockTerms[0]!;
   x.app.dispose();
   x.app.transport.close();
-  const again = new Controller(createClient(x.host.connect, { backoff: [0.01] }));
+  const again = deskController(createClient(x.host.connect, { backoff: [0.01] }));
   await x.settle();
   await x.settle();
   assert.deepEqual(again.state.dockTerms.map((t) => t.id), [shell.id]);

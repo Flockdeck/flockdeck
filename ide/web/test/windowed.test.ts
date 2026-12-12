@@ -5,7 +5,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Windowed, drawnRows, indexOf, rowHeightOf, rowsInView, type WindowControl } from "../src/app/windowed.tsx";
@@ -77,7 +77,7 @@ test("a folder of 10,000 files draws a screenful, follows the scroll, says each 
   for (let f = 0; f < 10000; f++) files[`big/f${String(f).padStart(5, "0")}.ts`] = "x\n";
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });
@@ -149,7 +149,7 @@ test("type-ahead in the file tree finds a file that is not drawn", { timeout: 12
   for (let f = 0; f < 1000; f++) files[`big/f${String(f).padStart(4, "0")}.ts`] = "x\n";
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });

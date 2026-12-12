@@ -5,7 +5,8 @@
 import { Fragment } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Splitter, ToolHeader } from "../app/bits.tsx";
+import { Splitter } from "../app/bits.tsx";
+import { ToolHeader } from "./ToolHeader.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { activeTab, fitGroups, groupsAllowed, isSmall } from "../app/layout.ts";

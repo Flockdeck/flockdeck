@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -25,7 +25,7 @@ async function project(t: { after(f: () => unknown): void }) {
     { path: "/w/busy", branch: "busy", merged: true, kept: "a session runs in it" },
     { path: "/w/open", branch: "open", ahead: 2 },
   ];
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => typeof app.state.status === "object");
   await app.forecast.load(p.id);

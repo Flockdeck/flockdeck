@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -43,7 +43,7 @@ test("Ctrl+Shift+V lists what was copied in the editor, pastes the one chosen, a
   const written: string[] = [];
   const m = new Map<string, string>();
   const storage: Storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => (written.push(v), void m.set(k, v)), removeItem: (k) => void m.delete(k) };
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });

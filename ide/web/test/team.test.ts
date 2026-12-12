@@ -2,7 +2,7 @@
 import { mount, settled, until, window } from "./dom.ts";
 import { after, test } from "node:test";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -29,7 +29,7 @@ test("a helper in a worktree set has a Review for each repository's worktree, an
     helpers: [helper(login.id, lead.id, { name: "login", worktrees: ["/o-login/api", "/o-login/libs/shared"] })],
     pending: [{ id: "q", parentId: lead.id, parent: "Lead", projectId: p.id, task: "log in", worktree: "login", repos: ["api", "web"], role: "worker" }],
   };
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 2);
   const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(TeamTab, {}), h(SpawnAsk, {}))));
@@ -88,7 +88,7 @@ test("Start a team says which setting to change when no role can start helpers",
     const host = new FakeHost();
     host.addProject("orchard", "/o");
     host.roles = [{ id: "lead", name: "manager", maySpawn, briefing: "Splits the work." }];
-    const app = new Controller(createClient(host.connect), memoryStorage());
+    const app = deskController(createClient(host.connect), memoryStorage());
     t.after(() => app.dispose());
     await until(() => !!app.state.projectId);
     const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
@@ -106,7 +106,7 @@ test("Start a team says nothing of roles until they are read", { timeout: 20000 
   host.addProject("orchard", "/o");
   host.roles = [{ id: "lead", name: "manager", maySpawn: true, briefing: "Splits the work." }];
   host.holding.add("team.roles.list");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.projectId);
   const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
@@ -124,7 +124,7 @@ test("a helper with a worktree of its own has Review branch beside Open session"
   const lead = host.addSession(p.id, "Lead");
   const fix = host.addSession(p.id, "fix-flag", { parentId: lead.id, checkout: "/w/fix", state: "working", tool: "Bash", filesTouched: ["a.go"] });
   host.team = { helpers: [helper(fix.id, lead.id, { name: "fix-flag" })], pending: [] };
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 2);
   const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));

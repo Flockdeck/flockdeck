@@ -11,6 +11,7 @@ import { isGoMain, makeOffers, scriptOffers } from "../src/runs/scripts.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { button, isOff, mount, settled, until, window } from "./dom.ts";
+import { deskController } from "./deskapp.ts";
 
 after(() => window.happyDOM.close());
 
@@ -30,11 +31,11 @@ const starts = (host: { calls: { method: string; params: any }[] }) => host.call
 test("a configuration runs in a new shell of the dock, and running it again replaces that shell", async (t) => {
   const { host, p, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Tests", command: "go test ./...", folder: "app" });
+  await app.desk.runs.save({ id: "", name: "Tests", command: "go test ./...", folder: "app" });
   const [run] = app.state.runs;
   assert.equal(run?.name, "Tests");
 
-  await app.runs.start(run!);
+  await app.desk.runs.start(run!);
   const first = app.state.dockActive!;
   assert.deepEqual(app.state.dockTerms.map((x) => x.title), ["Tests"]);
   assert.ok(app.paneShown("terminal"));
@@ -42,7 +43,7 @@ test("a configuration runs in a new shell of the dock, and running it again repl
 
   // The key is the dock's, so it works with the shell focused.
   assert.deepEqual(actionFor({ code: "F10", key: "F10", altKey: true, ctrlKey: false, metaKey: false, shiftKey: false }, "terminal", false), { type: "rerun" });
-  await app.runs.rerun();
+  await app.desk.runs.rerun();
   assert.equal(starts(host).at(-1).replace, first);
   assert.equal(starts(host).at(-1).command, "go test ./...");
   assert.deepEqual(app.state.dockTerms.map((x) => x.id), [app.state.dockActive]);
@@ -52,13 +53,13 @@ test("a configuration runs in a new shell of the dock, and running it again repl
 test("a configuration changed since it last ran is shown, not run again", async (t) => {
   const { host, p, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Serve", command: "npm start" });
-  await app.runs.start(app.state.runs[0]!);
+  await app.desk.runs.save({ id: "", name: "Serve", command: "npm start" });
+  await app.desk.runs.start(app.state.runs[0]!);
   // Another window changes the command; this one hears of it.
   await app.transport.call("runs.save", { projectId: p.id, run: { ...app.state.runs[0]!, command: "npm run danger" } });
   await until(() => app.state.runs[0]?.command === "npm run danger");
 
-  await app.runs.rerun();
+  await app.desk.runs.rerun();
   assert.equal(starts(host).length, 1);
   assert.match(app.state.toast!.text, /Serve has changed since it last ran/);
   assert.equal(app.activeTab()?.kind, "runs");
@@ -67,11 +68,11 @@ test("a configuration changed since it last ran is shown, not run again", async 
 test("a run of a command the host no longer has is refused, and the list is read again", async (t) => {
   const { host, p, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Build", command: "make" });
+  await app.desk.runs.save({ id: "", name: "Build", command: "make" });
   const shown = app.state.runs[0]!;
   // Changed behind the window's back, with no event.
   host.runs.set(p.id, [{ ...shown, command: "make clean" }]);
-  await app.runs.start(shown);
+  await app.desk.runs.start(shown);
   assert.equal(app.state.dockTerms.length, 0);
   assert.match(app.state.toast!.text, /changed since it was shown/);
   assert.equal(app.state.runs[0]!.command, "make clean");
@@ -80,7 +81,7 @@ test("a run of a command the host no longer has is refused, and the list is read
 test("the tab lists the configurations and runs one", async (t) => {
   const { host, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Lint", command: "golangci-lint run" });
+  await app.desk.runs.save({ id: "", name: "Lint", command: "golangci-lint run" });
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
   assert.match(view.root.textContent!, /Lint.*golangci-lint run.*top/);
@@ -96,7 +97,7 @@ test("the tab lists the configurations and runs one", async (t) => {
 test("a configuration's env file and variables are edited in its dialog and shown in the list", async (t) => {
   const { host, p, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Serve", command: "go run ." });
+  await app.desk.runs.save({ id: "", name: "Serve", command: "go run ." });
   const view = await mount(h(App.Provider, { value: app }, [h(RunsTab, {}), h(Dialogs, {})]));
   t.after(() => view.unmount());
   await settled(() => button(view.root, "Edit").click());
@@ -118,9 +119,8 @@ test("a watching device sees the names, and neither the commands nor a way to ru
   host.runs.set(p.id, [{ id: "r1", name: "Deploy", command: "TOKEN=secret ./deploy", env: [{ name: "KEY", value: "hidden-value" }] }]);
   host.role = "watch";
   transport.close();
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
-  const app = new Controller(createClient(host.connect));
+  const app = deskController(createClient(host.connect));
   t.after(() => app.dispose());
   await until(() => app.state.runs.length === 1);
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
@@ -133,7 +133,7 @@ test("configurations the host could not read are said once, with where the file 
   const { host, app, done } = await fakeDesk();
   t.after(done);
   host.runsUnreadable = "/home/me/.config/flockdeck-ide/runs.json.damaged-20261210-150405.000";
-  await app.runs.load(app.state.projectId!);
+  await app.desk.runs.load(app.state.projectId!);
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
   assert.match(view.root.textContent!, /could not be read.*runs\.json\.damaged-20261210/);
@@ -141,19 +141,18 @@ test("configurations the host could not read are said once, with where the file 
   await settle();
   assert.ok(host.calls.some((c) => c.method === "runs.told"));
   assert.doesNotMatch(view.root.textContent!, /could not be read/);
-  await app.runs.load(app.state.projectId!);
+  await app.desk.runs.load(app.state.projectId!);
   await settled();
   assert.doesNotMatch(view.root.textContent!, /could not be read/, "said again");
 });
 
 test("package.json scripts are offered as configurations, each added only when asked", async (t) => {
   const { FakeHost } = await import("../src/net/fake.ts");
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
   const host = new FakeHost();
   const scripts = { test: "vitest run", unit: "node --test", build: "tsc -p .", lint: "eslint . && prettier --check .", postinstall: "husky", "bad;name": "x" };
   host.addProject("orchard", "/o", { "package.json": JSON.stringify({ name: "orchard", scripts }), "pnpm-lock.yaml": "" });
-  const app = new Controller(createClient(host.connect));
+  const app = deskController(createClient(host.connect));
   t.after(() => app.dispose());
   await settle();
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
@@ -179,7 +178,6 @@ test("package.json scripts are offered as configurations, each added only when a
 
 test("Makefile targets and Go programs are offered too, each under its own heading", async (t) => {
   const { FakeHost } = await import("../src/net/fake.ts");
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
   const host = new FakeHost();
   host.addProject("orchard", "/o", {
@@ -188,7 +186,7 @@ test("Makefile targets and Go programs are offered too, each under its own headi
     "tools/main.go": "package tools\n",
     "vendor/x/main.go": "package main\n\nfunc main() {}\n",
   });
-  const app = new Controller(createClient(host.connect));
+  const app = deskController(createClient(host.connect));
   t.after(() => app.dispose());
   await settle();
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));

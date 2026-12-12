@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
@@ -25,7 +26,7 @@ const problem = (line: number, severity: number, message: string): LSPDiagnostic
 async function setUp(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "b.ts": "let a = 1;\nlet oops = 2;\nlet c = 3;\nlet oops2 = 4;\n", "a.ts": "x" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const tell = (path: string, diagnostics: LSPDiagnostic[]) => host.emit("lsp.diagnostics", { projectId: p.id, checkout: "", language: "typescript", path, diagnostics });

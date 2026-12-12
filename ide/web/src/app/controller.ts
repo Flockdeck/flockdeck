@@ -16,17 +16,13 @@ import type { ConnectionState, HostError, Transport } from "../net/transport.ts"
 import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
-import { Lsp } from "../editor/lsp/model.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
-import { Runs, type LastRun } from "../runs/runs.ts";
-import { Debug } from "../debug/debug.ts";
-import { Tests } from "../testing/tests.ts";
+import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
-import { Templates } from "../templates/model.ts";
-import { Nav } from "../nav/nav.ts";
+import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
 import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
@@ -36,7 +32,7 @@ import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed,
 import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
-import { dropClipboard } from "../compare/model.ts";
+import { dropClipboard } from "../compare/clipboards.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
@@ -210,7 +206,6 @@ function loadPanes(storage: Storage, small: boolean): Panes {
 export class Controller {
   readonly store: Store<State>;
   readonly buffers: Buffers;
-  readonly lsp: Lsp;
   readonly transport: Transport;
   /** The browser's notifications. Tests put their own here. */
   notifier: Notifier = pageNotifier();
@@ -235,12 +230,11 @@ export class Controller {
   readonly #requests: Requests;
   readonly #settings: HostSettings;
   readonly #shells: Shells;
-  readonly runs: Runs;
-  readonly nav: Nav;
-  readonly debug: Debug;
-  readonly tests: Tests;
-  readonly templates: Templates;
   readonly forecast: Forecast;
+  #desk: Desk | undefined;
+  /** Whether the window has read what it reads once connected, and has opened a project, for a desk attached later to catch up. */
+  #connectedOnce = false;
+  #watchedOnce = false;
   /** Each repository's status, in a project folder of several. */
   readonly repoReads: RepoReads;
 
@@ -256,7 +250,6 @@ export class Controller {
     // was offered has used Flockdeck before: an update, not a first install.
     this.#usedBefore = storage.getItem("flockdeck.project") !== null;
     this.buffers = new Buffers(transport);
-    this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "", repos: undefined, repo: "", changesRepo: undefined, repoStatus: {}, collapsedRepos: new Set(),
@@ -299,47 +292,14 @@ export class Controller {
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
-    this.nav = new Nav({ storage, here: () => this.#here(), show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))), say });
-    this.runs = new Runs({
-      store, transport, readOnly, attempt, say,
-      showDock: () => this.showDock("terminal"),
-      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
-      showList: () => this.open({ kind: "runs" }),
-    });
-    this.debug = new Debug({
-      transport, readOnly, attempt, say, storage: this.storage,
-      caret: () => this.#here(),
-      here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
-      watchOnly: () => this.watchOnly,
-      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
-      showDebug: () => this.showDock("debug"),
-      show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
-    });
-    this.templates = new Templates(transport);
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
-    this.tests = new Tests({
-      transport, readOnly, attempt, say,
-      here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
-      runs: () => this.state.runs,
-      watchOnly: () => this.watchOnly,
-      showTests: () => this.showDock("tests"),
-      rerunOnSave: () => !!this.project?.rerunOnSave,
-      replaceProject: (p) => this.replaceProject(p),
-    });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("host.notice", (n) => {
         if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
         else if (n.kind === "updateReady") this.say(n.message);
       }),
-      transport.on("settings.changed", (s) => {
-        this.#settings.changed(s);
-        void this.debug.findAdapters();
-      }),
-      transport.on("templates.changed", () => void this.templates.load().catch(() => undefined)),
-      transport.on("debug.state", (e) => void this.debug.changed(e)),
-      transport.on("debug.breakpointsChanged", (e) => void this.debug.breakpointsChanged(e.projectId)),
-      transport.on("tests.changed", (e) => void this.tests.changed(e)),
+      transport.on("settings.changed", (s) => this.#settings.changed(s)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
       transport.on("request.opened", (r) => this.#requests.changed(r)),
@@ -374,18 +334,52 @@ export class Controller {
           void this.forecast.load(e.projectId);
         });
       }),
-      transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), this.#followFiles(), this.#tellNewClashes());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), this.#tellNewClashes());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
   dispose(): void {
     this.#git.dispose();
     this.forecast.dispose();
-    this.lsp.dispose();
+    this.#desk?.dispose();
     this.#offs.forEach((off) => off());
     this.#termGone.forEach((l) => l());
+  }
+
+  /** The desktop window's own models. Only the desktop window, which attaches them, may use this. */
+  get desk(): Desk {
+    if (!this.#desk) throw new Error("The desk is attached by the desktop window (attachDesk) before it is used.");
+    return this.#desk;
+  }
+
+  /**
+   * Attaches the desktop window's models, made by make, once. The desk then
+   * reads what this window has already read for itself.
+   */
+  attachDesk(make: (host: DeskHost) => Desk): Desk {
+    if (this.#desk) return this.#desk;
+    const desk = make({
+      store: this.store, transport: this.transport, storage: this.storage, buffers: this.buffers,
+      readOnly: () => this.readOnly,
+      watchOnly: () => this.watchOnly,
+      say: (text) => this.say(text),
+      attempt: (action) => this.attempt(action),
+      failed: (what, e) => this.#failed(what, e),
+      here: () => this.here(),
+      activeTab: () => this.activeTab(),
+      project: () => this.project,
+      show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))),
+      open: (tab) => this.open(tab),
+      showDock: (view) => this.showDock(view),
+      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
+      replaceProject: (p) => this.replaceProject(p),
+    });
+    this.#desk = desk;
+    desk.enter(this.state.projectId);
+    if (this.#connectedOnce) void desk.connected();
+    if (this.#watchedOnce) void desk.watch();
+    return desk;
   }
 
   /** Called with a terminal's id once it is closed, and with none when the window is. */
@@ -443,30 +437,14 @@ export class Controller {
     const b = this.buffers.get(key);
     if (b && isDirty(b) && this.state.projects?.find((p) => p.id === b.ref.projectId)?.formatOnSave) {
       try {
-        await this.lsp.formatBuffer(b.ref);
+        await this.#desk?.format(b.ref);
       } catch (e) {
         this.say(`Not formatted: ${errorText(e, this.machine)}`);
       }
     }
     const saved = await this.buffers.save(key);
-    if (saved && b) this.tests.saved(b.ref.projectId);
+    if (saved && b) this.#desk?.saved(b.ref.projectId);
     return saved;
-  }
-
-  /** Asks for a mnemonic, a digit or letter, for a bookmark on the caret's line. */
-  askBookmarkMnemonic(): void {
-    const here = this.nav.mnemonicHere();
-    if (!here) return this.say("Put the caret on a line of a file to bookmark it.");
-    this.store.set({
-      dialog: {
-        kind: "rename",
-        title: `Bookmark line ${here.place.line} with a mnemonic`,
-        value: here.mnemonic ?? "",
-        label: "Digit or letter",
-        action: "Bookmark",
-        run: async (m) => this.nav.setMnemonic(here.place, m),
-      },
-    });
   }
 
   /** Puts a project the host changed in the list in place of its old self. */
@@ -551,6 +529,7 @@ export class Controller {
       // watch, not after it, for the first screen; read once more after it,
       // as a change between a read and the watch starting has no event.
       this.#readOpenAgain();
+      this.#connectedOnce = true;
       await Promise.all([
         opened(),
         sessions(),
@@ -561,7 +540,7 @@ export class Controller {
         ),
         // Only an owner may read them; a watcher keeps the defaults.
         this.watchOnly ? undefined : this.#settings.read(),
-        this.watchOnly ? undefined : this.templates.load().catch((e) => this.#failed("Your live templates could not be read", e)),
+        this.#desk?.connected(),
         this.#requests.load(),
       ]);
     });
@@ -713,7 +692,7 @@ export class Controller {
     const moved = paneIds.filter((p) => this.state.panes.place[p].at !== "editor").map((p) => tabId(paneTab(p)));
     const layout = moved.reduce(closeTab, saved);
     // First, so the files of the new layout count for its own project.
-    this.nav.enter(id);
+    this.#desk?.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.repoReads.forget();
     this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
@@ -740,6 +719,7 @@ export class Controller {
 
   // Each read stands alone, so they go together.
   async #watchProject(): Promise<void> {
+    this.#watchedOnce = true;
     const { projectId, checkout } = this.state;
     void this.forecast.load(projectId);
     await Promise.all([
@@ -751,10 +731,7 @@ export class Controller {
           return this.refreshStatus();
         }),
       this.#shells.load(projectId ?? ""),
-      this.runs.load(projectId ?? ""),
-      this.debug.load(projectId ?? ""),
-      this.tests.load(projectId ?? ""),
-      projectId && this.lsp.load(projectId, checkout),
+      this.#desk?.watch(),
       projectId &&
         !this.watchOnly &&
         this.transport.call("files.watch", { projectId, checkout }).then(
@@ -1158,7 +1135,7 @@ export class Controller {
       // A file of a repository's own folder is the file of the project folder that Files shows.
       tab = { ...tab, ...projectFile(this.state.repos, this.project?.root ?? "", tab.checkout, tab.path) };
       if (tab.checkout === "") this.#followRepo(tab.path);
-      this.nav.opening(this.#here(), tab);
+      this.#desk?.opening(tab);
     }
     this.setLayout(openTab(this.state.layout, tab, groupsAllowed(this.state.width)));
     // In a narrow window the side panes cover the editor.
@@ -1212,19 +1189,12 @@ export class Controller {
   }
 
   /** Where the caret is in the file tab on screen. */
-  #here(): Place | undefined {
+  /** The caret's place, in the file on screen. */
+  here(): Place | undefined {
     const tab = this.activeTab();
     if (tab?.kind !== "file") return undefined;
     const at = this.state.cursor ?? { line: tab.line ?? 1, col: tab.col ?? 1 };
     return { checkout: tab.checkout, path: tab.path, line: at.line, col: at.col };
-  }
-
-  /** The file on screen is the one seen last, however it came there. */
-  #followFiles(): () => void {
-    return this.store.subscribe(() => {
-      const tab = this.activeTab();
-      if (tab?.kind === "file") this.nav.visited(tab);
-    });
   }
 
   openFile(path: string, line?: number, col?: number): void {

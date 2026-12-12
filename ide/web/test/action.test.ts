@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { useAction, type Action } from "../src/app/action.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
@@ -16,7 +16,7 @@ import { mount, settled, window } from "./dom.ts";
 after(() => window.happyDOM.close());
 
 async function view(describe?: (e: unknown) => string) {
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   await settled();
   const seen: { now?: Action<true> } = {};
   function Probe() {

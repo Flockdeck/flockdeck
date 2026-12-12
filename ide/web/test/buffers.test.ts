@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { Changed } from "../src/files/FileTabs.tsx";
+import { Changed } from "../src/files/Changed.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
@@ -123,7 +123,7 @@ test("a file that could not be edited is read again when it changes", async () =
 test("a deleted file says what was lost, and closing it leaves no tab waiting", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.txt": "one\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await new Promise((r) => setTimeout(r, 30));
   const tab = { kind: "file" as const, path: "a.txt", checkout: "" };
   app.open(tab);

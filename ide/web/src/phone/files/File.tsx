@@ -7,7 +7,7 @@ import { useHeld } from "../../files/held.ts";
 import { Banner, Button, Placeholder } from "../../controls/index.ts";
 import { CodeEditor, Compare } from "../../editor/views.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
-import { Changed } from "../../files/FileTabs.tsx";
+import { Changed } from "../../files/Changed.tsx";
 import { MaxFileSize } from "../../../../proto/ts/proto.ts";
 import { Histories, type HistoryView } from "./Histories.tsx";
 import { OwnerButton } from "../../app/owner.tsx";

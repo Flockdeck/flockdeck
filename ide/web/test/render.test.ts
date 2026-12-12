@@ -6,7 +6,7 @@ import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { Frame } from "../src/phone/app/PhoneShell.tsx";
 import { createNav } from "../src/phone/app/nav.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
@@ -37,7 +37,7 @@ test("Projects says why its buttons are off: not connected is not watch-only", a
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
   // Before the first answer the window is connecting, so read-only.
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   app.store.set({ projects: host.projects });
   const html = render(h(App.Provider, { value: app }, h(ProjectsTab, {})));
   assert.match(html, /title="Not connected"/);
@@ -49,7 +49,7 @@ test("the session header's Interrupt sends Escape to the session's terminal, as 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
   assert.match(html, /title="Sends Esc to Claude, which stops its turn"[^>]*>Interrupt</);
@@ -71,7 +71,7 @@ test("a watch-only device is told so, and how to become an owner, and is not sen
   const questions = [{ question: "Which?", header: "Pick", multiSelect: false, options: [{ label: "A", description: "" }, { label: "B", description: "" }] }];
   host.requests.push({ id: "q1", sessionId: s.id, kind: "question", toolName: "AskUserQuestion", toolInput: { questions }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
   host.role = "watch";
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   app.store.set({ projects: host.projects, projectId: project.id });
   assert.ok(app.watchOnly);
@@ -93,7 +93,7 @@ test("on the phone, a session with no process offers Resume and nothing to type 
   const s = host.addSession(project.id, "Kept", { state: "unknown", termId: undefined });
   // The text size is kept in the page's storage.
   (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   const html = render(h(App.Provider, { value: app }, h(PhoneTerminal, { session: { ...s, termId: undefined } })));
   assert.match(html, /This session is not running/);
@@ -107,7 +107,7 @@ test("the phone's field for Claude keeps the lines of a paste, and leaves case a
   const project = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(project.id, "Moves", { state: "working", termId: "t1" });
   (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   const html = render(h(App.Provider, { value: app }, h(Controls, { t: new FakeTerm(), session: s, asking: false, send: async () => {}, onError: () => {} })));
   // A one-line field drops the line breaks of what is pasted into it.
@@ -124,7 +124,7 @@ test("the phone's terminal tools take one row, with the session's own tools at i
   const project = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(project.id, "Moves", { state: "working", termId: "t1" });
   (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   const tools = h("button", { type: "button" }, "Rename");
   const html = render(h(App.Provider, { value: app }, h(Controls, { t: new FakeTerm(), session: s, asking: false, send: async () => {}, onError: () => {}, tools })));
@@ -138,7 +138,7 @@ test("a card answered at the desk while the phone was away still says so when it
   const project = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(project.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   host.requests.push({ id: "r1", sessionId: s.id, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   const cards = () => render(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
   assert.match(cards(), />Allow</);
@@ -153,7 +153,7 @@ test("the new session form offers an effort, and Session info says the one a ses
   const host = new FakeHost();
   const project = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(project.id, "Thinks hard", { effort: "xhigh" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   app.store.set({ projects: host.projects, projectId: project.id });
   const draw = (node: any) => render(h(App.Provider, { value: app }, node));

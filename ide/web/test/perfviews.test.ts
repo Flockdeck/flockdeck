@@ -11,7 +11,7 @@ import { EditorView } from "@codemirror/view";
 import { StateEffect, Text } from "@codemirror/state";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { setCoverage } from "../src/editor/coverage.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
@@ -31,7 +31,7 @@ after(() => window.happyDOM.close());
 async function desk(t: { after(f: () => unknown): void }, files: Record<string, string> = {}) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   return { host, p, app };
@@ -43,16 +43,16 @@ test("one test ending redraws its row of a 5000-node tree, not the tree", { time
   for (let i = 2; i <= 5000; i++) nodes.push({ id: i, parent: 1, package: "example.com/m/a", test: `Test${i}`, name: `Test${i}`, state: "running" });
   const summary = { projectId: "p", run: "r1", state: "running", counts: { passed: 0, failed: 0, skipped: 0, running: 4999 }, title: "unit" };
   const tree: TestTree = { summary, folder: "", nodes };
-  app.tests.store.set({ summary, tree });
+  app.desk.tests.store.set({ summary, tree });
   const view = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
   t.after(() => view.unmount());
   assert.equal(view.root.querySelectorAll(".tests-node").length, 5001);
   // Each read of the run is a new tree: the host's, as JSON.
   const ended = await measure("10 tests ending in a 5000-node tree", 10, (i) => {
-    const next: TestTree = JSON.parse(JSON.stringify(app.tests.store.get().tree));
+    const next: TestTree = JSON.parse(JSON.stringify(app.desk.tests.store.get().tree));
     next.nodes[i + 1]!.state = "pass";
     next.nodes[i + 1]!.elapsed = 5;
-    app.tests.store.set({ tree: next, summary: { ...summary, counts: { ...summary.counts, passed: i + 1 } } });
+    app.desk.tests.store.set({ tree: next, summary: { ...summary, counts: { ...summary.counts, passed: i + 1 } } });
   });
   assert.equal(ended.by.get("TestRow"), 10, "only the row of each test that ended redraws");
 });
@@ -77,7 +77,7 @@ test("diagnostics for one file redraw that file of 1000 problems, not the list",
   });
   assert.equal(streamed.get("FileProblems"), 10, "only the file whose problems came redraws");
   // Something else in the language store, such as a server starting, redraws none.
-  const other = await measure("10 changes to the servers", 10, (i) => app.lsp.store.set({ servers: { [`s${i}`]: {} as never } }));
+  const other = await measure("10 changes to the servers", 10, (i) => app.desk.lsp.store.set({ servers: { [`s${i}`]: {} as never } }));
   assert.equal(other.by.get("ProblemsView") ?? 0, 0);
 });
 
@@ -86,7 +86,7 @@ test("typing in a 20,000-line file with coverage shown keeps its marks and redra
   const { app } = await desk(t, { "big.go": Array.from({ length: lines }, (_, i) => `line ${i}`).join("\n") + "\n" });
   const states = ["covered", "missed", "partial"];
   const spans: CoverSpan[] = Array.from({ length: lines / 10 }, (_, i) => ({ from: i * 10 + 1, to: i * 10 + 10, state: states[i % 3]! }));
-  app.tests.store.set({ coverage: { run: "r1", checkout: "", data: { files: [{ path: "big.go", package: "m", covered: 1, total: 2, spans }] } }, coverageShown: true });
+  app.desk.tests.store.set({ coverage: { run: "r1", checkout: "", data: { files: [{ path: "big.go", package: "m", covered: 1, total: 2, spans }] } }, coverageShown: true });
   const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "big.go", checkout: "" } })));
   t.after(() => view.unmount());
   await until(() => view.root.querySelectorAll(".cm-cover").length > 0);
@@ -111,10 +111,10 @@ test("typing in a 20,000-line file with coverage shown keeps its marks and redra
 test("with a page of 100 variables open, opening one or the next page redraws only what changed", { timeout: 60000 }, async (t) => {
   const { host, p, app } = await desk(t, { "main.go": "line1()\nline2()\nline3()\n" });
   host.runs.set(p.id, [{ id: "r1", name: "server", command: "go run ./cmd/server" }]);
-  await app.runs.load(p.id);
-  await app.debug.setLines("main.go", [2]);
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "stopped");
+  await app.desk.runs.load(p.id);
+  await app.desk.debug.setLines("main.go", [2]);
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
   const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
   t.after(() => view.unmount());
   const text = () => view.root.textContent ?? "";
@@ -134,7 +134,7 @@ test("with a page of 100 variables open, opening one or the next page redraws on
   });
   assert.ok((paging.get("VariableNode") ?? 0) <= 102, `the next page redrew ${paging.get("VariableNode")} variables`);
   // A change to the debugger's store, as an evaluation starting, redraws no variable.
-  const other = await measure("10 changes to the debugger's store", 10, (i) => app.debug.store.set({ evaluating: { text: `x${i}`, n: i } }));
+  const other = await measure("10 changes to the debugger's store", 10, (i) => app.desk.debug.store.set({ evaluating: { text: `x${i}`, n: i } }));
   assert.equal(other.by.get("VariableNode") ?? 0, 0);
 });
 
@@ -205,7 +205,7 @@ test("a session's state changing redraws its own row of 40, and not the stripe, 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   const list = Array.from({ length: 40 }, (_, i) => host.addSession(p.id, `s${i}`, { state: "idle" }));
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));

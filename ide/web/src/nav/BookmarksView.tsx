@@ -15,7 +15,7 @@ import { visible } from "../app/text.ts";
 export function BookmarksView() {
   const app = useApp();
   const { projectId = "", settings } = useAppPick("projectId", "settings");
-  const { bookmarks } = useStore(app.nav.store);
+  const { bookmarks } = useStore(app.desk.nav.store);
   const texts = useStore(app.buffers.store).all;
   const box = useRef<HTMLDivElement>(null);
   useRoving(box, ".bookmark-item");
@@ -38,7 +38,7 @@ export function BookmarksView() {
                 onKeyDown={(e) => {
                   if (e.key !== "Delete") return keyDown(e);
                   e.preventDefault();
-                  app.nav.removeBookmark(m);
+                  app.desk.nav.removeBookmark(m);
                 }}
               >
                 <span class="muted">
@@ -49,7 +49,7 @@ export function BookmarksView() {
                 <span>{heldLine(texts, { projectId, checkout: m.checkout, path: m.path }, m.line)}</span>
               </button>
               {/* For the mouse: Delete on the row does it from the keyboard. */}
-              <button type="button" class="link btn-small" tabIndex={-1} aria-label={`Delete the bookmark on line ${m.line} of ${visible(m.path)}`} aria-keyshortcuts="Delete" onClick={() => app.nav.removeBookmark(m)}>
+              <button type="button" class="link btn-small" tabIndex={-1} aria-label={`Delete the bookmark on line ${m.line} of ${visible(m.path)}`} aria-keyshortcuts="Delete" onClick={() => app.desk.nav.removeBookmark(m)}>
                 Delete
               </button>
             </div>

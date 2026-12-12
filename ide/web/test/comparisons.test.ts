@@ -5,7 +5,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorState } from "@codemirror/state";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App, useAppPick } from "../src/app/ctx.ts";
 import { ContextMenus } from "../src/app/contextmenu.tsx";
@@ -89,7 +89,7 @@ test("a folder comparison's files, by folder, each opening beside its namesake o
 async function setup(t: { after(f: () => unknown): void }, files: Record<string, string>, withTree = false) {
   const host = new FakeHost();
   const project = host.addProject("orchard", "/work/orchard", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: project.id, checkout: "" });
   // The tab as the layout holds it, as the editor area shows it.

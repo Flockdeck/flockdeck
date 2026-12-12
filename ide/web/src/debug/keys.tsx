@@ -16,10 +16,10 @@ export function DebugKeys() {
     const down = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || focusOf(e.target as Element) === "terminal") return;
       const how = keys[(e.shiftKey ? "Shift+" : "") + e.key];
-      if (!how || app.debug.store.get().status?.state !== "stopped") return;
+      if (!how || app.desk.debug.store.get().status?.state !== "stopped") return;
       e.preventDefault();
       e.stopPropagation();
-      void app.debug.step(how);
+      void app.desk.debug.step(how);
     };
     window.addEventListener("keydown", down, true);
     return () => window.removeEventListener("keydown", down, true);

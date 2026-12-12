@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { find, tabId } from "../src/app/layout.ts";
@@ -95,7 +96,7 @@ test("a drag over the work area lands at a side's top or bottom, the bottom's le
 async function desk(t: { after(f: () => unknown): void }, storage = memoryStorage()) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "a\n" });
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   await settled(() => app.switchProject(p.id));
@@ -117,7 +118,7 @@ test("the controller moves panes in and out of the editor as tabs, and keeps the
   assert.ok(isShown(app.state.panes, "settings"));
   assert.equal(find(app.state.layout, "settings"), undefined);
 
-  const again = new Controller(createClient(new FakeHost().connect), storage);
+  const again = deskController(createClient(new FakeHost().connect), storage);
   t.after(() => again.dispose());
   assert.deepEqual(again.state.panes, app.state.panes, "a new window on this device has the same layout");
 
@@ -131,7 +132,7 @@ test("the controller moves panes in and out of the editor as tabs, and keeps the
 test("before panes could move, the sizes and an open terminal were kept; they carry over", () => {
   const storage = memoryStorage();
   storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth: 300, dockHeight: 240, dockOpen: true }));
-  const app = new Controller(createClient(new FakeHost().connect), storage);
+  const app = deskController(createClient(new FakeHost().connect), storage);
   assert.deepEqual(app.state.panes.size, { left: 300, bottom: 240 });
   assert.deepEqual(app.state.panes.shown, ["files", "terminal"]);
   app.dispose();

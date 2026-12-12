@@ -3,7 +3,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { tabMenu } from "../src/app/TabStrip.tsx";
@@ -35,7 +35,7 @@ async function setup(role: Role = "owner") {
   host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
   host.commits = [commit(3), commit(2), commit(1)];
   host.commitFiles.set(commit(2).id, [{ path: "a.txt", status: "M" }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   return { host, app };
 }
@@ -213,7 +213,7 @@ test("a branch pick lists a branch made after it showed, on a device that only w
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.role = "watch";
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   app.store.set({ projectId: p.id });

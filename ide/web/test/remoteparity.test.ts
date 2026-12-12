@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -61,7 +61,7 @@ async function phoneWithSession(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "one\n", "src/b.ts": "b\n" });
   const s = host.addSession(p.id, "Moves", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.sessions?.length);
   await settled(() => app.switchProject(p.id));

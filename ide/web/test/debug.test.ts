@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
@@ -29,7 +30,7 @@ async function setUp(t: { after(f: () => unknown): void }, role: "owner" | "watc
   host.role = role;
   const p = host.addProject("orchard", "/work/orchard", { "main.go": main });
   host.runs.set(p.id, [{ id: "r1", name: "server", command: "go run ./cmd/server" }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   return { app, host, p };
@@ -78,7 +79,7 @@ test("a breakpoint set in the gutter is kept by the host, and Ctrl+F8 clears it"
 
 test("lines added above a breakpoint move it, and the host is told", { timeout: 20000 }, async (t) => {
   const { app, host, p } = await setUp(t);
-  await app.debug.setLines("main.go", [5]);
+  await app.desk.debug.setLines("main.go", [5]);
   const { editor } = await openFile(t, app);
   await until(() => breakpoints.lines(editor.state).join() === "5");
   await settled(() => editor.dispatch({ changes: { from: 0, insert: "a\nb\n" } }));
@@ -89,25 +90,25 @@ test("a watching window has no breakpoints and offers no debugging", { timeout: 
   const { app } = await setUp(t, "watch");
   const { view } = await openFile(t, app);
   assert.equal(view.root.querySelector(".cm-breakpoints"), null);
-  assert.equal(app.debug.store.get().status, undefined);
+  assert.equal(app.desk.debug.store.get().status, undefined);
 });
 
 test("debugging stops at a breakpoint, shows the frame's line, steps, and ends", { timeout: 20000 }, async (t) => {
   const { app, host, p } = await setUp(t);
-  await app.debug.setLines("main.go", [3, 9]);
+  await app.desk.debug.setLines("main.go", [3, 9]);
   const run = app.state.runs[0]!;
   assert.equal(whyNoDebug(run), undefined);
   assert.ok(whyNoDebug({ ...run, command: "make build" }));
   const opened: unknown[] = [];
   const realOpen = app.open.bind(app);
   app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
-  await app.debug.start(run);
+  await app.desk.debug.start(run);
   assert.ok(app.paneShown("debug"));
   assert.ok(
     app.state.dockTerms.some((x) => x.title === "Debug: server"),
     "the program's terminal is in the dock",
   );
-  const at = () => app.debug.store.get();
+  const at = () => app.desk.debug.store.get();
   await until(() => at().status?.state === "stopped");
   assert.equal(at().frames[0]!.line, 3);
   assert.equal(at().frame, at().frames[0]!.id);
@@ -118,15 +119,15 @@ test("debugging stops at a breakpoint, shows the frame's line, steps, and ends",
     line: 3,
   });
 
-  await app.debug.step("next");
+  await app.desk.debug.step("next");
   await until(() => at().status?.state === "stopped" && at().frames[0]?.line === 4);
-  await app.debug.step("stepIn");
+  await app.desk.debug.step("stepIn");
   await until(() => at().frames[0]?.name === "main.inner");
-  await app.debug.step("stepOut");
+  await app.desk.debug.step("stepOut");
   await until(() => at().frames[0]?.name === "main.main" && at().frames[0]?.line === 5);
-  await app.debug.step("continue");
+  await app.desk.debug.step("continue");
   await until(() => at().frames[0]?.line === 9);
-  await app.debug.step("continue");
+  await app.desk.debug.step("continue");
   await until(() => at().status?.state === "ended");
   assert.equal(stateText(at().status), "Ended with exit code 0");
   assert.equal(host.debug.sessions.get(p.id)?.state.state, "ended");
@@ -134,9 +135,9 @@ test("debugging stops at a breakpoint, shows the frame's line, steps, and ends",
 
 test("the Debug view lists frames and opens variables one level, and an array a page, at a time", { timeout: 20000 }, async (t) => {
   const { app } = await setUp(t);
-  await app.debug.setLines("main.go", [2]);
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "stopped");
+  await app.desk.debug.setLines("main.go", [2]);
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
   const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
   t.after(() => view.unmount());
   const text = () => view.root.textContent ?? "";
@@ -166,7 +167,7 @@ test("the Debug view lists frames and opens variables one level, and an array a 
     ["Continue", "Step over", "Step into", "Step out", "Run to cursor", "Pause", "Stop"],
   );
   await settled(() => steps[6]!.click());
-  await until(() => app.debug.store.get().status?.state === "ended");
+  await until(() => app.desk.debug.store.get().status?.state === "ended");
   assert.ok(
     steps.slice(0, 5).every(isOff),
     "the steps stay offered after the end",
@@ -175,9 +176,9 @@ test("the Debug view lists frames and opens variables one level, and an array a 
 
 test("a variable of the stopped program is set from its pencil or F2, and a call is refused", { timeout: 20000 }, async (t) => {
   const { app, host } = await setUp(t);
-  await app.debug.setLines("main.go", [2]);
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "stopped");
+  await app.desk.debug.setLines("main.go", [2]);
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
   const view = await mount(h(App.Provider, { value: app }, [h(DebugDock, {}), h(Dialogs, {})]));
   t.after(() => view.unmount());
   const text = () => view.root.textContent ?? "";
@@ -206,9 +207,9 @@ test("a variable of the stopped program is set from its pencil or F2, and a call
 
 test("F8 steps over from anywhere while the program is stopped", { timeout: 20000 }, async (t) => {
   const { app } = await setUp(t);
-  await app.debug.setLines("main.go", [6]);
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "stopped");
+  await app.desk.debug.setLines("main.go", [6]);
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
   const view = await mount(h(App.Provider, { value: app }, h(DebugKeys, {})));
   t.after(() => view.unmount());
   await settled(() =>
@@ -220,7 +221,7 @@ test("F8 steps over from anywhere while the program is stopped", { timeout: 2000
       }),
     ),
   );
-  await until(() => app.debug.store.get().frames[0]?.line === 7);
+  await until(() => app.desk.debug.store.get().frames[0]?.line === 7);
 
   // A terminal's program has F8 to itself.
   const term = document.createElement("div");
@@ -232,14 +233,14 @@ test("F8 steps over from anywhere while the program is stopped", { timeout: 2000
   inner.dispatchEvent(press);
   await settled();
   assert.equal(press.defaultPrevented, false);
-  assert.equal(app.debug.store.get().frames[0]?.line, 7);
+  assert.equal(app.desk.debug.store.get().frames[0]?.line, 7);
 });
 
 test("watches are read in the frame shown, kept for the project, and a call is refused", { timeout: 20000 }, async (t) => {
   const { app, p } = await setUp(t);
-  await app.debug.setLines("main.go", [4]);
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "stopped");
+  await app.desk.debug.setLines("main.go", [4]);
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
   const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
   t.after(() => view.unmount());
   const field = () => view.root.querySelector<HTMLInputElement>('input[aria-label="Add a watch"]')!;
@@ -254,45 +255,45 @@ test("watches are read in the frame shown, kept for the project, and a call is r
   }
   await until(() => watches().includes("n 4") && watches().includes("[]int len: 250") && watches().includes("cannot call a function"));
   assert.equal(app.storage.getItem("flockdeck.watches." + p.id), JSON.stringify(["n", "items", "call f()"]));
-  await app.debug.step("next");
+  await app.desk.debug.step("next");
   await until(() => watches().includes("n 5"));
   const remove = view.root.querySelector<HTMLButtonElement>('button[aria-label="Stop watching call f()"]')!;
   await settled(() => remove.click());
-  assert.deepEqual(app.debug.store.get().watches, ["n", "items"]);
+  assert.deepEqual(app.desk.debug.store.get().watches, ["n", "items"]);
   // Delete on a watch stops watching it, from the keyboard.
   const watch = [...view.root.querySelectorAll<HTMLButtonElement>("[aria-label=Watches] .debug-var")].find((b) => b.textContent?.startsWith("n"))!;
   await settled(() => watch.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
-  assert.deepEqual(app.debug.store.get().watches, ["items"]);
+  assert.deepEqual(app.desk.debug.store.get().watches, ["items"]);
 });
 
 test("Pause stops a program that is running", { timeout: 20000 }, async (t) => {
   const { app, host } = await setUp(t);
   host.debug.keepRunning = true;
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "running");
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "running");
   const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
   t.after(() => view.unmount());
   const pause = [...view.root.querySelectorAll<HTMLButtonElement>(".debug-steps button")].find((b) => b.textContent === "Pause")!;
   await settled(() => pause.click());
-  await until(() => app.debug.store.get().status?.state === "stopped");
-  assert.equal(stateText(app.debug.store.get().status), "Paused");
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
+  assert.equal(stateText(app.desk.debug.store.get().status), "Paused");
   assert.ok(isOff(pause), "Pause is offered while stopped");
 });
 
 test("a breakpoint the debugger cannot place is hollow while the session lasts", { timeout: 20000 }, async (t) => {
   const { app, host } = await setUp(t);
   host.debug.lines = 6;
-  await app.debug.setLines("main.go", [3, 9]);
+  await app.desk.debug.setLines("main.go", [3, 9]);
   const { view, editor } = await openFile(t, app);
   const dots = () => [...view.root.querySelectorAll<HTMLElement>(".cm-breakpoints .cm-gutterElement:not([style*=hidden]) .cm-breakpoint.cm-bp-off")];
   const hollow = () => dots().length;
   await until(() => breakpoints.lines(editor.state).join() === "3,9");
   assert.equal(hollow(), 0, "hollow with no session");
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().unplaced["main.go"]?.map((u) => u.line).join() === "9");
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().unplaced["main.go"]?.map((u) => u.line).join() === "9");
   await until(() => hollow() === 1);
   assert.equal(dots()[0]!.title, "Breakpoint. Not set: no code at this line");
-  await app.debug.stop();
+  await app.desk.debug.stop();
   await until(() => hollow() === 0);
 });
 
@@ -341,8 +342,8 @@ test("a right-click in the gutter edits the line's breakpoint: a condition and h
   await type("Log message", "n is {n}");
   await press("Set logpoint");
   await until(() => dot()?.textContent === "◆");
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "ended");
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "ended");
   const term = [...host.terminals.values()].find((x) => x.title === "Debug: server")!;
   assert.match(term.output, /n is 3\r\n/);
   void editor;
@@ -351,9 +352,9 @@ test("a right-click in the gutter edits the line's breakpoint: a condition and h
 test("a condition the debugger cannot read leaves a hollow dot that says why", { timeout: 20000 }, async (t) => {
   const { app, host } = await setUp(t);
   host.debug.keepRunning = true;
-  await app.debug.setBreakpoint("main.go", { line: 4, condition: "x ==" });
+  await app.desk.debug.setBreakpoint("main.go", { line: 4, condition: "x ==" });
   const { view } = await openFile(t, app);
-  await app.debug.start(app.state.runs[0]!);
+  await app.desk.debug.start(app.state.runs[0]!);
   const dot = () => view.root.querySelector<HTMLElement>(".cm-breakpoints .cm-gutterElement:not([style*=hidden]) .cm-breakpoint.cm-bp-off");
   await until(() => !!dot());
   assert.equal(dot()!.title, "Breakpoint, if x ==. Not set: could not parse the condition");
@@ -363,12 +364,12 @@ test("Alt+F9 runs to the caret's line, and the thread picker shows another gorou
   const { app } = await setUp(t);
   assert.deepEqual(actionFor({ code: "F9", key: "F9", altKey: true, ctrlKey: false, metaKey: false, shiftKey: false }, "editor", false), { type: "runToCursor" });
   assert.deepEqual(actionFor({ code: "F8", key: "F8", altKey: true, ctrlKey: false, metaKey: false, shiftKey: false }, "editor", false), { type: "evaluate" });
-  await app.debug.setLines("main.go", [2]);
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "stopped");
+  await app.desk.debug.setLines("main.go", [2]);
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
   app.open({ kind: "file", path: "main.go", checkout: "", line: 7 });
-  await app.debug.runToCursor();
-  await until(() => app.debug.store.get().frames[0]?.line === 7);
+  await app.desk.debug.runToCursor();
+  await until(() => app.desk.debug.store.get().frames[0]?.line === 7);
   const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
   t.after(() => view.unmount());
   const picker = () => view.root.querySelector<HTMLSelectElement>(".debug-thread select");
@@ -378,28 +379,28 @@ test("Alt+F9 runs to the caret's line, and the thread picker shows another gorou
     picker()!.value = "2";
     picker()!.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await until(() => app.debug.store.get().frames[0]?.name === "main.worker");
-  assert.equal(app.debug.store.get().thread, 2);
+  await until(() => app.desk.debug.store.get().frames[0]?.name === "main.worker");
+  assert.equal(app.desk.debug.store.get().thread, 2);
 });
 
 test("Evaluate reads an expression in the frame shown, and Alt+F8 fills it", { timeout: 20000 }, async (t) => {
   const { app } = await setUp(t);
-  await app.debug.setLines("main.go", [4]);
-  await app.debug.start(app.state.runs[0]!);
-  await until(() => app.debug.store.get().status?.state === "stopped");
+  await app.desk.debug.setLines("main.go", [4]);
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
   const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
   t.after(() => view.unmount());
   const box = () => view.root.querySelector<HTMLInputElement>('input[aria-label="Evaluate"]');
   await until(() => !!box());
-  await settled(() => app.debug.askEvaluate(" items "));
+  await settled(() => app.desk.debug.askEvaluate(" items "));
   assert.equal(box()!.value, "items");
   assert.equal(document.activeElement, box());
   await settled(() => box()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   const result = () => view.root.querySelector('[aria-label="Result"]')?.textContent ?? "";
   await until(() => result().includes("[]int len: 250"));
   await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".debug-evaluate button")].find((b) => b.textContent === "Watch")!.click());
-  assert.deepEqual(app.debug.store.get().watches, ["items"]);
-  await settled(() => app.debug.askEvaluate("call f()"));
+  assert.deepEqual(app.desk.debug.store.get().watches, ["items"]);
+  await settled(() => app.desk.debug.askEvaluate("call f()"));
   await settled(() => box()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   await until(() => result().includes("cannot call a function"));
 });
@@ -411,16 +412,16 @@ test("a Node.js program and test are debugged once the host has js-debug, whose 
     { id: "r2", name: "api", command: "npm run dev" },
     { id: "r3", name: "unit", command: "node --test" },
   ]);
-  await app.runs.load(p.id);
-  const at = () => app.debug.store.get();
+  await app.desk.runs.load(p.id);
+  const at = () => app.desk.debug.store.get();
   await until(() => at().adapters?.jsDebug === "js-debug-adapter");
   const node = app.state.runs.find((r) => r.id === "r2")!;
   assert.equal(whyNoDebug(node, at().adapters), undefined);
-  await app.debug.start(node);
+  await app.desk.debug.start(node);
   assert.ok(app.state.dockTerms.some((x) => x.title === "Debug: api"));
   await until(() => at().status?.state === "ended");
 
-  await app.debug.startJSTest(app.state.runs.find((r) => r.id === "r3")!, "src/sum.test.ts", ["sums", "adds one"]);
+  await app.desk.debug.startJSTest(app.state.runs.find((r) => r.id === "r3")!, "src/sum.test.ts", ["sums", "adds one"]);
   assert.deepEqual(host.debug.testedJS, [{ id: "r3", file: "src/sum.test.ts", name: ["sums", "adds one"] }]);
 
   // Without js-debug, Debug says how to install it, here and in Settings.

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { Toast } from "../src/app/Overlays.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -18,7 +18,7 @@ async function team(t: { after(f: () => unknown): void }) {
   const lead = host.addSession(p.id, "Lead", { state: "working" });
   const helper = host.addSession(p.id, "fix-flag", { state: "working", parentId: lead.id, checkout: "/o-fix" });
   const storage = memoryStorage();
-  const app = new Controller(createClient(host.connect), storage, 1400);
+  const app = deskController(createClient(host.connect), storage, 1400);
   t.after(() => app.dispose());
   let shown = 0;
   app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
@@ -52,7 +52,7 @@ test("helpers finishing can be left untold, and a helper in its parent's folder 
   host.setSession(helper.id, { state: "finished" });
   await until(() => app.state.sessions!.find((s) => s.id === helper.id)!.state === "finished");
   assert.equal(app.state.toast, undefined);
-  assert.equal(new Controller(createClient(host.connect), storage).state.notify.helpers, false);
+  assert.equal(deskController(createClient(host.connect), storage).state.notify.helpers, false);
 
   app.setNotify({ helpers: true });
   host.setSession(helper.id, { state: "working", checkout: "" });
@@ -68,7 +68,7 @@ test("a Watch window is told a helper finished, without Review, which needs an O
   const p = host.addProject("orchard", "/o");
   const lead = host.addSession(p.id, "Lead", { state: "idle" });
   const helper = host.addSession(p.id, "fix-flag", { state: "working", parentId: lead.id, checkout: "/o-fix" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 2);
   host.setSession(helper.id, { state: "finished" });

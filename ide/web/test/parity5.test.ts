@@ -4,7 +4,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyLayout, isPinned, openTab, parseLayout, pinTab, splitRight, tabId, tabsToClose, unsplit, unsplitAll, type Layout, type Tab } from "../src/app/layout.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -25,7 +25,7 @@ const ids = (l: Layout, g = 0) => l.groups[g]!.tabs.map((t) => (t.kind === "file
 async function desk(t: { after(f: () => unknown): void }, files: Record<string, string> = { "a.ts": "a\n", "b.ts": "b\n", "c.ts": "c\n" }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   await settled(() => app.switchProject(p.id));

@@ -3,7 +3,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App, useAppPick } from "../src/app/ctx.ts";
 import { CompareRefTab } from "../src/compare/CompareRefTab.tsx";
@@ -56,7 +56,7 @@ async function setup(t: { after(f: () => unknown): void }, files: Record<string,
   const project = host.addProject("orchard", "/work/orchard", files);
   host.branches = ["main", "side"];
   host.atRef.set("side", new Map([["a.ts", { text: "then\n" }]]));
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   // The tab as the layout holds it, as the editor area shows it.

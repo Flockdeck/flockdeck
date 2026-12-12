@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -27,7 +27,7 @@ const mouse = { mac: false, touch: false };
 async function desk(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "one\ntwo\nthree\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   await settled(() => app.switchProject(p.id));
@@ -164,7 +164,7 @@ test("a session's state is said as it changes, and an ended session offers Resum
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "exited" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await until(() => app.state.sessions !== undefined);
   const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
   assert.match(html, /role="status" class="session-state/);

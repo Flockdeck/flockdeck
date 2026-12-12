@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -27,7 +27,7 @@ test("each page says whose settings it holds: this device's, or the host's, whic
   assert.deepEqual(pages.filter((p) => p.keptBy === "device").map((p) => p.id), ["notifications"]);
   const host = new FakeHost();
   host.role = "watch";
-  const watcher = new Controller(createClient(host.connect), memoryStorage());
+  const watcher = deskController(createClient(host.connect), memoryStorage());
   t.after(() => watcher.dispose());
   await until(() => watcher.state.conn.status === "connected");
   const hostPage = await mount(h(App.Provider, { value: watcher }, h(KeptBy, { keptBy: "host" })));
@@ -77,7 +77,7 @@ test("screen reader mode is this device's own: a Watch device turns it on, it is
   const host = new FakeHost();
   host.role = "watch";
   const storage = memoryStorage();
-  const watcher = new Controller(createClient(host.connect), storage);
+  const watcher = deskController(createClient(host.connect), storage);
   t.after(() => watcher.dispose());
   await until(() => watcher.state.conn.status === "connected");
   const view = await mount(h(App.Provider, { value: watcher }, h(General, null)));
@@ -91,11 +91,11 @@ test("screen reader mode is this device's own: a Watch device turns it on, it is
   assert.equal(watcher.state.screenReader, true);
   assert.equal(sets(), 0);
   // The next window on this device starts with it on.
-  const next = new Controller(createClient(host.connect), storage);
+  const next = deskController(createClient(host.connect), storage);
   t.after(() => next.dispose());
   assert.equal(next.state.screenReader, true);
   await settled(() => reader().click());
-  const third = new Controller(createClient(host.connect), storage);
+  const third = deskController(createClient(host.connect), storage);
   t.after(() => third.dispose());
   assert.equal(third.state.screenReader, false);
 });

@@ -11,7 +11,7 @@ import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
 
 export type Place = Omit<FileRef, "path">;
 
-export type MoveWindow = Pick<Controller, "transport" | "lsp" | "buffers" | "store" | "pathMoved" | "say">;
+export type MoveWindow = Pick<Controller, "transport" | "desk" | "buffers" | "store" | "pathMoved" | "say">;
 
 /**
  * Asks for a new name for a file, then moves it in its folder as the file
@@ -52,15 +52,15 @@ export async function moveEntry(w: MoveWindow, place: Place, from: string, to: s
     w.pathMoved(place.checkout, from, to);
     moved();
     // The servers read the files again anyway; this only tells them sooner.
-    void w.lsp.moved(place, from, to).catch(() => undefined);
+    void w.desk.lsp.moved(place, from, to).catch(() => undefined);
   };
   const ref = { ...place, path: from };
   let action: LSPAction;
   let files;
   try {
-    action = await w.lsp.willMove(place, from, to);
+    action = await w.desk.lsp.willMove(place, from, to);
     if (action.files.length === 0) return await go();
-    files = await w.lsp.preview(ref, action);
+    files = await w.desk.lsp.preview(ref, action);
   } catch (e) {
     w.store.set({
       dialog: {
@@ -81,7 +81,7 @@ export async function moveEntry(w: MoveWindow, place: Place, from: string, to: s
       files,
       action: "Move",
       run: async () => {
-        const left = await w.lsp.applyAndSave(ref, action);
+        const left = await w.desk.lsp.applyAndSave(ref, action);
         // A moved file whose edit could not be saved would leave it behind.
         if (left.some((p) => within(p, from))) throw new Error(`${left.join(", ")} could not be saved, so nothing was moved`);
         await go();

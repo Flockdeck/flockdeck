@@ -5,6 +5,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -32,7 +33,7 @@ async function slowWindow(t: { after(f: () => unknown): void }, opts: { stored: 
   const storage = memoryStorage();
   if (opts.stored) storage.setItem("flockdeck.project", p.id);
   const transport = createClient(link.connect, { backoff: [0.1] });
-  const app = new Controller(transport, storage, opts.px ?? 1440);
+  const app = deskController(transport, storage, opts.px ?? 1440);
   t.after(() => (app.dispose(), transport.close()));
   return { host, p, link, app };
 }

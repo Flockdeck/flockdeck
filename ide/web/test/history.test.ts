@@ -5,7 +5,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { tabId } from "../src/app/layout.ts";
@@ -27,7 +27,7 @@ async function rig(t: { after(f: () => unknown): void }, role: Role = "owner") {
   const yesterday = new Date(Date.now() - 24 * 3600 * 1000);
   host.keep(project.id, "a.txt", "first\n", { kind: "you" }, yesterday);
   host.keep(project.id, "a.txt", "second\n", { kind: "session", name: "Prunes" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   return { host, project, app };

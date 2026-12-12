@@ -3,7 +3,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -21,7 +21,7 @@ import { button, mount, settled, until, window } from "./dom.ts";
 after(() => window.happyDOM.close());
 
 async function desk(t: { after(f: () => unknown): void }, host = new FakeHost(), px = 1440) {
-  const app = new Controller(createClient(host.connect), memoryStorage(), px);
+  const app = deskController(createClient(host.connect), memoryStorage(), px);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.projects);
   return { host, app };

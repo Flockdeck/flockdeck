@@ -20,7 +20,7 @@ const languageName = (l: string | undefined) => languages.find((x) => x.value ==
 
 export function TemplatesSettings() {
   const app = useApp();
-  const { mine, unreadable } = useStore(app.templates.store);
+  const { mine, unreadable } = useStore(app.desk.templates.store);
   // The template being edited: its place in the list, or -1 for a new one.
   const [editing, setEditing] = useState<{ at: number; t: LiveTemplate }>();
   const page = useRef<HTMLDivElement>(null);
@@ -39,7 +39,7 @@ export function TemplatesSettings() {
   const remove = (at: number) =>
     void app.attempt(async () => {
       const t = mine[at]!;
-      await app.templates.save(mine.filter((_, i) => i !== at));
+      await app.desk.templates.save(mine.filter((_, i) => i !== at));
       setSaid(`Deleted ${t.abbr}.`);
       refocus(at);
     });
@@ -83,7 +83,7 @@ export function TemplatesSettings() {
         </table>
       )}
       {editing ? (
-        <TemplateForm key={editing.at} start={editing.t} onDone={() => (setEditing(undefined), refocus(editing.at))} save={(t) => app.templates.save(editing.at < 0 ? [...mine, t] : mine.map((x, i) => (i === editing.at ? t : x)))} />
+        <TemplateForm key={editing.at} start={editing.t} onDone={() => (setEditing(undefined), refocus(editing.at))} save={(t) => app.desk.templates.save(editing.at < 0 ? [...mine, t] : mine.map((x, i) => (i === editing.at ? t : x)))} />
       ) : (
         <div class="actions template-new">
           <OwnerButton onClick={() => setEditing({ at: -1, t: { abbr: "", language: "", body: "" } })}>

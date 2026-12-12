@@ -9,7 +9,7 @@ import { ProjectSettings } from "../src/settings/ProjectSettings.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { turnOnAtComputer } from "../src/devices/model.ts";
 import { mount, settled, until, window } from "./dom.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -83,7 +83,7 @@ test("a changed shortcut is the one that acts", () => {
 
 test("a setting that is not saved goes back, and one saved elsewhere arrives", async () => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect, { backoff: [0.01] }));
+  const app = deskController(createClient(host.connect, { backoff: [0.01] }));
   await settle();
   assert.equal(await app.saveSettings({ accent: "#56c2a8" }), true);
   assert.equal(app.state.settings.accent, "#56c2a8");
@@ -235,7 +235,7 @@ test("Check this computer, in Help and logs, lists each check with what to do, a
   await until(() => /busy/.test(view.root.textContent!));
 
   host.role = "watch";
-  const watcher = new Controller(createClient(host.connect));
+  const watcher = deskController(createClient(host.connect));
   t.after(() => watcher.dispose());
   await settled();
   const watched = await mount(h(App.Provider, { value: watcher }, h(Help, null)));

@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { tabMenu } from "../src/app/TabStrip.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -16,7 +17,7 @@ const shared = ["Select in Files", "Copy path", "Local history", "Show git histo
 test("a file's tab menu has the shared file items, then its own Rename file...", async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.txt": "a\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   app.store.set({ projectId: p.id });

@@ -4,7 +4,7 @@ import "./dom.ts";
 import { after, test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Toast } from "../src/app/Overlays.tsx";
@@ -43,7 +43,7 @@ test("a notice held when it went does not hold the next one", { timeout: 20000 }
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Toast, { onOpen: undefined })));
@@ -70,7 +70,7 @@ test("Open file on a diff opens the file in the diff's checkout, not the one now
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.txt": "new\n" });
   host.diffs.set("a.txt", "@@ -1 +1 @@\n-old\n+new\n");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   // The diff is of a worktree; the window has since gone back to the main checkout.
@@ -88,7 +88,7 @@ test("Open file on a diff opens the file in the diff's checkout, not the one now
 test("the new-session form opened while away reads its roles and branches on reconnect", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   host.down = true;
@@ -108,7 +108,7 @@ test("a new session in a new worktree can start at once, on the first free sessi
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
   host.branches = ["main", "session-1"];
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.projectId && typeof app.state.status === "object");
   const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
@@ -131,7 +131,7 @@ test("Earlier does not show the last project's conversations while the new one's
   const host = new FakeHost();
   const a = host.addProject("orchard", "/work/orchard");
   const b = host.addProject("quince", "/work/quince");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.switchProject(a.id);
@@ -166,7 +166,7 @@ test("sessions of a closed project are listed under Other folders, named by the 
   await settled();
   await other.call("projects.close", { id: gone.id });
   other.close();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.projects && !!app.state.sessions);
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
@@ -186,7 +186,7 @@ test("sessions of a closed project are listed under Other folders, named by the 
 test("a group that holds others' tabs at medium width says how many groups it merges", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
@@ -211,7 +211,7 @@ test("a group that holds others' tabs at medium width says how many groups it me
 test("the phone starts a session with the model, mode and effort chosen under Options", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projects: host.projects, projectId: p.id });
@@ -249,7 +249,7 @@ test("the phone starts a session with the model, mode and effort chosen under Op
 test("a tab of a merged group has the tab menu, and Close others closes the rest of what is drawn", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
@@ -277,7 +277,7 @@ test("a tab of a merged group has the tab menu, and Close others closes the rest
 test("the splitter beside a merged group moves against the whole merged group", async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
@@ -328,7 +328,7 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   const p = host.addProject("orchard", "/work/orchard");
   host.addSession(p.id, "Moves", { state: "working" });
   const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   // Drawn before the sessions are known. Adaptive takes ?from=push out of the
   // address and passes it on (tested with the desk below).
@@ -347,7 +347,7 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage(), 400);
+  const app = deskController(createClient(host.connect, { backoff: [600] }), memoryStorage(), 400);
   t.after(() => (app.dispose(), app.transport.close()));
   const did: string[] = [];
   const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
@@ -380,7 +380,7 @@ test("the phone asks for the new address when its token is refused, as the desk 
   window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();
   host.refuseToken = true;
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => (app.dispose(), app.transport.close()));
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
@@ -501,7 +501,7 @@ test("the remote page with no link says what it is for, how to pair from Setting
 test("before its first connection a remote phone names the machine it is opening", async (t) => {
   const host = new FakeHost();
   host.down = true;
-  const app = new Controller(createClient(host.connect, { backoff: [600_000] }), memoryStorage(), 400, "build-01");
+  const app = deskController(createClient(host.connect, { backoff: [600_000] }), memoryStorage(), 400, "build-01");
   t.after(() => (app.dispose(), app.transport.close()));
   const view = await mount(h(App.Provider, { value: app }, h(Connecting, {})));
   t.after(() => view.unmount());
@@ -534,7 +534,7 @@ test("a watching phone sees the checks on the review tab, which it may read", { 
     checks: [{ name: "test", command: "make test" }, { name: "lint", command: "make lint" }],
     runs: [ran("test", 0), ran("gone", 1)],
   };
-  const app = new Controller(createClient(host.connect), memoryStorage(), 400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 400);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   app.store.set({ projectId: p.id });
@@ -549,7 +549,7 @@ test("from another tab, the Sessions tab counts the sessions waiting for an answ
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
@@ -570,7 +570,7 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   const p = host.addProject("orchard", "/work/orchard");
   host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
@@ -587,7 +587,7 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
 
 test("the usage popover says it is open, keeps Esc after its switch saves, and leaves the focus where you clicked", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.usage);
   const outside = document.createElement("input");
@@ -658,7 +658,7 @@ test("the desk takes the push mark out of the address too", { timeout: 20000 }, 
   window.happyDOM.setURL("http://localhost/?from=push#k");
   t.after(() => window.happyDOM.setURL("http://localhost/"));
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   app.store.set({ width: "wide" });
   const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => h("p", null, "desk") })));
@@ -719,7 +719,7 @@ test("a menu with no item enabled still closes on Esc", { timeout: 20000 }, asyn
 test("a session started on the desk is shown even if the list cannot be read again", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions);
   app.switchProject(p.id);
@@ -738,7 +738,7 @@ test("Earlier is read again after Resume", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.earlier = [{ conversationId: "c-1", title: "Planting", updatedAt: "2026-12-01T10:00:00Z" }];
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions);
   app.switchProject(p.id);
@@ -759,7 +759,7 @@ test("Earlier is read again after Resume", { timeout: 20000 }, async (t) => {
 test("push is turned off at the host even where the browser cannot push", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.push = { key: "k", self: "d1", devices: [{ id: "d1", name: "This phone", kinds: { waiting: true, finished: false, error: true } }] };
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   const view = await mount(h(App.Provider, { value: app }, h(PushDevices, {})));
@@ -778,7 +778,7 @@ test("the new session form says beside the command why a start would be refused"
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.previewNote = "An effort level needs Claude Code 2.1.341 or later.";
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions);
   app.switchProject(p.id);

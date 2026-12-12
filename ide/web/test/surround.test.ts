@@ -7,7 +7,7 @@ import { h } from "preact";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { indentUnit } from "@codemirror/language";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
@@ -54,7 +54,7 @@ test("brackets and quotes go round the text selected, and its braces stay text",
 test("Alt+Shift+T opens the file's templates at the caret, and the one chosen is written", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "go();\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });

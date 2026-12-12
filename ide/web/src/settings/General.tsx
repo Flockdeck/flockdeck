@@ -101,7 +101,7 @@ function TodoSetting() {
 function DebugSetting() {
   const app = useApp();
   const { settings } = useAppPick("settings", "conn");
-  const { adapters } = useStore(app.debug.store);
+  const { adapters } = useStore(app.desk.debug.store);
   const saved = settings.debug?.jsDebug ?? "";
   const [text, setText] = useState(saved);
   useEffect(() => setText(saved), [saved]);

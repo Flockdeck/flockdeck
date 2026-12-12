@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { find, tabId } from "../src/app/layout.ts";
 import { canUnstage, revertManyText, revertText } from "../src/changes/diff.ts";
 import { fileKey } from "../src/files/buffers.ts";
@@ -25,7 +25,7 @@ test("unstaging asks the host for the change's paths and reads the status again"
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.txt": "one\n" });
   const t = createClient(host.connect, { backoff: [0.01] });
-  const app = new Controller(t);
+  const app = deskController(t);
   await settle();
   host.changes.set(p.id, [{ path: "a.txt", index: "M", worktree: "M", conflict: false }]);
   await app.refreshStatus();

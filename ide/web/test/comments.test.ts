@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { ReviewComment, Session } from "../../proto/ts/proto.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
@@ -99,7 +99,7 @@ test("a comment written on a range of a diff is kept by the host and sent to the
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "one\nTWO\nthree\n" });
   host.diffs.set("a.ts", "@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n");
   const s = host.addSession(p.id, "Moves");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
@@ -147,7 +147,7 @@ test("a comment whose lines changed is listed as outdated, and a watch device se
   host.addProject("orchard", "/work/orchard", { "a.ts": "one\n" });
   host.diffs.set("a.ts", "@@ -1 +1 @@\n-zero\n+one\n");
   host.comments.push({ id: "c1", path: "a.ts", side: "new", line: 1, endLine: 1, lines: ["was"], body: "Rename.", checkout: "" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
@@ -158,7 +158,7 @@ test("a comment whose lines changed is listed as outdated, and a watch device se
   assert.ok(isOff(button(view.root, "Send to session")));
 
   host.role = "watch";
-  const watcher = new Controller(createClient(host.connect), memoryStorage());
+  const watcher = deskController(createClient(host.connect), memoryStorage());
   t.after(() => watcher.dispose());
   await settled();
   const watched = await mount(h(App.Provider, { value: watcher }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
@@ -174,7 +174,7 @@ test("the phone's diff numbers its lines, and a tap on one writes a comment the 
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "new\n" });
   host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }]);
   host.diffs.set("a.ts", "@@ -1 +1 @@\n-old\n+new\n");
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => {} })));
@@ -194,7 +194,7 @@ test("a comment's buttons say which comment, and the focus stays in the diff whe
   host.addProject("orchard", "/work/orchard", { "a.ts": "one\n" });
   host.diffs.set("a.ts", "@@ -1 +1 @@\n-zero\n+one\n");
   host.comments.push({ id: "c1", path: "a.ts", side: "new", line: 1, endLine: 1, lines: ["one"], body: "Rename.", checkout: "" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));

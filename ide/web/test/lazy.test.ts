@@ -79,3 +79,13 @@ test("the phone starts with its sessions tab, and loads the other tabs when firs
     assert.ok(!start.has(later), `${later} loads when first shown`);
   }
 });
+
+test("no part of the phone carries the desktop window's models, which come with the desktop window", () => {
+  const desk = ["src/desk/desk.ts", "src/debug/debug.ts", "src/testing/tests.ts", "src/editor/lsp/model.ts", "src/runs/runs.ts", "src/templates/model.ts", "src/nav/nav.ts"];
+  const phone = ["src/main.tsx", "src/phone/app/PhoneShell.tsx", "src/phone/start/Start.tsx", "src/phone/review/Review.tsx", "src/phone/files/File.tsx", "src/phone/files/Search.tsx", "src/phone/more/More.tsx"];
+  for (const start of phone) {
+    const walk = staticImports(start);
+    for (const model of desk) assert.ok(!walk.has(model), `${start} does not load ${model}`);
+  }
+  assert.ok(staticImports("src/app/Shell.tsx").has("src/desk/desk.ts"), "the desktop window brings the desk");
+});
