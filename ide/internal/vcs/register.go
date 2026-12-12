@@ -3,6 +3,7 @@ package vcs
 import (
 	"context"
 	"path/filepath"
+	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
@@ -154,6 +155,29 @@ func handle[P, R any](srv *api.Server, resolve resolver, h GitRuns, method strin
 		}
 		return res, err
 	}))
+}
+
+// watchTop refuses a Watch device a path from the top of the repository that
+// is outside the checkout: the project is the folder the user opened, though
+// its repository may hold more. It returns p with the path from the checkout,
+// for watchRead's check.
+func watchTop(ctx context.Context, c *api.Conn, dir string, p proto.FileAtParams) (proto.FileAtParams, error) {
+	if !p.Top || c.Role() == proto.RoleOwner {
+		return p, nil
+	}
+	if err := checkPath(p.Path); err != nil {
+		return p, err
+	}
+	prefix, err := repo(ctx, dir)
+	if err != nil {
+		return p, err
+	}
+	rel, inside := strings.CutPrefix(p.Path, prefix)
+	if !inside {
+		return p, api.Errorf(proto.CodeForbidden, "this device can only watch, and reads no file outside the project")
+	}
+	p.Path = rel
+	return p, nil
 }
 
 // watchRead holds room for what a Watch device's read keeps in memory, and
@@ -353,7 +377,11 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 		if err != nil {
 			return proto.FileAtResult{}, err
 		}
-		release, err := watchRead(c, dir, p)
+		check, err := watchTop(ctx, c, dir, p)
+		if err != nil {
+			return proto.FileAtResult{}, err
+		}
+		release, err := watchRead(c, dir, check)
 		if err != nil {
 			return proto.FileAtResult{}, err
 		}
