@@ -3,6 +3,7 @@ package desk
 import (
 	"context"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -113,6 +114,65 @@ func TestClientDialsOnlyThisComputer(t *testing.T) {
 	} {
 		if _, err := Dial(ctx, page, "test"); err == nil || !strings.Contains(err.Error(), "not on this computer") {
 			t.Errorf("%s: %v", page, err)
+		}
+	}
+}
+
+// An event lost while the client was busy has the session list read again,
+// so a session that came then is not missed until the next exit.
+func TestAClientThatLostAnEventReadsTheListAgain(t *testing.T) {
+	old := eventBuffer
+	eventBuffer = 1
+	t.Cleanup(func() { eventBuffer = old })
+	a := proto.Session{ID: "a", State: proto.StateWorking}
+	host := newFakeHost(t, a)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := Dial(ctx, host.page, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	got := make(chan []proto.Session, 16)
+	busy, drawing := make(chan struct{}), make(chan struct{})
+	calls := 0
+	go func() {
+		_ = c.Sessions(ctx, func(s []proto.Session) {
+			calls++
+			if calls == 2 {
+				close(drawing)
+				<-busy // the window is slow to draw this one
+			}
+			got <- s
+		})
+	}()
+	<-got // the first list
+	a.State = proto.StateWaiting
+	host.srv.Broadcast("session.changed", a)
+	<-drawing
+	// While the second is drawn, two sessions start: one fits, one is lost.
+	b := proto.Session{ID: "b", State: proto.StateWorking}
+	d := proto.Session{ID: "d", State: proto.StateWorking}
+	host.set(a, b, d)
+	host.srv.Broadcast("session.changed", b)
+	host.srv.Broadcast("session.changed", d)
+	for len(c.stale) == 0 {
+		select {
+		case <-ctx.Done():
+			t.Fatal("no event was lost")
+		default:
+			runtime.Gosched()
+		}
+	}
+	close(busy)
+	for {
+		select {
+		case s := <-got:
+			if len(s) == 3 {
+				return
+			}
+		case <-ctx.Done():
+			t.Fatal("the lost session never showed")
 		}
 	}
 }

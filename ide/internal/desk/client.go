@@ -20,6 +20,9 @@ import (
 type Client struct {
 	ws     *websocket.Conn
 	events chan proto.Notification
+	// stale holds a mark once an event has been dropped, the reader having
+	// been too slow for the buffer: what was missed is read again.
+	stale chan struct{}
 
 	mu      sync.Mutex
 	nextID  uint64
@@ -27,6 +30,10 @@ type Client struct {
 	err     error // why the connection ended, once it has
 	done    chan struct{}
 }
+
+// eventBuffer is how many events wait for a slow reader before one is
+// dropped and the client marked stale.
+var eventBuffer = 64
 
 // Dial connects to the host at page, a URL as URL or Probe returns it, token
 // included, and says hello as clientVersion.
@@ -51,7 +58,7 @@ func Dial(ctx context.Context, page, clientVersion string) (*Client, error) {
 		return nil, fmt.Errorf("connecting to the host: %w", err)
 	}
 	ws.SetReadLimit(proto.HeaderSize + proto.MaxControl)
-	c := &Client{ws: ws, events: make(chan proto.Notification, 64), waiting: map[uint64]chan proto.Response{}, done: make(chan struct{})}
+	c := &Client{ws: ws, events: make(chan proto.Notification, eventBuffer), stale: make(chan struct{}, 1), waiting: map[uint64]chan proto.Response{}, done: make(chan struct{})}
 	go c.read()
 	if err := c.Call(ctx, "hello", proto.HelloParams{Major: proto.Major, Minor: proto.Minor, ClientVersion: clientVersion}, nil); err != nil {
 		c.Close()
@@ -165,6 +172,10 @@ func (c *Client) readFrames() error {
 			select {
 			case c.events <- proto.Notification{Event: m.Event, Data: m.Data}:
 			default:
+				select {
+				case c.stale <- struct{}{}:
+				default:
+				}
 			}
 			continue
 		}
@@ -178,8 +189,8 @@ func (c *Client) readFrames() error {
 }
 
 // Sessions keeps the host's sessions as its events change them, and calls
-// changed with all of them each time, first with the list as it is now. It
-// returns when the connection ends or ctx is done.
+// changed with all of them each time, first with the list as it is now.
+// After an event is dropped it reads the whole list again. It returns when the connection ends or ctx is done.
 func (c *Client) Sessions(ctx context.Context, changed func([]proto.Session)) error {
 	byID := map[string]proto.Session{}
 	order := []string{}
@@ -210,6 +221,11 @@ func (c *Client) Sessions(ctx context.Context, changed func([]proto.Session)) er
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-c.stale:
+			if err := list(); err != nil {
+				return err
+			}
+			changed(all())
 		case n, ok := <-c.events:
 			if !ok {
 				return c.err
