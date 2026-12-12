@@ -1001,6 +1001,16 @@ button.status-item.is-bad {
   border-radius: var(--r-pop);
   box-shadow: var(--shadow-pop);
 }
+/* The field that narrows a long menu, and what it says when nothing is left. */
+.menu-filter {
+  display: block;
+  width: calc(100% - 2 * var(--s-8));
+  margin: var(--s-4) var(--s-8) var(--s-8);
+}
+.menu-empty {
+  display: block;
+  padding: var(--s-4) var(--s-12);
+}
 .editor-menu {
   display: contents;
 }

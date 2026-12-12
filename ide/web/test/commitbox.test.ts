@@ -189,3 +189,25 @@ test("the message box names the key that commits, and Amend says why it is off w
   assert.equal(amend.title, "Nothing is committed yet");
   assert.ok(amend.querySelector("input")!.disabled);
 });
+
+test("Recent messages has a filter that narrows the messages, and Enter in it takes the first left", { timeout: 20000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  for (const m of ["Fix the parser", "Add a test", "Fix the lexer"]) rememberMessage(x.app.storage, x.p.id, m);
+  x.host.changes.set(x.p.id, [change]);
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Recent messages").click());
+  const filter = view.root.querySelector<HTMLInputElement>('input[aria-label="Filter recent messages"]')!;
+  assert.equal(document.activeElement, filter, "the filter takes the focus");
+  const items = () => [...view.root.querySelectorAll("[role=menuitem]")].map((i) => i.textContent);
+  assert.equal(items().length, 3);
+  await settled(() => {
+    filter.value = "lex";
+    filter.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.deepEqual(items(), ["Fix the lexer"]);
+  await settled(() => filter.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  assert.equal(x.app.state.commitMessage, "Fix the lexer");
+});

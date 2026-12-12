@@ -7,6 +7,7 @@ import { Card } from "../controls/index.ts";
 import { goesOn, operate, operationText, progressText } from "../gitlog/ops.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useOpen } from "../app/open.ts";
+import type { Tab } from "../app/layout.ts";
 import { plural } from "../app/text.ts";
 
 /**
@@ -36,6 +37,7 @@ export function OperationCard({ op, branch, base, progress, conflicts }: { op: O
     });
   const action = useAction();
   const where = progressText(progress);
+  const done = `The ${what} is done.`;
   const skip = () =>
     app.store.set({
       dialog: {
@@ -46,9 +48,15 @@ export function OperationCard({ op, branch, base, progress, conflicts }: { op: O
         busy: "Skipping...",
         // Its changes are dropped, as a revert's are.
         danger: true,
-        run: () => operate(app, base.checkout, () => app.transport.call("vcs.skip", base), `The ${what} is done.`),
+        run: () => operate(app, base.checkout, () => app.transport.call("vcs.skip", base), done),
       },
     });
+  // The commit it stopped at is the last to apply, so once it goes on, that
+  // commit is the new HEAD, and its message can be read again with Amend.
+  const last = !!progress?.commit && (progress.total ? progress.step === progress.total : progress.left === 0);
+  const review = { label: "Edit its message", run: () => void app.amend(true).then(() => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Commit message"]')?.focus()) };
+  // Only once it is done: a stop for more conflicts is said plainly.
+  const going = { open: (t: Tab) => app.open(t), refreshStatus: () => app.refreshStatus(), say: (t: string) => app.say(t, t === done && last && !app.readOnly ? review : undefined) };
   return (
     <Card tone="waiting">
       <b>{title}</b>
@@ -61,7 +69,7 @@ export function OperationCard({ op, branch, base, progress, conflicts }: { op: O
         </OwnerButton>
       )}
       {goesOn(op) && (
-        <OwnerButton small disabledReason={conflicts.length > 0 ? "Resolve the conflicting files first" : undefined} busyLabel={action.busy ? "Continuing..." : undefined} onClick={() => void action.run(() => operate(app, base.checkout, () => app.transport.call("vcs.continue", base), `The ${what} is done.`))}>
+        <OwnerButton small disabledReason={conflicts.length > 0 ? "Resolve the conflicting files first" : undefined} busyLabel={action.busy ? "Continuing..." : undefined} onClick={() => void action.run(() => operate(going, base.checkout, () => app.transport.call("vcs.continue", base), done))}>
           Continue {what}
         </OwnerButton>
       )}

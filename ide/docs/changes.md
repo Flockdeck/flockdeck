@@ -89,6 +89,17 @@ Editor and changes:
 - The commit message box names the key that commits, and Amend last commit
   says why it is off.
 - Compare branches has Swap, which turns the two branches round.
+- In one file's diff, Shift and a click on a line's sign picks every line
+  from the last one picked. Down and Up go between the lines that can be
+  picked, Space picks one, and Shift+Space picks the range.
+- After staging, unstaging or reverting a hunk, Flockdeck says what was done
+  and how many hunks are left.
+- In Compare branches, the second branch's picker takes the focus once the
+  first is picked.
+- When Continue applies the last commit of a rebase or cherry-pick, the
+  notice offers Edit its message, which opens that commit's message with
+  Amend.
+- Recent messages has a filter. Enter in it takes the first message left.
 - Changes and Worktrees show a project's state sooner after Flockdeck
   starts or a project opens: on Windows, a repository's status is ready in
   about half the time.

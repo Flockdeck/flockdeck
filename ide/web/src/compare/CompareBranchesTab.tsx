@@ -66,7 +66,7 @@ export function CompareBranchesTab({ tab }: { tab: CompareBranches }) {
     <div class="diff">
       <div class="compare-picks">
         <BranchPick label="Compare" value={tab.a ?? ""} first="Pick a branch" focus={!tab.a} onPick={(a) => pick(a || undefined, tab.b)} />
-        <BranchPick label="with" value={tab.b ?? ""} first="Pick a branch" onPick={(b) => pick(tab.a, b || undefined)} />
+        <BranchPick label="with" value={tab.b ?? ""} first="Pick a branch" focus={!!tab.a && !tab.b} onPick={(b) => pick(tab.a, b || undefined)} />
         {/* Which branch is on which side, turned round without picking both again. */}
         <Button small variant="link" disabledReason={tab.a && tab.b ? undefined : "Pick two branches first"} onClick={() => pick(tab.b, tab.a)}>
           Swap

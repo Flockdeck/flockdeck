@@ -3,7 +3,7 @@
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { h } from "preact";
+import { h, render } from "preact";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -127,6 +127,18 @@ test("a branch is compared with the current one: the commits each has alone, eac
   // Swap turns the two sides round in the tab.
   await settled(() => button(pane.root, "Swap").click());
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "compareBranches" && x.a === "old" && x.b === "main")));
+});
+
+test("in Compare branches, the second picker takes the focus once the first branch is picked", { timeout: 20000 }, async (t) => {
+  const { app } = await setup(t);
+  const draw = (tab: Extract<Tab, { kind: "compareBranches" }>) => h(App.Provider, { value: app }, h(CompareBranchesTab, { tab }));
+  const pane = await mount(draw({ kind: "compareBranches", checkout: "" }));
+  t.after(() => pane.unmount());
+  await until(() => pane.root.querySelectorAll("select").length === 2);
+  const selects = () => [...pane.root.querySelectorAll("select")];
+  assert.equal(document.activeElement, selects()[0]);
+  await settled(() => render(h("div", null, draw({ kind: "compareBranches", checkout: "", a: "main" })), pane.root));
+  assert.equal(document.activeElement, selects()[1]);
 });
 
 test("a branch is made from a commit in the git log, and a cherry-pick that stops opens its conflict", { timeout: 20000 }, async (t) => {
@@ -419,6 +431,20 @@ test("a rebase under way is continued from its card, and the commit box waits fo
   await settled(() => button(view.root, "Continue rebase").click());
   assert.equal(sent(host, "vcs.continue").length, 1);
   assert.ok(!view.root.textContent!.includes("Rebase in progress"));
+});
+
+test("Continue on the last commit of a rebase offers its message for review, with Amend", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  host.operation = "rebase";
+  host.progress = { commit: "c".repeat(40), subject: "Fix", step: 3, total: 3, left: 0 };
+  await settled(() => app.refreshStatus());
+  await settled(() => button(view.root, "Continue rebase").click());
+  await until(() => app.state.toast?.text === "The rebase is done.");
+  const action = app.state.toast!.action!;
+  assert.equal(action.label, "Edit its message");
+  await settled(() => action.run());
+  await until(() => !!app.state.amending);
+  assert.equal(app.state.commitMessage, host.headMessage);
 });
 
 test("a rebase stopped on conflicts opens the next conflicting file from its card, and continues only once none is left", { timeout: 20000 }, async (t) => {
