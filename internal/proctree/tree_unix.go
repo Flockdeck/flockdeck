@@ -70,6 +70,28 @@ func (t *Tree) End(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
 	waitClosed(reaped, grace)
 }
 
+// EndChildren ends everything else in the session the process leads, the
+// way End does, and leaves the process itself running. It does nothing once
+// the process has been reaped, and on macOS, where the session's members
+// cannot be listed.
+func (t *Tree) EndChildren(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
+	if reaped == nil || closedChan(reaped) {
+		return
+	}
+	members := SessionMembers(p.Pid)
+	if len(members) == 0 {
+		return
+	}
+	for _, pid := range members {
+		_ = syscall.Kill(pid, syscall.SIGHUP)
+	}
+	time.Sleep(min(hangupGrace, grace))
+	// Listed again: what ended in the grace may have given its id away.
+	for _, pid := range SessionMembers(p.Pid) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
+
 // signalSession sends sig to the process group sid leads and to every other
 // process in the session sid leads.
 func signalSession(sid int, sig syscall.Signal) {

@@ -342,6 +342,10 @@ func (t *Term) Resize(cols, rows int, by string, tell func(proto.Terminal)) (cha
 	return true, nil
 }
 
+// EndCommand ends everything the shell started, and leaves the shell, with
+// its output, running. It returns once they are gone, or after a few seconds.
+func (t *Term) EndCommand() { t.tree.EndChildren(t.cmd.Process, t.reaped, killGrace) }
+
 // Close ends the process and everything it started, and removes the terminal
 // from its Manager. It returns once the process is gone, or after a few
 // seconds. A second Close waits for the first.

@@ -390,6 +390,10 @@ func (s *session) end(err error) {
 		p.init()
 		p.c.close(nil)
 	}
+	// The adapter may outlive the session: js-debug's server takes the next
+	// session and never exits, and anything the program started that the
+	// adapter did not end is left too. Its shell stays, with the output.
+	s.g.d.Terminals.EndCommand(s.state.ProjectID, s.terminal)
 	s.g.forget(s)
 	s.g.publish(state)
 	if hadUnplaced {

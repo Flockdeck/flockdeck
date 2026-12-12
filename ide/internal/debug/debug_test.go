@@ -44,6 +44,7 @@ type adapterTerminals struct {
 	typed   []string
 	envs    [][]string
 	printed []string
+	ended   []string
 	mu      sync.Mutex
 }
 
@@ -88,6 +89,19 @@ func (a *adapterTerminals) Launch(project, dir, title, command string, env []str
 }
 
 func (a *adapterTerminals) Close(string, string) {}
+
+func (a *adapterTerminals) EndCommand(_, id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.ended = append(a.ended, id)
+}
+
+// endedIn is the terminals whose command was ended.
+func (a *adapterTerminals) endedIn() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.ended)
+}
 
 // serveJSDebug listens at the path the typed js-debug command ends with.
 func (a *adapterTerminals) serveJSDebug(command, title string) (proto.Terminal, int, error) {
@@ -328,6 +342,11 @@ func TestStopEndsTheSessionAndAStartReplacesOne(t *testing.T) {
 	if got := f.until(t, proto.DebugEnded); got.Session != second.Session {
 		t.Fatalf("ended %+v", got)
 	}
+	// What the adapter left running in its terminal is ended with each
+	// session: js-debug's server takes the next session rather than exit.
+	if got := f.terms.endedIn(); !slices.Equal(got, []string{"t1", "t1"}) {
+		t.Errorf("the commands ended in %q, want the adapter's terminal for each session", got)
+	}
 }
 
 // The program debugged gets its configuration's environment.
@@ -370,6 +389,9 @@ func TestAnAdapterThatIsNotUnderTheShellIsRefused(t *testing.T) {
 	}
 	for _, r := range f.terms.adapter.Requests() {
 		t.Errorf("the adapter was sent %s", r.Command)
+	}
+	if got := f.terms.endedIn(); !slices.Equal(got, []string{"t1"}) {
+		t.Errorf("the commands ended in %q, want the refused adapter's terminal", got)
 	}
 }
 
