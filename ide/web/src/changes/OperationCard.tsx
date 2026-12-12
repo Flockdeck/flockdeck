@@ -6,13 +6,17 @@ import { useApp } from "../app/ctx.ts";
 import { Card } from "../controls/index.ts";
 import { goesOn, operate, operationText, progressText } from "../gitlog/ops.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { useOpen } from "../app/open.ts";
+import { plural } from "../app/text.ts";
 
 /**
  * The merge, cherry-pick, revert or rebase under way, with its way out and,
  * for those that work through commits, where it stopped and its ways on.
  */
-export function OperationCard({ op, branch, base, progress }: { op: Operation; branch: string; base: { projectId: string; checkout: string }; progress?: OperationProgress | undefined }) {
+/** conflicts: the paths still in conflict, which come before going on. */
+export function OperationCard({ op, branch, base, progress, conflicts }: { op: Operation; branch: string; base: { projectId: string; checkout: string }; progress?: OperationProgress | undefined; conflicts: readonly string[] }) {
   const app = useApp();
+  const open = useOpen();
   const { title, text } = operationText(op, branch);
   const what = title.split(" ")[0]!.toLowerCase();
   const abort = () =>
@@ -50,8 +54,14 @@ export function OperationCard({ op, branch, base, progress }: { op: Operation; b
       <b>{title}</b>
       {where && <span>{where}</span>}
       <span>{text}</span>
+      {conflicts.length > 0 && <span>{plural(conflicts.length, "file")} still {conflicts.length === 1 ? "conflicts" : "conflict"}.</span>}
+      {conflicts.length > 0 && (
+        <OwnerButton small onClick={() => open({ kind: "conflict", path: conflicts[0]!, checkout: base.checkout })}>
+          Resolve next conflict
+        </OwnerButton>
+      )}
       {goesOn(op) && (
-        <OwnerButton small busyLabel={action.busy ? "Continuing..." : undefined} onClick={() => void action.run(() => operate(app, base.checkout, () => app.transport.call("vcs.continue", base), `The ${what} is done.`))}>
+        <OwnerButton small disabledReason={conflicts.length > 0 ? "Resolve the conflicting files first" : undefined} busyLabel={action.busy ? "Continuing..." : undefined} onClick={() => void action.run(() => operate(app, base.checkout, () => app.transport.call("vcs.continue", base), `The ${what} is done.`))}>
           Continue {what}
         </OwnerButton>
       )}

@@ -18,7 +18,7 @@ import type { DiffLineAt } from "./draftComments.ts";
 import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
 import { visible } from "../app/text.ts";
-import { diffMove, stepFrom } from "./keys.ts";
+import { diffMove, focusAgainst, stepFrom } from "./keys.ts";
 import { isMac } from "../app/ctx.ts";
 import { shortId } from "../gitlog/model.ts";
 import "./review.css";
@@ -213,12 +213,6 @@ function ReviewFileView(p: {
 }
 
 /** Where the focus is against el: inside it, or before or after it in the page. */
-const focusAgainst = (el: Element): "before" | "same" | "after" => {
-  const focus = document.activeElement;
-  if (!focus || el.contains(focus)) return "same";
-  return el.compareDocumentPosition(focus) & Node.DOCUMENT_POSITION_FOLLOWING ? "before" : "after";
-};
-
 /** A line takes the focus on its number, which comments, where it has one. */
 const focusLine = (line: Element | undefined) => {
   const el = (line?.querySelector<HTMLElement>("button.is-commentable") ?? line) as HTMLElement | undefined;

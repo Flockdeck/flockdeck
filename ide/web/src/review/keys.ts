@@ -1,6 +1,7 @@
-// The keyboard in a branch's diff: next and previous change, as in the
-// conflict editor, next and previous file, and line by line between the line
-// numbers, which start a comment. Each change is one Tab stop, not each line.
+// The keyboard in a diff, a branch's or one file's: next and previous change,
+// as in the conflict editor, next and previous file, and, in a branch's diff,
+// line by line between the line numbers, which start a comment. Each change is
+// one Tab stop, not each line.
 
 /** Where a key in the diff moves the focus. */
 export interface DiffMove {
@@ -29,8 +30,8 @@ export function diffMove(e: DiffKey, mac: boolean, onLine: boolean): DiffMove | 
 
 /** The keys, for the shortcuts list. */
 export const diffKeys = (mac: boolean): [string, string][] => [
-  [mac ? "Cmd+F7 / Cmd+Shift+F7" : "Ctrl+F7 / Ctrl+Shift+F7", "Next or previous change, in a branch's diff"],
-  ["Alt+Down / Alt+Up", "Next or previous file, in a branch's diff"],
+  [mac ? "Cmd+F7 / Cmd+Shift+F7" : "Ctrl+F7 / Ctrl+Shift+F7", "Next or previous change, in a diff"],
+  ["Alt+Down / Alt+Up", "Next or previous file, in a diff"],
   ["Down / Up", "Next or previous line, from a line number in a branch's diff"],
 ];
 
@@ -48,3 +49,10 @@ export function stepFrom<T>(targets: readonly T[], focusAt: (t: T) => "before" |
   const next = step === 1 ? at + 1 : same ? at - 1 : at;
   return targets[next];
 }
+
+/** Where el is against the focus, for stepFrom. */
+export const focusAgainst = (el: Element): "before" | "same" | "after" => {
+  const focus = document.activeElement;
+  if (!focus || el.contains(focus)) return "same";
+  return el.compareDocumentPosition(focus) & Node.DOCUMENT_POSITION_FOLLOWING ? "before" : "after";
+};

@@ -5,7 +5,7 @@ import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Empty, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, useMenu, type MenuItem } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
-import { useApp, useAppPick } from "../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { Windowed, type WindowControl } from "../app/windowed.tsx";
@@ -239,7 +239,7 @@ export function ChangesTool() {
             </OwnerButton>
           </Card>
         )}
-        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} progress={status?.progress} />}
+        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} progress={status?.progress} conflicts={changes.filter((c) => c.conflict).map((c) => c.path)} />}
         {changes.length === 0 && <Placeholder>{noChangesText(branch)}</Placeholder>}
         {changes.length > 0 && (
           <div role="list" aria-label="Changed files" onKeyDown={(e) => typing.key(e, e.currentTarget, ".change", everyChange)}>
@@ -277,7 +277,9 @@ export function ChangesTool() {
           class="input"
           rows={1}
           aria-label="Commit message"
-          placeholder="Commit message"
+          // The key that commits is said where the message is typed.
+          placeholder={`Commit message (${isMac() ? "Cmd" : "Ctrl"}+Enter commits)`}
+          aria-keyshortcuts={isMac() ? "Meta+Enter" : "Control+Enter"}
           value={message}
           disabled={app.readOnly}
           onInput={(e) => setMessage(e.currentTarget.value)}
@@ -292,7 +294,7 @@ export function ChangesTool() {
           <Checkbox
             label="Amend last commit"
             checked={!!amending}
-            disabledReason={app.whyReadOnly} disabled={!!op || !status.head}
+            disabledReason={app.whyReadOnly ?? (op ? "Finish or abort the operation in progress first" : !status.head ? "Nothing is committed yet" : undefined)}
             onChange={(on) => void app.amend(on)}
           />
           <button

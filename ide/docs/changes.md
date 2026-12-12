@@ -78,6 +78,17 @@ Sessions:
 
 Editor and changes:
 
+- Resolving a conflicting file opens the next one in its place, and says
+  when no conflicts are left.
+- A merge, rebase or cherry-pick that stopped says how many files still
+  conflict, and Resolve next conflict opens the first. Continue waits until
+  none is left, and says why.
+- In one file's diff, Ctrl+F7 and Ctrl+Shift+F7 (Cmd on a Mac) go from
+  change to change, and Alt+Down and Alt+Up open the next or previous
+  changed file in the same tab, as in a branch's diff.
+- The commit message box names the key that commits, and Amend last commit
+  says why it is off.
+- Compare branches has Swap, which turns the two branches round.
 - Changes and Worktrees show a project's state sooner after Flockdeck
   starts or a project opens: on Windows, a repository's status is ready in
   about half the time.
