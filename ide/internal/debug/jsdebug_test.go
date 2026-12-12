@@ -263,3 +263,74 @@ func TestDebuggingOneJSTest(t *testing.T) {
 		t.Errorf("vitest launched with %v", launch["runtimeArgs"])
 	}
 }
+
+// jsDebugLocation is how js-debug v1.97 reads one resolveSourceMapLocations
+// pattern before micromatch matches source map paths with it: forward
+// slashes, then a backslash before each of []{}()!* in the part that is the
+// launch's __workspaceFolder, compared folder by folder in any case. The rest
+// of the pattern stays a glob.
+func jsDebugLocation(pattern, workspaceFolder string) string {
+	negated := strings.HasPrefix(pattern, "!")
+	p := filepath.ToSlash(filepath.Clean(strings.TrimPrefix(pattern, "!")))
+	split := func(s string) []string {
+		return strings.FieldsFunc(s, func(r rune) bool { return r == '/' || r == '\\' })
+	}
+	folder, parts := split(workspaceFolder), split(p)
+	n := 0
+	for i := 0; i < len(folder) && i < len(parts) && strings.EqualFold(folder[i], parts[i]); i++ {
+		n += len(parts[i]) + 1
+	}
+	if strings.HasPrefix(p, "/") {
+		n++ // the leading slash FieldsFunc dropped
+	}
+	n = min(n, len(p))
+	var b strings.Builder
+	for _, r := range p[:n] {
+		if strings.ContainsRune("[](){}!*", r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	out := b.String() + p[n:]
+	if negated {
+		return "!" + out
+	}
+	return out
+}
+
+// jsDebugOutFilesFolder is the folder js-debug v1.97 walks for one outFiles
+// pattern: the folders before the first part holding "*", taken as they
+// are, not as a glob.
+func jsDebugOutFilesFolder(pattern string) string {
+	parts := strings.Split(filepath.ToSlash(pattern), "/")
+	for i, part := range parts {
+		if strings.Contains(part, "*") {
+			return strings.Join(parts[:i], "/")
+		}
+	}
+	return strings.Join(parts[:len(parts)-1], "/")
+}
+
+// A checkout whose folder has glob characters in its name still has its
+// source maps found and allowed: js-debug walks outFiles from the folder as
+// it is, and escapes the launch's __workspaceFolder in
+// resolveSourceMapLocations. Without that folder, "(2)" in "app (2)" would
+// be a glob group matching "app 2", and no TypeScript breakpoint would bind.
+func TestAFolderWithGlobCharactersHasItsSourceMapsFound(t *testing.T) {
+	for _, name := range []string{"app (2)", "[work]", "a{b}", "x!y"} {
+		dir := filepath.Join(t.TempDir(), name)
+		launch := jsDebug{launch: NodeLaunch{Program: "node", Args: []string{"dist/main.js"}}}.Launch(dir, dir)
+		folder := filepath.ToSlash(dir)
+		if got := jsDebugOutFilesFolder(launch["outFiles"].([]string)[0]); got != folder {
+			t.Errorf("%s: outFiles walks %q, want %q", name, got, folder)
+		}
+		workspace, _ := launch["__workspaceFolder"].(string)
+		escaped := strings.NewReplacer("(", `\(`, ")", `\)`, "[", `\[`, "]", `\]`, "{", `\{`, "}", `\}`, "!", `\!`).Replace(folder)
+		if got := jsDebugLocation(launch["resolveSourceMapLocations"].([]string)[0], workspace); got != escaped+"/**" {
+			t.Errorf("%s: source maps are allowed by %q, want %q", name, got, escaped+"/**")
+		}
+		if got := jsDebugLocation(launch["resolveSourceMapLocations"].([]string)[1], workspace); got != "!**/node_modules/**" {
+			t.Errorf("%s: node_modules is left out by %q", name, got)
+		}
+	}
+}

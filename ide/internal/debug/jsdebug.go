@@ -60,9 +60,14 @@ func (j jsDebug) Open() (Link, string, error) {
 // events, as there is no terminal for js-debug to start it in. The source
 // maps of the checkout's files are followed, so a breakpoint in TypeScript is
 // placed in the JavaScript it became.
+//
+// js-debug walks each outFiles folder as it is named, but matches source
+// maps against resolveSourceMapLocations as micromatch globs, escaping only
+// the part that is __workspaceFolder. Naming the checkout there keeps a
+// folder such as "app (2)" or "[work]" literal.
 func (j jsDebug) Launch(dir, at string) map[string]any {
 	return map[string]any{
-		"type": "pwa-node", "request": "launch", "name": "Flockdeck",
+		"type": "pwa-node", "request": "launch", "name": "Flockdeck", "__workspaceFolder": dir,
 		"runtimeExecutable": j.launch.Program, "runtimeArgs": append([]string{}, j.launch.Args...), "cwd": at,
 		"console": "internalConsole", "outputCapture": "std", "autoAttachChildProcesses": true,
 		"outFiles":                  []string{filepath.Join(dir, "**", "*.(m|c|)js"), "!**/node_modules/**"},
