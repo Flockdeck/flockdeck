@@ -57,3 +57,30 @@ func TestWhatIsFar(t *testing.T) {
 		}
 	}
 }
+
+// BenchmarkFarGitDir is the check every git run starts with, from a
+// repository's top, from three folders down, and from a linked worktree,
+// whose .git file it reads.
+func BenchmarkFarGitDir(b *testing.B) {
+	repo := b.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o700); err != nil {
+		b.Fatal(err)
+	}
+	deep := filepath.Join(repo, "a", "b", "c")
+	if err := os.MkdirAll(deep, 0o700); err != nil {
+		b.Fatal(err)
+	}
+	tree := b.TempDir()
+	if err := os.WriteFile(filepath.Join(tree, ".git"), []byte("gitdir: "+filepath.Join(repo, ".git", "worktrees", "t")+"\n"), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	for name, dir := range map[string]string{"top": repo, "deep": deep, "worktree": tree} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				if err := farGitDir(dir); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

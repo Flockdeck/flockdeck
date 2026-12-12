@@ -175,6 +175,9 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 		if err := localBranch(ctx, dir, name); err != nil {
 			return err
 		}
+		if err := switchTargets(ctx, dir, "refs/heads/"+name); err != nil {
+			return err
+		}
 		return gitFailed(gitx.WriteIndex(dir, "", "switch", "--no-guess", "--end-of-options", name))
 	}
 	if err := branchName(ctx, dir, "refs/remotes/", name); err != nil {
@@ -182,6 +185,9 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 	}
 	if !hasRef(ctx, dir, "refs/remotes/"+name) {
 		return coded(proto.CodeNotFound, "there is no remote branch "+name)
+	}
+	if err := switchTargets(ctx, dir, "refs/remotes/"+name); err != nil {
+		return err
 	}
 	// Named in full: git refuses a bare name a tag also has, and the local
 	// branch's name is still taken from the remote one's.
@@ -210,6 +216,11 @@ func CreateBranch(ctx context.Context, dir, name, from string, switchTo bool) er
 	}
 	if err := writesFiles(ctx, dir); err != nil {
 		return err
+	}
+	if start != "HEAD" {
+		if err := switchTargets(ctx, dir, start); err != nil {
+			return err
+		}
 	}
 	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--no-track", "-c", name, "--end-of-options", start))
 }
