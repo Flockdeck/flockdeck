@@ -8,6 +8,57 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Editor and changes:
+
+- On a computer short of memory, a git command that could not start is
+  started once more a moment later, so a listing or a status is not left
+  incomplete.
+
+Running and testing:
+
+- The Debug view lists the project's breakpoints, before and during a
+  debug session. A breakpoint opens its line, and Delete or its x removes
+  it.
+- While a program runs, the Debug view says how many breakpoints it can
+  stop at, and with none, how to set one.
+- Watches can be added before the program stops, and are read at the next
+  stop.
+- A watch whose value changed since the last stop is marked, and a screen
+  reader is told.
+- With nothing debugged or tested yet, the Debug and Tests views have a
+  Run configurations button.
+- The run configuration dialog says, as the command is typed, whether it
+  can also run in the test runner and be debugged.
+- The run configuration dialog's folder field is now "Folder to run in,
+  inside the checkout".
+- The Tests view's Rerun on save says why it is off on a Watch device.
+
+Settings:
+
+- Search in Settings opens the page on the setting it found, marks it a
+  moment, and puts the focus on it.
+- Search in Settings also finds a setting by other words for it: theme
+  finds Accent, keybindings finds Keyboard shortcuts, and format on save
+  finds the project's reformat setting.
+- General and Live templates say they are kept for every project, and This
+  project says it is kept for that project alone.
+
+Editor and terminal:
+
+- A terminal scrolled up from its newest output shows Latest, which goes
+  back to it, on the desktop as on the phone.
+- Paths in a terminal open at their line in the forms tools print them:
+  src/app.ts(12,5) from tsc and MSBuild, File "tool.py", line 40 from
+  Python, and Windows paths with backslashes or a drive letter.
+- Shells of the same name are told apart in the terminal's tabs, as
+  "bash (2)", and a shell tab's menu has Close other shells.
+- With text selected, the status bar shows how many characters and lines,
+  as "Ln 4, Col 7 (12 chars, 2 lines)", and with more than one caret, how
+  many carets.
+- Find in files marks the text that matched in each line it lists.
+
+## v1.0.14 (12 December 2026)
+
 Sessions:
 
 - With five or more open sessions, Sessions has All, Waiting, Working and
@@ -127,9 +178,6 @@ Editor and changes:
   folder, and say which file it was.
 - Flockdeck runs no git command in a folder whose .git file points to a
   network location, and says why.
-- On a computer short of memory, a git command that could not start is
-  started once more a moment later, so a listing or a status is not left
-  incomplete.
 
 Helpers and worktrees:
 
@@ -214,22 +262,6 @@ Projects with several repositories:
 
 Running and testing:
 
-- The Debug view lists the project's breakpoints, before and during a
-  debug session. A breakpoint opens its line, and Delete or its x removes
-  it.
-- While a program runs, the Debug view says how many breakpoints it can
-  stop at, and with none, how to set one.
-- Watches can be added before the program stops, and are read at the next
-  stop.
-- A watch whose value changed since the last stop is marked, and a screen
-  reader is told.
-- With nothing debugged or tested yet, the Debug and Tests views have a
-  Run configurations button.
-- The run configuration dialog says, as the command is typed, whether it
-  can also run in the test runner and be debugged.
-- The run configuration dialog's folder field is now "Folder to run in,
-  inside the checkout".
-- The Tests view's Rerun on save says why it is off on a Watch device.
 - Debugging a Node.js program shows the variables of the frame it stopped
   in, and a watch reads them there.
 - A run configuration can name an env file in the checkout and set its own
@@ -473,13 +505,6 @@ Command line:
 
 Settings:
 
-- Search in Settings opens the page on the setting it found, marks it a
-  moment, and puts the focus on it.
-- Search in Settings also finds a setting by other words for it: theme
-  finds Accent, keybindings finds Keyboard shortcuts, and format on save
-  finds the project's reformat setting.
-- General and Live templates say they are kept for every project, and This
-  project says it is kept for that project alone.
 - Screen reader mode for terminals is each device's own, kept by the window,
   so a Watch device can turn it on. The host drops the old shared setting
   (settings.terminal.screenReader) from config.json at its next start, and
@@ -631,17 +656,6 @@ Editor and terminal:
   Ctrl+Shift+V copy and paste, leaving Ctrl+C and Ctrl+V to the program.
 - A terminal's red, green, yellow and blue are the editor's colours for
   errors, success, warnings and links, and follow the accent colour.
-- A terminal scrolled up from its newest output shows Latest, which goes
-  back to it, on the desktop as on the phone.
-- Paths in a terminal open at their line in the forms tools print them:
-  src/app.ts(12,5) from tsc and MSBuild, File "tool.py", line 40 from
-  Python, and Windows paths with backslashes or a drive letter.
-- Shells of the same name are told apart in the terminal's tabs, as
-  "bash (2)", and a shell tab's menu has Close other shells.
-- With text selected, the status bar shows how many characters and lines,
-  as "Ln 4, Col 7 (12 chars, 2 lines)", and with more than one caret, how
-  many carets.
-- Find in files marks the text that matched in each line it lists.
 
 Look and feel:
 
