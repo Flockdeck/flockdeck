@@ -6,8 +6,9 @@ import type { Bytes } from "./secure.ts";
 export interface Tunnel {
   send(bytes: Bytes): void;
   close(): void;
-  /** Receives the bytes, including any that arrived before this call. */
-  listen(data: (bytes: Bytes) => void, end: () => void): void;
+  /** Receives the bytes, including any that arrived before this call, and the
+   * close code once the relay ends the tunnel. */
+  listen(data: (bytes: Bytes) => void, end: (code: number) => void): void;
 }
 
 export class RelayError extends Error {
@@ -62,9 +63,9 @@ export function relayTunnels(relay: string, make: (url: string) => Socket = (url
       const ws = make(`${relay.replace(/\/+$/, "")}/api/ide/v1/${path}`);
       ws.binaryType = "arraybuffer";
       let ready = false;
-      let ended = false;
+      let ended: number | undefined;
       let data: ((bytes: Bytes) => void) | undefined;
-      let end: (() => void) | undefined;
+      let end: ((code: number) => void) | undefined;
       const held: Bytes[] = [];
       const timer = setTimeout(() => ws.close(), timeout);
       ws.onopen = () => ws.send(JSON.stringify(first));
@@ -88,7 +89,7 @@ export function relayTunnels(relay: string, make: (url: string) => Socket = (url
               data = onData;
               end = onEnd;
               held.splice(0).forEach(onData);
-              if (ended) onEnd();
+              if (ended !== undefined) onEnd(ended);
             },
           });
         }
@@ -99,9 +100,9 @@ export function relayTunnels(relay: string, make: (url: string) => Socket = (url
       };
       ws.onclose = (e: CloseEvent) => {
         clearTimeout(timer);
-        ended = true;
+        ended = e.code;
         if (!ready) reject(new RelayError(e.code));
-        else end?.();
+        else end?.(e.code);
       };
     });
 }

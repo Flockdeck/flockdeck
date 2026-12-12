@@ -17,7 +17,13 @@ export interface Remote {
 }
 
 /** Opens a tunnel on the machine's route and flockdeck/1 inside it. */
-export async function dialMachine(r: Remote, m: Machine, holding: (d: Dialing) => void = () => {}, timeout = 20_000): Promise<Channel> {
+export async function dialMachine(
+  r: Remote,
+  m: Machine,
+  holding: (d: Dialing) => void = () => {},
+  timeout = 20_000,
+  ended: (code: number) => void = () => {},
+): Promise<Channel> {
   const token = new TextDecoder().decode(await r.vault.open(m.token));
   const seed = await r.vault.open(m.seed);
   const tunnel = await r.tunnels("connect", { routeId: m.routeId, token });
@@ -29,12 +35,18 @@ export async function dialMachine(r: Remote, m: Machine, holding: (d: Dialing) =
     close: () => tunnel.close(),
     host: m.host,
   });
-  return carry(tunnel, dialing, holding, timeout);
+  return carry(tunnel, dialing, holding, timeout, ended);
 }
 
 /** Feeds a tunnel to a dial and waits for its channel. */
-export async function carry(tunnel: Tunnel, dialing: Dialing, holding: (d: Dialing) => void = () => {}, timeout = 20_000): Promise<Channel> {
-  tunnel.listen((b) => dialing.push(b), () => dialing.end());
+export async function carry(tunnel: Tunnel, dialing: Dialing, holding: (d: Dialing) => void = () => {}, timeout = 20_000, ended: (code: number) => void = () => {}): Promise<Channel> {
+  tunnel.listen(
+    (b) => dialing.push(b),
+    (code) => {
+      ended(code);
+      dialing.end();
+    },
+  );
   holding(dialing);
   const timer = setTimeout(() => dialing.abort(), timeout);
   try {
@@ -46,6 +58,9 @@ export async function carry(tunnel: Tunnel, dialing: Dialing, holding: (d: Diali
     clearTimeout(timer);
   }
 }
+
+/** The close code of a tunnel the relay ended as it restarts. */
+const relayGoingAway = 1001;
 
 export function troubleOf(error: unknown): Trouble {
   if (error instanceof RelayError) {
@@ -65,14 +80,22 @@ export function remoteConnect(r: Remote, machine: Machine, report: (t: Trouble) 
     let dialing: Dialing | undefined;
     let channel: Channel | undefined;
     let shut = false;
+    // The relay closes its tunnels with 1001 as it restarts.
+    let restarting = false;
     const run = async () => {
       // A changed host key stops everything: it does not retry by itself.
       if (wrongHost) return handlers.close(true);
       try {
-        const c = await dialMachine(r, machine, (d) => {
-          dialing = d;
-          if (shut) d.abort();
-        });
+        const c = await dialMachine(
+          r,
+          machine,
+          (d) => {
+            dialing = d;
+            if (shut) d.abort();
+          },
+          undefined,
+          (code) => (restarting = code === relayGoingAway),
+        );
         if (shut) return c.close();
         channel = c;
         report(undefined);
@@ -83,7 +106,7 @@ export function remoteConnect(r: Remote, machine: Machine, report: (t: Trouble) 
         if (shut) return;
         if (channel) {
           channel.close();
-          return handlers.close(false);
+          return handlers.close(false, restarting);
         }
         const trouble = troubleOf(e);
         wrongHost = trouble === "host_key";

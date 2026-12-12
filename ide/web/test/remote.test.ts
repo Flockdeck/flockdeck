@@ -455,6 +455,48 @@ test("the relay's ready comes before any bytes", async () => {
   await assert.rejects(refused, (e: RelayError) => e.code === 4004);
 });
 
+// A relay that restarts closes its tunnels with 1001: the code reaches the
+// tunnel's end, the connection says so, and the reconnect policy is told, so
+// the phone tries again every second or so instead of backing off.
+test("a tunnel the relay closes as it restarts reconnects quickly", async () => {
+  const ws: any = { send() {}, close() {} };
+  const opening = relayTunnels("wss://relay.example", () => ws)("connect", {});
+  ws.onopen();
+  ws.onmessage({ data: '{"type":"ready"}' });
+  const t = await opening;
+  ws.onclose({ code: 1001 });
+  const codes: number[] = [];
+  t.listen(() => {}, (code) => codes.push(code));
+  assert.deepEqual(codes, [1001], "a close before listen is still told");
+
+  for (const [code, want] of [
+    [1001, true],
+    [1006, false],
+  ] as const) {
+    const ch = fakeChannel();
+    const rig = fakeRemote(async () => ch.channel, async () => ch.channel);
+    let end: ((code: number) => void) | undefined;
+    rig.remote.tunnels = async () => ({ send() {}, close() {}, listen: (_data, onEnd) => (end = onEnd) });
+    const m = await storedMachine(rig.remote);
+    const closed = new Promise<[boolean, boolean | undefined]>((resolve) => {
+      remoteConnect(rig.remote, m, () => {})({ open: () => queueMicrotask(() => (end!(code), ch.push(codeError("eof")))), message() {}, close: (u, r) => resolve([u, r]) });
+    });
+    assert.deepEqual(await closed, [false, want], `closed with ${code}`);
+  }
+
+  let quick = 0;
+  let sockets = 0;
+  const connect: Connect = (handlers) => {
+    sockets++;
+    if (sockets === 1) queueMicrotask(() => handlers.close(false, true));
+    return { send() {}, close() {} };
+  };
+  const client = createClient(connect, { backoff: { delay: () => 60_000, ended() {}, restarting: () => quick++ } });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(quick, 1);
+  client.close();
+});
+
 const until = (t: Transport, ok: (s: ConnectionState) => boolean) =>
   new Promise<void>((resolve) => {
     if (ok(t.state)) return resolve();
