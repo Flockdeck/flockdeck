@@ -1,0 +1,135 @@
+// Package doctor checks the computer the host runs on: Claude Code, git, the
+// host and its data folder, start at sign-in, the relay, language servers,
+// disk space, updates and each project's folder. flockdeck doctor prints the
+// report and host.doctor answers with it.
+//
+// Every fact comes through a port, so the rules here are tested with fakes.
+// The report never holds a secret, a token or the account email.
+package doctor
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// Check is one thing the doctor looks at. It gives one line or more.
+type Check interface {
+	// Name heads the line said for a check that did not answer in time.
+	Name() string
+	Run(ctx context.Context) []proto.DoctorCheck
+}
+
+// Timeout bounds the whole run. A check that has not answered by then is
+// reported as not answering.
+const Timeout = 20 * time.Second
+
+// Run runs the checks side by side and returns their lines in the order the
+// checks were given. A check still running when ctx ends, or after Timeout,
+// is left behind and reported as not answering.
+func Run(ctx context.Context, checks []Check) []proto.DoctorCheck {
+	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	defer cancel()
+	answers := make([]chan []proto.DoctorCheck, len(checks))
+	for i, c := range checks {
+		answers[i] = make(chan []proto.DoctorCheck, 1)
+		go func() { answers[i] <- c.Run(ctx) }()
+	}
+	var lines []proto.DoctorCheck
+	for i, c := range checks {
+		select {
+		case found := <-answers[i]:
+			lines = append(lines, found...)
+		case <-ctx.Done():
+			lines = append(lines, late(c, answers[i])...)
+		}
+	}
+	return lines
+}
+
+// late is what a check has said once time is up: its lines if it has
+// answered, or else that it did not.
+func late(c Check, answer chan []proto.DoctorCheck) []proto.DoctorCheck {
+	select {
+	case found := <-answer:
+		return found
+	default:
+		return []proto.DoctorCheck{warn(c.Name(), "did not answer in time", "Run flockdeck doctor again. If it does not answer again, send the host log to support.")}
+	}
+}
+
+// Failed reports whether any line is a fail.
+func Failed(lines []proto.DoctorCheck) bool {
+	for _, l := range lines {
+		if l.Status == proto.DoctorFail {
+			return true
+		}
+	}
+	return false
+}
+
+// Print writes the lines as text: the status, the name and what was found,
+// then for a warn or a fail what to do, indented beneath.
+func Print(w io.Writer, lines []proto.DoctorCheck) {
+	for _, l := range lines {
+		fmt.Fprintf(w, "%-4s  %s: %s\n", l.Status, l.Name, l.Detail)
+		if l.Fix != "" {
+			fmt.Fprintf(w, "      %s\n", l.Fix)
+		}
+	}
+}
+
+func ok(name, detail string) proto.DoctorCheck {
+	return proto.DoctorCheck{Name: name, Status: proto.DoctorOK, Detail: detail}
+}
+
+func warn(name, detail, fix string) proto.DoctorCheck {
+	return proto.DoctorCheck{Name: name, Status: proto.DoctorWarn, Detail: detail, Fix: fix}
+}
+
+func fail(name, detail, fix string) proto.DoctorCheck {
+	return proto.DoctorCheck{Name: name, Status: proto.DoctorFail, Detail: detail, Fix: fix}
+}
+
+// reason is an error as one short clause for a detail.
+func reason(err error) string {
+	text, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
+	return strings.TrimSuffix(text, ".")
+}
+
+// Sources are the ports the standard checks read.
+type Sources struct {
+	Claude    ClaudeCode
+	Git       GitProgram
+	Host      HostFinder
+	Folder    Folder
+	LoginItem LoginItem
+	Relay     RelayLink
+	Updater   Updater
+	Workspace Workspace
+}
+
+// Checks are the standard checks, in the order they are reported.
+func Checks(s Sources) []Check {
+	return []Check{
+		Claude{s.Claude},
+		Git{s.Git},
+		Host{s.Host},
+		DataFolder{s.Folder},
+		DiskSpace{s.Folder},
+		StartAtSignIn{s.LoginItem},
+		Relay{s.Relay},
+		Updates{s.Updater},
+		Projects{s.Workspace},
+	}
+}
+
+// Examine runs the standard checks for the report.
+func Examine(ctx context.Context, version string, s Sources) proto.DoctorReport {
+	return proto.DoctorReport{Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, Checks: Run(ctx, Checks(s))}
+}

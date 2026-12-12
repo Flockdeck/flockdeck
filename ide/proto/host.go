@@ -175,3 +175,30 @@ type RestartParams struct {
 	WhenIdle bool `json:"whenIdle,omitempty"`
 	Cancel   bool `json:"cancel,omitempty"`
 }
+
+// DoctorStatus is how one check of the computer came out.
+type DoctorStatus string
+
+const (
+	DoctorOK   DoctorStatus = "ok"
+	DoctorWarn DoctorStatus = "warn"
+	DoctorFail DoctorStatus = "fail"
+)
+
+// DoctorCheck is one line of the report. Fix says what to do, and is set for
+// every warn and fail.
+type DoctorCheck struct {
+	Name   string       `json:"name"`
+	Status DoctorStatus `json:"status"`
+	Detail string       `json:"detail"`
+	Fix    string       `json:"fix,omitempty"`
+}
+
+// DoctorReport answers host.doctor, and is what flockdeck doctor --json
+// prints. It holds no secret, token or account email.
+type DoctorReport struct {
+	Version string        `json:"version"`
+	OS      string        `json:"os"`
+	Arch    string        `json:"arch"`
+	Checks  []DoctorCheck `json:"checks"`
+}

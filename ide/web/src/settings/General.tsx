@@ -9,6 +9,7 @@ import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLa
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
 import { turnOnAtComputer } from "../devices/model.ts";
+import { CheckComputer } from "./Doctor.tsx";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
@@ -145,6 +146,7 @@ export function General() {
     <div class="settings-rows">
       {app.whyReadOnly && <p class="muted">{app.whyReadOnly}.</p>}
       <StartAtSignIn />
+      <CheckComputer />
       <h3>Appearance</h3>
       <Fixed label="Theme" value="Dark" />
       <div class="field">

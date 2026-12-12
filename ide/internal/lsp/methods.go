@@ -499,8 +499,7 @@ func (m *Manager) searched(q proto.CheckoutParams) ([]*server, error) {
 		s := m.servers[key{q.ProjectID, dir, l.name}]
 		open := s != nil && (len(s.docs) > 0 || s.run != nil)
 		m.mu.Unlock()
-		marked := slices.ContainsFunc(l.markers, func(f string) bool { _, err := files.Size(dir, f); return err == nil })
-		if !open && !marked {
+		if !open && !l.usedIn(dir) {
 			continue
 		}
 		if s, err = m.server(q, l); err != nil {

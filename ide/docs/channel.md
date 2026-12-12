@@ -460,6 +460,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `host.setAutostart` | Owner | Turning it on works only from the host's own computer; turning it off works from any owner |
 | `host.logs` | Owner | |
 | `host.logsDownload` | Owner | |
+| `host.doctor` | Owner | Checks the host's computer, as `flockdeck doctor` does: Claude Code, git, the host, start at sign-in, the relay, language servers, disk space, updates and each project's folder. The report holds no secret, token or account email |
 
 ## 5. Pairing
 

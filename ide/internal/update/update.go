@@ -93,16 +93,27 @@ func New(o Options) *Updater {
 	if o.Dir == "" {
 		return u
 	}
-	if p, ok := selfupdate.Load(o.Dir); ok {
-		// Staged by another version than this one: something else has changed
-		// the program since, and applying it could move backwards.
-		if from, err := os.ReadFile(filepath.Join(o.Dir, fromFile)); err == nil && string(from) == o.Current {
-			u.state.Staged = p.Version
-		} else {
-			selfupdate.Discard(o.Dir)
-		}
+	if staged, stale := Staged(o.Dir, o.Current); stale {
+		selfupdate.Discard(o.Dir)
+	} else {
+		u.state.Staged = staged
 	}
 	return u
+}
+
+// Staged is the version waiting in the update directory dir, staged by the
+// version current. stale says one is there that another version staged:
+// something else has changed the program since, and applying it could move
+// backwards. Staged changes nothing.
+func Staged(dir, current string) (version string, stale bool) {
+	p, ok := selfupdate.Load(dir)
+	if !ok {
+		return "", false
+	}
+	if from, err := os.ReadFile(filepath.Join(dir, fromFile)); err != nil || string(from) != current {
+		return "", true
+	}
+	return p.Version, false
 }
 
 // Released reports whether this build is of a release, and so may be updated.

@@ -379,6 +379,21 @@ Accessibility:
   not at the top of the page, and each row's Rename and Close name the
   project.
 
+Checking the computer:
+
+- `flockdeck doctor` checks the computer Flockdeck runs on and prints a
+  line for each check, marked ok, warn or fail, with what to do under
+  each warn and fail: the Claude Code version and sign-in, git, the host
+  and its port, the data folder's permissions and free space, start at
+  sign-in, the relay's answer time and the clock against it when remote
+  access is on, the update waiting, and for each project its folder,
+  its repositories and the language servers its languages need. It
+  exits 1 when a check fails. `--json` prints the same report for
+  support. The relay is the only computer it asks over the network, and
+  the report holds no token, credential or account email.
+- Settings > General has Check this computer, which shows the same
+  report for the host's computer. Only an owner device sees it.
+
 Fixes:
 
 - Replace in files wrote to the checkout the preview was made in only

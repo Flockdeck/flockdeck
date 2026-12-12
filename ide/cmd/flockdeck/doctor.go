@@ -1,0 +1,217 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/claude"
+	"github.com/jmwri/flockdeck/ide/internal/desk"
+	"github.com/jmwri/flockdeck/ide/internal/doctor"
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/lsp"
+	"github.com/jmwri/flockdeck/ide/internal/settings"
+	"github.com/jmwri/flockdeck/ide/internal/state"
+	"github.com/jmwri/flockdeck/ide/internal/tunnel"
+	"github.com/jmwri/flockdeck/ide/internal/update"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+const doctorUsage = "usage: flockdeck doctor [--json]\n"
+
+// doctorCommand is flockdeck doctor: it checks this computer and prints a
+// line for each thing it looked at. It exits 1 when any line is a fail.
+func doctorCommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() { fmt.Fprint(stderr, doctorUsage) }
+	asJSON := fs.Bool("json", false, "print the report as JSON, for support")
+	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
+		return 0
+	} else if err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fs.Usage()
+		return 2
+	}
+	dir, err := state.Dir()
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	report := doctor.Examine(ctx, version, commandSources(dir, self))
+	if *asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(report)
+	} else {
+		doctor.Print(stdout, report.Checks)
+	}
+	if doctor.Failed(report.Checks) {
+		return 1
+	}
+	return 0
+}
+
+// commandSources are what flockdeck doctor reads: this computer as it is,
+// and the host only through host.json and its proof.
+func commandSources(dir, self string) doctor.Sources {
+	s := sharedSources(dir, self)
+	s.Claude = claudeOnPath(claude.Inspect)
+	s.Host = probedHost(dir)
+	s.Updater = savedUpdates(dir)
+	s.Workspace = workspace{list: func() ([]proto.Project, error) {
+		c, err := files.ReadConfig(dir)
+		if err != nil {
+			return nil, err
+		}
+		return c.Projects()
+	}}
+	return s
+}
+
+// sharedSources are the sources the command and the host read alike.
+func sharedSources(dir, self string) doctor.Sources {
+	s := doctor.Sources{
+		Git:    gitVersion(gitx.Version),
+		Folder: state.Folder{Dir: dir},
+		Relay:  savedRelay(dir),
+	}
+	if a, err := openAutostart(dir, self); err != nil {
+		s.LoginItem = unreadable{err}
+	} else {
+		s.LoginItem = a
+	}
+	return s
+}
+
+type claudeOnPath func(context.Context) proto.ClaudeStatus
+
+func (f claudeOnPath) Claude(ctx context.Context) proto.ClaudeStatus { return f(ctx) }
+
+type gitVersion func(context.Context) (string, error)
+
+func (f gitVersion) GitVersion(ctx context.Context) (string, error) { return f(ctx) }
+
+// unreadable is a login item that could not be opened.
+type unreadable struct{ err error }
+
+func (u unreadable) On() (bool, error) { return false, u.err }
+
+// probedHost asks the address in host.json for the host's proof.
+type probedHost string
+
+func (dir probedHost) Host(context.Context) doctor.HostState {
+	info, err := state.ReadHost(string(dir))
+	if err != nil {
+		return doctor.HostState{}
+	}
+	_, found := desk.Probe(string(dir))
+	return doctor.HostState{Running: found == desk.ThisHost, Other: found == desk.Unproven, Port: info.Port}
+}
+
+// runningHost is the host asking about itself.
+type runningHost int
+
+func (port runningHost) Host(context.Context) doctor.HostState {
+	return doctor.HostState{Running: true, Port: int(port)}
+}
+
+// savedRelay reads remote.json and pings the relay it names.
+type savedRelay string
+
+func (dir savedRelay) Remote() (doctor.RemoteSettings, error) {
+	on, relay, err := tunnel.Saved(string(dir))
+	return doctor.RemoteSettings{Enabled: on, Relay: relay}, err
+}
+
+func (savedRelay) Ping(ctx context.Context, relay string) (doctor.Ping, error) {
+	took, skew, err := tunnel.Ping(ctx, relay, time.Now)
+	return doctor.Ping{Took: took, Skew: skew}, err
+}
+
+// savedUpdates is the update state on disk. Without asking for releases, which
+// the command does not, it knows of no newer one than a staged update.
+type savedUpdates string
+
+func (dir savedUpdates) Updates() doctor.UpdateState {
+	staged, _ := update.Staged(filepath.Join(string(dir), "update"), version)
+	return doctor.UpdateState{
+		Version:  version,
+		Released: update.New(update.Options{Current: version}).Released(),
+		Daily:    dailyCheck(func() (proto.Settings, error) { return savedSettings(string(dir)) }),
+		Staged:   staged,
+	}
+}
+
+func savedSettings(dir string) (proto.Settings, error) {
+	c, err := files.ReadConfig(dir)
+	if err != nil {
+		return settings.Defaults(), err
+	}
+	return settings.Read(c)
+}
+
+// dailyCheck is the update check setting, which is on unless it reads off.
+func dailyCheck(get func() (proto.Settings, error)) bool {
+	s, err := get()
+	return err != nil || s.UpdateCheck
+}
+
+// hostUpdates is the running updater's state.
+type hostUpdates struct {
+	updater  *update.Updater
+	settings func() (proto.Settings, error)
+}
+
+func (h hostUpdates) Updates() doctor.UpdateState {
+	st := h.updater.State()
+	u := doctor.UpdateState{Version: version, Released: h.updater.Released(), Daily: dailyCheck(h.settings), Staged: st.Staged}
+	if st.Available {
+		u.Latest = st.Latest
+	}
+	return u
+}
+
+// workspace looks at the projects' folders on this computer.
+type workspace struct {
+	list func() ([]proto.Project, error)
+}
+
+func (w workspace) Projects() ([]proto.Project, error) { return w.list() }
+
+func (workspace) Folder(root string) doctor.ProjectFolder {
+	fi, err := os.Stat(root)
+	if err != nil {
+		return doctor.ProjectFolder{}
+	}
+	if !fi.IsDir() {
+		return doctor.ProjectFolder{Exists: true, NotDir: true}
+	}
+	f := doctor.ProjectFolder{Exists: true}
+	for _, r := range files.Repos(root) {
+		f.Repos = append(f.Repos, r.Path)
+	}
+	return f
+}
+
+func (workspace) Servers(root string, repos []string) []doctor.LanguageServer {
+	var servers []doctor.LanguageServer
+	for _, n := range lsp.Needs(root, repos) {
+		servers = append(servers, doctor.LanguageServer{Language: n.Language, Program: n.Program, Missing: n.Missing})
+	}
+	return servers
+}

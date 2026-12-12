@@ -19,7 +19,7 @@ const key = "settings"
 
 // Config is the file the settings are kept in.
 type Config interface {
-	Value(key string, v any) error
+	Saved
 	SetValue(key string, v any) error
 }
 
@@ -169,13 +169,21 @@ func (s *Store) Get() (proto.Settings, error) {
 	return s.get()
 }
 
-func (s *Store) get() (proto.Settings, error) {
+func (s *Store) get() (proto.Settings, error) { return Read(s.config) }
+
+// Saved is a config the settings can be read from.
+type Saved interface {
+	Value(key string, v any) error
+}
+
+// Read reads the settings kept in config, without a Store.
+func Read(config Saved) (proto.Settings, error) {
 	// Fields the file does not have keep their defaults.
 	v := Defaults()
 	// A value of the wrong type is skipped and the rest is read, so a file
 	// edited by hand cannot leave the settings unreadable and unsettable.
 	var wrongType *json.UnmarshalTypeError
-	if err := s.config.Value(key, &v); err != nil && !errors.As(err, &wrongType) {
+	if err := config.Value(key, &v); err != nil && !errors.As(err, &wrongType) {
 		return Defaults(), err
 	}
 	return valid(v), nil

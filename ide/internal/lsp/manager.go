@@ -201,13 +201,6 @@ func (m *Manager) set(s *server, state proto.LSPState, message string) {
 	m.opts.Broadcast("lsp.status", s.status())
 }
 
-func (s *server) missing() string {
-	if s.lang.name == "typescript" {
-		return s.lang.command + " or its TypeScript is not installed. Install them with: " + s.lang.install
-	}
-	return s.lang.command + " is not installed. Install it with: " + s.lang.install
-}
-
 // ensure starts s if it is not running or starting. A failed server is left as
 // it is, and so is one sweep has let go of: started, nothing would stop it.
 // The caller holds m.mu.
@@ -236,7 +229,7 @@ func (m *Manager) prepare(s *server) (string, []string, map[string]any, bool) {
 	}
 	program, args, ok := m.opts.Program(s.lang.name, s.dir)
 	if !ok {
-		return missing(s.missing())
+		return missing(s.lang.missing())
 	}
 	var settings map[string]any
 	if s.lang.configure != nil {
