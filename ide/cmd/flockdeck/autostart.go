@@ -9,6 +9,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/ide/internal/state"
+	"github.com/jmwri/flockdeck/ide/internal/update"
 )
 
 // loginItems is where this computer keeps what starts at sign-in. The tests
@@ -40,6 +41,14 @@ func backgroundStart(self string, findApp func(self string) (string, bool)) auto
 		return autostart.Command{Program: app, Args: []string{"--background"}}
 	}
 	return autostart.Command{Program: self, Args: []string{"start"}}
+}
+
+// addsItself reports whether self, stamped version, adds itself to what
+// starts at sign-in when it starts. Only a release does: a developer's own
+// build would use up the first start, so the release installed after it was
+// never added, and would leave an entry pointing into a checkout.
+func addsItself(self, version string) bool {
+	return update.New(update.Options{Current: version}).Released() && !built(self)
 }
 
 // built reports whether self was built for a run rather than installed: go run

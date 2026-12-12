@@ -412,8 +412,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if starts, err := openAutostart(dir, self); err != nil {
 		logger.Printf("autostart: %v", err)
 	} else {
-		if !built(self) {
-			if err := starts.FirstStart(); err != nil {
+		if addsItself(self, version) {
+			if err := starts.Started(); err != nil {
 				logger.Printf("autostart: %v", err)
 			}
 		}

@@ -365,7 +365,7 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 		ID: id, ConversationID: id, ProjectID: p.ProjectID, Checkout: dir,
 		Model: p.Model, PermissionMode: p.PermissionMode, Effort: p.Effort, StartedBy: "user", FilesTouched: []string{},
 		RoleID: p.RoleID, ParentID: parentID,
-	}}
+	}, prompt: p.Prompt, images: p.Images}
 	if parentID != "" {
 		s.StartedBy = "session"
 	}
@@ -450,6 +450,9 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 		if transcriptPath(s.Checkout, s.ID) != "" {
 			l.resume = s.ID
 		}
+	}
+	if l.resume == "" {
+		l.prompt, l.images = s.prompt, s.images
 	}
 	if err := m.run(s, exe, l, cols, rows); err != nil {
 		s.term, s.TermID, s.PID = nil, "", 0

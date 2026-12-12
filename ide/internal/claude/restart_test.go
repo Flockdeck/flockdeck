@@ -361,3 +361,81 @@ func TestTheSessionsRunningWhenTheHostStopsComeBack(t *testing.T) {
 		})
 	}
 }
+
+// Sessions that could not start because Claude Code could not be run stay
+// saved as running: it was missing, or the host stopped while its version was
+// read. The host started after that starts them.
+func TestSessionsStayToStartAgainWhenClaudeCannotRun(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		spoil func(t *testing.T, m *Manager, stop context.CancelFunc)
+	}{
+		{"Claude Code is missing", func(t *testing.T, m *Manager, _ context.CancelFunc) {
+			m.o.Program = filepath.Join(t.TempDir(), "no-claude-here")
+		}},
+		{"the host stops while the version is read", func(_ *testing.T, m *Manager, stop context.CancelFunc) {
+			m.version.exe = ""
+			m.version.read = func(ctx context.Context, _ string) (string, error) {
+				stop()
+				return "", ctx.Err()
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			a, b := f.start(t, proto.SessionStartParams{Name: "a"}), f.start(t, proto.SessionStartParams{Name: "b"})
+			f.Stop()
+			again, terms := f.reopen(t)
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			tc.spoil(t, again, stop)
+			again.StartAgain(ctx)
+			if len(terms.started) != 0 {
+				t.Fatalf("started %v", startedIDs(terms))
+			}
+			again.Stop()
+			third, terms3 := f.reopen(t)
+			third.StartAgain(context.Background())
+			if got := startedIDs(terms3); !slices.Equal(got, []string{a.ID, b.ID}) {
+				t.Errorf("the next host started %v, want %v", got, []string{a.ID, b.ID})
+			}
+		})
+	}
+}
+
+// A session stopped before Claude took its first prompt, as a helper held at
+// the folder trust question is, is started again with that prompt: with no
+// conversation stored there is nothing to resume, and the task would be lost.
+// Once the prompt is taken it is not given again.
+func TestAPromptNotYetTakenIsGivenAgainAfterARestart(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		taken bool
+		want  []string
+	}{
+		{"not taken", false, []string{"--", "write the tests"}},
+		{"taken", true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			s := f.start(t, proto.SessionStartParams{Prompt: "write the tests"})
+			if tc.taken {
+				f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "write the tests"})
+			}
+			f.Stop()
+			again, terms := f.reopen(t)
+			again.StartAgain(context.Background())
+			if len(terms.started) != 1 {
+				t.Fatalf("started %d", len(terms.started))
+			}
+			argv := terms.started[0].spec.Argv
+			var prompt []string
+			if i := slices.Index(argv, "--"); i >= 0 {
+				prompt = argv[i:]
+			}
+			if !slices.Equal(prompt, tc.want) {
+				t.Errorf("started again with %q", argv)
+			}
+		})
+	}
+}

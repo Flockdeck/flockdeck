@@ -116,3 +116,23 @@ func TestSignInNeverTakesTheAppFromPath(t *testing.T) {
 		t.Fatalf("signInApp() = %q, %v; want the installed %s", app, ok, standard[0])
 	}
 }
+
+// A developer's own build, not stamped with a release, is not added at its
+// first start wherever it is: it would use up the one first start, so the
+// release installed later never starts at sign-in, and the entry would point
+// at a checkout.
+func TestADevelopersBuildIsNotAddedAtItsFirstStart(t *testing.T) {
+	installed := filepath.Join(filepath.Dir(filepath.Clean(os.TempDir())), "Programs", "Flockdeck", "flockdeck.exe")
+	for version, adds := range map[string]bool{
+		"v1.0.12":                  true,
+		"v1.1.0-rc.1":              true,
+		"dev":                      false,
+		"v1.0.12-3-g720b6cc":       false,
+		"v1.0.12-3-g720b6cc-dirty": false,
+		"720b6cc":                  false,
+	} {
+		if got := addsItself(installed, version); got != adds {
+			t.Errorf("a build stamped %q is added at its first start: %v", version, got)
+		}
+	}
+}
