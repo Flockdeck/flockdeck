@@ -34,7 +34,7 @@ func Apply(dir, exePath string) error {
 		return errors.New("no update has been staged")
 	}
 
-	exePath, err := filepath.EvalSymlinks(exePath)
+	exePath, err := resolve(exePath)
 	if err != nil {
 		return err
 	}
@@ -79,6 +79,10 @@ var ErrNotABundle = errors.New("This version installs as a single program; downl
 // a program inside a macOS app bundle takes only a bundle, as writing a
 // single program into it would break the bundle's signature.
 func Fits(p *Pending, exePath string) error {
+	exePath, err := resolve(exePath)
+	if err != nil {
+		return err
+	}
 	if _, ok := bundleContents(exePath); ok && p.Bundle == "" {
 		return ErrNotABundle
 	}
@@ -166,6 +170,36 @@ func replace(src, target string) (undo func() error, err error) {
 		}
 		return rename(old, target)
 	}, nil
+}
+
+// WritesIn is the folder Apply writes in to replace the program at exePath,
+// for an update to check before it downloads anything: for a program in an
+// app bundle, the bundle folder, beside whose Contents the new one is
+// written; for any other, the folder of the program a link leads to.
+func WritesIn(exePath string) (string, error) {
+	exePath, err := resolve(exePath)
+	if err != nil {
+		return "", err
+	}
+	if contents, ok := bundleContents(exePath); ok {
+		return filepath.Dir(contents), nil
+	}
+	return filepath.Dir(exePath), nil
+}
+
+// resolve is the program exePath leads to, through any links. Go cannot
+// follow a Windows junction and fails, though the path opens; such a path is
+// taken as it is, since what is written through it lands where it leads.
+// Refused, a program reached through one could never be updated.
+func resolve(exePath string) (string, error) {
+	p, err := filepath.EvalSymlinks(exePath)
+	if err == nil {
+		return p, nil
+	}
+	if _, serr := os.Stat(exePath); serr == nil {
+		return exePath, nil
+	}
+	return "", err
 }
 
 // bundleContents is the Contents folder of the app bundle exePath runs from,
@@ -260,7 +294,7 @@ func Sweep(exePath string) {
 	// Apply moves aside the file a link leads to, not the link, so that is
 	// where its .old is. Started through a link (which macOS reports as the
 	// link), this looked beside the link, and the old program stayed on disk.
-	if p, err := filepath.EvalSymlinks(exePath); err == nil {
+	if p, err := resolve(exePath); err == nil {
 		exePath = p
 	}
 	if contents, ok := bundleContents(exePath); ok {

@@ -74,7 +74,9 @@ type fakeWorkspace struct {
 }
 
 func (f fakeWorkspace) Projects() ([]proto.Project, error) { return f.projects, f.err }
-func (f fakeWorkspace) Folder(root string) ProjectFolder   { return f.folders[root] }
+func (f fakeWorkspace) Folder(_ context.Context, root string) ProjectFolder {
+	return f.folders[root]
+}
 
 func (f fakeWorkspace) Servers(root string, repos []string) []LanguageServer {
 	if f.asked != nil {

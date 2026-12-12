@@ -25,7 +25,7 @@ type LanguageServer struct {
 // Workspace reads the project list and looks at the folders.
 type Workspace interface {
 	Projects() ([]proto.Project, error)
-	Folder(root string) ProjectFolder
+	Folder(ctx context.Context, root string) ProjectFolder
 	// Servers are the language servers the project at root needs, looking
 	// at the root and at each repository in repos.
 	Servers(root string, repos []string) []LanguageServer
@@ -37,7 +37,7 @@ type Projects struct{ Workspace Workspace }
 
 func (Projects) Name() string { return "Projects" }
 
-func (p Projects) Run(context.Context) []proto.DoctorCheck {
+func (p Projects) Run(ctx context.Context) []proto.DoctorCheck {
 	list, err := p.Workspace.Projects()
 	if err != nil {
 		return []proto.DoctorCheck{fail(p.Name(), "the project list could not be read: "+reason(err), "Open Flockdeck to set the project list up again.")}
@@ -47,7 +47,12 @@ func (p Projects) Run(context.Context) []proto.DoctorCheck {
 	}
 	var lines []proto.DoctorCheck
 	for _, pr := range list {
-		folder := p.Workspace.Folder(pr.Root)
+		folder := p.Workspace.Folder(ctx, pr.Root)
+		// Once time is up the report has gone without this check, and a
+		// folder cut short would be misread anyway.
+		if ctx.Err() != nil {
+			break
+		}
 		lines = append(lines, folderLine(pr, folder))
 		if !folder.Exists || folder.NotDir {
 			continue

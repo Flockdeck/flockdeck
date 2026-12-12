@@ -64,8 +64,11 @@ func (w Worktree) Label() string {
 // git answers with forward slashes even on Windows, so the path is cleaned to
 // the platform's own form: List does the same, and the two are compared
 // against each other to tell the main worktree from the linked ones.
-func Root(dir string) (string, error) {
-	out, err := run(dir, "rev-parse", "--show-toplevel")
+func Root(dir string) (string, error) { return RootUntil(context.Background(), dir) }
+
+// RootUntil is Root, with git stopped when ctx ends.
+func RootUntil(ctx context.Context, dir string) (string, error) {
+	out, err := runUntil(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", err
 	}
@@ -123,8 +126,11 @@ func respeller(base string) func(string) string {
 }
 
 // IsRepo reports whether dir is inside a git repository.
-func IsRepo(dir string) bool {
-	_, err := Root(dir)
+func IsRepo(dir string) bool { return IsRepoUntil(context.Background(), dir) }
+
+// IsRepoUntil is IsRepo, with git stopped when ctx ends.
+func IsRepoUntil(ctx context.Context, dir string) bool {
+	_, err := RootUntil(ctx, dir)
 	return err == nil
 }
 

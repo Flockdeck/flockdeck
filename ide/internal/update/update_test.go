@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -347,6 +348,59 @@ func TestInstallRefusesASingleProgramForTheBundle(t *testing.T) {
 		t.Error("the release is staged")
 	}
 	time.Sleep(10 * replyFirst)
+	if restarts.Load() != 0 {
+		t.Error("the host restarted")
+	}
+}
+
+// denyNewFiles stops anyone making a file in dir itself, leaving the folders
+// already inside it as they were, until the test ends. It skips the test
+// where that cannot be done.
+func denyNewFiles(t *testing.T, dir string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		// Not inherited, so the folders inside keep their rights.
+		if out, err := exec.Command("icacls", dir, "/deny", "*S-1-1-0:(WD,AD)").CombinedOutput(); err != nil {
+			t.Skipf("cannot deny writing: %v %s", err, out)
+		}
+		t.Cleanup(func() { _ = exec.Command("icacls", dir, "/remove:d", "*S-1-1-0").Run() })
+	} else {
+		if err := os.Chmod(dir, 0o555); err != nil {
+			t.Skipf("cannot deny writing: %v", err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	}
+	if writable(dir) == nil {
+		t.Skip("this account can write the folder all the same")
+	}
+}
+
+// An update of Flockdeck.app replaces its whole Contents, writing beside it
+// in the bundle folder. A bundle folder that cannot be written is said as the
+// update is asked for, though the program's own folder can be, rather than
+// failing at every restart where no one reads it.
+func TestInstallChecksTheBundleFolderCanBeWritten(t *testing.T) {
+	u, _, _, restarts := setup(t, true)
+	app := filepath.Join(t.TempDir(), "Flockdeck.app")
+	u.o.Exe = filepath.Join(app, "Contents", "MacOS", program())
+	if err := os.MkdirAll(filepath.Dir(u.o.Exe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(u.o.Exe, []byte("old program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	denyNewFiles(t, app)
+	if err := writable(filepath.Dir(u.o.Exe)); err != nil {
+		t.Skipf("the program's own folder cannot be written either here: %v", err)
+	}
+
+	err := u.Install(context.Background(), "", false)
+	if err == nil || !strings.Contains(err.Error(), "cannot be replaced") {
+		t.Fatalf("Install: %v, want it refused as a copy that cannot be replaced", err)
+	}
+	if _, ok := selfupdate.Load(u.o.Dir); ok {
+		t.Error("the release was staged")
+	}
 	if restarts.Load() != 0 {
 		t.Error("the host restarted")
 	}

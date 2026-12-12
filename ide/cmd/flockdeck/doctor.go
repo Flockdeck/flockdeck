@@ -195,7 +195,7 @@ type workspace struct {
 
 func (w workspace) Projects() ([]proto.Project, error) { return w.list() }
 
-func (workspace) Folder(root string) doctor.ProjectFolder {
+func (workspace) Folder(ctx context.Context, root string) doctor.ProjectFolder {
 	fi, err := os.Stat(root)
 	if err != nil {
 		return doctor.ProjectFolder{}
@@ -204,7 +204,7 @@ func (workspace) Folder(root string) doctor.ProjectFolder {
 		return doctor.ProjectFolder{Exists: true, NotDir: true}
 	}
 	f := doctor.ProjectFolder{Exists: true}
-	for _, r := range files.Repos(root) {
+	for _, r := range files.ReposUntil(ctx, root) {
 		f.Repos = append(f.Repos, r.Path)
 	}
 	return f
