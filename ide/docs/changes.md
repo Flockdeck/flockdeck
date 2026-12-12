@@ -16,6 +16,10 @@ Sessions:
   if you choose Start anyway. Opening or forking an earlier conversation
   asks the same, on the desk, the phone and a remote device. Turn it off
   in Settings, General: Ask before starting a session when memory is low.
+- A window keeps the terminals of the eight sessions or shells shown last
+  that are not on screen now, with their scrollback. One shown before
+  them opens again with its recent output, so a window that has shown
+  many sessions over a day holds a fixed amount of memory.
 
 Team and helpers:
 

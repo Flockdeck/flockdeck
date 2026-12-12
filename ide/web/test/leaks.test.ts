@@ -5,7 +5,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller, type DockView, type Tool } from "../src/app/controller.ts";
+import type { DockView, Tool } from "../src/app/controller.ts";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -14,58 +14,9 @@ import { tabId, type Tab } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, window } from "./dom.ts";
+import { holdings } from "./holdings.ts";
 
 after(() => window.happyDOM.close());
-
-/** Counts what is held now: page listeners, host event listeners, store subscriptions and timers. */
-function holdings(app: Controller) {
-  const held = new Map<string, number>();
-  const add = (kind: string, n: number) => held.set(kind, (held.get(kind) ?? 0) + n);
-  const wrap = <T extends object>(kind: string, target: T, on: keyof T, off?: keyof T) => {
-    const was = target[on] as (...a: unknown[]) => unknown;
-    (target as Record<keyof T, unknown>)[on] = function (this: unknown, ...a: unknown[]) {
-      add(kind, 1);
-      const result = was.apply(this, a);
-      // Subscriptions hand back what ends them; listeners are ended by off.
-      if (!off) {
-        const end = result as () => void;
-        let ended = false;
-        return () => {
-          if (!ended) add(kind, -1);
-          ended = true;
-          end();
-        };
-      }
-      return result;
-    };
-    if (off) {
-      const undo = target[off] as (...a: unknown[]) => unknown;
-      (target as Record<keyof T, unknown>)[off] = function (this: unknown, ...a: unknown[]) {
-        add(kind, -1);
-        return undo.apply(this, a);
-      };
-    }
-  };
-  wrap("window listeners", window, "addEventListener", "removeEventListener");
-  wrap("document listeners", window.document, "addEventListener", "removeEventListener");
-  wrap("host events", app.transport, "on");
-  wrap("store subscriptions", app.store, "subscribe");
-  wrap("buffer subscriptions", app.buffers.store, "subscribe");
-  wrap("forecast subscriptions", app.forecast.store, "subscribe");
-  const intervals = new Set<unknown>();
-  const set = window.setInterval.bind(window);
-  const clear = window.clearInterval.bind(window);
-  globalThis.setInterval = ((f: () => void, ms: number) => {
-    const t = set(f, ms);
-    intervals.add(t);
-    return t;
-  }) as typeof setInterval;
-  globalThis.clearInterval = ((t: Parameters<typeof clearInterval>[0]) => {
-    intervals.delete(t);
-    clear(t as never);
-  }) as typeof clearInterval;
-  return () => new Map([...held, ["intervals", intervals.size]]);
-}
 
 test("opening and closing each tool window, dock view and kind of tab 100 times holds no more listeners than a few times", { timeout: 300000 }, async (t) => {
   const host = new FakeHost();

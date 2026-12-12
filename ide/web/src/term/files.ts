@@ -24,8 +24,17 @@ export class FileNames {
     const names = this.transport.call("files.names", { projectId, checkout }).then((r) => new Set(r.paths));
     // A failed read is not kept, so the next one tries again.
     names.catch(() => this.#lists.delete(key));
+    // A list past fresh is read again rather than used: those of checkouts
+    // not asked about since, such as an ended session's worktree, go, or a
+    // long day would keep every file list it read.
+    for (const [k, l] of this.#lists) if (this.now() - l.at >= fresh) this.#lists.delete(k);
     this.#lists.set(key, { at: this.now(), names });
     return names;
+  }
+
+  /** How many checkouts' file lists are held. */
+  get size(): number {
+    return this.#lists.size;
   }
 }
 
