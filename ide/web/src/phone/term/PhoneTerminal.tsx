@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
-import { end, rename, restart, whyNoEnd } from "../../sessions/actions.ts";
+import { end, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import { sizedElsewhereText } from "../../term/fit.ts";
@@ -43,6 +43,12 @@ export function PhoneTerminal(p: { session: Session }) {
   const timedOut = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "timedOut";
   const sessionTools = !app.watchOnly && (
     <>
+      {/* The desk's Interrupt: Esc to Claude, which stops its turn. */}
+      {!whyNoAttach(p.session) && (
+        <OwnerButton variant="link" onClick={() => void sendEscape(app, p.session)}>
+          Interrupt
+        </OwnerButton>
+      )}
       <OwnerButton variant="link" onClick={() => rename(app, p.session)}>
         Rename
       </OwnerButton>

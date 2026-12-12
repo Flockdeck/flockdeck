@@ -55,7 +55,10 @@ export async function findFile(path: string, checkouts: string[], root: string, 
 
 const cached = new WeakMap<Controller, FileNames>();
 
-/** What opens a path in terminal id's output in the editor, if it is a file of the project. */
+/**
+ * What opens a path in terminal id's output, if it is a file of the project:
+ * in the editor, or where app.onOpenFile shows files, as the phone does.
+ */
 export function fileOpener(app: Controller, id: string): (p: PathFound) => Promise<(() => void) | undefined> {
   if (!cached.has(app)) cached.set(app, new FileNames(app.transport));
   const files = cached.get(app)!;
@@ -67,6 +70,8 @@ export function fileOpener(app: Controller, id: string): (p: PathFound) => Promi
     const own = session ? (session.checkout === root ? "" : session.checkout) : undefined;
     const checkouts = [...new Set([...(own !== undefined ? [own] : []), app.state.checkout, ""])];
     const at = await findFile(p.path, checkouts, root, (c) => files.names(projectId, c));
-    return at && (() => app.open({ kind: "file", checkout: at.checkout, path: at.path, ...(p.line && { line: p.line }), ...(p.col && { col: p.col }) }));
+    if (!at) return undefined;
+    const file = { checkout: at.checkout, path: at.path, ...(p.line && { line: p.line }), ...(p.col && { col: p.col }) };
+    return () => (app.onOpenFile ? app.onOpenFile(file) : app.open({ kind: "file", ...file }));
   };
 }

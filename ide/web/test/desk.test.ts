@@ -22,6 +22,8 @@ import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
+const mouse = { mac: false, touch: false };
+
 async function desk(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "one\ntwo\nthree\n" });
@@ -51,7 +53,7 @@ test("a link in a terminal opens with Ctrl+click, Cmd+click on a Mac, and only a
     buffer: { active: { getLine: (y: number) => (y === 0 ? { translateToString: () => "go to https://example.com now" } : undefined) } },
   } as unknown as Terminal;
   const opened: string[] = [];
-  const { handler } = watchLinks(term, false, (u) => void opened.push(u));
+  const { handler } = watchLinks(term, mouse, (u) => void opened.push(u));
   let links: ILink[] | undefined;
   provider!.provideLinks(1, (l) => (links = l));
   assert.deepEqual(links![0]!.range, { start: { x: 7, y: 1 }, end: { x: 25, y: 1 } });
@@ -64,7 +66,7 @@ test("a link in a terminal opens with Ctrl+click, Cmd+click on a Mac, and only a
   handler.activate(click(true), "javascript:alert(1)", links![0]!.range);
   handler.activate(click(true), "https://flockdeck.example/docs", links![0]!.range);
   assert.deepEqual(opened, ["https://example.com", "https://flockdeck.example/docs"]);
-  assert.ok(opens(click(false, true), true) && !opens(click(true), true), "Cmd on a Mac, where Ctrl+click is a right click");
+  assert.ok(opens(click(false, true), { mac: true, touch: false }) && !opens(click(true), { mac: true, touch: false }), "Cmd on a Mac, where Ctrl+click is a right click");
 });
 
 // A session prints long addresses, as for signing in to Claude or a pull
@@ -81,7 +83,7 @@ test("a web address the terminal wrapped over rows is one link on each of its ro
       },
     },
   } as unknown as Terminal;
-  watchLinks(term, false, () => {});
+  watchLinks(term, mouse, () => {});
   const range = { start: { x: 12, y: 1 }, end: { x: 1, y: 3 } };
   for (const y of [1, 2, 3]) {
     let links: ILink[] | undefined;
@@ -100,7 +102,7 @@ test("a file path the terminal wrapped over rows opens whole from either row", a
     buffer: { active: { getLine: (y: number) => (y < rows.length ? { isWrapped: y > 0, translateToString: () => rows[y]! } : undefined) } },
   } as unknown as Terminal;
   const asked: string[] = [];
-  watchFileLinks(term, false, async (f) => (asked.push(`${f.path}:${f.line}`), () => {}));
+  watchFileLinks(term, mouse, async (f) => (asked.push(`${f.path}:${f.line}`), () => {}));
   for (const y of [1, 2]) {
     const links = await new Promise<ILink[] | undefined>((done) => provider!.provideLinks(y, done));
     assert.equal(links?.[0]?.text, "src/components/Panel.tsx:12", `row ${y}`);
