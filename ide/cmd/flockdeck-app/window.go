@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -83,18 +84,30 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 	return w, true
 }
 
-// Do opens the window and hands the page c, once it is ready.
+// Do opens the window and hands the page c, once it is ready. Where the
+// window says why there is no host, opening it is all there is to do.
 func (a *appWindow) Do(c command) {
 	a.Open()
 	a.mu.Lock()
 	w, ready := a.w, a.ready
 	if w != nil && !ready {
-		a.pending = append(a.pending, c)
+		a.pending = waiting(a.pending, c, a.url)
 	}
 	a.mu.Unlock()
 	if w != nil && ready {
 		w.ExecJS(commandScript(c))
 	}
+}
+
+// waiting is the commands that wait for page to be ready once c is added:
+// the latest of each kind. With no page, only the one that says why, there
+// is nothing that will be ready, and none waits.
+func waiting(pending []command, c command, page string) []command {
+	if page == "" {
+		return pending
+	}
+	pending = slices.DeleteFunc(pending, func(p command) bool { return p.Kind == c.Kind })
+	return append(pending, c)
 }
 
 // Ready is told that the page has its sessions, and hands it the commands
