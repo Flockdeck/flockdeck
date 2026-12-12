@@ -1,14 +1,18 @@
 package vcs
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 // A set is one branch in each repository named, laid out beside the project
@@ -153,5 +157,73 @@ func TestAWorktreeSetRefusesARepositoryInsideAnother(t *testing.T) {
 	}
 	if _, err := os.Stat(root + "-login"); err == nil {
 		t.Fatal("a refused set left its folder")
+	}
+}
+
+// The worktrees a failed set takes away again go whatever happens to the
+// call: a client that hangs up while they are undone left their branches, and
+// the same name was then refused. One whose folder cannot be removed, a file
+// held open in it, is named in the error for the user to delete, and git's
+// record of it goes, so that its branch goes and the name can be used again.
+func TestAFailedSetIsUndoneWhenTheCallerGoesOrAFolderStays(t *testing.T) {
+	for _, held := range []bool{false, true} {
+		root := gittest.MultiRepo(t)
+		web := filepath.Join(root, "web", ".git", "worktrees")
+		if err := os.WriteFile(web, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		call, hangUp := context.WithCancel(ctx)
+		removeMember = func(dir, path string) error {
+			hangUp()
+			if held {
+				return errors.New("the process cannot access the file because it is being used by another process")
+			}
+			return gitx.Remove(dir, path, true)
+		}
+		removeFolder = func(path string) error {
+			if held {
+				return errors.New("held open")
+			}
+			return os.RemoveAll(path)
+		}
+		t.Cleanup(func() { removeMember, removeFolder = removeSetMember, os.RemoveAll })
+		_, err := NewWorktreeSet(call, root, []string{"api", "web"}, "fix")
+		if err == nil {
+			t.Fatal("web's worktree was made where git keeps none")
+		}
+		left := filepath.Join(root+"-fix", "api")
+		if e, ok := err.(*proto.Error); held && (!ok || !strings.Contains(e.Message, left+" could not be removed")) {
+			t.Errorf("the folder left is not named: %v", err)
+		}
+		if out := gittest.Run(t, filepath.Join(root, "api"), "branch", "--list", "fix"); out != "" {
+			t.Errorf("held %v: api's branch was left: %q", held, out)
+		}
+		removeMember, removeFolder = removeSetMember, os.RemoveAll
+		if err := os.Remove(web); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewWorktreeSet(ctx, root, []string{"api", "web"}, "fix"); err != nil {
+			t.Errorf("held %v: the name again: %v", held, err)
+		}
+	}
+}
+
+// A set's own folder is no repository. Asked of it, git's own refusal read
+// "not a git repository" on a helper's branch page; the answer names the
+// worktrees to open instead.
+func TestASetsFolderIsRefusedWithItsWorktreesNamed(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	set, err := NewWorktreeSet(ctx, root, []string{"api", "libs/shared"}, "login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "this folder holds a worktree of each of api and libs/shared: open one of them"
+	_, err = Status(ctx, "p", set)
+	if e, ok := err.(*proto.Error); !ok || e.Message != want {
+		t.Errorf("status: %v", err)
+	}
+	_, err = BranchSummary(ctx, set, filepath.Join(root, "api"), 10)
+	if e, ok := err.(*proto.Error); !ok || e.Message != want {
+		t.Errorf("branch summary: %v", err)
 	}
 }

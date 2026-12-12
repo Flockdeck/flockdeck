@@ -115,6 +115,57 @@ func (s *ShelfFiles) Drop(project, repo, shelf string) error {
 	return nil
 }
 
+// Repos is the repositories of a project that have shelves, as the store
+// was given them.
+func (s *ShelfFiles) Repos(project string) ([]string, error) {
+	if !id.Valid(project) {
+		return nil, coded(proto.CodeInvalid, "that is not a project id")
+	}
+	entries, err := os.ReadDir(filepath.Join(s.dir, project))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, gitFailed(err)
+	}
+	var repos []string
+	for _, e := range entries {
+		if e.Name() == "_" {
+			repos = append(repos, "")
+		} else if enc, ok := strings.CutPrefix(e.Name(), "r-"); ok {
+			if repo, err := base64.RawURLEncoding.DecodeString(enc); err == nil {
+				repos = append(repos, string(repo))
+			}
+		}
+	}
+	return repos, nil
+}
+
+// Move gives the shelves of repository from of a project to repository to.
+func (s *ShelfFiles) Move(project, from, to string) error {
+	src, err := s.folder(project, from)
+	if err != nil {
+		return err
+	}
+	dst, err := s.folder(project, to)
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return gitFailed(err)
+	}
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return gitFailed(err)
+	}
+	for _, e := range entries {
+		if err := os.Rename(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+			return gitFailed(err)
+		}
+	}
+	return gitFailed(os.Remove(src))
+}
+
 // Forget removes every shelf of a project that is no longer kept.
 func (s *ShelfFiles) Forget(project string) {
 	if id.Valid(project) {
