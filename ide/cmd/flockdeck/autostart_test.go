@@ -49,7 +49,7 @@ func TestABuiltProgramIsNotAddedAtItsFirstStart(t *testing.T) {
 	if !built(self) {
 		t.Errorf("%s is taken for an installed program", self)
 	}
-	if built(filepath.Join(filepath.Dir(os.TempDir()), "Programs", "Flockdeck", "flockdeck.exe")) {
+	if built(filepath.Join(filepath.Dir(filepath.Clean(os.TempDir())), "Programs", "Flockdeck", "flockdeck.exe")) {
 		t.Error("an installed program is taken for a built one")
 	}
 }
