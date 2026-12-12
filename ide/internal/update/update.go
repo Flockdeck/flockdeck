@@ -221,7 +221,11 @@ func (u *Updater) Install(ctx context.Context, tag string, whenIdle bool) error 
 	if !u.Released() {
 		return ErrNotReleased
 	}
-	if err := writable(filepath.Dir(u.o.Exe)); err != nil {
+	dir, err := selfupdate.WritesIn(u.o.Exe)
+	if err == nil {
+		err = writable(dir)
+	}
+	if err != nil {
 		return fmt.Errorf("this copy cannot be replaced; update it the way it was installed: %w", err)
 	}
 	if err := u.begin(PhaseInstalling); err != nil {
@@ -267,11 +271,7 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 	}
 	// Refused here, a release that cannot go in is said as it is asked for,
 	// not as the host ends.
-	exe, err := filepath.EvalSymlinks(u.o.Exe)
-	if err == nil {
-		err = selfupdate.Fits(p, exe)
-	}
-	if err != nil {
+	if err := selfupdate.Fits(p, u.o.Exe); err != nil {
 		selfupdate.Discard(u.o.Dir)
 		return err
 	}

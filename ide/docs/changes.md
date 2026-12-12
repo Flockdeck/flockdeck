@@ -207,6 +207,11 @@ Desktop app:
   the old one, and `Flockdeck.app` swaps its `Contents` folder in one
   step, so a crash or power cut while an update goes in leaves the old
   version or the new one to start.
+- On Windows, a copy reached through a junction, as in a profile moved to
+  another drive, updates. It used to stop with "The system cannot find
+  the path specified".
+- An update checks that it can write where it will put the new version,
+  in Flockdeck.app's own folder for the bundle, before it downloads it.
 - On a Mac the desktop app has a menu bar: Settings and Pair a device in
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
