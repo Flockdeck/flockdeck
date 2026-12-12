@@ -10,7 +10,8 @@ import { CheckComputer } from "./Doctor.tsx";
 
 export const docs = "https://docs.flockdeck.ai";
 
-function useLog() {
+/** The host's log, read when shown: at once, or with later when asked for. */
+function useLog(later = false) {
   const app = useApp();
   const [lines, setLines] = useState<string[] | string>();
   const load = () =>
@@ -18,8 +19,14 @@ function useLog() {
       (r) => setLines(r.lines),
       (e: Error) => setLines(e.message),
     );
-  useEffect(load, []);
+  useEffect(() => void (later || load()), []);
   return { lines, load };
+}
+
+/** The log's lines as a block, or what stands for them. */
+function LogLines({ lines, last }: { lines: string[] | string | undefined; last?: number }) {
+  if (typeof lines === "object" && lines.length > 0) return <pre class={last ? "log-tail" : undefined} tabIndex={last ? undefined : 0}>{(last ? lines.slice(-last) : lines).join("\n")}</pre>;
+  return <Placeholder>{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "The log is empty"}</Placeholder>;
 }
 
 export function LogTab() {
@@ -34,11 +41,7 @@ export function LogTab() {
           Reload
         </Button>
       </div>
-      {typeof lines === "object" && lines.length > 0 ? (
-        <pre tabIndex={0}>{lines.join("\n")}</pre>
-      ) : (
-        <Placeholder>{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "The log is empty"}</Placeholder>
-      )}
+      <LogLines lines={lines} />
     </div>
   );
 }
@@ -46,7 +49,8 @@ export function LogTab() {
 export function Help() {
   const app = useApp();
   useAppPick("conn");
-  const { lines } = useLog();
+  // The log's last lines are for whoever asks: most never need them.
+  const { lines, load } = useLog(true);
   const [status, setStatus] = useState<HostStatus>();
   useEffect(() => void app.transport.call("host.status", {}).then(setStatus, () => {}), []);
   const download = () =>
@@ -75,11 +79,10 @@ export function Help() {
           Download
         </Button>
       </Row>
-      {typeof lines === "object" && lines.length > 0 ? (
-        <pre class="log-tail">{lines.slice(-8).join("\n")}</pre>
-      ) : (
-        <p class="muted">{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "The log is empty"}</p>
-      )}
+      <details class="log-last" onToggle={(e) => e.currentTarget.open && lines === undefined && load()}>
+        <summary>Last lines of the host log</summary>
+        <LogLines lines={lines} last={8} />
+      </details>
       <CheckComputer />
       <p>
         <a href={docs + "/install"} target="_blank" rel="noreferrer">

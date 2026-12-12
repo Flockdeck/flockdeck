@@ -16,13 +16,19 @@ export function findSettings(query: string): { id: string; matched: string[] }[]
 }
 
 /** Above a page: whose settings these are, and, on a device that cannot change them, why. */
-export function KeptBy({ keptBy, allProjects }: { keptBy: "host" | "project" | "device"; allProjects?: boolean | undefined }) {
+export function KeptBy({ keptBy, allProjects, someOnDevice }: { keptBy: "host" | "project" | "device"; allProjects?: boolean | undefined; someOnDevice?: boolean | undefined }) {
   const app = useApp();
   useAppPick("conn", "projects", "projectId");
   if (keptBy === "device") return <p class="muted settings-kept">Kept on this device. Each device has its own.</p>;
   const project = app.project;
   const line =
-    keptBy === "project" && project ? `Kept for ${project.name} on ${app.machine}, for every device. Other projects have their own.` : allProjects ? `Kept on ${app.machine} for every project, and the same on every device.` : undefined;
+    keptBy === "project" && project
+      ? `Kept for ${project.name} on ${app.machine}, for every device. Other projects have their own.`
+      : allProjects
+        ? someOnDevice
+          ? `Kept on ${app.machine} for every project, and the same on every device, apart from those that say they are kept on this device.`
+          : `Kept on ${app.machine} for every project, and the same on every device.`
+        : undefined;
   return (
     <>
       {line && <p class="muted settings-kept">{line}</p>}
@@ -150,7 +156,7 @@ export function SettingsTab() {
         </div>
         <div class="settings-body" ref={body}>
           <h2 class="sr">{current.label}</h2>
-          <KeptBy keptBy={current.keptBy} allProjects={current.allProjects} />
+          <KeptBy keptBy={current.keptBy} allProjects={current.allProjects} someOnDevice={current.someOnDevice} />
           <Page key={current.id} />
         </div>
       </div>

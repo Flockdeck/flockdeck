@@ -16,6 +16,10 @@ Sessions:
 - A project with no sessions says what would stop the first one, such as
   Claude Code not signed in, with Sign in and Check again, before New
   session is pressed.
+- A project with no sessions offers Resume only when it has an earlier
+  conversation to resume.
+- On the first screen, Connect to another machine says it opens
+  app.flockdeck.ai in your browser.
 - When starting a session would leave less than 1.5 GB of memory free,
   Flockdeck says how much is free and about how much a Claude Code
   session uses, measured from the sessions running, and starts it only
@@ -118,6 +122,12 @@ Settings:
 - This project, with no project open, has Open a project.
 - Updates says why when the version cannot be read, with Try again, in
   place of loading until the page is closed.
+- Model for new sessions says what Claude's own default is, and that
+  sessions already running keep the model they started with.
+- Help and logs folds the last lines of the host log under a heading, and
+  reads them only once opened.
+- General and Terminal say, above them, that the settings kept on this
+  device say so, and Layout and Screen reader mode each do.
 
 Editor and terminal:
 
