@@ -471,21 +471,23 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit
 		func(ctx context.Context, dir string, p proto.TagDeleteParams) (proto.GitOutput, error) {
 			return DeleteTag(ctx, dir, p.Name, p.Remote)
 		})
-	handle(srv, resolve, h, "vcs.cherryPick",
-		func(ctx context.Context, dir string, p proto.ShowParams) []string {
-			return Touched(ctx, dir, p.Commit+"^!")
-		},
-		target[proto.ShowParams],
-		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
-			return CherryPick(ctx, dir, p.Commit)
+	touchedBy := func(ctx context.Context, dir string, p proto.CommitsParams) []string {
+		if len(p.Commits) > proto.MaxCommits {
+			return nil // refused before it runs
+		}
+		spans := make([][]string, 0, len(p.Commits))
+		for _, c := range p.Commits {
+			spans = append(spans, []string{c + "^!"})
+		}
+		return TouchedEach(ctx, dir, spans)
+	}
+	handle(srv, resolve, h, "vcs.cherryPick", touchedBy, target[proto.CommitsParams],
+		func(ctx context.Context, dir string, p proto.CommitsParams) (proto.OperationResult, error) {
+			return CherryPick(ctx, dir, p.Commits...)
 		})
-	handle(srv, resolve, h, "vcs.revertCommit",
-		func(ctx context.Context, dir string, p proto.ShowParams) []string {
-			return Touched(ctx, dir, p.Commit+"^!")
-		},
-		target[proto.ShowParams],
-		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
-			return RevertCommit(ctx, dir, p.Commit)
+	handle(srv, resolve, h, "vcs.revertCommit", touchedBy, target[proto.CommitsParams],
+		func(ctx context.Context, dir string, p proto.CommitsParams) (proto.OperationResult, error) {
+			return RevertCommit(ctx, dir, p.Commits...)
 		})
 	handle(srv, resolve, h, "vcs.rebase",
 		func(ctx context.Context, dir string, p proto.RebaseParams) []string {

@@ -364,8 +364,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.tagPush` | Owner | Sends a local tag to the remote a push of the branch goes to, named in full so a branch of the same name is not touched |
 | `vcs.tagDelete` | Owner | Deletes the local tag; with `remote`, deletes it on the remote first |
 | `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused. Answers with the commit it was at, in full and short, which also goes in the audit log |
-| `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
-| `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |
+| `vcs.cherryPick` | Owner | `commits`, 1 to 100, none a merge, applied oldest first; of several, one already applied is passed over. Stops with `conflicts`, to go on with `vcs.continue` (or `vcs.commit` for one) once resolved |
+| `vcs.revertCommit` | Owner | A new commit for each of `commits` that undoes it, the newest first, none a merge. Stops with `conflicts` as `vcs.cherryPick` does |
 | `vcs.rebase` | Owner | Interactive: every commit after `onto`, reordered, reworded, squashed, fixed up or dropped. Stops with `conflicts` as `vcs.integrate` does. Refused with `conflict` and detail `rewrite` for commits on the upstream until `rewrite` is set |
 | `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
 | `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. A rebase is refused with `conflict` while the checkout has uncommitted changes, whatever `rebase.autoStash` says. Stops with `conflicts` |

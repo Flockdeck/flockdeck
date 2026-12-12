@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -191,43 +192,102 @@ func Continue(ctx context.Context, dir string) (proto.OperationResult, error) {
 	return mayConflict(ctx, dir, steps[op].continued...)
 }
 
-// CherryPick applies the changes of one commit to the checkout's branch as a
-// new commit.
-func CherryPick(ctx context.Context, dir, commit string) (proto.OperationResult, error) {
-	return applyCommit(ctx, dir, commit, proto.OperationCherryPick)
+// CherryPick applies the changes of commits to the checkout's branch, each as
+// a new commit, the oldest first.
+func CherryPick(ctx context.Context, dir string, commits ...string) (proto.OperationResult, error) {
+	return applyCommits(ctx, dir, commits, proto.OperationCherryPick)
 }
 
-// RevertCommit adds a commit to the checkout's branch that undoes the changes
-// of one commit.
-func RevertCommit(ctx context.Context, dir, commit string) (proto.OperationResult, error) {
-	return applyCommit(ctx, dir, commit, proto.OperationRevert)
+// RevertCommit adds commits to the checkout's branch that undo the changes of
+// commits, one for each, the newest first.
+func RevertCommit(ctx context.Context, dir string, commits ...string) (proto.OperationResult, error) {
+	return applyCommits(ctx, dir, commits, proto.OperationRevert)
 }
 
-// applyCommit runs a cherry-pick or a revert of one commit, which may stop for
-// conflicts.
-func applyCommit(ctx context.Context, dir, commit string, op proto.Operation) (proto.OperationResult, error) {
+// applyCommits runs a cherry-pick or a revert of commits, which may stop for
+// conflicts. Of several, one whose changes are here already is passed over.
+func applyCommits(ctx context.Context, dir string, commits []string, op proto.Operation) (proto.OperationResult, error) {
 	var none proto.OperationResult
+	if len(commits) == 0 || len(commits) > proto.MaxCommits {
+		return none, coded(proto.CodeInvalid, fmt.Sprintf("a %s is of 1 to %d commits", op, proto.MaxCommits))
+	}
 	if err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
-	id, err := commitOf(ctx, dir, commit)
+	ids := make([]string, 0, len(commits))
+	seen := map[string]bool{}
+	for _, c := range commits {
+		id, err := commitOf(ctx, dir, c)
+		if err != nil {
+			return none, err
+		}
+		// git would need to be told which parent a merge is a change from.
+		if parents, err := line(ctx, dir, "rev-list", "--parents", "-n", "1", id); err != nil {
+			return none, err
+		} else if len(strings.Fields(parents)) > 2 {
+			return none, coded(proto.CodeInvalid, "a merge commit cannot be used for a "+string(op))
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	// The oldest first, as they were made; a revert undoes the newest first.
+	ids, err := oldestFirst(ctx, dir, ids)
 	if err != nil {
 		return none, err
 	}
-	// git would need to be told which parent a merge is a change from.
-	if parents, err := line(ctx, dir, "rev-list", "--parents", "-n", "1", id); err != nil {
-		return none, err
-	} else if len(strings.Fields(parents)) > 2 {
-		return none, coded(proto.CodeInvalid, "a merge commit cannot be used for a "+string(op))
+	if op == proto.OperationRevert {
+		slices.Reverse(ids)
 	}
-	// A full id: neither command takes --end-of-options.
-	res, err := mayConflict(ctx, dir, string(op), "--no-edit", id)
-	if err != nil && operation(ctx, dir) == op {
-		// Stopped with nothing to resolve, as when its changes are here
-		// already: nothing was changed, so nothing is left under way.
-		_ = gitx.WriteIndex(dir, "", steps[op].abort...)
+	// Full ids: neither command takes --end-of-options.
+	res, err := mayConflict(ctx, dir, append([]string{string(op), "--no-edit"}, ids...)...)
+	if len(ids) == 1 {
+		if err != nil && operation(ctx, dir) == op {
+			// Stopped with nothing to resolve, as when its changes are here
+			// already: nothing was changed, so nothing is left under way.
+			_ = gitx.WriteIndex(dir, "", steps[op].abort...)
+		}
+		return res, err
+	}
+	// Of several, one stopped with nothing to resolve is passed over.
+	for range ids {
+		if err == nil || len(res.Conflicts) > 0 || operation(ctx, dir) != op {
+			break
+		}
+		res, err = mayConflict(ctx, dir, string(op), "--skip")
 	}
 	return res, err
+}
+
+// oldestFirst puts commits in the order they were made, each after the
+// commits it comes from. The walk goes no further back than where they meet.
+func oldestFirst(ctx context.Context, dir string, ids []string) ([]string, error) {
+	if len(ids) < 2 {
+		return ids, nil
+	}
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	args := append([]string{"rev-list", "--topo-order", "--reverse"}, ids...)
+	var out []string
+	if base, err := line(ctx, dir, append([]string{"merge-base", "--octopus"}, ids...)...); err == nil && base != "" {
+		args = append(args, "^"+base)
+		if want[base] {
+			out = append(out, base)
+		}
+	}
+	walked, err := gitx.ReadOnly(ctx, dir, args...)
+	if err != nil {
+		return nil, gitFailed(err)
+	}
+	for _, id := range outputLines(walked) {
+		if want[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // Reset moves the checkout's branch back to commit, which HEAD must hold, if
@@ -302,6 +362,15 @@ const maxTouched = 500
 // git diff takes them ("A...B", or "A" and "B"). It is a best effort: what git
 // cannot say is left out.
 func Touched(ctx context.Context, dir string, span ...string) []string {
+	if len(span) == 0 {
+		return TouchedEach(ctx, dir, nil)
+	}
+	return TouchedEach(ctx, dir, [][]string{span})
+}
+
+// TouchedEach is Touched of several spans together, each a git diff's
+// commits, such as one commit's "<id>^!".
+func TouchedEach(ctx context.Context, dir string, spans [][]string) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(p string) {
@@ -315,17 +384,16 @@ func Touched(ctx context.Context, dir string, span ...string) []string {
 			add(c.Path)
 		}
 	}
-	if len(span) == 0 {
-		return out
-	}
-	// reads no working tree: every caller passes commits.
-	args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--end-of-options"}, span...)
-	names, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, append(args, "--")...)
-	if err != nil {
-		return out
-	}
-	for p := range strings.SplitSeq(names, "\x00") {
-		add(p)
+	for _, span := range spans {
+		// reads no working tree: every caller passes commits.
+		args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--end-of-options"}, span...)
+		names, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, append(args, "--")...)
+		if err != nil {
+			continue
+		}
+		for p := range strings.SplitSeq(names, "\x00") {
+			add(p)
+		}
 	}
 	return out
 }

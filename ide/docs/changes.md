@@ -234,6 +234,15 @@ Editor:
   where JetBrains' Ctrl+Alt+S would be AltGr+S. A shortcut can now be
   Ctrl or Cmd with a comma.
 
+Git:
+
+- Pick several commits in the git log with Ctrl+click (Cmd+click on a Mac)
+  and Shift+click, or Add to selection in a commit's menu, then
+  Cherry-pick or Revert them together. A cherry-pick applies them oldest
+  first and a revert undoes the newest first; one whose changes are already
+  on the branch is passed over, and a conflict stops at that commit for
+  Continue.
+
 Running and testing:
 
 - The test runner runs pytest: a pytest or python -m pytest

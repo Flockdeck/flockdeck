@@ -317,6 +317,10 @@ export interface CommitResult {
   commit: string;
 }
 
+export interface CommitsParams extends CheckoutParams {
+  commits: string[];
+}
+
 export interface ConflictFile {
   path: string;
   ours: boolean;
@@ -2126,8 +2130,8 @@ export interface Methods {
   "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
   "vcs.branchRename": { params: BranchRenameParams; result: Empty };
   "vcs.branchDelete": { params: BranchDeleteParams; result: BranchDeleted };
-  "vcs.cherryPick": { params: ShowParams; result: OperationResult };
-  "vcs.revertCommit": { params: ShowParams; result: OperationResult };
+  "vcs.cherryPick": { params: CommitsParams; result: OperationResult };
+  "vcs.revertCommit": { params: CommitsParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
   "vcs.rebase": { params: RebaseParams; result: OperationResult };

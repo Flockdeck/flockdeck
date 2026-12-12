@@ -610,6 +610,16 @@ type ShowParams struct {
 	Commit string `json:"commit"`
 }
 
+// MaxCommits is the most commits one cherry-pick or revert applies.
+const MaxCommits = 100
+
+// CommitsParams names commits of a checkout, at most MaxCommits, each a
+// branch, tag or commit id, in any order.
+type CommitsParams struct {
+	CheckoutParams
+	Commits []string `json:"commits"`
+}
+
 // WorktreeDiffParams asks which tracked files of the working tree differ from
 // Ref, a branch, tag or commit of at most MaxRefName bytes.
 type WorktreeDiffParams struct {

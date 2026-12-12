@@ -131,6 +131,40 @@ test("a branch is made from a commit in the git log, and a cherry-pick that stop
   assert.equal(sent(host, "vcs.abort").length, 1);
 });
 
+test("commits picked in the git log with Ctrl and Shift are cherry-picked or reverted together, in the log's order", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup(t);
+  const [b, c] = ["b".repeat(40), "c".repeat(40)];
+  host.commits = [
+    host.commits[0]!,
+    { id: b, parents: [c], author: "Ada", email: "ada@example.com", date: "2026-02-01T10:00:00Z", subject: "Second" },
+    { id: c, parents: [], author: "Ada", email: "ada@example.com", date: "2026-01-01T10:00:00Z", subject: "First" },
+  ];
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await until(() => log.root.querySelectorAll(".change").length === 3);
+  const row = (i: number) => log.root.querySelectorAll<HTMLButtonElement>(".change-path")[i]!;
+  await settled(() => row(2).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })));
+  await settled(() => row(0).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true })));
+  assert.equal(log.root.querySelectorAll(".change.is-selected").length, 3);
+  assert.match(log.root.querySelector(".log-picked")!.textContent!, /3 commits selected/);
+  assert.equal(app.activeTab()?.kind, undefined, "a click with Ctrl or Shift opens no commit");
+  const menu = async (i: number) => {
+    await settled(() => log.root.querySelectorAll(".change")[i]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    return [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  };
+  // Ctrl and a click takes one back out.
+  await settled(() => row(1).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })));
+  const items = await menu(0);
+  assert.deepEqual(items.map((x) => x.textContent), ["Cherry-pick 2 commits", "Revert 2 commits", "Clear selection"]);
+  await settled(() => items[0]!.click());
+  assert.deepEqual(sent(host, "vcs.cherryPick").map((p) => p.commits), [[id, c]]);
+  await until(() => log.root.querySelectorAll(".change.is-selected").length === 0);
+  // From the keyboard, a row's menu adds it to the selection.
+  const add = (await menu(1)).find((x) => x.textContent!.startsWith("Add to selection"))!;
+  await settled(() => add.click());
+  assert.equal(log.root.querySelectorAll(".change.is-selected").length, 1);
+});
+
 test("a commit is reverted from the git log, and the branch is reset to an older one after a question", { timeout: 20000 }, async (t) => {
   const { host, app, view } = await setup(t);
   const older = "b".repeat(40);
@@ -154,7 +188,7 @@ test("a commit is reverted from the git log, and the branch is reset to an older
   host.stopOn = ["a.txt"];
   const revert = (await offered(1)).find((b) => b.textContent === "Revert commit")!;
   await settled(() => revert.click());
-  assert.deepEqual(sent(host, "vcs.revertCommit").map((p) => p.commit), [older]);
+  assert.deepEqual(sent(host, "vcs.revertCommit").map((p) => p.commits), [[older]]);
   await until(() => view.root.textContent!.includes("Revert in progress"));
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
 });

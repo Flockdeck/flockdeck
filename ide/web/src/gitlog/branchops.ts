@@ -6,7 +6,7 @@ import type { Store } from "../app/store.ts";
 import { HostError, type Transport } from "../net/transport.ts";
 import { operate, type OperationWindow } from "./ops.ts";
 import { shortId } from "./model.ts";
-import { visible } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 
 /** A branch picked in the popup. */
 export interface Picked {
@@ -118,14 +118,16 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
   return actions;
 }
 
-/** Applies one commit of the log to the checkout's branch. */
-export function cherryPick(w: BranchWindow, base: Base, commit: string): Promise<void> {
-  return operate(w, base.checkout, () => w.transport.call("vcs.cherryPick", { ...base, commit }), `Cherry-picked ${shortId(commit)}.`);
+const commitsName = (commits: string[]) => (commits.length === 1 ? shortId(commits[0]!) : plural(commits.length, "commit"));
+
+/** Applies commits of the log to the checkout's branch, the oldest first. */
+export function cherryPick(w: BranchWindow, base: Base, commits: string[]): Promise<void> {
+  return operate(w, base.checkout, () => w.transport.call("vcs.cherryPick", { ...base, commits }), `Cherry-picked ${commitsName(commits)}.`);
 }
 
-/** Adds a commit that undoes commit. */
-export function revertCommit(w: BranchWindow, base: Base, commit: string): Promise<void> {
-  return operate(w, base.checkout, () => w.transport.call("vcs.revertCommit", { ...base, commit }), `Reverted ${shortId(commit)}.`);
+/** Adds a commit for each of commits that undoes it, the newest first. */
+export function revertCommit(w: BranchWindow, base: Base, commits: string[]): Promise<void> {
+  return operate(w, base.checkout, () => w.transport.call("vcs.revertCommit", { ...base, commits }), `Reverted ${commitsName(commits)}.`);
 }
 
 /**
