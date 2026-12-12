@@ -1,7 +1,8 @@
 // Open a folder, switch, rename and close.
 import { useEffect, useState } from "preact/hooks";
 import { FolderBrowser } from "./FolderBrowser.tsx";
-import { chooseNativeFolder, desktopPost } from "./folders.ts";
+import { chooseNativeFolder } from "./folders.ts";
+import { desktopPost } from "../app/desktop.ts";
 import { Button, ErrorText, Input } from "../controls/index.ts";
 import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";

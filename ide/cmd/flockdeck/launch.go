@@ -108,11 +108,19 @@ func appName() string {
 }
 
 // findApp is the window beside this program (the install directory), or else
-// the first on PATH.
+// the first on PATH. Where this program is a link, as ~/.local/bin/flockdeck
+// to the host inside Flockdeck.app, the window beside the program it links to
+// counts too.
 func (l launcher) findApp(self string) (string, bool) {
-	beside := filepath.Join(filepath.Dir(self), appName())
-	if fi, err := os.Stat(beside); err == nil && fi.Mode().IsRegular() {
-		return beside, true
+	dirs := []string{filepath.Dir(self)}
+	if real, err := filepath.EvalSymlinks(self); err == nil && filepath.Dir(real) != dirs[0] {
+		dirs = append(dirs, filepath.Dir(real))
+	}
+	for _, dir := range dirs {
+		beside := filepath.Join(dir, appName())
+		if fi, err := os.Stat(beside); err == nil && fi.Mode().IsRegular() {
+			return beside, true
+		}
 	}
 	if p, err := l.lookPath(appName()); err == nil {
 		return p, true

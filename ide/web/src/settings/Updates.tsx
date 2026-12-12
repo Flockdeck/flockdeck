@@ -16,7 +16,7 @@ export function Updates() {
   const [status, setStatus] = useState<UpdateStatus>();
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");
-  const [asking, setAsking] = useState<Asking>();
+  const [asking, setAsking] = useState<Asking | undefined>(() => (app.takeQuitAsk() ? { what: "quit" } : undefined));
 
   const take = (s: UpdateStatus) => {
     setStatus(s);

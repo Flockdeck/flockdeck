@@ -224,7 +224,16 @@ func installArchive(name string, program []byte) []byte {
 	}
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	tw.WriteHeader(&tar.Header{Name: "flockdeck", Mode: 0o755, Size: int64(len(body)), Format: tar.FormatPAX})
+	host := "flockdeck"
+	// A macOS release holds the programs inside Flockdeck.app, as
+	// ide/build/pack writes it.
+	if m[2] == "darwin" {
+		for _, d := range []string{"Flockdeck.app/", "Flockdeck.app/Contents/", "Flockdeck.app/Contents/MacOS/"} {
+			tw.WriteHeader(&tar.Header{Name: d, Mode: 0o755, Typeflag: tar.TypeDir, Format: tar.FormatPAX})
+		}
+		host = "Flockdeck.app/Contents/MacOS/flockdeck"
+	}
+	tw.WriteHeader(&tar.Header{Name: host, Mode: 0o755, Size: int64(len(body)), Format: tar.FormatPAX})
 	tw.Write(body)
 	tw.Close()
 	gz.Close()
@@ -520,7 +529,7 @@ func toolsDir(t *testing.T, home string, extra ...string) string {
 		t.Fatal(err)
 	}
 	for _, name := range append([]string{"uname", "sysctl", "mktemp", "rm", "sed", "head", "cut", "awk",
-		"tar", "gzip", "grep", "sha256sum", "shasum", "mkdir", "cp", "chmod", "mv"}, extra...) {
+		"tar", "gzip", "grep", "sha256sum", "shasum", "mkdir", "cp", "chmod", "mv", "ln"}, extra...) {
 		if p, err := exec.LookPath(name); err == nil {
 			if err := os.Symlink(p, filepath.Join(tools, name)); err != nil {
 				t.Fatal(err)
@@ -674,6 +683,78 @@ func TestInstallShAddsALinuxDesktopEntry(t *testing.T) {
 	}
 	if strings.Contains(string(body), "Icon=") {
 		t.Errorf("%s = %q, which names an icon no release carries", entry, body)
+	}
+}
+
+// On macOS, install.sh puts Flockdeck.app in ~/Applications and links the
+// install directory's flockdeck to the host inside it, so that the window
+// runs from its bundle. A window an earlier install left beside the link is
+// removed, as it would be found first, and installing again replaces the
+// bundle whole. Any system runs this, told by uname that it is a Mac.
+func TestInstallShPutsTheMacAppInApplications(t *testing.T) {
+	sh := installShRunner(t)
+	uname, err := exec.LookPath("uname")
+	if err != nil {
+		t.Skip("no uname")
+	}
+	dir, _ := generate(t)
+	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newReleases(t)
+	script := pointAt(t, string(shipped), r, shAddresses)
+	home := t.TempDir()
+	path := filepath.Join(home, "install.sh")
+	if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mac := filepath.Join(home, "mac")
+	if err := os.Mkdir(mac, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fake := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = -s ]; then echo Darwin; else exec %s \"$@\"; fi\n", uname)
+	if err := os.WriteFile(filepath.Join(mac, "uname"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(home, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldWindow := filepath.Join(bin, "flockdeck-app")
+	if err := os.WriteFile(oldWindow, []byte("old window"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(home, "Applications", "Flockdeck.app")
+	stale := filepath.Join(app, "Contents", "stale")
+	for run := 1; run <= 2; run++ {
+		cmd := exec.Command(sh, path)
+		cmd.Env = append(installEnv(r, nil), "HOME="+home, "FLOCKDECK_INSTALL_DIR="+bin,
+			"PATH="+mac+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("run %d: %v\n%s", run, err, out)
+		}
+		host := filepath.Join(app, "Contents", "MacOS", "flockdeck")
+		if got, err := os.ReadFile(host); err != nil || string(got) != "flockdeck v9.9.9" {
+			t.Errorf("run %d: the bundle's host is %q (%v)\n%s", run, got, err, out)
+		}
+		if link, err := os.Readlink(installedExe(bin)); err != nil || link != host {
+			t.Errorf("run %d: %s links to %q (%v), want %s", run, installedExe(bin), link, err, host)
+		}
+		if _, err := os.Lstat(oldWindow); err == nil {
+			t.Errorf("run %d: the old window beside the link is still there", run)
+		}
+		if _, err := os.Stat(stale); run == 2 && err == nil {
+			t.Error("installing again kept a file of the old bundle")
+		}
+		left, _ := filepath.Glob(filepath.Join(home, "Applications", ".Flockdeck.app.*"))
+		if len(left) > 0 {
+			t.Errorf("run %d left %v", run, left)
+		}
+		if err := os.WriteFile(stale, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

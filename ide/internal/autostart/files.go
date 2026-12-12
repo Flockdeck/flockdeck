@@ -97,7 +97,7 @@ func DesktopEntry(configHome string) File {
 			}
 			// TryExec skips the entry once the program is gone, as after the
 			// package is removed. It takes the path unquoted.
-			return []byte("[Desktop Entry]\nType=Application\nName=Flockdeck\nComment=Start the Flockdeck host in the background\n" +
+			return []byte("[Desktop Entry]\nType=Application\nName=Flockdeck\nComment=Start Flockdeck in the background\n" +
 				"TryExec=" + desktopEscape(c.Program) + "\nExec=" + strings.Join(words, " ") + "\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
 		},
 	}

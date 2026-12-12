@@ -16,7 +16,7 @@ export const pages: { id: string; label: string; page: ComponentType; settings: 
   },
   { id: "templates", label: "Live templates", page: lazy(() => import("../templates/TemplatesSettings.tsx").then((m) => m.TemplatesSettings)), settings: ["Live templates", "Snippets"] },
   { id: "claude", label: "Claude and API keys", page: lazy(() => import("./claude/ClaudeSettings.tsx").then((m) => m.ClaudeSettings)), settings: ["Claude sign-in", "Update Claude Code", "API keys", "Ask before a session starts a helper", "Model"] },
-  { id: "notifications", label: "Notifications", page: NotificationSettings, settings: ["Notice when a session is waiting", "Notice when a session finishes", "Browser notifications"] },
+  { id: "notifications", label: "Notifications", page: NotificationSettings, settings: ["Notice when a session is waiting", "Notice when a session finishes", "Browser notifications", "System notifications"] },
   { id: "remote", label: "Remote and account", page: lazy(() => import("./Remote.tsx").then((m) => m.Remote)), settings: ["Remote access", "Relay", "Pair a device", "Account", "Desktops on the account", "Delete account"] },
   { id: "devices", label: "Devices", page: DevicesPage, settings: ["Devices", "Device roles", "Allow pairing by email"] },
   { id: "audit", label: "Audit log", page: lazy(() => import("./AuditLog.tsx").then((m) => m.AuditLog)), settings: ["Audit log"] },

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net"
 	"net/url"
 
@@ -12,12 +11,9 @@ import (
 // The answer comes back as a flockdeck:folder event on the page's window.
 const chooseFolder = "flockdeck:chooseFolder"
 
-// onMessage answers the page's messages that are not Wails' own. Only the
-// local host's page may ask, and the dialog runs off the message loop.
-func onMessage(app *application.App, w application.Window, message string, from *application.OriginInfo) {
-	if message != chooseFolder || from == nil || !local(from.Origin) {
-		return
-	}
+// chooseFolderFor shows the system's folder dialog over w and hands the page
+// the answer. It runs off the message loop.
+func chooseFolderFor(app *application.App, w application.Window) {
 	go func() {
 		path, err := app.Dialog.OpenFile().
 			CanChooseFiles(false).
@@ -55,8 +51,5 @@ func folderReply(path string, err error) string {
 	} else {
 		r.Path = path
 	}
-	// JSON is a JavaScript expression, and Marshal escapes <, > and the line
-	// separators.
-	b, _ := json.Marshal(r)
-	return `window.dispatchEvent(new CustomEvent("flockdeck:folder",{detail:` + string(b) + `}))`
+	return pageEvent("flockdeck:folder", r)
 }

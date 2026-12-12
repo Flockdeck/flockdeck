@@ -1,0 +1,220 @@
+package selfupdate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// newBundle is the files of a Flockdeck.app's Contents, relative to it, with
+// bodies that name the version they belong to.
+func newBundle(version string) map[string]string {
+	return map[string]string{
+		"Info.plist":                   version + " plist",
+		"MacOS/" + binaryName:          version + " program",
+		"MacOS/flockdeck-app":          version + " window",
+		"Resources/Flockdeck.icns":     version + " icon",
+		"_CodeSignature/CodeResources": version + " seal",
+		"Resources/only-in-" + version: "",
+	}
+}
+
+// writeTree writes files, relative paths with forward slashes, under root.
+func writeTree(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for rel, body := range files {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// readTree reads every file under root, by its path relative to root with
+// forward slashes.
+func readTree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	got := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		body, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		got[filepath.ToSlash(rel)] = string(body)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func sameTree(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if w, ok := b[k]; !ok || w != v {
+			return false
+		}
+	}
+	return true
+}
+
+// A macOS release's archive holds Flockdeck.app. Its whole Contents folder
+// is staged, the binary and window recorded as the ones inside it, and
+// nothing outside the bundle, or climbing out of it, is written.
+func TestStageUnpacksTheBundle(t *testing.T) {
+	withCompanion(t)
+	files := map[string]string{"LICENSE": "licence", "ai.flockdeck.host.plist": "agent",
+		"Flockdeck.app/Contents/../../escaped": "out"}
+	for rel, body := range newBundle("new") {
+		files["Flockdeck.app/Contents/"+rel] = body
+	}
+	name, archive := buildArchiveOf(t, files)
+	h := sha256.Sum256(archive)
+	srv := releaseServer(t, name, archive, hex.EncodeToString(h[:]))
+
+	dir := t.TempDir()
+	p, err := Stage(context.Background(), fetchRelease(t, srv.URL+"/release"), dir)
+	if err != nil {
+		t.Fatalf("Stage: %v", err)
+	}
+	if got := readTree(t, p.Bundle); !sameTree(got, newBundle("new")) {
+		t.Errorf("staged bundle = %v", got)
+	}
+	if got, _ := os.ReadFile(p.Binary); string(got) != "new program" || !strings.HasPrefix(p.Binary, p.Bundle) {
+		t.Errorf("binary %s = %q, want the one in the bundle", p.Binary, got)
+	}
+	if got, _ := os.ReadFile(p.Companion); string(got) != "new window" || !strings.HasPrefix(p.Companion, p.Bundle) {
+		t.Errorf("companion %s = %q, want the one in the bundle", p.Companion, got)
+	}
+	if loaded, ok := Load(dir); !ok || loaded.Bundle != p.Bundle {
+		t.Errorf("Load = %+v, %v; want the bundle recorded", loaded, ok)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "escaped")); err == nil {
+		t.Error("a member climbing out of the bundle was written")
+	}
+}
+
+// stageBundle stages a new bundle under dir, as Stage leaves it.
+func stageBundle(t *testing.T, dir string) {
+	t.Helper()
+	staged := filepath.Join(dir, "staging", "Contents")
+	writeTree(t, staged, newBundle("new"))
+	p := &Pending{Version: "v9.9.9", Bundle: staged,
+		Binary:    filepath.Join(staged, "MacOS", binaryName),
+		Companion: filepath.Join(staged, "MacOS", "flockdeck-app")}
+	if err := save(dir, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// installBundle installs the old bundle under a folder of its own and
+// returns its Contents folder and the program in it.
+func installBundle(t *testing.T) (contents, exe string) {
+	t.Helper()
+	contents = filepath.Join(t.TempDir(), "Flockdeck.app", "Contents")
+	writeTree(t, contents, newBundle("old"))
+	return contents, filepath.Join(contents, "MacOS", binaryName)
+}
+
+// A program running from Flockdeck.app has the bundle's whole Contents
+// replaced, so the plist, signature and icon go in with the programs and a
+// file only the old release had goes. What was moved aside is swept at the
+// next start.
+func TestApplyReplacesTheWholeBundle(t *testing.T) {
+	withCompanion(t)
+	dir := t.TempDir()
+	contents, exe := installBundle(t)
+	stageBundle(t, dir)
+
+	if err := Apply(dir, exe); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := readTree(t, contents); !sameTree(got, newBundle("new")) {
+		t.Errorf("installed bundle = %v", got)
+	}
+	if _, ok := Load(dir); ok {
+		t.Error("the update is still staged after it went in")
+	}
+	if _, err := os.Stat(contents + ".old"); err != nil {
+		t.Errorf("the old Contents was not moved aside: %v", err)
+	}
+	Sweep(exe)
+	for _, left := range []string{contents + ".old", contents + ".new"} {
+		if _, err := os.Stat(left); err == nil {
+			t.Errorf("Sweep left %s", left)
+		}
+	}
+}
+
+// A failure part-way leaves the installed bundle whole and the update
+// staged: the new Contents that cannot be renamed into place has the old one
+// put back, and one that cannot even be moved aside changes nothing.
+func TestApplyLeavesTheBundleWholeWhenItFails(t *testing.T) {
+	withCompanion(t)
+	for _, failing := range []string{"Contents.new", "Contents"} {
+		t.Run("renaming "+failing, func(t *testing.T) {
+			dir := t.TempDir()
+			contents, exe := installBundle(t)
+			stageBundle(t, dir)
+			old := rename
+			rename = func(src, dst string) error {
+				if filepath.Base(src) == failing {
+					return errors.New("refused")
+				}
+				return old(src, dst)
+			}
+			t.Cleanup(func() { rename = old })
+
+			if err := Apply(dir, exe); err == nil {
+				t.Fatal("Apply succeeded with the rename refused")
+			}
+			if got := readTree(t, contents); !sameTree(got, newBundle("old")) {
+				t.Errorf("installed bundle = %v, want the old one whole", got)
+			}
+			if _, err := os.Stat(contents + ".new"); err == nil {
+				t.Error("the copy of the new Contents was left beside the bundle")
+			}
+			if _, ok := Load(dir); !ok {
+				t.Error("the update is no longer staged for the next attempt")
+			}
+		})
+	}
+}
+
+// An installation with the programs in a folder of their own, rather than a
+// bundle, takes the programs out of a staged bundle as it always took them,
+// and nothing else is written there.
+func TestApplyToAFlatInstallTakesTheProgramsFromTheBundle(t *testing.T) {
+	companion := withCompanion(t)
+	dir, install := t.TempDir(), t.TempDir()
+	exe, window := filepath.Join(install, binaryName), filepath.Join(install, companion)
+	writeTree(t, install, map[string]string{binaryName: "old program", companion: "old window"})
+	stageBundle(t, dir)
+
+	if err := Apply(dir, exe); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	Sweep(exe)
+	want := map[string]string{binaryName: "new program", companion: "new window"}
+	if got := readTree(t, install); !sameTree(got, want) {
+		t.Errorf("installation = %v, want %v", got, want)
+	}
+	if got, _ := os.ReadFile(window); string(got) != "new window" {
+		t.Errorf("window = %q", got)
+	}
+}

@@ -374,13 +374,15 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
   </div>
   <p class="aside">Each archive holds two programs: <code>flockdeck</code>,
      which runs Flockdeck and serves its page, and <code>flockdeck-app</code>,
-     a desktop window onto it. Unpack them and run <code>flockdeck</code>. The
-     first time you open a copy downloaded in a browser, macOS or Windows
-     stops it. On macOS, open System Settings, then Privacy &amp; Security,
-     click Open Anyway beside the message about it, and open it again; do the
-     same for <code>flockdeck-app</code>. On Windows, choose More info, then
-     Run anyway on the SmartScreen prompt. The install scripts above leave no
-     download mark, so neither stops a copy they install.</p>
+     a desktop window onto it. On macOS both are inside
+     <code>Flockdeck.app</code>: move it to Applications and open it. Elsewhere,
+     unpack them and run <code>flockdeck</code>. The first time you open a copy
+     downloaded in a browser, macOS or Windows stops it. On macOS, open System
+     Settings, then Privacy &amp; Security, click Open Anyway beside the message
+     about it, and open it again. On Windows, choose More info, then Run anyway
+     on the SmartScreen prompt. The install scripts above leave no download
+     mark, so neither stops a copy they install. On macOS the script puts
+     <code>Flockdeck.app</code> in <code>~/Applications</code>.</p>
   <p class="aside">Windows also has a graphical installer, one file for x64 and
      Arm. It installs for you only, in
      <code>%LOCALAPPDATA%\Programs\Flockdeck IDE</code>, with no administrator
@@ -517,7 +519,9 @@ make app        <span class="c"># the desktop window</span></code></pre>
          installer, or by removing the <code>flockdeck-ide</code> package on
          Linux. For a copy the install script made, delete
          <code>flockdeck</code> and <code>flockdeck-app</code> from
-         <code>~/.local/bin</code> on macOS and Linux; on Windows delete the
+         <code>~/.local/bin</code> on Linux; on macOS delete
+         <code>~/Applications/Flockdeck.app</code> and
+         <code>~/.local/bin/flockdeck</code>; on Windows delete the
          <code>%LOCALAPPDATA%\Programs\flockdeck</code> folder and the Flockdeck
          Start menu shortcut, and remove that folder from your user PATH. Your
          settings, sessions and keys are kept apart from it, in

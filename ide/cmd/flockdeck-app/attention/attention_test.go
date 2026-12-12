@@ -1,0 +1,172 @@
+package attention
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+func session(id string, state proto.SessionState) proto.Session {
+	return proto.Session{ID: id, Name: "session " + id, State: state}
+}
+
+func labels(m Menu) []string {
+	var out []string
+	for _, it := range m.Items {
+		switch it.Kind {
+		case Separator:
+			out = append(out, "--")
+		case Check:
+			out = append(out, fmt.Sprintf("%s [%v]", it.Label, it.Checked))
+		default:
+			out = append(out, it.Label)
+		}
+	}
+	return out
+}
+
+func choose(t *testing.T, m Menu, label string) {
+	t.Helper()
+	for _, it := range m.Items {
+		if it.Label == label && it.Choose != nil {
+			it.Choose()
+			return
+		}
+	}
+	t.Fatalf("no item %q in %v", label, labels(m))
+}
+
+// The tray lists the sessions waiting, by name, between Open and the rest,
+// and the tooltip and badge count them.
+func TestTheTrayListsTheSessionsWaiting(t *testing.T) {
+	d, f := newDesk()
+	if got := labels(f.menu()); !slices.Equal(got, []string{"Open Flockdeck", "--", "Pair a device", "--", "Quit Flockdeck"}) {
+		t.Errorf("with nothing known: %v", got)
+	}
+	d.SetStartAtSignIn(true)
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting), session("b", proto.StateWorking), session("c", proto.StateWaiting)})
+	m := f.menu()
+	want := []string{"Open Flockdeck", "--", "Needs you", "session a", "session c", "--", "Pair a device", "Start at sign-in [true]", "--", "Quit Flockdeck"}
+	if got := labels(m); !slices.Equal(got, want) {
+		t.Errorf("menu: %v\nwant  %v", got, want)
+	}
+	if m.Waiting != 2 || f.badge != 2 || m.Tooltip != "Flockdeck: 2 sessions need you" {
+		t.Errorf("waiting %d, badge %d, tooltip %q", m.Waiting, f.badge, m.Tooltip)
+	}
+	d.Sessions([]proto.Session{session("a", proto.StateWorking)})
+	if f.menu().Waiting != 0 || f.badge != 0 || f.menu().Tooltip != "Flockdeck" {
+		t.Errorf("once answered: %+v, badge %d", f.menu(), f.badge)
+	}
+}
+
+// Past nine, the rest are one item that opens the window.
+func TestALongListEndsInOneItemForTheRest(t *testing.T) {
+	d, f := newDesk()
+	var all []proto.Session
+	for i := range 12 {
+		all = append(all, session(fmt.Sprint(i), proto.StateWaiting))
+	}
+	d.Sessions(all)
+	got := labels(f.menu())
+	if !slices.Contains(got, "session 8") || slices.Contains(got, "session 9") || !slices.Contains(got, "3 more") {
+		t.Errorf("menu: %v", got)
+	}
+	choose(t, f.menu(), "3 more")
+	if f.opened != 1 {
+		t.Error("the rest did not open the window")
+	}
+}
+
+// Each item does what it says; Start at sign-in turns the setting the other
+// way.
+func TestTheTrayItemsDoWhatTheySay(t *testing.T) {
+	d, f := newDesk()
+	d.SetStartAtSignIn(false)
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting)})
+	m := f.menu()
+	choose(t, m, "Open Flockdeck")
+	choose(t, m, "session a")
+	choose(t, m, "Pair a device")
+	choose(t, m, "Start at sign-in")
+	choose(t, m, "Quit Flockdeck")
+	if f.opened != 1 || !slices.Equal(f.sessions, []string{"a"}) || f.paired != 1 || !slices.Equal(f.signIn, []bool{true}) || f.quit != 1 {
+		t.Errorf("did %+v", f)
+	}
+}
+
+// A session that starts waiting is notified while the window does not have
+// the focus, with the fixed text, and clicking the notice opens it. The list
+// when the host connects, and every list after it reconnects, notify of
+// nothing: those sessions were waiting already.
+func TestASessionThatStartsWaitingIsNotified(t *testing.T) {
+	d, f := newDesk()
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting), session("b", proto.StateWorking)})
+	if len(f.notices) != 0 {
+		t.Fatalf("the first list notified: %+v", f.notices)
+	}
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting), session("b", proto.StateWaiting)})
+	if len(f.notices) != 1 || f.notices[0] != (Notice{SessionID: "b", Title: "Flockdeck", Body: "Something needs you"}) {
+		t.Fatalf("notices: %+v", f.notices)
+	}
+	d.Clicked(f.notices[0])
+	if !slices.Equal(f.sessions, []string{"b"}) {
+		t.Errorf("the click opened %v", f.sessions)
+	}
+	d.Disconnected()
+	if f.badge != 0 {
+		t.Error("sessions still wait on a host that has gone")
+	}
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting), session("b", proto.StateWaiting), session("c", proto.StateWaiting)})
+	if len(f.notices) != 1 {
+		t.Errorf("the list after reconnecting notified: %+v", f.notices)
+	}
+}
+
+// What notifies follows the window's settings and its focus.
+func TestNotificationsFollowTheSettingsAndTheFocus(t *testing.T) {
+	cases := map[string]struct {
+		prefs   Prefs
+		focused bool
+		from    proto.SessionState
+		to      proto.SessionState
+		want    bool
+	}{
+		"waiting":                       {DefaultPrefs, false, proto.StateWorking, proto.StateWaiting, true},
+		"waiting, window focused":       {DefaultPrefs, true, proto.StateWorking, proto.StateWaiting, false},
+		"waiting, notifications off":    {Prefs{}, false, proto.StateWorking, proto.StateWaiting, false},
+		"finished, not asked for":       {DefaultPrefs, false, proto.StateWorking, proto.StateIdle, false},
+		"finished, asked for":           {Prefs{Notify: true, Finished: true}, false, proto.StateWorking, proto.StateIdle, true},
+		"finished state, asked for":     {Prefs{Notify: true, Finished: true}, false, proto.StateWorking, proto.StateFinished, true},
+		"idle from waiting, asked for":  {Prefs{Notify: true, Finished: true}, false, proto.StateWaiting, proto.StateIdle, false},
+		"finished, notifications off":   {Prefs{Finished: true}, false, proto.StateWorking, proto.StateIdle, false},
+		"a new session already waiting": {DefaultPrefs, false, "", proto.StateWaiting, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			d, f := newDesk()
+			d.SetPrefs(c.prefs)
+			f.focused = c.focused
+			var before []proto.Session
+			if c.from != "" {
+				before = []proto.Session{session("a", c.from)}
+			}
+			d.Sessions(before)
+			d.Sessions([]proto.Session{session("a", c.to)})
+			if got := len(f.notices) == 1; got != c.want {
+				t.Errorf("notified %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// Several at once are one notice, the latest, as the page shows them.
+func TestSeveralAtOnceAreOneNotice(t *testing.T) {
+	d, f := newDesk()
+	d.Sessions([]proto.Session{session("a", proto.StateWorking), session("b", proto.StateWorking)})
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting), session("b", proto.StateWaiting)})
+	if len(f.notices) != 1 || f.notices[0].SessionID != "b" {
+		t.Errorf("notices: %+v", f.notices)
+	}
+}

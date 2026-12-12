@@ -1,11 +1,12 @@
 import { parseJSON, type Storage } from "../app/storage.ts";
+import { desktopMessages, desktopPost, type Post } from "../app/desktop.ts";
 // Notices that a session is waiting. The settings are this
 // client's own. A browser notification carries fixed text only: it can show on
 // a locked screen, so it names no project, command or session.
 export interface NotifySettings {
   /** The notice inside the window. */
   inApp: boolean;
-  /** The browser's own notification. */
+  /** The browser's own notification, or in the desktop app the system's. */
   browser: boolean;
   /** Also when a session finishes its turn, not only when it waits. */
   finished: boolean;
@@ -13,9 +14,10 @@ export interface NotifySettings {
 
 const key = "flockdeck.notify";
 
-export function readSettings(storage: Storage): NotifySettings {
+/** The settings kept. The desktop app's notifications are on until turned off; a browser's wait to be asked for. */
+export function readSettings(storage: Storage, desktop = desktopPost() !== undefined): NotifySettings {
   const v = (parseJSON(storage.getItem(key)) ?? {}) as Partial<NotifySettings>;
-  return { inApp: v.inApp !== false, browser: v.browser === true, finished: v.finished === true };
+  return { inApp: v.inApp !== false, browser: v.browser ?? desktop, finished: v.finished === true };
 }
 
 export const writeSettings = (storage: Storage, s: NotifySettings): void => storage.setItem(key, JSON.stringify(s));
@@ -27,12 +29,32 @@ export interface Notifier {
   ask(): Promise<Permission>;
   /** Shows the fixed text. Reports false where the browser will not. */
   show(onClick?: () => void): boolean;
+  /**
+   * The desktop app shows the notifications itself, from the host's sessions,
+   * with the window closed too: the page shows none of its own, and show
+   * sends a test.
+   */
+  byApp?: boolean;
 }
 
 export const title = "Flockdeck";
 export const body = "Something needs you";
 /** The mark with its waiting slot, as the service worker shows it. */
 export const icon = "/icon-waiting-192.png";
+
+/** The desktop app's notifier in its window, the browser's anywhere else. */
+export function pageNotifier(post = desktopPost()): Notifier {
+  return post ? appNotifier(post) : browserNotifier();
+}
+
+export function appNotifier(post: Post): Notifier {
+  return {
+    permission: () => "granted",
+    ask: async () => "granted",
+    show: () => (post(desktopMessages.notifyTest), true),
+    byApp: true,
+  };
+}
 
 export function browserNotifier(api: typeof Notification | undefined = globalThis.Notification): Notifier {
   return {

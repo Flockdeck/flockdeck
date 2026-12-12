@@ -379,6 +379,42 @@ Accessibility:
   not at the top of the page, and each row's Rename and Close name the
   project.
 
+Desktop app:
+
+- The desktop app has a tray icon (the menu bar on a Mac). It shows the
+  waiting mark and, on a Mac, the number of sessions that need you. Its
+  menu has Open Flockdeck, each waiting session, Pair a device, Start at
+  sign-in and Quit Flockdeck. Quit asks first and says what it stops.
+- Closing the desktop app's window leaves the app in the tray, and frees
+  the window's memory. After sign-in the app starts in the tray with no
+  window. Opening the app again shows the window of the one running.
+- The desktop app shows the system's notifications when a session waits,
+  or finishes its turn if asked for, while its window is not in front,
+  and with the window closed. Clicking one opens the session. They follow
+  "System notification" and "Also when a session finishes its turn" in
+  Notifications, and are on until turned off. Send test sends one.
+- The taskbar button on Windows and the dock icon on a Mac show how many
+  sessions need you.
+- Signing in on macOS and Linux starts the desktop app in the tray too,
+  where it is installed, as on Windows. With only the host installed,
+  the host starts by itself. The systemd user unit still starts the host
+  alone, as a service.
+- On a Mac the desktop app comes as `Flockdeck.app`, with its icon, so
+  notifications, the dock badge and the menu-bar icon work as macOS
+  expects. The host is inside it, beside the window. The install script
+  puts it in `~/Applications` and links `~/.local/bin/flockdeck` to the
+  host, and replaces a window an earlier install left in `~/.local/bin`.
+  The archive names are unchanged.
+- Updating `Flockdeck.app` replaces the bundle's whole `Contents`
+  folder, so its version, icon and signature stay those of the programs
+  inside it. If the update cannot go in, the app is left as it was and
+  the update stays ready for the next restart. A Mac install with the
+  programs in a folder of their own updates as before.
+- On a Mac the desktop app has a menu bar: Settings and Pair a device in
+  the Flockdeck menu, the tool windows in View, and the rest of the
+  shortcuts in Go, each with the keys Settings gives it, beside Edit and
+  Window. Cmd+W closes the window.
+
 Checking the computer:
 
 - `flockdeck doctor` checks the computer Flockdeck runs on and prints a

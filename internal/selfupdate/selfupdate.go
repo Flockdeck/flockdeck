@@ -82,6 +82,9 @@ type Pending struct {
 	Staged  time.Time `json:"staged"`
 	// Companion is the staged Companion, when the release has one.
 	Companion string `json:"companion,omitempty"`
+	// Bundle is the staged Contents folder of a macOS release's app
+	// bundle, which replaces an installed bundle's whole.
+	Bundle string `json:"bundle,omitempty"`
 }
 
 // assetFor picks the archive built for this platform, named as ArchiveName
