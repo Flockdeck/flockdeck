@@ -253,6 +253,53 @@ test("a terminal scrolled up from its newest output offers Latest, which goes ba
   await until(() => !latest());
 });
 
+test("Find in terminal from a terminal's menu searches that terminal, not the one in front", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const first = (await app.openShell())!;
+  await app.openShell();
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  const held = terminal(app, first, "shell");
+  const asked: string[] = [];
+  held.find = (q) => void asked.push(q);
+  app.store.set({ command: { chip: "Everything", find: true, term: first } });
+  const box = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => box.unmount());
+  const field = box.root.querySelector<HTMLInputElement>("#find-term")!;
+  await settled(() => {
+    field.value = "kept";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  assert.deepEqual(asked, ["kept"]);
+});
+
+test("a shell renamed from its tab's menu keeps the name in its tab, in every window", { timeout: 20000 }, async (t) => {
+  const { host, app } = await desk(t);
+  const id = (await app.openShell())!;
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".dock [role=tab]").length === 1);
+  await settled(() => view.root.querySelector(".dock .tab")!.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }) as unknown as Event));
+  const item = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.startsWith("Rename shell"))!;
+  await settled(() => item.click());
+  const dialog = app.state.dialog;
+  assert.ok(dialog?.kind === "rename" && dialog.value === "shell");
+  await assert.rejects(dialog.run("a\nb"), /one line/);
+  await settled(() => dialog.run("server"));
+  await until(() => view.root.querySelector(".dock [role=tab]")!.textContent === "server");
+
+  // Another window has the new name told to it.
+  const other = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => other.dispose());
+  await until(() => other.state.conn.status === "connected");
+  await settled(() => other.switchProject(app.state.projectId!));
+  await until(() => other.state.dockTerms.some((x) => x.id === id));
+  await settled(() => (app.askRenameShell(id), (app.state.dialog as { run(n: string): Promise<void> }).run("api")));
+  await until(() => other.state.dockTerms.find((x) => x.id === id)?.title === "api");
+});
+
 test("shells of one name are told apart in their tabs, and Close other shells keeps the one asked for", { timeout: 20000 }, async (t) => {
   assert.deepEqual([...shellTitles([{ id: "a", title: "bash" }, { id: "b", title: "Tests" }, { id: "c", title: "bash" }]).values()], ["bash", "Tests", "bash (2)"]);
   const { app } = await desk(t);

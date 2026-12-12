@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -43,6 +44,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 	srv.Handle("lsp.definition", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPLocations, error) {
 		return m.locations(ctx, q, "textDocument/definition")
+	}))
+	srv.Handle("lsp.external", api.Func(func(_ context.Context, _ *api.Conn, q proto.LSPExternalParams) (proto.LSPExternalFile, error) {
+		return m.External(q)
 	}))
 	srv.Handle("lsp.references", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPLocations, error) {
 		return m.locations(ctx, q, "textDocument/references")
@@ -247,6 +251,7 @@ const (
 
 // previews reads the lines that locations point at, each file once.
 type previews struct {
+	m     *Manager
 	s     *server
 	docs  map[string]string // the synced texts
 	lines map[string][]string
@@ -254,7 +259,7 @@ type previews struct {
 }
 
 func (m *Manager) previews(s *server) *previews {
-	v := &previews{s: s, docs: map[string]string{}, lines: map[string][]string{}}
+	v := &previews{m: m, s: s, docs: map[string]string{}, lines: map[string][]string{}}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for p, d := range s.docs {
@@ -267,6 +272,10 @@ func (v *previews) location(uri string, r proto.LSPRange) proto.LSPLocation {
 	p, ok := relative(v.s.dir, uri)
 	out := proto.LSPLocation{Path: p, External: !ok, Range: r}
 	if !ok {
+		// A file outside the project, which External may then read.
+		if filepath.IsAbs(p) {
+			v.m.pointed.add(p)
+		}
 		return out
 	}
 	lines, seen := v.lines[p]

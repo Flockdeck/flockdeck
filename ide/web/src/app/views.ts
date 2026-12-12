@@ -22,6 +22,7 @@ export const CompareTreeTab = lazy(() => import("../compare/CompareTreeTab.tsx")
 export const CompareFilesTab = lazy(() => import("../compare/CompareFilesTab.tsx").then((m) => m.CompareFilesTab));
 export const CompareFoldersTab = lazy(() => import("../compare/CompareFoldersTab.tsx").then((m) => m.CompareFoldersTab));
 export const LineHistoryTab = lazy(() => import("../gitlog/LineHistory.tsx").then((m) => m.LineHistoryTab));
+export const ExternalTab = lazy(() => import("../editor/ExternalTab.tsx").then((m) => m.ExternalTab));
 export const FileAtTab = lazy(() => import("../compare/FileAtTab.tsx").then((m) => m.FileAtTab));
 export const ConflictTab = lazy(() => import("../conflict/ConflictTab.tsx").then((m) => m.ConflictTab));
 export const RunsTab = lazy(() => import("../runs/RunsTab.tsx").then((m) => m.RunsTab));

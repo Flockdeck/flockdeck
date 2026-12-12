@@ -8,6 +8,7 @@ import type { LSPHierarchyItem } from "../../../../proto/ts/proto.ts";
 import { useApp } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { visible } from "../../app/text.ts";
+import { locationTab } from "../../app/layout.ts";
 import { Button } from "../../controls/index.ts";
 import type { Hierarchy, LSPHierarchyKind } from "./model.ts";
 
@@ -79,9 +80,8 @@ function Item({ item, h }: { item: LSPHierarchyItem; h: Hierarchy }) {
           class="lsp-row hierarchy-item"
           data-key={`${at.path}:${at.range.start.line}:${at.range.start.character}`}
           aria-expanded={at.external ? undefined : open}
-          aria-disabled={at.external ? "true" : undefined}
           onKeyDown={(e) => treeKeyDown(e, (e.currentTarget as HTMLElement).closest(".hierarchy"), ".hierarchy-item", { parent: !at.external, open, toggle })}
-          onClick={() => !at.external && app.open({ kind: "file", path: at.path, checkout: h.checkout, line: at.range.start.line + 1, col: at.range.start.character + 1 })}
+          onClick={() => app.open(locationTab(at, h.checkout))}
         >
           <span>{visible(item.name)}</span>
           <span class="muted">

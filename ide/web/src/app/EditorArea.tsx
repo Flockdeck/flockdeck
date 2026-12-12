@@ -18,7 +18,7 @@ import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
 // Review is also a tool window, so its code is there from the start.
-import { BranchDiff, CommitTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
+import { BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
 import { WhatsNewView } from "../whatsnew/WhatsNew.tsx";
@@ -28,7 +28,7 @@ const minGroup = 360;
 
 // The views of files and of git that draw no heading of their own; the tab's
 // title heads them for a screen reader.
-const untitled = new Set<Tab["kind"]>(["file", "diff", "compare", "compareRef", "fileAt", "compareTree", "compareBranches", "compareFiles", "compareFolders", "lineHistory", "gitLog", "commit", "stashes", "history", "folderHistory", "conflict"]);
+const untitled = new Set<Tab["kind"]>(["file", "diff", "compare", "compareRef", "fileAt", "external", "compareTree", "compareBranches", "compareFiles", "compareFolders", "lineHistory", "gitLog", "commit", "stashes", "history", "folderHistory", "conflict"]);
 
 function TabBody({ tab }: { tab: Tab }) {
   switch (tab.kind) {
@@ -42,6 +42,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <CompareRefTab key={tabId(tab)} tab={tab} />;
     case "fileAt":
       return <FileAtTab key={tabId(tab)} tab={tab} />;
+    case "external":
+      return <ExternalTab key={tabId(tab)} tab={tab} />;
     case "compareTree":
       return <CompareTreeTab key={tabId(tab)} tab={tab} />;
     case "compareBranches":

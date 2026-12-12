@@ -377,6 +377,13 @@ type TermInputParams struct {
 	Data string `json:"data"`
 }
 
+// TermRenameParams gives a terminal a name, one line of at most 60
+// characters, which every window shows in its tab.
+type TermRenameParams struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
 // TermResizeParams sets a terminal's size.
 type TermResizeParams struct {
 	ID   string `json:"id"`

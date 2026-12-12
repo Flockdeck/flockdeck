@@ -228,6 +228,8 @@ export class FakeHost {
    * commit; a path not under it is missing there.
    */
   atRef = new Map<string, Map<string, { text: string; from?: string }>>();
+  /** Files outside the project a language server pointed to, by absolute path, as lsp.external reads them. */
+  external = new Map<string, string>();
   /** Where the host moved run configurations it could not read. */
   runsUnreadable: string | undefined;
   /** Draft review comments, with the checkout as the client named it. */
@@ -765,6 +767,11 @@ export class FakeHost {
         return {};
       case "lsp.hover":
         return { text: "const oops: never" };
+      case "lsp.external": {
+        const text = this.external.get(p.path);
+        if (text === undefined) throw new HostError("forbidden", "only a file a language server pointed to can be shown");
+        return { text };
+      }
       case "lsp.definition":
         // A place at character 9 has two definitions.
         if (p.character === 9) {
@@ -1013,6 +1020,15 @@ export class FakeHost {
         Object.assign(t, { cols: p.cols, rows: p.rows, sizedBy: p.by });
         after.push(() => this.emit("term.resized", { id: t.id, cols: t.cols, rows: t.rows, by: p.by }));
         return {};
+      }
+      case "term.rename": {
+        const t = terminal();
+        const title = p.title.trim();
+        if (!title || title.length > 60 || /[\x00-\x1f]/.test(title)) throw new HostError("invalid", "a name is one line of at most 60 characters");
+        t.title = title;
+        const { output: _o, input: _i, ...info } = t;
+        after.push(() => this.emit("term.renamed", info));
+        return info;
       }
       case "term.close":
         this.terminals.delete(terminal().id);

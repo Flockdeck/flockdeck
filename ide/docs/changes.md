@@ -65,6 +65,16 @@ Editor and terminal:
   as "Ln 4, Col 7 (12 chars, 2 lines)", and with more than one caret, how
   many carets.
 - Find in files marks the text that matched in each line it lists.
+- A terminal's menu has Find in terminal, which searches that terminal.
+- A tab's menu has Reopen closed tab, which names the tab it brings back,
+  and Search lists the last five closed tabs as Reopen, also with no tab
+  open.
+- Go to definition, Find usages and the call hierarchy open a file outside
+  the project, such as a standard library's source, read only at its line.
+- A shell tab's menu has Rename shell. The name shows in every window
+  until the shell is closed.
+- Match case, Whole word and Regex look the same in Find in files as in
+  Replace in files.
 
 ## v1.0.14 (12 December 2026)
 

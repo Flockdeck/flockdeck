@@ -39,7 +39,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   }, [p.id, epoch, everConnected]);
 
   return (
-    <div class={"term term-" + p.kind} data-terminal={p.id} onContextMenu={(e) => everConnected && menu.open(e, terminalItems(app, terminal(app, p.id, p.kind)))}>
+    <div class={"term term-" + p.kind} data-terminal={p.id} onContextMenu={(e) => everConnected && menu.open(e, terminalItems(app, terminal(app, p.id, p.kind), () => app.store.set({ command: { chip: "Everything", find: true, term: p.id } })))}>
       {error && <Placeholder>{error}</Placeholder>}
       {!ready && !error && <Loading text={p.kind === "claude" ? "Loading terminal..." : "Starting shell..."} />}
       <div class="term-box" ref={box} />

@@ -120,6 +120,8 @@ type Manager struct {
 	formatting sync.Mutex
 	conns      map[*api.Conn]bool
 	closed     bool
+	// pointed is the files outside the project that servers named, which External reads.
+	pointed pointed
 	stop       chan struct{}
 	ending     sync.WaitGroup
 }

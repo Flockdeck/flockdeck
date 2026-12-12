@@ -938,6 +938,14 @@ export interface LSPEdits {
   edits: LSPTextEdit[];
 }
 
+export interface LSPExternalFile {
+  text: string;
+}
+
+export interface LSPExternalParams {
+  path: string;
+}
+
 export interface LSPFileDiagnostics extends CheckoutParams {
   language: string;
   path: string;
@@ -1983,6 +1991,11 @@ export interface TermOpenParams extends CheckoutParams {
   rows: number;
 }
 
+export interface TermRenameParams {
+  id: string;
+  title: string;
+}
+
 export interface TermResizeParams {
   id: string;
   cols: number;
@@ -2259,6 +2272,7 @@ export interface Methods {
   "term.attach": { params: IDParams; result: TermAttachResult };
   "term.input": { params: TermInputParams; result: Empty };
   "term.resize": { params: TermResizeParams; result: Empty };
+  "term.rename": { params: TermRenameParams; result: Terminal };
   "term.close": { params: IDParams; result: Empty };
   "runs.list": { params: ProjectParams; result: RunList };
   "runs.save": { params: RunSaveParams; result: RunConfig };
@@ -2382,6 +2396,7 @@ export interface Methods {
   "lsp.close": { params: PathParams; result: Empty };
   "lsp.hover": { params: LSPPositionParams; result: LSPHover };
   "lsp.definition": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.external": { params: LSPExternalParams; result: LSPExternalFile };
   "lsp.references": { params: LSPPositionParams; result: LSPLocations };
   "lsp.implementation": { params: LSPPositionParams; result: LSPLocations };
   "lsp.typeDefinition": { params: LSPPositionParams; result: LSPLocations };
@@ -2474,6 +2489,7 @@ export interface Events {
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
   "term.resized": TermResized;
+  "term.renamed": Terminal;
   "review.changed": CheckoutParams;
   "runs.changed": ProjectParams;
   "debug.state": DebugState;
@@ -2525,6 +2541,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "term.attach": "watch",
   "term.input": "owner",
   "term.resize": "owner",
+  "term.rename": "owner",
   "term.close": "owner",
   "runs.list": "watch",
   "runs.save": "owner",
@@ -2648,6 +2665,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.close": "owner",
   "lsp.hover": "owner",
   "lsp.definition": "owner",
+  "lsp.external": "owner",
   "lsp.references": "owner",
   "lsp.implementation": "owner",
   "lsp.typeDefinition": "owner",

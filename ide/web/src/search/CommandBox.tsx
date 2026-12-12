@@ -9,7 +9,7 @@ import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { tabId } from "../app/layout.ts";
-import { tabLayoutItems } from "../app/TabStrip.tsx";
+import { tabLayoutItems, tabTitle } from "../app/TabStrip.tsx";
 import { focusResultsSoon, toolShortcut, worktreesShortcut } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
@@ -21,6 +21,7 @@ import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useMask, useModes } from "./mask.ts";
 import { MaskField } from "./MaskField.tsx";
+import { ModeBoxes } from "./ModeBoxes.tsx";
 import { useStore } from "../app/store.ts";
 import { heldLine } from "../files/buffers.ts";
 import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
@@ -123,7 +124,9 @@ function actions(app: Controller): Row[] {
   const id = app.activeTabId();
   const tab = app.activeTab();
   const strip = app.state.layout.groups.find((g) => g.tabs.some((t) => tabId(t) === id))?.tabs ?? [];
-  if (tab) for (const m of tabLayoutItems(app, tab, strip)) if (!m.disabled && m.label !== "Close") add(m.label, m.run);
+  if (tab) for (const m of tabLayoutItems(app, tab, strip)) if (!m.disabled && m.label !== "Close" && m.label !== "Reopen closed tab") add(m.label, m.run);
+  // Each closed tab, newest first, also with no tab open.
+  for (const closed of app.closedTabs().slice(0, 5)) add(`Reopen ${tabTitle(app, closed).title}`, () => app.reopenClosed(closed), "closed tab");
   if (tab?.kind === "file") for (const m of fileHistoryItems((t) => app.open(t), tab.checkout, tab.path)) add(m.label, m.run, tab.path);
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
   if (s) for (const m of sessionMenu(app, s)) if (!m.disabled) add(m.label, m.run, s.name);
@@ -135,13 +138,15 @@ function settingRows(app: Controller): Row[] {
   return pages.flatMap((p) => p.settings.map((s): Row => ({ kind: "Setting", label: s, detail: p.label, run: () => app.openSettings(p.id) })));
 }
 
-/** The terminal on screen that "Find in terminal" searches. */
-function findTarget(app: Controller): { id: string; kind: "claude" | "shell" } | undefined {
+/** The terminal "Find in terminal" searches: the one it was opened on, or the one on screen. */
+function findTarget(app: Controller): { id: string } | undefined {
+  const asked = app.state.command?.term;
+  if (asked) return { id: asked };
   const tab = app.activeTab();
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
-  if (s?.termId) return { id: s.termId, kind: "claude" };
+  if (s?.termId) return { id: s.termId };
   const { dockActive } = app.state;
-  return app.paneShown("terminal") && dockActive ? { id: dockActive, kind: "shell" } : undefined;
+  return app.paneShown("terminal") && dockActive ? { id: dockActive } : undefined;
 }
 
 function FindInTerminal({ focus }: { focus: boolean }) {
@@ -210,7 +215,8 @@ function Search({ docked }: { docked: boolean }) {
   const [query, setQuery] = useState(command?.query ?? "");
   const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
   const [at, setAt] = useState(0);
-  const [{ caseSensitive, regex, wholeWord }, setModes] = useModes();
+  const [modes, setModes] = useModes();
+  const { caseSensitive, regex, wholeWord } = modes;
   const [mask, setMask] = useMask(projectId, command?.mask);
   // An action can open the search again as it closes, as Go to line and
   // Find in files do: what it asks for replaces what was typed.
@@ -424,18 +430,7 @@ function Search({ docked }: { docked: boolean }) {
         <Segmented label="Filter" value={chip} onChange={(c) => (setChip(c), setAt(0))} options={[...chips, ...lists.filter((l) => l === chip)].map((c) => ({ value: c, label: c }))} />
         {text && (
           <>
-            <label class="check">
-              <input type="checkbox" checked={caseSensitive} onChange={(e) => setModes({ caseSensitive: e.currentTarget.checked })} />
-              <span>Match case</span>
-            </label>
-            <label class="check">
-              <input type="checkbox" checked={wholeWord} onChange={(e) => setModes({ wholeWord: e.currentTarget.checked })} />
-              <span>Whole word</span>
-            </label>
-            <label class="check">
-              <input type="checkbox" checked={regex} onChange={(e) => setModes({ regex: e.currentTarget.checked })} />
-              <span>Regex</span>
-            </label>
+            <ModeBoxes modes={modes} onModes={setModes} />
             <MaskField class="input command-mask" mask={mask} onMask={setMask} />
             {!app.readOnly && (
               <Button small variant="link" onClick={() => (close(), app.open({ kind: "replace", query, caseSensitive, wholeWord, regex }))}>

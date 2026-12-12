@@ -174,6 +174,14 @@ test("the terminal menu copies the selection, pastes into the terminal, and says
   one("Paste").run();
   await settled();
   assert.deepEqual(said, [pasteHint()]);
+  let finding = 0;
+  assert.deepEqual(
+    terminalItems(app, held, () => finding++).map((i) => i.label),
+    ["Copy", "Paste", "Select all", "Find in terminal", "Clear"],
+    "a terminal Find in terminal can reach offers it",
+  );
+  terminalItems(app, held, () => finding++).find((i) => i.label === "Find in terminal")!.run();
+  assert.equal(finding, 1);
   const watching = { readOnly: true, say: () => {} };
   assert.equal(terminalItems(watching, held).find((i) => i.label === "Paste")!.disabled, true, "a watch-only device pastes");
 });

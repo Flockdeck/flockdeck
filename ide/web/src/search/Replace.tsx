@@ -13,6 +13,7 @@ import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
 import { MatchText } from "./MatchText.tsx";
 import { maskExample, useMask, useModes } from "./mask.ts";
+import { ModeBoxes } from "./ModeBoxes.tsx";
 import { undoReplace, undoable, undoneText, type Undone } from "./undo.ts";
 import "./replace.css";
 import { OwnerButton } from "../app/owner.tsx";
@@ -48,7 +49,8 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const { projectId, checkout } = useAppPick("projectId", "checkout", "conn");
   const [query, setQuery] = useState(tab.query ?? "");
   const [replacement, setReplacement] = useState("");
-  const [{ caseSensitive, wholeWord, regex }, setModes] = useModes(tab);
+  const [modes, setModes] = useModes(tab);
+  const { caseSensitive, wholeWord, regex } = modes;
   const [mask, setMask] = useMask(projectId);
   const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview; at: At }>();
   const [unpicked, setUnpicked] = useState<Unpicked>(new Set());
@@ -121,9 +123,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
         <Input label={regex ? "Replace with ($1 is the first group)" : "Replace with"} value={replacement} onInput={setReplacement} disabled={!!why} />
         <Input label={`File mask, such as ${maskExample} (! leaves files out)`} value={mask} onInput={setMask} disabled={!!why} />
         <div class="actions">
-          <Checkbox label="Match case" checked={caseSensitive} onChange={(on) => setModes({ caseSensitive: on })} />
-          <Checkbox label="Whole word" checked={wholeWord} onChange={(on) => setModes({ wholeWord: on })} />
-          <Checkbox label="Regex" checked={regex} onChange={(on) => setModes({ regex: on })} />
+          <ModeBoxes modes={modes} onModes={setModes} />
           <span class="grow" />
           <OwnerButton submit disabledReason={query ? undefined : "Type what to find"} busyLabel={busy === "preview" ? "Finding..." : undefined}>
             Preview

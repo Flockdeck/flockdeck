@@ -5,6 +5,9 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -109,6 +112,23 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		})
 		return proto.Empty{}, err
 	}))
+	srv.Handle("term.rename", api.Func(func(_ context.Context, _ *api.Conn, p proto.TermRenameParams) (proto.Terminal, error) {
+		title, err := shellTitle(p.Title)
+		if err != nil {
+			return proto.Terminal{}, err
+		}
+		t, err := m.Get(p.ID)
+		if err != nil {
+			return proto.Terminal{}, err
+		}
+		if t.project == noProject {
+			return proto.Terminal{}, api.Errorf(proto.CodeInvalid, "the sign-in terminal keeps its name")
+		}
+		info := t.Rename(title)
+		// Every window shows the new name in its tab.
+		srv.Broadcast("term.renamed", info)
+		return info, nil
+	}))
 	srv.Handle("term.close", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		t, err := m.Get(p.ID)
 		if err != nil {
@@ -116,4 +136,21 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		}
 		return proto.Empty{}, t.Close()
 	}))
+}
+
+// maxTitle is the longest name a terminal can be given, in characters.
+const maxTitle = 60
+
+// shellTitle is a name asked for a terminal, trimmed, or why it cannot be one.
+func shellTitle(asked string) (string, error) {
+	title := strings.TrimSpace(asked)
+	switch {
+	case title == "":
+		return "", api.Errorf(proto.CodeInvalid, "type a name")
+	case utf8.RuneCountInString(title) > maxTitle:
+		return "", api.Errorf(proto.CodeInvalid, "a name has at most %d characters", maxTitle)
+	case strings.IndexFunc(title, unicode.IsControl) >= 0:
+		return "", api.Errorf(proto.CodeInvalid, "a name is one line of text")
+	}
+	return title, nil
 }
