@@ -7,11 +7,11 @@
   top: 34px;
   right: 0;
   z-index: 20;
-  width: min(520px, calc(100vw - 32px));
+  width: min(var(--w-dialog), calc(100vw - 32px));
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: var(--s-10);
+  padding: var(--s-14);
   text-align: left;
   background: var(--pn);
   border: 1px solid var(--pop);
@@ -23,7 +23,7 @@
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 4px 8px;
+  gap: var(--s-4) var(--s-8);
 }
 
 .usage-limit meter {
@@ -57,9 +57,9 @@
 }
 .usage-pop .table td,
 .usage-pop .table th {
-  font-weight: 400;
+  font-weight: var(--fw-normal);
 }
 .usage-pop .table th {
   color: var(--mu);
-  font-weight: 600;
+  font-weight: var(--fw-label);
 }

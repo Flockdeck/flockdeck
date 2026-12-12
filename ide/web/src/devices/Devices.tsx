@@ -1,5 +1,6 @@
 // The device list: read, rename, verify, change roles, revoke and pair. The
 // dialogs are shared with the phone companion's More tab.
+import { Loading } from "../app/bits.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Device } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
@@ -228,7 +229,7 @@ export function Devices({ onClose }: { onClose: () => void }) {
   if (asked) return <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />;
 
   return (
-    <Dialog key="list" title="Devices" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
+    <Dialog key="list" wide title="Devices" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
       <DeviceTable devs={devs} onAsk={setAsked} />
     </Dialog>
   );
@@ -266,7 +267,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
       {list && <EmailPairing on={list.emailPairing} owner={owner} onChanged={() => void devs.load()} />}
       <AfterRevoke devs={devs} onRevoke={(device) => onAsk({ kind: "revoke", device })} />
       {!list ? (
-        !error && <Placeholder>Loading...</Placeholder>
+        !error && <Loading text="Loading..." />
       ) : devices.length === 0 ? (
         <Placeholder>No paired devices. Pair your phone to answer Claude and review changes from it.</Placeholder>
       ) : (

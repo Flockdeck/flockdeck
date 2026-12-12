@@ -103,6 +103,16 @@ export function Placeholder(p: { children: ComponentChildren; status?: boolean }
   );
 }
 
+/** A view with nothing to show: what is missing, and what to do about it. */
+export function Empty(p: { title: string; children?: ComponentChildren }) {
+  return (
+    <div class="empty">
+      <b>{p.title}</b>
+      {p.children && <p class="muted">{p.children}</p>}
+    </div>
+  );
+}
+
 /**
  * A line of a tree that is not a file or folder, such as a note that a folder
  * lists only some of its entries. It is a treeitem at its level, as a tree's

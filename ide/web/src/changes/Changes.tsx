@@ -2,7 +2,7 @@
 // tab of its own (DiffTab.tsx), as review does.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
-import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
+import { Announce, Button, Card, Checkbox, Empty, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
@@ -94,10 +94,7 @@ export function ChangesTool() {
     return (
       <>
         {header}
-        <div class="empty">
-          <b>This folder is not a git repository</b>
-          <p class="muted">Changes, worktrees and review need git. Files, the editor and Claude still work.</p>
-        </div>
+        <Empty title="This folder is not a git repository">Changes, worktrees and review need git. Files, the editor and Claude still work.</Empty>
       </>
     );
   }

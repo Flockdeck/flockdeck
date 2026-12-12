@@ -21,7 +21,8 @@ async function open(t: { after(f: () => void): void }, host = new FakeHost()) {
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Remote, {})));
   t.after(() => void view.unmount());
-  for (let i = 0; i < 50 && (!view.root.textContent?.includes("Desktops") || view.root.textContent.includes("Loading...")); i++) await settled();
+  // Loading shows nothing at first, so the wait is for the list itself.
+  for (let i = 0; i < 50 && !view.root.querySelector("[data-desktop]"); i++) await settled();
   return { host, root: view.root, text: () => document.body.textContent ?? "" };
 }
 

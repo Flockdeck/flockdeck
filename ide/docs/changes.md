@@ -519,6 +519,16 @@ Editor and terminal:
 - A terminal's red, green, yellow and blue are the editor's colours for
   errors, success, warnings and links, and follow the accent colour.
 
+Look and feel:
+
+- Every view that is still loading shows the same "Loading..." line, after
+  a moment, and is read out as a status: Devices, Settings pages, the merge
+  card and What's new among them.
+- Skip commit, during a rebase, cherry-pick or revert, asks with a red
+  button, as other confirmations that drop changes do.
+- On a touch screen, the links under a code hint are 44 px tall, as other
+  links are.
+
 ## v1.0.13 (12 December 2026)
 
 Sessions:

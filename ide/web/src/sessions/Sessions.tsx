@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
 import { searching, useSearch, type Search } from "./search.ts";
-import { Button, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
+import { Button, Empty, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
 import { visible } from "../app/text.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
@@ -390,10 +390,7 @@ export function NeedsYou() {
       <div class="tool-body">
         {lastSeen && <Placeholder>Last seen {lastSeen.toLocaleTimeString()}</Placeholder>}
         {list.length === 0 ? (
-          <div class="empty">
-            <b>Nothing needs you</b>
-            <p class="muted">Sessions waiting for you appear here.</p>
-          </div>
+          <Empty title="Nothing needs you">Sessions waiting for you appear here.</Empty>
         ) : (
           list.map((s, i) => (
             <div class={i === 0 ? "card card-waiting" : "card"} key={s.id}>

@@ -1,4 +1,5 @@
 // Who did what to the devices of this machine, and a copy of it.
+import { Loading } from "../app/bits.tsx";
 import { useState } from "preact/hooks";
 import type { AuditEntry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, ErrorText } from "../controls/index.ts";
@@ -50,7 +51,7 @@ export function AuditLog() {
       </div>
       {error && <ErrorText>{error}</ErrorText>}
       {!shown ? (
-        !error && <Placeholder>Loading...</Placeholder>
+        !error && <Loading text="Loading..." />
       ) : shown.length === 0 ? (
         <Placeholder>{entries!.length === 0 && !action ? "Nothing logged yet." : "No events match."}</Placeholder>
       ) : (

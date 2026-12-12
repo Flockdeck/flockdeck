@@ -1,8 +1,9 @@
 // The merge card and its confirmation. The host
 // says whether the branch may be merged, and merges only the commits shown.
+import { Loading } from "../../app/bits.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
-import { Card, Placeholder, ErrorText, Status } from "../../controls/index.ts";
+import { Card, ErrorText, Status } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../controls/opener.ts";
 import { useOpen } from "../../app/open.ts";
@@ -72,7 +73,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
 
   // Merging is the Owner's.
   if (app.watchOnly) return null;
-  if (!merge) return error ? <ErrorText>{error}</ErrorText> : <Placeholder>Loading...</Placeholder>;
+  if (!merge) return error ? <ErrorText>{error}</ErrorText> : <Loading text="Loading..." />;
   if (selfMerge(merge)) return null;
   const warning = conflictWarning(merge);
   // A worktree's own branch can go with its folder once merged, as the project chose last time.

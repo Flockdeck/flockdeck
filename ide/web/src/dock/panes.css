@@ -89,7 +89,7 @@
   border-radius: var(--r-pop);
   background: color-mix(in srgb, var(--res) 70%, transparent);
   color: var(--tx);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 /* The stripe at the right, for panes docked there. */
@@ -117,6 +117,6 @@
 }
 /* Moved or sized from the keyboard: ringed until Enter or Esc. */
 .pane-float.is-keyed {
-  outline: 2px solid var(--bl);
-  outline-offset: 1px;
+  outline: var(--ring);
+  outline-offset: var(--ring-offset);
 }

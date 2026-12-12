@@ -1,4 +1,5 @@
 // What's new: the quiet notice after an update, and the notes it opens.
+import { Loading } from "../app/bits.tsx";
 import { useEffect } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Button, Placeholder } from "../controls/index.ts";
@@ -32,7 +33,7 @@ export function WhatsNewView() {
   useEffect(() => {
     if (!whatsNew) void app.loadWhatsNew();
   }, []);
-  if (!whatsNew) return <Placeholder>Loading...</Placeholder>;
+  if (!whatsNew) return <Loading text="Loading..." />;
   if (!whatsNew.notes) return <Placeholder>This version of Flockdeck has no release notes</Placeholder>;
   // The notes' own title is the page's heading.
   const blocks = parse(whatsNew.notes).filter((b) => !(b.kind === "heading" && b.level === 1));
