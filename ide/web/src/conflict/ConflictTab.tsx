@@ -67,7 +67,13 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
       app.setLayout(closeTab(app.state.layout, tabId(tab)));
       app.showPane("changes");
       await app.refreshStatus();
-      onResolved?.();
+      if (onResolved) return onResolved();
+      // The next conflicting file opens in its place, so resolving is not a hunt through Changes.
+      const next = app.statusOf(tab.checkout)?.changes.find((c) => c.conflict && c.path !== tab.path);
+      if (next) {
+        app.open({ kind: "conflict", path: next.path, checkout: tab.checkout });
+        app.say(`Resolved ${visible(tab.path)}. Next: ${visible(next.path)}.`);
+      } else app.say(`Resolved ${visible(tab.path)}. No conflicts are left.`);
     });
 
   // Taking one side whole drops the other's changes, those git merged without a
@@ -196,7 +202,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
         {failed}
         {found.map((h, i) =>
           h.ambiguous ? (
-            <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on a computer.</Placeholder>
+            <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on the desktop.</Placeholder>
           ) : (
             <Fragment key={i}>
               <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} />
@@ -210,7 +216,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
         )}
         <Announce text={said} />
         <div class="conflict-bar">
-          <span class="grow muted">To edit the result by hand, resolve it on a computer.</span>
+          <span class="grow muted">To edit the result by hand, resolve it on the desktop.</span>
           {apply}
         </div>
       </div>

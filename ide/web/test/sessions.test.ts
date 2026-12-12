@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PendingRequest } from "../../proto/ts/proto.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { keepRequests, settledKept } from "../src/sessions/requests.ts";
 import { find, tabId } from "../src/app/layout.ts";
@@ -22,7 +22,7 @@ test("the notice that a session is waiting goes once it is not", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   host.setSession(s.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
   await settle();
@@ -39,13 +39,15 @@ test("with several waiting, answering the one the notice names brings back the n
   const p = host.addProject("orchard", "/work/orchard");
   const a = host.addSession(p.id, "Moves", { state: "working" });
   const b = host.addSession(p.id, "Docs", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   host.setSession(a.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
   await settle();
   host.setSession(b.id, { state: "waiting", waitingFor: "permission", tool: "Edit" });
   await settle();
-  assert.equal(app.state.toast?.sessionId, b.id);
+  // Moments apart, the two are one notice, which opens the one that waited first.
+  assert.equal(app.state.toast?.text, "2 sessions are waiting: Moves and Docs");
+  assert.equal(app.state.toast?.sessionId, a.id);
   host.setSession(b.id, { state: "working", waitingFor: undefined });
   await settle();
   assert.equal(app.state.toast?.sessionId, a.id);
@@ -61,7 +63,7 @@ test("the notice that a session is waiting goes once the session has ended", asy
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   host.setSession(s.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
   await settle();
@@ -79,7 +81,7 @@ test("a session ended while the window was away loses its tabs and terminal", as
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves");
   const transport = createClient(host.connect, { backoff: [0.01] });
-  const app = new Controller(transport, memoryStorage());
+  const app = deskController(transport, memoryStorage());
   await settle();
   app.openSession(s.id);
   app.open({ kind: "sessionInfo", sessionId: s.id });
@@ -107,7 +109,7 @@ test("an image is not uploaded to a session that is not running, and goes to its
   const calls: [string, unknown][] = [];
   const call = transport.call.bind(transport);
   transport.call = ((m: never, params: never) => (calls.push([m, params]), call(m, params))) as typeof transport.call;
-  const app = new Controller(transport, memoryStorage());
+  const app = deskController(transport, memoryStorage());
   await settle();
   const png = () => new File([new Uint8Array([1, 2, 3])], "shot.png", { type: "image/png" });
 
@@ -148,7 +150,7 @@ test("a finished turn is told only when asked for, and its notice stays", async 
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working" });
   const storage = memoryStorage();
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   const toast = () => app.state.toast;
   let shown = 0;
   app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
@@ -169,7 +171,7 @@ test("a finished turn is told only when asked for, and its notice stays", async 
   await settle();
   assert.equal(toast()?.text, "Moves has finished");
   // The setting is kept with the others.
-  assert.equal(new Controller(createClient(host.connect), storage).state.notify.finished, true);
+  assert.equal(deskController(createClient(host.connect), storage).state.notify.finished, true);
   app.dispose();
 });
 
@@ -178,7 +180,7 @@ test("the phone's notices follow the session its screen shows, not the desk's ta
   const p = host.addProject("orchard", "/work/orchard");
   const desk = host.addSession(p.id, "On a desk tab", { state: "working" });
   const phone = host.addSession(p.id, "On the phone", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   let shown = 0;
   app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
   await settle();
@@ -200,7 +202,7 @@ test("the phone's notices follow the session its screen shows, not the desk's ta
 test("a session just started is listed at once, even if the list cannot be read again", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   const s = await app.transport.call("sessions.start", { projectId: p.id, checkout: "", name: "New", cols: 80, rows: 24 });
   host.failing.add("sessions.list");
@@ -219,7 +221,7 @@ test("Fork asks the host for a new session on a copy and opens it", async () => 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.earlier.push({ conversationId: "c-old", title: "Retry button", updatedAt: "2026-12-01T10:00:00Z" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   app.store.set({ projectId: p.id });
   await resume(app, p.id, "c-old", true);
@@ -246,7 +248,7 @@ test("next waiting passes over a session of a closed project", async () => {
   const here = host.addSession(p.id, "Here", { state: "waiting", waitingFor: "question", stateSince: new Date().toISOString() });
   // Waiting longest, so it came first.
   host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question", stateSince: before });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   await app.transport.call("projects.close", { id: shut.id });
   await app.reload();
@@ -256,11 +258,27 @@ test("next waiting passes over a session of a closed project", async () => {
   app.dispose();
 });
 
+test("next waiting with nothing waiting, and next session with nothing open, say so rather than doing nothing", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  await settle();
+  app.nextSession(1);
+  assert.equal(app.state.toast?.text, "No session is open.");
+  host.addSession(p.id, "Busy", { state: "working" });
+  await app.reload();
+  await settle();
+  app.nextWaiting(1);
+  assert.equal(app.state.toast?.text, "No session is waiting.");
+  assert.equal(app.activeTab(), undefined);
+  app.dispose();
+});
+
 test("the checkout Review shows is the open project's", async () => {
   const host = new FakeHost();
   const a = host.addProject("orchard", "/work/orchard");
   const b = host.addProject("shed", "/work/shed");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   app.switchProject(a.id);
   app.showReview("/work/orchard-wt");
@@ -276,7 +294,7 @@ test("a closed project's session offers to reopen its folder", async () => {
   const p = host.addProject("orchard", "/work/orchard");
   const shut = host.addProject("shut", "/work/shut");
   const s = host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   app.switchProject(p.id);
   await app.transport.call("projects.close", { id: shut.id });
@@ -298,7 +316,7 @@ test("the window follows requests, and its answer stays sent until the host says
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Validate", { state: "working" });
   host.requests.push(request({ id: "r1", sessionId: s.id }));
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   await settle();
   assert.equal(app.state.requests.length, 1);
   await app.answer("r1", { decision: "allow", at: "now" });
@@ -330,7 +348,7 @@ test("notices follow this client's settings, and the browser's says nothing abou
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Secret name", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   let shownCount = 0;
   const notifier: Notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shownCount++, true) };
   app.notifier = notifier;
@@ -366,7 +384,7 @@ test("git status is read again for a session's work in the checkout shown, not f
   const p = host.addProject("orchard", "/work/orchard");
   const here = host.addSession(p.id, "Here", { state: "working" });
   const away = host.addSession(p.id, "Away", { state: "working", checkout: "/work/orchard-wt/side" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   app.store.set({ projectId: p.id, checkout: "" });
   await new Promise((r) => setTimeout(r, 300));

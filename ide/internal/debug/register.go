@@ -16,6 +16,9 @@ func Register(srv *api.Server, g *Debugger) {
 	srv.Handle("debug.startTest", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugStartTestParams) (proto.DebugStarted, error) {
 		return g.StartTest(ctx, p)
 	}))
+	srv.Handle("debug.adapters", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.DebugAdapters, error) {
+		return g.Adapters(), nil
+	}))
 	srv.Handle("debug.stop", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugSessionParams) (proto.Empty, error) {
 		s, err := g.session(p.Session)
 		if err != nil {
@@ -75,6 +78,17 @@ func Register(srv *api.Server, g *Debugger) {
 			return proto.DebugScopes{}, err
 		}
 		return s.scopes(ctx, p.Frame)
+	}))
+	srv.Handle("debug.setVariable", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugSetVariableParams) (proto.DebugVariable, error) {
+		s, err := g.session(p.Session)
+		if err != nil {
+			return proto.DebugVariable{}, err
+		}
+		v, err := s.setVariable(ctx, p)
+		if err == nil {
+			g.d.Record(ctx, "debug set variable", p.Name)
+		}
+		return v, err
 	}))
 	srv.Handle("debug.variables", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DebugVariablesParams) (proto.DebugVariables, error) {
 		s, err := g.session(p.Session)

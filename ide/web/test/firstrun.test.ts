@@ -1,0 +1,140 @@
+// A new user's first steps: what blocks a session and the next step, the
+// empty states that say what to do, and the defaults of the first session.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { deskController } from "./deskapp.ts";
+import { App } from "../src/app/ctx.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { claudeBlocker } from "../src/claude/blocker.ts";
+import { SignInHelp } from "../src/claude/SignIn.tsx";
+import { Stripe } from "../src/app/ToolWindow.tsx";
+import { folderKindText } from "../src/app/EditorArea.tsx";
+import { NewSession } from "../src/sessions/new/NewSession.tsx";
+import { modeHint, notGitText } from "../src/sessions/model.ts";
+import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { statusText } from "../src/settings/claude/model.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+async function desk(t: { after(f: () => unknown): void }, host = new FakeHost(), px = 1440) {
+  const app = deskController(createClient(host.connect), memoryStorage(), px);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects);
+  return { host, app };
+}
+
+test("what blocks a session is said with its fix, and the phone is not offered a sign-in it cannot run", () => {
+  assert.equal(claudeBlocker(undefined, "box"), undefined, "nothing is said while unknown");
+  assert.equal(claudeBlocker({ installed: true, version: "2.1.300", signedIn: true }, "box"), undefined);
+  // Signed in or not is unknown: claude did not say, so nothing blocks.
+  assert.equal(claudeBlocker({ installed: true, version: "2.1.300" }, "box"), undefined);
+  const missing = claudeBlocker({ installed: false }, "box")!;
+  assert.equal(missing.kind, "install");
+  assert.equal(missing.title, "Claude Code isn't installed on box");
+  assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then restart Flockdeck\./);
+  const out = claudeBlocker({ installed: true, version: "2.1.300", signedIn: false }, "box")!;
+  assert.equal(out.title, "Claude Code isn't signed in on box");
+  assert.match(out.text, /Sign in here, or run claude auth login in a terminal on box\./);
+  assert.match(claudeBlocker({ installed: true, signedIn: false }, "box", false)!.text, /Sign in from Flockdeck on the computer/);
+});
+
+test("any key Claude Code signs in with counts as signed in, a project's key only for that project", { timeout: 20000 }, async (t) => {
+  assert.equal(claudeBlocker({ installed: true, version: "2.1.300", signedIn: false, apiKey: true }, "box"), undefined);
+  assert.equal(statusText({ installed: true, version: "2.1.300", signedIn: false, apiKey: true }), "2.1.300, an API key is set");
+  const host = new FakeHost();
+  host.signedIn = false;
+  const keyed = host.addProject("orchard", "/work/orchard");
+  const other = host.addProject("meadow", "/work/meadow");
+  host.keys = [{ name: "ANTHROPIC_API_KEY", projectId: keyed.id, masked: "sk-ant-…9fQ2" }];
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(keyed.id));
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => host.claudeAsked > 0);
+  await settled();
+  assert.equal(view.root.querySelector(".banner"), null, "the project with a key is not blocked");
+  await settled(() => app.switchProject(other.id));
+  await until(() => /Claude Code isn't signed in on build-01/.test(view.root.querySelector(".banner")?.textContent ?? ""));
+  await settled(() => app.switchProject(keyed.id));
+  await until(() => view.root.querySelector(".banner") === null);
+});
+
+test("Done after signing in checks the sign-in, and stays with the steps until Claude Code says it is signed in", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.signedIn = false;
+  const { app } = await desk(t, host);
+  await settled(() => app.signIn());
+  const view = await mount(h(App.Provider, { value: app }, h(SignInHelp, {})));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent!, /runs claude auth login on build-01/);
+  await settled(() => button(view.root, "Done").click());
+  await until(() => /isn't signed in on build-01\. Finish the steps in the terminal/.test(view.root.textContent!));
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "signinHelp")), "the steps stay open");
+  host.signedIn = true;
+  await settled(() => button(view.root, "Done").click());
+  await until(() => !app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "signinHelp" || x.kind === "signin")));
+});
+
+test("with no project, the tool window buttons that need one say Open a project first, and Settings and the terminal work", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, h(Stripe, { side: "left" })));
+  t.after(() => view.unmount());
+  await settled();
+  const stripe = (name: string) => [...view.root.querySelectorAll<HTMLElement>(".stripe")].find((b) => b.getAttribute("aria-label")!.startsWith(name))!;
+  assert.equal(stripe("Files").getAttribute("aria-disabled"), "true");
+  assert.match(stripe("Files").title, /Open a project first/);
+  assert.equal(stripe("Settings").getAttribute("aria-disabled"), null);
+  assert.equal(stripe("Terminal").getAttribute("aria-disabled"), null);
+  // Pressed, it does nothing.
+  const before = app.state.panes;
+  await settled(() => stripe("Files").click());
+  assert.equal(app.state.panes, before);
+});
+
+test("the empty editor says what a new session gets in this folder", () => {
+  assert.equal(folderKindText(undefined, undefined), "", "nothing while the folder is read");
+  assert.equal(folderKindText("nogit", undefined), notGitText);
+  assert.match(folderKindText({}, [{ path: "" }] as never), /its own branch and worktree/);
+  assert.match(folderKindText("nogit", [{ path: "api" }, { path: "web" }] as never), /^This folder holds 2 repositories\./);
+  assert.match(folderKindText("nogit", [{ path: "api" }] as never), /^This folder holds 1 repository\./);
+});
+
+test("New session needs only Start: the options are folded and say what is set, and each permission mode says what it does", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.notGit = true;
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => app.state.status === "nogit");
+  await settled();
+  const options = view.root.querySelector<HTMLDetailsElement>("details.new-options")!;
+  assert.equal(options.open, false);
+  assert.match(options.querySelector("summary")!.textContent!, /Options\s*defaults/);
+  assert.ok(options.querySelector("select"), "model, mode and effort are inside");
+  assert.match(view.root.textContent!, /Optional\. Left empty, Claude starts and waits for you in its terminal\./);
+  assert.ok(view.root.textContent!.includes(notGitText), "a folder that is not a repository says why there is no worktree");
+  for (const m of ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]) assert.ok(modeHint(m), m);
+});
+
+test("on the phone with no project, Sessions says so and its button goes to Start, which offers only the folder to open", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const { app } = await desk(t, new FakeHost(), 390);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => /No project is open on build-01/.test(view.root.textContent!));
+  await settled(() => button(view.root, "Open a project").click());
+  await until(() => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent === "Start");
+  await until(() => !!view.root.querySelector(".open-folder"));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Start session"), "no session form before a project");
+  // Review sends the reader to Start too.
+  await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-tabs button")].find((b) => b.textContent === "Review")!.click());
+  await until(() => /Open a folder of code/.test(view.root.textContent!));
+  await settled(() => button(view.root, "Open a project").click());
+  await until(() => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent === "Start");
+});

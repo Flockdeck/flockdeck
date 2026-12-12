@@ -24,7 +24,7 @@ var (
 	ErrOwnerAtComputer = errors.New("a device paired by email is made an Owner at the computer, after comparing its safety code")
 	// ErrEmailOnInTerminal keeps turning pairing by email on out of the IDE's
 	// own terminals, where a session could run it.
-	ErrEmailOnInTerminal = errors.New("pairing by email is turned on from a terminal outside the IDE, or in Settings; run this over SSH or in a console outside the IDE")
+	ErrEmailOnInTerminal = errors.New("pairing by email is not turned on from Flockdeck's terminals. Run this in a terminal outside Flockdeck or over SSH, or turn it on in Settings")
 	// ErrCodeUnchecked: the code compared is not the device's.
 	ErrCodeUnchecked = errors.New("compare the device's safety code, then make it an Owner")
 )
@@ -87,18 +87,29 @@ func (s *Store) SetEmailPairing(on bool, by string) error {
 // returns once c is done with.
 func (s *Store) ServeEmailPairing(ctx context.Context, c Channel) {
 	defer c.Close()
-	first, cancel := context.WithTimeout(ctx, s.o.SecretTimeout)
-	m, err := readPairing(first, c)
-	cancel()
-	if err != nil || m.Pair == nil || m.Pair.Secret != "" || m.Abort != "" {
+	m, err := s.readEmailPairing(ctx, c)
+	if err == nil && m.Listed != "" && m.Pair == nil && m.Abort == "" {
+		// A device with a pin asks first. While its key is listed, there is
+		// nothing to add.
+		listed := s.keyListed(m.Listed)
+		if send(ctx, c, map[string]any{"listed": listed}) != nil || listed {
+			return
+		}
+		m, err = s.readEmailPairing(ctx, c)
+	}
+	if err != nil || m.Pair == nil || m.Pair.Secret != "" || m.Abort != "" || m.Listed != "" {
 		s.audit.Repeated(Entry{DeviceID: Email, Action: ActionPair, Outcome: "bad_request"})
 		return
 	}
 	reply, err := s.emailPair(c, m)
 	if err != nil {
 		reason := "device_list"
-		if errors.Is(err, errEmailOff) {
+		switch {
+		case errors.Is(err, errEmailOff):
 			reason = "email_pairing_off"
+		case errors.Is(err, ErrFull):
+			// The one refusal the device can do something about.
+			_ = send(ctx, c, map[string]any{"refused": map[string]string{"reason": "full"}})
 		}
 		s.audit.Repeated(Entry{DeviceID: Email, Action: ActionPair, Outcome: reason})
 		return
@@ -109,6 +120,25 @@ func (s *Store) ServeEmailPairing(ctx context.Context, c Channel) {
 		return
 	}
 	_ = send(ctx, c, map[string]any{"verified": map[string]any{"role": proto.RoleWatch}})
+}
+
+// readEmailPairing reads the device's next message, which it has
+// SecretTimeout to send.
+func (s *Store) readEmailPairing(ctx context.Context, c Channel) (pairRequest, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.o.SecretTimeout)
+	defer cancel()
+	return readPairing(ctx, c)
+}
+
+// keyListed reports whether a device with the key of fingerprint, as a
+// device sends it, is listed.
+func (s *Store) keyListed(fingerprint string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.data.Devices, func(d *device) bool {
+		fp := d.keys().Fingerprint()
+		return b64.EncodeToString(fp[:]) == fingerprint
+	})
 }
 
 // emailPair stores the device of c, under the lock, if the setting is on.

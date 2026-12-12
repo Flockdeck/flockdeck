@@ -7,6 +7,7 @@ import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { caretBlinkRate } from "../app/motion.ts";
 import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp, toggleBlockComment, toggleComment } from "@codemirror/commands";
 import { joinLines, toggleCase } from "./textops.ts";
 import { clipLabel, clips, keepClips, pasteText } from "./clips.ts";
@@ -42,7 +43,7 @@ import { formatCode } from "./lsp/format.ts";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
 const highlight = HighlightStyle.define([
-  { tag: [tags.keyword, tags.modifier], color: "#ffffff", fontWeight: "700" },
+  { tag: [tags.keyword, tags.modifier], color: "var(--tx-hi)", fontWeight: "var(--fw-strong)" },
   { tag: [tags.string, tags.regexp], color: "var(--str)" },
   { tag: [tags.comment], color: "var(--com)" },
   { tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.number, tags.link], color: "var(--lk)" },
@@ -59,10 +60,10 @@ const theme = EditorView.theme(
     ".cm-cursor": { borderLeftColor: "var(--tx)" },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--sel)" },
     ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
-    ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
+    ".cm-foldGutter .cm-gutterElement": { padding: "0 var(--s-4)", cursor: "pointer" },
     ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
     ".cm-coverage .cm-gutterElement": { padding: "0 2px 0 0" },
-    ".cm-cover": { display: "inline-block", width: "4px", height: "100%" },
+    ".cm-cover": { display: "inline-block", width: "var(--s-4)", height: "100%" },
     ".cm-cover-covered": { backgroundColor: "var(--ok)" },
     // Half each, as yellow is kept for waiting and decisions.
     ".cm-cover-partial": { background: "linear-gradient(var(--ok) 50%, var(--bad) 50%)" },
@@ -77,7 +78,7 @@ const theme = EditorView.theme(
     ".cm-tests .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
     ".cm-test-run": { color: "var(--ok)", fontSize: "0.75em" },
     ".cm-stopped": { backgroundColor: "var(--sel)", boxShadow: "inset 3px 0 0 var(--y)" },
-    ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 4px" },
+    ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 var(--s-4)" },
   },
   { dark: true },
 );
@@ -236,7 +237,7 @@ function create(box: Box, markers: boolean, stuck: boolean, text = box.current.t
       blameField,
       highlightActiveLine(),
       highlightActiveLineGutter(),
-      drawSelection(),
+      drawSelection({ cursorBlinkRate: caretBlinkRate() }),
       carets,
       growing,
       history(),

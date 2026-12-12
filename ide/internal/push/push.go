@@ -85,6 +85,8 @@ const (
 	waiting kind = iota
 	finished
 	failed
+	// helperDone is a helper finishing: its work is there to review.
+	helperDone
 )
 
 // Service watches the sessions and notifies.
@@ -142,12 +144,12 @@ func (s *Service) SetRelay(r Relay) {
 // Observe is given every event the host broadcasts. It does not wait for the
 // network.
 func (s *Service) Observe(event string, data any) {
-	var id string
+	var id, parent string
 	var state proto.SessionState
 	var code *int
 	switch e := data.(type) {
 	case proto.Session:
-		id, state, code = e.ID, e.State, e.ExitCode
+		id, parent, state, code = e.ID, e.ParentID, e.State, e.ExitCode
 	case proto.SessionExited:
 		id, state, code = e.ID, proto.StateExited, &e.ExitCode
 		if e.Ended {
@@ -170,6 +172,8 @@ func (s *Service) Observe(event string, data any) {
 	switch {
 	case state == proto.StateWaiting:
 		s.notify(waiting, id)
+	case state == proto.StateFinished && parent != "":
+		s.notify(helperDone, id)
 	case state == proto.StateFinished:
 		s.notify(finished, id)
 	case state == proto.StateExited && code != nil && *code != 0:
@@ -178,7 +182,8 @@ func (s *Service) Observe(event string, data any) {
 }
 
 func wants(k proto.PushKinds, what kind) bool {
-	return what == waiting && k.Waiting || what == finished && k.Finished || what == failed && k.Error
+	return what == waiting && k.Waiting || what == finished && k.Finished || what == failed && k.Error ||
+		what == helperDone && (k.HelpersOn() || k.Finished)
 }
 
 // notify has each device that wants this kind told about session. A device
@@ -430,7 +435,7 @@ func Register(srv *api.Server, s *Service) {
 			}
 		}
 		for _, d := range s.devices.PushDevices() {
-			res.Devices = append(res.Devices, proto.PushDevice{ID: d.ID, Name: d.Name, Kinds: d.Sub.Kinds})
+			res.Devices = append(res.Devices, proto.PushDevice{ID: d.ID, Name: d.Name, Kinds: d.Sub.Kinds.Said()})
 		}
 		return res, nil
 	}))

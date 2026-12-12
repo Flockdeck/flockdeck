@@ -16,8 +16,10 @@ import (
 // with branchDiffArgs, or a commit against the working tree with
 // worktreeDiffArgs. Every file is listed with its counts;
 // the patch holds the hunks of the files, in order, that fit in maxMergeDiff
-// bytes, and those after are Cut. Files in Flockdeck's state folder are left
-// out. more says the list stopped at proto.MaxReviewFiles.
+// bytes, and those after are Cut. Generated files, such as lockfiles, are
+// listed without their hunks, which would spend the patch's bytes on lines no
+// one reads. Files in Flockdeck's state folder are left out. more says the
+// list stopped at proto.MaxReviewFiles.
 func reviewDiff(ctx context.Context, dir string, diff []string, span string) (patch string, list []proto.ReviewFile, more bool, err error) {
 	prefix, err := repo(ctx, dir)
 	if err != nil {
@@ -29,15 +31,24 @@ func reviewDiff(ctx context.Context, dir string, diff []string, span string) (pa
 		return "", nil, false, gitFailed(err)
 	}
 	stats := parseNumstat(stat, statCut)
+	var skip []string
+	patched := 0
+	for i := range stats {
+		if stats[i].Generated = generated(stats[i].Path); stats[i].Generated {
+			skip = append(skip, ":(top,exclude,literal)"+stats[i].Path)
+		} else {
+			patched++
+		}
+	}
 	// diff-index writes a patch only when asked.
-	text, cut, err := gitx.ReadOnlyPrefix(ctx, dir, maxMergeDiff, slices.Concat(diff, []string{"--patch", span, "--"})...)
+	text, cut, err := gitx.ReadOnlyPrefix(ctx, dir, maxMergeDiff, slices.Concat(diff, []string{"--patch", span, "--"}, skip)...)
 	if err != nil {
 		return "", nil, false, gitFailed(err)
 	}
 	chunks := fileChunks(text, cut)
 	// Both list the files in the same order; were they ever to differ,
 	// no file's hunks are trusted to be its own.
-	if !cut && len(chunks) != len(stats) {
+	if !cut && len(chunks) != patched {
 		chunks = nil
 	}
 	// The diff names files from the top, so the shield is asked from there:
@@ -45,7 +56,13 @@ func reviewDiff(ctx context.Context, dir string, diff []string, span string) (pa
 	hidden := files.Shielded(topOf(dir, prefix))
 	var b strings.Builder
 	list = []proto.ReviewFile{}
-	for i, f := range stats {
+	next := 0
+	for _, f := range stats {
+		// The patch has a chunk for each file but the generated ones, hidden or not.
+		chunk := next
+		if !f.Generated {
+			next++
+		}
 		if hidden(f.Path) || f.From != "" && hidden(f.From) {
 			continue
 		}
@@ -56,14 +73,39 @@ func reviewDiff(ctx context.Context, dir string, diff []string, span string) (pa
 		if inside {
 			f.Rel = rel
 		}
-		if i < len(chunks) {
-			b.WriteString(chunks[i])
-		} else {
+		switch {
+		case f.Generated:
+		case chunk < len(chunks):
+			b.WriteString(chunks[chunk])
+		default:
 			f.Cut = true
 		}
 		list = append(list, f)
 	}
 	return b.String(), list, statCut, nil
+}
+
+// lockfiles are written by package managers, from what their manifests say.
+var lockfiles = map[string]bool{
+	"package-lock.json": true, "npm-shrinkwrap.json": true, "yarn.lock": true, "pnpm-lock.yaml": true, "bun.lockb": true, "bun.lock": true,
+	"go.sum": true, "Cargo.lock": true, "poetry.lock": true, "Pipfile.lock": true, "uv.lock": true, "Gemfile.lock": true,
+	"composer.lock": true, "packages.lock.json": true, "flake.lock": true, "Package.resolved": true, "pubspec.lock": true, "mix.lock": true,
+}
+
+// generated reports whether path names a file a program writes and a review
+// need not read line by line: a lockfile, minified code, a source map, or
+// code generated from protocol buffers.
+func generated(path string) bool {
+	name := path[strings.LastIndexByte(path, '/')+1:]
+	if lockfiles[name] {
+		return true
+	}
+	for _, end := range []string{".min.js", ".min.css", ".js.map", ".css.map", ".pb.go", "_pb2.py"} {
+		if strings.HasSuffix(name, end) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseNumstat reads git diff --numstat -z: "added\tremoved\tpath\0", or for a

@@ -1,10 +1,11 @@
 // The CLI itself, with a row of keys and a field to type in.
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
-import { end, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
+import { end, pin, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import { sizedElsewhereText } from "../../term/fit.ts";
@@ -13,7 +14,8 @@ import { openCount } from "../cards/model.ts";
 import { Controls, Latest } from "./Controls.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 
-export function PhoneTerminal(p: { session: Session }) {
+/** notice: what goes between the terminal and its keys, such as the way to a card that arrived. */
+export function PhoneTerminal(p: { session: Session; notice?: ComponentChildren }) {
   const app = useApp();
   const { conn, everConnected, requests } = useAppPick("conn", "everConnected", "requests");
   const box = useRef<HTMLDivElement>(null);
@@ -50,11 +52,14 @@ export function PhoneTerminal(p: { session: Session }) {
         </OwnerButton>
       )}
       <OwnerButton variant="link" onClick={() => rename(app, p.session)}>
-        Rename
+        Rename...
+      </OwnerButton>
+      <OwnerButton variant="link" onClick={() => pin(app, p.session)}>
+        {p.session.pinned ? "Unpin" : "Pin to top"}
       </OwnerButton>
       {!whyNoEnd(p.session) && (
         <OwnerButton variant="link" onClick={() => end(app, p.session)}>
-          End session
+          End session...
         </OwnerButton>
       )}
     </>
@@ -66,7 +71,7 @@ export function PhoneTerminal(p: { session: Session }) {
       {asking && timedOut && <p class="phone-term-expired">The card timed out after 10 minutes. Claude is still asking here.</p>}
       {p.session.state === "exited" && id && !app.watchOnly && (
         <div class="phone-term-ended">
-          <span>This session has exited.</span>
+          <span>Claude exited. The conversation is saved.</span>
           <Button onClick={() => restart(app, p.session)}>Resume</Button>
         </div>
       )}
@@ -86,6 +91,7 @@ export function PhoneTerminal(p: { session: Session }) {
           {!app.watchOnly && <Button onClick={() => restart(app, p.session)}>Resume</Button>}
         </div>
       )}
+      {p.notice}
       {held && id ? (
         <Controls
           t={held}

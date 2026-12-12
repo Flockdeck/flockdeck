@@ -942,6 +942,14 @@ func TestApplyPutsTheCompanionInPlaceToo(t *testing.T) {
 // the update stays staged for the next attempt.
 func TestApplyNeverLeavesAHalfUpdatedPair(t *testing.T) {
 	companion := withCompanion(t)
+	t.Run("moving the old one aside", func(t *testing.T) { halfUpdatedPair(t, companion) })
+	t.Run("renaming over the old one", func(t *testing.T) {
+		overRunning(t)
+		halfUpdatedPair(t, companion)
+	})
+}
+
+func halfUpdatedPair(t *testing.T, companion string) {
 	dir, install := t.TempDir(), t.TempDir()
 	exe, window := filepath.Join(install, binaryName), filepath.Join(install, companion)
 	for path, body := range map[string]string{exe: "the old program", window: "the old window"} {
@@ -1141,5 +1149,64 @@ func TestConcurrentStagesLeaveARecordThatMatchesTheBinary(t *testing.T) {
 		if (p.Notes == "A") != (string(got) == "program A") {
 			t.Fatalf("record has notes %q but the staged binary is %q", p.Notes, got)
 		}
+	}
+}
+
+// overRunning has the updater rename straight over a running program, as it
+// does everywhere but Windows, for the test.
+func overRunning(t *testing.T) {
+	t.Helper()
+	old := renamesOverRunning
+	renamesOverRunning = true
+	t.Cleanup(func() { renamesOverRunning = old })
+}
+
+// checkEachRename runs check before and after every rename the updater makes.
+func checkEachRename(t *testing.T, check func(step string)) {
+	t.Helper()
+	old := rename
+	rename = func(src, dst string) error {
+		check("before renaming " + filepath.Base(src))
+		err := old(src, dst)
+		check("after renaming " + filepath.Base(src))
+		return err
+	}
+	t.Cleanup(func() { rename = old })
+}
+
+// Where a rename can replace a running program, the program's name and the
+// window's always hold one whole program: a crash or a power cut at any
+// moment of an update leaves the old one or the new one, never nothing to
+// start.
+func TestApplyNeverLeavesTheProgramsNameEmpty(t *testing.T) {
+	companion := withCompanion(t)
+	overRunning(t)
+	dir, install := t.TempDir(), t.TempDir()
+	exe, window := filepath.Join(install, binaryName), filepath.Join(install, companion)
+	for path, body := range map[string]string{exe: "the old program", window: "the old window"} {
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stageWithCompanion(t, dir, companion)
+	checkEachRename(t, func(step string) {
+		for _, p := range []string{exe, window} {
+			if _, err := os.Stat(p); err != nil {
+				t.Errorf("%s was not there %s", filepath.Base(p), step)
+			}
+		}
+	})
+
+	if err := Apply(dir, exe); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	for path, want := range map[string]string{exe: "the new program", window: "the new window"} {
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Errorf("%s = %q, want %q", filepath.Base(path), got, want)
+		}
+	}
+	Sweep(exe)
+	if left, _ := filepath.Glob(filepath.Join(install, "*.old*")); len(left) > 0 {
+		t.Errorf("Sweep left %v", left)
 	}
 }

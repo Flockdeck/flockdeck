@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -29,6 +30,10 @@ const (
 	// repoRescan is how often a project folder is looked through again for
 	// repositories that came or went.
 	repoRescan = 15 * time.Second
+	// maxRepoRescan is the longest a project folder in which no repository
+	// was found waits to be looked through again: the wait doubles from
+	// repoRescan each time nothing is found.
+	maxRepoRescan = 4 * time.Minute
 )
 
 type refStamp struct {
@@ -47,6 +52,8 @@ type refProject struct {
 	root  string
 	repos []proto.Repo
 	found time.Time // when repos was last looked for
+	// wait is how long Poll leaves the folder before looking again.
+	wait  time.Duration
 	trees map[string]*refTree
 }
 
@@ -61,6 +68,22 @@ func (x *refProject) due(now time.Time) bool {
 	return now.Sub(x.found) >= repoRescan
 }
 
+// pollDue is due for Poll, which looks through a folder in which no
+// repository was found less and less often, up to maxRepoRescan apart. A
+// request (Track) still looks every repoRescan.
+func (x *refProject) pollDue(now time.Time) bool {
+	return x.due(now) && now.Sub(x.found) >= x.wait
+}
+
+// nextWait is how long Poll waits before looking through a folder again
+// after finding repos there, when it waited was before.
+func nextWait(repos []proto.Repo, was time.Duration) time.Duration {
+	if len(repos) > 0 {
+		return repoRescan
+	}
+	return min(max(was, repoRescan)*2, maxRepoRescan)
+}
+
 // stillOneRepo says whether the project is one repository and that
 // repository is still there.
 func (x *refProject) stillOneRepo() bool {
@@ -72,7 +95,8 @@ func (x *refProject) stillOneRepo() bool {
 }
 
 // RefWatcher reports a repository whose branches or checked-out commits
-// changed, and a project whose set of repositories changed.
+// changed, and a project whose set of repositories, or the branch one of
+// them has checked out, changed.
 type RefWatcher struct {
 	notify      func(proto.CheckoutParams)
 	notifyRepos func(projectID string)
@@ -111,24 +135,23 @@ func (w *RefWatcher) Track(projectID, root string) []proto.Repo {
 	if !have && full {
 		return repos
 	}
-	w.update(projectID, root, repos)
+	w.update(projectID, root, repos, x)
 	return repos
 }
 
 // update puts repos in place as projectID's, keeping the ref files of each
 // repository it already had, and returns the project as it is now and
-// whether the set changed.
-func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) (*refProject, bool) {
+// whether the set changed. old is the project as the caller found it before
+// reading repos, nil for one not tracked. It returns nil for a project
+// forgotten since, or a new one past maxRefProjects.
+func (w *RefWatcher) update(projectID, root string, repos []proto.Repo, old *refProject) (*refProject, bool) {
 	trees := map[string]*refTree{}
-	w.mu.Lock()
-	old := w.projects[projectID]
-	w.mu.Unlock()
 	for _, r := range repos {
 		if old != nil && old.root == root && old.trees[r.Path] != nil {
 			trees[r.Path] = old.trees[r.Path]
 			continue
 		}
-		common, err := gitx.CommonDir(filepath.Join(root, filepath.FromSlash(r.Path)))
+		common, err := commonDir(filepath.Join(root, filepath.FromSlash(r.Path)))
 		if err != nil {
 			continue
 		}
@@ -136,9 +159,38 @@ func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) (*refPro
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	x := &refProject{root: root, repos: repos, found: w.now(), trees: trees}
+	// The lock was let go while the repositories were read: a project
+	// forgotten meanwhile stays forgotten, and one added meanwhile counts
+	// against the limit.
+	if _, tracked := w.projects[projectID]; !tracked && (old != nil || len(w.projects) >= maxRefProjects) {
+		return nil, false
+	}
+	was := time.Duration(0)
+	if old != nil && len(old.repos) == 0 {
+		was = old.wait
+	}
+	x := &refProject{root: root, repos: repos, found: w.now(), wait: nextWait(repos, was), trees: trees}
 	w.projects[projectID] = x
 	return x, old != nil && !slices.EqualFunc(old.repos, repos, func(a, b proto.Repo) bool { return a.Path == b.Path })
+}
+
+// commonDir is where the repository at dir keeps its branches. A repository
+// of a folder of them has a .git folder of its own, which is that place, and
+// is read without git: opening a folder of 30 repositories ran git 30 times
+// for it, one after another. Anything else, such as a folder inside a
+// repository or a linked worktree, is asked of git.
+func commonDir(dir string) (string, error) {
+	g := filepath.Join(dir, ".git")
+	if fi, err := os.Lstat(g); err == nil && fi.IsDir() {
+		if _, err := os.Lstat(filepath.Join(g, "commondir")); errors.Is(err, fs.ErrNotExist) {
+			// Spelled as git spells it, with its links resolved.
+			if real, err := filepath.EvalSymlinks(g); err == nil {
+				g = real
+			}
+			return filepath.Clean(g), nil
+		}
+	}
+	return gitx.CommonDir(dir)
 }
 
 // Forget stops watching a project.
@@ -169,22 +221,34 @@ func (w *RefWatcher) Poll() {
 	var moved []proto.CheckoutParams
 	var regrouped []string
 	for id, x := range projects {
-		if x.due(w.now()) {
+		if x.pollDue(w.now()) {
 			var changed bool
-			if x, changed = w.update(id, x.root, w.find(x.root)); changed {
+			if x, changed = w.update(id, x.root, w.find(x.root), x); changed {
 				regrouped = append(regrouped, id)
+			}
+			if x == nil {
+				continue // forgotten while it was looked through
 			}
 		}
 		// The repositories the project has now: one that went is reported
 		// by vcs.repos alone.
+		switched := false
 		for repo, t := range x.trees {
 			now := refFiles(t.common)
 			w.mu.Lock()
-			if !sameRefs(t.files, now) {
-				moved = append(moved, changedRepo(id, x.root, repo))
-			}
+			same := sameRefs(t.files, now)
 			t.files = now
 			w.mu.Unlock()
+			if same {
+				continue
+			}
+			moved = append(moved, changedRepo(id, x.root, repo))
+			if w.rebranch(x, repo) {
+				switched = true
+			}
+		}
+		if switched && !slices.Contains(regrouped, id) {
+			regrouped = append(regrouped, id)
 		}
 	}
 	for _, id := range regrouped {
@@ -193,6 +257,22 @@ func (w *RefWatcher) Poll() {
 	for _, r := range moved {
 		w.notify(r)
 	}
+}
+
+// rebranch reads again the branch of repository repo of project x, whose
+// refs moved, from its HEAD file, and says whether it is another one now.
+func (w *RefWatcher) rebranch(x *refProject, repo string) bool {
+	branch := files.HeadBranch(filepath.Join(x.root, filepath.FromSlash(repo)))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	i := slices.IndexFunc(x.repos, func(r proto.Repo) bool { return r.Path == repo })
+	if i < 0 || x.repos[i].Branch == branch {
+		return false
+	}
+	// Copied, as Track hands out clones of the list it replaces.
+	x.repos = slices.Clone(x.repos)
+	x.repos[i].Branch = branch
+	return true
 }
 
 // changedRepo is what vcs.changed says for repository repo of the project

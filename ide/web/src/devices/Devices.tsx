@@ -1,5 +1,6 @@
 // The device list: read, rename, verify, change roles, revoke and pair. The
 // dialogs are shared with the phone companion's More tab.
+import { Loading } from "../app/bits.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Device } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
@@ -9,7 +10,7 @@ import { Banner, Button, Dialog, Input, Placeholder, ErrorText, Switch } from ".
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { cascade, compareThenOwner, deviceName, dismiss, emailPairingText, noticeText, ownerAtComputer, ownerOnly, turnOnAtComputer, unseen, who } from "./model.ts";
+import { cascade, compareThenOwner, deviceName, emailPairingText, ownerAtComputer, ownerOnly, turnOnAtComputer, who } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 
 export type Asked =
@@ -139,12 +140,12 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
     return (
       <Dialog
         key="lower"
-        title={`Make "${deviceName(d)}" watch only?`}
+        title={`Make "${deviceName(d)}" a Watch device?`}
         onCancel={cancel}
         actions={
           <>
             <Button variant="danger" busyLabel={busy ? "Changing..." : undefined} onClick={() => void lower()}>
-              Make watch only
+              Make Watch
             </Button>
             <Button initialFocus onClick={cancel}>
               Cancel
@@ -152,7 +153,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
           </>
         }
       >
-        <div>It disconnects and reconnects as watch only.</div>
+        <div>It disconnects and reconnects as a Watch device.</div>
         {d.id === devs.list?.self && <div>This is the device you are using.</div>}
         {failed}
       </Dialog>
@@ -208,14 +209,14 @@ export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a:
           disabledReason={byEmail && remote ? ownerAtComputer : undefined}
           onClick={() => onAsk({ kind: d.role === "owner" ? "lower" : "owner", device: d })}
         >
-          {d.role === "owner" ? "Make watch only" : byEmail ? compareThenOwner : "Make owner"}
+          {d.role === "owner" ? "Make Watch..." : byEmail ? `${compareThenOwner}...` : "Make Owner..."}
         </Button>
       )}
       <Button small onClick={() => onAsk({ kind: "rename", device: d, name: deviceName(d) })}>
-        Rename
+        Rename...
       </Button>
       <Button small variant="danger" onClick={() => onAsk({ kind: "revoke", device: d })}>
-        Revoke
+        Revoke...
       </Button>
     </>
   );
@@ -228,7 +229,7 @@ export function Devices({ onClose }: { onClose: () => void }) {
   if (asked) return <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />;
 
   return (
-    <Dialog key="list" title="Devices" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
+    <Dialog key="list" wide title="Devices" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
       <DeviceTable devs={devs} onAsk={setAsked} />
     </Dialog>
   );
@@ -266,11 +267,9 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
       {list && <EmailPairing on={list.emailPairing} owner={owner} onChanged={() => void devs.load()} />}
       <AfterRevoke devs={devs} onRevoke={(device) => onAsk({ kind: "revoke", device })} />
       {!list ? (
-        !error && <Placeholder>Loading...</Placeholder>
+        !error && <Loading text="Loading..." />
       ) : devices.length === 0 ? (
-        <Placeholder>
-          No paired devices. Run <code>flockdeck remote pair</code> on this computer.
-        </Placeholder>
+        <Placeholder>No paired devices. Pair your phone to answer Claude and review changes from it.</Placeholder>
       ) : (
         <table class="table">
           <thead>
@@ -315,7 +314,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
           </tbody>
         </table>
       )}
-      {owner && devices.length > 0 && <p class="muted">Verifying a device or making it an owner asks you to confirm.</p>}
+      {owner && devices.length > 0 && <p class="muted">Verifying a device or making it an Owner asks you to confirm.</p>}
     </div>
   );
 }
@@ -336,41 +335,5 @@ function EmailPairing({ on, owner, onChanged }: { on: boolean; owner: boolean; o
       <span class="muted">{emailPairingText(on, app.machine)}</span>
       {saving.error && <ErrorText>{saving.error}</ErrorText>}
     </div>
-  );
-}
-
-/** The notices of ide/docs/channel.md section 6.5, and the way to the list. */
-export function DevicesButton() {
-  const app = useApp();
-  const [open, setOpen] = useState(false);
-  // A host without remote has no list, so a failed read shows nothing.
-  const read = useLoad(
-    () => app.transport.call("devices.list", {}).then((r) => ({ all: unseen(r.notices ?? [], app.storage), devices: r.devices ?? [] })),
-    [],
-    { follow: (again) => [app.transport.on("device.changed", again)] },
-  );
-  const notices = read.value ?? { all: [], devices: [] };
-  const first = notices.all[0];
-  return (
-    <>
-      {first && (
-        <span class="status-item is-waiting" role="status">
-          {noticeText(first, notices.devices)}{" "}
-          <Button
-            variant="link"
-            onClick={() => {
-              dismiss(first.id, app.storage);
-              read.set({ ...notices, all: notices.all.slice(1) });
-            }}
-          >
-            Dismiss
-          </Button>
-        </span>
-      )}
-      <button type="button" class="status-item" onClick={() => setOpen(true)}>
-        Devices
-      </button>
-      {open && <Devices onClose={() => setOpen(false)} />}
-    </>
   );
 }

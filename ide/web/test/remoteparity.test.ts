@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -61,7 +61,7 @@ async function phoneWithSession(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "one\n", "src/b.ts": "b\n" });
   const s = host.addSession(p.id, "Moves", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.sessions?.length);
   await settled(() => app.switchProject(p.id));
@@ -100,7 +100,7 @@ test("the phone's More lists the recent notices, and one about a session opens i
   app.store.set({ toast: { title: "Flockdeck", text: "Moves is waiting", sessionId: s.id, waiting: true } });
   const opened: string[] = [];
   app.onNotificationClick = (id) => void opened.push(id);
-  const view = await mount(h(App.Provider, { value: app }, h(More, {})));
+  const view = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
   t.after(() => view.unmount());
   const item = view.root.querySelector<HTMLButtonElement>(".recent-notices-list button");
   assert.equal(item?.textContent, "Moves is waiting");

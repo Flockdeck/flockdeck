@@ -1,24 +1,28 @@
 // The window: toolbar, stripe, the dock areas around the editor groups, the
 // floating panes and status bar.
-import { useEffect } from "preact/hooks";
-import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
-import { cycleRegion, escapesToEditor, focusEditor, toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
+import { useEffect, useState } from "preact/hooks";
+import { Announce, Button, Chip, Logo } from "../controls/index.ts";
+import { escapesToEditor, focusEditor } from "./dockfocus.ts";
+import { perform } from "./perform.ts";
+import { useDesktopApp } from "./desktopBridge.ts";
 import { Loading, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
-import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
+import { Announcer } from "./announce.tsx";
+import { Desk } from "../desk/desk.ts";
+import { TestsSaid } from "../testing/said.tsx";
+import { WhatsNewNotice } from "../whatsnew/WhatsNew.tsx";
+import { actionFor, doubleShift, focusOf } from "./shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
 import { EditorArea } from "./EditorArea.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import { Stripe } from "./ToolWindow.tsx";
-import { fileKey } from "../files/buffers.ts";
-import { DebugKeys } from "../debug/DebugDock.tsx";
+import { DebugKeys } from "../debug/keys.tsx";
 import { DockArea, DropTargets, Floats, PaneLayer } from "../dock/Panes.tsx";
 import { FirstOpen } from "../projects/ProjectsTab.tsx";
-import { CommandBox, goToLine } from "../search/CommandBox.tsx";
+import { CommandBox } from "../search/CommandBox.tsx";
 import { inDesktopWindow } from "../devices/model.ts";
-import { findQuery } from "../search/search.ts";
 import { Offline } from "../devices/Offline.tsx";
 import { RemoteChip, Sealed, ViewOnly } from "../devices/Remote.tsx";
 import { checkoutName } from "../sessions/model.ts";
@@ -41,8 +45,7 @@ function useShortcuts() {
         return;
       }
       const target = e.target as HTMLElement;
-      const focus: Focus = target.closest?.(".term") ? "terminal" : target.closest?.("[data-editor]") ? "editor" : "other";
-      const action = actionFor(e, focus, mac, changedOn(app.state.settings, mac), desktopWindow);
+      const action = actionFor(e, focusOf(target), mac, changedOn(app.state.settings, mac), desktopWindow);
       if (!action) return;
       // Overlays and fields handle their own Esc.
       if (action.type === "escape") {
@@ -54,38 +57,7 @@ function useShortcuts() {
       if (app.state.dialog || app.state.conn.status !== "connected") return void e.preventDefault();
       e.preventDefault();
       e.stopPropagation();
-      if (action.type === "commandBox") {
-        const query = action.chip === "Text in files" ? findQuery(window.getSelection()?.toString() ?? "") : undefined;
-        app.store.set({ command: { chip: action.chip, query } });
-      }
-      else if (action.type === "dock") void toggleDockWithFocus(app);
-      else if (action.type === "problems") app.toggleDockView("problems");
-      else if (action.type === "waiting") app.nextWaiting(action.step);
-      else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
-      else if (action.type === "region") cycleRegion(action.step);
-      else if (action.type === "selectInFiles") {
-        const tab = app.activeTab();
-        if (tab?.kind === "file") app.selectInFiles(tab);
-      }
-      else if (action.type === "goToLine") {
-        if (app.activeTab()?.kind === "file") goToLine(app);
-      }
-      else if (action.type === "settings") app.openSettings();
-      else if (action.type === "rerun") void app.runs.rerun();
-      else if (action.type === "runToCursor") void app.debug.runToCursor();
-      else if (action.type === "evaluate") app.debug.askEvaluate(window.getSelection()?.toString() ?? "");
-      else if (action.type === "go") app.nav.go(action.step);
-      else if (action.type === "toggleBookmark") app.nav.toggleBookmark();
-      else if (action.type === "mnemonicBookmark") app.askBookmarkMnemonic();
-      else if (action.type === "replace") {
-        if (!app.readOnly) app.open({ kind: "replace" });
-      }
-      else if (action.type === "save") {
-        const tab = app.activeTab();
-        // A conflict is saved by its own buttons, which also mark it resolved.
-        if (tab?.kind === "file" || tab?.kind === "compareFiles") void app.save(fileKey(app.fileRef(tab)));
-      } else if (action.tool === "worktrees") worktreesShortcut(app);
-      else toolShortcut(app, action.tool);
+      perform(app, action);
     };
     const onPointer = () => twice.click();
     window.addEventListener("keydown", onKey, true);
@@ -104,6 +76,8 @@ function Toolbar() {
   const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
   const branch = useSelect(app.store, (s) => (typeof s.status === "object" ? s.status.checkout.branch : undefined));
   const menu = useMenu();
+  // Which chip's menu is open, for its aria-expanded.
+  const [picked, setPicked] = useState<"project" | "branch">();
   const project = app.project;
   const keys = useKeys();
   const projectMenu = (): MenuItem[] => [
@@ -112,15 +86,15 @@ function Toolbar() {
       const hint = p.id === projectId ? "current" : n ? plural(n, "session") : undefined;
       return { label: p.name, hint, run: () => app.switchProject(p.id) };
     }),
-    { label: "Open folder...", run: () => app.open({ kind: "projects" }), separated: true },
-    { label: "Team and roles...", run: () => app.open({ kind: "team" }) },
-    { label: "Claude and API keys...", run: () => app.openSettings("claude") },
+    { label: "Projects", run: () => app.open({ kind: "projects" }), separated: true },
+    { label: "Team and roles", run: () => app.open({ kind: "team" }) },
+    { label: "Claude and API keys", run: () => app.openSettings("claude") },
   ];
   const branchMenu = () =>
     branch !== undefined
       ? [
           { label: `${app.project?.name} (project folder)`, run: () => app.setCheckout("") },
-          { label: "Worktrees...", run: () => app.open({ kind: "trees" }) },
+          { label: "Worktrees", run: () => app.open({ kind: "trees" }) },
           // Other checkouts are the ones sessions work in. It never runs git checkout.
           ...[...new Set((app.state.sessions ?? []).filter((s) => s.projectId === projectId && s.checkout && s.checkout !== project?.root).map((s) => s.checkout))].map(
             (path) => ({ label: checkoutName({ checkout: path }), run: () => app.setCheckout(path) }),
@@ -132,16 +106,16 @@ function Toolbar() {
       <Logo />
       <h1 class="sr">Flockdeck</h1>
       {project && (
-        <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, projectMenu())}>
-          <Chip title={project.name} label={`Project ${project.name}`} menu>
+        <span class="toolbar-pick" onClickCapture={(e) => (setPicked("project"), menu.open(e, projectMenu()))}>
+          <Chip title={project.name} label={`Project ${project.name}`} menu expanded={menu.isOpen && picked === "project"}>
             <b class="ellipsis">{project.name}</b> ▾
           </Chip>
         </span>
       )}
       {!project && <Chip>No project</Chip>}
       {branch !== undefined && (
-        <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, branchMenu())}>
-          <Chip title={visible(branch)} label={`Branch ${visible(branch)}`} menu>
+        <span class="toolbar-pick" onClickCapture={(e) => (setPicked("branch"), menu.open(e, branchMenu()))}>
+          <Chip title={visible(branch)} label={`Branch ${visible(branch)}`} menu expanded={menu.isOpen && picked === "branch"}>
             <span class="ellipsis">{visible(branch)}</span> ▾
           </Chip>
         </span>
@@ -164,10 +138,18 @@ function Toolbar() {
   );
 }
 
+/** The desktop window. Its models (src/desk) come with its code and are attached as it first draws. */
 export function Shell() {
+  const app = useApp();
+  useState(() => app.attachDesk((host) => new Desk(host)));
+  return <DeskWindow />;
+}
+
+function DeskWindow() {
   const app = useApp();
   const { conn, everConnected, projects, command, projectId, layout } = useAppPick("conn", "everConnected", "projects", "command", "projectId", "layout");
   useShortcuts();
+  useDesktopApp();
 
   // A window that was connected stays, with its unsaved text, under a dialog.
   if (conn.status === "unauthorized" && !everConnected) {
@@ -216,7 +198,7 @@ export function Shell() {
             {!none && <DockArea area="left" />}
             {!projects ? (
               <main class="groups">
-                <Placeholder>Loading...</Placeholder>
+                <Loading text="Loading..." />
               </main>
             ) : none && !hostTab && !signingIn ? (
               <main class="groups">
@@ -241,6 +223,9 @@ export function Shell() {
       <Dialogs />
       <Disconnected />
       <Toast />
+      <Announcer />
+      <TestsSaid />
+      <WhatsNewNotice />
       <DebugKeys />
     </div>
   );
@@ -249,5 +234,5 @@ export function Shell() {
 /** What a bookmark key did, for a screen reader. It stays on the page so that each new text is read. */
 function NavSaid() {
   const app = useApp();
-  return <Announce text={useStore(app.nav.store).said} />;
+  return <Announce text={useStore(app.desk.nav.store).said} />;
 }

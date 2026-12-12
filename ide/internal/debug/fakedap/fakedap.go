@@ -2,7 +2,8 @@
 // walks the lines of one file, stopping at breakpoints, as a program running
 // top to bottom would. Step into enters a function "inner" at line 1 of the
 // same file, and step out returns to the line after the call. Its variables
-// are fixed: n, a slice items of 250 ints, and a struct opts with a Port. A
+// are n, a slice items of 250 ints, and a struct opts with a Port; n can be
+// set to a number, and nothing else can. A
 // breakpoint past the last line cannot be placed, and Moves moves a line, as
 // an adapter moves one to the next statement. Watches know n and items.
 //
@@ -11,6 +12,11 @@
 // taken. A hit count is "N" or "== N", ">= N" or "% N". A logpoint writes its
 // message as output, with {n} replaced by n. There are two threads, main and
 // worker; a pause stops the one named.
+//
+// With Parent set, it is instead the launch's own session of an adapter that
+// debugs in child sessions, as js-debug does: its launch asks the client for
+// one child session, and it runs nothing itself. Its client then connects
+// again, to another fake, whose Exited ends the parent.
 package fakedap
 
 import (
@@ -30,15 +36,33 @@ type Adapter struct {
 	Lines  int
 	Moves  map[int]int
 	Repeat int
+	// Parent makes the fake a launch's own session; see the package.
+	Parent bool
+	// Exited is called once the program has ended.
+	Exited func()
+	// BindLate answers each breakpoint it takes as not yet verified, and
+	// says it is in a breakpoint event at configurationDone, as js-debug
+	// does for a script that has not loaded yet.
+	BindLate bool
+	// ZeroFrames numbers the frames of a stack from 0, as js-debug does;
+	// otherwise they start at 1.
+	ZeroFrames bool
+	// NoLaunch answers initialize and never the launch, as an adapter
+	// that hangs at its start does.
+	NoLaunch bool
 
 	mu       sync.Mutex
 	requests []Request
+	answers  []Request
 	w        io.Writer
 	wmu      sync.Mutex
 	seq      int
 	breaks   []breakpoint
 	frames   []frame // innermost last
 	pass     int
+	n        string // the value of n, once set
+	ids      int    // the last breakpoint id given
+	late     []map[string]any
 }
 
 type breakpoint struct {
@@ -96,6 +120,14 @@ type message struct {
 	Event      string          `json:"event,omitempty"`
 }
 
+// Answers is the client's responses to the fake's own requests, by command,
+// with success as the argument "success".
+func (a *Adapter) Answers() []Request {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.answers)
+}
+
 // Requests is what the fake was sent so far.
 func (a *Adapter) Requests() []Request {
 	a.mu.Lock()
@@ -130,6 +162,12 @@ func (a *Adapter) Serve(conn io.ReadWriteCloser) {
 		}
 		var args map[string]any
 		_ = json.Unmarshal(m.Arguments, &args)
+		if m.Type == "response" {
+			a.mu.Lock()
+			a.answers = append(a.answers, Request{m.Command, map[string]any{"success": m.Success}})
+			a.mu.Unlock()
+			continue
+		}
 		a.mu.Lock()
 		a.requests = append(a.requests, Request{m.Command, args})
 		a.mu.Unlock()
@@ -167,9 +205,15 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 	case "initialize":
 		a.reply(m, map[string]any{"supportsConfigurationDoneRequest": true})
 	case "launch":
+		if a.NoLaunch {
+			return true
+		}
 		a.frames = []frame{{"main.main", 1}}
 		a.reply(m, nil)
 		a.event("initialized", nil)
+		if a.Parent {
+			a.send(message{Type: "request", Command: "startDebugging", Arguments: json.RawMessage(`{"request":"launch","configuration":{"type":"pwa-node","name":"server.js","__pendingTargetId":"t1"}}`)})
+		}
 	case "setBreakpoints":
 		a.breaks = nil
 		var verified []map[string]any
@@ -192,13 +236,25 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 				continue
 			}
 			a.breaks = append(a.breaks, bp)
-			verified = append(verified, map[string]any{"verified": true, "line": bp.line})
+			a.ids++
+			if a.BindLate {
+				verified = append(verified, map[string]any{"id": a.ids, "verified": false, "line": bp.line, "message": "not yet loaded"})
+				a.late = append(a.late, map[string]any{"id": a.ids, "verified": true, "line": bp.line})
+				continue
+			}
+			verified = append(verified, map[string]any{"id": a.ids, "verified": true, "line": bp.line})
 		}
 		slices.SortFunc(a.breaks, func(x, y breakpoint) int { return x.line - y.line })
 		a.reply(m, map[string]any{"breakpoints": verified})
 	case "configurationDone":
 		a.reply(m, nil)
-		a.runFrom(1)
+		for _, bp := range a.late {
+			a.event("breakpoint", map[string]any{"reason": "changed", "breakpoint": bp})
+		}
+		a.late = nil
+		if !a.Parent {
+			a.runFrom(1)
+		}
 	case "continue":
 		a.reply(m, map[string]any{"allThreadsContinued": true})
 		a.runFrom(a.top().line + 1)
@@ -221,7 +277,7 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 	case "evaluate":
 		switch args["expression"] {
 		case "n":
-			a.reply(m, map[string]any{"result": "3", "type": "int"})
+			a.reply(m, map[string]any{"result": a.valueOfN(), "type": "int"})
 		case "items":
 			a.reply(m, map[string]any{"result": "[]int len: 250", "type": "[]int", "variablesReference": 2000, "indexedVariables": 250})
 		default:
@@ -231,9 +287,13 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		a.reply(m, map[string]any{"threads": []any{map[string]any{"id": 1, "name": "main"}, map[string]any{"id": 2, "name": "worker"}}})
 	case "stackTrace":
 		var frames []any
+		first := 1
+		if a.ZeroFrames {
+			first = 0
+		}
 		for i := len(a.frames) - 1; i >= 0; i-- {
 			f := a.frames[i]
-			frames = append(frames, map[string]any{"id": len(a.frames) - i, "name": f.name, "line": f.line, "column": 1, "source": map[string]any{"name": "main.go", "path": a.Path}})
+			frames = append(frames, map[string]any{"id": len(a.frames) - 1 - i + first, "name": f.name, "line": f.line, "column": 1, "source": map[string]any{"name": "main.go", "path": a.Path}})
 		}
 		frames = append(frames, map[string]any{"id": 99, "name": "runtime.main", "line": 250, "column": 1, "source": map[string]any{"name": "proc.go", "path": "/usr/local/go/src/runtime/proc.go"}})
 		if levels := num(args["levels"]); levels > 0 && levels < len(frames) {
@@ -243,7 +303,15 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 	case "scopes":
 		a.reply(m, map[string]any{"scopes": []any{map[string]any{"name": "Locals", "variablesReference": 1000 + num(args["frameId"])}}})
 	case "variables":
-		a.reply(m, map[string]any{"variables": variables(num(args["variablesReference"]), num(args["start"]), num(args["count"]))})
+		a.reply(m, map[string]any{"variables": variables(num(args["variablesReference"]), num(args["start"]), num(args["count"]), a.valueOfN())})
+	case "setVariable":
+		ref, name, value := num(args["variablesReference"]), fmt.Sprint(args["name"]), fmt.Sprint(args["value"])
+		if _, err := strconv.Atoi(value); err != nil || name != "n" || ref < 1000 || ref >= 2000 {
+			a.send(message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "cannot set " + name + " to " + value})
+			break
+		}
+		a.n = value
+		a.reply(m, map[string]any{"value": value, "type": "int"})
 	case "disconnect":
 		a.reply(m, nil)
 		return false
@@ -253,7 +321,15 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 	return true
 }
 
-func variables(ref, start, count int) []any {
+// valueOfN is n's value: 3 until it is set.
+func (a *Adapter) valueOfN() string {
+	if a.n == "" {
+		return "3"
+	}
+	return a.n
+}
+
+func variables(ref, start, count int, n string) []any {
 	switch {
 	case ref == 2000:
 		var out []any
@@ -263,9 +339,9 @@ func variables(ref, start, count int) []any {
 		return out
 	case ref == 3000:
 		return []any{map[string]any{"name": "Port", "value": "8080", "type": "int"}}
-	case ref > 1000 && ref < 2000:
+	case ref >= 1000 && ref < 2000:
 		return []any{
-			map[string]any{"name": "n", "value": "3", "type": "int"},
+			map[string]any{"name": "n", "value": n, "type": "int"},
 			map[string]any{"name": "items", "value": "[]int len: 250, cap: 250, [...]", "type": "[]int", "variablesReference": 2000, "indexedVariables": 250},
 			map[string]any{"name": "opts", "value": "main.Options {Port: 8080}", "type": "main.Options", "variablesReference": 3000},
 		}
@@ -314,4 +390,10 @@ func (a *Adapter) stepTo(line int) {
 func (a *Adapter) exit() {
 	a.event("exited", map[string]any{"exitCode": 0})
 	a.event("terminated", nil)
+	if a.Exited != nil {
+		a.Exited()
+	}
 }
+
+// End says the program has ended, as a parent does once its child has.
+func (a *Adapter) End() { a.event("terminated", nil) }

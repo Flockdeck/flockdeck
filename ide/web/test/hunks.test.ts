@@ -3,11 +3,11 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
-import { hunkActions, pickedByHunk, sideBySide, sidesOf } from "../src/changes/diff.ts";
+import { changedKeys, hunkActions, pickRange, pickedByHunk, sideBySide, sidesOf } from "../src/changes/diff.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Change } from "../../proto/ts/proto.ts";
@@ -37,7 +37,7 @@ async function diffTab(t: { after(f: () => unknown): void }, c: Change) {
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "x\n" });
   host.changes.set(p.id, [c]);
   host.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-y\n+z\n");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await app.refreshStatus();
@@ -138,7 +138,7 @@ test("a staged diff picks lines to unstage, and a Watch device is offered none",
   const p = watch.addProject("orchard", "/work/orchard", { "a.txt": "x\n" });
   watch.changes.set(p.id, [change(".", "M")]);
   watch.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n");
-  const app = new Controller(createClient(watch.connect), memoryStorage());
+  const app = deskController(createClient(watch.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await app.refreshStatus();
@@ -147,4 +147,62 @@ test("a staged diff picks lines to unstage, and a Watch device is offered none",
   await settled();
   assert.ok(shown.root.querySelector(".diff-row"), "the diff is shown");
   assert.equal(shown.root.querySelectorAll(".diff-pick").length, 0);
+});
+
+test("in one file's diff, Ctrl+F7 goes from change to change and Alt+Down to the next changed file in the same tab", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await diffTab(t, change(".", "M"));
+  host.changes.set(app.state.projectId!, [change(".", "M"), change(".", "M", { path: "b.txt" })]);
+  await app.refreshStatus();
+  app.open({ kind: "diff", path: "a.txt", checkout: "" });
+  const press = (init: KeyboardEventInit) =>
+    settled(() => (document.activeElement && view.root.contains(document.activeElement) ? document.activeElement : view.root.querySelector(".diff")!).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
+  const hunks = [...view.root.querySelectorAll(".diff-hunk")];
+  await press({ key: "F7", ctrlKey: true });
+  assert.equal(document.activeElement, hunks[0]);
+  await press({ key: "F7", ctrlKey: true });
+  assert.equal(document.activeElement, hunks[1]);
+  await press({ key: "F7", ctrlKey: true });
+  assert.equal(app.state.toast?.text, "This is the last change.");
+  await press({ key: "F7", ctrlKey: true, shiftKey: true });
+  assert.equal(document.activeElement, hunks[0]);
+
+  await press({ key: "ArrowDown", altKey: true });
+  const diffs = app.state.layout.groups.flatMap((g) => g.tabs).filter((x) => x.kind === "diff").map((x) => x.kind === "diff" && x.path);
+  assert.deepEqual(diffs, ["b.txt"], "the next file's diff takes this tab's place");
+});
+
+test("a range of lines is picked from the last line picked to this one, either way round", () => {
+  const order = changedKeys(sideBySide("@@ -1,2 +1,2 @@\n-a\n-b\n+c\n+d\n"));
+  assert.deepEqual(order, ["old:1", "new:1", "old:2", "new:2"]);
+  assert.deepEqual([...pickRange(order, new Set(), "new:2", "new:1")].sort(), ["new:1", "new:2", "old:2"]);
+  assert.deepEqual([...pickRange(order, new Set(["old:1"]), undefined, "new:2")].sort(), ["new:2", "old:1"], "with no line before, only this one");
+});
+
+test("lines are picked with Shift and a click or Shift+Space, and Down and Up go between them", { timeout: 20000 }, async (t) => {
+  const { view } = await diffTab(t, change(".", "M"));
+  const picks = () => [...view.root.querySelectorAll<HTMLButtonElement>(".diff-pick")];
+  assert.equal(picks().length, 4);
+  await settled(() => picks()[0]!.click());
+  await settled(() => picks()[3]!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true })));
+  assert.deepEqual(picks().map((b) => b.getAttribute("aria-pressed")), ["true", "true", "true", "true"]);
+  assert.deepEqual([...view.root.querySelectorAll(".diff-hunk button")].map((b) => b.textContent).filter((x) => x!.startsWith("Stage")), ["Stage 2 lines", "Stage 2 lines"]);
+
+  const key = (el: Element, init: KeyboardEventInit) => settled(() => el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
+  for (const b of picks()) if (b.getAttribute("aria-pressed") === "true") await settled(() => b.click());
+  picks()[0]!.focus();
+  await key(picks()[0]!, { key: "ArrowDown" });
+  assert.equal(document.activeElement, picks()[1]);
+  await key(picks()[1]!, { key: "ArrowUp" });
+  assert.equal(document.activeElement, picks()[0]);
+  await settled(() => picks()[0]!.click());
+  await key(picks()[2]!, { key: " ", shiftKey: true });
+  assert.deepEqual(picks().map((b) => b.getAttribute("aria-pressed")), ["true", "true", "true", "false"]);
+});
+
+test("after a hunk is staged, what was staged and what is left is said", { timeout: 20000 }, async (t) => {
+  const { app, view } = await diffTab(t, change(".", "M"));
+  const stage = [...view.root.querySelectorAll<HTMLButtonElement>(".diff-hunk button")].filter((b) => b.textContent === "Stage");
+  await settled(() => stage[0]!.click());
+  await settled();
+  assert.equal(app.state.toast?.text, "Staged a hunk of a.txt. 2 hunks left to stage.");
 });

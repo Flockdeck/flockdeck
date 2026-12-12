@@ -36,20 +36,60 @@ func gitFailed(err error) error {
 
 // repo returns dir's path inside its repository, "" at the top and otherwise
 // ending in a slash.
+// meanwhile runs f in a goroutine of its own and returns what waits for it,
+// any number of times. Each run of git costs about 40 ms on Windows, so runs
+// that do not need each other's answers go together.
+func meanwhile(f func()) (wait func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f()
+	}()
+	return func() { <-done }
+}
+
 func repo(ctx context.Context, dir string) (string, error) {
-	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--is-inside-work-tree", "--show-prefix")
+	prefix, _, err := repoAsking(ctx, dir)
+	return prefix, err
+}
+
+// repoAsking is repo, with git asked the rev-parse options more in the same
+// run, and the lines it answered them with.
+func repoAsking(ctx context.Context, dir string, more ...string) (prefix string, answers []string, err error) {
+	out, err := gitx.ReadOnly(ctx, dir, append([]string{"rev-parse", "--is-inside-work-tree", "--show-prefix"}, more...)...)
 	if err != nil {
 		// git's words for it change with its language, so it is asked again.
 		if !gitx.IsRepo(dir) {
-			return "", coded(proto.CodeNotFound, "this folder is not a git repository")
+			return "", nil, notARepo(dir)
 		}
-		return "", gitFailed(err)
+		return "", nil, gitFailed(err)
 	}
-	inside, prefix, _ := strings.Cut(out, "\n")
-	if strings.TrimSpace(inside) != "true" {
-		return "", coded(proto.CodeNotFound, "this folder is not a git working tree")
+	lines := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
+	if strings.TrimSpace(lines[0]) != "true" {
+		return "", nil, coded(proto.CodeNotFound, "this folder is not a git working tree")
 	}
-	return strings.TrimRight(prefix, "\r\n"), nil
+	if len(lines) > 1 {
+		prefix = lines[1]
+	}
+	if len(lines) > 2 {
+		answers = lines[2:]
+	}
+	return prefix, answers, nil
+}
+
+// notARepo is the refusal of the folder dir, which is in no repository. A
+// worktree set's folder holds a worktree of each of its repositories, and
+// is told so with the ones to open.
+func notARepo(dir string) error {
+	trees := files.LinkedWorktrees(dir)
+	switch len(trees) {
+	case 0:
+		return coded(proto.CodeNotFound, "this folder is not a git repository")
+	case 1:
+		return coded(proto.CodeNotFound, "this folder holds a worktree of "+trees[0]+": open it")
+	}
+	names := strings.Join(trees[:len(trees)-1], ", ") + " and " + trees[len(trees)-1]
+	return coded(proto.CodeNotFound, "this folder holds a worktree of each of "+names+": open one of them")
 }
 
 // checkPath refuses a path that is not a plain relative path inside the

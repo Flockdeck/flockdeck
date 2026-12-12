@@ -72,12 +72,12 @@ func (m *Manager) sweep(ctx context.Context, checkout string, now time.Time) {
 	}
 }
 
-// SweepUploads deletes old uploads in the checkouts of the saved sessions, as
-// the host starts, until ctx ends. A checkout holding an old upload costs a
-// git command, a tenth of a second on Windows, so the host runs this after it
-// can answer rather than before. Uploads went in the state directory before
-// they went in checkouts, one folder per project; those go as they reach the
-// same age, and the folders once empty.
+// SweepUploads deletes old uploads in the checkouts of the saved sessions,
+// soon after the host starts, until ctx ends. A checkout holding an old upload
+// costs a git command, a tenth of a second on Windows, so the host runs this
+// once a window has read its first screen. Uploads went in the state directory
+// before they went in checkouts, one folder per project; those go as they
+// reach the same age, and the folders once empty.
 func (m *Manager) SweepUploads(ctx context.Context) {
 	now := time.Now()
 	old := filepath.Join(m.o.StateDir, "attachments")

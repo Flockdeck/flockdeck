@@ -13,6 +13,16 @@
   gap: var(--s-4);
   border-bottom: 1px solid var(--ln);
 }
+/* A repository's heading in All changes, which folds its list. */
+button.phone-change {
+  width: 100%;
+  min-height: 55px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--ln);
+  background: none;
+  text-align: left;
+}
 .phone-change > button {
   display: flex;
   flex: 1;
@@ -30,11 +40,11 @@
   color: var(--chg);
 }
 .phone-change-name span {
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 .phone-change-name .phone-change-dir {
   color: var(--mu);
-  font-weight: normal;
+  font-weight: var(--fw-normal);
 }
 .phone-change-name .is-shared {
   color: var(--y);
@@ -55,7 +65,7 @@
   overflow-wrap: anywhere;
 }
 .phone-summary .muted {
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 .phone-change-name {
   display: flex;
@@ -68,7 +78,7 @@
   max-height: 260px;
   overflow: auto;
   background: var(--ed);
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 .phone-diff .is-added {
   background: var(--add);

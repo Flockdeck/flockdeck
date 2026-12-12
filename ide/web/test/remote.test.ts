@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createClient, type Connect, type SocketHandlers } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { ConnectionState, Transport } from "../src/net/transport.ts";
-import { remoteConnect, type Remote, type Trouble } from "../src/net/remote/connect.ts";
+import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../src/net/remote/connect.ts";
 import { RelayError, relayAsk, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
 import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
@@ -432,6 +432,49 @@ test("a relay or version failure deletes nothing", async () => {
   }
 });
 
+// A relay that has just restarted answers 4001 until the host sends its routes
+// again, and so does a desktop until it signs in again, perhaps an hour later:
+// a refusal is tried again for as long as the page is open.
+test("a machine that keeps refusing this device is tried for as long as the page is open, and a later accept reconnects", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  let answer: RelayError | undefined = new RelayError(4001);
+  const ch = fakeChannel();
+  const rig = fakeRemote(async () => (answer ? Promise.reject(answer) : ch.channel), async () => fakeChannel().channel);
+  const m = await storedMachine(rig.remote);
+  await rig.db.put("machines", m.id, m);
+  const troubles: Trouble[] = [];
+  const connect = remoteConnect(rig.remote, m, (x) => troubles.push(x));
+  const attempt = () => new Promise<boolean | "open">((resolve) => void connect({ open: () => resolve("open"), message() {}, close: resolve }));
+  assert.equal(await attempt(), false);
+  t.mock.timers.tick(119_000);
+  assert.equal(await attempt(), false);
+  // Any other answer starts the two minutes again.
+  answer = new RelayError(4004);
+  assert.equal(await attempt(), false);
+  answer = new RelayError(4001);
+  t.mock.timers.tick(1_000);
+  assert.equal(await attempt(), false);
+  t.mock.timers.tick(120_000);
+  assert.equal(await attempt(), false, "still tried after two minutes");
+  t.mock.timers.tick(3_600_000);
+  assert.equal(await attempt(), false, "still tried an hour later");
+  assert.deepEqual(troubles, ["refused", "refused", "unreachable", "refused", "refused_long", "refused_long"]);
+  answer = undefined;
+  assert.equal(await attempt(), "open", "the desktop took it back");
+  assert.equal(troubles.at(-1), undefined);
+  assert.ok(await rig.remote.vault.machine(m.id), "nothing is deleted");
+});
+
+test("past two minutes of refusals a machine is tried every 30 seconds, and otherwise on the usual schedule", () => {
+  let trouble: Trouble = "refused";
+  const delays = machineBackoff({ delay: () => 5, ended() {} }, () => trouble);
+  assert.equal(delays.delay(), 5);
+  trouble = "refused_long";
+  assert.equal(delays.delay(), 30_000);
+  trouble = "unreachable";
+  assert.equal(delays.delay(), 5);
+});
+
 test("the relay's ready comes before any bytes", async () => {
   const sent: unknown[] = [];
   const ws: any = { send: (v: unknown) => sent.push(v), close: () => ws.onclose({ code: 4004 }) };
@@ -453,6 +496,48 @@ test("the relay's ready comes before any bytes", async () => {
   const refused = open("connect", {});
   ws.onmessage({ data: "{}" });
   await assert.rejects(refused, (e: RelayError) => e.code === 4004);
+});
+
+// A relay that restarts closes its tunnels with 1001: the code reaches the
+// tunnel's end, the connection says so, and the reconnect policy is told, so
+// the phone tries again every second or so instead of backing off.
+test("a tunnel the relay closes as it restarts reconnects quickly", async () => {
+  const ws: any = { send() {}, close() {} };
+  const opening = relayTunnels("wss://relay.example", () => ws)("connect", {});
+  ws.onopen();
+  ws.onmessage({ data: '{"type":"ready"}' });
+  const t = await opening;
+  ws.onclose({ code: 1001 });
+  const codes: number[] = [];
+  t.listen(() => {}, (code) => codes.push(code));
+  assert.deepEqual(codes, [1001], "a close before listen is still told");
+
+  for (const [code, want] of [
+    [1001, true],
+    [1006, false],
+  ] as const) {
+    const ch = fakeChannel();
+    const rig = fakeRemote(async () => ch.channel, async () => ch.channel);
+    let end: ((code: number) => void) | undefined;
+    rig.remote.tunnels = async () => ({ send() {}, close() {}, listen: (_data, onEnd) => (end = onEnd) });
+    const m = await storedMachine(rig.remote);
+    const closed = new Promise<[boolean, boolean | undefined]>((resolve) => {
+      remoteConnect(rig.remote, m, () => {})({ open: () => queueMicrotask(() => (end!(code), ch.push(codeError("eof")))), message() {}, close: (u, r) => resolve([u, r]) });
+    });
+    assert.deepEqual(await closed, [false, want], `closed with ${code}`);
+  }
+
+  let quick = 0;
+  let sockets = 0;
+  const connect: Connect = (handlers) => {
+    sockets++;
+    if (sockets === 1) queueMicrotask(() => handlers.close(false, true));
+    return { send() {}, close() {} };
+  };
+  const client = createClient(connect, { backoff: { delay: () => 60_000, ended() {}, restarting: () => quick++ } });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(quick, 1);
+  client.close();
 });
 
 const until = (t: Transport, ok: (s: ConnectionState) => boolean) =>
@@ -504,8 +589,9 @@ test("revoking takes what the device added or verified", () => {
   assert.deepEqual(unseen(notices, storage).map((n) => n.id), ["n2"]);
 });
 
-test("an open window that is refused, or held back by a relay limit, says so and not that sessions are running", () => {
-  assert.equal(lostText("pc", "refused", 2), "pc refused this device. If it was revoked, forget pc here and pair it again. Reconnecting, attempt 2.");
+test("an open window that the machine turns away, or a relay limit holds back, says so and not that sessions are running", () => {
+  assert.equal(lostText("pc", "refused", 2), "pc isn't available right now. Reconnecting, attempt 2.");
+  assert.equal(lostText("pc", "refused_long", 9), "pc isn't available right now. Reconnecting, attempt 9.");
   assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
   assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");
   assert.equal(
@@ -550,8 +636,12 @@ test("an emailed link is read from its own page, which the address then leaves",
   assert.equal(parseEmailFragment(linkText), undefined);
 });
 
-/** A relay whose email-pair socket mails links and lists two desktops. */
-function emailRig(desktops = [{ id: "h1", name: "build-01" }]) {
+/**
+ * A relay whose email-pair socket mails links and lists the desktops. listed
+ * is how the desktop answers a device asking whether its pinned key is still
+ * listed: true or false, or "close" as a desktop from before the question.
+ */
+function emailRig(desktops = [{ id: "h1", name: "build-01" }], listed: boolean | "close" = true) {
   const asked: Record<string, any>[] = [];
   const ch = fakeChannel();
   const rig = fakeRemote(
@@ -564,6 +654,7 @@ function emailRig(desktops = [{ id: "h1", name: "build-01" }]) {
     },
   );
   ch.channel.onWrite = (b) => {
+    if (dec(b).listed) return listed === "close" ? ch.channel.close() : ch.say({ listed });
     if (!dec(b).pair) return;
     ch.say({ pending: { routeId: "r1", routeToken: "tok-secret", machine: "build-01" } });
     ch.say({ verified: { role: "watch" } });
@@ -605,14 +696,41 @@ test("a link asked for by email pairs this device with each desktop it names, as
   assert.ok(!JSON.stringify([...db.data.values()]).includes("tok-secret"));
 });
 
-test("a desktop this device has a pin for is not asked to add it again", async () => {
-  const { remote, db, ch } = emailRig();
-  await db.put("machines", hostId(print), { id: hostId(print), name: "kept" });
+/** Gives remote a pin for the rig's desktop, with an identity of its own. */
+async function pin(remote: Remote, db: KeyValue) {
+  const identity = await remote.vault.newIdentity(remote.secure, "phone");
+  await db.put("machines", hostId(print), { ...identity, id: hostId(print), name: "kept", routeId: "old" });
+}
+
+test("a desktop that still lists this device's pinned key is not asked to add it again", async () => {
+  for (const listed of [true, "close"] as const) {
+    const { remote, db, ch } = emailRig(undefined, listed);
+    await pin(remote, db);
+    await askForLink(remote, "sam@example.com");
+    const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
+    // Only the question: the fingerprint of the key pinned, and no pair request.
+    assert.deepEqual(ch.sent.map(dec), [{ listed: toBase64url(fill(48, 9)) }], String(listed));
+    assert.equal((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state.step, "known", String(listed));
+    assert.equal(((await db.get("machines", hostId(print))) as Machine).routeId, "old", String(listed));
+  }
+});
+
+test("a desktop that removed this device pairs it again, in place of the old pin", async () => {
+  const { remote, db, ch } = emailRig(undefined, false);
+  await pin(remote, db);
   await askForLink(remote, "sam@example.com");
   const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
-  assert.equal(ch.sent.length, 0);
-  assert.equal((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state.step, "known");
-  assert.equal(((await db.get("machines", hostId(print))) as Machine).name, "kept");
+  assert.deepEqual(ch.sent.map(dec), [{ listed: toBase64url(fill(48, 9)) }, { pair: { name: "phone" } }]);
+  assert.equal((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state.step, "done");
+  assert.equal(((await db.get("machines", hostId(print))) as Machine).routeId, "r1");
+});
+
+test("a desktop with the most devices it can pair says so", async () => {
+  const { remote, ch } = emailRig();
+  ch.channel.onWrite = (b) => dec(b).pair && ch.say({ refused: { reason: "full" } });
+  await askForLink(remote, "sam@example.com");
+  const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
+  assert.deepEqual((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state, { step: "failed", reason: "full" });
 });
 
 test("a link that opens nothing, or one this browser did not ask for, says to ask again", async () => {

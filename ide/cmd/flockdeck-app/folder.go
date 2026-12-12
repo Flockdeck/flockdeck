@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"net"
 	"net/url"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -12,12 +10,9 @@ import (
 // The answer comes back as a flockdeck:folder event on the page's window.
 const chooseFolder = "flockdeck:chooseFolder"
 
-// onMessage answers the page's messages that are not Wails' own. Only the
-// local host's page may ask, and the dialog runs off the message loop.
-func onMessage(app *application.App, w application.Window, message string, from *application.OriginInfo) {
-	if message != chooseFolder || from == nil || !local(from.Origin) {
-		return
-	}
+// chooseFolderFor shows the system's folder dialog over w and hands the page
+// the answer. It runs off the message loop.
+func chooseFolderFor(app *application.App, w application.Window) {
 	go func() {
 		path, err := app.Dialog.OpenFile().
 			CanChooseFiles(false).
@@ -30,17 +25,21 @@ func onMessage(app *application.App, w application.Window, message string, from 
 	}()
 }
 
-// local reports whether origin is a page on this computer, as the host's is.
-func local(origin string) bool {
-	u, err := url.Parse(origin)
-	if err != nil || u.Scheme != "http" && u.Scheme != "https" {
+// fromPage reports whether origin, where a message came from, is the host's
+// page the window shows: its scheme, address and port. Any other page on this
+// computer, such as a development server a link in the window opened, is not
+// heard. On Windows origin is the sender's whole address, and elsewhere its
+// origin; either reads the same here.
+func fromPage(origin, page string) bool {
+	o, err := url.Parse(origin)
+	if err != nil || o.Scheme != "http" && o.Scheme != "https" || o.Host == "" {
 		return false
 	}
-	if u.Hostname() == "localhost" {
-		return true
+	p, err := url.Parse(page)
+	if err != nil || p.Host == "" {
+		return false
 	}
-	ip := net.ParseIP(u.Hostname())
-	return ip != nil && ip.IsLoopback()
+	return o.Scheme == p.Scheme && o.Host == p.Host
 }
 
 // folderReply is the script that hands the chosen folder to the page: its
@@ -55,8 +54,5 @@ func folderReply(path string, err error) string {
 	} else {
 		r.Path = path
 	}
-	// JSON is a JavaScript expression, and Marshal escapes <, > and the line
-	// separators.
-	b, _ := json.Marshal(r)
-	return `window.dispatchEvent(new CustomEvent("flockdeck:folder",{detail:` + string(b) + `}))`
+	return pageEvent("flockdeck:folder", r)
 }

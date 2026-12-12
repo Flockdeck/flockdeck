@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -45,6 +46,18 @@ func listFiles(ctx context.Context, dir string, limit int) (paths []string, trun
 	if gitx.IsRepo(dir) {
 		return lsFiles(ctx, dir, limit)
 	}
+	// The walk notes each checkout where its files go, and git lists them
+	// all after, a few at once: starting git takes most of the time, and a
+	// folder of 30 repositories took 30 runs of it one after another.
+	type part struct {
+		file     string // a file outside every checkout
+		checkout string // or a checkout, by its path in dir
+		inside   []string
+		cut      bool
+		failed   bool
+	}
+	var parts []*part
+	loose := 0
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if cerr := ctx.Err(); cerr != nil {
 			return cerr
@@ -64,22 +77,12 @@ func listFiles(ctx context.Context, dir string, limit int) (paths []string, trun
 				if err != nil {
 					return err
 				}
-				inside, cut, err := lsFiles(ctx, p, limit-len(paths))
-				if err != nil {
-					return fs.SkipDir // a repository git cannot list is left out
-				}
-				for _, f := range inside {
-					paths = append(paths, filepath.ToSlash(rel)+"/"+f)
-				}
-				if cut {
-					truncated = true
-					return fs.SkipAll
-				}
+				parts = append(parts, &part{checkout: filepath.ToSlash(rel)})
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if len(paths) == limit {
+		if loose == limit {
 			truncated = true
 			return fs.SkipAll
 		}
@@ -87,11 +90,56 @@ func listFiles(ctx context.Context, dir string, limit int) (paths []string, trun
 		if err != nil {
 			return err
 		}
-		paths = append(paths, filepath.ToSlash(rel))
+		parts = append(parts, &part{file: filepath.ToSlash(rel)})
+		loose++
 		return nil
 	})
-	return paths, truncated, err
+	if err != nil {
+		return nil, false, err
+	}
+	at := make(chan struct{}, listsAtOnce)
+	var wg sync.WaitGroup
+	for _, c := range parts {
+		if c.checkout == "" {
+			continue
+		}
+		wg.Add(1)
+		at <- struct{}{}
+		go func() {
+			defer func() { <-at; wg.Done() }()
+			var err error
+			c.inside, c.cut, err = lsFiles(ctx, filepath.Join(dir, filepath.FromSlash(c.checkout)), limit)
+			c.failed = err != nil // a repository git cannot list is left out
+		}()
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	for _, c := range parts {
+		switch {
+		case c.checkout == "":
+			c.inside = []string{c.file}
+		case c.failed:
+			continue
+		default:
+			for i, f := range c.inside {
+				c.inside[i] = c.checkout + "/" + f
+			}
+		}
+		if room := limit - len(paths); len(c.inside) > room {
+			return append(paths, c.inside[:room]...), true, nil
+		}
+		paths = append(paths, c.inside...)
+		if c.cut {
+			return paths, true, nil
+		}
+	}
+	return paths, truncated, nil
 }
+
+// listsAtOnce is how many checkouts of a folder git lists at once.
+const listsAtOnce = 4
 
 // lsFiles lists the files git has or would add in the repository at dir,
 // sorted, at most limit of them.
@@ -258,6 +306,10 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 // eachTextFile calls each with the path and contents of every file a search
 // reads, until it says to stop or fails. Binary files, links, files over the
 // size limit, hidden files and what a skip reports are left out.
+//
+// The next few files are read while each looks at one: reading 19,000 files
+// one after another took 24 seconds on Windows, most of it waiting for each
+// to open.
 func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, each func(p string, data []byte) (stop bool, err error)) error {
 	if err := refuse(dir, "."); err != nil {
 		return err
@@ -272,33 +324,82 @@ func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, eac
 		return fsError(err)
 	}
 	defer root.Close()
-	for _, p := range paths {
+	type text struct {
+		data []byte
+		ok   bool
+	}
+	type next struct {
+		p    string
+		read chan text
+	}
+	queue := make(chan next, readAhead)
+	done := make(chan struct{})
+	var reads sync.WaitGroup
+	defer reads.Wait() // before the root closes
+	go func() {
+		defer close(queue)
+		for _, p := range paths {
+			// The shield and the skips are asked here alone: neither is
+			// safe to share.
+			if hidden.hides(p) || skipped(skip, p) {
+				continue
+			}
+			n := next{p, make(chan text, 1)}
+			select {
+			case queue <- n:
+			case <-done:
+				return
+			}
+			reads.Add(1)
+			go func() {
+				defer reads.Done()
+				data, ok := readText(root, n.p)
+				n.read <- text{data, ok}
+			}()
+		}
+	}()
+	defer func() {
+		close(done)
+		for range queue {
+		}
+	}()
+	for n := range queue {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if hidden.hides(p) || skipped(skip, p) {
+		t := <-n.read
+		if !t.ok {
 			continue
 		}
-		data, ok := readText(root, p)
-		if !ok {
-			continue
-		}
-		if stop, err := each(p, data); stop || err != nil {
+		if stop, err := each(n.p, t.data); stop || err != nil {
 			return err
 		}
 	}
-	return nil
+	return ctx.Err()
 }
 
+// readAhead is how many files a search reads ahead of the one it looks at.
+const readAhead = 8
+
 // readText is the contents of the regular text file at p, or false for
-// anything a search leaves out.
+// anything a search leaves out. What is opened is looked at again, without
+// waiting on a FIFO, rather than asked about by path a second time: each
+// path is walked from the root, which is what a read of a small file costs.
 func readText(root *os.Root, p string) ([]byte, bool) {
 	local := filepath.FromSlash(p)
 	if fi, err := root.Lstat(local); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
 		return nil, false
 	}
-	data, err := readRegular(root, local)
-	if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+	f, err := root.OpenFile(local, os.O_RDONLY|openNoWait, 0)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize || isStateFile(f) {
+		return nil, false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, proto.MaxFileSize+1))
+	if err != nil || len(data) > proto.MaxFileSize || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
 		return nil, false
 	}
 	return data, true

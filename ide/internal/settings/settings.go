@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -19,7 +22,7 @@ const key = "settings"
 
 // Config is the file the settings are kept in.
 type Config interface {
-	Value(key string, v any) error
+	Saved
 	SetValue(key string, v any) error
 }
 
@@ -48,16 +51,16 @@ func Defaults() proto.Settings {
 
 var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
-var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "problems", "dock", "waitingNext", "waitingPrev", "save", "findInFiles", "replace", "rerun", "runToCursor", "evaluate", "back", "forward", "recentFiles", "recentLocations", "toggleBookmark", "mnemonicBookmark", "bookmarks", "settings", "selectInFiles"}
+var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "problems", "dock", "waitingNext", "waitingPrev", "sessionNext", "sessionPrev", "save", "findInFiles", "replace", "rerun", "runToCursor", "evaluate", "back", "forward", "recentFiles", "recentLocations", "toggleBookmark", "mnemonicBookmark", "bookmarks", "settings", "selectInFiles", "splitRight"}
 
 // combo is a shortcut: Mod or Alt with a letter, digit or function key; Alt
-// with -, =, [ or ]; or Mod with [, ] or a comma. Mod with - or = is the editor's fold
+// with -, =, [ or ]; or Mod with [, ], a comma or a backslash. Mod with - or = is the editor's fold
 // and the browser's zoom, and Mod+Shift with [ or ] is the browser's tab switch.
 // macCombo also takes Mod and Alt together, which is Cmd+Option on a Mac;
 // elsewhere it would be Ctrl+Alt, which is AltGr on Windows.
 var (
-	combo    = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|Mod\+(BracketLeft|BracketRight|Comma))$`)
-	macCombo = regexp.MustCompile(`^((Mod\+|Alt\+|Mod\+Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|(Mod\+|Mod\+Alt\+)Bracket(Left|Right)|Mod\+Comma)$`)
+	combo    = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|Mod\+(BracketLeft|BracketRight|Comma|Backslash))$`)
+	macCombo = regexp.MustCompile(`^((Mod\+|Alt\+|Mod\+Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|(Mod\+|Mod\+Alt\+)Bracket(Left|Right)|Mod\+Comma|Mod\+Backslash)$`)
 )
 
 // A value that is not usable, say from a file edited by hand, gives way to the
@@ -77,6 +80,9 @@ func valid(s proto.Settings) proto.Settings {
 	}
 	if checkTodo(s.Todo) != nil {
 		s.Todo = d.Todo
+	}
+	if checkDebug(s.Debug) != nil {
+		s.Debug = d.Debug
 	}
 	return s
 }
@@ -163,19 +169,43 @@ func checkTodo(words []string) error {
 	return nil
 }
 
+// checkDebug refuses a js-debug path that is not a whole path of this
+// computer: it is started in a terminal, so a relative one would depend on
+// the folder that terminal opens in.
+func checkDebug(d proto.DebugSettings) error {
+	p := d.JSDebug
+	switch {
+	case p == "":
+		return nil
+	case len(p) > proto.MaxSettingsPath:
+		return api.Errorf(proto.CodeTooLarge, "a path is at most %d bytes", proto.MaxSettingsPath)
+	case strings.IndexFunc(p, unicode.IsControl) >= 0 || !filepath.IsAbs(p):
+		return api.Errorf(proto.CodeInvalid, "give the whole path to js-debug's dapDebugServer.js, or to the program that starts it")
+	}
+	return nil
+}
+
 func (s *Store) Get() (proto.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.get()
 }
 
-func (s *Store) get() (proto.Settings, error) {
+func (s *Store) get() (proto.Settings, error) { return Read(s.config) }
+
+// Saved is a config the settings can be read from.
+type Saved interface {
+	Value(key string, v any) error
+}
+
+// Read reads the settings kept in config, without a Store.
+func Read(config Saved) (proto.Settings, error) {
 	// Fields the file does not have keep their defaults.
 	v := Defaults()
 	// A value of the wrong type is skipped and the rest is read, so a file
 	// edited by hand cannot leave the settings unreadable and unsettable.
 	var wrongType *json.UnmarshalTypeError
-	if err := s.config.Value(key, &v); err != nil && !errors.As(err, &wrongType) {
+	if err := config.Value(key, &v); err != nil && !errors.As(err, &wrongType) {
 		return Defaults(), err
 	}
 	return valid(v), nil
@@ -237,7 +267,60 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 		}
 		v.Todo = *p.Todo
 	}
+	if p.Debug != nil {
+		d := proto.DebugSettings{JSDebug: strings.TrimSpace(p.Debug.JSDebug)}
+		if err := checkDebug(d); err != nil {
+			return v, err
+		}
+		v.Debug = d
+	}
 	return v, s.config.SetValue(key, s.withUnknown(v))
+}
+
+// removed is each setting this version took out, by its path in the stored
+// settings. It is dropped from the file, unlike a setting this version does
+// not know, which a newer version may have written.
+var removed = [][]string{
+	// v1.0.14: screen reader mode is each device's own, kept by the window.
+	{"terminal", "screenReader"},
+}
+
+// Tidy drops the removed settings from config, and writes nothing when it
+// holds none. The host runs it once as it starts.
+func (s *Store) Tidy() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var stored map[string]any
+	if err := s.config.Value(key, &stored); err != nil || stored == nil {
+		return nil
+	}
+	if !dropRemoved(stored) {
+		return nil
+	}
+	return s.config.SetValue(key, stored)
+}
+
+// dropRemoved takes the removed settings out of stored, and reports whether
+// it held any.
+func dropRemoved(stored map[string]any) bool {
+	dropped := false
+	for _, path := range removed {
+		at := stored
+		for _, k := range path[:len(path)-1] {
+			next, ok := at[k].(map[string]any)
+			if !ok {
+				at = nil
+				break
+			}
+			at = next
+		}
+		last := path[len(path)-1]
+		if _, ok := at[last]; ok && at != nil {
+			delete(at, last)
+			dropped = true
+		}
+	}
+	return dropped
 }
 
 // withUnknown is v with what the file holds that this version does not know,
@@ -259,13 +342,18 @@ func (s *Store) withUnknown(v proto.Settings) map[string]any {
 		}
 	}
 	for k, val := range stored {
-		if _, ok := out[k]; !ok {
+		if _, ok := out[k]; !ok && !isRemoved(k) {
 			out[k] = val
 		}
 	}
 	out["shortcuts"] = withUnknownActions(v.Shortcuts, stored["shortcuts"])
 	out["macShortcuts"] = withUnknownActions(v.MacShortcuts, stored["macShortcuts"])
 	return out
+}
+
+// isRemoved reports whether k is a top-level setting this version took out.
+func isRemoved(k string) bool {
+	return slices.ContainsFunc(removed, func(path []string) bool { return len(path) == 1 && path[0] == k })
 }
 
 // withUnknownActions is mine with the shortcuts of raw for actions this
@@ -294,6 +382,8 @@ func withUnknownActions(mine map[string]string, raw json.RawMessage) map[string]
 // Register answers the settings methods.
 func Register(srv *api.Server, config Config) *Store {
 	s := New(config)
+	// A failure leaves the old keys, which nothing reads, for the next start.
+	_ = s.Tidy()
 	srv.Handle("settings.get", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Settings, error) {
 		return s.Get()
 	}))

@@ -6,13 +6,13 @@ import { useApp } from "../../app/ctx.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Opener } from "../../app/open.ts";
 import { Button } from "../../controls/index.ts";
-import { CommitTab, CompareRefTab, ConflictTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
+import { CommitTab, CompareBranchesTab, CompareRefTab, ConflictTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
 
 /** The views a phone shows here. */
-export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" | "compareRef" | "conflict" }>;
+export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" | "compareRef" | "compareBranches" | "conflict" }>;
 
 const isHistoryView = (t: Tab): t is HistoryView =>
-  t.kind === "history" || t.kind === "gitLog" || t.kind === "commit" || t.kind === "diff" || t.kind === "compareRef" || t.kind === "conflict";
+  t.kind === "history" || t.kind === "gitLog" || t.kind === "commit" || t.kind === "diff" || t.kind === "compareRef" || t.kind === "compareBranches" || t.kind === "conflict";
 
 export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFile: (path: string) => void; back?: string }) {
   const app = useApp();
@@ -20,10 +20,10 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
   const top = stack[stack.length - 1]!;
   const open = (t: Tab) => {
     // A branch picked for a comparison takes the place of the one before.
-    if (t.kind === "compareRef" && top.kind === "compareRef" && t.path === top.path) setStack((s) => [...s.slice(0, -1), t]);
+    if ((t.kind === "compareRef" && top.kind === "compareRef" && t.path === top.path) || (t.kind === "compareBranches" && top.kind === "compareBranches")) setStack((s) => [...s.slice(0, -1), t]);
     else if (isHistoryView(t)) setStack((s) => [...s, t]);
     else if (t.kind === "file") p.onOpenFile(t.path);
-    else app.say("That opens on the desk.");
+    else app.say("That opens on the desktop.");
   };
   const back = () => (stack.length > 1 ? setStack((s) => s.slice(0, -1)) : p.onClose());
   // Each view replaces the one before, with the button that opened it: Back,
@@ -46,6 +46,8 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
           <CommitTab tab={top} />
         ) : top.kind === "compareRef" ? (
           <CompareRefTab tab={top} />
+        ) : top.kind === "compareBranches" ? (
+          <CompareBranchesTab tab={top} />
         ) : top.kind === "conflict" ? (
           // Resolved, the conflict has nothing more to show.
           <ConflictTab tab={top} onResolved={back} />

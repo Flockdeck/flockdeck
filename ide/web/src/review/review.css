@@ -1,13 +1,13 @@
 .check-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--s-8);
 }
 
 .check-dot {
   width: 10px;
   height: 10px;
-  margin-top: 4px;
+  margin-top: var(--s-4);
   border: 2px solid var(--mu);
   border-radius: 50%;
 }
@@ -31,20 +31,34 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--s-6);
+}
+
+/* The request takes a row of its own under the card's buttons. */
+.ask-changes {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
 }
 
 .review-pad {
   display: flex;
   flex-direction: column;
   gap: var(--s-8);
-  padding: var(--s-8) 10px;
+  padding: var(--s-8) var(--s-10);
 }
 
 .review-heading {
   margin: 0;
   color: var(--mu);
   font-size: var(--fs-2);
+}
+
+/* A long diff lays out and paints only the files in sight. */
+.diff-rows > section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
 }
 
 .branch-line {
@@ -141,7 +155,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-6);
-  padding: var(--s-8) 10px;
+  padding: var(--s-8) var(--s-10);
   border-bottom: 1px solid var(--ln);
 }
 .comments-send {
@@ -158,12 +172,12 @@
 
 .conflict-regions .conflict-region {
   display: grid;
-  gap: 2px;
-  margin-block: 6px;
+  gap: var(--s-2);
+  margin-block: var(--s-6);
 }
 .conflict-regions pre {
   margin: 0;
-  padding: 4px 6px;
+  padding: var(--s-4) var(--s-6);
   max-height: 10em;
   overflow: auto;
   white-space: pre-wrap;
@@ -173,18 +187,18 @@
 .diff-file-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-8);
 }
 .diff-file-head > .grow {
   overflow-wrap: anywhere;
 }
 .review-viewed {
-  padding: 4px 8px;
+  padding: var(--s-4) var(--s-8);
 }
 .branch-hunk-bar {
   display: flex;
   justify-content: flex-end;
-  padding-inline: 8px;
+  padding-inline: var(--s-8);
 }
 .diff-comment.is-sent {
   border-left-color: var(--mu);
@@ -192,18 +206,35 @@
 .diff-comment.is-resolved .diff-comment-body {
   color: var(--mu);
 .branch-summary :is(h2, h3) {
-  margin-block: var(--s-6) 4px;
+  margin-block: var(--s-6) var(--s-4);
   font-size: inherit;
 }
 .branch-summary-list {
   display: grid;
-  gap: 4px;
+  gap: var(--s-4);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .branch-summary-list li {
   display: grid;
+}
+.edited-files :is(h2, h3) {
+  margin-block: var(--s-6) var(--s-4);
+  font-size: inherit;
+}
+.edited-files-list {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.edited-files-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-width: 0;
 }
 .diff-file-stat {
   white-space: nowrap;

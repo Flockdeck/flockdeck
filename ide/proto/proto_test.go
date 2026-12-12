@@ -92,17 +92,18 @@ func TestRoles(t *testing.T) {
 	}
 }
 
-// Only the methods that read are open to a watch connection, and the push
-// methods, with which it changes its own notifications and nothing else
-// (the host checks whose).
+// Only the methods that read are open to a watch connection (the release
+// notes among them), and the push methods, with which it changes its own
+// notifications and nothing else (the host checks whose).
 func TestMethodTable(t *testing.T) {
 	watch := map[string]bool{
 		"hello": true, "projects.list": true, "files.tree": true, "files.read": true, "files.search": true, "files.names": true, "files.todos": true,
 		"history.list": true, "history.folder": true, "history.read": true,
 		"term.attach": true, "term.list": true, "runs.list": true, "sessions.list": true, "sessions.stats": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
-		"vcs.log": true, "vcs.show": true, "vcs.worktreeDiff": true, "vcs.branchSummary": true, "vcs.patch": true, "vcs.blame": true, "vcs.lineLog": true, "vcs.fileAt": true, "vcs.branches": true, "vcs.repos": true,
+		"vcs.log": true, "vcs.show": true, "vcs.compareBranches": true, "vcs.worktreeDiff": true, "vcs.branchSummary": true, "vcs.patch": true, "vcs.blame": true, "vcs.lineLog": true, "vcs.fileAt": true, "vcs.branches": true, "vcs.repos": true,
 		"checks.get": true, "lsp.status": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
 		"push.status": true, "push.subscribe": true, "push.unsubscribe": true, "push.set": true, "push.test": true, "push.showing": true,
+		"app.whatsNew": true,
 	}
 	seen := map[string]bool{}
 	for _, m := range proto.Methods {

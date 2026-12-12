@@ -9,11 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"io"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 )
 
 // maxMessage is the largest DAP message read from an adapter.
@@ -27,6 +28,9 @@ const maxValues = 100_000
 
 // errTooLarge ends a session whose adapter sent more than maxMessage.
 var errTooLarge = errors.New("the debugger sent more than Flockdeck reads")
+
+// errNoAnswer is a request the adapter did not answer in the time it had.
+var errNoAnswer = errors.New("the debugger did not answer in time")
 
 // Message is one DAP message, as read or written.
 type Message struct {
@@ -102,6 +106,9 @@ func WriteMessage(w io.Writer, m Message) error {
 type client struct {
 	conn   io.ReadWriteCloser
 	events chan Message
+	// children takes a child session the adapter asks for and says whether
+	// it was taken; nil refuses every one.
+	children func(json.RawMessage) bool
 
 	wmu sync.Mutex // writes
 
@@ -112,8 +119,8 @@ type client struct {
 	done    chan struct{}
 }
 
-func newClient(conn io.ReadWriteCloser) *client {
-	c := &client{conn: conn, events: make(chan Message, 64), waiting: map[int]chan Message{}, done: make(chan struct{})}
+func newClient(conn io.ReadWriteCloser, children func(json.RawMessage) bool) *client {
+	c := &client{conn: conn, events: make(chan Message, 64), children: children, waiting: map[int]chan Message{}, done: make(chan struct{})}
 	go c.read()
 	return c
 }
@@ -141,8 +148,13 @@ func (c *client) read() {
 			case <-c.done:
 			}
 		case "request":
-			// No reverse request (runInTerminal, startDebugging) is allowed.
-			// Answered here, so a flood of them waits on the reader alone.
+			// The one reverse request allowed is startDebugging, where the
+			// session takes children; runInTerminal never is. Answered here,
+			// so a flood of them waits on the reader alone.
+			if m.Command == "startDebugging" && c.children != nil && c.children(m.Arguments) {
+				_ = c.write(Message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Success: true})
+				continue
+			}
 			_ = c.write(Message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "Flockdeck does not allow " + m.Command})
 		}
 	}
@@ -234,6 +246,9 @@ func (c *client) call(ctx context.Context, command string, args, body any) error
 		c.mu.Lock()
 		delete(c.waiting, seq)
 		c.mu.Unlock()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return errNoAnswer
+		}
 		return ctx.Err()
 	}
 }

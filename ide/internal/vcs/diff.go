@@ -113,6 +113,11 @@ func diffText(ctx context.Context, dir, path string, side Side) (string, error) 
 	if !changed {
 		return "", nil
 	}
+	if side != Staged {
+		if err := notStateFile(dir, path); err != nil {
+			return "", err
+		}
+	}
 	if c.Index == "?" {
 		if side == Staged {
 			return "", nil

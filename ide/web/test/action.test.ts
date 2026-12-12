@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { useAction, type Action } from "../src/app/action.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
@@ -16,7 +16,7 @@ import { mount, settled, window } from "./dom.ts";
 after(() => window.happyDOM.close());
 
 async function view(describe?: (e: unknown) => string) {
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   await settled();
   const seen: { now?: Action<true> } = {};
   function Probe() {
@@ -42,7 +42,7 @@ test("an action is busy until it ends, worked or not, and its error clears when 
   assert.equal(v.seen().busy, true);
   await settled(() => failing.reject(new HostError("forbidden", "role watch may not call vcs.commit")));
   assert.equal(await ran, false);
-  assert.deepEqual([v.seen().busy, v.seen().error], [undefined, "Only an owner device can do this"]);
+  assert.deepEqual([v.seen().busy, v.seen().error], [undefined, "Only an Owner device can do this"]);
 
   const working = deferred<void>();
   await settled(() => {

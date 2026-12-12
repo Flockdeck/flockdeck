@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,8 +21,6 @@ import (
 )
 
 const (
-	// launchWithin is how long a build and launch may take.
-	launchWithin = 10 * time.Minute
 	// askWithin is how long any other request may take.
 	askWithin = 30 * time.Second
 )
@@ -27,124 +28,241 @@ const (
 // session is one run of a program under an adapter.
 type session struct {
 	g        *Debugger
-	endpoint *endpoint
+	adapter  Adapter
+	link     Link
+	shell    int    // the process the adapter must run under
 	dir, at  string // the checkout, and the folder the program runs in
 	terminal string // the terminal the adapter and program run in
 
-	initialized chan struct{}
-	initOnce    sync.Once
-
-	mu    sync.Mutex
-	c     *client
-	state proto.DebugState
-	stops int // counts stops and resumes, so a late stop does not win
-	ended bool
-	exit  *int
+	mu sync.Mutex
+	// parent is the launch's connection, once made.
+	parent *proc
+	// procs are the connections the program is debugged through: the
+	// parent's, or each child session's.
+	procs []*proc
+	// children counts the child sessions asked for.
+	children int
+	// active is the connection the program last stopped in.
+	active *proc
+	state  proto.DebugState
+	stops  int // counts stops and resumes, so a late stop does not win
+	ended  bool
+	exit   *int
 	// unplaced is, by path, the breakpoints the adapter did not take.
 	unplaced map[string][]proto.DebugUnplaced
-	// runningTo is the file whose breakpoints have one added by runTo.
+	// placedAs is, for each connection, the file and line of each
+	// breakpoint id the adapter gave, for its later breakpoint events.
+	placedAs map[*client]map[int]placedLine
+	// runningTo is the file whose breakpoints have one added by runTo, and
+	// the connection they were set in.
 	runningTo string
+	runningOn *proc
+}
+
+// maxChildren is the most child sessions one session takes.
+const maxChildren = 32
+
+// proc is one connection to the adapter: the launch's own, or a child
+// session's. Its n is put above idBits of each thread, frame and variable id
+// the window is given, so that the ids of two child sessions do not meet.
+type proc struct {
+	n           int
+	c           *client
+	initialized chan struct{}
+	initOnce    sync.Once
+}
+
+const idBits = 32
+
+// id is a thread or frame id of this connection as the window knows it. 0 is
+// an id like any other here: js-debug numbers its frames from 0.
+func (p *proc) id(id int) int { return p.n<<idBits | id }
+
+// ref is a variables reference of this connection as the window knows it.
+// No reference, 0, stays 0.
+func (p *proc) ref(id int) int {
+	if id <= 0 {
+		return 0
+	}
+	return p.n<<idBits | id
+}
+
+func (p *proc) init() { p.initOnce.Do(func() { close(p.initialized) }) }
+
+// connect makes the next connection to the adapter and checks the program at
+// its other end runs under the terminal's shell.
+func (s *session) connect() (io.ReadWriteCloser, error) {
+	conn, err := s.link.Connect()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.g.checkPeer(conn, s.shell); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 // run connects to the adapter, launches the program with the project's
 // breakpoints, and follows its events until it ends.
-func (s *session) run(shell int, l GoLaunch) {
-	conn, err := s.endpoint.acceptOne()
+func (s *session) run() {
+	conn, err := s.connect()
 	if err != nil {
 		s.end(err)
 		return
 	}
-	if err := s.g.checkPeer(conn, shell); err != nil {
-		conn.Close()
-		s.end(err)
-		return
+	var children func(json.RawMessage) bool
+	if s.adapter.Children() {
+		children = s.child
 	}
-	c := newClient(conn)
+	p := &proc{c: newClient(conn, children), initialized: make(chan struct{})}
 	s.mu.Lock()
 	if s.ended {
 		s.mu.Unlock()
-		c.close(nil)
+		p.c.close(nil)
 		return
 	}
-	s.c = c
+	s.parent = p
+	if !s.adapter.Children() {
+		s.procs = []*proc{p}
+	}
 	s.mu.Unlock()
-	go s.follow(c)
-	if err := s.launch(c, l); err != nil {
+	go s.follow(p)
+	if err := s.start(p, "launch", s.adapter.Launch(s.dir, s.at), !s.adapter.Children()); err != nil {
 		s.end(err)
-	}
-}
-
-func (s *session) launch(c *client, l GoLaunch) error {
-	ctx, cancel := context.WithTimeout(context.Background(), askWithin)
-	defer cancel()
-	init := map[string]any{"clientID": "flockdeck", "clientName": "Flockdeck", "adapterID": "go", "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path"}
-	if err := c.call(ctx, "initialize", init, nil); err != nil {
-		return err
-	}
-	args := map[string]any{
-		"request": "launch", "mode": l.Mode, "program": l.Program, "args": append([]string{}, l.Args...), "cwd": s.at,
-		"maxStringLen": 1000, "maxArrayValues": proto.MaxDebugVariables,
-	}
-	if len(l.BuildFlags) > 0 {
-		args["buildFlags"] = quoteFlags(l.BuildFlags)
-	}
-	launched := make(chan error, 1)
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), launchWithin)
-		defer cancel()
-		launched <- c.call(ctx, "launch", args, nil)
-	}()
-	// Delve says initialized once the program is built; others before the
-	// launch is answered. Breakpoints go in between.
-	select {
-	case <-s.initialized:
-	case err := <-launched:
-		if err != nil {
-			return err
-		}
-		launched <- nil
-		select {
-		case <-s.initialized:
-		case <-c.done:
-			return c.failure()
-		}
-	case <-c.done:
-		return c.failure()
-	}
-	told := false
-	for path, bps := range s.g.d.Breakpoints.Of(s.state.ProjectID) {
-		changed, err := s.sendBreakpoints(ctx, c, path, bps)
-		if err != nil {
-			s.g.d.Log.Printf("debug: breakpoints of %s: %v", path, err)
-		}
-		told = told || changed
-	}
-	if told {
-		s.g.d.Broadcast("debug.breakpointsChanged", proto.ProjectParams{ProjectID: s.state.ProjectID})
-	}
-	if err := c.call(ctx, "configurationDone", map[string]any{}, nil); err != nil {
-		return err
-	}
-	if err := <-launched; err != nil {
-		return err
+		return
 	}
 	s.mu.Lock()
 	if s.state.State == proto.DebugStarting {
 		s.state.State = proto.DebugRunning
 		s.mu.Unlock()
 		s.g.publish(s.current())
-		return nil
+		return
 	}
 	s.mu.Unlock()
-	return nil
 }
 
-// follow handles the adapter's events until the connection ends.
-func (s *session) follow(c *client) {
+// child takes a child session the adapter asks for, as a startDebugging
+// request carries it, and says whether it was taken. It connects and
+// launches the child after answering.
+func (s *session) child(raw json.RawMessage) bool {
+	var req struct {
+		Request       string          `json:"request"`
+		Configuration json.RawMessage `json:"configuration"`
+	}
+	if json.Unmarshal(raw, &req) != nil || (req.Request != "launch" && req.Request != "attach") || len(req.Configuration) == 0 {
+		return false
+	}
+	s.mu.Lock()
+	if s.ended || s.children >= maxChildren {
+		s.mu.Unlock()
+		return false
+	}
+	s.children++
+	n := s.children
+	s.mu.Unlock()
+	go func() {
+		conn, err := s.connect()
+		if err != nil {
+			s.g.d.Log.Printf("debug: a child session: %v", err)
+			return
+		}
+		p := &proc{n: n, c: newClient(conn, s.child), initialized: make(chan struct{})}
+		s.mu.Lock()
+		if s.ended {
+			s.mu.Unlock()
+			p.c.close(nil)
+			return
+		}
+		s.procs = append(s.procs, p)
+		s.mu.Unlock()
+		go s.follow(p)
+		if err := s.start(p, req.Request, req.Configuration, true); err != nil {
+			s.g.d.Log.Printf("debug: a child session: %v", err)
+			p.c.close(nil)
+		}
+	}()
+	return true
+}
+
+// start introduces the host on a connection and sends command with args:
+// the breakpoints go in once the adapter says it is initialized, if asked,
+// then configurationDone.
+func (s *session) start(p *proc, command string, args any, breakpoints bool) error {
+	c := p.c
+	ctx, cancel := context.WithTimeout(context.Background(), askWithin)
+	defer cancel()
+	init := map[string]any{"clientID": "flockdeck", "clientName": "Flockdeck", "adapterID": s.adapter.ID(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsStartDebuggingRequest": s.adapter.Children()}
+	if err := c.call(ctx, "initialize", init, nil); err != nil {
+		return err
+	}
+	launched := make(chan error, 1)
+	go func() {
+		within := s.adapter.LaunchWithin()
+		ctx, cancel := context.WithTimeout(context.Background(), within)
+		defer cancel()
+		err := c.call(ctx, command, args, nil)
+		if errors.Is(err, errNoAnswer) {
+			err = fmt.Errorf("the debugger did not start the program within %s", plainDuration(within))
+		}
+		launched <- err
+	}()
+	// Delve says initialized once the program is built; others before the
+	// launch is answered. Breakpoints go in between.
+	select {
+	case <-p.initialized:
+	case err := <-launched:
+		if err != nil {
+			return err
+		}
+		launched <- nil
+		select {
+		case <-p.initialized:
+		case <-c.done:
+			return c.failure()
+		}
+	case <-c.done:
+		return c.failure()
+	}
+	if breakpoints {
+		told := false
+		for path, bps := range s.g.d.Breakpoints.Of(s.state.ProjectID) {
+			changed, err := s.sendBreakpoints(ctx, c, path, bps)
+			if err != nil {
+				s.g.d.Log.Printf("debug: breakpoints of %s: %v", path, err)
+			}
+			told = told || changed
+		}
+		if told {
+			s.g.d.Broadcast("debug.breakpointsChanged", proto.ProjectParams{ProjectID: s.state.ProjectID})
+		}
+	}
+	if err := c.call(ctx, "configurationDone", map[string]any{}, nil); err != nil {
+		return err
+	}
+	return <-launched
+}
+
+// plainDuration is d as a person reads it: "10 minutes", "a minute", or
+// as Go writes it otherwise.
+func plainDuration(d time.Duration) string {
+	switch {
+	case d == time.Minute:
+		return "a minute"
+	case d > time.Minute && d%time.Minute == 0:
+		return fmt.Sprintf("%d minutes", d/time.Minute)
+	}
+	return d.String()
+}
+
+// follow handles a connection's events until it ends. The session ends with
+// the parent's; a child's ending drops the child.
+func (s *session) follow(p *proc) {
+	c := p.c
 	for m := range c.events {
 		switch m.Event {
 		case "initialized":
-			s.initOnce.Do(func() { close(s.initialized) })
+			p.init()
 		case "stopped":
 			var b struct {
 				Reason   string `json:"reason"`
@@ -155,12 +273,13 @@ func (s *session) follow(c *client) {
 			s.stops++
 			n := s.stops
 			s.mu.Unlock()
-			go s.stopped(c, n, b.Reason, b.ThreadID)
+			go s.stopped(p, n, b.Reason, b.ThreadID)
 		case "continued":
 			s.resumed()
 		case "output":
-			// Program output goes straight to the terminal; what comes here in
-			// these categories is from logpoints. Delve's own notes are left.
+			// Delve's program writes to the terminal itself, so what comes
+			// here in these categories is from logpoints; js-debug's program
+			// output comes here too. The adapter's own notes are left.
 			var b struct {
 				Category string `json:"category"`
 				Output   string `json:"output"`
@@ -169,6 +288,8 @@ func (s *session) follow(c *client) {
 			if b.Category == "stdout" || b.Category == "stderr" {
 				s.printLog(b.Output)
 			}
+		case "breakpoint":
+			s.breakpointChanged(c, m.Body)
 		case "exited":
 			var b struct {
 				ExitCode int `json:"exitCode"`
@@ -178,8 +299,16 @@ func (s *session) follow(c *client) {
 			s.exit = &b.ExitCode
 			s.mu.Unlock()
 		case "terminated":
-			go s.stop()
+			if p.n == 0 {
+				go s.stop()
+			} else {
+				c.close(nil)
+			}
 		}
+	}
+	if p.n != 0 {
+		s.drop(p)
+		return
 	}
 	err := c.failure()
 	s.mu.Lock()
@@ -192,28 +321,42 @@ func (s *session) follow(c *client) {
 	s.end(nil)
 }
 
+// drop forgets a child session that has ended.
+func (s *session) drop(p *proc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.procs = slices.DeleteFunc(s.procs, func(q *proc) bool { return q == p })
+	if s.active == p {
+		s.active = nil
+	}
+	if s.runningOn == p {
+		s.runningTo, s.runningOn = "", nil
+	}
+}
+
 // stopped finds where the thread stopped and says so, unless the program has
 // moved on since.
-func (s *session) stopped(c *client, n int, reason string, thread int) {
+func (s *session) stopped(p *proc, n int, reason string, thread int) {
 	s.mu.Lock()
-	to := s.runningTo
-	s.runningTo = ""
+	to, on := s.runningTo, s.runningOn
+	s.runningTo, s.runningOn = "", nil
 	s.mu.Unlock()
 	if to != "" {
-		s.putBack(to)
+		s.putBack(on, to)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), askWithin)
 	defer cancel()
 	var top struct {
 		StackFrames []stackFrame `json:"stackFrames"`
 	}
-	_ = c.call(ctx, "stackTrace", map[string]any{"threadId": thread, "startFrame": 0, "levels": 1}, &top)
+	_ = p.c.call(ctx, "stackTrace", map[string]any{"threadId": thread, "startFrame": 0, "levels": 1}, &top)
 	s.mu.Lock()
 	if s.stops != n || s.ended {
 		s.mu.Unlock()
 		return
 	}
-	s.state.State, s.state.Reason, s.state.Thread = proto.DebugStopped, reason, thread
+	s.active = p
+	s.state.State, s.state.Reason, s.state.Thread = proto.DebugStopped, reason, p.id(thread)
 	s.state.Path, s.state.Line = "", 0
 	if len(top.StackFrames) > 0 {
 		f := top.StackFrames[0]
@@ -252,7 +395,10 @@ func (s *session) end(err error) {
 		return
 	}
 	s.ended = true
-	c := s.c
+	all := slices.Clone(s.procs)
+	if s.parent != nil {
+		all = append(all, s.parent)
+	}
 	s.state.State, s.state.Reason, s.state.Thread, s.state.Path, s.state.Line = proto.DebugEnded, "", 0, "", 0
 	if err != nil {
 		s.state.Error = err.Error()
@@ -262,11 +408,15 @@ func (s *session) end(err error) {
 	hadUnplaced := len(s.unplaced) > 0
 	s.unplaced = nil
 	s.mu.Unlock()
-	s.initOnce.Do(func() { close(s.initialized) })
-	s.endpoint.close()
-	if c != nil {
-		c.close(nil)
+	s.link.Close()
+	for _, p := range all {
+		p.init()
+		p.c.close(nil)
 	}
+	// The adapter may outlive the session: js-debug's server takes the next
+	// session and never exits, and anything the program started that the
+	// adapter did not end is left too. Its shell stays, with the output.
+	s.g.d.Terminals.EndCommand(s.state.ProjectID, s.terminal)
 	s.g.forget(s)
 	s.g.publish(state)
 	if hadUnplaced {
@@ -277,40 +427,69 @@ func (s *session) end(err error) {
 // stop ends the program and the session.
 func (s *session) stop() {
 	s.mu.Lock()
-	c, ended := s.c, s.ended
+	p, ended := s.parent, s.ended
 	s.mu.Unlock()
 	if ended {
 		return
 	}
-	if c != nil {
+	if p != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = c.call(ctx, "disconnect", map[string]any{"terminateDebuggee": true}, nil)
+		_ = p.c.call(ctx, "disconnect", map[string]any{"terminateDebuggee": true}, nil)
 		cancel()
 	}
 	s.end(nil)
 }
 
-// connected is the adapter's client, once the session has one.
-func (s *session) connected() (*client, error) {
+// programs are the connections the program is debugged through, once the
+// session has one.
+func (s *session) programs() ([]*proc, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ended {
 		return nil, api.Errorf(proto.CodeNotFound, "that debug session has ended")
 	}
-	if s.c == nil {
+	if len(s.procs) == 0 {
 		return nil, api.Errorf(proto.CodeUnavailable, "the debugger is still starting")
 	}
-	return s.c, nil
+	return slices.Clone(s.procs), nil
 }
 
-func (s *session) ask(ctx context.Context, command string, args, body any) error {
-	c, err := s.connected()
+// of is the connection an id the window was given belongs to, and the id as
+// that connection knows it.
+func (s *session) of(id int) (*proc, int, error) {
+	procs, err := s.programs()
 	if err != nil {
-		return err
+		return nil, 0, err
 	}
+	n := id >> idBits
+	for _, p := range procs {
+		if p.n == n {
+			return p, id & (1<<idBits - 1), nil
+		}
+	}
+	return nil, 0, api.Errorf(proto.CodeNotFound, "that part of the program has ended")
+}
+
+// stoppedIn is the connection the program last stopped in, or its first.
+func (s *session) stoppedIn() (*proc, error) {
+	procs, err := s.programs()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active != nil {
+		return s.active, nil
+	}
+	return procs[0], nil
+}
+
+func (s *session) ask(ctx context.Context, p *proc, command string, args, body any) error {
 	ctx, cancel := context.WithTimeout(ctx, askWithin)
 	defer cancel()
-	if err := c.call(ctx, command, args, body); err != nil {
+	if err := p.c.call(ctx, command, args, body); errors.Is(err, errNoAnswer) {
+		return api.Errorf(proto.CodeUnavailable, "%s", err.Error())
+	} else if err != nil {
 		return api.Errorf(proto.CodeUnavailable, "the debugger: %s", err.Error())
 	}
 	return nil
@@ -320,9 +499,13 @@ func (s *session) ask(ctx context.Context, command string, args, body any) error
 // again. It is marked running first: the adapter can say it stopped again
 // before it answers the step.
 func (s *session) step(ctx context.Context, command string, thread int) error {
+	p, id, err := s.of(thread)
+	if err != nil {
+		return err
+	}
 	was := s.current()
 	s.resumed()
-	if err := s.ask(ctx, command, map[string]any{"threadId": thread}, nil); err != nil {
+	if err := s.ask(ctx, p, command, map[string]any{"threadId": id}, nil); err != nil {
 		s.restore(was)
 		return err
 	}
@@ -377,12 +560,16 @@ func (s *session) stack(ctx context.Context, thread int) (proto.DebugStack, erro
 	var b struct {
 		StackFrames []stackFrame `json:"stackFrames"`
 	}
-	if err := s.ask(ctx, "stackTrace", map[string]any{"threadId": thread, "startFrame": 0, "levels": proto.MaxDebugFrames}, &b); err != nil {
+	p, id, err := s.of(thread)
+	if err != nil {
+		return proto.DebugStack{}, err
+	}
+	if err := s.ask(ctx, p, "stackTrace", map[string]any{"threadId": id, "startFrame": 0, "levels": proto.MaxDebugFrames}, &b); err != nil {
 		return proto.DebugStack{}, err
 	}
 	out := proto.DebugStack{Frames: []proto.DebugFrame{}}
 	for _, f := range b.StackFrames[:min(len(b.StackFrames), proto.MaxDebugFrames)] {
-		frame := proto.DebugFrame{ID: f.ID, Name: cut(f.Name, maxName), Path: relative(s.dir, f.Source.Path), Line: f.Line, Col: f.Column}
+		frame := proto.DebugFrame{ID: p.id(f.ID), Name: cut(f.Name, maxName), Path: relative(s.dir, f.Source.Path), Line: f.Line, Col: f.Column}
 		if frame.Path == "" {
 			frame.Source = cut(f.Source.Name, maxName)
 		}
@@ -398,12 +585,16 @@ func (s *session) scopes(ctx context.Context, frame int) (proto.DebugScopes, err
 			Ref  int    `json:"variablesReference"`
 		} `json:"scopes"`
 	}
-	if err := s.ask(ctx, "scopes", map[string]any{"frameId": frame}, &b); err != nil {
+	p, id, err := s.of(frame)
+	if err != nil {
+		return proto.DebugScopes{}, err
+	}
+	if err := s.ask(ctx, p, "scopes", map[string]any{"frameId": id}, &b); err != nil {
 		return proto.DebugScopes{}, err
 	}
 	out := proto.DebugScopes{Scopes: []proto.DebugScope{}}
 	for _, sc := range b.Scopes[:min(len(b.Scopes), maxScopes)] {
-		out.Scopes = append(out.Scopes, proto.DebugScope{Name: cut(sc.Name, maxName), Ref: sc.Ref})
+		out.Scopes = append(out.Scopes, proto.DebugScope{Name: cut(sc.Name, maxName), Ref: p.ref(sc.Ref)})
 	}
 	return out, nil
 }
@@ -411,7 +602,11 @@ func (s *session) scopes(ctx context.Context, frame int) (proto.DebugScopes, err
 // variables is one page of a scope's or variable's children. Only an array or
 // slice is paged; asked with a count, its elements come from start.
 func (s *session) variables(ctx context.Context, p proto.DebugVariablesParams) (proto.DebugVariables, error) {
-	args := map[string]any{"variablesReference": p.Ref}
+	in, ref, err := s.of(p.Ref)
+	if err != nil {
+		return proto.DebugVariables{}, err
+	}
+	args := map[string]any{"variablesReference": ref}
 	if p.Count > 0 {
 		args["filter"], args["start"], args["count"] = "indexed", max(0, p.Start), min(p.Count, proto.MaxDebugVariables)
 	}
@@ -424,12 +619,12 @@ func (s *session) variables(ctx context.Context, p proto.DebugVariablesParams) (
 			Indexed int    `json:"indexedVariables"`
 		} `json:"variables"`
 	}
-	if err := s.ask(ctx, "variables", args, &b); err != nil {
+	if err := s.ask(ctx, in, "variables", args, &b); err != nil {
 		return proto.DebugVariables{}, err
 	}
 	out := proto.DebugVariables{Variables: []proto.DebugVariable{}}
 	for _, v := range b.Variables[:min(len(b.Variables), proto.MaxDebugVariables)] {
-		out.Variables = append(out.Variables, proto.DebugVariable{Name: cut(v.Name, maxName), Value: cut(v.Value, maxValue), Type: cut(v.Type, maxName), Ref: v.Ref, Indexed: v.Indexed})
+		out.Variables = append(out.Variables, proto.DebugVariable{Name: cut(v.Name, maxName), Value: cut(v.Value, maxValue), Type: cut(v.Type, maxName), Ref: in.ref(v.Ref), Indexed: v.Indexed})
 	}
 	return out, nil
 }
@@ -437,15 +632,23 @@ func (s *session) variables(ctx context.Context, p proto.DebugVariablesParams) (
 // setBreakpoints hands a file's breakpoints to the adapter, once it is
 // connected, and says whether what the window shows changed.
 func (s *session) setBreakpoints(ctx context.Context, path string, bps []proto.DebugBreakpoint) (bool, error) {
-	c, err := s.connected()
+	procs, err := s.programs()
 	if err != nil {
 		return false, nil // they go with the launch
 	}
-	return s.sendBreakpoints(ctx, c, path, bps)
+	changed := false
+	var errs []error
+	for _, p := range procs {
+		told, err := s.sendBreakpoints(ctx, p.c, path, bps)
+		changed = changed || told
+		errs = append(errs, err)
+	}
+	return changed, errors.Join(errs...)
 }
 
 // placed is the adapter's answer for one breakpoint.
 type placed struct {
+	ID       int    `json:"id"`
 	Verified bool   `json:"verified"`
 	Line     int    `json:"line"`
 	Message  string `json:"message"`
@@ -500,6 +703,7 @@ func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, b
 		}
 	}
 	s.mu.Lock()
+	s.rememberIDs(c, path, answers, moved)
 	was := s.unplaced[path]
 	if s.unplaced == nil {
 		s.unplaced = map[string][]proto.DebugUnplaced{}
@@ -511,6 +715,70 @@ func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, b
 	}
 	s.mu.Unlock()
 	return changed || !slices.Equal(was, unplaced), nil
+}
+
+// placedLine is where a breakpoint the adapter gave an id is kept.
+type placedLine struct {
+	path string
+	line int
+}
+
+// rememberIDs keeps the ids the adapter gave a file's breakpoints on c, in
+// place of those it gave before. The caller holds s.mu.
+func (s *session) rememberIDs(c *client, path string, answers []placed, bps []proto.DebugBreakpoint) {
+	if s.placedAs == nil {
+		s.placedAs = map[*client]map[int]placedLine{}
+	}
+	ids := s.placedAs[c]
+	if ids == nil {
+		ids = map[int]placedLine{}
+		s.placedAs[c] = ids
+	}
+	maps.DeleteFunc(ids, func(_ int, at placedLine) bool { return at.path == path })
+	for i, a := range answers {
+		if a.ID != 0 {
+			ids[a.ID] = placedLine{path: path, line: bps[i].Line}
+		}
+	}
+}
+
+// breakpointChanged takes a breakpoint event: an adapter that places a
+// breakpoint later, once the code it is in has loaded, as js-debug does
+// through a source map, says so this way. The window is told when that
+// changes which lines are unplaced.
+func (s *session) breakpointChanged(c *client, body json.RawMessage) {
+	var b struct {
+		Reason     string `json:"reason"`
+		Breakpoint placed `json:"breakpoint"`
+	}
+	if json.Unmarshal(body, &b) != nil || (b.Reason != "changed" && b.Reason != "new") {
+		return
+	}
+	s.mu.Lock()
+	at, ok := s.placedAs[c][b.Breakpoint.ID]
+	if !ok || s.ended {
+		s.mu.Unlock()
+		return
+	}
+	was := s.unplaced[at.path]
+	now := slices.DeleteFunc(slices.Clone(was), func(u proto.DebugUnplaced) bool { return u.Line == at.line })
+	if !b.Breakpoint.Verified {
+		now = append(now, proto.DebugUnplaced{Line: at.line, Message: cut(b.Breakpoint.Message, maxName)})
+		slices.SortFunc(now, func(x, y proto.DebugUnplaced) int { return x.Line - y.Line })
+	}
+	if len(now) == 0 {
+		delete(s.unplaced, at.path)
+	} else {
+		if s.unplaced == nil {
+			s.unplaced = map[string][]proto.DebugUnplaced{}
+		}
+		s.unplaced[at.path] = now
+	}
+	project := s.state.ProjectID
+	s.mu.Unlock()
+	if !slices.Equal(was, now) {
+		s.g.d.Broadcast("debug.breakpointsChanged", proto.ProjectParams{ProjectID: project})
+	}
 }
 
 // unplacedLines is, by path, the breakpoints the adapter did not take.
@@ -530,9 +798,9 @@ func (s *session) runTo(ctx context.Context, p proto.DebugRunToParams) error {
 	path, err := files.Clean(p.Path)
 	path = filepath.ToSlash(path)
 	if err != nil || path == "" || path == "." || p.Line < 1 {
-		return api.Errorf(proto.CodeInvalid, "run to a line of a file in the checkout")
+		return api.Errorf(proto.CodeInvalid, "run to a line of a file in the folder")
 	}
-	c, err := s.connected()
+	on, _, err := s.of(p.Thread)
 	if err != nil {
 		return err
 	}
@@ -542,27 +810,25 @@ func (s *session) runTo(ctx context.Context, p proto.DebugRunToParams) error {
 	bps := s.g.d.Breakpoints.Of(s.state.ProjectID)[path]
 	if !slices.ContainsFunc(bps, func(b proto.DebugBreakpoint) bool { return b.Line == p.Line }) {
 		with := append(slices.Clone(bps), proto.DebugBreakpoint{Line: p.Line})
-		answers, err := s.place(ctx, c, path, with)
+		answers, err := s.place(ctx, on.c, path, with)
 		if err != nil {
 			return api.Errorf(proto.CodeUnavailable, "the debugger: %s", err.Error())
 		}
 		if a := answers[len(answers)-1:]; len(a) == 0 || !a[0].Verified {
-			s.putBack(path)
+			s.putBack(on, path)
 			return api.Errorf(proto.CodeInvalid, "the program cannot stop at line %d", p.Line)
 		}
 		s.mu.Lock()
-		s.runningTo = path
+		s.runningTo, s.runningOn = path, on
 		s.mu.Unlock()
 	}
 	return s.step(ctx, "continue", p.Thread)
 }
 
-// putBack sets a file's breakpoints as kept again, after a run to a line.
-func (s *session) putBack(path string) {
-	c, err := s.connected()
-	if err != nil {
-		return
-	}
+// putBack sets a file's breakpoints as kept again on a connection, after a
+// run to a line.
+func (s *session) putBack(on *proc, path string) {
+	c := on.c
 	ctx, cancel := context.WithTimeout(context.Background(), askWithin)
 	defer cancel()
 	if _, err := s.place(ctx, c, path, s.g.d.Breakpoints.Of(s.state.ProjectID)[path]); err != nil {
@@ -570,20 +836,32 @@ func (s *session) putBack(path string) {
 	}
 }
 
-// threads is the stopped program's threads; in Go, its goroutines.
+// threads is the program's threads: in Go, its goroutines, and under
+// js-debug, those of each of its processes.
 func (s *session) threads(ctx context.Context) (proto.DebugThreads, error) {
-	var b struct {
-		Threads []struct {
-			ID   int    `json:"id"`
-			Name string `json:"name"`
-		} `json:"threads"`
-	}
-	if err := s.ask(ctx, "threads", map[string]any{}, &b); err != nil {
+	procs, err := s.programs()
+	if err != nil {
 		return proto.DebugThreads{}, err
 	}
 	out := proto.DebugThreads{Threads: []proto.DebugThread{}}
-	for _, t := range b.Threads[:min(len(b.Threads), proto.MaxDebugThreads)] {
-		out.Threads = append(out.Threads, proto.DebugThread{ID: t.ID, Name: cut(t.Name, maxName)})
+	var failed error
+	for _, p := range procs {
+		var b struct {
+			Threads []struct {
+				ID   int    `json:"id"`
+				Name string `json:"name"`
+			} `json:"threads"`
+		}
+		if err := s.ask(ctx, p, "threads", map[string]any{}, &b); err != nil {
+			failed = err
+			continue
+		}
+		for _, t := range b.Threads[:min(len(b.Threads), proto.MaxDebugThreads-len(out.Threads))] {
+			out.Threads = append(out.Threads, proto.DebugThread{ID: p.id(t.ID), Name: cut(t.Name, maxName)})
+		}
+	}
+	if len(out.Threads) == 0 && failed != nil {
+		return proto.DebugThreads{}, failed
 	}
 	return out, nil
 }
@@ -596,12 +874,17 @@ func (s *session) pause(ctx context.Context, thread int) error {
 		if err != nil {
 			return err
 		}
-		thread = 1
 		if len(t.Threads) > 0 {
 			thread = t.Threads[0].ID
+		} else if p, err := s.stoppedIn(); err == nil {
+			thread = p.id(1)
 		}
 	}
-	return s.ask(ctx, "pause", map[string]any{"threadId": thread}, nil)
+	p, id, err := s.of(thread)
+	if err != nil {
+		return err
+	}
+	return s.ask(ctx, p, "pause", map[string]any{"threadId": id}, nil)
 }
 
 // printLog shows what a logpoint wrote in the session's terminal. Only text
@@ -620,9 +903,10 @@ func (s *session) printLog(text string) {
 	s.g.d.Terminals.Print(s.state.ProjectID, s.terminal, text)
 }
 
-// evaluate reads a watch expression in a frame. It is asked in the watch
-// context, never the repl, where Delve also takes its own commands, and an
-// expression that would call a function or name a Delve command is refused.
+// evaluate reads a watch expression in a frame, or with no frame where the
+// program last stopped. It is asked in the adapter's watch context, never the
+// repl, where Delve also takes its own commands, and an expression that would
+// call a function or name a Delve command is refused.
 func (s *session) evaluate(ctx context.Context, p proto.DebugEvaluateParams) (proto.DebugVariable, error) {
 	expr := strings.TrimSpace(p.Expression)
 	if err := watchable(expr); err != nil {
@@ -634,8 +918,45 @@ func (s *session) evaluate(ctx context.Context, p proto.DebugEvaluateParams) (pr
 		Ref     int    `json:"variablesReference"`
 		Indexed int    `json:"indexedVariables"`
 	}
-	if err := s.ask(ctx, "evaluate", map[string]any{"expression": expr, "frameId": p.Frame, "context": "watch"}, &b); err != nil {
+	in, frame, err := s.of(p.Frame)
+	if p.Frame == 0 {
+		in, err = s.stoppedIn()
+	}
+	if err != nil {
 		return proto.DebugVariable{}, err
 	}
-	return proto.DebugVariable{Name: cut(expr, maxName), Value: cut(b.Result, maxValue), Type: cut(b.Type, maxName), Ref: b.Ref, Indexed: b.Indexed}, nil
+	args := map[string]any{"expression": expr, "context": s.adapter.WatchContext()}
+	if p.Frame != 0 {
+		args["frameId"] = frame
+	}
+	if err := s.ask(ctx, in, "evaluate", args, &b); err != nil {
+		return proto.DebugVariable{}, err
+	}
+	return proto.DebugVariable{Name: cut(expr, maxName), Value: cut(b.Result, maxValue), Type: cut(b.Type, maxName), Ref: in.ref(b.Ref), Indexed: b.Indexed}, nil
+}
+
+// setVariable sets a child of a scope or variable to a value, which is held
+// to the rule for watches: a value, never a call or a Delve command.
+func (s *session) setVariable(ctx context.Context, p proto.DebugSetVariableParams) (proto.DebugVariable, error) {
+	value := strings.TrimSpace(p.Value)
+	if err := watchable(value); err != nil {
+		return proto.DebugVariable{}, err
+	}
+	if p.Name == "" || len(p.Name) > proto.MaxDebugExpression {
+		return proto.DebugVariable{}, api.Errorf(proto.CodeInvalid, "name the variable to set")
+	}
+	var b struct {
+		Value   string `json:"value"`
+		Type    string `json:"type"`
+		Ref     int    `json:"variablesReference"`
+		Indexed int    `json:"indexedVariables"`
+	}
+	in, ref, err := s.of(p.Ref)
+	if err != nil {
+		return proto.DebugVariable{}, err
+	}
+	if err := s.ask(ctx, in, "setVariable", map[string]any{"variablesReference": ref, "name": p.Name, "value": value}, &b); err != nil {
+		return proto.DebugVariable{}, err
+	}
+	return proto.DebugVariable{Name: cut(p.Name, maxName), Value: cut(b.Value, maxValue), Type: cut(b.Type, maxName), Ref: in.ref(b.Ref), Indexed: b.Indexed}, nil
 }

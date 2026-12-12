@@ -168,6 +168,7 @@ func main() {
 			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "selectionRangeProvider": true, "documentSymbolProvider": true,
 				"renameProvider": map[string]any{"prepareProvider": true}, "signatureHelpProvider": map[string]any{"triggerCharacters": []string{"("}}, "inlayHintProvider": true,
 				"implementationProvider": true, "typeDefinitionProvider": true, "callHierarchyProvider": true, "typeHierarchyProvider": true,
+				"completionProvider": map[string]any{"resolveProvider": true},
 				"workspace": map[string]any{"fileOperations": map[string]any{"willRename": map[string]any{}, "didRename": map[string]any{}},
 					"workspaceFolders": map[string]any{"supported": true, "changeNotifications": true}}}
 			if len(os.Args) > 1 && os.Args[1] == "-plain" {
@@ -263,12 +264,19 @@ func main() {
 			reply(map[string]any{"isIncomplete": false, "items": []any{
 				map[string]any{"label": "Println", "detail": "func(a ...any)", "documentation": map[string]any{"kind": "markdown", "value": "Println formats using the default formats."}},
 				map[string]any{"label": "Printf", "insertText": "Printf", "documentation": "Printf formats according to a format specifier."},
-				map[string]any{"label": "Print", "textEdit": map[string]any{"range": rng{pos{0, 0}, at}, "newText": "fmt.Print"}},
+				map[string]any{"label": "Print", "data": 7, "textEdit": map[string]any{"range": rng{pos{0, 0}, at}, "newText": "fmt.Print"}},
 				map[string]any{"label": "Sprint", "textEdit": map[string]any{"insert": rng{pos{0, 0}, at}, "replace": rng{pos{0, 0}, pos{0, 4}}, "newText": "Sprint"}},
 				map[string]any{"label": "snippet", "insertText": "for ${1:i} {}", "insertTextFormat": 2},
 				map[string]any{"label": "far", "textEdit": map[string]any{"range": line(3), "newText": "far"}},
 				map[string]any{"label": "two lines", "insertText": "a\nb"},
 			}})
+		case "completionItem/resolve":
+			// The item comes back with documentation that names its data.
+			var it map[string]any
+			_ = json.Unmarshal(m.Params, &it)
+			it["documentation"] = fmt.Sprintf("%v is resolved (data %v).", it["label"], it["data"])
+			it["detail"] = "func(a ...any) (n int, err error)"
+			reply(it)
 		case "textDocument/rename":
 			// "none" has nothing to rename; "far" reaches outside the checkout.
 			switch p.NewName {

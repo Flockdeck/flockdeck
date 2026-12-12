@@ -6,8 +6,10 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import type { Tab } from "../app/layout.ts";
-import { diffLine, hunkActions, lineKey, pickedByHunk, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
+import { closeTab, tabId, type Tab } from "../app/layout.ts";
+import { isMac } from "../app/ctx.ts";
+import { diffMove, focusAgainst, stepFrom } from "../review/keys.ts";
+import { changedKeys, diffLine, hunkActions, lineKey, pickRange, pickedByHunk, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
 import { CommentsBar, CommentsProvider, LineComments, useCommenting } from "../review/Comments.tsx";
 import type { DiffLineAt } from "../review/draftComments.ts";
 import { Half, type Pick } from "./DiffRows.tsx";
@@ -16,6 +18,7 @@ import { shortId } from "../gitlog/model.ts";
 import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { usableButton } from "../controls/opener.ts";
+import { shelve } from "./Shelf.tsx";
 
 
 const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
@@ -25,6 +28,13 @@ const rowLines = (path: string, rows: Row[]) => rows.flatMap((r) => [cellAt(path
 
 const hunkLabel: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert..." };
 const hunkVerb: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert" };
+const hunkDone: Record<HunkAction, string> = { stage: "Staged", unstage: "Unstaged", revert: "Reverted" };
+// What is left on the side acted on, once a hunk action is done.
+const hunkLeft: Record<HunkAction, (n: number) => string> = {
+  stage: (n) => (n ? `${plural(n, "hunk")} left to stage.` : "Nothing is left to stage."),
+  unstage: (n) => (n ? `${plural(n, "hunk")} still staged.` : "Nothing is left staged."),
+  revert: (n) => (n ? `${plural(n, "unstaged hunk")} left.` : "No unstaged changes are left."),
+};
 
 /**
  * Where the focus goes once a hunk action has redrawn the diff. The hunk acted
@@ -70,12 +80,14 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const text = diff && "diff" in diff && !diff.binary ? diff.diff : "";
   const rows = useMemo(() => sideBySide(text), [text]);
   useEffect(() => setPickedLines(new Set()), [text, side]);
+  // The line a Shift click or Shift+Space picks from.
+  const anchor = useRef<string>(undefined);
   // Comments are on the change under review, not on a commit.
   const lines = useMemo(() => (tab.commit ? [] : rowLines(tab.path, rows)), [rows, tab.commit]);
   const commenting = useCommenting(tab.checkout, lines);
   const box = useRef<HTMLDivElement>(null);
   // The hunk acted on, and the diff it was acted on in, until the diff after it is drawn.
-  const acted = useRef<{ n: number; was: typeof diff }>(undefined);
+  const acted = useRef<{ n: number; was: typeof diff; action: HunkAction; lines: number; side: DiffSide | undefined }>(undefined);
   // Every render, not on diff alone: a confirmation still open holds the focus
   // until it closes, and gives it back to a button that may be gone.
   useEffect(() => {
@@ -83,7 +95,40 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     if (!a || diff === a.was || !box.current || document.querySelector("[role=dialog]")) return;
     acted.current = undefined;
     focusAfterHunk(box.current, a.n);
+    // What was done, and what is left of the side it was done on.
+    const left = change && side === a.side ? rows.filter((r) => r.hunk !== undefined).length : 0;
+    app.say(`${hunkDone[a.action]} ${a.lines > 0 ? plural(a.lines, "line") : "a hunk"} of ${visible(tab.path)}. ${hunkLeft[a.action](left)}`);
   });
+
+  // Ctrl+F7 (Cmd+F7) and Shift with it go between the changes, and Alt+Down
+  // and Alt+Up to the next or previous changed file, in this tab's place.
+  const keys = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest("textarea, input, select")) return;
+    // From a hunk or a line's sign, Down and Up go between the lines that can be picked.
+    const move = diffMove(e, isMac(), canPick && !!(e.target as HTMLElement).closest(".diff-pick, .diff-hunk"));
+    if (!move || !box.current) return;
+    e.preventDefault();
+    if (move.to === "line") {
+      const to = stepFrom([...box.current.querySelectorAll<HTMLElement>(".diff-pick")], focusAgainst, move.step);
+      to?.focus();
+      to?.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    if (move.to === "change") {
+      const to = stepFrom([...box.current.querySelectorAll<HTMLElement>(".diff-hunk")], focusAgainst, move.step);
+      if (!to) return app.say(move.step === 1 ? "This is the last change." : "This is the first change.");
+      to.focus();
+      to.scrollIntoView?.({ block: "start" });
+      return;
+    }
+    const files = status?.changes ?? [];
+    const next = files[files.findIndex((c) => c.path === tab.path) + move.step];
+    if (tab.commit || !next) return app.say(tab.commit ? "A commit's files are listed in Show commit." : move.step === 1 ? "This is the last changed file." : "This is the first changed file.");
+    const was = app.state.layout;
+    open(next.conflict ? { kind: "conflict", path: next.path, checkout: tab.checkout } : { kind: "diff", path: next.path, checkout: tab.checkout });
+    // In this tab's place, so going through the files does not pile up tabs.
+    if (app.state.layout !== was) app.setLayout(closeTab(app.state.layout, tabId(tab)));
+  };
 
   if (!diff) return <Loading text="Opening..." />;
   if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
@@ -93,7 +138,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const runHunk = (action: HunkAction, hunk: number) => {
     const some = byHunk[hunk] ?? [];
     const run = async () => {
-      acted.current = { n: hunk, was: diff };
+      acted.current = { n: hunk, was: diff, action, lines: some.length, side };
       await app.transport.call("vcs.hunk", {
         projectId: projectId!,
         checkout: tab.checkout,
@@ -124,12 +169,16 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     const key = lineKey(diffLine(sign, cell));
     return {
       on: pickedLines.has(key),
-      toggle: () =>
+      toggle: (range) => {
+        const from = anchor.current;
+        anchor.current = key;
         setPickedLines((was) => {
+          if (range) return pickRange(changedKeys(rows), was, from, key);
           const next = new Set(was);
           if (!next.delete(key)) next.add(key);
           return next;
-        }),
+        });
+      },
     };
   };
   const where = tab.commit
@@ -144,7 +193,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const hunkCount = rows.filter((r) => r.hunk !== undefined).length;
   return (
     <CommentsProvider value={commenting}>
-      <div class="diff" ref={box}>
+      <div class="diff" ref={box} onKeyDown={keys}>
         <div class="crumbs">
           <span title={visible(tab.path)}>{where}</span>
           <span class="grow" />
@@ -170,7 +219,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
             if (r.hunk !== undefined) {
               const n = hunks++;
               return (
-                <div class="diff-hunk" key={i}>
+                <div class="diff-hunk" key={i} tabIndex={-1}>
                   <span class="grow">{r.hunk}</span>
                   {actions.map((a) => {
                     const some = byHunk[n]?.length ?? 0;
@@ -186,6 +235,16 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
                       </OwnerButton>
                     );
                   })}
+                  {actions.includes("revert") && !(byHunk[n]?.length ?? 0) && (
+                    <OwnerButton
+                      small
+                      variant="link"
+                      label={`Shelve hunk ${n + 1} of ${hunkCount}`}
+                      onClick={() => shelve(app, { projectId: projectId!, checkout: tab.checkout }, { path: tab.path, hunks: [{ hunk: n, version: diff.version ?? "" }] })}
+                    >
+                      Shelve...
+                    </OwnerButton>
+                  )}
                 </div>
               );
             }

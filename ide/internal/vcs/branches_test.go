@@ -70,6 +70,14 @@ func TestABranchIsMadeCheckedOutRenamedAndDeleted(t *testing.T) {
 	if err := RenameBranch(ctx, work, "fix", "fixed"); err != nil {
 		t.Fatal(err)
 	}
+	// A branch may move under its own name, which no other branch is in the
+	// way of.
+	if err := RenameBranch(ctx, work, "fixed", "fixed/now"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameBranch(ctx, work, "fixed/now", "fixed"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := DeleteBranch(ctx, work, "fixed", false); err != nil {
 		t.Fatalf("a merged branch: %v", err)
 	}

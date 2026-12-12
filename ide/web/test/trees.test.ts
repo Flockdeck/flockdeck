@@ -4,7 +4,7 @@ import { StaleBehind, behindText, ignoredText, landFirst, orderText, shared, sha
 import { sizeText } from "../src/app/text.ts";
 import type { Session, Worktree } from "../../proto/ts/proto.ts";
 import { branchError } from "../src/sessions/model.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -40,7 +40,7 @@ test("a worktree's state says whether it is clean and merged", () => {
 test("a removed worktree leaves nothing open on it", async () => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await new Promise((r) => setTimeout(r, 30));
   const wt = "/work/orchard-wt/moves";
   app.setCheckout(wt);
@@ -62,7 +62,7 @@ test("a removed worktree leaves nothing open on it", async () => {
 test("a renamed file stays open at its new name, and a deleted one closes", async () => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "src/a.txt": "a", "src/b.txt": "b", "c.txt": "c" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await new Promise((r) => setTimeout(r, 30));
   app.open({ kind: "file", path: "src/a.txt", checkout: "" });
   app.open({ kind: "conflict", path: "src/b.txt", checkout: "" });
@@ -112,7 +112,7 @@ test("a new worktree's branch name is checked against every branch", () => {
 test("a rename keeps the tab where it was, and folders open under their new name", async () => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "src/a.txt": "a", "b.txt": "b", "c.txt": "c" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await new Promise((r) => setTimeout(r, 30));
   app.open({ kind: "file", path: "b.txt", checkout: "" });
   app.open({ kind: "file", path: "src/a.txt", checkout: "" });
@@ -150,7 +150,7 @@ test("the remove dialog of a worktree names its ignored files", async (t) => {
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
   host.worktrees.push({ path: "/work/orchard-wt/moves", branch: "moves", merged: true });
   host.ignored = { count: 2, bytes: 2048, paths: [".env", "build/"] };
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, [h(Trees, {}), h(Dialogs, {})]));
@@ -161,7 +161,7 @@ test("the remove dialog of a worktree names its ignored files", async (t) => {
   });
   await until(() => view.root.textContent!.includes("moves"));
   const row = [...view.root.querySelectorAll<HTMLElement>("tbody tr")].find((e) => e.textContent!.includes("moves"))!;
-  const remove = [...row.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!;
+  const remove = [...row.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove...")!;
   await settled(() => remove.click());
   await until(() => view.root.textContent!.includes("ignored files"));
   assert.match(view.root.textContent!, /It also deletes 2 ignored files, 2 KB, that git does not keep: \.env, build\/\./);
@@ -185,7 +185,7 @@ async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, r
   host.worktrees.push(tree);
   host.branches.push(...branches);
   if (running) host.addSession(p.id, "Moves", { state: "working", checkout: tree.path });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, [h(Trees, {}), h(Dialogs, {})]));
@@ -229,7 +229,7 @@ test("a merged worktree is removed with its branch in one step, or its branch is
     // The branch list loads beside the worktrees; the dialog needs it.
     await until(() => host.calls.some((c) => c.method === "vcs.branches"));
     await settled();
-    await settled(() => button(row, "Remove").click());
+    await settled(() => button(row, "Remove...").click());
     const dialog = () => view.root.querySelector("[role=dialog]")!;
     await until(() => /and branch moves, which is merged/.test(dialog()?.textContent ?? ""));
     await settled(() => button(dialog(), label).click());

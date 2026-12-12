@@ -14,7 +14,7 @@
 .conflict-side pre {
   height: 150px;
   margin: 0;
-  padding-top: 4px;
+  padding-top: var(--s-4);
   overflow: auto;
   font-family: var(--mono);
 }
@@ -22,8 +22,8 @@
 .conflict-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-8);
 }
 
 .conflict-lines > div {
@@ -69,7 +69,7 @@
 }
 
 .merge-title {
-  padding: 4px 8px;
+  padding: var(--s-4) var(--s-8);
   overflow: hidden;
   background: var(--pn);
   color: var(--mu);
@@ -98,7 +98,7 @@
   width: 18px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--r-badge);
   background: none;
   color: var(--lk);
   font: inherit;

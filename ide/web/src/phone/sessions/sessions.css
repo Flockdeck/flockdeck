@@ -18,20 +18,20 @@
   border-color: var(--bl);
   background: var(--bl);
   color: var(--on-bl);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .phone-usage {
   margin: 0;
   padding: var(--s-8) var(--s-12);
 }
 .phone-row-text > .muted {
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 .phone-heading {
   margin: 0;
   padding: var(--s-8) var(--s-12) var(--s-4);
   color: var(--mu);
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 .phone-row {
   display: flex;
@@ -68,7 +68,7 @@
 }
 .phone-row-side {
   min-width: 64px;
-  min-height: 44px;
+  min-height: var(--target-phone);
   padding: 0 var(--s-12);
   border: 0;
   border-left: 1px solid var(--ln);

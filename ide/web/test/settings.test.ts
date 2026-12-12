@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { General } from "../src/settings/General.tsx";
+import { Help } from "../src/settings/Help.tsx";
+import { ProjectSettings } from "../src/settings/ProjectSettings.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { turnOnAtComputer } from "../src/devices/model.ts";
 import { mount, settled, until, window } from "./dom.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -81,7 +83,7 @@ test("a changed shortcut is the one that acts", () => {
 
 test("a setting that is not saved goes back, and one saved elsewhere arrives", async () => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect, { backoff: [0.01] }));
+  const app = deskController(createClient(host.connect, { backoff: [0.01] }));
   await settle();
   assert.equal(await app.saveSettings({ accent: "#56c2a8" }), true);
   assert.equal(app.state.settings.accent, "#56c2a8");
@@ -105,7 +107,6 @@ test("the account rows are the relay's words, and nothing when it has none", () 
   assert.deepEqual(accountRows(state), [
     ["Account", "No email address"],
     ["Plan", "No plan"],
-    ["Linked", "1 desktop"],
   ]);
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
 });
@@ -213,6 +214,36 @@ test("a stored shortcut the browser or a terminal keeps is passed over for the d
   assert.equal(actionFor(minus, "other", false, { dock: "Mod+Minus" }), undefined);
 });
 
+test("Check this computer, in Help and logs, lists each check with what to do, and a watching device does not see it", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(Help, null)));
+  t.after(() => view.unmount());
+  const check = () => [...view.root.querySelectorAll("button")].find((b) => /^Check( again)?$/.test(b.textContent!));
+  await until(() => check() !== undefined);
+  assert.equal(view.root.querySelector(".doctor"), null, "nothing is checked until asked");
+
+  await settled(() => check()!.click());
+  await until(() => view.root.querySelectorAll(".doctor li").length === 2);
+  const lines = [...view.root.querySelectorAll(".doctor li")].map((li) => li.textContent);
+  assert.deepEqual(lines, ["OKClaude Code: 2.1.300", "WarningDisk space: 3.0 GB freeFree some space on the drive that holds /home/me/.config/flockdeck-ide."]);
+  assert.equal(check()!.textContent, "Check again");
+
+  // A failed check says why, in place.
+  host.failing.add("host.doctor");
+  await settled(() => check()!.click());
+  await until(() => /busy/.test(view.root.textContent!));
+
+  host.role = "watch";
+  const watcher = deskController(createClient(host.connect));
+  t.after(() => watcher.dispose());
+  await settled();
+  const watched = await mount(h(App.Provider, { value: watcher }, h(Help, null)));
+  t.after(() => watched.unmount());
+  await settled();
+  assert.ok(!/Check this computer/.test(watched.root.textContent!));
+});
+
 test("Start Flockdeck when you sign in is on by default, and only the host's computer turns it on", async (t) => {
   const { host, app, done } = await fakeDesk();
   t.after(done);
@@ -240,3 +271,25 @@ test("Start Flockdeck when you sign in is on by default, and only the host's com
   await until(() => host.autostart);
 });
 
+
+test("This project keeps the open project's model, helper question, format on save and Rerun on save on the host", async (t) => {
+  const { host, app, p, done } = await fakeDesk();
+  t.after(done);
+  app.store.set({ projects: host.projects, projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(ProjectSettings, null)));
+  t.after(() => view.unmount());
+  const toggle = (label: string) => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent?.includes(label))!;
+    l.querySelector("input")!.click();
+  };
+  await settled(() => toggle("Reformat files"));
+  await until(() => !!host.projects[0]!.formatOnSave);
+  await settled(() => toggle("Run the latest tests again"));
+  await until(() => !!host.projects[0]!.rerunOnSave);
+  assert.equal(app.project?.rerunOnSave, true);
+  await settled(() => toggle("Ask before a session starts a helper"));
+  await until(() => host.calls.some((c) => c.method === "team.setSpawnAsk" && c.params.ask === false));
+  app.store.set({ projectId: undefined });
+  await settled();
+  assert.match(view.root.textContent!, /Open a project to change its settings/);
+});

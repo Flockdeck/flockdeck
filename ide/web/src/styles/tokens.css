@@ -12,7 +12,7 @@
   --mu-sel: #c9cacf; /* secondary text on --sel and --res */
   --bl: #5b83ff; /* focus, selection, progress */
   --y: #ffd21f; /* waiting and decisions only */
-  --bad: #ff7a6b;
+  --bad: #ff8a7c;
   --ok: #7fd1a3;
   --chg: #a9beff;
   --lk: #9fb6ff;
@@ -21,13 +21,13 @@
   --hov-stripe: #33363e;
   --res: #33405f;
   --itemon: #262a36;
-  --ctl: #666b76; /* input borders, switch off track */
+  --ctl: #686d78; /* input borders, switch off track */
   --btn: #8b8e97;
   --pop: #555a66;
   --code: #c9cacf;
   --term: #d6d6d2;
   --str: #b7d9a8;
-  --com: #83868e;
+  --com: #8e9198;
   --add: #16261d;
   --del: #33191a;
   --cur: #272a34;
@@ -40,6 +40,7 @@
   --on-y: #141414;
   --remote: #bcd0ff;
   --toast: #2d3038;
+  --tx-hi: #ffffff; /* text and focus rings on selected fills, and under the pointer */
 
   --ui: Archivo, "Segoe UI", sans-serif;
   --mono: "Red Hat Mono", Consolas, monospace;
@@ -77,7 +78,26 @@
 
   --shadow-pop: 0 16px 44px #000b;
   --shadow-toast: 0 12px 30px #000a;
+  --shadow-sticky: 0 2px 4px rgb(0 0 0 / 0.25);
   --scrim: #0007;
+
+  --fw-normal: 400;
+  --fw-label: 600; /* field labels, group heads, table heads */
+  --fw-strong: 700; /* buttons, titles, what is selected */
+
+  /* The focus ring: around a control, or inside a row or tab that fills its box. */
+  --ring: 2px solid var(--bl);
+  --ring-offset: 1px;
+  --ring-inset: -2px;
+
+  --w-dialog: 520px;
+  --w-dialog-wide: 900px;
+  --w-command: 700px;
+
+  --h-row: 28px; /* tool window heads and list rows */
+  --h-control: 26px; /* fields, chips and the toolbar's controls */
+  --w-page: 900px; /* the widest a page of fields or text runs */
+  --stripe-btn: 28px;
 
   --target: 24px; /* smallest clickable box on desktop */
   --target-phone: 44px;

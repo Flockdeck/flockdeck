@@ -152,7 +152,7 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 		return err
 	}
 	if files.Shielded(dir)(path) {
-		return coded(proto.CodeForbidden, "Flockdeck's own state directory cannot be opened here")
+		return coded(proto.CodeForbidden, "Flockdeck's own state folder cannot be opened here")
 	}
 	found, err := stages(ctx, dir, literal(path))
 	if err != nil {
@@ -181,6 +181,9 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 			return takeSubmodule(ctx, dir, path, stage)
 		}
 		if err := writesFiles(ctx, dir); err != nil {
+			return err
+		}
+		if err := plainTarget(dir, path); err != nil {
 			return err
 		}
 		if err := gitx.WriteIndex(dir, "", "checkout", "--"+take, "--", literal(path)); err != nil {

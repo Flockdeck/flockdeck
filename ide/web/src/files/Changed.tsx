@@ -1,0 +1,63 @@
+// The notice over a file that changed or was deleted on disk while it had
+// unsaved edits, with what can be done about it. The phone shows it too.
+import { Banner, Button } from "../controls/index.ts";
+import { copy } from "../app/bits.tsx";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import { sentence } from "../app/text.ts";
+import { isDirty, type Buffer } from "./buffers.ts";
+
+/** onCompare and onClose replace how the compare view is opened and a deleted file's view closed. */
+export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void; onClose?: () => void }) {
+  const app = useApp();
+  useAppPick("conn");
+  const close = p.onClose ?? (() => app.pathMoved(p.tab.checkout, p.tab.path));
+  const why = p.buffer.disk!.why;
+  const gone = p.buffer.disk!.text === undefined && !why;
+  const disabledReason = app.whyReadOnly;
+  // Nothing of the user's would be lost by closing it.
+  if (gone && !isDirty(p.buffer)) {
+    return (
+      <Banner tone="error" title="Deleted on disk">
+        <span>The file was deleted. Your editor still has its last text.</span>
+        <Button small disabledReason={disabledReason} onClick={() => void app.buffers.keepMine(p.tabKey)}>
+          Restore it
+        </Button>
+        <Button small onClick={close}>
+          Close
+        </Button>
+      </Banner>
+    );
+  }
+  return (
+    <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
+      <span>
+        {p.comparing ? "Left: on disk. Right: your unsaved text." : gone ? "The file was deleted while you had unsaved edits." : "The file changed while you had unsaved edits."}
+        {why ? ` ${sentence(why)} Copy your text if you want to keep it.` : ""}
+      </span>
+      {!gone && !why && !p.comparing && (
+        <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
+          Compare
+        </Button>
+      )}
+      {why && (
+        <Button small onClick={() => void copy(p.buffer.text).then((ok) => app.say(ok ? "Your text was copied" : "Your text could not be copied. Select it in the editor and copy it before you discard it"))}>
+          Copy my text
+        </Button>
+      )}
+      <Button
+        small
+        disabledReason={disabledReason ?? (why && !p.buffer.disk!.version ? "The file cannot be saved over from here" : undefined)}
+        onClick={() => void app.buffers.keepMine(p.tabKey)}
+      >
+        Keep yours
+      </Button>
+      <Button
+        small
+        // A deleted file's text goes with its tab, or the tab would wait for a file that is not there.
+        onClick={() => (gone ? close() : app.buffers.takeTheirs(p.tabKey))}
+      >
+        {gone ? "Discard my text" : "Use disk version"}
+      </Button>
+    </Banner>
+  );
+}

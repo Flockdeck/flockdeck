@@ -196,7 +196,7 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
         tone: "waiting",
       };
     case "answeredAtDesk":
-      return { heading: "Closed", lines: [`No longer waiting for an answer from here: ${what}. It was answered or dropped at the desk.`], tone: "closed" };
+      return { heading: "Closed", lines: [`No longer waiting for an answer from here: ${what}. It was answered or dropped on the desktop.`], tone: "closed" };
     case "timedOut":
       return {
         heading: "Timed out",

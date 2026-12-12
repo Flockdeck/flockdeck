@@ -20,6 +20,16 @@ import (
 // the first that starts a hook as a program and arguments, with no shell.
 var minVersion = [3]int{2, 1, 269}
 
+// SetupURL is where Claude Code's install and sign-in steps are.
+const SetupURL = "https://code.claude.com/docs/en/setup"
+
+// MinVersion is minVersion as people read it.
+var MinVersion = fmt.Sprintf("%d.%d.%d", minVersion[0], minVersion[1], minVersion[2])
+
+// Supports reports whether Flockdeck runs the Claude Code version given, as
+// `claude --version` prints it.
+func Supports(version string) bool { return atLeast(version, minVersion) }
+
 // optionsVersion is the Claude Code --effort and a fork (--resume with
 // --fork-session and --session-id) were checked with. An older one may not
 // have them, so they are refused before it is run.
@@ -63,7 +73,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	}
 	exe, err := exec.LookPath(name)
 	if err != nil {
-		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH. Install it, then restart Flockdeck.")
+		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH. Install it from %s, then restart Flockdeck.", SetupURL)
 	}
 	m.version.Lock()
 	defer m.version.Unlock()
@@ -81,8 +91,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 		return "", api.Errorf(proto.CodeClaude, "could not read Claude Code's version")
 	}
 	if !atLeast(version, minVersion) {
-		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %d.%d.%d or later is needed",
-			shorten(version), minVersion[0], minVersion[1], minVersion[2])
+		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %s or later is needed", shorten(version), MinVersion)
 	}
 	m.version.exe, m.version.stamp, m.version.version = exe, stamp, version
 	return exe, nil

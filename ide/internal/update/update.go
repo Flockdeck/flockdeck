@@ -93,16 +93,27 @@ func New(o Options) *Updater {
 	if o.Dir == "" {
 		return u
 	}
-	if p, ok := selfupdate.Load(o.Dir); ok {
-		// Staged by another version than this one: something else has changed
-		// the program since, and applying it could move backwards.
-		if from, err := os.ReadFile(filepath.Join(o.Dir, fromFile)); err == nil && string(from) == o.Current {
-			u.state.Staged = p.Version
-		} else {
-			selfupdate.Discard(o.Dir)
-		}
+	if staged, stale := Staged(o.Dir, o.Current); stale {
+		selfupdate.Discard(o.Dir)
+	} else {
+		u.state.Staged = staged
 	}
 	return u
+}
+
+// Staged is the version waiting in the update directory dir, staged by the
+// version current. stale says one is there that another version staged:
+// something else has changed the program since, and applying it could move
+// backwards. Staged changes nothing.
+func Staged(dir, current string) (version string, stale bool) {
+	p, ok := selfupdate.Load(dir)
+	if !ok {
+		return "", false
+	}
+	if from, err := os.ReadFile(filepath.Join(dir, fromFile)); err != nil || string(from) != current {
+		return "", true
+	}
+	return p.Version, false
 }
 
 // Released reports whether this build is of a release, and so may be updated.
@@ -210,7 +221,11 @@ func (u *Updater) Install(ctx context.Context, tag string, whenIdle bool) error 
 	if !u.Released() {
 		return ErrNotReleased
 	}
-	if err := writable(filepath.Dir(u.o.Exe)); err != nil {
+	dir, err := selfupdate.WritesIn(u.o.Exe)
+	if err == nil {
+		err = writable(dir)
+	}
+	if err != nil {
 		return fmt.Errorf("this copy cannot be replaced; update it the way it was installed: %w", err)
 	}
 	if err := u.begin(PhaseInstalling); err != nil {
@@ -250,7 +265,14 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 	if r, err := siteRelease(ctx, rel.Version); err == nil {
 		rel = r
 	}
-	if _, err := selfupdate.Stage(ctx, rel, u.o.Dir); err != nil {
+	p, err := selfupdate.Stage(ctx, rel, u.o.Dir)
+	if err != nil {
+		return err
+	}
+	// Refused here, a release that cannot go in is said as it is asked for,
+	// not as the host ends.
+	if err := selfupdate.Fits(p, u.o.Exe); err != nil {
+		selfupdate.Discard(u.o.Dir)
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(u.o.Dir, fromFile), []byte(u.o.Current), 0o600); err != nil {

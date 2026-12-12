@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { followFavicon, markFor, markHref } from "../src/app/favicon.ts";
+import { followBadge, followFavicon, markFor, markHref } from "../src/app/favicon.ts";
 import { createStore } from "../src/app/store.ts";
 import type { Session } from "../../proto/ts/proto.ts";
 
@@ -28,6 +28,21 @@ test("the icon link follows the sessions", () => {
   off();
   store.set({ sessions: [] });
   assert.equal(attrs.get("href"), "/icon-waiting.svg");
+});
+
+test("an installed app's badge counts the sessions waiting, and goes when none is", async () => {
+  const store = createStore<{ sessions: { state: Session["state"] }[] | undefined }>({ sessions: undefined });
+  const badges: (number | "clear")[] = [];
+  const off = followBadge(store, { setAppBadge: async (n) => void badges.push(n), clearAppBadge: async () => void badges.push("clear") });
+  store.set({ sessions: [s("waiting"), s("working"), s("waiting")] });
+  store.set({ sessions: [s("waiting"), s("idle"), s("waiting")] });
+  store.set({ sessions: [s("idle")] });
+  off();
+  store.set({ sessions: [s("waiting")] });
+  assert.deepEqual(badges, ["clear", 2, "clear"], "set only when the count changes, and not once stopped");
+  // A browser that refuses is no failure, and one with no badges is left alone.
+  followBadge(store, { setAppBadge: () => Promise.reject(new Error("not installed")) })();
+  assert.doesNotThrow(() => followBadge(store, {})());
 });
 
 test("every icon the page names is in public", () => {

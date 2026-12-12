@@ -9,9 +9,12 @@ import { Button } from "../../controls/index.ts";
 import { attachToSession } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
+import { queuePrompt } from "../../sessions/actions.ts";
+import { QueuedLine } from "../../sessions/Queue.tsx";
 import type { Held } from "../../term/held.ts";
 import { dialogChoices, type DialogChoice } from "../cards/model.ts";
 import { Find } from "./Find.tsx";
+import { draftKey, useDraft } from "../app/draft.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } from "./keys.ts";
 
 const sizeKey = "flockdeck.phone.textSize";
@@ -53,7 +56,7 @@ export function Controls(p: {
   const { conn } = useAppPick("conn");
   const { t } = p;
   const picker = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(app.storage, draftKey(app.machine, `session.${p.session.id}`));
   // Ctrl stays on for the next character typed in the field.
   const [ctrl, setCtrl] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -208,10 +211,17 @@ export function Controls(p: {
                 void send();
               }}
             />
-            <Button submit variant="primary" disabled={!text || !online} busyLabel={sending ? "Sending..." : undefined}>
+            {/* While Claude works, what is typed can wait for its prompt. */}
+            {p.session.state === "working" && (
+              <Button disabledReason={!online ? "Not connected" : !text.trim() ? "Type what to queue" : undefined} onClick={() => void queuePrompt(app, p.session, text).then((ok) => ok && setText(""))}>
+                Queue
+              </Button>
+            )}
+            <Button submit variant="primary" disabledReason={!online ? "Not connected" : !text ? "Type what to send" : undefined} busyLabel={sending ? "Sending..." : undefined}>
               Send
             </Button>
           </form>
+          <QueuedLine session={p.session} />
         </>
       )}
       {finding && <Find t={t} />}

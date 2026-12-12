@@ -90,7 +90,34 @@ func OpenProjects(dir string) (*Projects, error) {
 	if p.list == nil {
 		p.list = []proto.Project{}
 	}
+	p.forgotten = append(p.forgotten, p.dropScratch)
 	return p, nil
+}
+
+// SavedConfig is config.json as it is on disk, read without changing it. A
+// damaged file is an error, and stays where it is.
+type SavedConfig struct{ all map[string]json.RawMessage }
+
+// ReadConfig reads config.json in dir. A missing file reads as empty.
+func ReadConfig(dir string) (SavedConfig, error) {
+	c := SavedConfig{all: map[string]json.RawMessage{}}
+	_, err := statefile.Load(filepath.Join(dir, "config.json"), &c.all)
+	return c, err
+}
+
+// Value reads the key into v, and leaves v as it is when the key is not there.
+func (c SavedConfig) Value(key string, v any) error {
+	raw, ok := c.all[key]
+	if !ok {
+		return nil
+	}
+	return json.Unmarshal(raw, v)
+}
+
+// Projects is the project list.
+func (c SavedConfig) Projects() ([]proto.Project, error) {
+	list := []proto.Project{}
+	return list, c.Value("projects", &list)
 }
 
 // write saves config.json with the keys in set changed, and keeps the change
@@ -134,11 +161,7 @@ func (p *Projects) save(list, closed []proto.Project) error {
 func (p *Projects) Value(key string, v any) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	raw, ok := p.all[key]
-	if !ok {
-		return nil
-	}
-	return json.Unmarshal(raw, v)
+	return SavedConfig{p.all}.Value(key, v)
 }
 
 // SetValue writes another key of config.json. The projects' own keys are not
@@ -205,11 +228,11 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, x := range p.list {
-		if sameDir(x.Root, root) {
+		if SameDir(x.Root, root) {
 			return x, nil
 		}
 	}
-	if i := slices.IndexFunc(p.closed, func(x proto.Project) bool { return sameDir(x.Root, root) }); i >= 0 {
+	if i := slices.IndexFunc(p.closed, func(x proto.Project) bool { return SameDir(x.Root, root) }); i >= 0 {
 		x := p.closed[i]
 		if err := p.save(append(slices.Clone(p.list), x), slices.Delete(slices.Clone(p.closed), i, i+1)); err != nil {
 			return proto.Project{}, err
@@ -280,6 +303,12 @@ func (p *Projects) SetFormatOnSave(id string, on bool) (proto.Project, error) {
 	return p.update(id, func(x *proto.Project) { x.FormatOnSave = on })
 }
 
+// SetRerunOnSave keeps whether the window runs a project's latest tests
+// again when one of its files is saved.
+func (p *Projects) SetRerunOnSave(id string, on bool) (proto.Project, error) {
+	return p.update(id, func(x *proto.Project) { x.RerunOnSave = on })
+}
+
 // PullMode is the project's kept pull mode, or none for an unknown project.
 func (p *Projects) PullMode(id string) proto.PullMode {
 	project, err := p.Get(id)
@@ -318,9 +347,12 @@ func (p *Projects) close(id string) ([]proto.Project, []func(string), error) {
 }
 
 // Checkout returns the directory a client's CheckoutParams name: the project's
-// root or a repository in it, or one of that repository's git worktrees, and
-// no other directory.
+// root or a repository in it, one of that repository's git worktrees, or a
+// worktree set of the project folder, and no other directory.
 func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
+	if c.Checkout == proto.ScratchCheckout {
+		return "", api.Errorf(proto.CodeInvalid, "scratch files are not in a working tree")
+	}
 	x, err := p.Get(c.ProjectID)
 	if err != nil {
 		return "", err
@@ -330,20 +362,24 @@ func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
 		return "", err
 	}
 	checkout := userPath(c.Checkout)
-	if checkout == "" || checkout == root || filepath.IsAbs(checkout) && sameDir(checkout, root) {
+	if checkout == "" || checkout == root || filepath.IsAbs(checkout) && SameDir(checkout, root) {
 		return root, nil
 	}
 	trees, err := gitx.List(root)
 	if err == nil {
 		for _, t := range trees {
-			if filepath.IsAbs(checkout) && sameDir(t.Path, checkout) {
+			if filepath.IsAbs(checkout) && SameDir(t.Path, checkout) {
 				return filepath.Clean(t.Path), nil
 			}
 		}
 	}
 	// A session's or a terminal's folder is named by its path alone, and may
-	// be a worktree of a repository inside the project folder.
+	// be a worktree set of the project folder or a worktree of a repository
+	// inside it.
 	if c.Repo == "" && filepath.IsAbs(checkout) {
+		if SetMembers(x.Root, checkout) != nil {
+			return filepath.Clean(checkout), nil
+		}
 		if repo, ok := RepoOf(x.Root, checkout); ok {
 			c.Repo = repo
 			return p.Checkout(c)
@@ -392,34 +428,55 @@ var errNotARepo = api.Errorf(proto.CodeNotFound, "that is not a repository of th
 // root, as proto.CheckoutParams.Repo does: root itself when repo is empty,
 // else a folder inside root, reached through no link or junction, that holds
 // a .git folder of its own. A linked worktree or a submodule, whose .git is a
-// file, is not one.
+// file, is not one. Its folders are named as they are on disk.
 func RepoDir(root, repo string) (string, error) {
-	if repo == "" {
-		return root, nil
-	}
-	if strings.Contains(repo, "\\") || !filepath.IsLocal(filepath.FromSlash(repo)) {
-		return "", errNotARepo
-	}
-	dir := root
-	for _, part := range strings.Split(repo, "/") {
-		if part == "" || part == "." || part == ".." || isGitName(part) {
-			return "", errNotARepo
-		}
-		dir = filepath.Join(dir, part)
-		if fi, err := os.Lstat(dir); err != nil || fi.Mode().Type() != fs.ModeDir {
-			return "", errNotARepo
-		}
-	}
-	if Protected(dir) {
-		return "", errProtected
-	}
-	if fi, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || fi.Mode().Type() != fs.ModeDir {
-		return "", errNotARepo
-	}
-	return dir, nil
+	dir, _, err := findRepo(root, repo)
+	return dir, err
 }
 
-func sameDir(a, b string) bool {
+// CanonicalRepo is repo, a repository of the project folder root as RepoDir
+// takes it, with each folder named as it is on disk: where case is ignored,
+// "API" is the repository api, and every answer and event names it so.
+func CanonicalRepo(root, repo string) (string, error) {
+	_, name, err := findRepo(root, repo)
+	return name, err
+}
+
+// findRepo is RepoDir and CanonicalRepo.
+func findRepo(root, repo string) (dir, name string, err error) {
+	if repo == "" {
+		return root, "", nil
+	}
+	if strings.Contains(repo, "\\") || !filepath.IsLocal(filepath.FromSlash(repo)) {
+		return "", "", errNotARepo
+	}
+	dir = root
+	var names []string
+	for _, part := range strings.Split(repo, "/") {
+		if part == "" || part == "." || part == ".." || isGitName(part) {
+			return "", "", errNotARepo
+		}
+		if fi, err := os.Lstat(filepath.Join(dir, part)); err != nil || fi.Mode().Type() != fs.ModeDir {
+			return "", "", errNotARepo
+		}
+		if part, err = diskName(dir, part); err != nil {
+			return "", "", errNotARepo
+		}
+		dir = filepath.Join(dir, part)
+		names = append(names, part)
+	}
+	if Protected(dir) {
+		return "", "", errProtected
+	}
+	if fi, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || fi.Mode().Type() != fs.ModeDir {
+		return "", "", errNotARepo
+	}
+	return dir, strings.Join(names, "/"), nil
+}
+
+// SameDir says whether a and b are one folder, compared as files: a path
+// through a link or in another case is the folder it leads to.
+func SameDir(a, b string) bool {
 	x, err := os.Stat(a)
 	if err != nil {
 		return false

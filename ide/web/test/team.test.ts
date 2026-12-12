@@ -2,16 +2,17 @@
 import { mount, settled, until, window } from "./dom.ts";
 import { after, test } from "node:test";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { TeamTab } from "../src/team/TeamTab.tsx";
+import { SpawnAsk } from "../src/team/SpawnAsk.tsx";
 import assert from "node:assert/strict";
 import type { Helper, Session, TeamState } from "../../proto/ts/proto.ts";
 import type { Transport } from "../src/net/transport.ts";
-import { nodeLine, tree } from "../src/team/model.ts";
+import { nodeLine, tree, worktreeName } from "../src/team/model.ts";
 import { followTeam } from "../src/team/state.ts";
 
 after(() => window.happyDOM.close());
@@ -19,13 +20,47 @@ after(() => window.happyDOM.close());
 const session = (id: string, patch: Partial<Session> = {}) => ({ id, projectId: "p", name: id, state: "idle", ...patch }) as Session;
 const helper = (sessionId: string, parentId: string, patch: Partial<Helper> = {}): Helper => ({ sessionId, parentId, name: sessionId, state: "working", finished: false, readByParent: false, ...patch });
 
+test("a helper in a worktree set has a Review for each repository's worktree, and the ask names them", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "working" });
+  host.team = {
+    helpers: [helper(login.id, lead.id, { name: "login", worktrees: ["/o-login/api", "/o-login/libs/shared"] })],
+    pending: [{ id: "q", parentId: lead.id, parent: "Lead", projectId: p.id, task: "log in", worktree: "login", repos: ["api", "web"], role: "worker" }],
+  };
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(TeamTab, {}), h(SpawnAsk, {}))));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".team-node").length === 2);
+  assert.match(view.root.textContent!, /new, login of api, web/);
+  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.textContent!.includes("login"))!;
+  await settled(() => node.click());
+  const buttons = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
+  assert.ok(!buttons.includes("Review branch"), "the set's folder is no branch to review");
+  assert.ok(buttons.includes("Review api") && buttons.includes("Review libs/shared"), buttons.join(" | "));
+  const shared = [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Review libs/shared")!;
+  await settled(() => shared.click());
+  assert.equal(app.state.reviewCheckout, "/o-login/libs/shared");
+});
+
+test("a set's worktree is named by its repository's path, with either separator", () => {
+  assert.equal(worktreeName("/o-login", "/o-login/libs/shared"), "libs/shared");
+  assert.equal(worktreeName("C:\\o-login", "C:\\o-login\\libs\\shared"), "libs/shared");
+});
+
 test("the team tree follows who started whom", () => {
-  const sessions = [session("lead"), session("a", { parentId: "lead" }), session("alone"), session("b", { parentId: "a" })];
+  const sessions = [session("lead"), session("a", { parentId: "lead" }), session("alone"), session("b", { parentId: "a", state: "working", tool: "Edit", filesTouched: ["x.go", "y.go", "z.go"], checkout: "/w/b" })];
   const helpers = [helper("a", "lead", { finished: true }), helper("b", "a"), helper("gone", "lead", { finished: true, readByParent: true })];
   const nodes = tree(sessions, helpers, "p");
   assert.deepEqual(nodes.map((n) => [n.id, n.depth]), [["lead", 0], ["a", 1], ["b", 2], ["gone", 1]]);
   assert.equal(nodeLine(nodes[0]!, "manager"), "manager, 1 result waiting to be read");
   assert.equal(nodeLine(nodes[3]!, undefined), "finished");
+  // What a helper is doing, and how much it has touched, at a glance.
+  assert.equal(nodeLine(nodes[2]!, "worker"), "worker, working: Edit, 3 files edited");
+  assert.equal(nodes[2]!.checkout, "/w/b");
   assert.equal(nodes[3]!.open, false);
   assert.deepEqual(tree(sessions, helpers, "other"), []);
 });
@@ -53,7 +88,7 @@ test("Start a team says which setting to change when no role can start helpers",
     const host = new FakeHost();
     host.addProject("orchard", "/o");
     host.roles = [{ id: "lead", name: "manager", maySpawn, briefing: "Splits the work." }];
-    const app = new Controller(createClient(host.connect), memoryStorage());
+    const app = deskController(createClient(host.connect), memoryStorage());
     t.after(() => app.dispose());
     await until(() => !!app.state.projectId);
     const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
@@ -71,7 +106,7 @@ test("Start a team says nothing of roles until they are read", { timeout: 20000 
   host.addProject("orchard", "/o");
   host.roles = [{ id: "lead", name: "manager", maySpawn: true, briefing: "Splits the work." }];
   host.holding.add("team.roles.list");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.projectId);
   const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
@@ -81,4 +116,38 @@ test("Start a team says nothing of roles until they are read", { timeout: 20000 
   host.release();
   await until(() => view.root.querySelector("td") !== null);
   assert.doesNotMatch(view.root.textContent!, /No role can start helpers/);
+});
+
+test("a helper with a worktree of its own has Review branch beside Open session", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const fix = host.addSession(p.id, "fix-flag", { parentId: lead.id, checkout: "/w/fix", state: "working", tool: "Bash", filesTouched: ["a.go"] });
+  host.team = { helpers: [helper(fix.id, lead.id, { name: "fix-flag" })], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("working: Bash, 1 file edited"));
+  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.textContent!.includes("fix-flag"))!;
+  await settled(() => node.click());
+  const review = [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Review branch")!;
+  await settled(() => review.click());
+  assert.equal(app.state.reviewCheckout, "/w/fix");
+});
+
+test("a helper's ask says how many more wait, and where asking is turned off", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const ask = (id: string) => ({ id, parentId: lead.id, parent: "Lead", projectId: p.id, task: `task ${id}`, worktree: "", role: "worker" });
+  host.team = { helpers: [], pending: [ask("q1"), ask("q2"), ask("q3")] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(SpawnAsk, {})));
+  t.after(() => view.unmount());
+  await until(() => /task q1/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /2 more helpers wait for an answer after this one\./);
+  assert.match(view.root.textContent!, /turn off Ask before a session starts a helper in Settings, This project/);
 });

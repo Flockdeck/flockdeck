@@ -5,7 +5,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Windowed, drawnRows, indexOf, rowHeightOf, rowsInView, type WindowControl } from "../src/app/windowed.tsx";
@@ -77,7 +77,7 @@ test("a folder of 10,000 files draws a screenful, follows the scroll, says each 
   for (let f = 0; f < 10000; f++) files[`big/f${String(f).padStart(5, "0")}.ts`] = "x\n";
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });
@@ -85,7 +85,7 @@ test("a folder of 10,000 files draws a screenful, follows the scroll, says each 
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector('[data-path="big"]'));
   const box = view.root.querySelector<HTMLElement>(".tool-body")!;
-  const rows = () => [...view.root.querySelectorAll<HTMLElement>(".tree-row")];
+  const rows = () => [...view.root.querySelectorAll<HTMLElement>(".tree-row[data-path]")];
   const opening = await measureAsync("open a folder of 10,000 files", async () => {
     await settled(() => view.root.querySelector<HTMLElement>('[data-path="big"]')!.click());
     await until(() => !!view.root.querySelector('[data-path="big/f00000.ts"]'), 60000);
@@ -113,6 +113,8 @@ test("a folder of 10,000 files draws a screenful, follows the scroll, says each 
   await settled(() => key(middle, "ArrowDown"));
   await until(() => document.activeElement?.getAttribute("data-path") === "big/f05000.ts");
   await settled(() => key(document.activeElement!, "End"));
+  await until(() => document.activeElement?.textContent?.includes("Scratches") === true);
+  await settled(() => key(document.activeElement!, "ArrowUp"));
   await until(() => document.activeElement?.getAttribute("data-path") === "big/f09999.ts");
   assert.equal(document.activeElement!.getAttribute("aria-posinset"), "10000");
   await settled(() => key(document.activeElement!, "ArrowLeft"));
@@ -147,7 +149,7 @@ test("type-ahead in the file tree finds a file that is not drawn", { timeout: 12
   for (let f = 0; f < 1000; f++) files[`big/f${String(f).padStart(4, "0")}.ts`] = "x\n";
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });

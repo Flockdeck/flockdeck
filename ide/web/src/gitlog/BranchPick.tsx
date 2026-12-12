@@ -1,6 +1,6 @@
 // A pick of one of the project's branches.
 import { useEffect, useRef } from "preact/hooks";
-import { Select } from "../controls/index.ts";
+import { ErrorText, Select } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useBranchList } from "./useBranchList.ts";
 import { branchOptions } from "./model.ts";
@@ -8,7 +8,7 @@ import { branchOptions } from "./model.ts";
 /**
  * The project's branches, with none as the first choice, named first. extra
  * choices follow, such as a commit already picked. Nothing shows until the
- * names arrive. With focus, the pick takes the focus once it shows.
+ * names arrive, and says so if they could not be read. With focus, the pick takes the focus once it shows.
  */
 export function BranchPick(p: {
   label: string;
@@ -25,7 +25,8 @@ export function BranchPick(p: {
   const shown = !!branches.value;
   useEffect(() => {
     if (shown && p.focus) box.current?.querySelector("select")?.focus();
-  }, [shown]);
+  }, [shown, p.focus]);
+  if (branches.error) return <ErrorText>The branches could not be read: {branches.error}</ErrorText>;
   if (!branches.value) return null;
   return (
     <div class="gitlog-branch" ref={box}>

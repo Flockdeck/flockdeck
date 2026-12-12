@@ -26,8 +26,11 @@ type static struct {
 	names        map[string]string
 }
 
-// staticFiles gathers the stylesheet, the icons, the fonts, and the search
-// script with its index. The fonts are
+// scriptSources are the files docs.js is made of, in order.
+var scriptSources = []string{"search.js", "copy.js"}
+
+// staticFiles gathers the stylesheet, the icons, the fonts, and the script
+// with the search's index. The fonts are
 // named first, because the stylesheet names them and its own fingerprint has
 // to cover the names it gives.
 func staticFiles(index []byte) (static, error) {
@@ -62,15 +65,21 @@ func staticFiles(index []byte) (static, error) {
 	st.names["docs.css"] = siteout.Fingerprint("docs.css", css)
 	st.text[st.names["docs.css"]] = css
 
-	// The search script is a file of its own, never inline, so the content
-	// policy allows script from the docs' own host and nothing else. Both it
-	// and the index change with every release that changes them, and are kept
-	// for a year under names that change with them.
-	js, err := assets.ReadFile("assets/search.js")
-	if err != nil {
-		return st, err
+	// The pages' script, the search and the code blocks' Copy buttons, is one
+	// file of the docs' own, never inline, so the content policy allows script
+	// from the docs' own host and nothing else. It is written as one file from
+	// a source for each, so a page asks for one. Both it and the index change
+	// with every release that changes them, and are kept for a year under
+	// names that change with them.
+	var js []byte
+	for _, src := range scriptSources {
+		b, err := assets.ReadFile("assets/" + src)
+		if err != nil {
+			return st, err
+		}
+		js = append(js, siteout.LF(b)...)
 	}
-	for name, body := range map[string][]byte{"search.js": siteout.LF(js), "search.json": index} {
+	for name, body := range map[string][]byte{"docs.js": js, "search.json": index} {
 		st.names[name] = siteout.Fingerprint(name, body)
 		st.text[st.names[name]] = body
 	}
@@ -87,17 +96,28 @@ func (st static) asset(name string) (string, error) {
 	return "", fmt.Errorf("%s has no fingerprinted name: it is not one of the docs' assets", name)
 }
 
+// retiredAssets are assets the docs no longer serve under any name, whose
+// copies a run removes as well: the search script is now part of docs.js.
+var retiredAssets = []string{"search.js"}
+
 // removeStaleAssets deletes the copies of each fingerprinted asset that this
 // run did not write: the plain name it had before it was fingerprinted, and
-// a fingerprinted name whose content has since changed. Nothing else is
-// touched.
+// a fingerprinted name whose content has since changed. Every copy of a
+// retired asset goes too. Nothing else is touched.
 //
 // The copies the last generation linked are not kept for a deploy in
 // progress, as the site's sitegen keeps them. The docs repository's CI
 // regenerates the committed tree and compares, so what a run writes and
 // removes has to depend only on what it generates, not on what it finds.
 func (st static) removeStaleAssets(out string) error {
+	keep := map[string]string{}
+	for _, plain := range retiredAssets {
+		keep[plain] = ""
+	}
 	for plain, hashed := range st.names {
+		keep[plain] = hashed
+	}
+	for plain, hashed := range keep {
 		dir, file := path.Split(plain)
 		ext := path.Ext(file)
 		stem := strings.TrimSuffix(file, ext)

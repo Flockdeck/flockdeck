@@ -11,13 +11,13 @@
 .settings-matched { color: var(--mu); font-size: var(--fs-2); }
 .settings-none { margin: var(--s-4) var(--s-16); }
 .settings-nav button {
-  min-height: 28px; margin: 0 var(--s-8); padding: var(--s-4) var(--s-8); border: 0; border-radius: var(--r);
+  min-height: var(--h-row); margin: 0 var(--s-8); padding: var(--s-4) var(--s-8); border: 0; border-radius: var(--r);
   background: none; color: var(--tx); font: inherit; text-align: left;
 }
 .settings-nav button:hover { background: var(--hov); }
 .settings-nav button[aria-current="page"] { background: var(--sel); }
 .settings-body { flex: 1; min-width: 0; overflow: auto; padding: var(--s-16) var(--s-28) var(--s-28); }
-.settings-body > * { max-width: 900px; }
+.settings-body > * { max-width: var(--w-page); }
 .settings-body h2 { font-size: var(--fs-title); }
 .settings-body h3 { font-size: var(--fs-section); margin-top: var(--s-24); }
 .swatches { display: flex; gap: var(--s-4); }
@@ -45,7 +45,7 @@
 
 .settings-rows .settings-keys { margin: 0; }
 .settings-rows .settings-keys > div { min-height: 40px; font-weight: 700; }
-.settings-rows .settings-keys dd { font-weight: 400; }
+.settings-rows .settings-keys dd { font-weight: var(--fw-normal); }
 .settings-rows .settings-keys kbd { padding: 0 var(--s-6); border: 1px solid var(--ln); border-radius: var(--r-badge); font-size: var(--fs-2); }
 .settings-rows > p { font-size: var(--fs-label); }
 
@@ -100,7 +100,7 @@
 .settings-body .push-devices th { color: var(--mu); }
 .settings-body .push-devices :is(th, td) { padding: var(--s-4) 0; border-bottom: 1px solid var(--ln); }
 .settings-body .push-devices .switch { width: auto; min-height: 0; padding: 0; border: 0; flex-direction: row; }
-.settings-body .switch { font-weight: 700; }
+.settings-body .switch { font-weight: var(--fw-strong); }
 
 .settings-body .verify-code { font-family: var(--mono); font-weight: 700; letter-spacing: 0.08em; white-space: nowrap; }
 .settings-body .verify-url { overflow-wrap: anywhere; user-select: all; }
@@ -133,4 +133,29 @@
 }
 .settings-qr p {
   margin: 0;
+}
+/* Check this computer: one line a check, its status first. */
+.doctor {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.doctor li {
+  display: flex;
+  gap: var(--s-8);
+  overflow-wrap: anywhere;
+}
+.doctor-status {
+  flex: 0 0 5.5em;
+  font-weight: var(--fw-label);
+}
+.doctor-ok .doctor-status { color: var(--ok); }
+.doctor-warn .doctor-status { color: var(--y); }
+.doctor-fail .doctor-status { color: var(--bad); }
+.doctor-fix {
+  display: block;
+  color: var(--mu);
 }

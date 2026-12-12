@@ -3,8 +3,12 @@ import { sessionClashes } from "../trees/forecast.ts";
 import { MaxImageSize, type Session } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
-import { writeAll } from "../net/transport.ts";
-import { imageError, imageTypes, termSize } from "./model.ts";
+import { readAll, writeAll } from "../net/transport.ts";
+import { saveToBrowser } from "../files/download.ts";
+import { endable, imageError, imageTypes, termSize } from "./model.ts";
+import { nameList, plural } from "../app/text.ts";
+import { sameCheckout } from "../repos/repos.ts";
+import { isScratch } from "../scratch/model.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -26,7 +30,7 @@ export function restart(app: Controller, s: Session): void {
 }
 
 /** Why the session cannot be ended, or undefined. */
-export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "The session has exited" : undefined);
+export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "Claude has exited" : undefined);
 
 export function end(app: Controller, s: Session): void {
   app.store.set({
@@ -44,6 +48,41 @@ export function end(app: Controller, s: Session): void {
   });
 }
 
+/**
+ * Ends the sessions whose turn has ended, after one confirmation that names
+ * them. Those that could not be ended are named after.
+ */
+export function endFinished(app: Controller, list: readonly Session[]): void {
+  const ending = endable(list);
+  if (ending.length === 0) return;
+  endAll(app, ending, `End ${plural(ending.length, "finished session")}?`, "Each process stops; its conversation can be resumed from Earlier.");
+}
+
+/** Ends the sessions still running in a folder, as once its branch is merged, after one confirmation. */
+export function endInFolder(app: Controller, list: readonly Session[]): void {
+  if (list.length === 1) return end(app, list[0]!);
+  if (list.length > 1) endAll(app, list, `End ${plural(list.length, "session")} in this folder?`, "Each process stops and a running turn is lost; its conversation can be resumed from Earlier.");
+}
+
+/** Ends ending after one confirmation that names them, then names those that could not be ended. */
+function endAll(app: Controller, ending: readonly Session[], title: string, text: string): void {
+  app.store.set({
+    dialog: {
+      kind: "confirm",
+      title,
+      text: `${nameList(ending.map((s) => s.name), 8)}. ${text}`,
+      action: "End sessions",
+      busy: "Ending...",
+      danger: true,
+      run: async () => {
+        const done = await Promise.allSettled(ending.map((s) => app.transport.call("sessions.end", { id: s.id })));
+        const kept = ending.filter((_, i) => done[i]!.status === "rejected").map((s) => s.name);
+        if (kept.length) app.say(`${nameList(kept, 8)} could not be ended. Try again from the session's menu.`);
+      },
+    },
+  });
+}
+
 export function rename(app: Controller, s: Session): void {
   app.store.set({
     dialog: {
@@ -55,6 +94,33 @@ export function rename(app: Controller, s: Session): void {
         await app.loadSessions();
       },
     },
+  });
+}
+
+/**
+ * Queues the prompt the host types into the session once Claude waits at its
+ * prompt, in place of one queued before. Empty text takes it away.
+ */
+export function queuePrompt(app: Controller, s: Session, text: string): Promise<boolean> {
+  return app.attempt(async () => {
+    await app.transport.call("sessions.queue", { id: s.id, text });
+    await app.loadSessions();
+  });
+}
+
+/** Pins the session to the top of the lists on every device, or unpins it. */
+export function pin(app: Controller, s: Session): void {
+  void app.attempt(async () => {
+    await app.transport.call("sessions.pin", { id: s.id, pinned: !s.pinned });
+    await app.loadSessions();
+  });
+}
+
+/** Saves a conversation as a Markdown file: what you and Claude said, and the tools Claude used. */
+export function exportTranscript(app: Controller, projectId: string, conversationId: string): Promise<boolean> {
+  return app.attempt(async () => {
+    const r = await app.transport.call("sessions.transcript", { projectId, conversationId });
+    saveToBrowser(r.name, await readAll(app.transport.stream(r.stream), r.size));
   });
 }
 
@@ -118,18 +184,37 @@ function pickImage(app: Controller, s: Session): void {
   input.click();
 }
 
+/** Whether s works in a worktree of its own, whose branch can be reviewed and merged. */
+export function onOwnBranch(app: Pick<Controller, "state">, s: Pick<Session, "projectId" | "checkout">): boolean {
+  const root = app.state.projects?.find((p) => p.id === s.projectId)?.root ?? "";
+  return !!s.checkout && !isScratch(s.checkout) && !sameCheckout(s.checkout, "", root);
+}
+
 export function sessionMenu(app: Controller, s: Session): MenuItem[] {
   const disabled = app.readOnly;
   const exited = s.state === "exited";
   return [
-    { label: "Rename...", run: () => rename(app, s), disabled },
-    { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled },
+    { label: "Rename...", run: () => rename(app, s), disabled, owner: true },
+    // "session", as a session tab's menu also has Pin tab.
+    { label: s.pinned ? "Unpin session" : "Pin session to top", run: () => pin(app, s), disabled, owner: true },
+    { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled, owner: true },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "What it did on its branch", run: () => app.open({ kind: "branchSummary", sessionId: s.id }) },
-    { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s) },
+    // The last steps for work on its own branch, without the summary in between.
+    ...(onOwnBranch(app, s)
+      ? [
+          { label: "Review its branch", run: () => app.toSessionFolder(s, () => app.showReview(s.checkout)), owner: true },
+          { label: "Merge its branch...", run: () => app.toSessionFolder(s, () => app.open({ kind: "merge", checkout: s.checkout })), owner: true },
+        ]
+      : []),
+    // Opens the form in the session's header, which a queued prompt is typed in.
+    { label: "Queue prompt...", run: () => (app.openSession(s.id), app.store.set({ queueing: s.id })), disabled, owner: true },
+    { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
+    { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
+    { label: "Export transcript", run: () => void exportTranscript(app, s.projectId, s.conversationId), disabled, owner: true },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
     // The keyboard's way to the Worktrees page the row's mark opens.
     ...(sessionClashes(app.forecast.store.get(), s).length ? [{ label: "Show the conflict forecast", run: () => app.open({ kind: "trees" }) }] : []),
-    { label: "End session...", run: () => end(app, s), disabled: disabled || !!whyNoEnd(s), separated: true, danger: true },
+    { label: "End session...", run: () => end(app, s), disabled: disabled || !!whyNoEnd(s), separated: true, danger: true, owner: true },
   ];
 }

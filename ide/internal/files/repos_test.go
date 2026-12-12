@@ -68,7 +68,7 @@ func TestACheckoutCanBeARepositoryInTheProjectOrItsWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same := func(a, b string) bool { return sameDir(a, b) }
+	same := func(a, b string) bool { return SameDir(a, b) }
 	for _, c := range []proto.CheckoutParams{
 		{ProjectID: x.ID, Repo: "api"},
 		{ProjectID: x.ID, Repo: "api", Checkout: tree},
@@ -148,7 +148,7 @@ func TestAWorktreeIsFoundInAProjectOpenedThroughALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := p.Checkout(proto.CheckoutParams{ProjectID: x.ID, Checkout: tree})
-	if err != nil || !sameDir(got, tree) {
+	if err != nil || !SameDir(got, tree) {
 		t.Fatalf("Checkout(%q) in a project opened at %q = %q, %v", tree, x.Root, got, err)
 	}
 }
@@ -218,5 +218,50 @@ func TestSearchLeavesOutARepositoryGitCannotList(t *testing.T) {
 	}
 	if !slices.Contains(res.Paths, "api/README.md") {
 		t.Errorf("the other repositories are not listed: %v", res.Paths)
+	}
+}
+
+// On a file system that ignores case, a repository named in another case is
+// the one found there, named as it is on disk.
+func TestARepositoryNamedInAnotherCaseIsNamedAsOnDisk(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	if _, err := os.Lstat(filepath.Join(root, "API")); err != nil {
+		t.Skip("this file system tells case apart")
+	}
+	for repo, want := range map[string]string{"API": "api", "Libs/SHARED": "libs/shared", "web": "web"} {
+		got, err := CanonicalRepo(root, repo)
+		if err != nil || got != want {
+			t.Errorf("CanonicalRepo(%q) = %q, %v; want %q", repo, got, err, want)
+		}
+		if dir, err := RepoDir(root, repo); err != nil || dir != filepath.Join(root, filepath.FromSlash(want)) {
+			t.Errorf("RepoDir(%q) = %q, %v", repo, dir, err)
+		}
+	}
+}
+
+// The checkouts of a folder of them are listed a few at once. The names
+// still come in the folder's order, each checkout's under its folder, and a
+// limit cuts the list where it would have cut it listed one at a time.
+func TestTheNamesOfAFolderOfReposKeepTheirOrder(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	all, err := Names(context.Background(), root)
+	if err != nil || all.Truncated {
+		t.Fatal(all, err)
+	}
+	for _, want := range []string{"api/README.md", "libs/shared/README.md", "notes.md", "web/README.md"} {
+		if !slices.Contains(all.Paths, want) {
+			t.Fatalf("%s is not among %v", want, all.Paths)
+		}
+	}
+	if !slices.IsSorted(all.Paths) {
+		t.Fatalf("not in the folder's order: %v", all.Paths)
+	}
+	defer func(n int) { maxListed = n }(maxListed)
+	for n := 1; n < len(all.Paths); n++ {
+		maxListed = n
+		cut, err := Names(context.Background(), root)
+		if err != nil || !cut.Truncated || !slices.Equal(cut.Paths, all.Paths[:n]) {
+			t.Fatalf("at most %d: %v, cut %v, %v", n, cut.Paths, cut.Truncated, err)
+		}
 	}
 }

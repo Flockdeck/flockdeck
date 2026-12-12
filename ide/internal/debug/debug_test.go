@@ -8,10 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/runs"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/debug/fakedap"
@@ -20,6 +23,8 @@ import (
 
 type fakeRuns map[string]proto.RunConfig
 
+func (fakeRuns) Environ(dir string, r proto.RunConfig) ([]string, error) { return runs.Environ(dir, r) }
+
 func (r fakeRuns) Get(_, id string) (proto.RunConfig, error) {
 	if c, ok := r[id]; ok {
 		return c, nil
@@ -27,14 +32,19 @@ func (r fakeRuns) Get(_, id string) (proto.RunConfig, error) {
 	return proto.RunConfig{}, api.Errorf(proto.CodeNotFound, "gone")
 }
 
-// adapterTerminals stands in for a shell running dlv: it connects to the
-// address in the typed command and serves a fake adapter there, as this
-// process, which is under the "shell" it reports.
+// adapterTerminals stands in for a shell running dlv or js-debug, as this
+// process, which is under the "shell" it reports. For dlv it connects to the
+// address in the typed command and serves a fake adapter there. For js-debug
+// it listens at the address and serves parent on the first connection and
+// adapter, its child session, on the next.
 type adapterTerminals struct {
 	t       *testing.T
 	adapter *fakedap.Adapter
+	parent  *fakedap.Adapter
 	typed   []string
+	envs    [][]string
 	printed []string
+	ended   []string
 	mu      sync.Mutex
 }
 
@@ -53,11 +63,15 @@ func at(lines ...int) []proto.DebugBreakpoint {
 	return out
 }
 
-func (a *adapterTerminals) Launch(project, dir, title, command string, cols, rows int) (proto.Terminal, int, error) {
+func (a *adapterTerminals) Launch(project, dir, title, command string, env []string, cols, rows int) (proto.Terminal, int, error) {
 	a.mu.Lock()
 	a.typed = append(a.typed, command)
+	a.envs = append(a.envs, env)
 	a.mu.Unlock()
-	_, addr, _ := strings.Cut(command, "--client-addr=")
+	_, addr, delve := strings.Cut(command, "--client-addr=")
+	if !delve {
+		return a.serveJSDebug(command, title)
+	}
 	addr = strings.Trim(addr, "'")
 	network := "tcp"
 	if path, ok := strings.CutPrefix(addr, "unix:"); ok {
@@ -75,6 +89,45 @@ func (a *adapterTerminals) Launch(project, dir, title, command string, cols, row
 }
 
 func (a *adapterTerminals) Close(string, string) {}
+
+func (a *adapterTerminals) EndCommand(_, id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.ended = append(a.ended, id)
+}
+
+// endedIn is the terminals whose command was ended.
+func (a *adapterTerminals) endedIn() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.ended)
+}
+
+// serveJSDebug listens at the path the typed js-debug command ends with.
+func (a *adapterTerminals) serveJSDebug(command, title string) (proto.Terminal, int, error) {
+	words := strings.Fields(command)
+	accept, err := serveAdapter(strings.Trim(words[len(words)-1], "'"))
+	if err != nil {
+		return proto.Terminal{}, 0, err
+	}
+	a.parent = &fakedap.Adapter{Parent: true}
+	a.adapter.Exited = a.parent.End
+	a.adapter.ZeroFrames = true
+	go func() {
+		for i := 0; ; i++ {
+			conn, err := accept()
+			if err != nil {
+				return
+			}
+			if i == 0 {
+				go a.parent.Serve(conn)
+			} else {
+				go a.adapter.Serve(conn)
+			}
+		}
+	}()
+	return proto.Terminal{ID: "t1", Title: title}, os.Getppid(), nil
+}
 
 type fixture struct {
 	g      *Debugger
@@ -100,6 +153,7 @@ func newFixture(t *testing.T, command string) *fixture {
 		Folder:      func(dir, p string) (string, error) { return filepath.Join(dir, p), nil },
 		Terminals:   f.terms,
 		Record:      func(context.Context, string, string) {},
+		JSDebug:     func() ([]string, error) { return []string{"js-debug-adapter"}, nil },
 		// The event is checked to say nothing of where the program is, and the
 		// tests read the state in full from debug.status.
 		Broadcast: func(event string, data any) {
@@ -289,6 +343,25 @@ func TestStopEndsTheSessionAndAStartReplacesOne(t *testing.T) {
 	if got := f.until(t, proto.DebugEnded); got.Session != second.Session {
 		t.Fatalf("ended %+v", got)
 	}
+	// What the adapter left running in its terminal is ended with each
+	// session: js-debug's server takes the next session rather than exit.
+	if got := f.terms.endedIn(); !slices.Equal(got, []string{"t1", "t1"}) {
+		t.Errorf("the commands ended in %q, want the adapter's terminal for each session", got)
+	}
+}
+
+// The program debugged gets its configuration's environment.
+func TestADebuggedConfigurationGetsItsEnvironment(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.d.Runs = fakeRuns{"r1": {ID: "r1", Name: "server", Command: command, Env: []proto.EnvVar{{Name: "PORT", Value: "9000"}}}}
+	f.start(t, command)
+	f.until(t, proto.DebugRunning)
+	f.terms.mu.Lock()
+	defer f.terms.mu.Unlock()
+	if len(f.terms.envs) != 1 || !slices.Equal(f.terms.envs[0], []string{"PORT=9000"}) {
+		t.Errorf("env %q", f.terms.envs)
+	}
 }
 
 func TestStartRefusesWhatItShouldNotRun(t *testing.T) {
@@ -310,13 +383,16 @@ func TestStartRefusesWhatItShouldNotRun(t *testing.T) {
 func TestAnAdapterThatIsNotUnderTheShellIsRefused(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
-	f.g.checkPeer = func(net.Conn, int) error { return io.ErrUnexpectedEOF }
+	f.g.checkPeer = func(io.ReadWriteCloser, int) error { return io.ErrUnexpectedEOF }
 	f.start(t, command)
 	if got := f.until(t, proto.DebugEnded); got.Error == "" {
 		t.Fatalf("ended %+v", got)
 	}
 	for _, r := range f.terms.adapter.Requests() {
 		t.Errorf("the adapter was sent %s", r.Command)
+	}
+	if got := f.terms.endedIn(); !slices.Equal(got, []string{"t1"}) {
+		t.Errorf("the commands ended in %q, want the refused adapter's terminal", got)
 	}
 }
 
@@ -360,6 +436,43 @@ func TestWatchesAreEvaluatedInTheWatchContextAndCannotCall(t *testing.T) {
 }
 
 // Pause stops the program by the thread named, or else by its first.
+// A stopped program's variable is set to a value the adapter takes, which
+// the variables and watches show after; a value that would call a function
+// never reaches the adapter.
+func TestAVariableIsSetToAValue(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	ctx := context.Background()
+	scopes, err := s.scopes(ctx, 1)
+	if err != nil || len(scopes.Scopes) == 0 {
+		t.Fatal(scopes, err)
+	}
+	locals := scopes.Scopes[0].Ref
+	got, err := s.setVariable(ctx, proto.DebugSetVariableParams{Ref: locals, Name: "n", Value: " 42 "})
+	if err != nil || got.Value != "42" || got.Type != "int" {
+		t.Fatalf("set: %+v, %v", got, err)
+	}
+	if v, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: 1, Expression: "n"}); err != nil || v.Value != "42" {
+		t.Errorf("n is %+v, %v", v, err)
+	}
+	if _, err := s.setVariable(ctx, proto.DebugSetVariableParams{Ref: locals, Name: "n", Value: "word"}); err == nil {
+		t.Error("the adapter's refusal was not passed on")
+	}
+	before := len(f.terms.adapter.Requests())
+	for _, value := range []string{"call f()", "dlv config", ""} {
+		if _, err := s.setVariable(ctx, proto.DebugSetVariableParams{Ref: locals, Name: "n", Value: value}); err == nil {
+			t.Errorf("set n to %q", value)
+		}
+	}
+	if len(f.terms.adapter.Requests()) != before {
+		t.Error("a refused value reached the adapter")
+	}
+}
+
 func TestPauseStopsTheRunningProgram(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
@@ -406,6 +519,49 @@ func TestUnplacedAndMovedBreakpoints(t *testing.T) {
 	f.until(t, proto.DebugEnded)
 	if got := f.g.Breakpoints("p").Files[0]; got.Unplaced != nil {
 		t.Errorf("unplaced after the end: %+v", got)
+	}
+}
+
+// An adapter that places a breakpoint once its code has loaded, as js-debug
+// does through a source map, answers it as not yet verified and says later,
+// in a breakpoint event, that it is. The window then lists it as placed, and
+// a line with no code stays unplaced.
+func TestABreakpointPlacedLaterIsListedAsPlaced(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.terms.adapter.BindLate = true
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(5, 30)})
+	f.start(t, command)
+	if got := f.until(t, proto.DebugStopped); got.Line != 5 {
+		t.Fatalf("stopped %+v", got)
+	}
+	want := proto.DebugBreakpoints{Files: []proto.DebugFileBreakpoints{{Path: "main.go", Breakpoints: at(5, 30), Unplaced: []proto.DebugUnplaced{{Line: 30, Message: "no code at this line"}}}}}
+	if got := f.g.Breakpoints("p"); !reflect.DeepEqual(got, want) {
+		t.Errorf("breakpoints %+v", got)
+	}
+}
+
+// quickDelve is Delve with a launch limit short enough for a test.
+type quickDelve struct{ delve }
+
+func (quickDelve) LaunchWithin() time.Duration { return 100 * time.Millisecond }
+
+// An adapter that answers initialize and then never the launch ends the
+// session at its adapter's launch limit, and says so in words. js-debug,
+// which builds nothing first, has a much shorter limit than Delve.
+func TestALaunchThatIsNeverAnsweredEndsAtTheAdaptersLimit(t *testing.T) {
+	f := newFixture(t, "go run .")
+	f.terms.adapter.NoLaunch = true
+	adapter := quickDelve{delve{GoLaunch{Mode: "debug", Program: "."}}}
+	if _, err := f.g.launch(target{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Title: "Debug", Adapter: fixed(adapter)}); err != nil {
+		t.Fatal(err)
+	}
+	got := f.until(t, proto.DebugEnded)
+	if !strings.Contains(got.Error, "did not start the program within") || strings.Contains(got.Error, "context") {
+		t.Errorf("ended with %q", got.Error)
+	}
+	if j := (jsDebug{}).LaunchWithin(); j >= (delve{}).LaunchWithin() {
+		t.Errorf("js-debug waits %s for a launch, as long as Delve's build", j)
 	}
 }
 

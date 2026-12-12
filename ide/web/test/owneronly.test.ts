@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { errorText } from "../src/app/errors.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -25,10 +25,10 @@ function sources(dir: string): string[] {
 }
 
 test("a Watch device is told one phrase, from a disabled control, a screen and a refusal alike", () => {
-  assert.equal(ownerOnly, "Only an owner device can do this");
+  assert.equal(ownerOnly, "Only an Owner device can do this");
   assert.equal(errorText(new HostError("forbidden", "role watch may not call vcs.commit"), "desk"), ownerOnly);
   // The phrases it replaced, written out again in the window's text.
-  const old = /"[^"\n]*(can only watch|Only an owner device can (?!do this))[^"\n]*"|>[^<{\n]*(can only watch|Only an owner device can (?!do this))/;
+  const old = /"[^"\n]*(can only watch|Only an Owner device can (?!do this))[^"\n]*"|>[^<{\n]*(can only watch|Only an Owner device can (?!do this))/;
   const found = sources("src")
     .filter((f) => !f.replaceAll("\\", "/").endsWith("net/fake.ts"))
     .filter((f) => old.test(readFileSync(f, "utf8")));
@@ -40,7 +40,7 @@ async function screen(t: { after(f: () => unknown): void }, role: "owner" | "wat
   host.role = role;
   const p = host.addProject("orchard", "/o", { "a.txt": "one\n" });
   host.changes.set(p.id, [{ path: "a.txt", index: ".", worktree: "M", conflict: false }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => typeof app.state.status === "object" && !!app.state.projects);
   const shown = await mount(h(App.Provider, { value: app }, view()));

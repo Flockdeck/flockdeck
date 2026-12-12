@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -16,7 +16,7 @@ async function treesPage(t: { after: (f: () => unknown) => void }) {
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
   host.worktrees.push({ path: "/work/orchard-wt/moves", branch: "moves", merged: true }, { path: "/work/orchard-wt/next", branch: "next", ahead: 1 });
   host.branches.push("moves", "next");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.projects);
   app.store.set({ projectId: p.id });
@@ -31,7 +31,7 @@ async function treesPage(t: { after: (f: () => unknown) => void }) {
 
 test("removing a worktree from its row's button gives the focus to the next control, not the page", { timeout: 20000 }, async (t) => {
   const { view, row, dialog } = await treesPage(t);
-  const remove = button(row("moves")!, "Remove");
+  const remove = button(row("moves")!, "Remove...");
   remove.focus();
   await settled(() => remove.click());
   await until(() => !!dialog());
@@ -45,7 +45,7 @@ test("removing a worktree from its row's button gives the focus to the next cont
 test("removing a worktree and making one, from its button or Enter in the name, say so when done", { timeout: 20000 }, async (t) => {
   const { app, view, row, dialog } = await treesPage(t);
   const said = () => (app.state.toast as { text?: string } | undefined)?.text ?? "";
-  await settled(() => button(row("moves")!, "Remove").click());
+  await settled(() => button(row("moves")!, "Remove...").click());
   await until(() => !!dialog());
   await settled(() => button(dialog()!, "Remove with branch").click());
   await until(() => said() === "Removed moves and its branch moves.");

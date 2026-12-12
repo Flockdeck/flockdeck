@@ -2,13 +2,13 @@
 // and the stopped thread's frames. The host keeps the breakpoints and runs
 // the session; a Watch window has none of it.
 import type {
-  DebugBreakpoint, DebugFileBreakpoints, DebugFrame, DebugScopes, DebugState, DebugThreads, DebugUnplaced, DebugVariable, DebugVariables, RunConfig, Terminal,
+  DebugAdapters, DebugBreakpoint, DebugFileBreakpoints, DebugFrame, DebugScopes, DebugState, DebugThreads, DebugUnplaced, DebugVariable, DebugVariables, RunConfig, Terminal,
 } from "../../../proto/ts/proto.ts";
 import { readStrings, type Storage } from "../app/storage.ts";
 import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
 import { termSize } from "../sessions/model.ts";
-import { visible } from "../app/text.ts";
+import { sentence, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import type { Look } from "../editor/linemarks.ts";
 
@@ -31,6 +31,8 @@ export interface DebugView {
   stop: number;
   /** A request to put text in Evaluate and focus it, counted so the same text can be asked twice. */
   evaluating: { text: string; n: number } | undefined;
+  /** What the host found to debug Node.js with, once it has said. */
+  adapters: DebugAdapters | undefined;
 }
 
 /** What the debugger needs from the window. */
@@ -56,8 +58,16 @@ export interface DebugWindow {
 
 export type Step = "continue" | "next" | "stepIn" | "stepOut";
 
+/** The steps of a stopped program, with the key for each. */
+export const debugSteps: readonly { how: Step; text: string; key: string }[] = [
+  { how: "continue", text: "Continue", key: "F9" },
+  { how: "next", text: "Step over", key: "F8" },
+  { how: "stepIn", text: "Step into", key: "F7" },
+  { how: "stepOut", text: "Step out", key: "Shift+F8" },
+];
+
 const empty = (): DebugView => ({
-  breakpoints: {}, unplaced: {}, watches: [], status: undefined, thread: undefined, frames: [], frame: undefined, stop: 0, evaluating: undefined,
+  breakpoints: {}, unplaced: {}, watches: [], status: undefined, thread: undefined, frames: [], frame: undefined, stop: 0, evaluating: undefined, adapters: undefined,
 });
 
 /** The most watch expressions a project keeps. */
@@ -81,13 +91,24 @@ export class Debug {
   /** Reads the project's breakpoints and session. */
   async load(projectId: string): Promise<void> {
     this.#project = projectId;
-    this.store.set(empty());
+    this.store.set({ ...empty(), adapters: this.store.get().adapters });
     if (!projectId || this.#w.watchOnly()) return;
     this.store.set({ watches: readStrings(this.#w.storage, watchKey(projectId)) });
+    void this.findAdapters();
     await this.#w.attempt(async () => {
       const [{ files }] = await Promise.all([this.#w.transport.call("debug.breakpoints", { projectId }), this.#refresh(projectId)]);
       if (this.#project === projectId) this.#take(files);
     });
+  }
+
+  /** Asks the host what it finds to debug Node.js with, as at the start and after a change to the settings. */
+  async findAdapters(): Promise<void> {
+    if (this.#w.watchOnly()) return;
+    try {
+      this.store.set({ adapters: await this.#w.transport.call("debug.adapters", {}) });
+    } catch {
+      // Debug is then offered, and the host says what it lacks when asked.
+    }
   }
 
   /** Another window, or the session, changed the breakpoints. */
@@ -155,6 +176,12 @@ export class Debug {
   async startTest(dir: string, test: string, checkout = this.#w.here().checkout): Promise<void> {
     const { projectId } = this.#w.here();
     await this.#launch(() => this.#w.transport.call("debug.startTest", { projectId, checkout, dir, test, cols: termSize.cols, rows: 8, replace: this.#terminal }));
+  }
+
+  /** Debugs one test of a JavaScript or TypeScript file, named with its suites, as the node --test or vitest configuration run runs it. */
+  async startJSTest(run: RunConfig, file: string, name: string[], checkout = this.#w.here().checkout): Promise<void> {
+    const { projectId } = this.#w.here();
+    await this.#launch(() => this.#w.transport.call("debug.startTest", { projectId, checkout, id: run.id, file, name, cols: termSize.cols, rows: 8, replace: this.#terminal }));
   }
 
   async #launch(start: () => Promise<{ terminal: Terminal }>): Promise<void> {
@@ -231,6 +258,11 @@ export class Debug {
     return this.#w.transport.call("debug.variables", { session: this.#session(), ref, ...page });
   }
 
+  /** Sets a child, by name, of the scope or variable ref to a value, as the stopped program has it. */
+  setVariable(ref: number, name: string, value: string): Promise<DebugVariable> {
+    return this.#w.transport.call("debug.setVariable", { session: this.#session(), ref, name, value });
+  }
+
   /** Reads an expression in a frame of the stopped program, for a watch or Evaluate. */
   evaluate(frame: number, expression: string): Promise<DebugVariable> {
     return this.#w.transport.call("debug.evaluate", { session: this.#session(), frame, expression });
@@ -305,9 +337,19 @@ export function stoppedLine(v: DebugView, checkout: string, path: string): numbe
   return f?.path === path ? f.line : undefined;
 }
 
-/** Why a configuration cannot be debugged here, if it cannot: only go run and go test can. */
-export function whyNoDebug(run: RunConfig): string | undefined {
-  return /^\s*go\s+(run|test)(\s|$)/.test(run.command) ? undefined : "Only a go run or go test command can be debugged.";
+/** Whether a command runs a Node.js program, as js-debug debugs it. */
+export const runsNode = (command: string) => /^\s*(node|npm|npx|pnpm|yarn|tsx|ts-node)(\s|$)/.test(command);
+
+/** Why a configuration cannot be debugged here, if it cannot: go run and go test can, and a Node.js program once the host has js-debug. */
+export function whyNoDebug(run: RunConfig, adapters?: DebugAdapters): string | undefined {
+  if (/^\s*go\s+(run|test)(\s|$)/.test(run.command)) return undefined;
+  if (!runsNode(run.command)) return "Only go run, go test or a node, npm, npx, pnpm, yarn, tsx or ts-node command can be debugged.";
+  return noJSDebug(adapters);
+}
+
+/** Why a Node.js program cannot be debugged, if the host has said it has no js-debug. */
+export function noJSDebug(adapters?: DebugAdapters): string | undefined {
+  return adapters?.noJSDebug ? sentence(visible(adapters.noJSDebug)) : undefined;
 }
 
 /** How a file's breakpoints look in the gutter, where they are not plain. Their text comes from the program's source, so the window shows it as written. */

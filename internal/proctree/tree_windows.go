@@ -361,52 +361,7 @@ func (t *Tree) End(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
 			ending = killDescendants(uint32(p.Pid))
 		}
 	} else {
-		pane := p.Pid
-		seen := map[uint32]bool{}
-		members := map[uint32]jobMember{}
-		type console struct {
-			pid uint32
-			h   syscall.Handle
-		}
-		for pass := 0; pass < endPasses; pass++ {
-			// Every new member is read before any is ended, so that a console
-			// program's windowed parent is known whichever is listed first.
-			var consoles []console
-			for _, pid := range jobMemberIDs(job) {
-				if seen[pid] {
-					continue
-				}
-				seen[pid] = true
-				h, ok := openMember(job, pid)
-				if !ok {
-					continue
-				}
-				sub, known := programSubsystem(h)
-				m := jobMember{windowed: known && sub == imageSubsystemWindowsGUI, started: startedAt(h)}
-				members[pid] = m
-				if !known || m.windowed {
-					_ = syscall.CloseHandle(h)
-					continue
-				}
-				consoles = append(consoles, console{pid, h})
-			}
-			// Taken after the listing, so every process listed and still
-			// running is in it.
-			parents := Parents()
-			more := false
-			for _, c := range consoles {
-				if underWindow(c.pid, pane, parents, members) {
-					_ = syscall.CloseHandle(c.h)
-					continue
-				}
-				_ = syscall.TerminateProcess(c.h, 1)
-				ending = append(ending, c.h)
-				more = true
-			}
-			if !more {
-				break
-			}
-		}
+		ending = endMembers(job, p.Pid, false)
 	}
 	// The pane's own process ends whatever it is.
 	_ = p.Kill()
@@ -427,6 +382,90 @@ func (t *Tree) End(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
 		// one) goes.
 		setKillOnClose(job, false)
 		_ = syscall.CloseHandle(job)
+	}
+}
+
+// endMembers starts ending every console program in the job that no
+// windowed program of the job started, the pane's process too unless spare,
+// and returns their handles, still open, for the caller to wait on. The job
+// is listed again for what was started meanwhile, up to endPasses times.
+func endMembers(job syscall.Handle, pane int, spare bool) []syscall.Handle {
+	var ending []syscall.Handle
+	seen := map[uint32]bool{}
+	if spare {
+		seen[uint32(pane)] = true
+	}
+	members := map[uint32]jobMember{}
+	type console struct {
+		pid uint32
+		h   syscall.Handle
+	}
+	for pass := 0; pass < endPasses; pass++ {
+		// Every new member is read before any is ended, so that a console
+		// program's windowed parent is known whichever is listed first.
+		var consoles []console
+		for _, pid := range jobMemberIDs(job) {
+			if seen[pid] {
+				continue
+			}
+			seen[pid] = true
+			h, ok := openMember(job, pid)
+			if !ok {
+				continue
+			}
+			sub, known := programSubsystem(h)
+			m := jobMember{windowed: known && sub == imageSubsystemWindowsGUI, started: startedAt(h)}
+			members[pid] = m
+			if !known || m.windowed {
+				_ = syscall.CloseHandle(h)
+				continue
+			}
+			consoles = append(consoles, console{pid, h})
+		}
+		// Taken after the listing, so every process listed and still
+		// running is in it.
+		parents := Parents()
+		more := false
+		for _, c := range consoles {
+			if underWindow(c.pid, pane, parents, members) {
+				_ = syscall.CloseHandle(c.h)
+				continue
+			}
+			_ = syscall.TerminateProcess(c.h, 1)
+			ending = append(ending, c.h)
+			more = true
+		}
+		if !more {
+			break
+		}
+	}
+	return ending
+}
+
+// EndChildren ends every console program the process started, as End would,
+// leaves the process itself running, and waits within grace for them to be
+// gone. It does nothing once the process has been reaped or End has run.
+func (t *Tree) EndChildren(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
+	if t == nil || reaped == nil || closedChan(reaped) {
+		return
+	}
+	deadline := time.Now().Add(grace)
+	// Held while the job is used, so that End cannot close it meanwhile.
+	t.mu.Lock()
+	var ending []syscall.Handle
+	switch {
+	case t.tree.ended || t.tree.pid != p.Pid:
+	case t.tree.job == 0:
+		ending = killDescendants(uint32(p.Pid))
+	default:
+		ending = endMembers(t.tree.job, p.Pid, true)
+	}
+	t.mu.Unlock()
+	for _, h := range ending {
+		if left := time.Until(deadline); left > 0 {
+			_, _ = syscall.WaitForSingleObject(h, uint32(left/time.Millisecond))
+		}
+		_ = syscall.CloseHandle(h)
 	}
 }
 

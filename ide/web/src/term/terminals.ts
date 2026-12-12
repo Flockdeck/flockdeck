@@ -2,8 +2,9 @@
 // connected; its element is in the page only while it is on screen, so nothing
 // can type into a terminal that cannot be seen.
 import { Terminal as Xterm } from "@xterm/xterm";
+import { terminalTheme } from "./theme.ts";
 import { FitAddon } from "@xterm/addon-fit";
-import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
+import type { ISearchOptions, SearchAddon } from "@xterm/addon-search";
 import { actionFor } from "../app/shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
 import { isMac, onConnection } from "../app/ctx.ts";
@@ -16,28 +17,34 @@ import { watchTouch } from "./touch.ts";
 import { cleanPastes } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
 import { fitFont } from "./fit.ts";
+import { reducedMotion } from "../app/motion.ts";
+import { announce } from "../app/announce.tsx";
 import { linkClicks, watchFileLinks, watchLinks } from "./links.ts";
 import { fileOpener } from "./files.ts";
+import { clipboardKey, zoomAfter, zoomsBy } from "./zoom.ts";
+import { copyOrSay, pasteOrSay } from "../app/bits.tsx";
+import { pastable } from "./paste.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
-const decorations = (accent: string): ISearchOptions["decorations"] => ({
-  matchBackground: "#33405f",
-  activeMatchBackground: accent,
-  matchOverviewRuler: accent,
-  activeMatchColorOverviewRuler: "#ffffff",
+// xterm.js draws these itself, so they are the tokens' values, not var().
+const decorations = (token: (name: string) => string): ISearchOptions["decorations"] => ({
+  matchBackground: token("--res"),
+  activeMatchBackground: token("--bl"),
+  matchOverviewRuler: token("--bl"),
+  activeMatchColorOverviewRuler: token("--tx-hi"),
 });
 
-function options({ terminal: t }: Settings) {
+function options({ terminal: t }: Settings, screenReader: boolean) {
   return {
     fontSize: t.fontSize,
     scrollback: t.scrollback,
     cursorStyle: t.cursor as "block" | "bar" | "underline",
-    cursorBlink: t.cursorBlink && !matchMedia("(prefers-reduced-motion: reduce)").matches,
-    screenReaderMode: t.screenReader,
+    cursorBlink: t.cursorBlink && !reducedMotion(),
+    screenReaderMode: screenReader,
   };
 }
 
-function make(app: Controller, id: string, background: "--tty" | "--ed", lineHeight: number): Inner {
+function make(app: Controller, id: string, background: "--tty" | "--ed", lineHeight: number, sayEnd: boolean): Inner {
   const css = getComputedStyle(document.documentElement);
   const token = (name: string) => css.getPropertyValue(name).trim();
   const element = document.createElement("div");
@@ -45,17 +52,25 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   const term = new Xterm({
     fontFamily: token("--mono"),
     lineHeight,
-    ...options(app.state.settings),
+    ...options(app.state.settings, app.state.screenReader),
     allowProposedApi: true, // the search addon's match decorations
-    theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
+    theme: terminalTheme(token, background),
   });
   // Drag to scroll, and pastes without control keys. The listeners go with the element.
   const touch = watchTouch(element, term);
   cleanPastes(element, term);
   const fit = new FitAddon();
-  const search = new SearchAddon();
   term.loadAddon(fit);
-  term.loadAddon(search);
+  // Find in a terminal loads its addon the first time it is used.
+  const matchListeners = new Set<(index: number, count: number) => void>();
+  let searching: Promise<SearchAddon> | undefined;
+  const searchAddon = () =>
+    (searching ??= import("@xterm/addon-search").then(({ SearchAddon }) => {
+      const search = new SearchAddon();
+      term.loadAddon(search);
+      search.onDidChangeResults((r) => matchListeners.forEach((l) => l(r.resultIndex, r.resultCount)));
+      return search;
+    }));
   // Disposed with the terminal.
   const clicks = linkClicks(isMac());
   term.options.linkHandler = watchLinks(term, clicks).handler;
@@ -75,8 +90,10 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   let size: { cols: number; rows: number } | undefined;
   let sizedBy: string | undefined;
   const sizer = () => sizedBy === app.windowId;
-  // The text size this window would use, before any fitting.
-  let base = options(app.state.settings).fontSize;
+  // The text size this window would use, before any fitting, and how far
+  // Ctrl and the wheel moved it from the setting.
+  let base = app.state.settings.terminal.fontSize;
+  let zoom = 0;
   const elsewheres = new Set<(elsewhere: boolean) => void>();
   let elsewhere = false;
   const tellElsewhere = () => {
@@ -98,8 +115,39 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     if (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey) return false;
     // Ctrl+C copies only when text is selected.
     if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
+    const clip = clipboardKey(e, isMac());
+    if (clip) {
+      if (e.type === "keydown") {
+        e.preventDefault();
+        const say = (s: string) => app.say(s);
+        if (clip === "copy") {
+          if (term.hasSelection()) void copyOrSay(term.getSelection(), say);
+        } else if (!app.readOnly) pasteOrSay((data) => term.paste(pastable(data)), say);
+      }
+      return false;
+    }
     return true;
   });
+
+  // Ctrl and the wheel zoom this window's text, before xterm scrolls.
+  const setZoom = (next: number) => {
+    if (next === zoom) return;
+    zoom = next;
+    base = app.state.settings.terminal.fontSize + zoom;
+    fitNow();
+    if (element.isConnected) sendSize();
+    app.say(`Terminal text ${base} px`);
+  };
+  element.addEventListener(
+    "wheel",
+    (e) => {
+      if (!zoomsBy(e, isMac()) || app.state.width === "phone") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setZoom(zoomAfter(zoom, app.state.settings.terminal.fontSize, e.deltaY));
+    },
+    { capture: true, passive: false },
+  );
 
   // Sends this window's size, once it is the one that sizes the terminal.
   const sendSize = (claim = false) => {
@@ -133,16 +181,20 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   });
 
   let settings = app.state.settings;
+  let reader = app.state.screenReader;
   const unsubscribe = app.store.subscribe(() => {
     const next = app.state.settings;
-    if (next === settings) return;
+    if (next === settings && app.state.screenReader === reader) return;
     const sameSize = next.terminal.fontSize === settings.terminal.fontSize;
     settings = next;
-    const { fontSize, ...rest } = options(next);
+    reader = app.state.screenReader;
+    const { fontSize, ...rest } = options(next, reader);
     Object.assign(term.options, rest);
+    // The accent is one of its colours, read again from the page.
+    term.options.theme = terminalTheme((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), background);
     // The phone picks its own text size.
     if (!sameSize && app.state.width !== "phone") {
-      base = fontSize;
+      base = fontSize + zoom;
       fitNow();
       if (element.isConnected) sendSize();
     }
@@ -200,7 +252,12 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         );
         watchStreamEnd(s, () => disposed || stream !== s, {
           // The tab stays until it is closed, so it says why nothing answers.
-          ended: () => term.write("\r\n\x1b[2m[The process has ended]\x1b[0m\r\n"),
+          // A shell or run that ends is said, in screen reader mode or not;
+          // a session's end is said by its state.
+          ended: () => {
+            term.write("\r\n\x1b[2m[The process has ended]\x1b[0m\r\n");
+            if (sayEnd) announce(`${t.title || "The terminal"} has ended`);
+          },
           // Attaching again starts from the replay, so the screen is cleared
           // once what was already given to xterm has been written.
           reset: () => {
@@ -255,6 +312,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         element.remove();
       };
     },
+    zoomed: () => zoom !== 0,
+    resetZoom: () => setZoom(0),
     setFontSize(px) {
       if (base === px) return;
       base = px;
@@ -268,14 +327,17 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       return () => void elsewheres.delete(listener);
     },
     find(query, back) {
-      const found = { decorations: decorations(token("--bl")) };
-      if (back) search.findPrevious(query, found);
-      else search.findNext(query, found);
+      const found = { decorations: decorations(token) };
+      void searchAddon().then((search) => {
+        if (disposed) return;
+        if (back) search.findPrevious(query, found);
+        else search.findNext(query, found);
+      });
     },
     selectByTouch: (on) => touch.select(on),
     onMatches(listener) {
-      const d = search.onDidChangeResults((r) => listener(r.resultIndex, r.resultCount));
-      return () => d.dispose();
+      matchListeners.add(listener);
+      return () => void matchListeners.delete(listener);
     },
     onError(listener) {
       errors.add(listener);
@@ -337,6 +399,6 @@ export function terminal(app: Controller, id: string, kind: "claude" | "shell"):
     });
   }
   let t = held.get(id);
-  if (!t) held.set(id, (t = make(app, id, kind === "claude" ? "--tty" : "--ed", kind === "claude" ? 1.2 : 1.27)));
+  if (!t) held.set(id, (t = make(app, id, kind === "claude" ? "--tty" : "--ed", kind === "claude" ? 1.2 : 1.27, kind === "shell")));
   return t;
 }

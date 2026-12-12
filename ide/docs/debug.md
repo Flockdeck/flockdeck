@@ -28,8 +28,17 @@ Debugging a program runs it, so the rules are those of a run configuration
 
 ## 2. Adapters
 
-The host finds the adapter on the PATH, as it finds language servers. If
-it isn't there, the Debug button says what to install.
+The host finds the adapter on the PATH, as it finds language servers, or
+for js-debug where Settings says. If it isn't there, the Debug button says
+what to install. Nothing is downloaded.
+
+The package `internal/debug` reaches each adapter through the `Adapter`
+interface: `Open` makes the way to the adapter (a `Link`) and gives the line
+typed into the terminal to start it, `Launch` is the launch request's
+arguments, `ID` the `adapterID`, `WatchContext` the evaluate context for
+watches, and `Children` whether the program is debugged in child sessions.
+A `Link` gives the session's connection, then one for each child session.
+Delve and js-debug are the two implementations.
 
 ### Go: dlv dap
 
@@ -60,25 +69,70 @@ name. By default Delve leaves the program's output on its own stdout, so the
 output and input are in that terminal, where a run's are. Closing the
 terminal ends the session, and Delve exits when the host disconnects.
 
+When a session ends, however it ends, the host ends what is still running
+in its terminal under the shell: js-debug's server, which would take the
+next session rather than exit, an adapter that hangs, and anything the
+program started that the adapter left. The shell stays, with the output.
+On Windows these are the console programs of the terminal's job, and on
+Linux the other processes of the shell's session.
+
 ### Node: js-debug
 
-js-debug's standalone DAP server (`dapDebugServer.js`, shipped as
-`js-debug-dap-v<version>.tar.gz` in its GitHub releases) launches Node with
-`type: "pwa-node"`. It listens rather than connecting out, and anything on
-the machine that reaches it first can start programs as this user, so it
-must never listen on a TCP port. Its first argument may be a socket path
-instead: a Unix socket in the state directory on Linux and macOS, and a
-named pipe on Windows, which its code passes to Node's `listen` but its
-docs do not mention, so that needs trying first. js-debug also opens a
-child session for each Node process with the `startDebugging` reverse
-request, which the host has to follow.
+js-debug's standalone DAP server, `dapDebugServer.js` from the
+`js-debug-dap-v<version>.tar.gz` of its releases, debugs Node.js with
+`type: "pwa-node"`. The host finds it as the `debug.jsDebug` path of the
+settings, a `.js` file run as `node <path>` or else a program started as it
+is, or as `js-debug-adapter` on the PATH, the name its packaged installs
+give it. `debug.adapters` says which, or why neither was found.
+
+A configuration can be debugged under js-debug when its command is
+`node`, `npm`, `npx`, `pnpm`, `yarn`, `tsx` or `ts-node` with plain
+arguments. The launch is `runtimeExecutable` the first word and
+`runtimeArgs` the rest, `cwd` the configuration's folder, `console:
+"internalConsole"` with `outputCapture: "std"`, so the program's output comes
+as `output` events and is written to the terminal like a logpoint's, and
+`autoAttachChildProcesses`. `outFiles` and `resolveSourceMapLocations` name
+the checkout, not `node_modules`, so a breakpoint in a TypeScript file is
+placed through the source maps. `__workspaceFolder` names the checkout too:
+js-debug matches source maps against `resolveSourceMapLocations` as globs
+and escapes only that folder, so a checkout in a folder such as `app (2)`
+or `[work]` is read as it is named. A breakpoint in a script not yet loaded
+is answered as not verified; js-debug's `breakpoint` event says when it is
+placed, and the window shows it placed from then. The launch has a minute
+to be answered, where Delve, which builds the program first, has ten. One test of a node --test or vitest
+configuration is debugged with the configuration's own options and
+reporter, a name pattern for the test alone, and its file; vitest runs from
+the project's `node_modules`.
+
+js-debug listens rather than connecting out, and anything that reaches it
+first can start programs as this user, so it never listens on a TCP port.
+Its first argument is a path for Node's `listen`: on Linux and macOS a Unix
+socket in a new 0700 folder under the system's temporary folder, as for
+Delve, and on Windows a named pipe with a random name,
+`\\.\pipe\flockdeck-dap-<random>`, whose default security lets only this
+user and administrators write to it. The host connects, trying for 10
+seconds while js-debug starts, opening the pipe with
+`SECURITY_IDENTIFICATION` so the server cannot act as the host. On Windows
+the host asks for the pipe's server process (`GetNamedPipeServerProcessId`)
+on each connection and ends the session unless it runs under the
+terminal's shell.
+
+js-debug's own session only launches. For each Node.js process it sends a
+`startDebugging` reverse request; the host answers it, connects again, and
+sends the child the `launch` or `attach` request with the configuration
+given, then the breakpoints and `configurationDone`, as for a session of its
+own. Breakpoints go to every child and not to the parent. At most 32
+children are taken in a session. Thread, frame and variable ids from a child
+are given to the window with the child's number above bit 32, so ids from
+two processes never meet, and each request goes to the child its id names.
+The session ends with the parent's.
 
 ## 3. The host's part
 
 A package `internal/debug` owns each session. The window never speaks DAP:
 it calls a few `debug.*` methods, and the host turns each into DAP requests.
-The adapter's reverse requests (`runInTerminal`, `startDebugging`) are
-refused until an adapter needs one.
+Of the adapter's reverse requests, `startDebugging` is taken from js-debug,
+and `runInTerminal` is always refused.
 
 One session can run at a time for each project. A second start ends the
 first, as a rerun replaces a run's terminal.
@@ -88,7 +142,8 @@ first, as a rerun replaces a run's terminal.
 | Method | What it does |
 | --- | --- |
 | `debug.start` | Starts a configuration under the adapter, with the project's breakpoints |
-| `debug.startTest` | Debugs one test function of a package folder, as `dlv test` with `-test.run '^Name$'` |
+| `debug.startTest` | Debugs one test function of a package folder, as `dlv test` with `-test.run '^Name$'`, or one test of a JavaScript or TypeScript file under js-debug |
+| `debug.adapters` | What the host found to debug Node.js with |
 | `debug.stop` | Ends the session and the program |
 | `debug.continue`, `debug.next`, `debug.stepIn`, `debug.stepOut`, `debug.pause` | The step bar, for one thread |
 | `debug.runTo` | Runs a stopped thread to a line of a file in the checkout |
@@ -140,10 +195,12 @@ adapter moves, say to the next statement, is moved in the store too.
 - Nothing is expanded until the window asks. A stop fetches the top frame's
   scopes and the first page of locals, and nothing else.
 - Watches are evaluated only while stopped, at most 20, in the selected
-  frame, with DAP's `watch` context and never `repl`, where Delve also takes
-  its own `dlv` commands. The host refuses an expression that starts with
-  `call` (which runs a function in the program) or `dlv`, and offers no
-  `setVariable` or `setExpression`.
+  frame, never in the `repl` context, where Delve also takes its own `dlv`
+  commands. Delve gets DAP's `watch` context, and js-debug gets `hover`, in
+  which it has V8 refuse an expression with side effects. The host refuses
+  an expression that starts with `call` (which runs a function in the
+  program) or `dlv`. `setVariable` takes a value held to the same rule, and
+  there is no `setExpression`.
 
 ## 4. The window
 
@@ -213,4 +270,5 @@ On a phone, debugging is not offered in this version.
    choosing a thread. Run to cursor is a breakpoint added until the next
    stop, since Delve has no request of its own for it. Pause stops every
    goroutine, so the thread chosen is the one shown and stepped.
-4. Node, once its adapter is tried on a socket path on each system.
+4. Node with js-debug: run configurations and single tests, child
+   sessions for each process, and the settings path.

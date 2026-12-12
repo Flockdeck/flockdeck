@@ -22,6 +22,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -35,12 +36,18 @@ type fakeTerm struct {
 	done chan struct{}
 	code int
 	spec term.Spec
+	// typed is what was typed into it.
+	typed chan string
 }
 
 func (f *fakeTerm) ID() string            { return f.id }
 func (f *fakeTerm) PID() int              { return os.Getpid() }
 func (f *fakeTerm) Done() <-chan struct{} { return f.done }
 func (f *fakeTerm) ExitCode() int         { return f.code }
+func (f *fakeTerm) Input(p []byte) error {
+	f.typed <- string(p)
+	return nil
+}
 func (f *fakeTerm) Close() error {
 	select {
 	case <-f.done:
@@ -59,7 +66,7 @@ func (f *fakeTerms) Start(s term.Spec) (Terminal, error) {
 	if f.fail != nil {
 		return nil, f.fail
 	}
-	t := &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s}
+	t := &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s, typed: make(chan string, 16)}
 	f.started = append(f.started, t)
 	return t, nil
 }
@@ -667,6 +674,29 @@ func TestNamesHoldNoHiddenCharacters(t *testing.T) {
 	}
 }
 
+// A pin is told to every device and kept for the next host.
+func TestAPinIsToldAndKept(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	f.events = nil
+	if got, err := f.Pin(s.ID, true); err != nil || !got.Pinned {
+		t.Fatalf("Pin = %+v, %v", got, err)
+	}
+	if !slices.Contains(f.events, "session.changed") {
+		t.Errorf("events %v", f.events)
+	}
+	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 1 || !got[0].Pinned {
+		t.Errorf("after a restart %+v", got)
+	}
+	if _, err := f.Pin("gone", true); err == nil {
+		t.Error("pinned a session that is not there")
+	}
+}
+
 // The New session form shows the preview as the command that will run.
 func TestThePreviewTakesTheRolesModel(t *testing.T) {
 	f := newFixture(t)
@@ -929,7 +959,43 @@ func TestAMissingClaudeSaysToInstallAndRestart(t *testing.T) {
 	f.o.Program = filepath.Join(t.TempDir(), "no-claude-here")
 	_, err := f.program(context.Background())
 	var e *proto.Error
-	if !errors.As(err, &e) || e.Code != proto.CodeClaude || !strings.Contains(e.Message, "Install it, then restart Flockdeck.") {
+	if !errors.As(err, &e) || e.Code != proto.CodeClaude || !strings.Contains(e.Message, "Install it from "+SetupURL+", then restart Flockdeck.") {
 		t.Fatalf("program() = %v", err)
+	}
+}
+
+// Repos with a new branch starts the session in a worktree set of the project
+// folder, and the session counts as running in each of the set's worktrees,
+// which keeps them from removal; a session in the project folder does not
+// keep a worktree made inside it.
+func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
+	f := newFixture(t)
+	root := gittest.MultiRepo(t)
+	f.o.Projects = oneProject{root}
+	beside, err := vcs.NewWorktree(context.Background(), filepath.Join(root, "web"), "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, proto.SessionStartParams{Name: "in the folder"})
+	if f.RunningIn(beside) {
+		t.Error("a session in the project folder keeps a worktree inside it")
+	}
+
+	s := f.start(t, proto.SessionStartParams{NewBranch: "login", Repos: []string{"api", "web"}})
+	if s.Checkout != root+"-login" || f.terms.started[1].spec.Dir != s.Checkout {
+		t.Fatalf("started in %q", s.Checkout)
+	}
+	for _, r := range []string{"api", "web"} {
+		if !f.RunningIn(filepath.Join(s.Checkout, r)) {
+			t.Errorf("not running in its worktree of %s", r)
+		}
+	}
+	for _, p := range []proto.SessionStartParams{
+		{Repos: []string{"api", "web"}},
+		{NewBranch: "other", Repos: []string{"api", "web"}, CheckoutParams: proto.CheckoutParams{Repo: "api"}},
+	} {
+		if _, err := f.Start(context.Background(), p); apitest.CodeOf(err) != proto.CodeInvalid {
+			t.Errorf("%+v: %v", p, err)
+		}
 	}
 }

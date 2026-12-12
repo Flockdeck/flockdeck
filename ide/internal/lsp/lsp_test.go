@@ -19,6 +19,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -578,6 +579,51 @@ func TestCompletionIsLabelsAndTheTextEachWrites(t *testing.T) {
 	// Documentation as markdown or a plain string, and none where the server sends none.
 	if got.Items[0].Doc != "Println formats using the default formats." || got.Items[1].Doc != "Printf formats according to a format specifier." || got.Items[2].Doc != "" {
 		t.Errorf("docs %q %q %q", got.Items[0].Doc, got.Items[1].Doc, got.Items[2].Doc)
+	}
+}
+
+func TestCompletionDocIsResolvedWhenChosen(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "Pr")
+	q := at("main.go")
+	q.Character = 2
+	got, err := r.m.Completion(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Items with documentation already need no resolving.
+	if got.List == 0 || got.Items[0].Resolve != 0 || got.Items[2].Resolve == 0 {
+		t.Fatalf("list %d, resolve %d %d", got.List, got.Items[0].Resolve, got.Items[2].Resolve)
+	}
+	ask := func(list, item int) proto.LSPCompletionDoc {
+		t.Helper()
+		doc, err := r.m.CompletionDoc(ctx, proto.LSPCompletionDocParams{PathParams: in("main.go"), List: list, Item: item})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	// The server is sent the item as it gave it, data and all.
+	if doc := ask(got.List, got.Items[2].Resolve); doc.Doc != "Print is resolved (data 7)." || doc.Detail != "func(a ...any) (n int, err error)" {
+		t.Errorf("resolved %+v", doc)
+	}
+	again, err := r.m.Completion(ctx, q)
+	if err != nil || again.List == got.List {
+		t.Fatalf("second list %d %v", again.List, err)
+	}
+	// An older list's items, or ones out of range, have nothing to say.
+	if doc := ask(got.List, got.Items[2].Resolve); doc != (proto.LSPCompletionDoc{}) {
+		t.Errorf("stale list: %+v", doc)
+	}
+	if doc := ask(again.List, 99); doc != (proto.LSPCompletionDoc{}) {
+		t.Errorf("no such item: %+v", doc)
+	}
+	// A server that does not resolve gets no item marked.
+	plain := plainRig(t)
+	plain.sync("main.go", "Pr")
+	if list, err := plain.m.Completion(ctx, q); err != nil || slices.ContainsFunc(list.Items, func(it proto.LSPCompletionItem) bool { return it.Resolve != 0 }) {
+		t.Errorf("plain server: %+v %v", list, err)
 	}
 }
 
@@ -1176,5 +1222,51 @@ func TestRepositoriesComingAndGoingChangeTheWorkspaceFolders(t *testing.T) {
 	until(t, "a look at the disk", func() bool { return plain.scanned().After(before) })
 	if got := folders(plain); got != "api" {
 		t.Errorf("a server that takes no change has folders %q", got)
+	}
+}
+
+// In a folder of repositories each one is a workspace folder, named by its
+// path in the folder, so that two with the same last name (libs/shared and
+// apps/shared) are told apart. A project that is one repository has the one
+// folder, named as before.
+func TestEachRepositoryIsAWorkspaceFolderWithAName(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	shared := filepath.Join(root, "apps", "shared")
+	if err := os.MkdirAll(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, shared, "init", "-q")
+	var names []string
+	for _, f := range workspaceFolders(root) {
+		names = append(names, f.Name)
+	}
+	if want := []string{"api", "apps/shared", "libs/shared", "web"}; !slices.Equal(names, want) {
+		t.Errorf("the folders are named %q, want %q", names, want)
+	}
+	api := filepath.Join(root, "api")
+	if got := workspaceFolders(api); len(got) != 1 || got[0].Name != "api" || got[0].URI != toURI(api) {
+		t.Errorf("one repository's folders: %+v", got)
+	}
+}
+
+// Scratch files are an Owner's notes. lsp.status, the one lsp method a Watch
+// device may call, gives it neither the scratch folder's servers nor the
+// problems they found, which quote the files' names and words.
+func TestAWatchDeviceGetsNoScratchProblems(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "oops\ntwo")
+	srv := api.New(api.Options{})
+	Register(srv, r.m)
+	scratch := proto.CheckoutParams{ProjectID: "p", Checkout: proto.ScratchCheckout}
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	if e := watch.Call("lsp.status", scratch, &proto.LSPStatusResult{}); e == nil || e.Code != proto.CodeForbidden {
+		t.Errorf("a Watch device's scratch status: %v, want forbidden", e)
+	}
+	if e := watch.Call("lsp.status", proto.CheckoutParams{ProjectID: "p"}, &proto.LSPStatusResult{}); e != nil {
+		t.Errorf("a Watch device's project status: %v", e)
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	if e := owner.Call("lsp.status", scratch, &proto.LSPStatusResult{}); e != nil {
+		t.Errorf("the Owner's scratch status: %v", e)
 	}
 }

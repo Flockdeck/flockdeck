@@ -348,6 +348,9 @@ func readRegular(root *os.Root, c string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	if isStateFile(f) {
+		return nil, errProtected
+	}
 	b, err := io.ReadAll(io.LimitReader(f, proto.MaxFileSize+1))
 	if err == nil && len(b) > proto.MaxFileSize {
 		err = api.Errorf(proto.CodeTooLarge, "the file is over %d MB", proto.MaxFileSize>>20)
@@ -397,7 +400,7 @@ func Folder(dir, p string) (string, error) {
 			return err
 		}
 		if fi, err := root.Stat(at); err != nil || !fi.IsDir() {
-			return api.Errorf(proto.CodeInvalid, "%s is not a folder of the checkout", c)
+			return api.Errorf(proto.CodeInvalid, "%s is not a folder inside the open folder", c)
 		}
 		out = filepath.Join(dir, at)
 		return nil

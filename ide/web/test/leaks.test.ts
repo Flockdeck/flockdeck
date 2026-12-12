@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller, type DockView, type Tool } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Shell } from "../src/app/Shell.tsx";
@@ -70,7 +71,7 @@ test("opening and closing each tool window, dock view and kind of tab 100 times 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "// TODO one\n", "b/c.ts": "x\n" });
   const s = host.addSession(p.id, "Fixes", { state: "idle" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));

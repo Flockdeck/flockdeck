@@ -18,6 +18,9 @@ import (
 func TestEveryCallThatComparesTheWorkingTreeIsAccountedFor(t *testing.T) {
 	words := []string{"status", "diff", "add", "update-index", "stash", "diff-files", "diff-index", "ls-files", "--modified"}
 	want := map[string]map[string]int{
+		// ApplyThreeWay reads and merges the working tree: its caller checks
+		// UnsafeWriteConfig first, as for any command that writes files.
+		"apply.go":         {"update-index": 2, "ls-files": 3},
 		"changes.go":       {"status": 1, "diff": 1, "diff-index": 1, "ls-files": 1},
 		"snapshot.go":      {"diff": 1},
 		"snapshotadd.go":   {"add": 2, "update-index": 1, "diff-index": 1, "ls-files": 3, "--modified": 1},

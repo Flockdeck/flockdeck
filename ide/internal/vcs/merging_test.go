@@ -32,7 +32,7 @@ func TestAConflictedMergeCanBeAbandoned(t *testing.T) {
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
 	s, _ := MergePreview(ctx, side, main)
-	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err != nil {
 		t.Fatal(err)
 	}
 	if !status(t, main).Merging {
@@ -56,7 +56,7 @@ func TestAMergeResolvedAllToOursCanBeCommitted(t *testing.T) {
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
 	s, _ := MergePreview(ctx, side, main)
-	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := Resolve(ctx, main, "a.txt", "ours"); err != nil {
@@ -84,7 +84,7 @@ func TestARefusedMergeCommitStagesNothing(t *testing.T) {
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
 	s, _ := MergePreview(ctx, side, main)
-	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := Resolve(ctx, main, "a.txt", "ours"); err != nil {
@@ -113,7 +113,7 @@ func TestAPreviewSaysAMergeIsUnderWay(t *testing.T) {
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
 	s, _ := MergePreview(ctx, side, main)
-	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err != nil {
 		t.Fatal(err)
 	}
 	p, err := MergePreview(ctx, side, main)

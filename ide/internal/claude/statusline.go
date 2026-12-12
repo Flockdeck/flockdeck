@@ -21,9 +21,9 @@ import (
 	"runtime"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/cmdline"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
@@ -59,6 +59,19 @@ func claudeHome() string {
 // settings are given on the command line, which it does not hold back, so a
 // command copied from the checkout would run before anyone had said it could.
 func userStatusLine(home string) map[string]any {
+	var line map[string]any
+	if json.Unmarshal(userSettings(home)["statusLine"], &line) != nil || line["type"] != "command" {
+		return nil
+	}
+	if c, _ := line["command"].(string); strings.TrimSpace(c) == "" {
+		return nil
+	}
+	return line
+}
+
+// userSettings are the user's own Claude settings, home's settings.json, by
+// key, or nil.
+func userSettings(home string) map[string]json.RawMessage {
 	if home == "" {
 		return nil
 	}
@@ -70,14 +83,7 @@ func userStatusLine(home string) map[string]any {
 	if json.Unmarshal(bytes.TrimPrefix(data, []byte("\ufeff")), &settings) != nil {
 		return nil
 	}
-	var line map[string]any
-	if json.Unmarshal(settings["statusLine"], &line) != nil || line["type"] != "command" {
-		return nil
-	}
-	if c, _ := line["command"].(string); strings.TrimSpace(c) == "" {
-		return nil
-	}
-	return line
+	return settings
 }
 
 // statusLineSetting is the statusLine of a session's settings file. The rest of
@@ -96,41 +102,17 @@ func (m *Manager) statusLineSetting(id string) map[string]any {
 	return out
 }
 
-func plain(s string) bool {
-	return s != "" && s[0] != '~' && strings.IndexFunc(s, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(":/._-+=", r)
-	}) < 0
-}
-
-func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
-// psQuote quotes for PowerShell, which also reads typographic quotes as quotes.
-func psQuote(s string) string {
-	return "'" + strings.NewReplacer("'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019", "\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b").Replace(s) + "'"
-}
-
 // commandLine is a line for the shell Claude Code runs a status line with: sh,
 // or on Windows Git Bash where there is one and PowerShell otherwise.
 func commandLine(goos, exe string, args []string, bash bool) string {
-	quote := shQuote
-	call := ""
+	shell := cmdline.POSIX
 	if goos == "windows" {
 		exe = strings.ReplaceAll(exe, `\`, "/")
 		if !bash {
-			quote = psQuote
-			if !plain(exe) {
-				call = "& "
-			}
+			shell = cmdline.PowerShell
 		}
 	}
-	words := []string{exe}
-	words = append(words, args...)
-	for i, w := range words {
-		if !plain(w) {
-			words[i] = quote(w)
-		}
-	}
-	return call + strings.Join(words, " ")
+	return cmdline.Line(shell, exe, args)
 }
 
 // gitBash is the bash that comes with Git for Windows, or empty.

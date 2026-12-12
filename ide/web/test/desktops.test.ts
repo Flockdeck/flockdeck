@@ -4,7 +4,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
@@ -16,12 +16,13 @@ import { button, mount, settled, window, isOff } from "./dom.ts";
 after(() => window.happyDOM.close());
 
 async function open(t: { after(f: () => void): void }, host = new FakeHost()) {
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Remote, {})));
   t.after(() => void view.unmount());
-  for (let i = 0; i < 50 && (!view.root.textContent?.includes("Desktops") || view.root.textContent.includes("Loading...")); i++) await settled();
+  // Loading shows nothing at first, so the wait is for the list itself.
+  for (let i = 0; i < 50 && !view.root.querySelector("[data-desktop]"); i++) await settled();
   return { host, root: view.root, text: () => document.body.textContent ?? "" };
 }
 
@@ -32,7 +33,8 @@ test("the account shows what 1.0 has: no sign-on, pairing by email, browsers or 
   for (const gone of ["Single sign-on", "Pair by email", "browser", "Manage account", "Sign in", "Send invite", "Invite by email"]) {
     assert.ok(!text().includes(gone), `still shows ${gone}`);
   }
-  assert.ok(text().includes("2 desktops"), text());
+  // The desktops are listed, each by name; no count repeats the list.
+  assert.ok(text().includes("build-01") && text().includes("lab-02"), text());
   assert.equal(root.querySelectorAll("a[target=_blank]").length, 0);
 });
 
@@ -42,14 +44,14 @@ test("a desktop is removed after a yes, and only it, and the focus goes on to th
   assert.ok(text().includes("This desktop"), text());
   const row = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("lab-02"))!;
   // Each row's Remove says which desktop it removes.
-  assert.ok(button(row as HTMLElement, "Remove").getAttribute("aria-label") === "Remove lab-02");
-  button(row as HTMLElement, "Remove").focus();
-  await settled(() => button(row as HTMLElement, "Remove").click());
+  assert.ok(button(row as HTMLElement, "Remove...").getAttribute("aria-label") === "Remove lab-02");
+  button(row as HTMLElement, "Remove...").focus();
+  await settled(() => button(row as HTMLElement, "Remove...").click());
   assert.ok(text().includes("The desktops and devices it added stay."), text());
   await settled(() => button(document.body as HTMLElement, "Cancel").click());
   assert.equal(called(host, "remote.removeDesktop").length, 0);
 
-  await settled(() => button(row as HTMLElement, "Remove").click());
+  await settled(() => button(row as HTMLElement, "Remove...").click());
   await settled(() => button(document.querySelector(".dialog") as HTMLElement, "Remove").click());
   assert.deepEqual(called(host, "remote.removeDesktop").map((c) => c.params), [{ id: "lab" }]);
   assert.ok(!root.textContent?.includes("lab-02"), root.textContent ?? "");
@@ -63,7 +65,7 @@ test("removing this computer from a device says the connection ends", async (t) 
   host.remote = { ...host.remote, local: false };
   const { root, text } = await open(t, host);
   const row = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("build-01"))!;
-  await settled(() => button(row as HTMLElement, "Remove").click());
+  await settled(() => button(row as HTMLElement, "Remove...").click());
   assert.ok(text().includes("this connection ends"), text());
   assert.ok(text().includes("Only someone at build-01 can turn remote access on again."), text());
   assert.ok(text().includes("Paired devices are kept."), text());

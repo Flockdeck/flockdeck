@@ -21,7 +21,7 @@ const pairs: Record<LSPHierarchyKind, [LSPHierarchyKind, LSPHierarchyKind]> = {
 
 export function HierarchyView() {
   const app = useApp();
-  const { hierarchy: h } = useStore(app.lsp.store);
+  const { hierarchy: h } = useStore(app.desk.lsp.store);
   if (!h) return null;
   const ref = (it: LSPHierarchyItem) => ({ projectId: h.projectId, checkout: h.checkout, path: it.location.path });
   return (
@@ -31,7 +31,7 @@ export function HierarchyView() {
           {titles[h.kind]} of <b>{visible(h.root.name)}</b>
         </span>
         {pairs[h.kind].map((k) => (
-          <Button key={k} small variant={k === h.kind ? undefined : "link"} disabledReason={k === h.kind ? "Shown" : undefined} onClick={() => void app.attempt(() => app.lsp.showHierarchy(ref(h.root), h.root.location.range.start, k))}>
+          <Button key={k} small variant={k === h.kind ? undefined : "link"} disabledReason={k === h.kind ? "Shown" : undefined} onClick={() => void app.attempt(() => app.desk.lsp.showHierarchy(ref(h.root), h.root.location.range.start, k))}>
             {titles[k]}
           </Button>
         ))}
@@ -65,7 +65,7 @@ function Item({ item, h }: { item: LSPHierarchyItem; h: Hierarchy }) {
     if (open) return setOpen(false);
     setOpen(true);
     if (under || at.external) return;
-    void app.attempt(async () => setUnder((await app.lsp.hierarchyAt({ projectId: h.projectId, checkout: h.checkout, path: at.path }, at.range.start, h.kind)).items));
+    void app.attempt(async () => setUnder((await app.desk.lsp.hierarchyAt({ projectId: h.projectId, checkout: h.checkout, path: at.path }, at.range.start, h.kind)).items));
   };
   return (
     <li>

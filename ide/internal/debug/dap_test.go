@@ -3,21 +3,24 @@ package debug
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jmwri/flockdeck/ide/proto"
 	"net"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 // An adapter's request to the host is refused, and a message over the cap
 // ends the connection without being read.
 func TestTheClientRefusesReverseRequestsAndOversizedMessages(t *testing.T) {
 	host, adapter := net.Pipe()
-	c := newClient(host)
+	c := newClient(host, nil)
 	r := bufio.NewReader(adapter)
 	go WriteMessage(adapter, Message{Seq: 1, Type: "request", Command: "runInTerminal"})
 	reply, err := ReadMessage(r)
@@ -39,6 +42,53 @@ func TestTheClientRefusesReverseRequestsAndOversizedMessages(t *testing.T) {
 	}
 	if err := c.call(context.Background(), "threads", nil, nil); err == nil {
 		t.Error("a call after the end went")
+	}
+}
+
+// An adapter that takes a request and never answers it, as one that hangs
+// at its start does, is said so in words, not as a context's deadline.
+func TestAnAdapterThatDoesNotAnswerIsSaidSo(t *testing.T) {
+	host, adapter := net.Pipe()
+	c := newClient(host, nil)
+	defer c.close(nil)
+	go func() {
+		r := bufio.NewReader(adapter)
+		for {
+			if _, err := ReadMessage(r); err != nil {
+				return
+			}
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	err := c.call(ctx, "initialize", map[string]any{}, nil)
+	if err == nil || strings.Contains(err.Error(), "context") || !strings.Contains(err.Error(), "did not answer") {
+		t.Errorf("a request with no answer failed with %v", err)
+	}
+}
+
+// startDebugging is taken where the session takes children and says it took
+// this one; runInTerminal never is.
+func TestTheClientTakesChildSessionsItIsGiven(t *testing.T) {
+	host, adapter := net.Pipe()
+	var asked []string
+	newClient(host, func(raw json.RawMessage) bool {
+		asked = append(asked, string(raw))
+		return len(asked) == 1
+	})
+	r := bufio.NewReader(adapter)
+	for i, want := range []bool{true, false} {
+		go WriteMessage(adapter, Message{Seq: i + 1, Type: "request", Command: "startDebugging", Arguments: json.RawMessage(`{"request":"launch"}`)})
+		if reply, err := ReadMessage(r); err != nil || reply.Success != want || reply.RequestSeq != i+1 {
+			t.Errorf("request %d answered %+v, %v", i+1, reply, err)
+		}
+	}
+	go WriteMessage(adapter, Message{Seq: 3, Type: "request", Command: "runInTerminal"})
+	if reply, err := ReadMessage(r); err != nil || reply.Success {
+		t.Errorf("runInTerminal answered %+v, %v", reply, err)
+	}
+	if len(asked) != 2 {
+		t.Errorf("the session was asked %d times", len(asked))
 	}
 }
 

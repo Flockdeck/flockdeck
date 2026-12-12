@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
@@ -21,7 +22,7 @@ async function setUp(t: { after(f: () => unknown): void }, role: "owner" | "watc
   const host = new FakeHost();
   host.role = role;
   host.addProject("orchard", "/work/orchard", { "main.go": "package main\n\nfunc f() {\n\t\n}", "a.test.ts": "" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   return { app, host };
@@ -92,13 +93,13 @@ test("a template added in Settings is kept on the host and comes before the edit
   await settled(() => button("Save template").click());
   await until(() => host.templates.length === 1);
   assert.deepEqual(host.templates, [{ abbr: "iferr", language: "go", body: "if err != nil {\n\tpanic(${1:err})\n}" }]);
-  await until(() => app.templates.store.get().mine.length === 1 && !!page.root.querySelector("table code"));
+  await until(() => app.desk.templates.store.get().mine.length === 1 && !!page.root.querySelector("table code"));
   await until(() => document.activeElement === button("New template"));
   // Removed, the focus goes back to New template, and the removal is said.
-  await settled(() => button("Remove").click());
+  await settled(() => button("Delete").click());
   await until(() => document.activeElement === button("New template"));
-  assert.equal(page.root.querySelector("[role=status]")!.textContent, "Removed iferr.");
-  await settled(() => app.templates.save([{ abbr: "iferr", language: "go", body: "if err != nil {\n\tpanic(${1:err})\n}" }]));
+  assert.equal(page.root.querySelector("[role=status]")!.textContent, "Deleted iferr.");
+  await settled(() => app.desk.templates.save([{ abbr: "iferr", language: "go", body: "if err != nil {\n\tpanic(${1:err})\n}" }]));
   const { editor, type, tab } = await editorOf(t, app, "main.go");
   await settled(() => editor.dispatch({ selection: { anchor: 26 } }));
   await type("iferr");
@@ -118,5 +119,5 @@ test("which template an abbreviation writes", () => {
 test("a watching window reads no templates", { timeout: 20000 }, async (t) => {
   const { app, host } = await setUp(t, "watch");
   assert.equal(host.calls.some((c) => c.method === "templates.list"), false);
-  assert.deepEqual(app.templates.store.get().mine, []);
+  assert.deepEqual(app.desk.templates.store.get().mine, []);
 });

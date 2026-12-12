@@ -4,7 +4,7 @@ import { Facet, StateEffect, StateField, type EditorState, type Extension, type 
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type Command, type DecorationSet, type Tooltip, type ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
-import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPFold, LSPInlayHint, LSPPosition, LSPRange, LSPSignatureHelp, LSPTextEdit } from "../../../../proto/ts/proto.ts";
+import type { LSPAction, LSPCompletion, LSPCompletionDoc, LSPDiagnostic, LSPFold, LSPInlayHint, LSPPosition, LSPRange, LSPSignatureHelp, LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { menuKey } from "../../app/arrows.ts";
 import { comboLabel, editorKey } from "../../settings/model.ts";
 import { isMac } from "../../app/ctx.ts";
@@ -35,6 +35,8 @@ export interface Intelligence {
   folds(): Promise<LSPFold[] | undefined>;
   /** What can be written at a place, or undefined for nothing. */
   complete(at: LSPPosition): Promise<LSPCompletion | undefined>;
+  /** The documentation of an item of a completion list, fetched when it is chosen; undefined for none. */
+  completionDoc(list: number, item: number): Promise<LSPCompletionDoc | undefined>;
   actions(from: LSPPosition, to: LSPPosition): Promise<LSPAction[]>;
   /** Tidies the imports of the file, which ends at end, as its server would. */
   organizeImports(end: LSPPosition): void;
@@ -264,8 +266,10 @@ export function completionSource(on: () => Intelligence | undefined) {
     const found = await o.complete(posAt(doc, ctx.pos));
     if (!found || found.items.length === 0 || ctx.aborted) return null;
     const from = word?.from ?? ctx.pos;
+    const fetch = docFetcher(o, found.list ?? 0);
     const options = found.items.map((it): Completion => {
-      const option: Completion = { label: it.label, ...(it.detail ? { detail: it.detail } : {}), ...(it.doc ? { info: () => completionDoc(it.doc!) } : {}) };
+      const info = it.doc ? () => completionDoc(it.doc!) : it.resolve ? () => fetch(it.resolve!, it.detail) : undefined;
+      const option: Completion = { label: it.label, ...(it.detail ? { detail: it.detail } : {}), ...(info ? { info } : {}) };
       const e = it.edit;
       if (!e) return { ...option, apply: it.text };
       // The server's own start, which may be before the word (a "fmt." it
@@ -283,11 +287,35 @@ export function completionSource(on: () => Intelligence | undefined) {
   };
 }
 
-/** A completion item's documentation, shown beside the list while the item is chosen. */
-export function completionDoc(doc: string): HTMLElement {
+/**
+ * Fetches the documentation of the items of one list as each is chosen. Only
+ * the last item asked about is shown: a reply for one the selection has moved
+ * on from is dropped.
+ */
+export function docFetcher(o: Intelligence, list: number) {
+  let asked = 0;
+  return async (item: number, detail?: string): Promise<HTMLElement | null> => {
+    const n = ++asked;
+    const found = await o.completionDoc(list, item);
+    if (n !== asked || !found?.doc) return null;
+    return completionDoc(found.doc, detail ? undefined : found.detail);
+  };
+}
+
+/**
+ * A completion item's documentation, shown beside the list while the item is
+ * chosen, under the detail when that came with the documentation.
+ */
+export function completionDoc(doc: string, detail?: string): HTMLElement {
   const dom = document.createElement("div");
   dom.className = "lsp-card lsp-completion-doc";
-  dom.textContent = plain(doc);
+  if (detail) {
+    const head = document.createElement("code");
+    head.className = "lsp-completion-detail";
+    head.textContent = detail;
+    dom.append(head, "\n");
+  }
+  dom.append(plain(doc));
   return dom;
 }
 

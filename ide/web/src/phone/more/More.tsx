@@ -8,7 +8,7 @@ import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from
 import { deviceName } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
 import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
-import { StateDot } from "../../app/bits.tsx";
+import { StateDot, Loading } from "../../app/bits.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
 import "./more.css";
 import { day } from "../../app/time.ts";
@@ -20,7 +20,7 @@ const describe = (d: Device, self: string | undefined) =>
     .filter(Boolean)
     .join(", ");
 
-export function More() {
+export function More(p: { onWhatsNew: () => void }) {
   const app = useApp();
   useAppPick("conn");
   const remote = useContext(RemoteContext);
@@ -36,7 +36,7 @@ export function More() {
       <h2 class="phone-section">Devices</h2>
       {error && <Banner tone="error" title={error} />}
       <AfterRevoke devs={devs} onRevoke={(d) => ask({ kind: "revoke", device: d })} />
-      {!list && !error && <Placeholder>Loading...</Placeholder>}
+      {!list && !error && <Loading text="Loading..." />}
       {list && devices.length === 0 && <Placeholder>No paired devices</Placeholder>}
       <div>
         {devices.map((d) => (
@@ -52,7 +52,7 @@ export function More() {
             {d.pending && owner && (
               <div class="more-pad">
                 <Button variant="danger" onClick={() => ask({ kind: "revoke", device: d })}>
-                  Revoke
+                  Revoke...
                 </Button>
               </div>
             )}
@@ -77,10 +77,18 @@ export function More() {
 
       <h2 class="phone-section">{app.machine}</h2>
       {owner && <UpdateRow />}
+      <button type="button" class="phone-row" onClick={p.onWhatsNew}>
+        <StateDot state="idle" />
+        <span class="phone-row-text">
+          <b>What's new</b>
+          <span class="muted">the release notes of the version {app.machine} runs</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
       <button type="button" class="phone-row" onClick={() => app.store.set({ fullIde: true })}>
         <StateDot state="idle" />
         <span class="phone-row-text">
-          <b>Open the full IDE</b>
+          <b>Open the desktop layout</b>
           <span class="muted">made for wider screens</span>
         </span>
         <span aria-hidden="true">›</span>

@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 11 December 2026*
+*Last updated: 12 December 2026*
 
 Flockdeck is made by Jim Wright, an individual based in the United Kingdom.
 This policy explains what personal data is involved when you use Flockdeck,
@@ -109,8 +109,9 @@ The account has no name or password. The email address is the one you typed
 on the relay's confirmation page, never in Flockdeck itself. It is kept for as
 long as the account is and deleted with it, and is sent to our email delivery
 provider to mail you
-the confirmation link and the notices described under [Joining an account by
-email](#joining-an-account-by-email), as [Who else is
+the confirmation link, the notices described under [Joining an account by
+email](#joining-an-account-by-email) and the notice that the account was
+deleted, described under [How long it is kept](#how-long-it-is-kept), as [Who else is
 involved](#who-else-is-involved) describes. When you pay, the relay learns only your plan
 and its date from the billing service, as [Paying for Flockdeck
 Remote](#paying-for-flockdeck-remote) describes, and not the address you give
@@ -152,6 +153,15 @@ much is sent, and the addresses the connections come from.
 A device is paired with a one-time link or QR code made on your computer. The
 device shows a 40-digit safety code, and it is let in only once you have
 checked that your computer shows the same one.
+
+A phone or browser can also ask the relay to email a pairing link to your
+account's confirmed address. The link works once, for 10 minutes, and only on
+the device that asked for it. Each of your computers that allows pairing by
+email, the default, adds the device as Watch, which can look but not change
+anything; the relay tells the computer the device's key, and the computer
+admits only that key. The device becomes an Owner only at the computer, once
+its safety code is compared. Turning "Allow pairing by email" off on a
+computer stops the relay adding devices to it.
 
 **The browser client** you open on a paired device is served from
 app.flockdeck.ai, by a server of its own, not by the relay. It loads nothing
@@ -213,7 +223,8 @@ If the email cannot be sent, the join still goes ahead.
   subscription ended less than the grace period ago (90 days). Used means a
   computer connecting, a registration, a computer joining, or a computer being
   removed. Otherwise the account is deleted, with its computers and the
-  confirmed email address, and we do not warn you by email first. Taking the
+  confirmed email address, and we do not warn you by email first: the
+  confirmed address is told once the account has been deleted. Taking the
   last computer off an account starts those 90 days from that day. A free
   trial that has ended is not paid for, so an account that never subscribed is
   deleted once nothing on it has been used for 90 days.
@@ -238,6 +249,15 @@ cancel a subscription, so cancel that first in Paddle's customer portal
 (Billing, in the same Settings page). Turning Flockdeck Remote off
 (`flockdeck remote disable`) keeps the computer enrolled and the account as it
 is.
+
+However an account is deleted, by you, by us at your request or because it
+was not in use, the relay then emails its confirmed address once. The email
+says that the account was deleted and why, names the computers removed with
+it, says that phones and browsers paired with them no longer connect, and
+says that turning Flockdeck Remote on again makes a new account. It has no
+link in it. The relay reads the address just before it deletes the account,
+hands it to our email delivery provider with the message, and keeps no copy
+afterwards. If the email cannot be sent, the deletion stands.
 
 ### Cookies
 
@@ -351,11 +371,13 @@ Sponsoring buys no features, support or priority.
   then kept on the account it confirmed. The purposes are to check that whoever
   enrols a computer can read that address before an account is made, to find the
   account again when the same address is confirmed on another computer, and to
-  mail you a notice when a computer joins or an account is made. The basis is
-  performance of a contract.
-- **To tell you when a computer joins your account:** the notice emailed to
-  the confirmed address, described under [Joining an account by email](#joining-an-account-by-email). The basis
-  is our legitimate interest in keeping your account secure.
+  mail you a notice when a computer joins or an account is made or deleted.
+  The basis is performance of a contract.
+- **To tell you when a computer joins your account, or the account is
+  deleted:** the notices emailed to the confirmed address, described under
+  [Joining an account by email](#joining-an-account-by-email) and [How long it
+  is kept](#how-long-it-is-kept). The basis is our legitimate interest in
+  keeping your account secure.
 - **To delete accounts that are not in use:** the last-used time kept on each
   account, which decides when an unpaid, unused account is deleted, as [How long
   it is kept](#how-long-it-is-kept) describes. The basis is our legitimate
@@ -395,7 +417,7 @@ terms.
 
 When a relay asks you to confirm an email address, the address goes to an
 email delivery provider once for each confirmation email and once for each
-notice that a computer joined or an account was made, so that it can send you
+notice that a computer joined or an account was made or deleted, so that it can send you
 the message. The provider sees the address and the message. It works under its
 own terms.
 

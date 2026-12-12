@@ -50,7 +50,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
     });
   return (
     <div class="diff">
-      <div class="crumbs">Stashes of this checkout, newest first</div>
+      <div class="crumbs">Stashes of this folder, newest first</div>
       {action.error && <ErrorText>{action.error}</ErrorText>}
       {list.value.stashes.length === 0 && <Placeholder>No stashes.</Placeholder>}
       <div class="diff-rows" role="list">
@@ -66,7 +66,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
             <Button small variant="link" label={`Apply ${visible(s.message)}`} disabledReason={why} onClick={() => void unstash(s, true)}>
               Apply
             </Button>
-            <Button small variant="link" label={`Apply ${visible(s.message)} to a new branch`} disabledReason={why} onClick={() => toBranch(s)}>
+            <Button small variant="link" label={`To branch: apply ${visible(s.message)} to a new branch`} disabledReason={why} onClick={() => toBranch(s)}>
               To branch...
             </Button>
             <Button small variant="link" label={`Drop ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>

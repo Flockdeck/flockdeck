@@ -5,7 +5,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
 import { BookmarksView } from "../src/nav/BookmarksView.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -101,7 +101,7 @@ test("the keys are Alt and Ctrl ones the browser does not keep, and they can be 
 async function desk(storage = memoryStorage()) {
   const host = new FakeHost();
   host.addProject("orchard", "/o", { "a.txt": "one\ntwo\n", "b.txt": "uno\ndos\ntres\n", "c.txt": "x\n" });
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   await settle();
   return { app, storage, done: () => app.dispose() };
 }
@@ -114,15 +114,15 @@ test("Back and Forward return to where the caret was before a jump", async (t) =
   // Go to definition, a search result or a TODO item: a file at a line.
   app.open({ kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
   app.store.set({ cursor: { line: 3, col: 1 } });
-  app.nav.go(-1);
+  app.desk.nav.go(-1);
   assert.deepEqual(app.activeTab(), { kind: "file", path: "a.txt", checkout: "", line: 2, col: 3 });
   app.store.set({ cursor: { line: 2, col: 3 } });
-  app.nav.go(1);
+  app.desk.nav.go(1);
   assert.deepEqual(app.activeTab(), { kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
   // Moving within a line is no jump.
   app.store.set({ cursor: { line: 3, col: 1 } });
   app.open({ kind: "file", path: "b.txt", checkout: "", line: 3, col: 4 });
-  assert.equal(app.nav.store.get().trail.back.length, 1);
+  assert.equal(app.desk.nav.store.get().trail.back.length, 1);
 });
 
 test("recent files, recent places and bookmarks are kept for the project across a reload", async (t) => {
@@ -132,14 +132,14 @@ test("recent files, recent places and bookmarks are kept for the project across 
   app.open({ kind: "file", path: "a.txt", checkout: "" });
   app.open({ kind: "file", path: "b.txt", checkout: "" });
   app.store.set({ cursor: { line: 2, col: 1 } });
-  app.nav.toggleBookmark();
+  app.desk.nav.toggleBookmark();
   // The mark beside the line is all a sighted person gets; a screen reader is told.
-  assert.equal(app.nav.store.get().said, "Bookmarked line 2.");
-  app.nav.toggleBookmark();
-  assert.equal(app.nav.store.get().said, "Took the bookmark off line 2.");
-  app.nav.toggleBookmark();
+  assert.equal(app.desk.nav.store.get().said, "Bookmarked line 2.");
+  app.desk.nav.toggleBookmark();
+  assert.equal(app.desk.nav.store.get().said, "Deleted the bookmark on line 2.");
+  app.desk.nav.toggleBookmark();
   app.open({ kind: "file", path: "c.txt", checkout: "", line: 1, col: 1 });
-  const { files, locations, bookmarks } = app.nav.store.get();
+  const { files, locations, bookmarks } = app.desk.nav.store.get();
   assert.deepEqual(files.map((f) => f.path), ["c.txt", "b.txt", "a.txt"]);
   assert.deepEqual(locations.map((p) => `${p.path}:${p.line}`), ["c.txt:1", "b.txt:2", "a.txt:1"]);
   assert.deepEqual(bookmarks, [at("b.txt", 2)]);
@@ -147,11 +147,11 @@ test("recent files, recent places and bookmarks are kept for the project across 
 
   const again = await desk(storage);
   t.after(again.done);
-  assert.deepEqual(again.app.nav.store.get().bookmarks, [at("b.txt", 2)]);
-  assert.equal(again.app.nav.store.get().files[0]?.path, "c.txt");
+  assert.deepEqual(again.app.desk.nav.store.get().bookmarks, [at("b.txt", 2)]);
+  assert.equal(again.app.desk.nav.store.get().files[0]?.path, "c.txt");
   // Nothing on screen to bookmark.
   again.app.setLayout({ groups: [{ tabs: [], active: 0 }], focused: 0, ratios: [1] });
-  again.app.nav.toggleBookmark();
+  again.app.desk.nav.toggleBookmark();
   assert.match(again.app.state.toast!.text, /Put the caret on a line/);
 });
 
@@ -162,7 +162,7 @@ test("Recent files lists the files before the one on screen, and Bookmarks the l
   app.open({ kind: "file", path: "a.txt", checkout: "" });
   app.open({ kind: "file", path: "b.txt", checkout: "" });
   app.store.set({ cursor: { line: 3, col: 1 } });
-  app.nav.toggleBookmark();
+  app.desk.nav.toggleBookmark();
   app.store.set({ command: { chip: "Recent files" } });
   let view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
   const rows = () => [...view.root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "");
@@ -178,12 +178,12 @@ test("Recent files lists the files before the one on screen, and Bookmarks the l
 
   // A mnemonic is asked for on the caret's line and shown before the place.
   app.store.set({ cursor: { line: 1, col: 1 } });
-  app.askBookmarkMnemonic();
+  app.desk.askBookmarkMnemonic();
   const d = app.state.dialog;
   assert.ok(d?.kind === "rename" && d.value === "");
   await assert.rejects(d.run("%"), /one digit or letter/);
   await d.run("q");
-  assert.equal(app.nav.store.get().said, "Bookmarked line 1 as Q.");
+  assert.equal(app.desk.nav.store.get().said, "Bookmarked line 1 as Q.");
   await settled();
   assert.deepEqual(rows(), ["Lineb.txt:3tres", "LineQ  a.txt:1"]);
 });
@@ -192,16 +192,16 @@ test("the Bookmarks view lists the bookmarks by file and line, goes to one, and 
   const { app, done } = await desk();
   t.after(done);
   await app.buffers.open({ projectId: app.state.projectId!, checkout: "", path: "b.txt" });
-  app.nav.setMnemonic(at("b.txt", 3), "2");
-  app.nav.moveBookmarks({ checkout: "", path: "a.txt" }, [2]);
-  app.nav.setMnemonic(at("b.txt", 1), undefined);
+  app.desk.nav.setMnemonic(at("b.txt", 3), "2");
+  app.desk.nav.moveBookmarks({ checkout: "", path: "a.txt" }, [2]);
+  app.desk.nav.setMnemonic(at("b.txt", 1), undefined);
   const view = await mount(h(App.Provider, { value: app }, h(BookmarksView, {})));
   t.after(() => view.unmount());
   const groups = () => [...view.root.querySelectorAll<HTMLElement>("[role=group]")].map((g) => [g.getAttribute("aria-label"), [...g.querySelectorAll(".lsp-row")].map((r) => r.textContent)]);
   assert.deepEqual(groups(), [["a.txt", ["line 2"]], ["b.txt", ["line 1uno", "2 line 3tres"]]]);
   await settled(() => (view.root.querySelectorAll<HTMLButtonElement>(".lsp-row")[2]!).click());
   assert.deepEqual(app.activeTab(), { kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Remove the bookmark on line 2 of a.txt"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Delete the bookmark on line 2 of a.txt"]')!.click());
   assert.deepEqual(groups(), [["b.txt", ["line 1uno", "2 line 3tres"]]]);
   // One Tab stop; Down moves and Delete removes from the keyboard.
   const rows = () => [...view.root.querySelectorAll<HTMLButtonElement>(".bookmark-item")];

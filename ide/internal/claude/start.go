@@ -309,6 +309,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
 	s.cards, s.resume, s.exitedAt = cards, false, time.Time{}
+	s.Notice = ""
 	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)
@@ -317,7 +318,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 }
 
 // Start starts a new session. With NewBranch it first makes a worktree for it,
-// which is kept if claude then fails to start.
+// or with Repos a worktree set, which is kept if claude then fails to start.
 func (m *Manager) Start(ctx context.Context, p proto.SessionStartParams) (proto.Session, error) {
 	return m.start(ctx, p, "")
 }
@@ -351,7 +352,15 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if parent, ok := m.checkoutOf(parentID); ok {
 		from = append(from, parent)
 	}
-	if p.NewBranch != "" {
+	switch {
+	case len(p.Repos) > 0:
+		if p.NewBranch == "" || p.Repo != "" || p.Checkout != "" {
+			return none, api.Errorf(proto.CodeInvalid, "repos names the repositories of a new branch's worktree set, made from the project folder")
+		}
+		if dir, err = vcs.NewWorktreeSet(ctx, dir, p.Repos, p.NewBranch); err != nil {
+			return none, err
+		}
+	case p.NewBranch != "":
 		if dir, err = vcs.NewWorktree(ctx, dir, p.NewBranch); err != nil {
 			return none, err
 		}
@@ -415,6 +424,10 @@ func (m *Manager) checkoutOf(id string) (string, bool) {
 	return s.Checkout, true
 }
 
+// startedFresh is the notice of a session whose conversation Claude no longer
+// stores, so that its launch began a new one.
+const startedFresh = "The conversation was no longer stored, so this session started fresh."
+
 // restart gives a claimed session a new process, resuming its conversation if
 // claude has stored one.
 func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, rows int) (proto.Session, error) {
@@ -459,6 +472,9 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 		s.setState(proto.StateUnknown)
 		m.changed(s)
 		return proto.Session{}, err
+	}
+	if l.resume == "" && !l.fork && s.said {
+		s.Notice, s.said = startedFresh, false
 	}
 	m.save()
 	m.changed(s)
@@ -557,7 +573,7 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	if err != nil {
 		return none, err
 	}
-	s := &session{named: true, Session: proto.Session{
+	s := &session{named: true, said: true, Session: proto.Session{
 		ID: p.ConversationID, ConversationID: p.ConversationID, ProjectID: p.ProjectID,
 		Checkout: found.checkout, Name: shorten(found.title), StartedBy: "user", FilesTouched: []string{},
 	}}

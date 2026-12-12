@@ -252,6 +252,17 @@ func TestASessionThatCannotRunIsNotStartedAgain(t *testing.T) {
 	if got := startedIDs(terms); !slices.Equal(got, []string{ids["open"]}) {
 		t.Fatalf("started %v, want only the open one", got)
 	}
+	// Each says why, on the session the user sees.
+	for project, want := range map[string]string{
+		"open":   "",
+		"closed": "Flockdeck did not start this session again: its project is closed.",
+		"gone":   "Flockdeck did not start this session again: its folder is gone.",
+		"fails":  "Flockdeck did not start this session again: Claude could not be started.",
+	} {
+		if got := sessionOf(t, again, ids[project]).Notice; got != want {
+			t.Errorf("the %s session says %q, want %q", project, got, want)
+		}
+	}
 	third, terms3 := f.reopen(t)
 	third.StartAgain(context.Background())
 	if got := startedIDs(terms3); !slices.Equal(got, []string{ids["open"]}) {
@@ -367,13 +378,14 @@ func TestTheSessionsRunningWhenTheHostStopsComeBack(t *testing.T) {
 // read. The host started after that starts them.
 func TestSessionsStayToStartAgainWhenClaudeCannotRun(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		spoil func(t *testing.T, m *Manager, stop context.CancelFunc)
+		name   string
+		notice string
+		spoil  func(t *testing.T, m *Manager, stop context.CancelFunc)
 	}{
-		{"Claude Code is missing", func(t *testing.T, m *Manager, _ context.CancelFunc) {
+		{"Claude Code is missing", "Flockdeck did not start this session again: Claude Code was not found on PATH. Install it from https://code.claude.com/docs/en/setup, then restart Flockdeck.", func(t *testing.T, m *Manager, _ context.CancelFunc) {
 			m.o.Program = filepath.Join(t.TempDir(), "no-claude-here")
 		}},
-		{"the host stops while the version is read", func(_ *testing.T, m *Manager, stop context.CancelFunc) {
+		{"the host stops while the version is read", "", func(_ *testing.T, m *Manager, stop context.CancelFunc) {
 			m.version.exe = ""
 			m.version.read = func(ctx context.Context, _ string) (string, error) {
 				stop()
@@ -393,11 +405,22 @@ func TestSessionsStayToStartAgainWhenClaudeCannotRun(t *testing.T) {
 			if len(terms.started) != 0 {
 				t.Fatalf("started %v", startedIDs(terms))
 			}
+			for _, id := range []string{a.ID, b.ID} {
+				if got := sessionOf(t, again, id).Notice; got != tc.notice {
+					t.Errorf("a session says %q, want %q", got, tc.notice)
+				}
+			}
 			again.Stop()
 			third, terms3 := f.reopen(t)
 			third.StartAgain(context.Background())
 			if got := startedIDs(terms3); !slices.Equal(got, []string{a.ID, b.ID}) {
 				t.Errorf("the next host started %v, want %v", got, []string{a.ID, b.ID})
+			}
+			// Started now, they no longer say why they were not.
+			for _, id := range []string{a.ID, b.ID} {
+				if got := sessionOf(t, third, id).Notice; got != "" {
+					t.Errorf("a started session says %q", got)
+				}
 			}
 		})
 	}
@@ -435,6 +458,94 @@ func TestAPromptNotYetTakenIsGivenAgainAfterARestart(t *testing.T) {
 			}
 			if !slices.Equal(prompt, tc.want) {
 				t.Errorf("started again with %q", argv)
+			}
+		})
+	}
+}
+
+// A session held at a question before it starts, the folder trust question
+// say, does not hold up the next one: the user answers it in their own time.
+func TestStartAgainMovesOnFromASessionHeldAtAQuestion(t *testing.T) {
+	f := newFixture(t)
+	a, b := f.start(t, proto.SessionStartParams{Name: "a"}), f.start(t, proto.SessionStartParams{Name: "b"})
+	f.Stop()
+	again, _ := f.reopen(t)
+	screens := &screenTerms{}
+	again.o.Terminals = screens
+	again.again = time.Hour
+	finish := runAgain(again)
+	waitFor(t, "a to start", func() bool { return sessionOf(t, again, a.ID).State == proto.StateStarting })
+	screens.started[0].out <- []byte("Quick safety check: Is this a project you created or one you trust?\r\n❯ 1. Yes, I trust this folder")
+	waitFor(t, "b to start", func() bool { return sessionOf(t, again, b.ID).State == proto.StateStarting })
+	started(t, again, b.ID)
+	finish(t)
+}
+
+// A launch whose first hook comes before StartAgain looks for it, as StartAgain
+// takes the lock again after the start, does not hold up the next session.
+func TestAHookBeforeStartAgainLooksDoesNotHoldItUp(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	f.Stop()
+	again, _ := f.reopen(t)
+	x, old, err := again.claim(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := again.restart(context.Background(), x, old, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	started(t, again, s.ID)
+	again.mu.Lock()
+	begun := x.begun
+	again.mu.Unlock()
+	select {
+	case <-begun:
+	default:
+		t.Error("the launch has begun, but what StartAgain waits on is not closed")
+	}
+}
+
+// A session whose conversation is no longer stored starts fresh, and says so;
+// one stored is resumed, and one in which nothing was said has nothing to
+// lose. Once something is said in the fresh one, the notice goes.
+func TestASessionWhoseConversationIsGoneSaysItStartedFresh(t *testing.T) {
+	const fresh = "The conversation was no longer stored, so this session started fresh."
+	for _, tc := range []struct {
+		name         string
+		said, stored bool
+		resume       bool
+		notice       string
+	}{
+		{"said and gone", true, false, false, fresh},
+		{"said and stored", true, true, true, ""},
+		{"nothing said", false, false, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			s := f.start(t, proto.SessionStartParams{})
+			if tc.said {
+				f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "add a retry button"})
+			}
+			if tc.stored {
+				f.conversations(t, [2]string{s.ID, `{"type":"user","message":{"content":"add a retry button"}}`})
+			}
+			f.Stop()
+			again, terms := f.reopen(t)
+			again.StartAgain(context.Background())
+			if len(terms.started) != 1 {
+				t.Fatalf("started %d", len(terms.started))
+			}
+			if got := slices.Contains(terms.started[0].spec.Argv, "--resume"); got != tc.resume {
+				t.Errorf("resumed %v, want %v", got, tc.resume)
+			}
+			got := sessionOf(t, again, s.ID)
+			if got.Notice != tc.notice {
+				t.Fatalf("says %q, want %q", got.Notice, tc.notice)
+			}
+			again.Apply(s.ID, got.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "start over"})
+			if got := sessionOf(t, again, s.ID).Notice; got != "" {
+				t.Errorf("after a prompt it still says %q", got)
 			}
 		})
 	}

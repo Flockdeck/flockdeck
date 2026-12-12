@@ -1,3 +1,4 @@
+import { useId } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { Icon, type IconName } from "./Icon.tsx";
 
@@ -42,19 +43,30 @@ export function StripeButton(p: {
   active?: boolean;
   badge?: number;
   disabled?: boolean;
+  /** Why it does nothing now, such as no project being open: it stays reachable, and says so. */
+  disabledReason?: string;
   onClick?: () => void;
 }) {
   const label = p.name + (p.shortcut ? ` (${p.shortcut})` : "");
+  const why = useId();
   return (
     <button
       type="button"
       class="stripe"
-      title={label}
+      data-key={p.name}
+      title={p.disabledReason ? `${label}: ${p.disabledReason}` : label}
       aria-label={p.badge ? `${label}, ${p.badge}` : label}
       aria-pressed={p.active ?? false}
+      aria-disabled={p.disabledReason ? "true" : undefined}
+      aria-describedby={p.disabledReason ? why : undefined}
       disabled={p.disabled}
-      onClick={p.onClick}
+      onClick={() => !p.disabledReason && p.onClick?.()}
     >
+      {p.disabledReason && (
+        <span id={why} hidden>
+          {p.disabledReason}
+        </span>
+      )}
       <Icon name={p.icon} />
       {p.badge ? <span class="badge">{p.badge}</span> : null}
     </button>

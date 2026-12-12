@@ -10,25 +10,35 @@ import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
+import { Announcer } from "../../app/announce.tsx";
+import { Opener } from "../../app/open.ts";
+import type { Tab } from "../../app/layout.ts";
+import { Histories, type HistoryView } from "../files/Histories.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
-import { Button } from "../../controls/index.ts";
+import { Announce, Button } from "../../controls/index.ts";
+import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
-import { branchTitle, checkoutName, waiting } from "../../sessions/model.ts";
+import { branchTitle, checkoutName, editedPath, waiting } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
 import { useNewAddress } from "../../app/newAddress.tsx";
-import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
+import { PhoneNav } from "./navContext.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
+import { roster } from "../sessions/groups.ts";
+import { followBack } from "./back.ts";
 import { visible } from "../../app/text.ts";
+import { EditedFiles } from "../../sessions/EditedFiles.tsx";
+import { worktreeName } from "../../team/model.ts";
+import { WhatsNewNotice, WhatsNewView } from "../../whatsnew/WhatsNew.tsx";
 
 interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
@@ -44,15 +54,21 @@ const File = lazy(() => import("../files/File.tsx").then((m) => m.File), "Openin
 const Review = lazy(() => import("../review/Review.tsx").then((m) => m.Review));
 const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
 const BranchSummaryView = lazy(() => import("../../review/BranchSummary.tsx").then((m) => m.BranchSummaryView));
+// A session's cards load the first time they show, as the roster comes first.
+const Cards = lazy(() => import("../cards/Cards.tsx").then((m) => m.Cards));
+const MergeCard = lazy(() => import("../../review/merge/MergeCard.tsx").then((m) => m.MergeCard));
+const Team = lazy(() => import("../team/Team.tsx").then((m) => m.Team));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
 export function PhoneShell({ fromPush }: PhoneProps) {
   const app = useApp();
   const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "sessions", "toast", "projectId", "requests", "status", "projects");
   const nav = useMemo(createNav, []);
-  const { tab, screen } = useStore(nav);
+  const { tab, screen, reviewFile } = useStore(nav);
 
   useWindow(app);
+  // The system's back gesture closes the screen that is open.
+  useEffect(() => followBack(nav, history, window), [nav]);
 
   const open = screen?.kind === "session" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // A session's project is the one Review and Files then show.
@@ -65,9 +81,19 @@ export function PhoneShell({ fromPush }: PhoneProps) {
     else show();
   };
   const branchOf = screen?.kind === "branch" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
-  const showBranch = (sessionId: string) => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId } });
+  // In the session's project, whose branch its merge card merges into.
+  const showBranch = (sessionId: string, worktrees: string[] = [], worktree = worktrees[0]) => {
+    const s = app.state.sessions?.find((x) => x.id === sessionId);
+    const show = () => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId, ...(worktree && { worktree, worktrees }) } });
+    if (s && app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
+    else show();
+  };
+  const showTeam = () => nav.set({ tab: "sessions", screen: { kind: "team" } });
+  const showWhatsNew = () => nav.set({ tab: "more", screen: { kind: "whatsNew" } });
   // Its Review is of the session's project and folder.
-  const review = (s: Session) => app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined }));
+  // With file, Review opens on that file's diff, as the folder it shows names it.
+  const review = (s: Pick<Session, "projectId" | "checkout">, file?: string) =>
+    app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined, reviewFile: file && editedPath(app.state.checkout || app.project?.root || "", s.checkout, file) }));
   // One that ended leaves the list, and its screen goes with it.
   useEffect(() => {
     if (screen?.kind === "session" && sessions && !open) nav.set({ screen: undefined });
@@ -94,19 +120,24 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   }, []);
   // A push notification tapped: acted on once the sessions are known.
   const [tapped, setTapped] = useState(!!fromPush);
+  const [compared, setCompared] = useState<HistoryView>();
   // A tap for another machine is the remote window's to open.
   const machineId = useContext(RemoteContext)?.machineId;
   useEffect(() => onPushTap((tap) => tapIsFor(tap, machineId) && setTapped(true)), []);
   useEffect(() => {
     if (!tapped || !sessions) return;
     setTapped(false);
-    const id = tapTarget(sessions);
-    if (id) openSession(id);
+    const target = tapTarget(sessions);
+    if (target?.kind === "session") openSession(target.sessionId);
+    else if (target?.kind === "branch") showBranch(target.sessionId);
+    else if (target?.kind === "team") showTeam();
     else nav.set({ tab: "sessions", screen: undefined });
   }, [tapped, sessions]);
   const cards = screen?.kind === "session" && screen.cards === true;
   const setCards = (on: boolean) => open && nav.set({ screen: { kind: "session", sessionId: open.id, cards: on } });
   const asked = open ? openCount(requests, open.id) : 0;
+  // The session that has waited longest for an answer, after the one open.
+  const nextAsking = open && cards ? roster(sessions ?? []).find((g) => g.title === "Needs you")?.sessions.find((s) => s.id !== open.id && openCount(requests, s.id) > 0) : undefined;
 
   const [query, setQuery] = useState("");
   const file = screen?.kind === "file" ? screen : undefined;
@@ -122,12 +153,20 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   const lost = useRef(false);
   if (conn.status === "disconnected") lost.current = true;
   else if (conn.status !== "connecting") lost.current = false;
+  // Said when the connection is back, since the band only goes away.
+  const [back, setBack] = useState("");
+  const wasLost = useRef(false);
+  useEffect(() => {
+    if (wasLost.current && !lost.current && conn.status === "connected") setBack(`Connected to ${app.machine} again.`);
+    else if (lost.current) setBack("");
+    wasLost.current = lost.current;
+  }, [lost.current, conn.status]);
 
   if (conn.status === "outdated") {
     return (
       <Frame nav={nav} title={app.machine}>
         <div class="phone-page">
-          <h1>Update this page</h1>
+          <h2>Update this page</h2>
           <p>{versionText(app.machine)}</p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload
@@ -145,21 +184,40 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   }
 
   let body: ComponentChildren;
-  if (lost.current) body = <Unreachable />;
+  // Once connected, a drop keeps the screen it was on, under a band that says so.
+  const over = lost.current && everConnected;
+  if (lost.current && !everConnected) body = <Unreachable />;
   else if (!everConnected) body = <Connecting />;
+  // A comparison opened from the Branches popup, over the screen it came from.
+  else if (compared) body = <Histories first={compared} back="Back" onClose={() => setCompared(undefined)} onOpenFile={openFile} />;
   else if (open && cards)
-    body = <Cards key={open.id} session={open} onTerminal={() => setCards(false)} onBack={() => nav.set({ screen: undefined })} />;
+    body = (
+      <Cards
+        key={open.id}
+        session={open}
+        onTerminal={() => setCards(false)}
+        onBack={() => nav.set({ screen: undefined })}
+        next={nextAsking && { name: nextAsking.name, open: () => openSession(nextAsking.id) }}
+      />
+    );
   // A card that arrives does not take the terminal away while it is typed in.
   else if (open)
     body = (
-      <>
-        {asked > 0 && (
-          <Button variant="primary" onClick={() => setCards(true)}>
-            {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
-          </Button>
-        )}
-        <PhoneTerminal key={open.id} session={open} />
-      </>
+      <PhoneTerminal
+        key={open.id}
+        session={open}
+        notice={
+          // On the page before a card arrives, so a screen reader reads it,
+          // and above the keys, where the thumb is.
+          <div class="phone-asking" role="status">
+            {asked > 0 && (
+              <Button variant="primary" onClick={() => setCards(true)}>
+                {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
+              </Button>
+            )}
+          </div>
+        }
+      />
     );
   // Files keeps the search field above the file, and typing in it searches. It
   // is the same Search either way, so the field keeps the focus.
@@ -172,16 +230,39 @@ export function PhoneShell({ fromPush }: PhoneProps) {
         file={file && <File key={`${file.checkout ?? ""}\n${file.path}`} path={file.path} checkout={file.checkout} line={file.line} onOpenFile={openFile} />}
       />
     );
-  else if (branchOf)
+  else if (branchOf) {
+    // A session in a worktree set shows one repository's worktree at a time, with the way to the others.
+    const at = (screen?.kind === "branch" && screen.worktree) || branchOf.checkout;
+    const set = screen?.kind === "branch" ? (screen.worktrees ?? []) : [];
+    const others = set.filter((w) => w !== at).map((w) => ({ label: `Branch of ${worktreeName(branchOf.checkout, w)}`, run: () => showBranch(branchOf.id, set, w) }));
     body = (
       <div class="phone-page">
-        <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
+        <BranchSummaryView
+          projectId={branchOf.projectId}
+          checkout={at}
+          level={2}
+          links={[{ label: "Review", run: () => review({ ...branchOf, checkout: at }) }, ...others, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]}
+        />
+        <EditedFiles session={branchOf} level={2} show={(f) => review({ ...branchOf, checkout: at }, f)} />
+        {/* A session in a worktree of its own merges from here, as from Review. */}
+        {at !== "" && branchOf.projectId === projectId && <MergeCard checkout={at} />}
       </div>
     );
-  else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} />;
+  } else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
+  else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
-  else if (tab === "review") body = <Review onOpen={openFile} />;
-  else body = <More />;
+  else if (tab === "review") body = <Review onOpen={openFile} show={reviewFile} />;
+  else if (screen?.kind === "whatsNew")
+    body = (
+      <>
+        <WhatsNewView />
+        {/* At the bottom, where the thumb is; the header's Back is at the top. */}
+        <div class="phone-page">
+          <Button onClick={() => nav.set({ screen: undefined })}>Back to More</Button>
+        </div>
+      </>
+    );
+  else body = <More onWhatsNew={showWhatsNew} />;
 
   // Sessions is headed by the machine, Review by the folder it shows.
   function rootTitle(): string {
@@ -191,12 +272,24 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
+    <Frame nav={nav} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
       <ViewOnly />
-      {body}
-      <Dialogs />
+      {over && <Unreachable over />}
+      <Announce text={back} />
+      <PhoneNav.Provider value={nav}>{body}</PhoneNav.Provider>
+      <Opener.Provider value={(t: Tab) => (t.kind === "compareBranches" ? setCompared(t) : app.open(t))}>
+        <Dialogs />
+      </Opener.Provider>
       <SpawnAsk />
-      <Toast onOpen={openSession} />
+      <Announcer />
+      <WhatsNewNotice onRead={showWhatsNew} />
+      <Toast
+        onOpen={openSession}
+        onReview={(id) => {
+          const s = sessions?.find((x) => x.id === id);
+          if (s) review(s);
+        }}
+      />
     </Frame>
   );
 }
@@ -207,7 +300,7 @@ function NewToken() {
   const { connect, field } = useNewAddress(app);
   return (
     <form class="phone-page" onSubmit={(e) => (e.preventDefault(), connect())}>
-      <h1>This page's access token no longer works</h1>
+      <h2>This page's access token no longer works</h2>
       <p>Paste the new address Flockdeck printed on the machine, or run flockdeck there with no command.</p>
       {field}
       <Button variant="primary" submit>
@@ -224,11 +317,13 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
   // From any tab, the sessions that need an answer are counted on Sessions.
   const asking = p.waiting ?? 0;
   const root = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const typing = useKeyboard(root);
+  const pressedKey = useScreenFocus(root, heading, tab, screen);
   return (
-    <div ref={root} class={"phone" + (typing ? " is-typing" : "")}>
+    <div ref={root} class={"phone" + (typing ? " is-typing" : "")} onClickCapture={(e) => (pressedKey.current = keyOf(e.target))}>
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
-        <span>{p.offline ? "offline" : remote ? "encrypted" : "this computer"}</span>
+        <span>{linkWord(!!p.offline, !!remote, globalThis.location?.hostname ?? "localhost")}</span>
       </div>
       <header class="phone-head">
         {!screen && <Logo />}
@@ -237,12 +332,14 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
             <span aria-hidden="true">‹</span> Back
           </button>
         )}
-        <h1>{p.title}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {p.title}
+        </h1>
       </header>
       <main class="phone-body">{p.children}</main>
       <nav class="phone-tabs" aria-label="Sections">
         {tabs.map((t) => (
-          <button key={t} type="button" aria-current={t === tab ? "page" : undefined} onClick={() => p.nav.set({ tab: t, screen: undefined })}>
+          <button key={t} type="button" aria-current={t === tab ? "page" : undefined} onClick={() => p.nav.set({ tab: t, screen: undefined, reviewFile: undefined })}>
             {tabNames[t]}
             {t === "sessions" && asking > 0 && <span class="phone-tab-count"> {asking === 1 ? "1 waiting" : `${asking} waiting`}</span>}
           </button>
@@ -250,4 +347,39 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
       </nav>
     </div>
   );
+}
+
+/**
+ * How the page reaches its machine, for the status line: through the relay,
+ * encrypted; from the machine itself; or over the network the two share.
+ */
+export function linkWord(offline: boolean, remote: boolean, host: string): string {
+  if (offline) return "offline";
+  if (remote) return "encrypted";
+  return host === "localhost" || host === "[::1]" || host.startsWith("127.") ? "this computer" : "this network";
+}
+
+/** The data-focus-key of the control target is in, if any. */
+const keyOf = (target: EventTarget | null) => (target as Element | null)?.closest?.("[data-focus-key]")?.getAttribute("data-focus-key") ?? undefined;
+
+/**
+ * A screen that opens or a tab that changes takes the focus to its heading,
+ * when the control that had it went with the old screen, so a screen reader
+ * starts at the top. Back gives it to the row the screen was opened from.
+ * Returns the ref the frame records the last pressed row's key in.
+ */
+function useScreenFocus(root: { current: HTMLElement | null }, heading: { current: HTMLElement | null }, tab: string, screen: object | undefined) {
+  const pressed = useRef<string | undefined>(undefined);
+  const openedFrom = useRef<string | undefined>(undefined);
+  const was = useRef<{ tab: string; screen: object | undefined } | undefined>(undefined);
+  useEffect(() => {
+    const before = was.current;
+    was.current = { tab, screen };
+    if (!before) return;
+    if (screen && !before.screen) openedFrom.current = pressed.current;
+    const back = !screen && before.screen && before.tab === tab ? openedFrom.current : undefined;
+    const row = () => (back ? [...(root.current?.querySelectorAll<HTMLElement>("[data-focus-key]") ?? [])].find((e) => e.getAttribute("data-focus-key") === back) : undefined);
+    refocus(row, heading.current);
+  }, [tab, screen]);
+  return pressed;
 }

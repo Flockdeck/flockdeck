@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
+import { EditorArea } from "../src/app/EditorArea.tsx";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewWorktree } from "../src/trees/NewWorktree.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
@@ -542,4 +543,73 @@ test("grouped Push counts a new branch's commits, says it is new, and publishes 
   const pushes = x.host.calls.filter((c) => c.method === "vcs.push").map((c) => c.params as { checkout: string; noUpstream?: boolean });
   assert.deepEqual(pushes.map((p) => [p.checkout, p.noUpstream]).sort(), [["/o/api", undefined], ["/o/web", undefined]], "the new branch is pushed with its upstream set");
   await until(() => line("api") === "main, up to date, 1 change");
+});
+
+test("the phone's Review says why a repository's group could not be read", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.failing.add("vcs.status");
+  const view = await mount(h(App.Provider, { value: x.app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => repos.every((r) => x.app.state.repoStatus[r.path]?.error !== undefined && !x.app.state.repoStatus[r.path]?.reading));
+  await settled();
+  const api = view.root.querySelector("section.repo-group[aria-label=api]")!;
+  assert.match(api.textContent ?? "", /Could not be read/);
+  assert.match(api.textContent ?? "", /The machine is busy/);
+});
+
+test("a diff open in the phone's grouped Review is read again when its file changes", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.diffs.set("app.ts", "@@ -1 +1 @@\n-old\n+first edit\n");
+  const view = await mount(h(App.Provider, { value: x.app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => /app\.ts/.test(view.root.textContent ?? ""));
+  const row = [...view.root.querySelectorAll<HTMLButtonElement>("section.repo-group[aria-label=web] button[aria-expanded]")].find((b) => /app\.ts/.test(b.textContent ?? ""))!;
+  await settled(() => row.click());
+  await until(() => /first edit/.test(view.root.textContent ?? ""));
+  x.host.diffs.set("app.ts", "@@ -1 +1 @@\n-old\n+second edit\n");
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "", paths: ["web/app.ts"] });
+  await until(() => /second edit/.test(view.root.textContent ?? ""));
+});
+
+test("a file event from a worktree is not taken for the project folder's files", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status).length === 3);
+  await settled();
+  let from = x.host.calls.length;
+  // A worktree's own web/app.ts is no file of the repository web.
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "/o/api-topic", paths: ["web/app.ts"] });
+  await settled();
+  assert.deepEqual(statusOrder(x, from), []);
+  // An event from a repository's own folder names its files from there.
+  from = x.host.calls.length;
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "/o/web", paths: ["app.ts"] });
+  await until(() => statusOrder(x, from).length > 0);
+  assert.deepEqual(statusOrder(x, from), ["/o/web"]);
+});
+
+test("a file's tab is marked as in conflict from the status of the repository that holds it", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  // web's app.ts is in conflict; api has a web/app.ts of its own that is not.
+  x.host.repoChanges.set("/o/web", [{ ...change("app.ts"), conflict: true }]);
+  x.host.repoChanges.set("/o/api", [change("main.go"), change("web/app.ts")]);
+  const view = await mount(h(App.Provider, { value: x.app }, [h(ChangesTool, {}), h(EditorArea, {})]));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status).length === 3);
+  const marked = () => [...view.root.querySelectorAll(".tab-wrap.is-conflict")].map((w) => w.textContent ?? "");
+  x.app.open({ kind: "file", path: "api/web/app.ts", checkout: "" });
+  await settled();
+  assert.deepEqual(marked(), [], "api's web/app.ts is not in conflict");
+  x.app.open({ kind: "file", path: "web/app.ts", checkout: "" });
+  await until(() => marked().length === 1);
+  // With one repository picked, the mark is the same.
+  x.app.setChangesRepo("web");
+  await until(() => typeof x.app.state.status === "object" && x.app.state.status.checkout.path === "/o/web");
+  await settled();
+  assert.equal(marked().length, 1);
 });

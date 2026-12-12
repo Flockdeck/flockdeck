@@ -1,0 +1,134 @@
+package claude
+
+import (
+	"io"
+	"log"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+func typedInto(t *testing.T, term *fakeTerm) string {
+	t.Helper()
+	select {
+	case s := <-term.typed:
+		return s
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing was typed")
+		return ""
+	}
+}
+
+func nothingTyped(t *testing.T, term *fakeTerm, wait time.Duration) {
+	t.Helper()
+	select {
+	case s := <-term.typed:
+		t.Fatalf("typed %q", s)
+	case <-time.After(wait):
+	}
+}
+
+// A prompt queued while Claude works is typed once the turn ends, as a paste
+// and then Enter, and then it is no longer queued.
+func TestAQueuedPromptIsTypedWhenTheTurnEnds(t *testing.T) {
+	f := newFixture(t)
+	f.typeAfter = 10 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	term := f.terms.started[0]
+	launch := f.get(t, s.ID).LaunchID
+	f.Apply(s.ID, launch, Event{Name: "SessionStart"})
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "fix the build"})
+	if got, err := f.Queue(s.ID, "  now run\r\nthe tests\x1b[201~\x03  "); err != nil || got.Queued != "now run\rthe tests[201~" {
+		t.Fatalf("Queue = %q, %v", got.Queued, err)
+	}
+	nothingTyped(t, term, 50*time.Millisecond)
+	// A question is not answered with it.
+	f.Apply(s.ID, launch, Event{Name: "PreToolUse", ToolName: "AskUserQuestion"})
+	nothingTyped(t, term, 50*time.Millisecond)
+	f.Apply(s.ID, launch, Event{Name: "PostToolUse", ToolName: "AskUserQuestion"})
+	f.Apply(s.ID, launch, Event{Name: "Stop"})
+	if got := typedInto(t, term); got != "\x1b[200~now run\rthe tests[201~\x1b[201~" {
+		t.Errorf("typed %q", got)
+	}
+	if got := typedInto(t, term); got != "\r" {
+		t.Errorf("then %q", got)
+	}
+	if got := f.get(t, s.ID).Queued; got != "" {
+		t.Errorf("still queued %q", got)
+	}
+}
+
+// A turn that starts before the prompt is typed, from the terminal say, keeps
+// it for the end of that turn; one taken away is never typed.
+func TestAQueuedPromptWaitsForTheNextPromptAndCanBeTakenAway(t *testing.T) {
+	f := newFixture(t)
+	f.typeAfter = 100 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	term := f.terms.started[0]
+	launch := f.get(t, s.ID).LaunchID
+	f.Apply(s.ID, launch, Event{Name: "SessionStart"})
+	if _, err := f.Queue(s.ID, "first"); err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "typed at the desk"})
+	nothingTyped(t, term, 200*time.Millisecond)
+	f.Apply(s.ID, launch, Event{Name: "Stop"})
+	if got := typedInto(t, term); !strings.Contains(got, "first") {
+		t.Fatalf("typed %q", got)
+	}
+	typedInto(t, term)
+
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "first"})
+	if _, err := f.Queue(s.ID, "second"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.Queue(s.ID, " "); err != nil || got.Queued != "" {
+		t.Fatalf("Queue blank = %q, %v", got.Queued, err)
+	}
+	f.Apply(s.ID, launch, Event{Name: "Stop"})
+	nothingTyped(t, term, 300*time.Millisecond)
+}
+
+// A queued prompt is kept for the next host, and one too long is refused.
+func TestAQueuedPromptIsKeptAndHasALimit(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	if _, err := f.Queue(s.ID, strings.Repeat("a", maxQueued+1)); err == nil {
+		t.Error("a prompt over the limit was queued")
+	}
+	if _, err := f.Queue("gone", "a"); err == nil {
+		t.Error("queued to a session that is not there")
+	}
+	if _, err := f.Queue(s.ID, "after the restart"); err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 1 || got[0].Queued != "after the restart" {
+		t.Errorf("after a restart %+v", got)
+	}
+}
+
+// A prompt queued in one conversation is not typed into another: /clear, or a
+// restart that could not resume it, starts a new one, and the prompt goes.
+func TestAQueuedPromptIsNotTypedIntoAnotherConversation(t *testing.T) {
+	f := newFixture(t)
+	f.typeAfter = 10 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	term := f.terms.started[0]
+	launch := f.get(t, s.ID).LaunchID
+	f.Apply(s.ID, launch, Event{Name: "SessionStart"})
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "fix the build"})
+	if _, err := f.Queue(s.ID, "now run the tests"); err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(s.ID, launch, Event{Name: "SessionStart", Source: "clear", SessionID: "6f1c2a4e-0b7d-4c3e-9a51-2d8e7f6a1b90"})
+	nothingTyped(t, term, 100*time.Millisecond)
+	if got := f.get(t, s.ID).Queued; got != "" {
+		t.Errorf("still queued %q in the new conversation", got)
+	}
+}

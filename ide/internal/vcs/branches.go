@@ -49,15 +49,48 @@ func localBranch(ctx context.Context, dir, name string) error {
 	return nil
 }
 
-// newBranchName checks that name can be a new local branch.
-func newBranchName(ctx context.Context, dir, name string) error {
+// newBranchName checks that name can be a new local branch, or the new name
+// of branch moving when that is not "".
+func newBranchName(ctx context.Context, dir, name, moving string) error {
 	if err := branchName(ctx, dir, "refs/heads/", name); err != nil {
 		return err
 	}
 	if hasRef(ctx, dir, "refs/heads/"+name) {
 		return coded(proto.CodeInvalid, "a branch with this name already exists")
 	}
+	other, err := branchInTheWay(ctx, dir, name, moving)
+	if err != nil {
+		return err
+	}
+	if other != "" {
+		return coded(proto.CodeInvalid, "the branch "+other+" is in the way of "+name)
+	}
 	return nil
+}
+
+// branchInTheWay is a branch other than moving that git cannot keep name
+// beside, or "" when there is none. git keeps a branch as a file, so a/b
+// cannot be made beside a, nor a beside a/b. Asked first, a worktree set is
+// refused before any of its worktrees is made, not part way through.
+func branchInTheWay(ctx context.Context, dir, name, moving string) (string, error) {
+	// A pattern lists the ref it names and those under it.
+	patterns := []string{"refs/heads/" + name}
+	for i := range len(name) {
+		if name[i] == '/' {
+			patterns = append(patterns, "refs/heads/"+name[:i])
+		}
+	}
+	out, err := gitx.ReadOnly(ctx, dir, append([]string{"for-each-ref", "--format=%(refname)"}, patterns...)...)
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	for _, ref := range outputLines(out) {
+		other := strings.TrimPrefix(ref, "refs/heads/")
+		if other != moving && (strings.HasPrefix(other, name+"/") || strings.HasPrefix(name, other+"/")) {
+			return other, nil
+		}
+	}
+	return "", nil
 }
 
 // commitOf is the full id of the commit ref names.
@@ -142,6 +175,9 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 		if err := localBranch(ctx, dir, name); err != nil {
 			return err
 		}
+		if err := switchTargets(ctx, dir, "refs/heads/"+name); err != nil {
+			return err
+		}
 		return gitFailed(gitx.WriteIndex(dir, "", "switch", "--no-guess", "--end-of-options", name))
 	}
 	if err := branchName(ctx, dir, "refs/remotes/", name); err != nil {
@@ -149,6 +185,9 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 	}
 	if !hasRef(ctx, dir, "refs/remotes/"+name) {
 		return coded(proto.CodeNotFound, "there is no remote branch "+name)
+	}
+	if err := switchTargets(ctx, dir, "refs/remotes/"+name); err != nil {
+		return err
 	}
 	// Named in full: git refuses a bare name a tag also has, and the local
 	// branch's name is still taken from the remote one's.
@@ -161,7 +200,7 @@ func CreateBranch(ctx context.Context, dir, name, from string, switchTo bool) er
 	if _, err := repo(ctx, dir); err != nil {
 		return err
 	}
-	if err := newBranchName(ctx, dir, name); err != nil {
+	if err := newBranchName(ctx, dir, name, ""); err != nil {
 		return err
 	}
 	start := "HEAD"
@@ -178,6 +217,11 @@ func CreateBranch(ctx context.Context, dir, name, from string, switchTo bool) er
 	if err := writesFiles(ctx, dir); err != nil {
 		return err
 	}
+	if start != "HEAD" {
+		if err := switchTargets(ctx, dir, start); err != nil {
+			return err
+		}
+	}
 	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--no-track", "-c", name, "--end-of-options", start))
 }
 
@@ -189,7 +233,7 @@ func RenameBranch(ctx context.Context, dir, name, to string) error {
 	if err := localBranch(ctx, dir, name); err != nil {
 		return err
 	}
-	if err := newBranchName(ctx, dir, to); err != nil {
+	if err := newBranchName(ctx, dir, to, name); err != nil {
 		return err
 	}
 	return gitFailed(gitx.WriteIndex(dir, "", "branch", "--move", "--end-of-options", name, to))

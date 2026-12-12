@@ -36,15 +36,39 @@ type DebugStartParams struct {
 	Replace string `json:"replace,omitempty"`
 }
 
-// DebugStartTestParams debugs one test of the package in Dir, a folder of
-// the checkout, as the gutter beside its func offers.
+// DebugStartTestParams debugs one test, as the gutter beside it offers: a Go
+// test function of the package in Dir, a folder of the checkout, or with ID
+// a test of a JavaScript or TypeScript file of the checkout, run by that node
+// --test or vitest run configuration. Name is then the test's name, its
+// suites' names first.
 type DebugStartTestParams struct {
 	CheckoutParams
-	Dir     string `json:"dir"`
-	Test    string `json:"test"`
-	Cols    int    `json:"cols"`
-	Rows    int    `json:"rows"`
-	Replace string `json:"replace,omitempty"`
+	Dir     string   `json:"dir,omitempty"`
+	Test    string   `json:"test,omitempty"`
+	ID      string   `json:"id,omitempty"`
+	File    string   `json:"file,omitempty"`
+	Name    []string `json:"name,omitempty"`
+	Cols    int      `json:"cols"`
+	Rows    int      `json:"rows"`
+	Replace string   `json:"replace,omitempty"`
+}
+
+// MaxDebugTestParts and MaxDebugTestName bound a JavaScript test's name: its
+// parts, and their bytes together.
+const (
+	MaxDebugTestParts = 20
+	MaxDebugTestName  = 2000
+)
+
+// DebugAdapters is what the host found to debug with beyond Go, whose Delve
+// is looked for in the session's own shell.
+type DebugAdapters struct {
+	// JSDebug is the command that starts js-debug, when it is found: under
+	// node for the dapDebugServer.js set in Settings, the program set there,
+	// or js-debug-adapter on the PATH.
+	JSDebug string `json:"jsDebug,omitempty"`
+	// NoJSDebug says why js-debug was not found, when it was not.
+	NoJSDebug string `json:"noJSDebug,omitempty"`
 }
 
 // DebugStarted is a session that has begun, and the terminal its adapter and
@@ -118,6 +142,15 @@ type DebugVariable struct {
 	Type    string `json:"type,omitempty"`
 	Ref     int    `json:"ref,omitempty"`
 	Indexed int    `json:"indexed,omitempty"`
+}
+
+// DebugSetVariableParams sets a child of a scope or variable, by its name, to
+// Value, an expression the adapter evaluates as a watch is.
+type DebugSetVariableParams struct {
+	Session string `json:"session"`
+	Ref     int    `json:"ref"`
+	Name    string `json:"name"`
+	Value   string `json:"value"`
 }
 
 // DebugVariables is a page of children.

@@ -68,6 +68,9 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("projects.setPullMode", api.Func(func(_ context.Context, _ *api.Conn, q proto.PullModeParams) (proto.Project, error) {
 		return p.SetPullMode(q.ProjectID, q.Mode)
 	}))
+	srv.Handle("projects.setRerunOnSave", api.Func(func(_ context.Context, _ *api.Conn, q proto.RerunOnSaveParams) (proto.Project, error) {
+		return p.SetRerunOnSave(q.ProjectID, q.On)
+	}))
 	srv.Handle("projects.setFormatOnSave", api.Func(func(_ context.Context, _ *api.Conn, q proto.FormatOnSaveParams) (proto.Project, error) {
 		return p.SetFormatOnSave(q.ProjectID, q.On)
 	}))
@@ -80,7 +83,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	}))
 
 	srv.Handle("files.tree", api.Func(func(_ context.Context, c *api.Conn, q proto.PathParams) (proto.TreeResult, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err == nil {
 			err = MayRead(c, dir, q.Path)
 		}
@@ -94,7 +97,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return res, err
 	}))
 	srv.Handle("files.names", api.Func(func(ctx context.Context, c *api.Conn, q proto.CheckoutParams) (proto.NamesResult, error) {
-		dir, err := p.Checkout(q)
+		dir, err := p.folderFor(c, q)
 		if err == nil {
 			err = MayRead(c, dir, "")
 		}
@@ -110,7 +113,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	}))
 
 	read := api.Func(func(ctx context.Context, c *api.Conn, q proto.ReadParams) (proto.ReadResult, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err != nil {
 			return proto.ReadResult{}, err
 		}
@@ -164,7 +167,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("files.download", read)
 
 	write := api.Func(func(ctx context.Context, c *api.Conn, q proto.WriteParams) (proto.StreamResult, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err != nil {
 			return proto.StreamResult{}, err
 		}
@@ -200,7 +203,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("files.upload", write)
 
 	srv.Handle("files.search", api.Func(func(ctx context.Context, c *api.Conn, q proto.SearchParams) (proto.StreamResult, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err != nil {
 			return proto.StreamResult{}, err
 		}
@@ -208,14 +211,14 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	}))
 
 	srv.Handle("files.replacePreview", api.Func(func(ctx context.Context, _ *api.Conn, q proto.ReplacePreviewParams) (proto.ReplacePreview, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.Folder(q.CheckoutParams)
 		if err != nil {
 			return proto.ReplacePreview{}, err
 		}
 		return PreviewReplace(ctx, dir, ReplacementOf(q))
 	}))
 	srv.Handle("files.replace", api.Func(func(ctx context.Context, _ *api.Conn, q proto.ReplaceParams) (proto.ReplaceResult, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.Folder(q.CheckoutParams)
 		if err != nil {
 			return proto.ReplaceResult{}, err
 		}
@@ -232,7 +235,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	}))
 
 	srv.Handle("files.watch", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {
-		dir, err := p.Checkout(q)
+		dir, err := p.folderFor(c, q)
 		if err == nil {
 			w.Watch(q, dir, c.Context())
 		}
@@ -243,7 +246,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	keep := func(dir, at string, by proto.HistoryAuthor) { h.RecordAll(dir, Under(dir, at, maxKept), by) }
 	you := proto.HistoryAuthor{Kind: proto.AuthorYou}
 	srv.Handle("files.create", api.Func(func(_ context.Context, _ *api.Conn, q proto.CreateParams) (proto.Empty, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.Folder(q.CheckoutParams)
 		if err == nil {
 			err = Create(dir, q.Path, q.Kind, []byte(q.Content))
 		}
@@ -253,7 +256,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return proto.Empty{}, err
 	}))
 	srv.Handle("files.rename", api.Func(func(_ context.Context, _ *api.Conn, q proto.MoveParams) (proto.Empty, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.Folder(q.CheckoutParams)
 		if err == nil {
 			keep(dir, q.Path, proto.HistoryAuthor{})
 			err = Rename(dir, q.Path, q.To)
@@ -264,14 +267,14 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return proto.Empty{}, err
 	}))
 	srv.Handle("files.compareFolders", api.Func(func(_ context.Context, _ *api.Conn, q proto.MoveParams) (proto.FolderDiff, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.Folder(q.CheckoutParams)
 		if err != nil {
 			return proto.FolderDiff{}, err
 		}
 		return CompareFolders(dir, q.Path, q.To)
 	}))
 	srv.Handle("files.copy", api.Func(func(_ context.Context, _ *api.Conn, q proto.MoveParams) (proto.Empty, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.Folder(q.CheckoutParams)
 		if err == nil {
 			err = Copy(dir, q.Path, q.To)
 		}
@@ -281,7 +284,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return proto.Empty{}, err
 	}))
 	srv.Handle("files.delete", api.Func(func(_ context.Context, _ *api.Conn, q proto.PathParams) (proto.Empty, error) {
-		dir, err := p.Checkout(q.CheckoutParams)
+		dir, err := p.Folder(q.CheckoutParams)
 		if err == nil {
 			keep(dir, q.Path, proto.HistoryAuthor{})
 			err = Delete(dir, q.Path)

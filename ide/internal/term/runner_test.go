@@ -18,7 +18,7 @@ func TestRunnerTypesTheCommandIntoAProjectShell(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		command = "Write-Output ('got-' + 6*7)"
 	}
-	info, err := r.Run("p1", t.TempDir(), "Tests", command, 80, 24)
+	info, err := r.Run("p1", t.TempDir(), "Tests", command, nil, 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,4 +57,23 @@ func TestRunnerTypesTheCommandIntoAProjectShell(t *testing.T) {
 		t.Error("a run closed a terminal that is not one of the project's shells")
 	default:
 	}
+}
+
+// A run configuration's environment reaches the shell its command runs in.
+func TestRunnerSetsTheConfigurationsEnvironment(t *testing.T) {
+	m := NewManager()
+	defer m.CloseAll()
+	command := "echo got-${FLOCK_RUN_MODE}x"
+	if runtime.GOOS == "windows" {
+		command = "Write-Output ('got-' + $env:FLOCK_RUN_MODE + 'x')"
+	}
+	info, err := Runner{M: m}.Run("p1", t.TempDir(), "Env", command, []string{"FLOCK_RUN_MODE=dev"}, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm, err := m.Get(info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, attach(tm), regexp.MustCompile("got-devx"))
 }

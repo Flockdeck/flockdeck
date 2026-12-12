@@ -75,6 +75,9 @@
   resize: none;
   field-sizing: content;
 }
+.phone-say + .queued {
+  padding: 0 var(--s-6);
+}
 .phone-find {
   display: flex;
   align-items: center;
@@ -86,7 +89,7 @@
   min-width: 0;
 }
 .phone-find .muted {
-  font-size: 12px;
+  font-size: var(--fs-2);
   white-space: nowrap;
 }
 .phone-term-tools {
@@ -103,5 +106,5 @@
   padding: var(--s-6) var(--s-12);
   border-bottom: 1px solid var(--ln);
   color: var(--mu);
-  font-size: 12px;
+  font-size: var(--fs-2);
 }

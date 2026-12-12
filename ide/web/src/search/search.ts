@@ -7,6 +7,44 @@ export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "
 export const lists = ["Recent files", "Recent locations", "Bookmarks"] as const;
 export type Chip = (typeof chips)[number] | (typeof lists)[number];
 
+/** Whether t[i] starts a word: the first letter, one after a separator, or a capital after a small letter. */
+const wordStart = (text: string, i: number) => i === 0 || /[/\\_\-. ]/.test(text[i - 1]!) || (/[A-Z]/.test(text[i]!) && /[a-z]/.test(text[i - 1]!));
+
+/** Whether the letters of q, from k, appear in order in t from at. */
+function follows(q: string, k: number, t: string, at: number): boolean {
+  for (; k < q.length; k++) {
+    at = t.indexOf(q[k]!, at);
+    if (at < 0) return false;
+    at++;
+  }
+  return true;
+}
+
+/**
+ * The letters of q in order in t, from from: the gaps between them less a
+ * bonus for each that starts a word, so "ctrl" finds controller.ts before
+ * a path that only has those letters scattered. Undefined if they are not there.
+ */
+function fuzzy(q: string, text: string, t: string, from: number): number | undefined {
+  if (!follows(q, 0, t, from)) return undefined;
+  let at = from;
+  let cost = 0;
+  for (let k = 0; k < q.length; k++) {
+    const c = q[k]!;
+    let next = t.indexOf(c, at);
+    // A later start of a word with this letter is taken when the rest still follows it.
+    for (let w = next; w >= 0; w = t.indexOf(c, w + 1)) {
+      if (wordStart(text, w) && follows(q, k + 1, t, w + 1)) {
+        next = w;
+        break;
+      }
+    }
+    cost += next - at - (wordStart(text, next) ? 3 : 0);
+    at = next + 1;
+  }
+  return cost;
+}
+
 /** Lower is better; undefined does not match. Letters must appear in order. */
 function score(query: string, text: string): number | undefined {
   const q = query.toLowerCase();
@@ -16,20 +54,25 @@ function score(query: string, text: string): number | undefined {
   const inName = t.indexOf(q, name);
   if (inName >= 0) return (inName === name ? 0 : 10) + t.length / 1000;
   if (t.includes(q)) return 100 + t.length / 1000;
-  let at = 0;
-  let gaps = 0;
-  for (const c of q) {
-    const next = t.indexOf(c, at);
-    if (next < 0) return undefined;
-    gaps += next - at;
-    at = next + 1;
-  }
-  return 1000 + gaps + t.length / 1000;
+  // All in the file's name beats spread over its folders.
+  const named = fuzzy(q, text, t, name);
+  if (named !== undefined) return 500 + named + t.length / 1000;
+  const anywhere = fuzzy(q, text, t, 0);
+  return anywhere === undefined ? undefined : 1000 + anywhere + t.length / 1000;
 }
 
-export function rank<T>(query: string, items: T[], text: (item: T) => string, limit = 50): T[] {
+/**
+ * The items that match, best first, up to limit. boost lowers an item's score,
+ * as recent files are put ahead of others that match as well; it is kept
+ * small, so it orders matches of one kind and does not lift a weak match over
+ * a strong one.
+ */
+export function rank<T>(query: string, items: T[], text: (item: T) => string, limit = 50, boost?: (item: T) => number): T[] {
   return items
-    .map((item) => ({ item, s: score(query, text(item)) }))
+    .map((item) => {
+      const s = score(query, text(item));
+      return { item, s: s === undefined ? undefined : s - (boost?.(item) ?? 0) };
+    })
     .filter((x): x is { item: T; s: number } => x.s !== undefined)
     .sort((a, b) => a.s - b.s)
     .slice(0, limit)
@@ -42,6 +85,8 @@ export interface Section<T, R> {
   text: (item: T) => string;
   rows: (ranked: T[]) => R[];
   limit?: number;
+  /** Puts some items ahead of those that match as well, at most 9 points. */
+  boost?: (item: T) => number;
 }
 
 /**
@@ -52,7 +97,7 @@ export interface Section<T, R> {
 export function sections<R>(query: string, list: Section<any, R>[]): R[] {
   return list
     .map((s, i) => {
-      const ranked = rank(query, s.items, s.text, s.limit);
+      const ranked = rank(query, s.items, s.text, s.limit, s.boost);
       const best = ranked.length > 0 ? score(query, s.text(ranked[0])) ?? Infinity : Infinity;
       return { rows: s.rows(ranked), best, i };
     })

@@ -2,7 +2,15 @@ package vcs
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -13,7 +21,7 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 	if _, err := repo(ctx, dir); err != nil {
 		return "", err
 	}
-	if err := newBranchName(ctx, dir, branch); err != nil {
+	if err := newBranchName(ctx, dir, branch, ""); err != nil {
 		return "", err
 	}
 	root, err := gitx.Root(dir)
@@ -25,4 +33,169 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 		return "", gitFailed(err)
 	}
 	return path, nil
+}
+
+// MaxSetRepos is the most repositories a worktree set is made in.
+const MaxSetRepos = 8
+
+// NewWorktreeSet makes a worktree set of the project folder root, as
+// files.SetMembers describes one: a worktree on a new branch from HEAD in each
+// repository repos names, in a new folder beside root, each at its
+// repository's path. It returns the set's folder. The name is checked in every
+// repository first, and a worktree that fails takes those made before it
+// away, so a failure leaves nothing behind.
+func NewWorktreeSet(ctx context.Context, root string, repos []string, branch string) (string, error) {
+	if len(repos) < 2 || len(repos) > MaxSetRepos {
+		return "", coded(proto.CodeInvalid, fmt.Sprintf("a worktree set is made in 2 to %d repositories", MaxSetRepos))
+	}
+	dirs := make([]string, len(repos))
+	for i, r := range repos {
+		dir, err := files.RepoDir(root, r)
+		if err != nil {
+			return "", inRepo(r, err)
+		}
+		for j, d := range dirs[:i] {
+			switch {
+			case files.SameDir(d, dir):
+				return "", coded(proto.CodeInvalid, r+" is named twice")
+			// The inner one's worktree would be inside the outer one's,
+			// where removing the outer one can delete it.
+			case holds(d, dir):
+				return "", coded(proto.CodeInvalid, r+" is inside "+repos[j])
+			case holds(dir, d):
+				return "", coded(proto.CodeInvalid, repos[j]+" is inside "+r)
+			}
+		}
+		if err := newBranchName(ctx, dir, branch, ""); err != nil {
+			return "", inRepo(r, err)
+		}
+		dirs[i] = dir
+	}
+	set := gitx.DefaultWorktreePath(root, branch)
+	member := func(i int) string { return filepath.Join(set, filepath.FromSlash(repos[i])) }
+	for i, dir := range dirs {
+		if err := gitx.AddNewBranch(dir, member(i), branch); err != nil {
+			// Undone whatever happens to the call: a client that hangs up
+			// now would leave the branches, and the name refused.
+			undo := context.WithoutCancel(ctx)
+			var left []string
+			for j := range i {
+				if undoMember(undo, dirs[j], member(j), branch) {
+					left = append(left, member(j))
+				}
+				removeEmpty(set, member(j))
+			}
+			removeEmpty(set, member(i))
+			failed := inRepo(repos[i], gitFailed(err))
+			if e, ok := errors.AsType[*proto.Error](failed); ok && len(left) > 0 {
+				it := "it holds only the new checkout: delete it"
+				if len(left) > 1 {
+					it = "they hold only the new checkout: delete them"
+				}
+				e.Message += ". " + strings.Join(left, " and ") + " could not be removed, and " + it
+			}
+			return "", failed
+		}
+	}
+	return set, nil
+}
+
+// undoMember takes away a worktree of a set being made, at path, of the
+// repository at dir, with its new branch, and says whether its folder is
+// left. A folder that cannot be removed, a file held open in it, keeps git's
+// record of the worktree, which keeps its branch checked out; the record
+// goes too, so that the branch goes and the name can be used again. The
+// folder holds nothing but the checkout just made.
+func undoMember(ctx context.Context, dir, path, branch string) (left bool) {
+	if err := removeMember(dir, path); err != nil {
+		_ = removeFolder(path)
+		if _, err := os.Lstat(path); err == nil {
+			forgetWorktree(dir, path)
+		}
+		_, _ = gitx.Prune(dir)
+	}
+	_, _ = DeleteBranch(ctx, dir, branch, true)
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// forgetWorktree removes git's record of the linked worktree at path from
+// the repository at dir: the folder its .git file names, when that is one of
+// the repository's own.
+func forgetWorktree(dir, path string) {
+	gitdir, ok := files.WorktreeGitDir(path)
+	if !ok {
+		return
+	}
+	common, err := gitx.CommonDir(dir)
+	if err != nil || !files.SameDir(filepath.Dir(gitdir), filepath.Join(common, "worktrees")) {
+		return
+	}
+	_ = os.RemoveAll(gitdir)
+}
+
+// removeMember and removeFolder remove a worktree of a set and a folder, as
+// variables so that a test can have them fail as a file held open makes them.
+var (
+	removeMember = removeSetMember
+	removeFolder = os.RemoveAll
+)
+
+// removeSetMember removes the worktree at path of the repository at dir,
+// with whatever is in it.
+func removeSetMember(dir, path string) error { return gitx.Remove(dir, path, true) }
+
+// holds reports whether the repository folder inner is inside outer. Both
+// come from RepoDir with one root, which reaches them through no link, so
+// their names compare as they are: resolving one alone would set a root
+// named another way, such as an 8.3 name or macOS's /var, apart from the
+// other.
+func holds(outer, inner string) bool {
+	rel, err := filepath.Rel(outer, inner)
+	return err == nil && rel != "." && filepath.IsLocal(rel)
+}
+
+// inRepo names the repository of a set that an error came from.
+func inRepo(repo string, err error) error {
+	if e, ok := errors.AsType[*proto.Error](err); ok {
+		c := *e
+		c.Message = repo + ": " + e.Message
+		return &c
+	}
+	return err
+}
+
+// SetHolding is the worktree set of the project folder root that holds the
+// worktree at path, or "" when no set does.
+func SetHolding(root, path string) string {
+	parent := filepath.Dir(filepath.Clean(root))
+	for d := filepath.Dir(filepath.Clean(path)); ; d = filepath.Dir(d) {
+		up := filepath.Dir(d)
+		if up == d {
+			return ""
+		}
+		if files.SameDir(up, parent) {
+			if files.SetMembers(root, d) != nil {
+				return d
+			}
+			return ""
+		}
+	}
+}
+
+// removeEmpty removes path and the folders above it up to set, set included,
+// while each is empty.
+func removeEmpty(set, path string) {
+	for d := filepath.Clean(path); ; d = filepath.Dir(d) {
+		rel, err := filepath.Rel(set, d)
+		if err != nil || rel != "." && !filepath.IsLocal(rel) {
+			return
+		}
+		if err := os.Remove(d); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+		if rel == "." {
+			return
+		}
+	}
 }

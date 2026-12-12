@@ -2,6 +2,7 @@
 import type { Session, SessionStats, WaitKind } from "../../../proto/ts/proto.ts";
 import { plural, visible } from "../app/text.ts";
 import { clock } from "../app/time.ts";
+import { isScratch } from "../scratch/model.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 
@@ -48,9 +49,37 @@ export const checkoutName = (s: Pick<Session, "checkout">) => visible(s.checkout
 
 /** A file's breadcrumb. One from a worktree names it, so it does not read as the project folder's copy. */
 export function crumbPath(project: { name: string; root: string } | undefined, checkout: string, path: string): string {
-  const worktree = checkout && checkout !== project?.root ? checkoutName({ checkout }) : undefined;
+  const worktree = isScratch(checkout) ? "Scratches" : checkout && checkout !== project?.root ? checkoutName({ checkout }) : undefined;
   return [project?.name, worktree, ...path.split("/").map(visible)].filter(Boolean).join(" / ");
 }
+
+/**
+ * The files the session edited, newest first, relative to its folder, and how
+ * many it edited outside the folder, which the host keeps as absolute paths.
+ */
+/**
+ * An edited file's path in the folder on screen, shown: the session's own
+ * folder, or a project folder that holds it, where the path gains the
+ * folders between them.
+ */
+export function editedPath(shown: string, folder: string, path: string): string {
+  const slashed = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = slashed(shown);
+  const at = slashed(folder);
+  return (at !== root && at.startsWith(root + "/") ? at.slice(root.length + 1) + "/" : "") + path;
+}
+
+export function editedFiles(s: Pick<Session, "filesTouched">): { inside: string[]; outside: number } {
+  const all = [...(s.filesTouched ?? [])].reverse();
+  const inside = all.filter((f) => !/^([\/]|[A-Za-z]:)/.test(f));
+  return { inside, outside: all.length - inside.length };
+}
+
+/** The list with its pinned sessions first, each part in the order it was in. */
+export const pinnedFirst = <T extends Pick<Session, "pinned">>(list: readonly T[]): T[] => [
+  ...list.filter((s) => s.pinned),
+  ...list.filter((s) => !s.pinned),
+];
 
 /** Waiting sessions, the one that has waited longest first, as the phone's
  * Needs you lists them. */
@@ -62,13 +91,25 @@ export const waitingText = (s: Session) =>
   `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
 
 /** The waiting session one step on from the current one, going round. */
-export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
-  const list = waiting(sessions);
+export const nextWaiting = (sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined =>
+  stepThrough(waiting(sessions), current, step);
+
+/** The session step places from current in list, round from the end; from none, the first or the last. */
+function stepThrough(list: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
   if (list.length === 0) return undefined;
   const at = list.findIndex((s) => s.id === current);
   if (at < 0) return list[step === 1 ? 0 : list.length - 1];
   return list[(at + step + list.length) % list.length];
 }
+
+/** The open projects that have sessions, in the projects' order, each with its sessions pinned first: the Sessions list. */
+export function sessionGroups<P extends { id: string }>(sessions: readonly Session[], projects: readonly P[]): { p: P; list: Session[] }[] {
+  return projects.map((p) => ({ p, list: pinnedFirst(sessions.filter((s) => s.projectId === p.id)) })).filter((g) => g.list.length > 0);
+}
+
+/** The next or previous session of the open projects, as the Sessions list orders them. */
+export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1) =>
+  stepThrough(sessionGroups(sessions, projects).flatMap((g) => withHelpers(g.list).map((r) => r.s)), current, step);
 
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
@@ -128,6 +169,28 @@ export const permissionModes = [
   { value: "dontAsk", label: "dontAsk" },
 ];
 
+const modeHints: Record<string, string> = {
+  "": "As Claude Code is set up for this folder.",
+  default: "Asks before each edit and command.",
+  acceptEdits: "Edits files without asking, and asks before commands.",
+  plan: "Reads and plans, and changes nothing until you accept the plan.",
+  auto: "Claude Code decides which actions to ask you about.",
+  dontAsk: "Uses only the tools its settings allow, and refuses the rest without asking.",
+};
+
+/** What the closed Options line says: the choices that are not the
+ * defaults, or "defaults". */
+export function optionsLine(o: { model: string; role?: string; mode: string; effort: string }): string {
+  const set = [o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
+  return set.length ? set.join(", ") : "defaults";
+}
+
+/** What a permission mode lets Claude do, in a line. */
+export const modeHint = (mode: string): string | undefined => modeHints[mode];
+
+/** Why a session in a folder that is not a git repository has no branch of its own. */
+export const notGitText = "This folder is not a git repository, so sessions share it and get no branch or worktree of their own.";
+
 /** The values of claude's --effort. Empty passes none: the user's setting. */
 export const efforts = [
   { value: "", label: "Your setting" },
@@ -175,3 +238,58 @@ export function mayMoveGit(old: Session | undefined, now: Session, projectId: st
     files.length !== nowFiles.length || files.some((f, i) => f !== nowFiles[i])
   );
 }
+
+/** The states the Sessions list can show alone. */
+export type StateFilter = "all" | "waiting" | "working" | "finished";
+
+/** Which of the list's state filters a session is under: an idle or unknown one is under All only. */
+export function filterOf(s: Pick<Session, "state">): Exclude<StateFilter, "all"> | undefined {
+  if (s.state === "waiting") return "waiting";
+  if (s.state === "working" || s.state === "starting") return "working";
+  if (s.state === "finished" || s.state === "exited") return "finished";
+  return undefined;
+}
+
+/** How many sessions each state filter shows. */
+export function stateCounts(sessions: readonly Pick<Session, "state">[]): Record<StateFilter, number> {
+  const n = { all: sessions.length, waiting: 0, working: 0, finished: 0 };
+  for (const s of sessions) {
+    const f = filterOf(s);
+    if (f) n[f]++;
+  }
+  return n;
+}
+
+/** Whether every word of query is in the session's name, folder or state line, case aside. */
+export function sessionMatches(s: Session, query: string): boolean {
+  const text = `${s.name} ${checkoutName(s)} ${stateLine(s)}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => text.includes(w));
+}
+
+/**
+ * The list with each helper after the session that started it, a step in,
+ * and its own helpers after it. A helper whose parent is not in the list
+ * stays where it was, at the first step.
+ */
+export function withHelpers<T extends Pick<Session, "id" | "parentId">>(list: readonly T[]): { s: T; depth: number }[] {
+  const ids = new Set(list.map((s) => s.id));
+  const out: { s: T; depth: number }[] = [];
+  const seen = new Set<string>();
+  const walk = (s: T, depth: number) => {
+    if (seen.has(s.id)) return;
+    seen.add(s.id);
+    out.push({ s, depth });
+    for (const c of list) if (c.parentId === s.id) walk(c, depth + 1);
+  };
+  for (const s of list) if (!s.parentId || !ids.has(s.parentId)) walk(s, 0);
+  // Sessions that name each other as parent, which the host never sends, are still listed.
+  for (const s of list) walk(s, 0);
+  return out;
+}
+
+/** The sessions End finished... ends: those whose turn ended, not those still at work or never prompted. */
+export const endable = (list: readonly Session[]): Session[] => list.filter((s) => s.state === "finished");

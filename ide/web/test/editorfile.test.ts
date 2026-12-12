@@ -3,7 +3,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
@@ -22,7 +22,7 @@ after(() => window.happyDOM.close());
 async function open(t: { after(f: () => unknown): void }, files: Record<string, string>, path: string) {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path, checkout: "" } }), h(Dialogs, {})));
@@ -86,7 +86,7 @@ test("a key typed after another view's edit is drawn, but before the editor take
 test("a file moved while open keeps its caret and undo in the tab that follows it", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\ntwo\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   // The active tab's editor, drawn again for the file the tab now shows.

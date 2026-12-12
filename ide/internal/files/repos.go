@@ -1,6 +1,7 @@
 package files
 
 import (
+	"context"
 	"os"
 	"path"
 	"path/filepath"
@@ -97,18 +98,44 @@ var notRepoFolders = map[string]bool{
 // looked inside: a nested clone, a linked worktree (its .git is a file) and
 // a submodule are left to the repository that holds them. Hidden folders and
 // those in notRepoFolders are passed over.
-func Repos(root string) []proto.Repo {
+func Repos(root string) []proto.Repo { return ReposUntil(context.Background(), root) }
+
+// ReposUntil is Repos, given up when ctx ends: git is stopped and the walk
+// ends, with what was found by then.
+func ReposUntil(ctx context.Context, root string) []proto.Repo {
 	// git is asked only when a folder on the way up has a .git: starting it
 	// costs more than the whole walk below.
-	if gitAbove(root) && gitx.IsRepo(root) {
-		branch := gitx.CurrentBranch(root)
-		return []proto.Repo{{Path: "", Branch: branch}}
+	if gitAbove(root) && gitx.IsRepoUntil(ctx, root) {
+		return []proto.Repo{{Path: "", Branch: HeadBranch(root)}}
 	}
-	var found []proto.Repo
+	own, _ := checkoutsIn(ctx, root)
+	found := make([]proto.Repo, len(own))
+	for i, rel := range own {
+		found[i] = proto.Repo{Path: rel, Branch: HeadBranch(filepath.Join(root, filepath.FromSlash(rel)))}
+	}
+	return found
+}
+
+// LinkedWorktrees is the linked worktrees in the folder dir, found as Repos
+// finds repositories, as paths in dir, when dir holds no repository: a
+// worktree set's.
+func LinkedWorktrees(dir string) []string {
+	own, linked := checkoutsIn(context.Background(), dir)
+	if len(own) > 0 {
+		return nil
+	}
+	return linked
+}
+
+// checkoutsIn finds the checkouts in the folder root, as Repos describes,
+// each a path in root, sorted: own are those whose .git is a folder,
+// repositories, and linked those whose .git is a file, linked worktrees and
+// submodules. Neither is looked inside.
+func checkoutsIn(ctx context.Context, root string) (own, linked []string) {
 	read := 0
 	var walk func(dir, rel string, depth int)
 	walk = func(dir, rel string, depth int) {
-		if depth > repoDepth || len(found) >= maxRepos || read >= maxRepoDirs {
+		if depth > repoDepth || len(own) >= maxRepos || read >= maxRepoDirs || ctx.Err() != nil {
 			return
 		}
 		read++
@@ -127,8 +154,11 @@ func Repos(root string) []proto.Repo {
 				subRel = rel + "/" + name
 			}
 			if fi, err := os.Lstat(filepath.Join(sub, ".git")); err == nil {
-				if fi.IsDir() && len(found) < maxRepos {
-					found = append(found, proto.Repo{Path: subRel, Branch: headBranch(sub)})
+				switch {
+				case !fi.IsDir():
+					linked = append(linked, subRel)
+				case len(own) < maxRepos:
+					own = append(own, subRel)
 				}
 				continue
 			}
@@ -136,15 +166,21 @@ func Repos(root string) []proto.Repo {
 		}
 	}
 	walk(root, "", 1)
-	slices.SortFunc(found, func(a, b proto.Repo) int { return strings.Compare(a.Path, b.Path) })
-	return found
+	slices.Sort(own)
+	slices.Sort(linked)
+	return own, linked
 }
 
-// headBranch is the branch the HEAD of the clone at dir names, read from
-// its .git folder rather than by running git for each repository; empty when
-// detached or unreadable.
-func headBranch(dir string) string {
-	b, err := os.ReadFile(filepath.Join(dir, ".git", "HEAD"))
+// HeadBranch is the branch checked out in the working tree that holds dir,
+// read from its HEAD file rather than by running git; empty when detached
+// or unreadable. The tree's .git is the nearest above dir: a folder, or in a
+// linked worktree a file naming git's folder for it.
+func HeadBranch(dir string) string {
+	gitDir, ok := gitDirOf(dir)
+	if !ok {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
 	if err != nil {
 		return ""
 	}
@@ -158,6 +194,35 @@ func headBranch(dir string) string {
 		return gitx.CurrentBranch(dir)
 	}
 	return ref
+}
+
+// gitDirOf is git's folder for the working tree that holds dir.
+func gitDirOf(dir string) (string, bool) {
+	for {
+		dotGit := filepath.Join(dir, ".git")
+		if fi, err := os.Lstat(dotGit); err == nil {
+			if fi.IsDir() {
+				return dotGit, true
+			}
+			b, err := os.ReadFile(dotGit)
+			if err != nil {
+				return "", false
+			}
+			to, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+			if !ok {
+				return "", false
+			}
+			if !filepath.IsAbs(to) {
+				to = filepath.Join(dir, to)
+			}
+			return filepath.Clean(to), true
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return "", false
+		}
+		dir = up
+	}
 }
 
 // gitAbove says whether dir or a folder above it has a .git folder or file,

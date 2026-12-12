@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -29,25 +31,73 @@ var steps = map[proto.Operation]struct{ continued, abort []string }{
 
 // operation is the operation under way in dir, or "" when there is none.
 func operation(ctx context.Context, dir string) proto.Operation {
-	// A rebase that replays a merge has MERGE_HEAD too, so it is asked first.
-	for _, state := range []string{"rebase-merge", "rebase-apply"} {
-		if gitPathExists(ctx, dir, state) {
-			return proto.OperationRebase
+	out, err := gitx.ReadOnly(ctx, dir, append([]string{"rev-parse"}, operationArgs()...)...)
+	if err != nil {
+		return ""
+	}
+	return operationFrom(ctx, dir, strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n"))
+}
+
+// operationArgs are the rev-parse options that ask where git keeps each of
+// operationMarks. Changes reads the operation with every status, so git is
+// asked once, with the status's other questions, and the marks are looked for
+// on disk.
+func operationArgs() []string {
+	args := []string{"--git-common-dir"}
+	for _, m := range operationMarks {
+		args = append(args, "--git-path", m.name)
+	}
+	return args
+}
+
+// operationFrom is the operation under way in dir, from git's answers to
+// operationArgs.
+func operationFrom(ctx context.Context, dir string, answers []string) proto.Operation {
+	if len(answers) < len(operationMarks)+1 {
+		return ""
+	}
+	at := func(p string) string {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
 		}
+		return p
 	}
-	if merging(ctx, dir) {
-		return proto.OperationMerge
+	exists := func(p string) bool {
+		_, err := os.Stat(p)
+		return err == nil
 	}
-	for op, head := range map[proto.Operation]string{proto.OperationCherryPick: "CHERRY_PICK_HEAD", proto.OperationRevert: "REVERT_HEAD"} {
-		if _, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", head); err == nil {
-			return op
+	// A repository that keeps its refs in reftable keeps CHERRY_PICK_HEAD
+	// and REVERT_HEAD in its tables, not as files: there git is asked.
+	reftable := exists(filepath.Join(at(answers[0]), "reftable"))
+	for i, m := range operationMarks {
+		if exists(at(answers[i+1])) {
+			return m.op
 		}
-	}
-	// Asked last: an operation that stopped during a bisect is the one to finish.
-	if bisecting(ctx, dir) {
-		return proto.OperationBisect
+		if m.ref && reftable {
+			if _, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", m.name); err == nil {
+				return m.op
+			}
+		}
 	}
 	return ""
+}
+
+// operationMarks are what git keeps in its folder while each operation is
+// under way, in the order they are looked for. A rebase that replays a merge
+// has MERGE_HEAD too, so it comes first; an operation that stopped during a
+// bisect is the one to finish, so the bisect comes last. ref marks a ref
+// rather than a file or folder of git's.
+var operationMarks = []struct {
+	op   proto.Operation
+	name string
+	ref  bool
+}{
+	{proto.OperationRebase, "rebase-merge", false},
+	{proto.OperationRebase, "rebase-apply", false},
+	{proto.OperationMerge, "MERGE_HEAD", true},
+	{proto.OperationCherryPick, "CHERRY_PICK_HEAD", true},
+	{proto.OperationRevert, "REVERT_HEAD", true},
+	{proto.OperationBisect, "BISECT_START", false},
 }
 
 func gitPathExists(ctx context.Context, dir, name string) bool {
@@ -191,72 +241,233 @@ func Continue(ctx context.Context, dir string) (proto.OperationResult, error) {
 	return mayConflict(ctx, dir, steps[op].continued...)
 }
 
-// CherryPick applies the changes of one commit to the checkout's branch as a
-// new commit.
-func CherryPick(ctx context.Context, dir, commit string) (proto.OperationResult, error) {
-	return applyCommit(ctx, dir, commit, proto.OperationCherryPick)
+// CherryPick applies the changes of commits to the checkout's branch, each as
+// a new commit, the oldest first.
+func CherryPick(ctx context.Context, dir string, commits ...string) (proto.OperationResult, error) {
+	return applyCommits(ctx, dir, commits, proto.OperationCherryPick)
 }
 
-// RevertCommit adds a commit to the checkout's branch that undoes the changes
-// of one commit.
-func RevertCommit(ctx context.Context, dir, commit string) (proto.OperationResult, error) {
-	return applyCommit(ctx, dir, commit, proto.OperationRevert)
+// RevertCommit adds commits to the checkout's branch that undo the changes of
+// commits, one for each, the newest first.
+func RevertCommit(ctx context.Context, dir string, commits ...string) (proto.OperationResult, error) {
+	return applyCommits(ctx, dir, commits, proto.OperationRevert)
 }
 
-// applyCommit runs a cherry-pick or a revert of one commit, which may stop for
-// conflicts.
-func applyCommit(ctx context.Context, dir, commit string, op proto.Operation) (proto.OperationResult, error) {
+// applyCommits runs a cherry-pick or a revert of commits, which may stop for
+// conflicts. Of several, one whose changes are here already is passed over.
+func applyCommits(ctx context.Context, dir string, commits []string, op proto.Operation) (proto.OperationResult, error) {
 	var none proto.OperationResult
+	if len(commits) == 0 || len(commits) > proto.MaxCommits {
+		return none, coded(proto.CodeInvalid, fmt.Sprintf("a %s is of 1 to %d commits", op, proto.MaxCommits))
+	}
 	if err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
-	id, err := commitOf(ctx, dir, commit)
+	ids := make([]string, 0, len(commits))
+	seen := map[string]bool{}
+	for _, c := range commits {
+		id, err := commitOf(ctx, dir, c)
+		if err != nil {
+			return none, err
+		}
+		// git would need to be told which parent a merge is a change from.
+		if parents, err := line(ctx, dir, "rev-list", "--parents", "-n", "1", id); err != nil {
+			return none, err
+		} else if len(strings.Fields(parents)) > 2 {
+			return none, coded(proto.CodeInvalid, "a merge commit cannot be used for a "+string(op))
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	// The oldest first, as they were made; a revert undoes the newest first.
+	ids, err := oldestFirst(ctx, dir, ids)
 	if err != nil {
 		return none, err
 	}
-	// git would need to be told which parent a merge is a change from.
-	if parents, err := line(ctx, dir, "rev-list", "--parents", "-n", "1", id); err != nil {
-		return none, err
-	} else if len(strings.Fields(parents)) > 2 {
-		return none, coded(proto.CodeInvalid, "a merge commit cannot be used for a "+string(op))
+	if op == proto.OperationRevert {
+		slices.Reverse(ids)
 	}
-	// A full id: neither command takes --end-of-options.
-	res, err := mayConflict(ctx, dir, string(op), "--no-edit", id)
-	if err != nil && operation(ctx, dir) == op {
-		// Stopped with nothing to resolve, as when its changes are here
-		// already: nothing was changed, so nothing is left under way.
-		_ = gitx.WriteIndex(dir, "", steps[op].abort...)
+	// Full ids: neither command takes --end-of-options.
+	res, err := mayConflict(ctx, dir, append([]string{string(op), "--no-edit"}, ids...)...)
+	if len(ids) == 1 {
+		if err != nil && operation(ctx, dir) == op {
+			// Stopped with nothing to resolve, as when its changes are here
+			// already: nothing was changed, so nothing is left under way.
+			_ = gitx.WriteIndex(dir, "", steps[op].abort...)
+		}
+		return res, err
+	}
+	// Of several, one stopped with nothing to resolve is passed over.
+	for range ids {
+		if err == nil || len(res.Conflicts) > 0 || operation(ctx, dir) != op {
+			break
+		}
+		res, err = mayConflict(ctx, dir, string(op), "--skip")
 	}
 	return res, err
 }
 
+// oldestFirst puts commits in the order they were made, each after the
+// commits it comes from. The walk goes no further back than where they meet.
+func oldestFirst(ctx context.Context, dir string, ids []string) ([]string, error) {
+	if len(ids) < 2 {
+		return ids, nil
+	}
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	args := append([]string{"rev-list", "--topo-order", "--reverse"}, ids...)
+	var out []string
+	if base, err := line(ctx, dir, append([]string{"merge-base", "--octopus"}, ids...)...); err == nil && base != "" {
+		args = append(args, "^"+base)
+		if want[base] {
+			out = append(out, base)
+		}
+	}
+	walked, err := gitx.ReadOnly(ctx, dir, args...)
+	if err != nil {
+		return nil, gitFailed(err)
+	}
+	for _, id := range outputLines(walked) {
+		if want[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 // Reset moves the checkout's branch back to commit, which HEAD must hold, if
 // HEAD is still expectedHead. The commits after it leave the branch; their
-// changes stay staged with soft, or in the working tree only with mixed. The
-// working tree is not changed, so no file is written over.
+// changes stay staged with soft, or in the working tree only with mixed, and
+// no file is written. Hard makes the files the commit's, dropping their
+// changes and any uncommitted ones; the caller keeps the files first.
 func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expectedHead string) error {
-	if mode != proto.ResetSoft && mode != proto.ResetMixed {
-		return coded(proto.CodeInvalid, "a reset is soft or mixed")
+	if mode != proto.ResetSoft && mode != proto.ResetMixed && mode != proto.ResetHard {
+		return coded(proto.CodeInvalid, "a reset is soft, mixed or hard")
 	}
 	if err := startsOperation(ctx, dir); err != nil {
 		return err
 	}
-	id, err := commitOf(ctx, dir, commit)
+	id, err := resetTarget(ctx, dir, commit, expectedHead)
 	if err != nil {
 		return err
 	}
-	head, err := line(ctx, dir, "rev-parse", "--verify", "HEAD")
-	if err != nil {
-		return gitFailed(err)
-	}
-	if expectedHead == "" || head != expectedHead {
-		return coded(proto.CodeConflict, "the branch has a new commit since the log was listed")
-	}
-	if _, err := gitx.ReadOnly(ctx, dir, "merge-base", "--is-ancestor", "--end-of-options", id, head); err != nil {
-		return coded(proto.CodeInvalid, "the branch checked out does not hold that commit")
+	if mode == proto.ResetHard {
+		if err := resetTargets(ctx, dir, id); err != nil {
+			return err
+		}
 	}
 	// A full id, then "--" so that it is never read as a path.
 	return gitFailed(gitx.WriteIndex(dir, "", "reset", "--quiet", "--"+string(mode), id, "--"))
+}
+
+// resetTargets checks with plainTarget each file a hard reset to the commit
+// id writes or deletes: those the working tree has other than the commit has.
+func resetTargets(ctx context.Context, dir, id string) error {
+	return listedTargets(ctx, dir, "diff-index", "--name-only", "--no-renames", "-z", id, "--")
+}
+
+// switchTargets checks with plainTarget each file that checking out the
+// commit target writes or deletes: those HEAD has other than it has, or all of
+// target's before the first commit. Changes in the working tree are carried
+// across, and git refuses to write over them.
+func switchTargets(ctx context.Context, dir, target string) error {
+	if _, err := line(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err != nil {
+		return listedTargets(ctx, dir, "ls-tree", "-r", "--name-only", "--full-tree", "-z", "--end-of-options", target)
+	}
+	// reads no working tree: between commits.
+	return listedTargets(ctx, dir, "diff", "--name-only", "--no-renames", "-z", "HEAD", target, "--")
+}
+
+// listedTargets checks with plainTarget each path git lists, NUL-separated,
+// when run with args: from the repository's top, as git names them, since a
+// checkout changes the whole repository.
+func listedTargets(ctx context.Context, dir string, args ...string) error {
+	prefix, err := repo(ctx, dir)
+	if err != nil {
+		return err
+	}
+	out, err := gitx.ReadOnly(ctx, dir, args...)
+	if err != nil {
+		return gitFailed(err)
+	}
+	top := topOf(dir, prefix)
+	for p := range strings.SplitSeq(out, "\x00") {
+		if p == "" {
+			continue
+		}
+		if err := plainTarget(top, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// resetTarget is the full id of commit, refused unless HEAD is still
+// expectedHead and holds it.
+func resetTarget(ctx context.Context, dir, commit, expectedHead string) (string, error) {
+	id, err := commitOf(ctx, dir, commit)
+	if err != nil {
+		return "", err
+	}
+	head, err := line(ctx, dir, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	if expectedHead == "" || head != expectedHead {
+		return "", coded(proto.CodeConflict, "the branch has a new commit since the log was listed")
+	}
+	if _, err := gitx.ReadOnly(ctx, dir, "merge-base", "--is-ancestor", "--end-of-options", id, head); err != nil {
+		return "", coded(proto.CodeInvalid, "the branch checked out does not hold that commit")
+	}
+	return id, nil
+}
+
+// maxPreviewFiles is how many uncommitted files a reset preview names.
+const maxPreviewFiles = 20
+
+// ResetPreview says what a reset of the checkout's branch to commit takes
+// away: the commits that leave it, how many of those nothing else holds, and
+// the uncommitted changes a hard reset drops.
+func ResetPreview(ctx context.Context, dir, commit, expectedHead string) (proto.ResetPreview, error) {
+	res := proto.ResetPreview{Files: []string{}, Branch: gitx.CurrentBranch(dir)}
+	id, err := resetTarget(ctx, dir, commit, expectedHead)
+	if err != nil {
+		return res, err
+	}
+	count := func(args ...string) (int, error) {
+		out, err := line(ctx, dir, append([]string{"rev-list", "--count"}, args...)...)
+		if err != nil {
+			return 0, err
+		}
+		return strconv.Atoi(out)
+	}
+	if res.Commits, err = count(id + "..HEAD"); err != nil {
+		return res, err
+	}
+	// Held elsewhere: by another branch, a tag or a remote branch.
+	others := []string{id + "..HEAD", "--not"}
+	if res.Branch != "" {
+		// Relative to refs/heads/, as --branches reads it; a branch name
+		// holds none of a glob's characters.
+		others = append(others, "--exclude="+res.Branch)
+	}
+	others = append(others, "--branches", "--tags", "--remotes")
+	if res.Unique, err = count(others...); err != nil {
+		return res, err
+	}
+	st, err := Status(ctx, "", dir)
+	if err != nil {
+		return res, err
+	}
+	res.FilesTotal = len(st.Changes)
+	for _, c := range st.Changes[:min(len(st.Changes), maxPreviewFiles)] {
+		res.Files = append(res.Files, c.Path)
+	}
+	return res, nil
 }
 
 // Integrate merges local branch into the checkout's branch, or with rebase
@@ -302,6 +513,15 @@ const maxTouched = 500
 // git diff takes them ("A...B", or "A" and "B"). It is a best effort: what git
 // cannot say is left out.
 func Touched(ctx context.Context, dir string, span ...string) []string {
+	if len(span) == 0 {
+		return TouchedEach(ctx, dir, nil)
+	}
+	return TouchedEach(ctx, dir, [][]string{span})
+}
+
+// TouchedEach is Touched of several spans together, each a git diff's
+// commits, such as one commit's "<id>^!".
+func TouchedEach(ctx context.Context, dir string, spans [][]string) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(p string) {
@@ -315,17 +535,16 @@ func Touched(ctx context.Context, dir string, span ...string) []string {
 			add(c.Path)
 		}
 	}
-	if len(span) == 0 {
-		return out
-	}
-	// reads no working tree: every caller passes commits.
-	args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--end-of-options"}, span...)
-	names, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, append(args, "--")...)
-	if err != nil {
-		return out
-	}
-	for p := range strings.SplitSeq(names, "\x00") {
-		add(p)
+	for _, span := range spans {
+		// reads no working tree: every caller passes commits.
+		args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--end-of-options"}, span...)
+		names, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, append(args, "--")...)
+		if err != nil {
+			continue
+		}
+		for p := range strings.SplitSeq(names, "\x00") {
+			add(p)
+		}
 	}
 	return out
 }

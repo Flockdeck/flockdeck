@@ -66,10 +66,14 @@ type Source interface {
 	Write(dir, rel, expected string, data []byte) error
 	// Version identifies contents, as Write's expected does.
 	Version(data []byte) string
-	// Modified lists the tracked files of dir that differ from the commit
-	// checked out and are there now, each with a stamp that changes when the
-	// file does.
-	Modified(dir string) (map[string]string, error)
+	// Repos lists the repositories of the project folder dir, by their paths
+	// in it, when it holds repositories rather than being in one; nil when
+	// it is in one.
+	Repos(dir string) []string
+	// Modified lists the tracked files of repository repo of dir ("" for all
+	// of dir) that differ from the commit checked out and are there now, named
+	// by their paths in dir, each with a stamp that changes when the file does.
+	Modified(dir, repo string) (map[string]string, error)
 	// Committed returns the checked-out commit's version of each of rels that
 	// has one of at most MaxSize bytes.
 	Committed(dir string, rels []string) map[string][]byte
@@ -128,16 +132,17 @@ type Book struct {
 	mu      sync.Mutex
 	entries []Entry // oldest first
 	next    int
-	added   int                          // since the last prune
-	gitTill map[string]time.Time         // checkout folder to when git's changes end
-	gitNow  map[string]int               // git commands running in a checkout
-	swept   map[string]map[string]string // checkout folder to Modified's last answer
-	shells  map[string][]shellRun        // checkout folder to sessions' shell commands
+	added   int                            // since the last prune
+	gitTill map[string]time.Time           // checkout folder to when git's changes end
+	gitNow  map[string]int                 // git commands running in a checkout
+	swept   map[sweepKey]map[string]string // what a plan sweeps to Modified's last answer
+	shells  map[string][]shellRun          // checkout folder to sessions' shell commands
 	// made is which session made which commit; reflogSeen is how far each
 	// checkout's reflog has been read.
 	made       map[string]CommitAuthor
 	reflogSeen map[string]time.Time
-	plans      map[string]*sweepPlan // checkout folder to its next sweep
+	plans      map[sweepKey]*sweepPlan // what each sweeps to its next sweep
+	repos      map[string][]string     // checkout folder to its repositories, when a folder of them
 }
 
 // ErrNotFound is the answer for a version that is not kept.
@@ -160,8 +165,8 @@ func (b *Book) failed(what string, err error) {
 // it, in the background: a long history took the host a fifth of a second to
 // read before it could answer anyone. Whatever needs the history waits for it.
 func Open(o Options) *Book {
-	b := &Book{o: o, loaded: make(chan struct{}), gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}, shells: map[string][]shellRun{},
-		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}, plans: map[string]*sweepPlan{}}
+	b := &Book{o: o, loaded: make(chan struct{}), gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[sweepKey]map[string]string{}, shells: map[string][]shellRun{},
+		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}, plans: map[sweepKey]*sweepPlan{}, repos: map[string][]string{}}
 	go func() {
 		defer close(b.loaded)
 		if err := b.load(); err != nil {
@@ -296,7 +301,7 @@ func (b *Book) Changed(dir string, rels []string) {
 	by := proto.HistoryAuthor{}
 	var fresh []string
 	b.lock()
-	b.nudgeLocked(dir)
+	b.nudgeLocked(dir, rels)
 	git := b.gitBusyLocked(dir)
 	shells := slices.Clone(b.shells[dir])
 	if git {

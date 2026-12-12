@@ -106,9 +106,10 @@ test("Go to symbol opens the search on symbols, also from the editor, and can be
   assert.equal(actionFor(key("KeyN", { altKey: true, shiftKey: true }), "other", false, changed), undefined);
 });
 
-test("in a focused editor Alt+J and Shift+Alt+J are the editor's, elsewhere Alt+J is the next waiting session", () => {
-  assert.equal(actionFor(key("KeyJ", { altKey: true }), "editor", false), undefined);
-  assert.equal(actionFor(key("KeyJ", { altKey: true, shiftKey: true }), "editor", false, { waitingPrev: "Alt+Shift+KeyJ" }), undefined);
+test("Alt+J and Alt+K reach the waiting sessions from a focused editor too, whose occurrence keys are Alt+G", () => {
+  assert.deepEqual(actionFor(key("KeyJ", { altKey: true }), "editor", false), { type: "waiting", step: 1 });
+  assert.deepEqual(actionFor(key("KeyJ", { altKey: true, shiftKey: true }), "editor", false), { type: "session", step: 1 });
+  assert.equal(actionFor(key("KeyG", { altKey: true }), "editor", false), undefined);
   assert.deepEqual(actionFor(key("KeyK", { altKey: true }), "editor", false), { type: "waiting", step: -1 });
   assert.deepEqual(actionFor(key("KeyJ", { altKey: true }), "other", false), { type: "waiting", step: 1 });
 });

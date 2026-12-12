@@ -13,7 +13,7 @@
 }
 .req-title {
   margin: 0;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 .cards .req p {
@@ -21,14 +21,14 @@
 }
 .req-kicker {
   color: var(--mu);
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 .req-open .req-kicker {
   color: var(--y);
 }
 .req-hint {
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-2);
+  line-height: var(--lh-body);
 }
 /* Long lines wrap and the box is as tall as its text: Allow is below all of it. */
 .req-body {
@@ -85,4 +85,8 @@
   flex-direction: column;
   gap: var(--s-4);
   padding: var(--s-4) var(--s-8);
+}
+/* Each card's live region; the card inside is laid out as the page's child. */
+.req-live {
+  display: contents;
 }

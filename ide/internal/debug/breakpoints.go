@@ -72,7 +72,7 @@ func (b *Breakpoints) Set(project, path string, bps []proto.DebugBreakpoint) ([]
 	// The API's paths use forward slashes on every system.
 	clean = filepath.ToSlash(clean)
 	if err != nil || clean == "" || clean == "." || slices.ContainsFunc(strings.Split(clean, "/"), func(s string) bool { return strings.EqualFold(s, ".git") }) {
-		return nil, api.Errorf(proto.CodeInvalid, "a breakpoint needs a file in the checkout")
+		return nil, api.Errorf(proto.CodeInvalid, "a breakpoint needs a file in the folder")
 	}
 	byLine := map[int]proto.DebugBreakpoint{}
 	for _, bp := range bps {

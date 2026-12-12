@@ -1,17 +1,20 @@
 // The remote client's own screens: pair, choose a machine, and why a machine
 // cannot be reached. The window itself is the same Shell as on the desk.
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { focusable, usable } from "../controls/opener.ts";
 import "../devices/devices.css";
 import { Controller } from "../app/controller.ts";
 import { App } from "../app/ctx.ts";
 import { viewportOf, widthClass } from "../app/layout.ts";
-import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
+import { createStore, useCurrent, useSelect, useStore, type Store } from "../app/store.ts";
+import { backEntry, type BackEntry } from "../phone/app/back.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
-import { RemoteContext, sealedText } from "../devices/Remote.tsx";
+import { ForgetMachine, RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { retryHelps, unreachableText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
-import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
+import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
@@ -41,7 +44,7 @@ type Incoming = Store<{ fragment: string | undefined }>;
 export const incomingLinks = (fragment: string | undefined): Incoming => createStore<{ fragment: string | undefined }>({ fragment });
 
 /** Marks the address as opened by a tap, for the window of the machine opened next. */
-const markTap = () => history.replaceState(null, "", location.pathname + "?from=push" + location.hash);
+const markTap = () => history.replaceState(history.state, "", location.pathname + "?from=push" + location.hash);
 
 /**
  * tap: the page was opened by a tap on a notification. The machine it names
@@ -81,6 +84,20 @@ export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming
   }, [fragment, screen.at]);
 
   const home = () => setScreen({ at: "machines" });
+  // Every screen but the list holds a history entry, so the system's back
+  // returns to the list, stopping a pairing under way, instead of leaving the page.
+  const shown = useCurrent(screen);
+  const entry = useRef<BackEntry>(undefined);
+  useEffect(() => {
+    const e = backEntry(history, window, () => {
+      const s = shown.current;
+      if (s.at === "pairing" || s.at === "email") s.pairing.stop();
+      home();
+    });
+    entry.current = e;
+    return () => e.stop();
+  }, []);
+  useEffect(() => entry.current?.set(screen.at !== "machines"), [screen.at]);
   switch (screen.at) {
     case "machines":
       return (
@@ -193,12 +210,17 @@ function Machines(p: {
           </div>
         </Banner>
       )}
-      <form onSubmit={(e) => (e.preventDefault(), add())}>
-        <Input label="Pairing link" value={pasted} onInput={(v) => (setPasted(v), setError(undefined))} error={error} />
-      </form>
-      <Button onClick={add}>Pair this device</Button>
-      <EmailLink remote={p.remote} />
       {held && held.machines.length > 0 && <p>{addDesktopText}</p>}
+      {/* Scanning is the way to pair; a link and email are for when the camera cannot reach the desktop's screen. */}
+      <details class="remote-other" open={p.badLink || !!error}>
+        <summary>Other ways to pair</summary>
+        <p class="muted">{otherWaysText}</p>
+        <form onSubmit={(e) => (e.preventDefault(), add())}>
+          <Input label="Pairing link" value={pasted} onInput={(v) => (setPasted(v), setError(undefined))} error={error} />
+        </form>
+        <Button onClick={add}>Pair this device</Button>
+        <EmailLink remote={p.remote} />
+      </details>
       <HomeScreenHint />
       <p class="muted">{sealedText}</p>
     </main>
@@ -223,7 +245,7 @@ function EmailLink({ remote }: { remote: Remote }) {
   };
   return (
     <form class="remote-email" onSubmit={(e) => (e.preventDefault(), send())}>
-      <Input label="Or pair by email" value={email} onInput={(v) => (setEmail(v), setSent(false), setError(undefined))} error={error} />
+      <Input label="Your account's email address" value={email} onInput={(v) => (setEmail(v), setSent(false), setError(undefined))} error={error} />
       <Button disabledReason={valid ? undefined : "Enter your account's email address"} onClick={send}>
         {sending ? "Sending..." : "Email me a link"}
       </Button>
@@ -267,7 +289,7 @@ export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void
           <section key={i} class="remote-email-desktop">
             <h2>{d.name}</h2>
             {d.state.step === "pairing" && <p class="muted">Pairing...</p>}
-            {d.state.step === "failed" && <p>{desktopFailedText}</p>}
+            {d.state.step === "failed" && <p>{d.state.reason === "full" ? desktopFullText : desktopFailedText}</p>}
             {d.state.step === "known" && <p class="muted">Already paired with this device.</p>}
             {d.state.step === "done" && d.state.sameName && <Banner tone="warning" title={sameNameText(d.name)} />}
             {d.state.step === "done" && <SafetyCode code={d.state.code} />}
@@ -294,15 +316,19 @@ export const noEmailDesktopsText =
   "No desktop on this account allows pairing by email right now. Turn it on at the computer under Settings > Devices, or run flockdeck remote email-pairing on there.";
 
 const desktopFailedText = "This desktop did not pair. Ask for a new link, or pair with the link from flockdeck remote pair.";
+const desktopFullText = "This desktop has the most devices it can pair. Remove one in Settings > Devices on the desktop, then ask for a new link.";
 
 /** The line under the landing page's title: what the page is for. */
 export const landingText = "Use Flockdeck on your desktop from this device. Pair the two once, then open your desktop here.";
 
 /** What the page says with no desktop paired: where the code to scan is. */
-export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Remote and account > Pair a device. Or run flockdeck remote pair there and open the link it prints.";
+export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Devices > Pair a device, with this device's camera.";
+
+/** What Other ways to pair says: when a link or email is the way. */
+export const otherWaysText = "Paste the link that Pair a device or flockdeck remote pair makes on your desktop, or have a link emailed to you if the desktop allows pairing by email.";
 
 /** What the page says once a desktop is paired: how to add another. */
-export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Remote and account > Pair a device, or run flockdeck remote pair there.";
+export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Devices > Pair a device.";
 
 function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
@@ -367,7 +393,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       return page(
         `Waiting to be verified on ${state.machine}`,
         <p>
-          Run <code>flockdeck remote verify</code> there.
+          On {state.machine}, verify it under Settings, Devices, after checking that the safety codes match. Or run <code>flockdeck remote verify</code> there.
         </p>,
         <div class="remote-actions">
           <Button onClick={p.onLeave}>Cancel</Button>
@@ -424,7 +450,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     const trouble = createStore<{ is: Trouble }>({ is: undefined });
     const transport = createClient(
       remoteConnect(remote, machine, (is) => trouble.set({ is })),
-      { backoff: remote.secure.backoff() },
+      { backoff: machineBackoff(remote.secure.backoff(), () => trouble.get().is) },
     );
     return { trouble, app: new Controller(transport, localStorage, viewportOf(window), machine.name) };
   }, [machine.id]);
@@ -464,7 +490,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
     : is === "pending"
-      ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
+      ? [`Waiting to be verified on ${name}`, "Verify it there under Settings, Devices, or run flockdeck remote verify."]
       : is || conn.status === "disconnected"
         ? unreachableText(name, undefined, is)
         : [`Connecting to ${name}...`, ""];
@@ -493,18 +519,19 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <div class="remote-actions">
         {!stop && retryHelps(is) && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-        {(stop || is === "refused") && (
-          // Its stored keys name a machine that has changed, or it turned this device away.
+        {stop && (
+          // Its stored keys name a machine that has changed.
           <Button variant="danger" onClick={forget}>
             Forget this machine
           </Button>
         )}
         <Button onClick={leave}>{stop ? "Choose another machine" : conn.status === "connecting" ? "Cancel" : "Back"}</Button>
+        <ForgetMachine machine={name} trouble={is} forget={forget} />
       </div>
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "refused" || is === "refused_long" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
   if (!everConnected && !plain)
     return (
       <>
@@ -517,9 +544,31 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <RemoteContext.Provider value={{ machineId: machine.id, leave, forget, trouble: is, granting: grant }}>
         <Adaptive />
         {/* Over the window, so unsaved text stays held beneath. */}
-        {stop && <div class="remote-over">{screen}</div>}
+        {stop && <Over label={title}>{screen}</Over>}
         {ask}
       </RemoteContext.Provider>
     </App.Provider>
+  );
+}
+
+/**
+ * A screen over the live window, as a modal alert: what is under it is inert,
+ * so neither Tab nor a screen reader reaches it, and the focus starts on the
+ * first of its buttons.
+ */
+export function Over(p: { label: string; children: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const under: Element[] = [];
+    for (let at = el.previousElementSibling; at; at = at.previousElementSibling) if (!at.hasAttribute("inert")) under.push(at);
+    for (const u of under) u.setAttribute("inert", "");
+    [...el.querySelectorAll<HTMLElement>(focusable)].find(usable)?.focus();
+    return () => under.forEach((u) => u.removeAttribute("inert"));
+  }, []);
+  return (
+    <div ref={ref} class="remote-over" role="alertdialog" aria-modal="true" aria-label={p.label}>
+      {p.children}
+    </div>
   );
 }

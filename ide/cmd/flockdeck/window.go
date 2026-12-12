@@ -37,6 +37,11 @@ func fetchApp(ctx context.Context) int {
 	if err != nil {
 		return 1
 	}
+	// Beside the program a link points to, where the updater puts the window
+	// too.
+	if real, err := filepath.EvalSymlinks(self); err == nil {
+		self = real
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	u := update.New(update.Options{Dir: windowDir(dir), Current: version, Exe: self})

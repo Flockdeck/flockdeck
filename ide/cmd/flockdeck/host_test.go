@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -139,6 +140,15 @@ func (c *testClient) read() {
 // and waits for its response.
 func (c *testClient) request(t *testing.T, method string, params any, have string) proto.Response {
 	t.Helper()
+	r, err := c.send(method, params, have)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// send is request for any goroutine: what fails is returned.
+func (c *testClient) send(method string, params any, have string) (proto.Response, error) {
 	raw, _ := json.Marshal(params)
 	ch := make(chan proto.Response, 1)
 	c.mu.Lock()
@@ -149,18 +159,17 @@ func (c *testClient) request(t *testing.T, method string, params any, have strin
 	b, _ := json.Marshal(proto.Request{ID: id, Method: method, Params: raw, Have: have})
 	f, _ := proto.Frame{Type: proto.FrameControl, Payload: b}.Encode()
 	if err := c.ws.Write(c.ctx, websocket.MessageBinary, f); err != nil {
-		t.Fatal(err)
+		return proto.Response{}, err
 	}
 	select {
 	case r := <-ch:
 		if r.Error != nil {
-			t.Fatalf("%s: %v", method, r.Error)
+			return r, fmt.Errorf("%s: %v", method, r.Error)
 		}
-		return r
+		return r, nil
 	case <-time.After(2 * time.Minute):
-		t.Fatalf("%s: no answer", method)
+		return proto.Response{}, fmt.Errorf("%s: no answer", method)
 	}
-	return proto.Response{}
 }
 
 func (c *testClient) call(t *testing.T, method string, params, result any) {

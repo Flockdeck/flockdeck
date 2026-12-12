@@ -6,6 +6,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { readAll } from "../net/transport.ts";
 import { Row } from "./Row.tsx";
 import { saveFile } from "./download.ts";
+import { CheckComputer } from "./Doctor.tsx";
 
 export const docs = "https://docs.flockdeck.ai";
 
@@ -61,6 +62,11 @@ export function Help() {
           Open help
         </a>
       </Row>
+      <Row label="What's new" help="The release notes of the version this computer runs">
+        <Button small onClick={() => app.showWhatsNew()}>
+          Open
+        </Button>
+      </Row>
       <Row label="Host log">
         <Button small onClick={() => app.open({ kind: "log" })}>
           Open
@@ -74,6 +80,7 @@ export function Help() {
       ) : (
         <p class="muted">{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "The log is empty"}</p>
       )}
+      <CheckComputer />
       <p>
         <a href={docs + "/install"} target="_blank" rel="noreferrer">
           Install Flockdeck on another machine

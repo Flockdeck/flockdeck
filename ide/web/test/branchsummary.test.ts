@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -26,7 +26,7 @@ function setup() {
 
 test("from a session's menu, its branch's commits, files and checks open in a tab, a step from its diff", { timeout: 20000 }, async (t) => {
   const { host, p, s } = setup();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions);
   app.store.set({ projectId: p.id });
@@ -38,7 +38,7 @@ test("from a session's menu, its branch's commits, files and checks open in a ta
   assert.match(text(), /2 commits on side that main does not have/);
   assert.match(text(), /Read\\u\{202e\} the field/);
   assert.match(text(), /src\/field\.ts\+12 −3/);
-  await settled(() => button(view.root, "Branch diff").click());
+  await settled(() => button(view.root, "Review").click());
   assert.equal(app.state.checkout, checkout);
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "review" && x.checkout === checkout)));
 });
@@ -46,12 +46,12 @@ test("from a session's menu, its branch's commits, files and checks open in a ta
 test("on the phone, a session row's Branch shows the same summary, and Review goes to that folder's review", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const { host } = setup();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
-  await until(() => !!view.root.querySelector('[aria-label="What Fixes did on its branch"]'));
-  await settled(() => (view.root.querySelector('[aria-label="What Fixes did on its branch"]') as HTMLButtonElement).click());
+  await until(() => !!view.root.querySelector('[aria-label="Branch: what Fixes did"]'));
+  await settled(() => (view.root.querySelector('[aria-label="Branch: what Fixes did"]') as HTMLButtonElement).click());
   await until(() => /2 commits on side/.test(view.root.textContent!));
   assert.equal(view.root.querySelector("h1")?.textContent, "Fixes on its branch");
   // Its sections are the next level down from the screen's title, with none skipped.
@@ -61,11 +61,31 @@ test("on the phone, a session row's Branch shows the same summary, and Review go
   assert.equal(app.state.checkout, checkout);
 });
 
+test("on the phone, Show diff beside a file it edited opens Review on that file's diff", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\n", "b.txt": "two\n" });
+  host.addSession(p.id, "Fixes", { filesTouched: ["b.txt"] });
+  host.changes.set(p.id, []);
+  host.changes.get(p.id)!.push({ path: "a.txt", index: " ", worktree: "M", conflict: false }, { path: "b.txt", index: " ", worktree: "M", conflict: false });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('[aria-label="Branch: what Fixes did"]'));
+  await settled(() => (view.root.querySelector('[aria-label="Branch: what Fixes did"]') as HTMLButtonElement).click());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show diff"));
+  await settled(() => button(view.root, "Show diff").click());
+  await until(() => view.root.querySelectorAll(".phone-change").length === 2);
+  const expanded = [...view.root.querySelectorAll<HTMLElement>(".phone-change button[aria-expanded]")].map((b) => [b.querySelector("b")!.textContent, b.getAttribute("aria-expanded")]);
+  assert.deepEqual(expanded, [["a.txt", "false"], ["b.txt", "true"]]);
+});
+
 test("a summary of a session in another project reads again when that project's own branch moves", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const open = host.addProject("orchard", "/work/orchard");
   const other = host.addProject("grove", "/work/grove");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.projects);
   app.store.set({ projectId: open.id });
@@ -76,4 +96,20 @@ test("a summary of a session in another project reads again when that project's 
   // A commit on grove's own branch, named by its folder: what the branch merges into moved.
   host.emit("vcs.changed", { projectId: other.id, checkout: "/work/grove" });
   await until(() => reads() === 2);
+});
+
+test("a session on its own worktree has Review its branch and Merge its branch in its menu; one in the project folder has neither", { timeout: 20000 }, async (t) => {
+  const { host, p, s } = setup();
+  const shared = host.addSession(p.id, "Docs", { checkout: "/work/orchard" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects && (app.state.sessions?.length ?? 0) === 2);
+  const menuOf = (id: string) => sessionMenu(app, app.state.sessions!.find((x) => x.id === id)!);
+  const labels = (id: string) => menuOf(id).map((m) => m.label);
+  assert.ok(!labels(shared.id).includes("Review its branch") && !labels(shared.id).includes("Merge its branch..."));
+  await settled(() => menuOf(s.id).find((m) => m.label === "Merge its branch...")!.run());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "merge" && x.checkout === checkout)));
+  await settled(() => menuOf(s.id).find((m) => m.label === "Review its branch")!.run());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "review" && x.checkout === checkout)));
+  assert.equal(app.state.checkout, checkout);
 });

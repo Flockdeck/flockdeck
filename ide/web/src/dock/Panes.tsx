@@ -5,28 +5,26 @@
 import { Fragment } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Splitter, ToolHeader } from "../app/bits.tsx";
+import { Splitter } from "../app/bits.tsx";
+import { ToolHeader } from "./ToolHeader.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { activeTab, fitGroups, groupsAllowed, isSmall } from "../app/layout.ts";
 import { createStore, useStore } from "../app/store.ts";
 import { ChangesTool } from "../changes/Changes.tsx";
-import { DebugDock } from "../debug/DebugDock.tsx";
 import { ResultsDock } from "../editor/lsp/Results.tsx";
 import { FileTree } from "../files/Tree.tsx";
-import { ReviewTool } from "../review/Review.tsx";
 import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
-import { StructureTool } from "../structure/Structure.tsx";
-import { TeamTool } from "../team/TeamTab.tsx";
 import { Dock } from "../term/TerminalView.tsx";
-import { TestsDock } from "../testing/TestsDock.tsx";
 import { Trees } from "../trees/Trees.tsx";
-import { ReplaceTab, RunsTab, SettingsTab } from "../app/views.ts";
+import { DebugDock, ReplaceTab, ReviewTool, RunsTab, SettingsTab, StructureTool, TeamTool, TestsDock } from "../app/views.ts";
 import { SearchPane } from "../search/CommandBox.tsx";
 import { PaneHosts } from "./hosts.ts";
 import { dropBox, dropPlace, floatRect, occupant, paneNames, placeLabel, samePlace, type Area, type Box, type PaneId, type Place, type Rect } from "./model.ts";
 import { paneOfTab } from "./tabs.ts";
 import { moveAndFocus, PaneContext } from "./Options.tsx";
+import { floatKeys, floatSaid, keyedRect, stopFloatKeys } from "./floatKeys.ts";
+import { Status } from "../controls/index.ts";
 import "./panes.css";
 
 // The tool windows' widths in px until dragged, as before panes could move.
@@ -265,9 +263,12 @@ function Float({ pane }: { pane: PaneId }) {
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
   };
+  const keyed = useKeyedFloat(pane, saved, setMoving);
   return (
     <div
-      class="pane-float"
+      ref={keyed.box}
+      tabIndex={-1}
+      class={keyed.on ? "pane-float is-keyed" : "pane-float"}
       role="region"
       aria-label={`${paneNames[pane]}, floating`}
       style={{ left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }}
@@ -275,8 +276,66 @@ function Float({ pane }: { pane: PaneId }) {
     >
       <PaneSlot pane={pane} />
       <div class="pane-float-size" aria-hidden="true" onPointerDown={(e) => grab(e, "size")} />
+      <Status text={keyed.said} />
     </div>
   );
+}
+
+/**
+ * Moving or sizing a floating pane from the keyboard, once its menu's Move or
+ * Resize starts it: the arrows step the rect drawn, Enter saves it, and Esc,
+ * or the focus leaving the pane, puts it back. Each step is said.
+ */
+function useKeyedFloat(pane: PaneId, saved: Rect, draw: (r: Rect | undefined) => void) {
+  const app = useApp();
+  const mode = useStore(floatKeys);
+  const how = mode.pane === pane ? mode.how : undefined;
+  const box = useRef<HTMLDivElement>(null);
+  const [said, setSaid] = useState<string>();
+  useEffect(() => {
+    if (!how) return;
+    const el = box.current!;
+    // What had the focus, the Options button as a rule, gets it back.
+    const back = document.activeElement as HTMLElement | null;
+    let r = saved;
+    el.focus();
+    setSaid(floatSaid(paneNames[pane], r, how, true));
+    const end = (keep: boolean) => {
+      removeEventListener("keydown", key, true);
+      el.removeEventListener("focusout", left);
+      if (keep) app.setPaneFloat(pane, r);
+      draw(undefined);
+      setSaid(keep ? `${paneNames[pane]} ${how === "move" ? "moved" : "resized"}.` : `${paneNames[pane]} put back.`);
+      stopFloatKeys();
+      // The pane keeps the focus while in the mode, so it is handed back
+      // here, once the pane is drawn where it was saved.
+      requestAnimationFrame(() => (back?.isConnected && back !== el && back !== document.body ? back : el.querySelector<HTMLElement>(".pane-options"))?.focus());
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        return end(e.key === "Enter");
+      }
+      const next = keyedRect(r, e.key, e.shiftKey, how, { w: innerWidth, h: innerHeight });
+      if (!next) return;
+      e.preventDefault();
+      e.stopPropagation();
+      r = next;
+      draw(r);
+      setSaid(floatSaid(paneNames[pane], r, how, false));
+    };
+    const left = (e: FocusEvent) => {
+      if (!el.contains(e.relatedTarget as Node | null)) end(false);
+    };
+    addEventListener("keydown", key, true);
+    el.addEventListener("focusout", left);
+    return () => {
+      removeEventListener("keydown", key, true);
+      el.removeEventListener("focusout", left);
+    };
+  }, [how]);
+  return { box, on: !!how, said };
 }
 
 /* Dragging */

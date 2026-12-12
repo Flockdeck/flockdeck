@@ -9,7 +9,9 @@
 # it into a directory the user owns, which matters later: the application
 # updates itself in place, and it should never need a password to do it. A
 # release carries two programs, flockdeck (the host) and flockdeck-app (the
-# window), and both go in ~/.local/bin, on Linux and on macOS.
+# window). On Linux both go in ~/.local/bin. On macOS they come inside
+# Flockdeck.app, which goes in ~/Applications, and ~/.local/bin/flockdeck is
+# a link to the host inside it.
 #
 # With that pinned release checked and installed, if a newer one has been
 # published since this script's own site was generated -- dl.flockdeck.ai's
@@ -31,7 +33,8 @@
 #                          exactly as installed: set this to stay off the
 #                          latest. FLOCKDECK_UPDATE=off where Flockdeck runs
 #                          also keeps it from updating itself later.
-#   FLOCKDECK_INSTALL_DIR  where the programs go; ~/.local/bin by default
+#   FLOCKDECK_INSTALL_DIR  where the programs go, or on macOS the link to the
+#                          host; ~/.local/bin by default
 #   FLOCKDECK_DOWNLOAD     a mirror to fetch the release files from instead,
 #                          laid out as <mirror>/<version>/<file>. Also skips
 #                          moving to the latest, which a mirror may not carry.
@@ -205,6 +208,39 @@ download() {
 	[ -n "$pinned" ] || fetch "$1/$version/checksums.txt" "$tmp/checksums.txt"
 }
 
+# install_bundle puts Flockdeck.app, unpacked in $tmp, in ~/Applications, and
+# links $exe to the host inside it. macOS gives notifications, the dock badge
+# and the menu-bar icon only to an app bundle, and the window starts the host
+# beside it there. The new bundle is copied beside the old one and then
+# swapped in, so a copy that is running keeps its files.
+install_bundle() {
+	[ -n "${HOME:-}" ] || die "HOME is not set; Flockdeck.app goes in ~/Applications"
+	apps="$(trim_slashes "$HOME")"
+	apps="${apps%/}/Applications"
+	app="$apps/Flockdeck.app"
+	mkdir -p "$apps" || die "could not create $apps"
+	rm -rf "$apps/.Flockdeck.app.new" "$apps/.Flockdeck.app.old"
+	cp -R "$tmp/Flockdeck.app" "$apps/.Flockdeck.app.new" ||
+		{ rm -rf "$apps/.Flockdeck.app.new"; die "could not write $app"; }
+	if [ -e "$app" ]; then
+		mv "$app" "$apps/.Flockdeck.app.old" || die "could not replace $app"
+	fi
+	if ! mv "$apps/.Flockdeck.app.new" "$app"; then
+		[ -e "$apps/.Flockdeck.app.old" ] && mv "$apps/.Flockdeck.app.old" "$app"
+		die "could not write $app"
+	fi
+	rm -rf "$apps/.Flockdeck.app.old"
+	say "installed $version to $app"
+	rm -f "$dir/.flockdeck.new"
+	ln -s "$app/Contents/MacOS/flockdeck" "$dir/.flockdeck.new" &&
+		mv -f "$dir/.flockdeck.new" "$exe" ||
+		{ rm -f "$dir/.flockdeck.new"; die "could not write $exe"; }
+	# A window an earlier install put beside the link would be found before
+	# the one in the bundle.
+	rm -f "$dir/flockdeck-app"
+	say "linked $exe to the host inside it"
+}
+
 main() {
 	os=$(detect_os)
 	arch=$(detect_arch "$os")
@@ -278,26 +314,38 @@ main() {
 	got=$(sha256 "$tmp/$archive")
 	[ "$got" = "$want" ] || die "$archive does not match its published checksum; nothing was installed"
 
-	tar -xzf "$tmp/$archive" -C "$tmp" flockdeck || die "could not unpack $archive"
-	# The host runs without the window, in the browser.
-	tar -xzf "$tmp/$archive" -C "$tmp" flockdeck-app 2>/dev/null || true
+	# A macOS release from v1.0.14 holds Flockdeck.app; one before it, and
+	# every other system's, holds the programs at the top.
+	bundle=
+	if [ "$os" = darwin ] && tar -xzf "$tmp/$archive" -C "$tmp" Flockdeck.app 2>/dev/null &&
+		[ -f "$tmp/Flockdeck.app/Contents/MacOS/flockdeck" ]; then
+		bundle=1
+	else
+		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck || die "could not unpack $archive"
+		# The host runs without the window, in the browser.
+		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck-app 2>/dev/null || true
+	fi
 
 	mkdir -p "$dir" || die "could not create $dir"
 	# Explicit, not left to the caller's umask: a permissive umask would
 	# otherwise leave this group- or world-writable, and it holds a program
 	# that updates and runs itself with this user's own privileges.
 	chmod 755 "$dir" || die "could not set permissions on $dir"
-	# Written beside the destination and renamed over it: a copy that is
-	# running keeps its old file, and nothing ever runs half a binary.
-	cp "$tmp/flockdeck" "$dir/.flockdeck.new" &&
-		chmod 755 "$dir/.flockdeck.new" &&
-		mv -f "$dir/.flockdeck.new" "$dir/flockdeck" ||
-		{ rm -f "$dir/.flockdeck.new"; die "could not write $dir/flockdeck"; }
 	exe="$dir/flockdeck"
-	say "installed $version to $exe"
+	if [ -n "$bundle" ]; then
+		install_bundle
+	else
+		# Written beside the destination and renamed over it: a copy that is
+		# running keeps its old file, and nothing ever runs half a binary.
+		cp "$tmp/flockdeck" "$dir/.flockdeck.new" &&
+			chmod 755 "$dir/.flockdeck.new" &&
+			mv -f "$dir/.flockdeck.new" "$exe" ||
+			{ rm -f "$dir/.flockdeck.new"; die "could not write $exe"; }
+		say "installed $version to $exe"
+	fi
 	# The window is put beside the host, the same way: `flockdeck` with
 	# no command opens it from there.
-	if [ -f "$tmp/flockdeck-app" ]; then
+	if [ -z "$bundle" ] && [ -f "$tmp/flockdeck-app" ]; then
 		cp "$tmp/flockdeck-app" "$dir/.flockdeck-app.new" &&
 			chmod 755 "$dir/.flockdeck-app.new" &&
 			mv -f "$dir/.flockdeck-app.new" "$dir/flockdeck-app" ||

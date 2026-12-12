@@ -4,6 +4,7 @@
 // current file is in, or the one picked in Changes.
 import type { Repo } from "../../../proto/ts/proto.ts";
 import { visible } from "../app/text.ts";
+import { isScratch } from "../scratch/model.ts";
 
 /** A folder spelled one way: forward slashes, no slash at the end, in one case, as Windows compares them. */
 export const folderKey = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
@@ -49,6 +50,7 @@ export interface GitFile {
  * the rest of the path. A file in no repository has none.
  */
 export function gitFile(repos: readonly Repo[] | undefined, root: string, checkout: string, path: string): GitFile | undefined {
+  if (isScratch(checkout)) return undefined;
   if (checkout || !severalRepos(repos)) return { checkout, path };
   const r = repoOfPath(repos, path);
   return r && { checkout: repoFolder(root, r.path), path: path === r.path ? "" : path.slice(r.path.length + 1) };

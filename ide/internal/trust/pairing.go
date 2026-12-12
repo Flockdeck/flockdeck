@@ -36,11 +36,12 @@ var (
 
 // link is the one open pairing link (section 5.1).
 type link struct {
-	secret  []byte
-	expires time.Time
-	by      string // Shell or the device that made it
-	used    bool
-	wrong   int
+	secret     []byte
+	rendezvous string // its hash, as the relay was given it
+	expires    time.Time
+	by         string // Shell or the device that made it
+	used       bool
+	wrong      int
 }
 
 func (l *link) open(now time.Time) bool { return l != nil && !l.used && now.Before(l.expires) }
@@ -79,6 +80,17 @@ func (s *Store) Pairing() (time.Time, bool) {
 	return s.link.expires, true
 }
 
+// Rendezvous is the open link's rendezvous hash and when it ends, for opening
+// it again on a relay that restarted.
+func (s *Store) Rendezvous() (hash string, expires time.Time, open bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.link.open(s.now()) {
+		return "", time.Time{}, false
+	}
+	return s.link.rendezvous, s.link.expires, true
+}
+
 // StartPairing makes a link, cancelling the previous one and removing every
 // pending device. origin is the client's, built in or set by whoever runs it,
 // never taken from the relay.
@@ -109,7 +121,7 @@ func (s *Store) StartPairing(ctx context.Context, origin string, host secure.Fin
 		closing = append(closing, s.removeLocked(d)...)
 		removed = true
 	}
-	l := &link{secret: secret, expires: s.now().Add(s.o.LinkTTL), by: by}
+	l := &link{secret: secret, rendezvous: hashOf(rendezvous), expires: s.now().Add(s.o.LinkTTL), by: by}
 	s.link = l
 	var err error
 	if removed {
@@ -126,7 +138,7 @@ func (s *Store) StartPairing(ctx context.Context, origin string, host secure.Fin
 				s.o.Log.Printf("trust: relay routes: %v", rerr)
 			}
 		}
-		err = r.OpenRendezvous(rctx, hashOf(rendezvous), s.o.LinkTTL)
+		err = r.OpenRendezvous(rctx, l.rendezvous, s.o.LinkTTL)
 	}
 	if err != nil {
 		s.mu.Lock()
@@ -264,6 +276,10 @@ type pairRequest struct {
 		Passkey *Passkey `json:"passkey,omitempty"`
 	} `json:"pair,omitempty"`
 	Abort string `json:"abort,omitempty"`
+	// Listed is, in a pairing by email only, the fingerprint of the key a
+	// device with a pin for this machine pinned, asking whether it is still
+	// listed (section 5.7).
+	Listed string `json:"listed,omitempty"`
 }
 
 type pendingReply struct {

@@ -6,12 +6,12 @@
   border: 1.5px solid var(--btn);
   border-radius: var(--r);
   background: transparent;
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   white-space: nowrap;
   cursor: pointer;
 }
 .btn-small {
-  padding: 0 8px;
+  padding: 0 var(--s-8);
 }
 .btn-primary {
   background: var(--on-primary-bg);
@@ -40,12 +40,12 @@
   padding: 0;
   border: 0;
   color: var(--lk);
-  font-weight: 400;
+  font-weight: var(--fw-normal);
   text-decoration: underline;
 }
 .btn-link:hover:not([aria-disabled="true"]) {
   filter: none;
-  color: #ffffff;
+  color: var(--tx-hi);
 }
 .btn-link[aria-disabled="true"] {
   text-decoration: none;
@@ -58,10 +58,10 @@
 }
 .field-label {
   font-size: var(--fs-label);
-  font-weight: 600;
+  font-weight: var(--fw-label);
 }
 .input {
-  min-height: 26px;
+  min-height: var(--h-control);
   padding: var(--s-2) var(--s-8);
   background: var(--ed);
   border: 1px solid var(--ctl);
@@ -89,7 +89,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-6);
-  height: 26px;
+  height: var(--h-control);
   padding: 0 9px;
   background: var(--bg);
   border: 1px solid var(--ln);
@@ -112,8 +112,8 @@
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--stripe-btn);
+  height: var(--stripe-btn);
   padding: 0;
   border: 0;
   border-radius: var(--r-stripe);
@@ -123,11 +123,11 @@
 }
 .stripe:hover:enabled {
   background: var(--hov-stripe);
-  color: #ffffff;
+  color: var(--tx-hi);
 }
 .stripe[aria-pressed="true"] {
   background: var(--sel);
-  color: #ffffff;
+  color: var(--tx-hi);
 }
 .stripe:disabled {
   opacity: 0.5;
@@ -156,7 +156,7 @@
   cursor: pointer;
 }
 .row:focus-visible {
-  outline-offset: -2px;
+  outline-offset: var(--ring-inset);
 }
 .row:hover:enabled {
   background: var(--hov);
@@ -186,14 +186,14 @@
   flex-direction: column;
   align-items: stretch;
   gap: 0;
-  padding: 5px 10px;
+  padding: 5px var(--s-10);
 }
 .list-row.is-selected,
 .list-row.is-selected:hover:enabled {
   background: var(--itemon);
 }
 .list-title {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .list-title,
 .list-line {
@@ -243,13 +243,22 @@
   cursor: pointer;
 }
 .tab button:focus-visible {
-  outline-offset: -2px;
+  outline-offset: var(--ring-inset);
 }
 .tab button:hover,
 .tab [aria-selected="true"] {
-  color: #ffffff;
+  color: var(--tx-hi);
 }
 
+/* A switch with a line under it on what it does, set in under the label. */
+.switch-field {
+  display: flex;
+  flex-direction: column;
+}
+.switch-field > .hint {
+  margin-left: calc(28px + var(--s-8));
+  font-size: var(--fs-2);
+}
 .switch,
 .check {
   display: inline-flex;
@@ -291,7 +300,7 @@
   box-shadow: inset 0 0 0 2px var(--ed);
 }
 .check input:hover:enabled {
-  border-color: #ffffff;
+  border-color: var(--tx-hi);
 }
 .switch:has(:disabled),
 .check:has(:disabled) {
@@ -306,7 +315,7 @@
 }
 .seg button {
   min-height: var(--target);
-  padding: 2px 9px;
+  padding: var(--s-2) 9px;
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -318,7 +327,7 @@
 .seg [aria-pressed="true"]:hover:enabled {
   background: var(--bl);
   color: var(--on-bl);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .seg button:disabled {
   color: var(--mu);
@@ -341,7 +350,7 @@
   border-left-color: var(--bad);
 }
 .banner-title {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 /* The message takes a line of its own before it is squeezed beside the title. */
 .banner > .grow {
@@ -351,7 +360,7 @@
 
 .card {
   margin: var(--s-8);
-  padding: 9px 10px;
+  padding: 9px var(--s-10);
   background: var(--pn);
   border: 1px solid var(--ln);
   border-radius: var(--r);
@@ -378,7 +387,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-10);
-  width: min(520px, 100vw - 32px);
+  width: min(var(--w-dialog), 100vw - 32px);
   max-height: 70vh;
   overflow: auto;
   padding: var(--s-14);
@@ -386,6 +395,9 @@
   border: 1px solid var(--pop);
   border-radius: var(--r-pop);
   box-shadow: var(--shadow-pop);
+}
+.dialog-wide {
+  width: min(var(--w-dialog-wide), 100vw - 24px);
 }
 .dialog h2 {
   margin: 0;
@@ -452,7 +464,7 @@
   display: flex;
   align-items: center;
   gap: var(--s-8);
-  min-height: var(--target, 26px);
+  min-height: var(--target, var(--h-control));
 }
 .repo-group-head .list-line {
   flex: 1;

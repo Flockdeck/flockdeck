@@ -30,9 +30,11 @@ type searchEntry struct {
 }
 
 // part is the text under one heading of a page, before it knows which page
-// it is in.
+// it is in. level is the heading's level, 2 for a section of the page; the
+// text before the first heading has none.
 type part struct {
 	heading, anchor, text string
+	level                 int
 }
 
 // indexedLevels are the headings a page is cut into parts at. A deeper
@@ -58,7 +60,7 @@ func pageParts(doc ast.Node, src []byte) []part {
 				flush()
 				id, _ := h.AttributeString("id")
 				anchor, _ := id.([]byte)
-				parts = append(parts, part{heading: oneLine(plainWords(h, src)), anchor: string(anchor)})
+				parts = append(parts, part{heading: oneLine(plainWords(h, src)), anchor: string(anchor), level: h.Level})
 				continue
 			}
 		}

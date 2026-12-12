@@ -23,8 +23,9 @@ export class HostSettings {
   }
 
   #show(settings: Settings): void {
-    this.#w.store.set({ settings });
+    // On the page first, for what reads it as the settings change, such as a terminal's colours.
     globalThis.document?.documentElement.style.setProperty("--bl", settings.accent);
+    this.#w.store.set({ settings });
   }
 
   /** The host sent its settings. */

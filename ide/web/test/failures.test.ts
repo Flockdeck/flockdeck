@@ -1,7 +1,7 @@
 // What the window does when a call or a handler fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError, type HostStream, type Transport } from "../src/net/transport.ts";
@@ -22,7 +22,7 @@ async function window(...methods: string[]) {
     called.push(m);
     return failing.has(m) ? Promise.reject(new HostError("internal", `${String(m)} broke`)) : call(m, p);
   }) as Transport["call"];
-  const app = new Controller(transport);
+  const app = deskController(transport);
   await settle();
   return { host, project, app, failing, called, settle };
 }

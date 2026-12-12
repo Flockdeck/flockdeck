@@ -144,6 +144,9 @@ func copyFile(root *os.Root, from, to string, c copied) error {
 	if fi, err := in.Stat(); err != nil || !fi.Mode().IsRegular() {
 		return errNotPlain(filepath.ToSlash(from))
 	}
+	if isStateFile(in) {
+		return errProtected
+	}
 	out, err := root.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, c.mode)
 	if err != nil {
 		return err

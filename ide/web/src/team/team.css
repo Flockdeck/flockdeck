@@ -18,7 +18,7 @@
   gap: var(--s-8);
 }
 .team-start .field-label {
-  font-weight: 400;
+  font-weight: var(--fw-normal);
   color: var(--mu);
 }
 .team-node {
@@ -40,12 +40,24 @@
   flex-direction: column;
 }
 .team-branch {
-  margin-left: 20px;
+  margin-left: var(--s-20);
   padding-left: 22px;
   border-left: 2px solid var(--sel);
 }
+.team-summary {
+  margin: 0;
+  padding: var(--s-6) var(--s-10) 0;
+}
+.team-graph .team-summary {
+  padding: 0;
+}
+.team-fold {
+  min-height: var(--h-row);
+  border-style: dashed;
+  background: none;
+}
 .team-line {
-  min-height: 28px;
+  min-height: var(--h-row);
   padding-right: var(--s-8);
 }
 .team-result {

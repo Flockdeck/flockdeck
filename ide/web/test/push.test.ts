@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { memoryStorage } from "../src/app/storage.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { watchPush } from "../src/notify/usePush.ts";
@@ -208,9 +208,23 @@ test("the phone takes the push mark out of the address, and opens the one sessio
   assert.equal(takePushTap({ pathname: "/", search: "", hash: "" }, (u) => urls.push(u)), false);
   assert.deepEqual(urls, ["/#k", "/?fake=1"]);
   const s = (id: string, state: Session["state"]) => ({ id, state }) as Session;
-  assert.equal(tapTarget([s("a", "working"), s("b", "waiting")]), "b");
+  assert.deepEqual(tapTarget([s("a", "working"), s("b", "waiting")]), { kind: "session", sessionId: "b" });
   assert.equal(tapTarget([s("a", "waiting"), s("b", "waiting")]), undefined);
   assert.equal(tapTarget([]), undefined);
+});
+
+test("with nothing waiting, a tap opens the helper that just finished on its branch, or the team for several", () => {
+  const now = Date.parse("2026-12-12T10:00:00Z");
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const s = (id: string, state: Session["state"], extra: Partial<Session> = {}) => ({ id, state, stateSince: ago(1), ...extra }) as Session;
+  const fix = s("fix", "finished", { parentId: "lead" });
+  const docs = s("docs", "finished", { parentId: "lead", stateSince: ago(3) });
+  const old = s("old", "finished", { parentId: "lead", stateSince: ago(60) });
+  assert.deepEqual(tapTarget([s("lead", "working"), fix, old], now), { kind: "branch", sessionId: "fix" });
+  assert.deepEqual(tapTarget([s("lead", "working"), fix, docs, old], now), { kind: "team" });
+  // A session waiting comes first, and a helper finished long ago is no news.
+  assert.deepEqual(tapTarget([fix, s("ask", "waiting")], now), { kind: "session", sessionId: "ask" });
+  assert.equal(tapTarget([old, s("lead", "finished")], now), undefined);
 });
 
 test("a tap names the machine whose worker showed it, and a window acts only on its own machine's", () => {
@@ -240,7 +254,7 @@ test("a remote window clears its machine's notifications once nothing there wait
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   host.push = { key: vapid, self: "d1", devices: [{ id: "d1", name: "phone", kinds: { waiting: true, finished: false, error: true } }] };
-  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage());
+  const app = deskController(createClient(host.connect, { backoff: [600] }), memoryStorage());
   app.notifier = { ...app.notifier, permission: () => "granted" };
   const { browser, registrations } = fakeBrowser();
   const page = Object.assign(new EventTarget(), { visibilityState: "hidden" as DocumentVisibilityState });
@@ -263,7 +277,7 @@ test("a window tells the host which sessions it has on screen, and none while th
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
-  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage());
+  const app = deskController(createClient(host.connect, { backoff: [600] }), memoryStorage());
   app.showing = () => [s.id];
   const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
   const stop = reportShowing(app, page as unknown as Document);

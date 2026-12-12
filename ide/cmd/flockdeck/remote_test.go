@@ -37,10 +37,10 @@ func TestRemoteCommandsRefuseClaudeAndPipes(t *testing.T) {
 		}
 	}
 	t.Setenv(term.Marker, "1")
-	if code, out := command(t, "", "pair"); code == 0 || !strings.Contains(out, "IDE terminal") {
+	if code, out := command(t, "", "pair"); code == 0 || !strings.Contains(out, "not shown in Flockdeck's terminals") {
 		t.Error("pair in an IDE terminal:", out)
 	}
-	if code, out := command(t, "", "email-pairing", "on"); code == 0 || !strings.Contains(out, "outside the IDE") {
+	if code, out := command(t, "", "email-pairing", "on"); code == 0 || !strings.Contains(out, "outside Flockdeck") {
 		t.Error("email-pairing on in an IDE terminal:", out)
 	}
 	t.Setenv(term.Marker, "")

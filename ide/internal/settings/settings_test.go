@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -212,5 +213,75 @@ func TestShortcutsAreChangedPerPlatform(t *testing.T) {
 	got, err = s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"files": "Alt+Digit9"}})
 	if err != nil || got.Shortcuts["files"] != "Alt+Digit9" || got.MacShortcuts["files"] != "Mod+Alt+Digit9" {
 		t.Fatalf("other change: %+v %+v %v", got.Shortcuts, got.MacShortcuts, err)
+	}
+}
+
+// Split right's Ctrl+\ (Cmd+\) can be given to another action on either
+// platform; a backslash with Alt or Shift cannot.
+func TestABackslashGoesWithModAlone(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	got, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"commandBox": "Mod+Backslash"}, MacShortcuts: &map[string]string{"commandBox": "Mod+Backslash"}})
+	if err != nil || got.Shortcuts["commandBox"] != "Mod+Backslash" || got.MacShortcuts["commandBox"] != "Mod+Backslash" {
+		t.Fatalf("set %+v %+v, %v", got.Shortcuts, got.MacShortcuts, err)
+	}
+	for _, bad := range []string{"Alt+Backslash", "Mod+Shift+Backslash"} {
+		if _, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"splitRight": bad}}); err == nil {
+			t.Errorf("%s was taken", bad)
+		}
+	}
+}
+
+// The js-debug path is kept trimmed when it is a whole path, and refused
+// when it is relative or holds control characters.
+func TestTheJSDebugPathIsAWholePath(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	whole := filepath.Join(t.TempDir(), "js-debug", "src", "dapDebugServer.js")
+	for _, bad := range []string{"dapDebugServer.js", "js-debug/src/dapDebugServer.js", filepath.Join(filepath.Dir(whole), "a\x1b[2Jb.js"), strings.Repeat("x", proto.MaxSettingsPath+1)} {
+		if _, err := s.Set(proto.SettingsPatch{Debug: &proto.DebugSettings{JSDebug: bad}}); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	got, err := s.Set(proto.SettingsPatch{Debug: &proto.DebugSettings{JSDebug: "  " + whole + " "}})
+	if err != nil || got.Debug.JSDebug != whole {
+		t.Fatalf("set %+v, %v", got.Debug, err)
+	}
+	if got, err := s.Set(proto.SettingsPatch{Debug: &proto.DebugSettings{}}); err != nil || got.Debug.JSDebug != "" {
+		t.Errorf("not cleared: %+v, %v", got.Debug, err)
+	}
+}
+
+// A setting this version took out leaves the file at the next start, with
+// what else the file holds kept as it was; a file without one is not written.
+func TestARemovedSettingIsDroppedFromTheFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	os.WriteFile(path, []byte(`{"settings":{"accent":"#b18cff","terminal":{"fontSize":14,"scrollback":5000,"cursor":"bar","cursorBlink":false,"screenReader":true},"later":{"on":true}}}`), 0o600)
+	s, _ := open(t, dir)
+	if err := s.Tidy(); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	flat := strings.Join(strings.Fields(string(raw)), "")
+	if strings.Contains(flat, "screenReader") {
+		t.Errorf("the removed setting is still there: %s", raw)
+	}
+	for _, want := range []string{`"fontSize":14`, `"cursor":"bar"`, `"later":{"on":true}`, `"accent":"#b18cff"`} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("config.json lost %s: %s", want, raw)
+		}
+	}
+	if got, _ := s.Get(); got.Terminal.FontSize != 14 || got.Accent != "#b18cff" {
+		t.Errorf("settings after the tidy: %+v", got)
+	}
+
+	// Nothing to drop: the file is left alone.
+	before, _ := os.Stat(path)
+	os.Chtimes(path, before.ModTime().Add(-time.Hour), before.ModTime().Add(-time.Hour))
+	before, _ = os.Stat(path)
+	if err := s.Tidy(); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.Stat(path); !after.ModTime().Equal(before.ModTime()) {
+		t.Error("a file with nothing removed was written")
 	}
 }

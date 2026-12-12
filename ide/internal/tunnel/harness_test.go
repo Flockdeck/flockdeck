@@ -37,6 +37,8 @@ type relay struct {
 	routes     map[string]string // routeId -> hash
 	routeSets  int
 	rendezvous string
+	ttlSeconds int // the last rendezvous's
+	opened     int // rendezvous opened
 	waiting    map[string]chan *websocket.Conn
 	next       int
 	seen       bytes.Buffer
@@ -46,7 +48,14 @@ type relay struct {
 	refuseCode string // the error code a refused dial gives, if any
 	registered int
 	noRegister string // why registering is refused, "" to accept
-	asked      string // the last registration's body
+	// acceptOnRegister clears refuse once a registration succeeds: the relay
+	// revoked the old credential and takes the new one.
+	acceptOnRegister bool
+	// revokeOnConnect closes every control connection with 4001 once it is
+	// open: a relay that takes each new credential and then revokes it.
+	revokeOnConnect bool
+	registerCalls   int    // registrations asked for, refused or not
+	asked           string // the last registration's body
 
 	// A relay that wants a verified email (magiclink.go in the relay).
 	needVerified bool
@@ -98,7 +107,8 @@ func newRelay(t *testing.T) *relay {
 		_ = json.NewDecoder(req.Body).Decode(&body)
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.rendezvous = body.Hash
+		r.rendezvous, r.ttlSeconds = body.Hash, body.TTLSeconds
+		r.opened++
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("DELETE /api/ide/v1/host/rendezvous", host(func(w http.ResponseWriter, _ *http.Request) {
@@ -150,6 +160,7 @@ func newRelay(t *testing.T) *relay {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.asked = string(body)
+		r.registerCalls++
 		var asked struct {
 			Join, VerificationCode string
 		}
@@ -166,6 +177,9 @@ func newRelay(t *testing.T) *relay {
 			return
 		}
 		r.registered++
+		if r.acceptOnRegister {
+			r.refuse = 0
+		}
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]string{"token": credential})
 	})
@@ -198,9 +212,13 @@ func (r *relay) handleControl(w http.ResponseWriter, req *http.Request) {
 	old := r.control
 	r.control = ws
 	r.controls++
+	revoke := r.revokeOnConnect
 	r.mu.Unlock()
 	if old != nil {
 		go old.Close(4002, "replaced")
+	}
+	if revoke {
+		go ws.Close(4001, "this desktop is no longer registered with the relay")
 	}
 	for {
 		_, data, err := ws.Read(context.Background())

@@ -115,16 +115,32 @@ func pushedBy(ctx context.Context, dir, remote, target string) (remoteAt, sent s
 	return "", "--remotes=" + remote
 }
 
+// sentBy is pushedBy's revision, for a caller that needs no commit id. Every
+// status of a branch with no upstream asks it, so it is read from the
+// repository's files where they say, and the count takes one run of git, not
+// two.
+func sentBy(ctx context.Context, dir, remote, target string) string {
+	ref := "refs/remotes/" + remote + "/" + target
+	if has, known := gitx.HasRef(dir, ref); known {
+		if has {
+			return ref
+		}
+		return "--remotes=" + remote
+	}
+	_, sent := pushedBy(ctx, dir, remote, target)
+	return sent
+}
+
 // newBranchAhead is, for branch, which has no upstream, how many of its
 // commits a push would send, as the push plan counts them, and whether a push
-// would publish it: false when there is no remote to push it to.
-func newBranchAhead(ctx context.Context, dir, branch string) (int, bool) {
-	remote, ok := gitx.PushRemote(dir, branch)
+// would publish it: false when there is no remote to push it to. remotes are
+// the repository's, as gitx.Remotes lists them.
+func newBranchAhead(ctx context.Context, dir, branch string, remotes []string) (int, bool) {
+	remote, ok := gitx.PushRemoteOf(remotes, branch)
 	if !ok {
 		return 0, false
 	}
-	_, sent := pushedBy(ctx, dir, remote, branch)
-	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--count", "HEAD", "--not", sent, "--")
+	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--count", "HEAD", "--not", sentBy(ctx, dir, remote, branch), "--")
 	if err != nil {
 		return 0, true
 	}

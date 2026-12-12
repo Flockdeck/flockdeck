@@ -32,7 +32,7 @@ const placeNames = { definitions: ["definition", "Definitions"], implementations
 function useProblems() {
   const app = useApp();
   const { projectId = "", checkout } = useAppPick("projectId", "checkout");
-  const { problems, usages, hierarchy, servers } = useStore(app.lsp.store);
+  const { problems, usages, hierarchy, servers } = useStore(app.desk.lsp.store);
   const mine = Object.values(problems)
     .filter((f) => f.ref.projectId === projectId && f.ref.checkout === checkout)
     .sort((a, b) => a.ref.path.localeCompare(b.ref.path));
@@ -50,17 +50,17 @@ export function ResultsDock() {
   return (
     <section class="dock" aria-label="Results">
       <DockHead title={dockView === "usages" ? (named ? named[1] : "Find usages") : dockView === "hierarchy" ? "Hierarchy" : dockView === "todo" ? "TODO" : dockView === "bookmarks" ? "Bookmarks" : "Problems"} hide="Hide results" terminal>
-        <div class="tabs" role="tablist">
+        <div class="tabs" role="tablist" aria-label="Results">
           {usages && (
-            <Tab title={usages.query || (named ? named[1] : "Usages")} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
+            <Tab title={usages.query || (named ? named[1] : "Usages")} selected={dockView === "usages"} id="results-tab-usages" controls="results-panel" focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
           )}
-          {hierarchy && <Tab title="Hierarchy" selected={dockView === "hierarchy"} focusedGroup onSelect={() => app.store.set({ dockView: "hierarchy" })} />}
-          <Tab title={`Problems ${count}`} selected={dockView === "problems"} focusedGroup onSelect={() => app.store.set({ dockView: "problems" })} />
-          <Tab title="TODO" selected={dockView === "todo"} focusedGroup onSelect={() => app.store.set({ dockView: "todo" })} />
-          <Tab title="Bookmarks" selected={dockView === "bookmarks"} focusedGroup onSelect={() => app.store.set({ dockView: "bookmarks" })} />
+          {hierarchy && <Tab title="Hierarchy" selected={dockView === "hierarchy"} id="results-tab-hierarchy" controls="results-panel" focusedGroup onSelect={() => app.store.set({ dockView: "hierarchy" })} />}
+          <Tab title={`Problems ${count}`} selected={dockView === "problems"} id="results-tab-problems" controls="results-panel" focusedGroup onSelect={() => app.store.set({ dockView: "problems" })} />
+          <Tab title="TODO" selected={dockView === "todo"} id="results-tab-todo" controls="results-panel" focusedGroup onSelect={() => app.store.set({ dockView: "todo" })} />
+          <Tab title="Bookmarks" selected={dockView === "bookmarks"} id="results-tab-bookmarks" controls="results-panel" focusedGroup onSelect={() => app.store.set({ dockView: "bookmarks" })} />
         </div>
       </DockHead>
-      <div class="lsp-results">
+      <div class="lsp-results" id="results-panel" role="tabpanel" aria-labelledby={`results-tab-${dockView}`}>
         {dockView === "usages" && usages && (
           <>
             <div>
@@ -87,7 +87,7 @@ export function LanguageStatus() {
   return (
     <>
       {broken.map((s) => (
-        <button key={`${s.server}:${s.projectId}`} type="button" class="status-item is-bad" title={s.message} onClick={() => void app.attempt(() => app.lsp.restart(s))}>
+        <button key={`${s.server}:${s.projectId}`} type="button" class="status-item is-bad" title={s.message} onClick={() => void app.attempt(() => app.desk.lsp.restart(s))}>
           {s.server} stopped. Restart
         </button>
       ))}

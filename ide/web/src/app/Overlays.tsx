@@ -1,33 +1,30 @@
 // Dialogs, the notification and the disconnected dialog.
-import { Fragment } from "preact";
-import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useNewAddress } from "./newAddress.tsx";
-import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
+import { Button, Checkbox, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
 import { useAction } from "./action.ts";
-import { BreakpointDialog } from "../debug/BreakpointDialog.tsx";
 import { copy } from "./bits.tsx";
-import { isMac, useApp, useAppPick } from "./ctx.ts";
+import { useApp, useAppPick } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
 import { useUnsaved } from "../files/held.ts";
 import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
-import { RemoteContext } from "../devices/Remote.tsx";
+import { ForgetMachine, RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural, visible } from "./text.ts";
-import { BranchesDialog, NewFromTemplateDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog } from "./views.ts";
-import { EditsPreview } from "../editor/lsp/Preview.tsx";
+import { BranchesDialog, BreakpointDialog, EditsPreview, HelpDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
 import { OwnerButton } from "./owner.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const action = useAction();
   const { busy, error, setError } = action;
+  const [checked, setChecked] = useState(!!d.check?.on);
   // One confirmation may replace another in the same place.
-  useEffect(() => setError(undefined), [d]);
-  const run = (act: () => Promise<void> = d.run) =>
+  useEffect(() => (setError(undefined), setChecked(!!d.check?.on)), [d]);
+  const run = (act: (checked?: boolean) => Promise<void> = d.run) =>
     action.run(async () => {
-      await act();
+      await act(d.check ? checked : undefined);
       close();
     });
   return (
@@ -63,6 +60,7 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
         </dl>
       )}
       {d.note && <div class="confirm-text muted">{d.note}</div>}
+      {d.check && <Checkbox label={d.check.label} checked={checked} onChange={setChecked} />}
       {error && (
         <ErrorText>
           {error}
@@ -159,18 +157,9 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
   );
 }
 
-const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
-  ["Shift twice", "Files, sessions and actions"],
-  ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed, mac), mac), x.label]),
-  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, or start from New session"],
-  ["Alt+click", "Add a caret, in the editor"],
-  ["Alt+Shift+drag", "Select a column, in the editor"],
-  ...editorKeyList.map((k): [string, string] => [comboLabel(editorKeyOf(k, mac), mac), `${k.label}, in the editor`]),
-];
-
 export function Dialogs() {
   const app = useApp();
-  const { dialog: d, settings } = useAppPick("dialog", "settings");
+  const { dialog: d } = useAppPick("dialog");
   if (!d) return null;
   const close = () => app.closeDialog(d);
   if (d.kind === "confirm") return <Confirm d={d} close={close} />;
@@ -182,26 +171,11 @@ export function Dialogs() {
   if (d.kind === "newTag") return <NewTagDialog spec={d} close={close} />;
   if (d.kind === "newFromTemplate") return <NewFromTemplateDialog spec={d} close={close} />;
   if (d.kind === "rebase") return <RebaseDialog spec={d} close={close} />;
+  if (d.kind === "reset") return <ResetDialog spec={d} close={close} />;
   if (d.kind === "edits") return <EditsPreview d={d} close={close} />;
   if (d.kind === "breakpoint") return <BreakpointDialog d={d} close={close} />;
-  return (
-    <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
-      <Button variant="link" onClick={() => (close(), void app.signIn())}>
-        Sign in to Claude
-      </Button>
-      <Button variant="link" onClick={() => (close(), app.openSettings("help"))}>
-        Help and logs
-      </Button>
-      <dl class="facts">
-        {shortcuts(changedOn(settings), isMac()).map(([k, v]) => (
-          <Fragment key={k + v}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </Fragment>
-        ))}
-      </dl>
-    </Dialog>
-  );
+  if (d.kind === "newScratch") return <NewScratchDialog close={close} />;
+  return <HelpDialog close={close} />;
 }
 
 export function Disconnected() {
@@ -234,12 +208,8 @@ export function Disconnected() {
           )}
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
           {remote?.trouble === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-          {remote?.trouble === "refused" && (
-            <Button variant="danger" onClick={() => remote.forget()}>
-              Forget this machine
-            </Button>
-          )}
           {remote && <Button onClick={() => remote.leave()}>Choose another machine</Button>}
+          {remote && <ForgetMachine machine={app.machine} trouble={remote.trouble} forget={remote.forget} />}
         </>
       }
     >
@@ -258,7 +228,7 @@ export function Disconnected() {
           </b>
         </div>
       )}
-      {copied !== undefined && <div role="status">{copied ? "Copied." : "The browser did not allow copying."}</div>}
+      <Status as="div" text={copied === undefined ? undefined : copied ? "Copied." : "The browser did not allow copying."} />
     </Dialog>
   );
 }
@@ -267,7 +237,7 @@ export function Disconnected() {
 const toastTime = 8000;
 
 /** onOpen replaces how a toast's session is opened. */
-export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {}) {
+export function Toast({ onOpen, onReview }: { onOpen?: (sessionId: string) => void; onReview?: (sessionId: string) => void } = {}) {
   const app = useApp();
   const [settings, setSettings] = useState(false);
   const { toast } = useAppPick("toast");
@@ -280,17 +250,25 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
     setHeld(false);
     app.store.set({ toast: undefined });
   };
+  // A notice with an action, such as Undo, stays until it is dismissed, so
+  // there is time to reach it from the keyboard (F6) or a screen reader.
   useEffect(() => {
-    if (!toast || held) return;
+    if (!toast || held || toast.action) return;
     const t = setTimeout(close, toastTime);
     return () => clearTimeout(t);
   }, [toast, held]);
   return (
-    <div class="toast-area" aria-live="polite">
+    <div class="toast-area">
+      {/* Only the words are read out, from a region that is always there. */}
+      <p class="sr" aria-live="polite">
+        {toast ? `${toast.title}. ${toast.text}` : ""}
+      </p>
       {settings && <NotificationsDialog onClose={() => setSettings(false)} />}
       {toast && (
         <div
           class="toast"
+          role="group"
+          aria-label="Notice"
           onPointerEnter={() => setHeld(true)}
           onPointerLeave={() => setHeld(false)}
           onFocusCapture={() => setHeld(true)}
@@ -309,6 +287,11 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
           {toast.sessionId && (
             <Button small onClick={() => (onOpen ? (onOpen(toast.sessionId!), close()) : app.openSession(toast.sessionId!))}>
               Open
+            </Button>
+          )}
+          {toast.review && toast.sessionId && (
+            <Button small onClick={() => ((onReview ?? ((id) => app.reviewSession(id)))(toast.sessionId!), close())}>
+              Review
             </Button>
           )}
           {toast.action && (

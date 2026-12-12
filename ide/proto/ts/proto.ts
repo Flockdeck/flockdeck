@@ -34,6 +34,7 @@ export const WSPath = "/ws";
 export const Subprotocol = "flockdeck.v1";
 export const TokenProtocolPrefix = "token.";
 export const TokenFragment = "token";
+export const ScratchCheckout = "scratch";
 
 export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal";
 export type Role = "owner" | "watch";
@@ -44,12 +45,13 @@ export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
 export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
+export type DoctorStatus = "ok" | "warn" | "fail";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
 export type FolderState = "added" | "removed" | "changed" | "unchecked";
 export type Operation = "merge" | "cherry-pick" | "revert" | "rebase" | "bisect";
 export type BisectMark = "good" | "bad" | "skip";
-export type ResetMode = "soft" | "mixed";
+export type ResetMode = "soft" | "mixed" | "hard";
 export type PullMode = "merge" | "rebase";
 export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
@@ -283,6 +285,11 @@ export interface ClaudeStatus {
   installed: boolean;
   version?: string;
   signedIn?: boolean;
+  apiKey?: boolean;
+}
+
+export interface ClaudeStatusParams {
+  projectId?: string;
 }
 
 export interface CommitDetail extends CommitInfo {
@@ -317,6 +324,22 @@ export interface CommitResult {
   commit: string;
 }
 
+export interface CommitsParams extends CheckoutParams {
+  commits: string[];
+}
+
+export interface CompareBranchesParams extends CheckoutParams {
+  a: string;
+  b: string;
+}
+
+export interface CompareBranchesResult {
+  onlyA: CommitInfo[];
+  onlyB: CommitInfo[];
+  moreA?: boolean;
+  moreB?: boolean;
+}
+
 export interface ConflictFile {
   path: string;
   ours: boolean;
@@ -335,6 +358,14 @@ export interface ConflictRegion {
   theirs: string;
 }
 
+export interface ConversationMatch {
+  conversationId: string;
+  title: string;
+  updatedAt: string;
+  sessionId?: string;
+  snippets: string[];
+}
+
 export interface CoverSpan {
   from: number;
   to: number;
@@ -350,6 +381,11 @@ export interface Coverage {
 export interface CreateParams extends PathParams {
   kind: EntryKind;
   content?: string;
+}
+
+export interface DebugAdapters {
+  jsDebug?: string;
+  noJSDebug?: string;
 }
 
 export interface DebugBreakpoint {
@@ -415,6 +451,17 @@ export interface DebugSetBreakpointsParams {
   breakpoints: DebugBreakpoint[];
 }
 
+export interface DebugSetVariableParams {
+  session: string;
+  ref: number;
+  name: string;
+  value: string;
+}
+
+export interface DebugSettings {
+  jsDebug: string;
+}
+
 export interface DebugStack {
   frames: DebugFrame[];
 }
@@ -428,8 +475,11 @@ export interface DebugStartParams extends CheckoutParams {
 }
 
 export interface DebugStartTestParams extends CheckoutParams {
-  dir: string;
-  test: string;
+  dir?: string;
+  test?: string;
+  id?: string;
+  file?: string;
+  name?: string[];
   cols: number;
   rows: number;
   replace?: string;
@@ -568,6 +618,20 @@ export interface DiffResult {
   version?: string;
 }
 
+export interface DoctorCheck {
+  name: string;
+  status: DoctorStatus;
+  detail: string;
+  fix?: string;
+}
+
+export interface DoctorReport {
+  version: string;
+  os: string;
+  arch: string;
+  checks: DoctorCheck[];
+}
+
 export interface EarlierConversation {
   conversationId: string;
   title: string;
@@ -601,6 +665,11 @@ export interface Entry {
   kind: EntryKind;
   size: number;
   target?: EntryKind;
+}
+
+export interface EnvVar {
+  name: string;
+  value: string;
 }
 
 export interface Error {
@@ -701,6 +770,7 @@ export interface Helper {
   state: SessionState;
   finished: boolean;
   readByParent: boolean;
+  worktrees?: string[];
 }
 
 export interface HistoryAuthor {
@@ -821,6 +891,17 @@ export interface LSPActions {
 export interface LSPCompletion {
   items: LSPCompletionItem[];
   incomplete: boolean;
+  list?: number;
+}
+
+export interface LSPCompletionDoc {
+  doc?: string;
+  detail?: string;
+}
+
+export interface LSPCompletionDocParams extends PathParams {
+  list: number;
+  item: number;
 }
 
 export interface LSPCompletionItem {
@@ -829,6 +910,7 @@ export interface LSPCompletionItem {
   doc?: string;
   text: string;
   edit?: LSPTextEdit;
+  resolve?: number;
 }
 
 export interface LSPDiagnostic {
@@ -1108,6 +1190,7 @@ export interface MergeOrder {
 export interface MergeParams extends CheckoutParams {
   commit: string;
   intoCommit: string;
+  fastForward?: boolean;
 }
 
 export interface MergePreviewParams extends CheckoutParams {
@@ -1140,6 +1223,7 @@ export interface MergeState {
   uncommittedHidden?: string;
   conflicts?: string[];
   regions?: ConflictRegion[];
+  fastForward?: boolean;
 }
 
 export interface ModelParams {
@@ -1159,6 +1243,14 @@ export interface NamesResult {
 export interface Notification {
   event: string;
   data?: unknown;
+}
+
+export interface OperationProgress {
+  commit?: string;
+  subject?: string;
+  step?: number;
+  total?: number;
+  left: number;
 }
 
 export interface OperationResult {
@@ -1213,6 +1305,7 @@ export interface Project {
   spawnUnasked?: boolean;
   pullMode?: PullMode;
   formatOnSave?: boolean;
+  rerunOnSave?: boolean;
 }
 
 export interface ProjectList {
@@ -1255,6 +1348,7 @@ export interface PushKinds {
   waiting: boolean;
   finished: boolean;
   error: boolean;
+  helpers?: boolean;
 }
 
 export interface PushParams extends CheckoutParams {
@@ -1456,9 +1550,27 @@ export interface RequestList {
   requests: PendingRequest[];
 }
 
+export interface RerunOnSaveParams {
+  projectId: string;
+  on: boolean;
+}
+
 export interface ResetParams extends CheckoutParams {
   commit: string;
   mode: ResetMode;
+  expectedHead: string;
+}
+
+export interface ResetPreview {
+  branch: string;
+  commits: number;
+  unique: number;
+  files: string[];
+  filesTotal: number;
+}
+
+export interface ResetPreviewParams extends CheckoutParams {
+  commit: string;
   expectedHead: string;
 }
 
@@ -1520,6 +1632,7 @@ export interface ReviewFile {
   removed: number;
   binary?: boolean;
   cut?: boolean;
+  generated?: boolean;
 }
 
 export interface RevokeResult {
@@ -1538,6 +1651,8 @@ export interface RunConfig {
   name: string;
   command: string;
   folder?: string;
+  envFile?: string;
+  env?: EnvVar[];
 }
 
 export interface RunList {
@@ -1602,6 +1717,9 @@ export interface Session {
   termId?: string;
   filesTouched: string[];
   mode?: string;
+  pinned?: boolean;
+  queued?: string;
+  notice?: string;
 }
 
 export interface SessionExited {
@@ -1614,9 +1732,19 @@ export interface SessionList {
   sessions: Session[];
 }
 
+export interface SessionPinParams {
+  id: string;
+  pinned: boolean;
+}
+
 export interface SessionPreview {
   command: string;
   note?: string;
+}
+
+export interface SessionQueueParams {
+  id: string;
+  text: string;
 }
 
 export interface SessionResumeParams {
@@ -1627,6 +1755,16 @@ export interface SessionResumeParams {
   rows: number;
 }
 
+export interface SessionSearchParams {
+  projectId: string;
+  query: string;
+}
+
+export interface SessionSearchResult {
+  matches: ConversationMatch[];
+  more?: boolean;
+}
+
 export interface SessionStartParams extends CheckoutParams {
   name?: string;
   prompt?: string;
@@ -1634,6 +1772,7 @@ export interface SessionStartParams extends CheckoutParams {
   permissionMode?: string;
   effort?: string;
   newBranch?: string;
+  repos?: string[];
   roleId?: string;
   images?: string[];
   cols: number;
@@ -1674,6 +1813,7 @@ export interface Settings {
   updateCheck: boolean;
   history: HistorySettings;
   todo: string[];
+  debug: DebugSettings;
 }
 
 export interface SettingsPatch {
@@ -1685,6 +1825,34 @@ export interface SettingsPatch {
   updateCheck?: boolean;
   history?: HistorySettings;
   todo?: string[];
+  debug?: DebugSettings;
+}
+
+export interface Shelf {
+  id: string;
+  name: string;
+  date: string;
+  files: string[];
+}
+
+export interface ShelfHunk {
+  path: string;
+  hunk: number;
+  version: string;
+}
+
+export interface ShelfIDParams extends CheckoutParams {
+  id: string;
+}
+
+export interface ShelfList {
+  shelves: Shelf[];
+}
+
+export interface ShelveParams extends CheckoutParams {
+  name: string;
+  paths?: string[];
+  hunks?: ShelfHunk[];
 }
 
 export interface ShowParams extends CheckoutParams {
@@ -1703,7 +1871,7 @@ export interface SpawnRequest {
   projectId: string;
   task: string;
   worktree?: string;
-  repo?: string;
+  repos?: string[];
   model?: string;
   role: string;
   mode?: string;
@@ -1752,6 +1920,7 @@ export interface StatusResult {
   merging?: boolean;
   mergeMessage?: string;
   operation?: Operation;
+  progress?: OperationProgress;
 }
 
 export interface StreamResult {
@@ -1837,7 +2006,6 @@ export interface TerminalSettings {
   scrollback: number;
   cursor: string;
   cursorBlink: boolean;
-  screenReader: boolean;
 }
 
 export interface TestCounts {
@@ -1845,6 +2013,20 @@ export interface TestCounts {
   failed: number;
   skipped: number;
   running: number;
+}
+
+export interface TestHistory {
+  runs: TestHistoryEntry[];
+}
+
+export interface TestHistoryEntry {
+  summary: TestSummary;
+  config?: string;
+  started: string;
+  elapsed: number;
+  failed: TestRef[];
+  moreFailed?: boolean;
+  slowest: TestRef[];
 }
 
 export interface TestNode {
@@ -1872,6 +2054,12 @@ export interface TestPick {
   package: string;
   test?: string;
   name?: string[];
+}
+
+export interface TestRef {
+  package: string;
+  test: string;
+  elapsed?: number;
 }
 
 export interface TestRunParams {
@@ -1917,6 +2105,17 @@ export interface TestTree {
   coverage?: boolean;
 }
 
+export interface TranscriptParams {
+  projectId: string;
+  conversationId: string;
+}
+
+export interface TranscriptResult {
+  stream: number;
+  size: number;
+  name: string;
+}
+
 export interface TreeResult {
   entries: Entry[];
   truncated: boolean;
@@ -1928,6 +2127,11 @@ export interface UndoHunkParams extends CheckoutParams {
   commit: string;
   hunk: number;
   lines: string;
+}
+
+export interface UnshelveResult {
+  files: string[];
+  failed?: string[];
 }
 
 export interface UpdateStatus {
@@ -1964,6 +2168,11 @@ export interface VerifyParams {
   fingerprint: string;
   yes: boolean;
   grant?: GrantProof;
+}
+
+export interface WhatsNew {
+  version: string;
+  notes: string;
 }
 
 export interface Worktree {
@@ -2019,6 +2228,7 @@ export interface Methods {
   "projects.closed": { params: Empty; result: ProjectList };
   "projects.setPullMode": { params: PullModeParams; result: Project };
   "projects.setFormatOnSave": { params: FormatOnSaveParams; result: Project };
+  "projects.setRerunOnSave": { params: RerunOnSaveParams; result: Project };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: ReadParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
@@ -2061,15 +2271,18 @@ export interface Methods {
   "debug.runTo": { params: DebugRunToParams; result: Empty };
   "debug.threads": { params: DebugSessionParams; result: DebugThreads };
   "debug.startTest": { params: DebugStartTestParams; result: DebugStarted };
+  "debug.adapters": { params: Empty; result: DebugAdapters };
   "tests.start": { params: TestStartParams; result: TestStarted };
   "tests.startOne": { params: TestStartOneParams; result: TestStarted };
   "tests.stop": { params: TestRunParams; result: Empty };
   "tests.status": { params: ProjectParams; result: TestTree };
   "tests.output": { params: TestOutputParams; result: TestOutput };
+  "tests.history": { params: ProjectParams; result: TestHistory };
   "tests.coverage": { params: TestRunParams; result: Coverage };
   "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
   "debug.stack": { params: DebugThreadParams; result: DebugStack };
   "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
+  "debug.setVariable": { params: DebugSetVariableParams; result: DebugVariable };
   "debug.variables": { params: DebugVariablesParams; result: DebugVariables };
   "debug.status": { params: ProjectParams; result: DebugState };
   "debug.breakpoints": { params: ProjectParams; result: DebugBreakpoints };
@@ -2079,7 +2292,11 @@ export interface Methods {
   "sessions.preview": { params: SessionStartParams; result: SessionPreview };
   "sessions.resume": { params: SessionResumeParams; result: Session };
   "sessions.listEarlier": { params: ProjectParams; result: EarlierList };
+  "sessions.search": { params: SessionSearchParams; result: SessionSearchResult };
+  "sessions.transcript": { params: TranscriptParams; result: TranscriptResult };
   "sessions.rename": { params: RenameParams; result: Session };
+  "sessions.pin": { params: SessionPinParams; result: Session };
+  "sessions.queue": { params: SessionQueueParams; result: Session };
   "sessions.restart": { params: IDParams; result: Session };
   "sessions.end": { params: IDParams; result: Empty };
   "sessions.attachImage": { params: AttachImageParams; result: AttachImageResult };
@@ -2091,6 +2308,7 @@ export interface Methods {
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
+  "vcs.compareBranches": { params: CompareBranchesParams; result: CompareBranchesResult };
   "vcs.worktreeDiff": { params: WorktreeDiffParams; result: WorktreeDiff };
   "vcs.branchSummary": { params: CheckoutParams; result: BranchSummary };
   "vcs.patch": { params: PathsParams; result: DiffResult };
@@ -2121,14 +2339,16 @@ export interface Methods {
   "vcs.resolve": { params: ResolveParams; result: Empty };
   "vcs.abort": { params: CheckoutParams; result: Empty };
   "vcs.continue": { params: CheckoutParams; result: OperationResult };
+  "vcs.skip": { params: CheckoutParams; result: OperationResult };
   "vcs.refs": { params: CheckoutParams; result: RefList };
   "vcs.switch": { params: SwitchParams; result: Empty };
   "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
   "vcs.branchRename": { params: BranchRenameParams; result: Empty };
   "vcs.branchDelete": { params: BranchDeleteParams; result: BranchDeleted };
-  "vcs.cherryPick": { params: ShowParams; result: OperationResult };
-  "vcs.revertCommit": { params: ShowParams; result: OperationResult };
+  "vcs.cherryPick": { params: CommitsParams; result: OperationResult };
+  "vcs.revertCommit": { params: CommitsParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };
+  "vcs.resetPreview": { params: ResetPreviewParams; result: ResetPreview };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
   "vcs.rebase": { params: RebaseParams; result: OperationResult };
   "vcs.tagCreate": { params: TagCreateParams; result: Empty };
@@ -2142,6 +2362,11 @@ export interface Methods {
   "vcs.bisectStart": { params: BisectStartParams; result: BisectState };
   "vcs.bisectMark": { params: BisectMarkParams; result: BisectState };
   "vcs.stashDrop": { params: StashIDParams; result: Empty };
+  "vcs.shelves": { params: CheckoutParams; result: ShelfList };
+  "vcs.shelve": { params: ShelveParams; result: Shelf };
+  "vcs.unshelve": { params: ShelfIDParams; result: UnshelveResult };
+  "vcs.shelfDiff": { params: ShelfIDParams; result: DiffResult };
+  "vcs.shelfDrop": { params: ShelfIDParams; result: Empty };
   "review.comments": { params: CheckoutParams; result: ReviewCommentList };
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
   "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
@@ -2165,6 +2390,7 @@ export interface Methods {
   "lsp.signatureHelp": { params: LSPPositionParams; result: LSPSignatureHelp };
   "lsp.inlayHints": { params: LSPRangeParams; result: LSPInlayHints };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
+  "lsp.completionDoc": { params: LSPCompletionDocParams; result: LSPCompletionDoc };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
   "lsp.selectionRanges": { params: LSPPositionParams; result: LSPSelectionRanges };
@@ -2217,7 +2443,7 @@ export interface Methods {
   "keys.list": { params: Empty; result: KeyList };
   "keys.set": { params: KeySetParams; result: KeyList };
   "keys.remove": { params: KeyParams; result: KeyList };
-  "claude.status": { params: Empty; result: ClaudeStatus };
+  "claude.status": { params: ClaudeStatusParams; result: ClaudeStatus };
   "host.status": { params: Empty; result: HostStatus };
   "host.updateStatus": { params: Empty; result: UpdateStatus };
   "host.checkUpdate": { params: Empty; result: UpdateStatus };
@@ -2228,6 +2454,8 @@ export interface Methods {
   "host.setAutostart": { params: AutostartParams; result: Autostart };
   "host.logs": { params: Empty; result: LogTail };
   "host.logsDownload": { params: Empty; result: StreamResult };
+  "host.doctor": { params: Empty; result: DoctorReport };
+  "app.whatsNew": { params: Empty; result: WhatsNew };
 }
 
 export interface Events {
@@ -2266,6 +2494,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.closed": "owner",
   "projects.setPullMode": "owner",
   "projects.setFormatOnSave": "owner",
+  "projects.setRerunOnSave": "owner",
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",
@@ -2308,15 +2537,18 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "debug.runTo": "owner",
   "debug.threads": "owner",
   "debug.startTest": "owner",
+  "debug.adapters": "owner",
   "tests.start": "owner",
   "tests.startOne": "owner",
   "tests.stop": "owner",
   "tests.status": "owner",
   "tests.output": "owner",
+  "tests.history": "owner",
   "tests.coverage": "owner",
   "debug.evaluate": "owner",
   "debug.stack": "owner",
   "debug.scopes": "owner",
+  "debug.setVariable": "owner",
   "debug.variables": "owner",
   "debug.status": "owner",
   "debug.breakpoints": "owner",
@@ -2326,7 +2558,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "sessions.preview": "owner",
   "sessions.resume": "owner",
   "sessions.listEarlier": "owner",
+  "sessions.search": "owner",
+  "sessions.transcript": "owner",
   "sessions.rename": "owner",
+  "sessions.pin": "owner",
+  "sessions.queue": "owner",
   "sessions.restart": "owner",
   "sessions.end": "owner",
   "sessions.attachImage": "owner",
@@ -2338,6 +2574,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.diff": "watch",
   "vcs.log": "watch",
   "vcs.show": "watch",
+  "vcs.compareBranches": "watch",
   "vcs.worktreeDiff": "watch",
   "vcs.branchSummary": "watch",
   "vcs.patch": "watch",
@@ -2368,6 +2605,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.resolve": "owner",
   "vcs.abort": "owner",
   "vcs.continue": "owner",
+  "vcs.skip": "owner",
   "vcs.refs": "owner",
   "vcs.switch": "owner",
   "vcs.branchCreate": "owner",
@@ -2376,6 +2614,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.cherryPick": "owner",
   "vcs.revertCommit": "owner",
   "vcs.reset": "owner",
+  "vcs.resetPreview": "owner",
   "vcs.integrate": "owner",
   "vcs.rebase": "owner",
   "vcs.tagCreate": "owner",
@@ -2389,6 +2628,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.bisectStart": "owner",
   "vcs.bisectMark": "owner",
   "vcs.stashDrop": "owner",
+  "vcs.shelves": "owner",
+  "vcs.shelve": "owner",
+  "vcs.unshelve": "owner",
+  "vcs.shelfDiff": "owner",
+  "vcs.shelfDrop": "owner",
   "review.comments": "owner",
   "review.addComment": "owner",
   "review.editComment": "owner",
@@ -2412,6 +2656,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.signatureHelp": "owner",
   "lsp.inlayHints": "owner",
   "lsp.completion": "owner",
+  "lsp.completionDoc": "owner",
   "lsp.format": "owner",
   "lsp.folds": "owner",
   "lsp.selectionRanges": "owner",
@@ -2475,4 +2720,6 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "host.setAutostart": "owner",
   "host.logs": "owner",
   "host.logsDownload": "owner",
+  "host.doctor": "owner",
+  "app.whatsNew": "watch",
 };

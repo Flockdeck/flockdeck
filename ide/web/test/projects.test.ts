@@ -3,14 +3,15 @@ import { button, mount, settled, until, window, isOff } from "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { FirstOpen, ProjectsTab, shownClosed } from "../src/projects/ProjectsTab.tsx";
 import { joinFolder } from "../src/projects/FolderBrowser.tsx";
-import { chooseFolderMessage, chooseNativeFolder, desktopPost } from "../src/projects/folders.ts";
+import { chooseFolderMessage, chooseNativeFolder } from "../src/projects/folders.ts";
+import { desktopPost } from "../src/app/desktop.ts";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
 import type { ComponentChildren } from "preact";
@@ -20,7 +21,7 @@ after(() => window.happyDOM.close());
 async function screen(t: { after(f: () => unknown): void }, view: ComponentChildren, role: "owner" | "watch" = "owner", px = 1440) {
   const host = new FakeHost();
   host.role = role;
-  const app = new Controller(createClient(host.connect), memoryStorage(), px);
+  const app = deskController(createClient(host.connect), memoryStorage(), px);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.projects);
   const shown = await mount(h(App.Provider, { value: app }, view));
@@ -49,7 +50,7 @@ test("Open says what to type while the field is empty, and empties it once the f
 
 test("the first screen, after the last project is closed, offers it again under Recently closed", { timeout: 20000 }, async (t) => {
   const { host, app, root } = await screen(t, h(FirstOpen, {}));
-  assert.match(root.textContent!, /Type the full path of a folder on .*, such as ~\/code\/app\./);
+  assert.match(root.textContent!, /Choose the folder, or type its path, such as ~\/code\/app\./);
   host.addProject("orchard", "/work/orchard");
   await settled(() => app.openProject("/work/orchard"));
   await app.closeProject(host.projects[0]!.id);
@@ -58,28 +59,47 @@ test("the first screen, after the last project is closed, offers it again under 
   await until(() => host.projects.some((x) => x.name === "orchard"));
 });
 
-test("the first screen offers Sign in to Claude only while the host does not say claude is signed in, and asks once", { timeout: 20000 }, async (t) => {
-  const link = (root: HTMLElement) => [...root.querySelectorAll("button")].some((b) => b.textContent === "Sign in to Claude");
-  for (const signedIn of [true, false, undefined]) {
+test("the first screen says what blocks sessions, Claude Code missing or signed out, with the next step, and asks once", { timeout: 20000 }, async (t) => {
+  const banner = (root: HTMLElement) => root.querySelector(".banner")?.textContent ?? "";
+  for (const [installed, signedIn, said] of [
+    [true, true, ""],
+    [true, false, "Claude Code isn't signed in on build-01"],
+    [false, undefined, "Claude Code isn't installed on build-01"],
+  ] as const) {
     const host = new FakeHost();
+    host.claudeInstalled = installed;
     host.signedIn = signedIn;
-    const app = new Controller(createClient(host.connect), memoryStorage(), 1440);
+    const app = deskController(createClient(host.connect), memoryStorage(), 1440);
     t.after(() => app.dispose());
     await until(() => app.state.conn.status === "connected" && !!app.state.projects);
     const first = await mount(h(App.Provider, { value: app }, h(FirstOpen, {})));
-    // Offered while the answer is unknown.
-    assert.ok(link(first.root), "offered before the host answers");
+    t.after(() => first.unmount());
     await until(() => host.claudeAsked === 1);
     await settled();
-    assert.equal(link(first.root), signedIn !== true, `signed in: ${signedIn}`);
-    await first.unmount();
-    // The answer is kept: the screen drawn again does not ask again.
-    const again = await mount(h(App.Provider, { value: app }, h(FirstOpen, {})));
-    t.after(() => again.unmount());
-    await settled();
-    assert.equal(host.claudeAsked, 1);
-    assert.equal(link(again.root), signedIn !== true);
+    assert.equal(banner(first.root).startsWith(said), true, banner(first.root));
+    if (!said) assert.equal(first.root.querySelector(".banner"), null);
+    // Missing: where to install it, and no sign-in that would fail. Signed out: Sign in.
+    const signIn = [...first.root.querySelectorAll(".banner button")].some((b) => b.textContent === "Sign in");
+    assert.equal(signIn, installed && signedIn === false);
+    assert.equal(!!first.root.querySelector('.banner a[href="https://code.claude.com/docs/en/setup"]'), !installed);
+    if (said) {
+      // Check again asks anew: fixed on the machine, the banner goes.
+      host.claudeInstalled = true;
+      host.signedIn = true;
+      await settled(() => button(first.root, "Check again").click());
+      await until(() => first.root.querySelector(".banner") === null);
+      assert.equal(host.claudeAsked, 2);
+    }
   }
+});
+
+test("the first screen has one primary action: Choose folder... until a path is typed, then Open", { timeout: 20000 }, async (t) => {
+  const { root } = await screen(t, h(FirstOpen, {}));
+  const primary = () => [...root.querySelectorAll(".open-folder .btn-primary")].map((b) => b.textContent);
+  assert.deepEqual(primary(), ["Choose folder..."]);
+  await typeInto(root.querySelector<HTMLInputElement>(".open-folder input")!, "~/code/app");
+  assert.deepEqual(primary(), ["Open"]);
+  assert.match(root.textContent!, /A project is a folder of code on build-01/);
 });
 
 test("Choose folder... walks the host's folders from home and puts the one chosen in the field", { timeout: 20000 }, async (t) => {
@@ -141,7 +161,7 @@ test("in the desktop window, Choose folder puts the dialog's folder in the field
 test("a watching device's first screen says no project is open and offers no folder field", { timeout: 20000 }, async (t) => {
   const { root } = await screen(t, h(FirstOpen, {}), "watch");
   assert.match(root.textContent!, /No project is open on/);
-  assert.match(root.textContent!, /make it an owner/);
+  assert.match(root.textContent!, /make it an Owner/);
   assert.equal(root.querySelector("input"), null);
 });
 
@@ -156,7 +176,7 @@ test("the phone's Start opens a folder when the machine has no project, and then
 
 test("with no project, the phone's Review points an owner to Start and tells a watcher only that none is open", { timeout: 20000 }, async (t) => {
   const owner = await screen(t, h(Review, { onOpen: () => undefined }), "owner", 320);
-  assert.match(owner.root.textContent!, /No project is open\. Open one in Start\./);
+  assert.match(owner.root.textContent!, /No project is open\. Open a folder of code to see its files and changes here\./);
   const watcher = await screen(t, h(Review, { onOpen: () => undefined }), "watch", 320);
   assert.match(watcher.root.textContent!, /No project is open\./);
   assert.doesNotMatch(watcher.root.textContent!, /Start/);

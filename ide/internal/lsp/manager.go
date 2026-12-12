@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
-	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/procstat"
 	"github.com/jmwri/flockdeck/internal/proctree"
@@ -97,8 +96,16 @@ type server struct {
 	offers  capabilities      // what the running server said it can do
 	folders []workspaceFolder // the workspace folders the running server was told
 
+	// The last completion list's items that can be resolved, and the
+	// list's number, so that a client asks only about the list it shows.
+	completions struct {
+		items []json.RawMessage
+		list  int
+	}
+
 	scanMu  sync.Mutex
 	seen    map[string]time.Time // modification times, under scanMu
+	listed  *listing             // where seen's files are, under scanMu
 	scanned time.Time
 	quiet   time.Duration // the tick's wait between looks, under scanMu
 }
@@ -201,13 +208,6 @@ func (m *Manager) set(s *server, state proto.LSPState, message string) {
 	m.opts.Broadcast("lsp.status", s.status())
 }
 
-func (s *server) missing() string {
-	if s.lang.name == "typescript" {
-		return s.lang.command + " or its TypeScript is not installed. Install them with: " + s.lang.install
-	}
-	return s.lang.command + " is not installed. Install it with: " + s.lang.install
-}
-
 // ensure starts s if it is not running or starting. A failed server is left as
 // it is, and so is one sweep has let go of: started, nothing would stop it.
 // The caller holds m.mu.
@@ -236,7 +236,7 @@ func (m *Manager) prepare(s *server) (string, []string, map[string]any, bool) {
 	}
 	program, args, ok := m.opts.Program(s.lang.name, s.dir)
 	if !ok {
-		return missing(s.missing())
+		return missing(s.lang.missing())
 	}
 	var settings map[string]any
 	if s.lang.configure != nil {
@@ -514,45 +514,49 @@ func watched(l *language, path string) bool {
 }
 
 // scan tells a server what changed on disk since it was last told, unless it
-// was looked at within age. Claude and git write files the editor never sees.
-// It says whether it looked, and whether it found a change; one found sets
-// the tick's looks back to every ScanEvery.
+// was looked at within age. Claude and git write files the editor never sees,
+// and the file watcher sees only the folders a client has open. It says
+// whether it looked, and whether it found a change; one found sets the
+// tick's looks back to every ScanEvery.
+//
+// The checkout's files are listed, which runs git for each repository of
+// it, only the first time and when a folder of them gained or lost an entry.
+// Otherwise each folder is read once, which gives the times of its files:
+// in a folder of 30 repositories, listing and asking about each of 19,000
+// files took 2.4 seconds every look.
 func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) (ran, changed bool) {
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
 	if s.seen != nil && time.Since(s.scanned) < age {
 		return false, false
 	}
-	names, err := files.Names(ctx, s.dir)
-	if err != nil {
-		return false, false
+	var now map[string]time.Time
+	if s.listed != nil {
+		now = s.listed.look(s.dir, s.lang)
 	}
-	now := map[string]time.Time{}
-	for _, p := range names.Paths {
-		if !watched(s.lang, p) {
-			continue
+	if now == nil {
+		l, err := list(ctx, s.dir, s.lang)
+		if err != nil {
+			return false, false
 		}
-		if fi, err := os.Lstat(filepath.Join(s.dir, filepath.FromSlash(p))); err == nil {
-			now[p] = fi.ModTime()
+		s.listed = l
+		if now = l.look(s.dir, s.lang); now == nil {
+			now = map[string]time.Time{}
 		}
 	}
-	type change struct {
-		URI  string `json:"uri"`
-		Type int    `json:"type"` // 1 created, 2 changed, 3 deleted
-	}
-	changes := []change{}
-	add := func(p string, t int) { changes = append(changes, change{s.uri(p), t}) }
+	changes := []fileChange{}
+	add := func(p string, t int) { changes = append(changes, fileChange{s.uri(p), t}) }
 	if s.seen != nil {
 		for p, at := range now {
 			if before, ok := s.seen[p]; !ok {
-				add(p, 1)
+				add(p, fileCreated)
 			} else if !before.Equal(at) {
-				add(p, 2)
+				add(p, fileChanged)
 			}
 		}
 		for p := range s.seen {
 			if _, ok := now[p]; !ok {
-				add(p, 3)
+				add(p, fileDeleted)
 			}
 		}
 	}

@@ -1,8 +1,9 @@
 // Updates, restart and quit. Nothing installs by
 // itself, and nothing is applied without a verified signature.
+import { Loading } from "../app/bits.tsx";
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.ts";
+import { Banner, Button, Dialog, Switch } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Row } from "./Row.tsx";
 import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine } from "./model.ts";
@@ -16,7 +17,7 @@ export function Updates() {
   const [status, setStatus] = useState<UpdateStatus>();
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");
-  const [asking, setAsking] = useState<Asking>();
+  const [asking, setAsking] = useState<Asking | undefined>(() => (app.takeQuitAsk() ? { what: "quit" } : undefined));
 
   const take = (s: UpdateStatus) => {
     setStatus(s);
@@ -32,7 +33,7 @@ export function Updates() {
     return app.transport.on("host.update", setStatus);
   }, [conn.status]);
 
-  if (!status) return <Placeholder>Loading...</Placeholder>;
+  if (!status) return <Loading text="Loading..." />;
   // Counted from the live list, so the dialog says what is busy as it is now.
   const live = busyCounts(sessions ?? []);
   const busy = status.phase !== "idle";
@@ -79,6 +80,13 @@ export function Updates() {
           Check now
         </Button>
       </Row>
+      <Switch
+        label="Check once a day"
+        hint="Says when a release is ready to install. Nothing installs by itself."
+        checked={settings.updateCheck}
+        disabledReason={app.whyReadOnly}
+        onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
+      />
       {status.versions.length > 0 && (
         <Row label="Install a version">
           <select class="input" aria-label="Install a version" value={chosen} onInput={(e) => setVersion(e.currentTarget.value)}>
@@ -97,12 +105,6 @@ export function Updates() {
           </Button>
         </Row>
       )}
-      <Switch
-        label="Check once a day"
-        checked={settings.updateCheck}
-        disabledReason={app.whyReadOnly}
-        onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
-      />
       <Row label="Restart Flockdeck" help="Open sessions start again once Flockdeck is back.">
         <Button disabledReason={readOnly} onClick={() => setAsking({ what: "restart" })}>
           Restart

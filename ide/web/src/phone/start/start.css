@@ -24,9 +24,20 @@
 }
 .phone-earlier {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-12);
+}
+/* A long title wraps, and on a narrow screen the buttons go below it. */
+.phone-earlier > span:first-child {
+  flex: 1 1 6em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.phone-earlier-snippet {
+  display: block;
+  overflow-wrap: anywhere;
 }
 .phone-earlier-actions {
   display: flex;
@@ -40,11 +51,6 @@
 .phone .seg button {
   min-width: 80px;
 }
-.phone .switch,
-.phone .check {
-  min-height: var(--target-phone);
-  min-width: var(--target-phone);
-}
 .phone .output {
   white-space: pre-wrap;
   margin: 0;
@@ -55,7 +61,7 @@
   gap: var(--s-8);
 }
 .phone-options > summary {
-  min-height: 44px;
+  min-height: var(--target-phone);
   display: flex;
   align-items: center;
   gap: var(--s-8);

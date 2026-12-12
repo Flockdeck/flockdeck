@@ -1,0 +1,125 @@
+package vcs
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+// Changes reads a status for each repository of a folder of them. It used
+// to start git nine times for each: once for the prefix, once for the
+// configuration, once for the status and six times to look for an operation
+// under way. The places git keeps an operation's marks are now asked with
+// the prefix.
+func TestStatusStartsGitThreeTimes(t *testing.T) {
+	work, _ := repos(t)
+	status(t, work) // the configuration is checked at most every two seconds
+	runs := gittest.Runs(t, func() { status(t, work) })
+	if len(runs) > 3 {
+		t.Fatalf("a status started git %d times:\n%s", len(runs), strings.Join(runs, "\n"))
+	}
+}
+
+// Each git run costs about 40 ms on Windows, and a window opening a project
+// waits on its status. The configuration check goes with the prefix, and the
+// remotes, which a branch with no upstream is counted against, with the
+// status, so a status waits on two runs in a row, not four. Each run here
+// waits for its partner to start: run one after the other, they never meet.
+func TestStatusRunsTheChecksAlongsideTheReads(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "switch", "-c", "fresh")
+	meet := func(started, partner chan struct{}, what string) {
+		close(started)
+		select {
+		case <-partner:
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s ran on its own", what)
+		}
+	}
+	prefix, config, st, remotes := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	g := statusRuns
+	g.prefix = func(ctx context.Context, dir string) (string, []string, error) {
+		meet(prefix, config, "the prefix")
+		return statusRuns.prefix(ctx, dir)
+	}
+	g.config = func(ctx context.Context, dir string) error {
+		meet(config, prefix, "the configuration check")
+		return statusRuns.config(ctx, dir)
+	}
+	g.status = func(ctx context.Context, dir string) (string, error) {
+		meet(st, remotes, "the status")
+		return statusRuns.status(ctx, dir)
+	}
+	g.remotes = func(dir string) []string {
+		meet(remotes, st, "the remotes")
+		return statusRuns.remotes(dir)
+	}
+	res, err := statusWith(context.Background(), "p", work, g)
+	if err != nil || res.Checkout.Branch != "fresh" || !res.Checkout.NewBranch {
+		t.Fatalf("status %+v, %v", res.Checkout, err)
+	}
+}
+
+// A branch with no upstream is counted against the remote's branch of its
+// name, or every branch of the remote. Whether the remote has one was asked
+// of git, a run of its own before the count; it is read from the refs.
+func TestANewBranchIsCountedWithOneGitRun(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "switch", "-c", "fresh")
+	write(t, work, "a.txt", "two\n")
+	git(t, work, "commit", "-am", "second")
+	status(t, work) // the configuration is checked at most every two seconds
+	for _, pushed := range []bool{false, true} {
+		if pushed {
+			// Pushed without -u: the remote has the branch, which is not its upstream.
+			write(t, work, "a.txt", "three\n")
+			git(t, work, "commit", "-am", "third")
+			git(t, work, "push", "origin", "HEAD~1:refs/heads/fresh")
+			git(t, work, "fetch", "origin")
+		}
+		var st proto.StatusResult
+		runs := gittest.Runs(t, func() { st = status(t, work) })
+		var counts int
+		for _, r := range runs {
+			if strings.Contains(r, "rev-list") {
+				counts++
+			}
+			if strings.Contains(r, "--verify") {
+				t.Errorf("pushed %v: asked git for the remote's branch: %s", pushed, r)
+			}
+		}
+		if counts != 1 || !st.Checkout.NewBranch || st.Checkout.Ahead != 1 {
+			t.Errorf("pushed %v: %d counts, new branch %v, %d ahead; want 1, true, 1:\n%s",
+				pushed, counts, st.Checkout.NewBranch, st.Checkout.Ahead, strings.Join(runs, "\n"))
+		}
+	}
+}
+
+// Opening a folder of repositories tracks the branches of each. Where each
+// keeps them was asked of git, once a repository, one after another; it is
+// read from the .git folder each has, and is where git says it is.
+func TestTrackingAFolderOfReposStartsNoGit(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
+	var repos []proto.Repo
+	if runs := gittest.Runs(t, func() { repos = w.Track("p", root) }); len(runs) != 0 {
+		t.Fatalf("tracking started git %d times:\n%s", len(runs), strings.Join(runs, "\n"))
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, r := range repos {
+		want, err := gitx.CommonDir(filepath.Join(root, filepath.FromSlash(r.Path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := w.projects["p"].trees[r.Path]; got == nil || got.common != want {
+			t.Errorf("%s: tracked %+v, git says %s", r.Path, got, want)
+		}
+	}
+}

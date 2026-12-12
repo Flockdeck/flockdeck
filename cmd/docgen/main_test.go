@@ -12,6 +12,28 @@ import (
 	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
+// testVersion is the release the tests generate the pages with.
+const testVersion = "v1.0.12"
+
+// writeSection writes a section's Markdown into a temporary folder, a page
+// for each slug in order, each page's text made by page, and returns the
+// folder.
+func writeSection(t *testing.T, order []string, page func(slug string) string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, slug := range order {
+		if err := os.WriteFile(filepath.Join(dir, slug+".md"), []byte(page(slug)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// plainSection is writeSection with a title and one line of text a page.
+func plainSection(t *testing.T, order []string) string {
+	return writeSection(t, order, func(slug string) string { return "# " + slug + "\n\nText.\n" })
+}
+
 // An underscore inside a name is kept in a summary, and emphasis marks are not.
 func TestPlainMarkdownKeepsUnderscoresInNames(t *testing.T) {
 	for in, want := range map[string]string{
@@ -94,19 +116,10 @@ func TestIDEPagesAreAllListed(t *testing.T) {
 // the home page and every sidebar, and deletes the old desktop app's pages.
 // Without the Using Flockdeck pages it writes nothing.
 func TestRun(t *testing.T) {
-	section := func(order []string) string {
-		dir := t.TempDir()
-		for _, slug := range order {
-			if err := os.WriteFile(filepath.Join(dir, slug+".md"), []byte("# "+slug+"\n\nText.\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return dir
-	}
-	self, ide := section(selfHostOrder), section(ideOrder)
+	self, ide := plainSection(t, selfHostOrder), plainSection(t, ideOrder)
 
 	out := t.TempDir()
-	if err := run(out, self, ide, defaultURL, defaultRepo); err != nil {
+	if err := run(out, self, ide, defaultURL, defaultRepo, testVersion); err != nil {
 		t.Fatal(err)
 	}
 	home, err := os.ReadFile(filepath.Join(out, "index.html"))
@@ -144,7 +157,7 @@ func TestRun(t *testing.T) {
 		t.Errorf("the last self-hosting page does not link only the page before it, %s", prev)
 	}
 
-	if err := run(t.TempDir(), self, filepath.Join(out, "no-such-dir"), defaultURL, defaultRepo); err == nil {
+	if err := run(t.TempDir(), self, filepath.Join(out, "no-such-dir"), defaultURL, defaultRepo, testVersion); err == nil {
 		t.Error("a run with no Using Flockdeck pages: no error")
 	}
 }
@@ -153,25 +166,17 @@ func TestRun(t *testing.T) {
 // nginx keeps for a year, so a changed file has to have a new name: the
 // pages link the stylesheet and the preloaded font by theirs, and the
 // stylesheet the fonts by theirs. A run removes the earlier copies, by their
-// plain names or older fingerprints, and nothing else.
+// plain names or older fingerprints, and every copy of the retired search
+// script, and nothing else.
 func TestRunFingerprintsTheAssets(t *testing.T) {
-	section := func(order []string) string {
-		dir := t.TempDir()
-		for _, slug := range order {
-			if err := os.WriteFile(filepath.Join(dir, slug+".md"), []byte("# "+slug+"\n\nText.\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return dir
-	}
 	out := t.TempDir()
-	stale := []string{"docs.css", "docs.0123456789.css", "fonts/ibm-plex-sans.woff2", "fonts/jetbrains-mono.abcdef0123.woff2"}
+	stale := []string{"docs.css", "docs.0123456789.css", "fonts/ibm-plex-sans.woff2", "fonts/jetbrains-mono.abcdef0123.woff2", "search.0123456789.js"}
 	for _, name := range append([]string{"CNAME", "fonts/other.woff2"}, stale...) {
 		if err := siteout.Write(out, name, []byte("old")); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := run(out, section(selfHostOrder), section(ideOrder), defaultURL, defaultRepo); err != nil {
+	if err := run(out, plainSection(t, selfHostOrder), plainSection(t, ideOrder), defaultURL, defaultRepo, testVersion); err != nil {
 		t.Fatal(err)
 	}
 

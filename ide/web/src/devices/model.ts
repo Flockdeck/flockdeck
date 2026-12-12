@@ -72,15 +72,22 @@ export const versionText = (machine: string) =>
  * a refusal from the host. Actions are hidden instead where hiding loses
  * nothing; a control that also shows state is disabled with this reason.
  */
-export const ownerOnly = "Only an owner device can do this";
+export const ownerOnly = "Only an Owner device can do this";
 
 /** How a device that can only watch comes to act. */
 export const raiseText = (machine: string) =>
-  `To act from this device, make it an owner: on ${machine} or an owner device, open Settings, then Devices, and choose Make owner.`;
+  `To act from this device, make it an Owner: on ${machine} or an Owner device, open Settings > Devices and choose Make Owner.`;
 
-/** What a device the machine turned away can do about it. */
-export const refusedText = (machine: string) =>
-  `${machine} refused this device. If it was revoked, forget ${machine} here and pair it again.`;
+/**
+ * What a device the machine turns away is told, however long it lasts. A relay
+ * that has just restarted turns devices away too, until their hosts send their
+ * routes again, as does a desktop until it signs in again, so nothing is said
+ * of revoking.
+ */
+export const refusedText = (machine: string) => `${machine} isn't available right now.`;
+
+/** Whether the machine has turned this device away for long enough that Forget is offered beside Retry. */
+export const forgetHelps = (trouble: Trouble): boolean => trouble === "refused_long";
 
 /** The relay turned the connection away at one of its limits (channel.md 8.6). */
 export const limitText = "Too many connections right now.";
@@ -97,7 +104,7 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
         "Flockdeck was quit. To use it again, close this window and open Flockdeck. Its sessions start again with it."
       : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
-    : trouble === "refused"
+    : trouble === "refused" || trouble === "refused_long"
       ? refusedText(machine)
       : trouble === "limit"
         ? limitText
@@ -150,11 +157,10 @@ const lastSeenLine = (seen: Date | undefined) =>
  */
 export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" && trouble !== "version";
 
-/** The title and line of the unreachable screen. A device the machine turned
- * away is most likely revoked, so saying the machine may be off would send its
- * user looking in the wrong place. */
+/** The title and line of the unreachable screen. A machine that turns this
+ * device away answers, so its line does not say to check that it is on. */
 export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
-  if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
+  if (trouble === "refused" || trouble === "refused_long") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
   if (trouble === "lapsed") return [`Cannot reach ${machine}`, `${lapsedText} This page connects by itself once you have.`];

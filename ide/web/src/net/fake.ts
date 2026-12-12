@@ -2,8 +2,8 @@
 // dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
-  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, methodRoles,
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -42,6 +42,8 @@ interface Link {
   ending: Set<number>;
   /** The last large answer sent for each method and params. */
   sent: Map<string, { digest: string; result: unknown }>;
+  /** Gone without a close, as a socket is after the phone slept: nothing arrives either way. */
+  dead?: boolean;
 }
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -91,6 +93,14 @@ export class FakeHost {
   autostart = true;
   /** Whether the host takes devices paired by email. */
   emailPairing = true;
+  /** What host.doctor finds. */
+  /** The release the host runs, as hello gives it, and its notes. */
+  version = "fake";
+  releaseNotes = "";
+  doctor: DoctorCheck[] = [
+    { name: "Claude Code", status: "ok", detail: "2.1.300" },
+    { name: "Disk space", status: "warn", detail: "3.0 GB free", fix: "Free some space on the drive that holds /home/me/.config/flockdeck-ide." },
+  ];
   role: Role = "owner";
   machine = "build-01";
   /** Refuse every connection, as a stopped host does. */
@@ -102,6 +112,10 @@ export class FakeHost {
   /** What claude.status says of the sign-in, and how often it was asked. */
   signedIn: boolean | undefined = true;
   claudeAsked = 0;
+  /** A key in the host's environment, or apiKeyHelper, which claude.status counts for every project. */
+  apiKey = false;
+  /** Whether claude.status finds Claude Code on the host. */
+  claudeInstalled = true;
   /** The most entries files.tree lists of a folder before it says the rest are left out. */
   treeLimit = Infinity;
   /** Projects whose folder was deleted from the disk under them. */
@@ -227,6 +241,12 @@ export class FakeHost {
   merging: string | undefined;
   /** An operation under way other than a merge, told to an Owner only. */
   operation: "cherry-pick" | "revert" | "rebase" | "bisect" | undefined;
+  /** What vcs.compareBranches answers. */
+  compared: CompareBranchesResult = { onlyA: [], onlyB: [] };
+  /** What vcs.resetPreview answers. */
+  resetPreview: ResetPreview = { branch: "main", commits: 1, unique: 1, files: [], filesTotal: 0 };
+  /** Where the operation under way stopped, as vcs.status says it. */
+  progress: OperationProgress | undefined;
   /** What vcs.bisect answers while operation is "bisect". */
   bisect: BisectState = { active: false, good: [], skipped: [], remaining: 0 };
   /** Where vcs.reset last moved the branch, and how. */
@@ -243,6 +263,10 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** The shelves, newest first, with the changes each took out of the list. */
+  shelfList: (Shelf & { took: Change[] })[] = [];
+  /** Set to have vcs.unshelve say these files did not apply. */
+  unshelveFails: string[] = [];
   /** The conflicted paths that are submodules. */
   submodules = new Set<string>();
   /** What vcs.worktreeDiff lists. */
@@ -252,6 +276,8 @@ export class FakeHost {
   ahead = 0;
   behind = 0;
   earlier: { conversationId: string; title: string; updatedAt: string }[] = [];
+  /** What was said in each conversation, by its id, for sessions.search and sessions.transcript. */
+  transcripts = new Map<string, string>();
   pushError: string | undefined;
   /** A setting that makes a push need confirmation. */
   pushRisk: string | undefined;
@@ -363,6 +389,11 @@ export class FakeHost {
     this.emit("request.changed", { ...r });
   }
 
+  /** Leaves every connection open on the window's side and answering nothing, as one is after a phone slept. */
+  goSilent(): void {
+    for (const link of this.#links) link.dead = true;
+  }
+
   /** Drops every connection. */
   disconnect(): void {
     for (const link of [...this.#links]) this.#drop(link);
@@ -386,8 +417,9 @@ export class FakeHost {
       handlers.open();
     });
     return {
-      send: (bytes) => queueMicrotask(() => link.open && this.#receive(link, bytes.slice())),
-      close: () => this.#drop(link),
+      send: (bytes) => queueMicrotask(() => link.open && !link.dead && this.#receive(link, bytes.slice())),
+      // A dead socket's close never gets an answer.
+      close: () => (link.dead ? ((link.open = false), this.#links.delete(link)) : this.#drop(link)),
     };
   };
 
@@ -530,6 +562,18 @@ export class FakeHost {
     return files;
   }
 
+  /** Each project's scratch files, which the files methods reach with checkout "scratch". */
+  scratch = new Map<string, Map<string, FakeFile>>();
+
+  // The files a request names: the project's, or its scratch files.
+  #folder(p: { projectId: string; checkout?: string }): Map<string, FakeFile> {
+    const files = this.#project(p.projectId);
+    if (p.checkout !== ScratchCheckout) return files;
+    let kept = this.scratch.get(p.projectId);
+    if (!kept) this.scratch.set(p.projectId, (kept = new Map()));
+    return kept;
+  }
+
   #download(link: Link, content: string, after: (() => void)[]): number {
     const stream = this.#nextStream++;
     this.#streams.set(stream, { link });
@@ -581,6 +625,7 @@ export class FakeHost {
         changes: this.changes.get(p.projectId) ?? [],
         ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
         ...(this.operation && this.role === "owner" && { operation: this.operation }),
+        ...(this.operation && this.progress && this.role === "owner" && { progress: this.progress }),
       };
     };
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
@@ -588,7 +633,7 @@ export class FakeHost {
     switch (method) {
       case "hello":
         link.greeted = true;
-        return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine };
+        return { major: Major, minor: Minor, version: this.version, role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
       case "files.browse": {
@@ -625,7 +670,7 @@ export class FakeHost {
         if (this.gone.has(p.projectId)) throw new HostError("not_found", "there is nothing at that path");
         const prefix = p.path ? p.path + "/" : "";
         const entries = new Map<string, Entry>();
-        for (const [path, f] of this.#project(p.projectId)) {
+        for (const [path, f] of this.#folder(p)) {
           if (!path.startsWith(prefix) || path === prefix) continue;
           const [name, ...rest] = path.slice(prefix.length).split("/");
           entries.set(name!, { name: name!, kind: rest.length ? "dir" : "file", size: rest.length ? 0 : f.text.length });
@@ -635,7 +680,7 @@ export class FakeHost {
       }
       case "files.download":
       case "files.read": {
-        const f = this.#project(p.projectId).get(p.path);
+        const f = this.#folder(p).get(p.path);
         if (!f) throw new HostError("not_found", `${p.path} is gone`);
         const size = utf8(f.text).length;
         if (size > 5 << 20) throw new HostError("too_large", "Too large to edit");
@@ -645,14 +690,14 @@ export class FakeHost {
       case "files.write":
         return {
           stream: this.#upload(link, p.size, (bytes) => {
-            const files = this.#project(p.projectId);
+            const files = this.#folder(p);
             const now = files.get(p.path);
             if ((now ? String(now.version) : "") !== p.expectedVersion) throw new HostError("conflict", "The file changed on disk");
             // Local history keeps the version before and the one written, as the host does.
             if (now && this.#newestKept(p.projectId, p.path) !== now.text) this.keep(p.projectId, p.path, now.text);
             files.set(p.path, { text: text(bytes), version: (now?.version ?? 0) + 1 });
             this.keep(p.projectId, p.path, text(bytes), { kind: "you" });
-            this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
+            this.emit("files.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}), paths: [p.path] });
           }),
         };
       // Plain text only, matched as typed; the host's own tests cover the rest.
@@ -758,11 +803,14 @@ export class FakeHost {
       case "lsp.completion":
         return {
           items: [
-            { label: "oops", text: "oops" },
+            { label: "oops", text: "oops", resolve: 1 },
             { label: "okay", detail: "const okay", text: "this.okay", edit: { range: { start: { line: p.line, character: 0 }, end: { line: p.line, character: p.character } }, newText: "this.okay" } },
           ],
           incomplete: false,
+          list: 1,
         };
+      case "lsp.completionDoc":
+        return p.list === 1 && p.item === 1 ? { doc: "oops is a word for a slip.", detail: "const oops" } : {};
       // A rename changes the word at the place wherever it is a whole word,
       // in every file of the project.
       case "lsp.prepareRename": {
@@ -864,7 +912,7 @@ export class FakeHost {
         return { stream: this.#download(link, hits.join(""), after) };
       }
       case "files.create": {
-        const files = this.#project(p.projectId);
+        const files = this.#folder(p);
         if (files.has(p.path) || files.has(p.path + "/")) throw new HostError("invalid", "That name exists");
         files.set(p.kind === "dir" ? p.path + "/" : p.path, { text: p.content ?? "", version: 1 });
         return {};
@@ -898,7 +946,7 @@ export class FakeHost {
         return {};
       case "files.rename":
       case "files.delete": {
-        const files = this.#project(p.projectId);
+        const files = this.#folder(p);
         const under = [...files.keys()].filter((k) => k === p.path || k.startsWith(p.path + "/"));
         if (under.length === 0) throw new HostError("not_found", `${p.path} is gone`);
         if (method === "files.rename" && (files.has(p.to) || files.has(p.to + "/"))) throw new HostError("invalid", "That name exists");
@@ -915,8 +963,8 @@ export class FakeHost {
       }
       case "runs.list":
         this.#project(p.projectId);
-        // As the host does, a watching device is not shown the commands.
-        if (this.role !== "owner") return { runs: (this.runs.get(p.projectId) ?? []).map((r) => ({ ...r, command: "" })) };
+        // As the host does, a watching device is not shown the commands or the variables.
+        if (this.role !== "owner") return { runs: (this.runs.get(p.projectId) ?? []).map(({ env: _, ...r }) => ({ ...r, command: "" })) };
         return { runs: this.runs.get(p.projectId) ?? [], ...(this.runsUnreadable ? { unreadable: this.runsUnreadable } : {}) };
       case "runs.told":
         this.runsUnreadable = undefined;
@@ -1040,6 +1088,10 @@ export class FakeHost {
         return { on: this.autostart, local: this.local };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
+      case "app.whatsNew":
+        return { version: this.version, notes: this.releaseNotes };
+      case "host.doctor":
+        return { version: "fake", os: "linux", arch: "amd64", checks: this.doctor };
       case "host.logs":
         return { lines: this.log };
       case "history.list":
@@ -1098,7 +1150,13 @@ export class FakeHost {
       }
       case "claude.status":
         this.claudeAsked++;
-        return { installed: true, version: "2.1.300", signedIn: this.signedIn };
+        if (!this.claudeInstalled) return { installed: false };
+        return {
+          installed: true,
+          version: "2.1.300",
+          signedIn: this.signedIn,
+          apiKey: this.apiKey || this.keys.some((k) => k.projectId === p.projectId && k.name === "ANTHROPIC_API_KEY"),
+        };
       case "checks.get":
         return this.checks;
       case "checks.allow":
@@ -1133,6 +1191,12 @@ export class FakeHost {
         this.team = { ...this.team, pending: this.team.pending.filter((a) => a.id !== p.id) };
         after.push(() => this.emit("team.changed", this.team));
         return {};
+      case "projects.setRerunOnSave": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        if (p.on) x.rerunOnSave = true;
+        else delete x.rerunOnSave;
+        return { ...x };
+      }
       case "projects.setFormatOnSave": {
         const x = this.projects.find((q) => q.id === p.projectId)!;
         if (p.on) x.formatOnSave = true;
@@ -1186,8 +1250,30 @@ export class FakeHost {
         return { stats: this.sessions.filter((s) => s.state !== "exited").map((s) => ({ id: s.id, processes: 3, memory: 412 << 20, cpuPercent: 14 })) };
       case "sessions.listEarlier":
         return { conversations: this.earlier };
+      case "sessions.transcript": {
+        const text = this.transcripts.get(p.conversationId);
+        if (text === undefined) throw new HostError("not_found", "that conversation is not stored");
+        return { stream: this.#download(link, text, after), size: utf8(text).length, name: `${p.conversationId}.md` };
+      }
+      case "sessions.search": {
+        const q = String(p.query).trim().toLowerCase();
+        if (q.length < 2) throw new HostError("invalid", "search for 2 to 200 characters on one line");
+        const held = (id: string) => this.sessions.find((s) => s.conversationId === id)?.id;
+        const known = [...this.earlier, ...this.sessions.map((s) => ({ conversationId: s.conversationId, title: s.name, updatedAt: s.stateSince }))];
+        const matches = known.flatMap((c) => {
+          const lines = (this.transcripts.get(c.conversationId) ?? "").split("\n").filter((l) => l.toLowerCase().includes(q));
+          return lines.length ? [{ ...c, sessionId: held(c.conversationId), snippets: lines.slice(0, 3) }] : [];
+        });
+        return { matches };
+      }
       case "sessions.rename":
         session().name = p.name;
+        return session();
+      case "sessions.queue":
+        session().queued = p.text.trim() || undefined;
+        return session();
+      case "sessions.pin":
+        session().pinned = p.pinned || undefined;
         return session();
       case "sessions.restart":
         Object.assign(session(), { state: "idle", exitCode: undefined });
@@ -1343,13 +1429,16 @@ export class FakeHost {
           this.merging = "Merge branch '" + this.merge.branch + "'";
           return { conflicts: this.#stop(p.projectId) };
         }
-        return { commit: "9b01e44" };
+        if (p.fastForward && !this.merge.fastForward) throw new HostError("conflict", `${this.merge.into} has moved on since the branch started`);
+        return { commit: p.fastForward ? this.merge.commit : "9b01e44" };
       case "vcs.abort":
         this.merging = undefined;
         this.operation = undefined;
         return {};
       case "vcs.continue":
+      case "vcs.skip":
         this.operation = undefined;
+        this.progress = undefined;
         return {};
       case "vcs.refs":
         return {
@@ -1387,6 +1476,10 @@ export class FakeHost {
         if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
         this.branches = this.branches.filter((b) => b !== p.name);
         return { commit: "abc1234" + "0".repeat(33), short: "abc1234" };
+      case "vcs.compareBranches":
+        return this.compared;
+      case "vcs.resetPreview":
+        return this.resetPreview;
       case "vcs.reset":
         this.resetTo = { commit: p.commit, mode: p.mode };
         return {};
@@ -1434,6 +1527,38 @@ export class FakeHost {
       case "vcs.stashDrop":
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
         return {};
+      case "vcs.shelves":
+        return { shelves: this.shelfList.map(({ took: _, ...s }) => s) };
+      case "vcs.shelve": {
+        const all = this.changes.get(p.projectId) ?? [];
+        const whole = p.paths ?? [];
+        const files = [...new Set([...whole, ...(p.hunks ?? []).map((h: { path: string }) => h.path)])].sort();
+        const shelf = { id: "sh" + this.#nextId++, name: p.name.trim(), date: "2026-12-11T10:00:00Z", files, took: all.filter((c) => whole.includes(c.path)) };
+        this.shelfList.unshift(shelf);
+        this.changes.set(p.projectId, all.filter((c) => !whole.includes(c.path)));
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        const { took: _, ...shown } = shelf;
+        return shown;
+      }
+      case "vcs.unshelve": {
+        const shelf = this.shelfList.find((s) => s.id === p.id);
+        if (!shelf) throw new HostError("not_found", "that shelf is not there any more");
+        if (this.unshelveFails.length > 0) return { files: shelf.files, failed: this.unshelveFails };
+        this.shelfList = this.shelfList.filter((s) => s !== shelf);
+        this.changes.set(p.projectId, [...(this.changes.get(p.projectId) ?? []), ...shelf.took]);
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        return { files: shelf.files };
+      }
+      case "vcs.shelfDiff": {
+        const shelf = this.shelfList.find((s) => s.id === p.id);
+        if (!shelf) throw new HostError("not_found", "that shelf is not there any more");
+        const diff = shelf.files.map((f) => `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -1 +1 @@\n-before\n+shelved\n`).join("");
+        return { diff, binary: false, truncated: false, version: "v" };
+      }
+      case "vcs.shelfDrop":
+        this.shelfList = this.shelfList.filter((s) => s.id !== p.id);
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        return {};
       case "vcs.conflicts":
         return {
           files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true, ...(this.submodules.has(c.path) ? { submodule: true } : {}) })),
@@ -1460,6 +1585,7 @@ export class FakeHost {
         return this.ignored;
       case "vcs.worktrees.remove": {
         const gone = this.worktrees.find((w) => w.path === p.path);
+        if (gone?.kept) throw new HostError("conflict", "this working tree is kept: " + gone.kept);
         this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
         if (p.deleteBranch && gone) this.branches = this.branches.filter((b) => b !== gone.branch);
         return {};

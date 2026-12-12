@@ -7,21 +7,28 @@ import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
 import { useSelect } from "./store.ts";
 import { useUnsaved } from "../files/held.ts";
-import { GroupTab, MergedTab } from "./TabStrip.tsx";
+import { severalRepos } from "../repos/repos.ts";
+import { plural } from "./text.ts";
+import { notGitText } from "../sessions/model.ts";
+import type { Repo } from "../../../proto/ts/proto.ts";
+import { GroupTab, MergedTab, panelDomId, TabHeading, TabRow, tabDomId } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
-import { TeamTab } from "../team/TeamTab.tsx";
 // Review is also a tool window, so its code is there from the start.
-import { BranchDiff, MergeTab } from "../review/Review.tsx";
-import { CommitTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, StashesTab } from "./views.ts";
+import { BranchDiff, CommitTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
+import { WhatsNewView } from "../whatsnew/WhatsNew.tsx";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;
+
+// The views of files and of git that draw no heading of their own; the tab's
+// title heads them for a screen reader.
+const untitled = new Set<Tab["kind"]>(["file", "diff", "compare", "compareRef", "fileAt", "compareTree", "compareBranches", "compareFiles", "compareFolders", "lineHistory", "gitLog", "commit", "stashes", "history", "folderHistory", "conflict"]);
 
 function TabBody({ tab }: { tab: Tab }) {
   switch (tab.kind) {
@@ -37,6 +44,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <FileAtTab key={tabId(tab)} tab={tab} />;
     case "compareTree":
       return <CompareTreeTab key={tabId(tab)} tab={tab} />;
+    case "compareBranches":
+      return <CompareBranchesTab key={tabId(tab)} tab={tab} />;
     case "compareFiles":
       return <CompareFilesTab key={tabId(tab)} tab={tab} />;
     case "compareFolders":
@@ -69,6 +78,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <SignInTerminal />;
     case "signinHelp":
       return <SignInHelp />;
+    case "whatsNew":
+      return <WhatsNewView />;
     // Panes, which keep their state when moved, are drawn by PaneLayer.
     case "trees":
     case "runs":
@@ -87,15 +98,25 @@ function TabBody({ tab }: { tab: Tab }) {
   }
 }
 
+/** What a new session in this folder gets, by what the folder is; "" while it is read. */
+export function folderKindText(status: unknown, repos: readonly Repo[] | undefined): string {
+  if (severalRepos(repos)) return `This folder holds ${plural(repos.length, "repository", "repositories")}. A new session works on its own branch of the one you pick.`;
+  if (status === "nogit") return notGitText;
+  if (typeof status === "object") return "A new session gets its own branch and worktree, so sessions do not overwrite each other.";
+  return "";
+}
+
 function NoSessions() {
   const app = useApp();
-  useAppPick("projectId", "conn", "projects");
+  const { status, repos } = useAppPick("projectId", "conn", "projects", "status", "repos");
   const none = useSelect(app.store, (st) => !(st.sessions ?? []).some((s) => s.projectId === st.projectId));
   const keys = useKeys();
   return (
     <div class="centre">
       <b>{none ? `No sessions in ${app.project?.name}` : "No tab is open"}</b>
       <span class="muted">Start Claude, resume an earlier conversation, or open a file.</span>
+      {/* What the folder is decides what a new session can be given. */}
+      {none && <span class="muted">{folderKindText(status, repos)}</span>}
       <div class="actions">
         <OwnerButton
           variant="primary"
@@ -152,7 +173,13 @@ export function EditorArea() {
 
   const body = (g: Group) => {
     const tab = activeTab(g);
-    return tab ? <TabBody tab={tab} /> : <NoSessions />;
+    if (!tab) return <NoSessions />;
+    return (
+      <>
+        {untitled.has(tab.kind) && <TabHeading tab={tab} />}
+        <TabBody tab={tab} />
+      </>
+    );
   };
 
   return (
@@ -172,13 +199,27 @@ export function EditorArea() {
           )}
           <section
             class={i === shown.focused ? "group is-focused" : "group"}
+            aria-label={layout.groups.length > 1 ? `Editor group ${i + 1}` : "Editor"}
             style={{ flexGrow: shown.ratios[i] ?? 1 }}
             onFocusCapture={() => !isMerged(i) && app.focus(i)}
             onPointerDownCapture={() => !isMerged(i) && app.focus(i)}
           >
             {g.tabs.length > 0 && (
-              <div class="tabs-row">
-                <div class="tabs" role="tablist">
+              <TabRow
+                tabs={g.tabs}
+                onSelect={(tab) => (isMerged(i) ? select(tab) : app.focus(i, g.tabs.indexOf(tab)))}
+                note={
+                  isMerged(i) &&
+                  mergedNote && (
+                    <span
+                      class="tabs-note"
+                      title={`The window is too narrow to show ${layout.groups.length} editor groups side by side. Widen it to see them again.`}
+                    >
+                      {mergedNote}
+                    </span>
+                  )
+                }
+              >
                   {g.tabs.map((tab, index) =>
                     isMerged(i) ? (
                       <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
@@ -188,18 +229,18 @@ export function EditorArea() {
                       <GroupTab key={tabId(tab)} tab={tab} group={i} index={index} selected={index === g.active} focused={i === shown.focused} />
                     ),
                   )}
-                </div>
-                {isMerged(i) && mergedNote && (
-                  <span
-                    class="tabs-note"
-                    title={`The window is too narrow to show ${layout.groups.length} editor groups side by side. Widen it to see them again.`}
-                  >
-                    {mergedNote}
-                  </span>
-                )}
-              </div>
+              </TabRow>
             )}
-            <div class="group-body">{body(g)}</div>
+            <div
+              class="group-body"
+              id={panelDomId(i)}
+              role={g.tabs.length > 0 ? "tabpanel" : undefined}
+              // A merged strip's tabs belong to other groups, so its panel is named by its title.
+              aria-labelledby={g.tabs.length > 0 && !isMerged(i) ? tabDomId(i, g.active) : undefined}
+              aria-label={g.tabs.length > 0 && isMerged(i) ? "Editor" : undefined}
+            >
+              {body(g)}
+            </div>
           </section>
         </Fragment>
       ))}

@@ -26,7 +26,7 @@
 <link rel="canonical" href="{{.Canonical}}">
 <link rel="preload" href="{{asset "fonts/ibm-plex-sans.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{asset "docs.css"}}">
-<script src="{{asset "search.js"}}" defer></script>
+<script src="{{asset "docs.js"}}" defer></script>
 {{end}}
 
 {{define "header"}}
@@ -39,7 +39,7 @@
     <a href="https://flockdeck.ai/">flockdeck.ai</a>
     <a href="{{.Repo}}">Source</a>
   </nav>
-  {{/* Hidden until search.js shows it: without the script it could do nothing. */}}
+  {{/* Hidden until docs.js shows it: without the script it could do nothing. */}}
   <div class="search" role="search" data-index="{{asset "search.json"}}" hidden>
     <input id="search-q" type="search" placeholder="Search the docs" aria-label="Search the docs" aria-keyshortcuts="/" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list">
     <div class="search-panel" hidden>

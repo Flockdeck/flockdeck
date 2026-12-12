@@ -10,6 +10,7 @@ export type Tab =
   | { kind: "projects" }
   | { kind: "signin" }
   | { kind: "signinHelp" }
+  | { kind: "whatsNew" }
   | { kind: "trees" }
   | { kind: "team" }
   | { kind: "runs" }
@@ -29,6 +30,8 @@ export type Tab =
   | { kind: "fileAt"; path: string; checkout: string; ref: string }
   /** The files of the working tree that differ from a branch or commit. No ref until one is picked. */
   | { kind: "compareTree"; checkout: string; ref?: string }
+  /** The commits each of two branches has that the other does not. No branch until one is picked. */
+  | { kind: "compareBranches"; checkout: string; a?: string; b?: string }
   /** Two files of a checkout, or with "" the file beside the clipboard's text. */
   | { kind: "compareFiles"; path: string; checkout: string; with: string }
   /** How the folder with differs from the folder at path. */
@@ -78,6 +81,7 @@ export function tabId(t: Tab): string {
     case "commit":
       return `${t.kind}:${t.checkout}:${t.commit}`;
     case "compareTree":
+    case "compareBranches":
       return `${t.kind}:${t.checkout}`;
     case "fileAt":
       return `${t.kind}:${t.checkout}:${t.path}@${t.ref}`;
@@ -245,6 +249,25 @@ export function unsplitAll(l: Layout): Layout {
   let out = l;
   while (out.groups.length > 1) out = unsplit(out, out.groups.length - 1);
   return { ...out, focused: 0 };
+}
+
+/**
+ * Moves a tab to the end of another group, where it is shown and focused. Its
+ * own group closes if it was the last tab there. Pinned, it stays pinned.
+ */
+export function moveToGroup(l: Layout, id: string, to: number): Layout {
+  const at = find(l, id);
+  if (!at || at.group === to || !l.groups[to]) return l;
+  const from = l.groups[at.group]!;
+  const tab = from.tabs[at.index]!;
+  const pinned = from.pinned?.includes(id);
+  const left = closeTab({ ...l, focused: to }, id);
+  // closeTab drops an emptied group, so the target may now sit one to the left.
+  const target = left.groups.length < l.groups.length && at.group < to ? to - 1 : to;
+  const g = left.groups[target]!;
+  const tabs = [...g.tabs, tab];
+  const moved = replace(left, target, { ...g, tabs, active: tabs.length - 1 });
+  return pinned ? pinTab({ ...moved, focused: target }, id, true) : { ...moved, focused: target };
 }
 
 /** Moves a tab into a new group to the right of its own. */

@@ -26,7 +26,11 @@ interface Running {
   pass: number;
 }
 
+const noJSDebug = "to debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings, under Debugging";
+
 export class FakeDebug {
+  /** The variables set, as debug.setVariable was asked. */
+  set: { ref: number; name: string; value: string }[] = [];
   /** The lines of the program, as the adapter sees them. */
   lines = 100;
   /** How many times the program walks its file, as a loop would. */
@@ -38,11 +42,19 @@ export class FakeDebug {
   sessions = new Map<string, Running>();
   /** The tests debugged one at a time, from the gutter. */
   tested: { dir: string; test: string }[] = [];
+  /** The JavaScript tests debugged from the gutter. */
+  testedJS: { id: string; file: string; name: string[] }[] = [];
+  /** How js-debug starts, or undefined for a host without it. */
+  jsDebug: string | undefined = "js-debug-adapter";
   #h: FakeDebugHost;
   #n = 0;
 
   constructor(h: FakeDebugHost) {
     this.#h = h;
+  }
+
+  #needJSDebug(): void {
+    if (!this.jsDebug) throw new HostError("unavailable", noJSDebug);
   }
 
   answer(method: string, p: any): unknown {
@@ -62,14 +74,26 @@ export class FakeDebug {
         this.#h.emit("debug.breakpointsChanged", { projectId: p.projectId });
         return this.#listed(p.projectId);
       }
+      case "debug.adapters":
+        return this.jsDebug ? { jsDebug: this.jsDebug } : { noJSDebug };
       case "debug.start": {
         const run = this.#h.run(p.projectId, p.id);
         if (!run) throw new HostError("not_found", "that run configuration is gone");
         if (run.command !== p.command) throw new HostError("conflict", `${run.name} has changed since it was shown; check the command and debug it again`);
-        if (!/^go (run|test)\b/.test(run.command)) throw new HostError("invalid", "only a go run or go test command can be debugged");
+        if (!/^go (run|test)\b/.test(run.command) && !/^(node|npm|npx|pnpm|yarn|tsx|ts-node)\b/.test(run.command)) {
+          throw new HostError("invalid", "only go run, go test or a node, npm, npx, pnpm, yarn, tsx or ts-node command can be debugged");
+        }
+        if (!/^go /.test(run.command)) this.#needJSDebug();
         return this.#begin(p, `Debug: ${run.name}`, run.id);
       }
       case "debug.startTest":
+        if (p.id) {
+          const run = this.#h.run(p.projectId, p.id);
+          if (!run) throw new HostError("not_found", "that run configuration is gone");
+          this.#needJSDebug();
+          this.testedJS.push({ id: p.id, file: p.file, name: p.name });
+          return this.#begin(p, `Debug: ${p.name.join(" > ")}`, "");
+        }
         if (!/^(Test|Fuzz|Example)\w*$/.test(p.test)) throw new HostError("invalid", "name a test function, such as TestParse");
         this.tested.push({ dir: p.dir, test: p.test });
         return this.#begin(p, `Debug: ${p.test}`, "");
@@ -134,6 +158,12 @@ export class FakeDebug {
         return { scopes: [{ name: "Locals", ref: 1000 + p.frame }] };
       case "debug.variables":
         return { variables: variables(p.ref, p.start ?? 0, p.count ?? 0) };
+      case "debug.setVariable": {
+        if (/^(call|dlv)\b/i.test(p.value.trim())) throw new HostError("invalid", "an expression here reads values; it cannot call a function or run a debugger command");
+        if (p.name !== "n" || !/^\d+$/.test(p.value.trim())) throw new HostError("invalid", `cannot set ${p.name} to ${p.value}`);
+        this.set.push({ ref: p.ref, name: p.name, value: p.value });
+        return { name: p.name, value: p.value.trim(), type: "int" };
+      }
     }
     throw new HostError("not_found", `the fake has no ${method}`);
   }

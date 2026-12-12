@@ -55,6 +55,32 @@ func TestLaunchOpensTheWindowBesideTheProgram(t *testing.T) {
 	}
 }
 
+// A host run through a link, as ~/.local/bin/flockdeck to the one inside
+// Flockdeck.app, finds the window beside the program the link points to.
+func TestTheWindowIsFoundBesideALinkedHost(t *testing.T) {
+	f := newFake(t)
+	f.addApp(t)
+	link := filepath.Join(t.TempDir(), "flockdeck")
+	host := filepath.Join(f.bin, "flockdeck")
+	if err := os.WriteFile(host, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(host, link); err != nil {
+		t.Skipf("cannot make a link here: %v", err)
+	}
+	got, ok := f.l.findApp(link)
+	if want := filepath.Join(f.bin, appName()); !ok || !sameFile(t, got, want) {
+		t.Errorf("found %q, %v; want %q", got, ok, want)
+	}
+}
+
+func sameFile(t *testing.T, a, b string) bool {
+	t.Helper()
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(fa, fb)
+}
+
 func TestLaunchFindsTheWindowOnPath(t *testing.T) {
 	f := newFake(t)
 	f.l.lookPath = func(string) (string, error) { return "/opt/bin/flockdeck-app", nil }

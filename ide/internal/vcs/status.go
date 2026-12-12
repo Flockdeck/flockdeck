@@ -17,21 +17,56 @@ import (
 // paths that differ from the last commit. The letters of a Change are git's
 // porcelain ones, with "." for unchanged and "??" for an untracked path.
 func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, error) {
+	return statusWith(ctx, projectID, dir, statusRuns)
+}
+
+// statusGit is each run of git a status makes, so that a test can see which
+// go together.
+type statusGit struct {
+	prefix  func(ctx context.Context, dir string) (prefix string, answers []string, err error)
+	config  func(ctx context.Context, dir string) error
+	status  func(ctx context.Context, dir string) (string, error)
+	remotes func(dir string) []string
+}
+
+var statusRuns = statusGit{
+	// Where git keeps the marks of an operation under way is asked with the
+	// prefix: one run of git rather than seven.
+	prefix: func(ctx context.Context, dir string) (string, []string, error) {
+		return repoAsking(ctx, dir, operationArgs()...)
+	},
+	config: gitx.UnsafeReadConfig,
+	status: func(ctx context.Context, dir string) (string, error) {
+		return gitx.ReadOnlyCapped(ctx, dir, maxStatus, "--no-optional-locks", "status", "--porcelain=v2", "--branch",
+			"-z", "--untracked-files=all", "--ignore-submodules=dirty")
+	},
+	remotes: gitx.Remotes,
+}
+
+func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.StatusResult, error) {
 	res := proto.StatusResult{
 		Checkout: proto.Checkout{Path: filepath.Clean(dir), ProjectID: projectID},
 		Changes:  []proto.Change{},
 	}
-	prefix, err := repo(ctx, dir)
+	// Comparing the working tree runs whatever clean filter the repository's
+	// own configuration names, so it is checked before status runs. Reading
+	// it runs nothing, so it goes with the question below.
+	var unsafe error
+	configRead := meanwhile(func() { unsafe = g.config(ctx, dir) })
+	prefix, answers, err := g.prefix(ctx, dir)
+	configRead()
 	if err != nil {
 		return res, err
 	}
-	// Comparing the working tree runs whatever clean filter the repository's
-	// own configuration names.
-	if err := gitx.UnsafeReadConfig(ctx, dir); err != nil {
-		return res, gitFailed(err)
+	if unsafe != nil {
+		return res, gitFailed(unsafe)
 	}
-	out, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, "--no-optional-locks", "status", "--porcelain=v2", "--branch",
-		"-z", "--untracked-files=all", "--ignore-submodules=dirty")
+	// A branch with no upstream is counted against the remote a push would
+	// pick, which is only known after status; the remotes are read with it.
+	var remotes []string
+	remotesRead := meanwhile(func() { remotes = g.remotes(dir) })
+	defer remotesRead()
+	out, err := g.status(ctx, dir)
 	if errors.Is(err, gitx.ErrTooLarge) {
 		return res, coded(proto.CodeTooLarge, "too many changed files to list")
 	}
@@ -40,7 +75,8 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 	}
 	tracked := parseStatus(out, prefix, &res)
 	if !tracked && res.Checkout.Branch != "" && res.Head != "" {
-		res.Checkout.Ahead, res.Checkout.NewBranch = newBranchAhead(ctx, dir, res.Checkout.Branch)
+		remotesRead()
+		res.Checkout.Ahead, res.Checkout.NewBranch = newBranchAhead(ctx, dir, res.Checkout.Branch, remotes)
 	}
 	// Everything that names a path, diff, stage, revert and commit included,
 	// starts from this list.
@@ -52,12 +88,13 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 		}
 	}
 	res.Checkout.Dirty = len(res.Changes) > 0
-	res.Operation = operation(ctx, dir)
+	res.Operation = operationFrom(ctx, dir, answers)
 	res.Merging = res.Operation == proto.OperationMerge
 	// A cherry-pick that stopped leaves its message where a merge does.
 	if res.Operation == proto.OperationMerge || res.Operation == proto.OperationCherryPick || res.Operation == proto.OperationRevert {
 		res.MergeMessage = mergeMessage(ctx, dir)
 	}
+	res.Progress = progress(ctx, dir, res.Operation)
 	return res, nil
 }
 

@@ -3,6 +3,7 @@ package testrun
 import (
 	"encoding/json"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -73,7 +74,7 @@ func goParts(test string) []string {
 // processes.
 type Exec struct{}
 
-func (Exec) Start(dir, name string, args []string) (Proc, error) {
+func (Exec) Start(dir, name string, args, env []string) (Proc, error) {
 	exe, err := exec.LookPath(name)
 	if err != nil {
 		return nil, err
@@ -81,6 +82,9 @@ func (Exec) Start(dir, name string, args []string) (Proc, error) {
 	out, in := io.Pipe()
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	sysproc.NoWindow(cmd)
 	cmd.Stdout, cmd.Stderr = in, in
 	// A process left behind holding the output open is not waited for.

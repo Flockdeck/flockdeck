@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import type { WorktreeList } from "../../proto/ts/proto.ts";
 import { App } from "../src/app/ctx.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { StatusBar } from "../src/app/StatusBar.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -81,6 +81,46 @@ test("the forecast is read one at a time, and changes to files ask at most once 
   f.dispose();
 });
 
+test("in a folder of repositories, a change reads again only the repositories whose trees it is in", async () => {
+  const trees: Record<string, string[]> = { api: ["/w/api", "/w/api-topic"], web: ["/w/web"], "libs/db": ["/w/libs/db"] };
+  const asked: string[] = [];
+  let now = 0;
+  const f = new Forecast(
+    {
+      transport: {
+        call: (async (_m: string, p: { repo: string }) => {
+          asked.push(p.repo);
+          return { order: [], overlaps: [], worktrees: trees[p.repo]!.map((path, i) => ({ path, branch: p.repo + i, main: i === 0 })) };
+        }) as never,
+      },
+      watchOnly: () => false,
+      machine: () => "the desk",
+      repos: () => Object.keys(trees),
+    },
+    1000,
+    () => now,
+  );
+  await f.load("p");
+  assert.deepEqual(asked.sort(), ["api", "libs/db", "web"]);
+  assert.equal(f.store.get().list?.worktrees.length, 4);
+  const reads = async (ask: () => void): Promise<string[]> => {
+    asked.length = 0;
+    now += 1000;
+    ask();
+    await new Promise((r) => setTimeout(r, 300));
+    return asked.sort();
+  };
+  // A file in a worktree beside its repository, spelled as Windows does.
+  assert.deepEqual(await reads(() => f.soon({ folders: ["\\W\\api-topic\\src\\a.ts"] })), ["api"]);
+  assert.deepEqual(await reads(() => f.soon({ folders: ["/w/libs/db/x.sql", "/w/web/index.html"] })), ["libs/db", "web"]);
+  assert.deepEqual(await reads(() => f.soon({ folders: ["/w/notes.md", "/w/apix/a"] })), [], "a file in no tree reads nothing");
+  assert.deepEqual(await reads(() => f.changed("p", { repo: "web" })), ["web"]);
+  assert.deepEqual(await reads(() => f.changed("p", { folders: ["/w/api-topic"] })), ["api"]);
+  assert.deepEqual(await reads(() => f.soon()), ["api", "libs/db", "web"], "a change it cannot place reads them all");
+  assert.equal(f.store.get().list?.worktrees.length, 4);
+  f.dispose();
+});
+
 test("a session's row, the status bar and the phone show the forecast, and the row's menu opens Worktrees", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
@@ -88,10 +128,10 @@ test("a session's row, the status bar and the phone show the forecast, and the r
   host.overlaps = [{ a: "/work/login", b: "/work/orchard", files: ["a.txt"], conflicts: ["a.txt"] }];
   const mine = host.addSession(p.id, "Login", { checkout: "/work/login" });
   host.addSession(p.id, "Docs", { checkout: "/work/docs" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
-  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {}), h(StatusBar, {}), h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {}), h(StatusBar, {}), h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".forecast-mark"));
   const rows = [...view.root.querySelectorAll<HTMLElement>(".session-row")];
@@ -100,7 +140,9 @@ test("a session's row, the status bar and the phone show the forecast, and the r
   // Part of the row's text, so a screen reader hears it with the session.
   assert.match(marked[0]!.textContent!, /Login.*Predicted to conflict with main in 1 file\./);
   assert.match(view.root.querySelector(".statusbar")!.textContent!, /1 predicted conflict/);
-  assert.match(view.root.querySelector(".phone-row")!.parentElement!.textContent!, /Predicted to conflict with main in 1 file\./);
+  // The phone lists the sessions in its own order: Login's row, wherever it is.
+  const login = [...view.root.querySelectorAll(".phone-row")].find((r) => r.textContent!.includes("Login"))!;
+  assert.match(login.parentElement!.textContent!, /Predicted to conflict with main in 1 file\./);
   const item = sessionMenu(app, app.state.sessions!.find((s) => s.id === mine.id)!).find((m) => m.label === "Show the conflict forecast")!;
   await settled(() => item.run());
   assert.equal(app.activeTab()?.kind, "trees");

@@ -2,7 +2,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -27,7 +27,7 @@ async function busyWindow(t: { after(f: () => unknown): void }) {
   host.worktrees.push(...trees.map((path, i) => ({ path, branch: `s${i}`, ahead: 1 })));
   host.branches = ["main", "s0"];
   host.atRef.set("s0", new Map([["a.ts", { text: "then\n" }]]));
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.projects);
   app.store.set({ projectId: p.id, reviewCheckout: trees[0]! });
@@ -122,7 +122,7 @@ test("a merge card scrolled away reads what it missed once it is shown, and not 
   t.after(() => ((globalThis as any).IntersectionObserver = real));
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "now\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => !!app.state.projects);
   app.store.set({ projectId: p.id });

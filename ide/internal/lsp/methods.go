@@ -25,7 +25,10 @@ const (
 // Register adds the lsp methods to srv. All but lsp.status can start a
 // program, so a device that can only watch may not call them.
 func Register(srv *api.Server, m *Manager) {
-	srv.Handle("lsp.status", api.Func(func(_ context.Context, _ *api.Conn, q proto.CheckoutParams) (proto.LSPStatusResult, error) {
+	srv.Handle("lsp.status", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.LSPStatusResult, error) {
+		if err := files.MayOpen(c, q); err != nil {
+			return proto.LSPStatusResult{}, err
+		}
 		return m.Status(q)
 	}))
 	// In order with each other, so an older text never replaces a newer one.
@@ -58,6 +61,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 	srv.Handle("lsp.completion", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPCompletion, error) {
 		return m.Completion(ctx, q)
+	}))
+	srv.Handle("lsp.completionDoc", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPCompletionDocParams) (proto.LSPCompletionDoc, error) {
+		return m.CompletionDoc(ctx, q)
 	}))
 	srv.Handle("lsp.rename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRenameParams) (proto.LSPAction, error) {
 		return m.Rename(ctx, q)
@@ -499,8 +505,7 @@ func (m *Manager) searched(q proto.CheckoutParams) ([]*server, error) {
 		s := m.servers[key{q.ProjectID, dir, l.name}]
 		open := s != nil && (len(s.docs) > 0 || s.run != nil)
 		m.mu.Unlock()
-		marked := slices.ContainsFunc(l.markers, func(f string) bool { _, err := files.Size(dir, f); return err == nil })
-		if !open && !marked {
+		if !open && !l.usedIn(dir) {
 			continue
 		}
 		if s, err = m.server(q, l); err != nil {

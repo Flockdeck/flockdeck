@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { ReplacePreview } from "../../proto/ts/proto.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { fileKey } from "../src/files/buffers.ts";
@@ -39,7 +39,7 @@ function type(root: HTMLElement, label: string, text: string) {
 test("Replace in files replaces the picked matches, and leaves a file changed since and one with unsaved edits", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old x old\n", "b.ts": "old\n", "c.ts": "old\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const open = { projectId: p.id, checkout: "", path: "c.ts" };
@@ -81,7 +81,7 @@ test("Replace in files replaces the picked matches, and leaves a file changed si
 test("a preview is not replaced once the search has changed since", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.ts": "old\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
@@ -103,7 +103,7 @@ test("a preview is not replaced once the search has changed since", { timeout: 2
 test("Undo replace puts back each file still as the replace left it, and says which it left", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old\n", "b.ts": "old\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
@@ -132,7 +132,7 @@ test("a replace writes where its preview was made, though the window moved to an
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old\n" });
   const q = host.addProject("grove", "/work/grove", { "a.ts": "old\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.switchProject(p.id);

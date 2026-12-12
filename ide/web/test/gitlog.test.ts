@@ -3,7 +3,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { tabMenu } from "../src/app/TabStrip.tsx";
@@ -35,7 +35,7 @@ async function setup(role: Role = "owner") {
   host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
   host.commits = [commit(3), commit(2), commit(1)];
   host.commitFiles.set(commit(2).id, [{ path: "a.txt", status: "M" }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   return { host, app };
 }
@@ -154,7 +154,7 @@ test("a watch device picks a branch, and its log opens as its own tab", { timeou
   t.after(() => view.unmount());
   await settled();
   const select = await picker(view.root);
-  assert.deepEqual([...select.options].map((o) => o.textContent), ["This checkout", "main", "side"]);
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["This folder", "main", "side"]);
   select.value = "side";
   await settled(() => select.dispatchEvent(new Event("input", { bubbles: true })));
   assert.equal(tabId(app.activeTab()!), tabId({ kind: "gitLog", checkout: "", ref: "side" }));
@@ -213,7 +213,7 @@ test("a branch pick lists a branch made after it showed, on a device that only w
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.role = "watch";
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   app.store.set({ projectId: p.id });

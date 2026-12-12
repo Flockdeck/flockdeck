@@ -102,11 +102,11 @@ export const stickyLines = [
   ViewPlugin.fromClass(Sticky),
   EditorView.theme({
     ".cm-sticky": { position: "absolute", left: 0, right: 0, zIndex: 3, backgroundColor: "var(--ed)", fontFamily: "var(--mono)", lineHeight: "var(--lh-code)" },
-    ".cm-sticky:not(:empty)": { borderBottom: "1px solid var(--ln)", boxShadow: "0 2px 4px rgb(0 0 0 / 0.25)" },
+    ".cm-sticky:not(:empty)": { borderBottom: "1px solid var(--ln)", boxShadow: "var(--shadow-sticky)" },
     ".cm-sticky-line": { display: "flex", overflow: "hidden", whiteSpace: "pre", cursor: "pointer" },
     ".cm-sticky-line:hover": { backgroundColor: "var(--cur)" },
-    ".cm-sticky-number": { flex: "none", textAlign: "right", paddingRight: "4px", boxSizing: "border-box", color: "var(--mu)" },
+    ".cm-sticky-number": { flex: "none", textAlign: "right", paddingRight: "var(--s-4)", boxSizing: "border-box", color: "var(--mu)" },
     // The content's own left padding.
-    ".cm-sticky-text": { paddingLeft: "6px" },
+    ".cm-sticky-text": { paddingLeft: "var(--s-6)" },
   }),
 ];

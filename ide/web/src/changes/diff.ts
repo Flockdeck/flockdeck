@@ -77,6 +77,22 @@ export const diffLine = (sign: "-" | "+", cell: Cell): DiffLine => ({ side: sign
 /** A changed line as a key of a set of picked lines. */
 export const lineKey = (l: DiffLine) => `${l.side}:${l.line}`;
 
+/** The keys of the changed lines of rows, in the order they are drawn: each row's left, then its right. */
+export function changedKeys(rows: Row[]): string[] {
+  return rows.flatMap((r) =>
+    r.hunk !== undefined ? [] : ([["-", r.left], ["+", r.right]] as const).flatMap(([sign, cell]) => (cell?.changed ? [lineKey(diffLine(sign, cell))] : [])),
+  );
+}
+
+/** picked with every line from from to to, both included, in order, picked too. Only to is picked when from is not in order. */
+export function pickRange(order: readonly string[], picked: ReadonlySet<string>, from: string | undefined, to: string): Set<string> {
+  const next = new Set(picked);
+  const [a, b] = [from === undefined ? -1 : order.indexOf(from), order.indexOf(to)];
+  if (a < 0 || b < 0) return next.add(to);
+  for (const k of order.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(k);
+  return next;
+}
+
 /** The picked lines of each hunk of rows, by the hunk's place in the diff. */
 export function pickedByHunk(rows: Row[], picked: ReadonlySet<string>): DiffLine[][] {
   const out: DiffLine[][] = [];

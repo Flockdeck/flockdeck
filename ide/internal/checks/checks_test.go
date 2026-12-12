@@ -249,7 +249,7 @@ func TestTheMergeGateHoldsBackAFailedOrRunningCheck(t *testing.T) {
 	if s.Blocked != "bad failed." || s.Passed != 1 {
 		t.Errorf("after a failed check: blocked %q, %d passed", s.Blocked, s.Passed)
 	}
-	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit); err == nil {
+	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit, false); err == nil {
 		t.Error("merged with a failed check")
 	}
 
@@ -261,7 +261,7 @@ func TestTheMergeGateHoldsBackAFailedOrRunningCheck(t *testing.T) {
 	if s.Blocked != "slow is still running." {
 		t.Errorf("while a check runs: blocked %q", s.Blocked)
 	}
-	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit); err == nil {
+	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit, false); err == nil {
 		t.Error("merged while a check ran")
 	}
 	finished(t, r, side)
@@ -283,7 +283,7 @@ func TestTheMergeGate(t *testing.T) {
 	if err != nil || s.Blocked == "" {
 		t.Fatalf("%+v %v", s, err)
 	}
-	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit); err == nil {
+	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit, false); err == nil {
 		t.Fatal("merged with nothing run")
 	}
 	got, _ := r.Get(ctx, "p", side)

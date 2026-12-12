@@ -33,3 +33,24 @@ func TestWordsRefusesWhatAShellWouldAct(t *testing.T) {
 		}
 	}
 }
+
+// A word a shell would read as more than itself is quoted for that shell, and
+// PowerShell runs a quoted program after &.
+func TestLinesAreQuotedForTheirShell(t *testing.T) {
+	for _, c := range []struct {
+		shell Shell
+		exe   string
+		args  []string
+		want  string
+	}{
+		{POSIX, "js-debug-adapter", []string{"/tmp/flockdeck-dap-1/dap.sock"}, "js-debug-adapter /tmp/flockdeck-dap-1/dap.sock"},
+		{POSIX, "node", []string{"/home/a b/it's.js"}, `node '/home/a b/it'\''s.js'`},
+		{PowerShell, "node", []string{`C:\js debug\dapDebugServer.js`, "9229", "127.0.0.1"}, `node 'C:\js debug\dapDebugServer.js' 9229 127.0.0.1`},
+		{PowerShell, `C:\Tools\js-debug-adapter.cmd`, []string{"9229"}, `& 'C:\Tools\js-debug-adapter.cmd' 9229`},
+		{PowerShell, "dlv", []string{"dap", "--client-addr=127.0.0.1:5000"}, "dlv dap --client-addr=127.0.0.1:5000"},
+	} {
+		if got := Line(c.shell, c.exe, c.args); got != c.want {
+			t.Errorf("got %s, want %s", got, c.want)
+		}
+	}
+}

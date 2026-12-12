@@ -78,7 +78,7 @@ function editorWith(mac: boolean) {
   return { ran, key, done: () => view.destroy() };
 }
 
-test("the editor's occurrence keys are Ctrl+G and its kin on a Mac, and Alt+J on Windows", () => {
+test("the editor's occurrence keys are Ctrl+G and its kin on a Mac, and Alt+G on Windows", () => {
   const mac = editorWith(true);
   mac.key("KeyG", { ctrl: true });
   mac.key("KeyG", { ctrl: true, shift: true });
@@ -87,6 +87,7 @@ test("the editor's occurrence keys are Ctrl+G and its kin on a Mac, and Alt+J on
   assert.deepEqual(mac.ran, ["next", "drop", "all"]);
   mac.done();
   const pc = editorWith(false);
+  pc.key("KeyG", { alt: true });
   pc.key("KeyJ", { alt: true });
   pc.key("KeyG", { ctrl: true });
   assert.deepEqual(pc.ran, ["next"]);
@@ -149,7 +150,7 @@ for (const [platform, mac] of [["Win32", false], ["MacIntel", true]] as const) {
     const view = await mount(h(App.Provider, { value: app }, h(General, {})));
     t.after(() => view.unmount());
     const text = () => view.root.textContent ?? "";
-    assert.match(text(), mac ? /These are the keys on a Mac\. Windows and Linux keep their own\./ : /These are the keys on Windows and Linux\. A Mac keeps its own\./);
+    assert.match(text(), mac ? /JetBrains-style keys, as on a Mac\. Windows and Linux keep their own\./ : /JetBrains-style keys, as on Windows and Linux\. A Mac keeps its own\./);
     assert.match(text(), mac ? /FilesCmd\+Alt\+8/ : /FilesAlt\+9/);
     await settled(() => button(view.root, "Restore default keys").click());
     await until(() => Object.keys(changedOn(host.settings, mac)).length === 0);

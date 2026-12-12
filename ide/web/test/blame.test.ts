@@ -7,7 +7,7 @@ import { h } from "preact";
 import { EditorState, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { annotation, blameField, blameGutter, blameOf, commitAt, setBlame } from "../src/editor/blame.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
@@ -85,7 +85,7 @@ test("Annotate in the editor's menu shows the gutter, and the menu opens the com
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.txt": saved });
   host.blames.set("a.txt", blame);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a.txt", checkout: "" } })));

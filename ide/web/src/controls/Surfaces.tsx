@@ -45,7 +45,8 @@ export function trapTab(e: KeyboardEvent, root: HTMLElement | null): void {
  * whatever had it before, or, when what it did removed that, to a control
  * next to where it was. Set initialFocus on Cancel in a destructive dialog.
  */
-export function Dialog(p: { title: string; onCancel: () => void; actions: ComponentChildren; children: ComponentChildren }) {
+/** wide: for a table, such as the devices list. */
+export function Dialog(p: { title: string; onCancel: () => void; actions: ComponentChildren; children: ComponentChildren; wide?: boolean }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -77,7 +78,7 @@ export function Dialog(p: { title: string; onCancel: () => void; actions: Compon
   return (
     // A press on the scrim must not move focus out of the dialog.
     <div class="scrim" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
+      <div class={p.wide ? "dialog dialog-wide" : "dialog"} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
         <h2 id={id}>{p.title}</h2>
         {p.children}
         <div class="dialog-actions">{p.actions}</div>

@@ -25,14 +25,14 @@ export const ProblemsView = memo(function ProblemsView() {
   const app = useApp();
   const { projectId = "", checkout } = useAppPick("projectId", "checkout");
   // Only the problems: the store also holds usages, hierarchies and servers.
-  const { problems, problemsShown } = useSelect(app.lsp.store, (s) => ({ problems: s.problems, problemsShown: s.problemsShown }));
+  const { problems, problemsShown } = useSelect(app.desk.lsp.store, (s) => ({ problems: s.problems, problemsShown: s.problemsShown }));
   const shown = useMemo(() => new Set(problemsShown), [problemsShown]);
   const { groups, counts, cut } = useMemo(() => problemGroups(problems, projectId, checkout, shown), [problems, projectId, checkout, shown]);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   // One Tab stop: the arrow keys move, Right and Left open and close a file.
   const box = useRef<HTMLUListElement>(null);
   useRoving(box, ".problems-item");
-  const flip = (s: Severity) => app.lsp.store.set({ problemsShown: shown.has(s) ? problemsShown.filter((x) => x !== s) : [...problemsShown, s] });
+  const flip = (s: Severity) => app.desk.lsp.store.set({ problemsShown: shown.has(s) ? problemsShown.filter((x) => x !== s) : [...problemsShown, s] });
   const toggle = useCallback((key: string) => setClosed((c) => (c.has(key) ? new Set([...c].filter((k) => k !== key)) : new Set([...c, key]))), []);
   return (
     <>

@@ -7,6 +7,11 @@
 # without the label each "other" job runs one failing step on Linux that says
 # to add it. A skipped matrix job reports only "other", which would leave the
 # pull request blocked with no reason given.
+#
+# The desktop app is its own module, which go test ./... leaves out. Each job
+# builds and tests it only when the pull request changes what it is built
+# from (.github/scripts/app-changed.sh), and then runs it against the built
+# host (.github/scripts/app-smoke.sh).
 name: ide
 
 on:
@@ -50,10 +55,28 @@ jobs:
           go vet ./...
           go test -timeout 20m ./...
           go build ./ide/cmd/flockdeck
+      - name: Shell scripts parse
+        run: git ls-files '*.sh' | xargs -n1 bash -n
+      # The Host step skips TestWithJSDebug, which needs js-debug itself.
+      - name: Debugging with js-debug
+        timeout-minutes: 3
+        run: sh .github/scripts/jsdebug-smoke.sh
       - name: Desktop window and release archives
         run: |
           sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
           go run ./ide/build/pack -version v0.0.0 -os linux -arch amd64 -out dist
+      - name: Changes to the desktop app
+        id: app
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: sh .github/scripts/app-changed.sh
+      - name: Desktop app
+        if: steps.app.outputs.run == 'true'
+        working-directory: ide/cmd/flockdeck-app
+        run: |
+          go vet ./...
+          go test -timeout 20m ./...
+          sh ../../../.github/scripts/app-smoke.sh
 
   other:
     if: github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
@@ -65,12 +88,15 @@ jobs:
     # check keeps the matrix name.
     runs-on: ${{ contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 30
+    # Bash on Windows too: PowerShell fails a step only on its last command,
+    # so a failing go vet or go test followed by a passing build passed.
+    defaults:
+      run: { shell: bash }
     env:
       FULL: ${{ contains(github.event.pull_request.labels.*.name, 'ready-to-merge') }}
     steps:
       - name: Label
         if: env.FULL != 'true'
-        shell: bash
         run: |
           echo "::error::${{ matrix.os }} tests not run: add the ready-to-merge label to run them"
           exit 1
@@ -103,8 +129,19 @@ jobs:
           go test -timeout 20m ./...
           go build ./ide/cmd/flockdeck
       - name: Desktop window and release archives
-        shell: bash
         run: |
           os=darwin; arch=arm64
           if [ "$RUNNER_OS" = Windows ]; then os=windows; arch=amd64; fi
           go run ./ide/build/pack -version v0.0.0 -os "$os" -arch "$arch" -out dist
+      - name: Changes to the desktop app
+        id: app
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: sh .github/scripts/app-changed.sh
+      - name: Desktop app
+        if: steps.app.outputs.run == 'true'
+        working-directory: ide/cmd/flockdeck-app
+        run: |
+          go vet ./...
+          go test -timeout 20m ./...
+          sh ../../../.github/scripts/app-smoke.sh

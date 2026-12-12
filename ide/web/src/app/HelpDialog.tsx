@@ -1,0 +1,44 @@
+// The keyboard shortcuts dialog, F1. Its lists load the first time it opens.
+import { Fragment } from "preact";
+import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
+import { Button, Dialog } from "../controls/index.ts";
+import { diffKeys } from "../review/keys.ts";
+import { debugSteps } from "../debug/debug.ts";
+import { isMac, useApp, useAppPick } from "./ctx.ts";
+
+const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
+  ["Shift twice", "Files, sessions and actions"],
+  ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed, mac), mac), x.label]),
+  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, start from New session, or merge from Confirm merge"],
+  ["Alt+click", "Add a caret, in the editor"],
+  ["Alt+Shift+drag", "Select a column, in the editor"],
+  ...editorKeyList.map((k): [string, string] => [comboLabel(editorKeyOf(k, mac), mac), `${k.label}, in the editor`]),
+  ["F6 / Shift+F6", "Next or previous part of the window"],
+  ...(mac ? [] : ([["Ctrl+Shift+C / Ctrl+Shift+V", "Copy or paste, in a terminal"]] as [string, string][])),
+  [mac ? "Cmd+wheel" : "Ctrl+wheel", "Bigger or smaller text, in a terminal"],
+  ...diffKeys(mac),
+  ...debugSteps.map((s): [string, string] => [s.key, `${s.text}, while the debugger is paused`]),
+];
+
+export function HelpDialog({ close }: { close: () => void }) {
+  const app = useApp();
+  const { settings } = useAppPick("settings");
+  return (
+    <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
+      <Button variant="link" onClick={() => (close(), void app.signIn())}>
+        Sign in to Claude
+      </Button>
+      <Button variant="link" onClick={() => (close(), app.openSettings("help"))}>
+        Help and logs
+      </Button>
+      <dl class="facts">
+        {shortcuts(changedOn(settings), isMac()).map(([k, v]) => (
+          <Fragment key={k + v}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </Dialog>
+  );
+}

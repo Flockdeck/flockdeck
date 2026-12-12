@@ -1,8 +1,9 @@
 // Git operations that move the checkout: the branch popup's, the git log's and
 // the stash's. One that stops for conflicts hands over to the conflict tabs.
-import type { OperationResult, Operation, StatusResult } from "../../../proto/ts/proto.ts";
+import type { OperationProgress, OperationResult, Operation, StatusResult } from "../../../proto/ts/proto.ts";
 import type { Tab } from "../app/layout.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
+import { shortId } from "./model.ts";
 
 /** What an operation needs from the window. */
 export interface OperationWindow {
@@ -42,5 +43,17 @@ export function underWay(s: StatusResult): Operation | undefined {
 export function operationText(op: Operation, branch: string): { title: string; text: string } {
   const title = `${names[op]} in progress`;
   if (op === "rebase") return { title, text: "Resolve any conflicts, then continue, or abort to put the branch back as it was." };
-  return { title, text: `Resolve any conflicts and commit, or abort to put ${branch} back as it was.` };
+  if (op === "merge") return { title, text: `Resolve any conflicts and commit, or abort to put ${branch} back as it was.` };
+  return { title, text: `Resolve any conflicts, then continue, or abort to put ${branch} back as it was.` };
 }
+
+/** Where an operation that works through commits stopped, in words. */
+export function progressText(p: OperationProgress | undefined): string {
+  if (!p) return "";
+  const at = p.commit ? `Stopped at ${shortId(p.commit)}${p.subject ? ` ${visible(p.subject)}` : ""}` : "Stopped";
+  if (p.total) return `${at}, commit ${p.step} of ${p.total}.`;
+  return p.left > 0 ? `${at}, with ${plural(p.left, "more commit")} to apply.` : `${at}.`;
+}
+
+/** The operations that go on with Continue and can skip the commit they stopped at. */
+export const goesOn = (op: Operation) => op === "rebase" || op === "cherry-pick" || op === "revert";

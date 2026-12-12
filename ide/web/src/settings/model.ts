@@ -9,10 +9,11 @@ export const defaults: Settings = {
   shortcuts: {},
   macShortcuts: {},
   updateCheck: true,
-  terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
+  terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true },
   history: { keepDays: 30, maxMB: 256 },
   editor: { foldGutter: true, inlayHints: false, stickyLines: true },
   todo: ["TODO", "FIXME", "HACK", "XXX"],
+  debug: { jsDebug: "" },
 };
 
 export const accents = [
@@ -23,8 +24,8 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
-  | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "findInFiles" | "replace" | "rerun" | "runToCursor" | "evaluate"
-  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings" | "selectInFiles";
+  | "dock" | "problems" | "waitingNext" | "waitingPrev" | "sessionNext" | "sessionPrev" | "save" | "findInFiles" | "replace" | "rerun" | "runToCursor" | "evaluate"
+  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings" | "selectInFiles" | "splitRight";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -58,6 +59,11 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Cmd+Option+J and K open the browsers' consoles.
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", mac: "Mod+Alt+BracketRight", terminal: true },
   { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", mac: "Mod+Alt+BracketLeft", terminal: true },
+  // The same keys with Shift go through every session, in the Sessions
+  // list's order. Cmd+Option+Shift+] is the browser's, so a Mac has the two
+  // free Cmd+Option digits.
+  { id: "sessionNext", label: "Next session", keys: "Alt+Shift+KeyJ", mac: "Mod+Alt+Digit9", terminal: true },
+  { id: "sessionPrev", label: "Previous session", keys: "Alt+Shift+KeyK", mac: "Mod+Alt+Digit8", terminal: true },
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
   { id: "findInFiles", label: "Find in files", keys: "Mod+Shift+KeyF", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
@@ -83,6 +89,8 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Alt+F1 opens Select In in JetBrains IDEs. A Mac default is never Option
   // alone, so Cmd+Option+F1 there, which neither browser nor macOS binds.
   { id: "selectInFiles", label: "Select in Files", keys: "Alt+F1", mac: "Mod+Alt+F1", terminal: false },
+  // Ctrl+\ and Cmd+\, as in other editors; no browser binds them.
+  { id: "splitRight", label: "Split right", keys: "Mod+Backslash", terminal: false },
 ];
 
 /**
@@ -135,7 +143,7 @@ export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
  * AltGr on Windows. Ctrl on a Mac is the editor's own keys' alone.
  */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
-  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight|Comma)$/.test(e.code)) return undefined;
+  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight|Comma|Backslash)$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (!mod && !e.altKey) return undefined;
   if (mod && e.altKey && !mac) return undefined;
@@ -143,7 +151,7 @@ export function comboOf(e: Pressed, mac: boolean): string | undefined {
   return pressedCombo(e, mac);
 }
 
-const symbols: Record<string, string> = { Minus: "-", Equal: "=", Slash: "/", Comma: ",", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
+const symbols: Record<string, string> = { Backslash: "\\", Minus: "-", Equal: "=", Slash: "/", Comma: ",", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
 
 export function comboLabel(combo: string, mac: boolean): string {
   const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
@@ -153,8 +161,9 @@ export function comboLabel(combo: string, mac: boolean): string {
 
 /**
  * The code editor's own keys. While an editor has the focus they are the
- * editor's, also where the app gives one of them to an action (Alt+J, Next
- * session that needs you).
+ * editor's, also where the app gives the same key to an action. The
+ * occurrence keys are Alt+G, Alt+Shift+G and Ctrl+Alt+Shift+G, so Alt+J and
+ * Alt+Shift+J stay Next session that needs you and Next session.
  */
 export type EditorKey =
   | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format" | "organizeImports"
@@ -168,9 +177,12 @@ export type EditorKey =
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
 // kin, as in JetBrains IDEs there.
 export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: string; also?: string[] }[] = [
-  { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyJ", mac: "Ctrl+KeyG" },
-  { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyJ", mac: "Ctrl+Shift+KeyG" },
-  { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyJ", mac: "Ctrl+Mod+KeyG" },
+  // Alt+J, the JetBrains key, is Next session that needs you and Alt+Shift+J
+  // Next session, which a file would otherwise take from the window. Alt+G
+  // is free in both browsers, and is G as on a Mac.
+  { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyG", mac: "Ctrl+KeyG" },
+  { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyG", mac: "Ctrl+Shift+KeyG" },
+  { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyG", mac: "Ctrl+Mod+KeyG" },
   { id: "fold", label: "Fold the block at the caret", keys: "Mod+Minus", also: ["Mod+NumpadSubtract"] },
   { id: "unfold", label: "Unfold the block at the caret", keys: "Mod+Equal", also: ["Mod+NumpadAdd"] },
   { id: "foldAll", label: "Fold every block", keys: "Mod+Shift+Minus", also: ["Mod+Shift+NumpadSubtract"] },
@@ -194,9 +206,10 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // Ctrl+Q, the JetBrains key, quits Firefox on Linux. Ctrl+J on a Mac, as there.
   { id: "quickDoc", label: "Quick documentation", keys: "Mod+Alt+KeyQ", mac: "Ctrl+KeyJ" },
   { id: "rename", label: "Rename the symbol at the caret", keys: "Shift+F6" },
-  // Option+Enter, as in JetBrains IDEs, also works on a Mac, but no Mac
-  // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
-  // system's cancel key), so Ctrl+Enter, which no browser binds.
+  // Option+Enter, as in JetBrains IDEs, also works on a Mac. Option alone
+  // types a character there, so the Mac default is not Option+Enter, and
+  // Cmd+. is Stop in Chrome's Mac menu (and the system's cancel key), so it
+  // is Ctrl+Enter, which no browser binds.
   { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
   // Ctrl+T on a Mac, as in JetBrains IDEs there; no browser binds it.
   { id: "refactorThis", label: "Refactor this: the language server's refactorings here", keys: "Mod+Alt+Shift+KeyT", mac: "Ctrl+KeyT" },
@@ -277,6 +290,11 @@ export const editorKey = (id: EditorKey, mac = onMac()) => editorKeyOf(editorKey
  * - Cmd+. is Stop in Chrome's Mac menu (IDC_STOP in accelerators_cocoa.mm)
  *   and cancels in macOS dialogs. Firefox's table was not read again for it.
  * - Safari's source was not read; the rules hold it to the same list.
+ *
+ * This list holds the window's shortcuts, which act from anywhere. The
+ * editor's own keys act only in a focused editor and are not held to it:
+ * fold and unfold (Ctrl with - and =), Duplicate (Ctrl+D) and Join lines
+ * take keys the browser would otherwise have, as in JetBrains IDEs.
  */
 const browser =
   /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLDJ]|Minus|Equal)$|^Mod\+KeyF$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Mod\+Period$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
@@ -290,6 +308,7 @@ const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = onMac()): string | undefined {
   if (!mac && combo.startsWith("Mod+Alt+")) return "Ctrl+Alt is AltGr on Windows, which types characters.";
   if (combo.endsWith("+Comma") && combo !== "Mod+Comma") return mac ? "A comma goes with Cmd alone." : "A comma goes with Ctrl alone.";
+  if (combo.endsWith("+Backslash") && combo !== "Mod+Backslash") return mac ? "A backslash goes with Cmd alone." : "A backslash goes with Ctrl alone.";
   if (browser.test(combo)) return "The browser uses that one.";
   if (shell.test(combo)) return "Terminals use that one.";
   const action = shortcutList.find((s) => s.id === id)!;
@@ -299,7 +318,7 @@ export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = o
   }
   if (combo === "Mod+KeyS" && id !== "save") return "Save uses that one.";
   // Inside a file the editor's key comes first, so the shortcut would do
-  // nothing there. A default shares one on purpose, as Alt+J does.
+  // nothing there. No default shares one.
   const editor = combo !== defaultOf(id, mac) && editorKeyList.find((k) => editorKeyOf(k, mac) === combo);
   if (editor) return `${editor.label}, in the editor, uses that one.`;
   const other = changed && clash(id, combo, changed, mac);
@@ -332,7 +351,6 @@ export function accountRows(s: RemoteState): [string, string][] {
   return [
     ["Account", a.email || "No email address"],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
-    ["Linked", plural(a.desktops, "desktop")],
   ];
 }
 

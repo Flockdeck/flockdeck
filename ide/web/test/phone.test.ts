@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import type { Session } from "../../proto/ts/proto.ts";
 import { roster } from "../src/phone/sessions/groups.ts";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -114,6 +115,30 @@ test("Ctrl then a letter in the field sends the control key once, and the field 
   assert.equal(field.value, "lsc");
 });
 
+test("while Claude works, Queue keeps what is typed for the host to send at its prompt", { timeout: 20000 }, async (t) => {
+  const { root, host, session, sent } = await phoneControls(t);
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "then run the tests");
+  await settled(() => button(root, "Queue").click());
+  await until(() => field.value === "");
+  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params), [{ id: session.id, text: "then run the tests" }]);
+  assert.deepEqual(sent, [], "nothing was typed into the terminal");
+});
+
+test("Send and Queue say why they are off: nothing typed, or no connection", { timeout: 20000 }, async (t) => {
+  const { root, host, app } = await phoneControls(t);
+  // No retry outlives the test.
+  t.after(() => app.transport.close());
+  const why = (label: string) => button(root, label).getAttribute("title");
+  assert.equal(why("Send"), "Type what to send");
+  assert.equal(why("Queue"), "Type what to queue");
+  await typeInto(root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!, "go on");
+  host.down = true;
+  host.disconnect();
+  await until(() => why("Send") === "Not connected");
+  assert.equal(why("Queue"), "Not connected");
+});
+
 test("what is typed while a prompt is being sent stays in the field once it has gone", { timeout: 20000 }, async (t) => {
   const sent: string[] = [];
   let release = () => {};
@@ -201,7 +226,7 @@ test("with Select on, a drag selects on the phone, and Copy copies the selection
   assert.equal(term.touchSelects, false);
 });
 
-test("the phone renames and ends a session with the desktop's dialogs, and a watching phone is offered neither", { timeout: 20000 }, async (t) => {
+test("the phone renames, pins and ends a session as the desktop does, and a watching phone is offered none of them", { timeout: 20000 }, async (t) => {
   const screen = async (role: "owner" | "watch", state: Session["state"] = "idle") => {
     const host = new FakeHost();
     host.role = role;
@@ -217,21 +242,23 @@ test("the phone renames and ends a session with the desktop's dialogs, and a wat
     return { host, app, root: view.root, labels };
   };
   const { host, app, root } = await screen("owner");
-  await settled(() => button(root, "Rename").click());
+  await settled(() => button(root, "Rename...").click());
   const named = app.state.dialog;
   assert.equal(named?.kind, "rename");
   await (named?.kind === "rename" && named.run("Planting"));
   assert.equal(host.sessions[0]!.name, "Planting");
-  await settled(() => button(root, "End session").click());
+  await settled(() => button(root, "Pin to top").click());
+  await until(() => !!host.sessions[0]!.pinned);
+  await settled(() => button(root, "End session...").click());
   const ending = app.state.dialog;
   assert.ok(ending?.kind === "confirm" && /^End "/.test(ending.title), "End asks first");
   assert.equal(host.sessions.length, 1);
   await ending.run();
   assert.equal(host.sessions.length, 0);
 
-  assert.ok(!(await screen("owner", "exited")).labels().includes("End session"), "an exited session has nothing to end");
+  assert.ok(!(await screen("owner", "exited")).labels().includes("End session..."), "an exited session has nothing to end");
   const watching = (await screen("watch")).labels();
-  assert.ok(!watching.includes("Rename") && !watching.includes("End session"), `a watching phone offers ${watching.join(", ")}`);
+  assert.ok(!watching.includes("Rename...") && !watching.includes("Pin to top") && !watching.includes("End session..."), `a watching phone offers ${watching.join(", ")}`);
 });
 
 test("said text is followed by Enter, and cannot end its own paste", () => {
@@ -316,6 +343,30 @@ test("the phone's Review reads each diff once, and names the folder of files tha
   assert.deepEqual(rows, ["index.ts src", "index.ts web", "index.ts top folder", "main.go"]);
 });
 
+test("the phone's Review reads again only the diffs of files whose status changed or that were written to", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const paths = ["a.ts", "b.ts", "c.ts"];
+  const p = host.addProject("orchard", "/o", Object.fromEntries(paths.map((x) => [x, x])));
+  host.changes.set(p.id, paths.map((path) => ({ path, index: " ", worktree: "M", conflict: false })));
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined })));
+  t.after(() => view.unmount());
+  const reads = () => host.calls.filter((c) => c.method === "vcs.diff").map((c) => c.params.path as string);
+  await until(() => reads().length === 3);
+  // b.ts is staged, so its row changes; c.ts is written to and keeps its row.
+  host.changes.set(p.id, [
+    { path: "a.ts", index: " ", worktree: "M", conflict: false },
+    { path: "b.ts", index: "M", worktree: " ", conflict: false },
+    { path: "c.ts", index: " ", worktree: "M", conflict: false },
+  ]);
+  host.emit("files.changed", { projectId: p.id, paths: ["c.ts"] });
+  await until(() => reads().length === 5);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(reads().slice(3).sort(), ["b.ts", "c.ts"], "a.ts is not read again");
+});
+
 test("the phone's Push opens the push plan, and after an amend offers only force with lease", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "a" });
@@ -356,6 +407,27 @@ test("the phone's Review shows how Pull goes here, with Ask again, and opens Bra
   assert.match(ruleOf("src/phone/review/review.css", ".phone .branch-list .change-path"), /min-height: var\(--target-phone\)/);
 });
 
+test("the phone's Review compares the branch with another on its own screen, with Back to Review", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.branches = ["main", "old"];
+  host.compared = { onlyA: [], onlyB: [{ id: "b".repeat(40), parents: [], author: "Ann", email: "ann@example.com", date: "2026-12-01T10:00:00Z", subject: "Old work" }] };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Compare branches...").click());
+  await until(() => view.root.querySelectorAll("select").length === 2);
+  const pick = view.root.querySelectorAll<HTMLSelectElement>("select")[1]!;
+  pick.value = "old";
+  await settled(() => pick.dispatchEvent(new Event("input", { bubbles: true })));
+  await until(() => view.root.textContent!.includes("In old, not in main (1)"));
+  assert.deepEqual(host.calls.filter((c) => c.method === "vcs.compareBranches").map((c) => [c.params.a, c.params.b]), [["main", "old"]]);
+  await settled(() => button(view.root, "Back to Review").click());
+  assert.ok(button(view.root, "Compare branches..."));
+});
+
 test("a row's second line says what the spec says (p-list)", () => {
   const s = (over: object) => ({ id: "a", state: "waiting", background: 0, stateSince: "", ...over }) as unknown as Parameters<typeof reason>[0];
   const asked = [{ id: "r", sessionId: "a", outcome: "open", toolName: "Edit", toolInput: { file_path: "/home/me/x/submit.ts" } }] as unknown as Parameters<typeof reason>[2];
@@ -383,11 +455,11 @@ test("the card counter counts only the cards still open", () => {
   assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
 });
 
-test("a phone that the machine refused says to pair again if revoked, one on another version to reload, one at a relay limit that it is trying again, not that the machine is off", () => {
+test("a phone the machine turns away says it is trying, one on another version to reload, one at a relay limit that it is trying again, not that the machine is off", () => {
   const seen = new Date(2026, 11, 8, 19, 51);
-  const [title, text] = unreachableText("jim-pc", seen, "refused");
-  assert.equal(title, "jim-pc refused this device");
-  assert.equal(text, "jim-pc refused this device. If it was revoked, forget jim-pc here and pair it again. Still retrying.");
+  // A relay that has just restarted turns devices away too, so nothing is said of revoking while it tries.
+  assert.deepEqual(unreachableText("jim-pc", seen, "refused"), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
+  assert.deepEqual(unreachableText("jim-pc", seen, "refused_long"), unreachableText("jim-pc", seen, "refused"), "however long it lasts");
   const [versionTitle, versionLine] = unreachableText("jim-pc", seen, "version");
   assert.equal(versionTitle, "Update this page to continue");
   assert.match(versionLine, /Reload the page\. If that does not help, update Flockdeck on jim-pc\.$/);
@@ -412,10 +484,28 @@ test("the phone keeps clear of the notch and status bar when added to the home s
   for (const side of ["top", "left", "right"]) assert.match(phone, new RegExp(`safe-area-inset-${side}`));
 });
 
-test("on the phone a menu's items and the rows of the history screens are 44 px to the finger", () => {
-  const tall = (path: string, selector: string) => assert.match(ruleOf(path, selector), /min-height: var\(--target-phone\)/, selector);
+test("on the phone every row, tab, key and button is 44 px to the finger", () => {
+  // At least 44 px tall: the phone's target, or a length of 44 px or more.
+  const tall = (path: string, selector: string) => {
+    const m = ruleOf(path, selector).match(/min-height: (var\(--target-phone\)|var\(--phone-tab-height\)|(\d+)px)/);
+    assert.ok(m && (m[2] === undefined || Number(m[2]) >= 44), selector);
+  };
   tall("src/phone/app/phone.css", ".phone .menu-item");
+  tall("src/phone/app/phone.css", ".phone .btn");
+  tall("src/phone/app/phone.css", ".phone-tabs button");
   tall("src/phone/files/files.css", ".phone-histories .change-path");
+  tall("src/phone/files/files.css", ".phone-result");
+  tall("src/phone/sessions/sessions.css", ".phone-row");
+  tall("src/phone/sessions/sessions.css", ".phone-row-side");
+  tall("src/phone/sessions/sessions.css", ".phone-filter button");
+  tall("src/phone/term/term.css", ".phone-keys button");
+  tall("src/phone/app/phone.css", ".phone .check");
+  tall("src/phone/app/phone.css", ".phone .switch");
+  // In the shell's styles, which every view has: a view's own come only with it.
+  for (const view of ["src/phone/start/start.css", "src/phone/more/more.css", "src/phone/review/review.css"]) assert.equal(ruleOf(view, ".phone .check"), "", view);
+  tall("src/phone/review/review.css", ".phone-change > button");
+  tall("src/phone/review/review.css", "button.phone-change");
+  assert.match(readWebFile("src/phone/app/phone.css"), /--phone-tab-height: (4[4-9]|[5-9]\d)px/);
 });
 
 test("on a touch screen the full IDE's targets are 44 px, and the bars that hold them grow to fit", () => {
@@ -496,7 +586,7 @@ test("the phone says how each worktree merges, makes a worktree, and prunes a st
   await settled(() => button(view.root, "Create worktree").click());
   await until(() => host.calls.some((c) => c.method === "vcs.worktrees.create" && c.params.branch === "docs"));
 
-  await settled(() => button(view.root, "Prune 1 stale").click());
+  await settled(() => button(view.root, "Prune 1 stale...").click());
   const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
   // A folder's name can hold any character: the dialog spells them out.
   await until(() => (dialog()?.textContent ?? "").includes("/o-wt/go\\u{202e}ne"));
@@ -612,7 +702,8 @@ test("the phone's search reads the project's file names again after changes on d
   assert.equal(reads(), 2, "a search reads them once");
 });
 
-test("the phone's status line says this computer when the page is not remote, and encrypted when it is", async (t) => {
+test("the phone's status line says this computer when the page is on the machine, and encrypted when it is remote", async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
   const { Frame } = await import("../src/phone/app/PhoneShell.tsx");
   const { createNav } = await import("../src/phone/app/nav.ts");
   const { RemoteContext } = await import("../src/devices/Remote.tsx");
@@ -625,6 +716,15 @@ test("the phone's status line says this computer when the page is not remote, an
   };
   assert.equal(await status(false), "this computer");
   assert.equal(await status(true), "encrypted");
+});
+
+test("the status line names how the page reaches its machine: from the machine itself, over the network, or through the relay", async () => {
+  const { linkWord } = await import("../src/phone/app/PhoneShell.tsx");
+  for (const host of ["localhost", "127.0.0.1", "[::1]"]) assert.equal(linkWord(false, false, host), "this computer", host);
+  assert.equal(linkWord(false, false, "192.168.1.20"), "this network");
+  assert.equal(linkWord(false, false, "jim-pc.local"), "this network");
+  assert.equal(linkWord(false, true, "remote.example"), "encrypted");
+  assert.equal(linkWord(true, true, "remote.example"), "offline");
 });
 
 // iOS draws the keyboard over the page: the phone fits what it leaves, and
@@ -668,18 +768,19 @@ test("on the phone the notice is as wide as the screen and sits above the tab ba
   assert.match(ruleOf("src/phone/app/phone.css", ".phone .toast .icon-btn"), /min-height: var\(--target-phone\)/);
 });
 
-test("Open the full IDE on a phone has a way back: Phone layout in the status bar", { timeout: 20000 }, async (t) => {
+test("Open the desktop layout on a phone has a way back: Phone layout in the status bar", { timeout: 20000 }, async (t) => {
   const { Adaptive } = await import("../src/phone/app/Adaptive.tsx");
   const { StatusBar } = await import("../src/app/StatusBar.tsx");
   const { More } = await import("../src/phone/more/More.tsx");
   const host = new FakeHost();
   host.addProject("orchard", "/o", { "a.ts": "a" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  // The desktop window's status bar stands in for the desktop window, which brings the desk.
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
-  const more = await mount(h(App.Provider, { value: app }, h(More, {})));
+  const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
   t.after(() => more.unmount());
-  await settled(() => [...more.root.querySelectorAll("button")].find((b) => b.textContent!.includes("Open the full IDE"))!.click());
+  await settled(() => [...more.root.querySelectorAll("button")].find((b) => b.textContent!.includes("Open the desktop layout"))!.click());
   assert.equal(app.state.fullIde, true);
   const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => h(StatusBar, {}) })));
   t.after(() => view.unmount());
@@ -689,4 +790,41 @@ test("Open the full IDE on a phone has a way back: Phone layout in the status ba
   app.store.set({ width: "wide", fullIde: true });
   await settled();
   assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Phone layout"), false);
+});
+
+test("a tap on a session row just after the rows moved is held, and a key press is not", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const a = host.addSession(p.id, "Fixes", { state: "working", termId: "t1" });
+  host.addSession(p.id, "Docs", { state: "working", termId: "t2" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const { PhoneShell } = await import("../src/phone/app/PhoneShell.tsx");
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  const row = () => view.root.querySelector<HTMLButtonElement>(`[data-focus-key="${a.id}"]`)!;
+  const title = () => view.root.querySelector("h1")?.textContent;
+  await until(() => !!view.root.querySelector(`[data-focus-key="${a.id}"]`));
+  // Fixes stops to ask, and moves to Needs you.
+  await settled(() => host.setSession(a.id, { state: "waiting", waitingFor: "permission" }));
+  await until(() => view.root.querySelector("section h2")?.textContent === "Needs you");
+  await settled(() => row().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })));
+  assert.notEqual(title(), "Fixes", "the tap is held");
+  await settled(() => row().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 })));
+  await until(() => title() === "Fixes");
+});
+
+test("a first connection that takes a while says what to check, and offers Retry", { timeout: 20000 }, async (t) => {
+  const { Connecting, slowMs } = await import("../src/phone/app/Offline.tsx");
+  assert.equal(slowMs, 10_000);
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(Connecting, { slow: 50 })));
+  t.after(() => view.unmount());
+  assert.ok(!view.root.textContent!.includes("longer than usual"));
+  await until(() => view.root.textContent!.includes("longer than usual"));
+  assert.match(view.root.textContent!, /This is taking longer than usual\. Check that Flockdeck is running on .+ and that it is online\./);
+  assert.ok(button(view.root, "Retry"));
 });

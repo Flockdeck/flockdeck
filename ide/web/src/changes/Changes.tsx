@@ -2,9 +2,10 @@
 // tab of its own (DiffTab.tsx), as review does.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
-import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
-import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
-import { useApp, useAppPick } from "../app/ctx.ts";
+import { Announce, Button, Card, Checkbox, Empty, Placeholder } from "../controls/index.ts";
+import { Loading, StatusError, useMenu, type MenuItem } from "../app/bits.tsx";
+import { ToolHeader } from "../dock/ToolHeader.tsx";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { Windowed, type WindowControl } from "../app/windowed.tsx";
@@ -17,7 +18,7 @@ import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
-import { gitLogItem } from "../gitlog/model.ts";
+import { fileItems } from "../files/fileMenu.ts";
 import { underWay } from "../gitlog/ops.ts";
 import { OperationCard } from "./OperationCard.tsx";
 import { commitBlocked, commitLabel, noChangesText } from "./git.ts";
@@ -31,6 +32,7 @@ import { OwnerButton } from "../app/owner.tsx";
 import { RepoPicker } from "../repos/RepoPicker.tsx";
 import { AllChanges } from "../repos/AllChanges.tsx";
 import { severalRepos } from "../repos/repos.ts";
+import { ShelfList, shelve } from "./Shelf.tsx";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -93,10 +95,7 @@ export function ChangesTool() {
     return (
       <>
         {header}
-        <div class="empty">
-          <b>This folder is not a git repository</b>
-          <p class="muted">Changes, worktrees and review need git. Files, the editor and Claude still work.</p>
-        </div>
+        <Empty title="This folder is not a git repository">Changes, worktrees and review need git. Files, the editor and Claude still work.</Empty>
       </>
     );
   }
@@ -145,12 +144,14 @@ export function ChangesTool() {
   const op = underWay(status);
   const position = aheadBehind(status.checkout);
 
-  // The tracked files a stash from c's menu takes: the checked ones, when c is one.
+  // The files c's menu acts on: the checked ones, when c is one.
+  const chosen = (c: Change) => (checked.length > 1 && !off.has(c.path) ? checked : [c]).filter((x) => !x.conflict).map((x) => x.path);
+  // The tracked files a stash from c's menu takes.
   const toStash = (c: Change) => (checked.length > 1 && !off.has(c.path) ? checked : [c]).filter((x) => x.index !== "?").map((x) => x.path);
   const items = (c: Change): MenuItem[] => [
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
-    ...(c.index === "?" ? [] : [gitLogItem((t) => app.open(t), checkout, c.path)]),
+    ...fileItems(app, checkout, c.path, { untracked: c.index === "?" }),
     ...(canUnstage(c) ? [{ label: "Unstage", owner: true, disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
     { label: "Revert...", owner: true, disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert([c]) },
     // The checked files, when this is one of several.
@@ -165,11 +166,19 @@ export function ChangesTool() {
           },
         ]
       : []),
+    ...(c.conflict
+      ? []
+      : [
+          {
+            label: chosen(c).length > 1 ? `Shelve ${chosen(c).length} checked files...` : "Shelve this file...",
+            owner: true, disabled: !!why || !!op,
+            run: () => shelve(app, base, { paths: chosen(c) }),
+          },
+        ]),
     ...(c.index === "?"
       ? [{ label: "Add to .gitignore", owner: true, disabled: !!why, run: () => void app.attempt(() => ignore(app, { projectId: projectId!, checkout }, c.path, c.path.endsWith("/"))) }]
       : []),
     ...(c.index !== "?" ? [{ label: toStash(c).length > 1 ? `Copy ${toStash(c).length} checked files as a patch` : "Copy as patch", run: () => void app.attempt(() => copyPatch(app, base, toStash(c))) }] : []),
-    copyItem("Copy path", c.path, (t) => app.say(t)),
   ];
 
   // Who edited each file, worked out once rather than for each row.
@@ -230,7 +239,7 @@ export function ChangesTool() {
             </OwnerButton>
           </Card>
         )}
-        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
+        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} progress={status?.progress} conflicts={changes.filter((c) => c.conflict).map((c) => c.path)} />}
         {changes.length === 0 && <Placeholder>{noChangesText(branch)}</Placeholder>}
         {changes.length > 0 && (
           <div role="list" aria-label="Changed files" onKeyDown={(e) => typing.key(e, e.currentTarget, ".change", everyChange)}>
@@ -261,13 +270,16 @@ export function ChangesTool() {
             />
           </div>
         )}
+        <ShelfList base={base} />
       </div>
       <div class="tool-foot commit">
         <textarea
           class="input"
           rows={1}
           aria-label="Commit message"
-          placeholder="Commit message"
+          // The key that commits is said where the message is typed.
+          placeholder={`Commit message (${isMac() ? "Cmd" : "Ctrl"}+Enter commits)`}
+          aria-keyshortcuts={isMac() ? "Meta+Enter" : "Control+Enter"}
           value={message}
           disabled={app.readOnly}
           onInput={(e) => setMessage(e.currentTarget.value)}
@@ -282,13 +294,13 @@ export function ChangesTool() {
           <Checkbox
             label="Amend last commit"
             checked={!!amending}
-            disabledReason={app.whyReadOnly} disabled={!!op || !status.head}
+            disabledReason={app.whyReadOnly ?? (op ? "Finish or abort the operation in progress first" : !status.head ? "Nothing is committed yet" : undefined)}
             onChange={(on) => void app.amend(on)}
           />
           <button
             type="button"
             class="btn btn-link btn-small"
-            aria-haspopup="menu"
+            aria-haspopup="menu" aria-expanded={menu.isOpen}
             disabled={app.readOnly || recent.length === 0}
             title={recent.length === 0 ? "No message has been committed here yet" : undefined}
             onClick={(e) =>
@@ -302,6 +314,8 @@ export function ChangesTool() {
                     document.querySelector<HTMLTextAreaElement>(".commit textarea")?.focus();
                   },
                 })),
+                undefined,
+                "Filter recent messages",
               )
             }
           >
@@ -317,6 +331,9 @@ export function ChangesTool() {
           </OwnerButton>
           <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareTree", checkout })}>
             Compare with branch...
+          </Button>
+          <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareBranches", checkout, ...(status.checkout.branch && { a: status.checkout.branch }) })}>
+            Compare branches...
           </Button>
           <OwnerButton small variant="link" disabledReason={op ? "Finish or abort the operation in progress first" : undefined} onClick={() => void app.attempt(() => applyClipboardPatch(app, base))}>
             Apply patch from clipboard...
@@ -361,6 +378,12 @@ export function ChangesTool() {
                 Stash...
               </OwnerButton>
               <Button onClick={() => app.open({ kind: "stashes", checkout })}>Stashes</Button>
+              <OwnerButton
+                disabledReason={op ? "Finish or abort the operation in progress first" : checked.filter((x) => !x.conflict).length === 0 ? "Check the files to shelve" : undefined}
+                onClick={() => shelve(app, base, { paths: checked.filter((x) => !x.conflict).map((x) => x.path) })}
+              >
+                Shelve...
+              </OwnerButton>
             </>
           )}
           <OwnerButton busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>

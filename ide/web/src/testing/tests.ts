@@ -1,7 +1,7 @@
 // The test runner, for the open project: its latest run's packages, tests
 // and subtests, the output of the one chosen, and running them again. The
 // host runs go test and keeps the run; a Watch window has only the counts.
-import type { Coverage, CoverSpan, FileCoverage, RunConfig, TestNode, TestOutput, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
+import type { Coverage, CoverSpan, FileCoverage, Project, RunConfig, TestHistoryEntry, TestNode, TestOutput, TestPick, TestRef, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -19,10 +19,19 @@ export interface TestsView {
   coverage: { run: string; checkout: string; data: Coverage } | undefined;
   /** Whether the editor marks the lines coverage found. */
   coverageShown: boolean;
+  /** Whether the view shows the project's earlier runs, and those runs, newest first, once read. */
+  historyShown: boolean;
+  history: TestHistoryEntry[] | undefined;
+  /** The earlier runs could not be read. */
+  historyFailed: boolean;
+  /** Whether saving a file of the project runs the latest run again. */
 }
 
 /** The node chosen to show the coverage of the run, not a test's output. */
 export const coverageNode = -1;
+
+/** How long after a save Rerun on save waits for more saves, in milliseconds. */
+export const rerunDelay = 400;
 
 /** What the test runner needs from the window. */
 export interface TestsWindow {
@@ -37,9 +46,13 @@ export interface TestsWindow {
   say(text: string): void;
   /** Shows the dock's Tests view. */
   showTests(): void;
+  /** Whether the open project runs its latest tests again on each save, as the host keeps it. */
+  rerunOnSave(): boolean;
+  /** Keeps a project the host sent back after a change. */
+  replaceProject(p: Project): void;
 }
 
-const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true });
+const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true, historyShown: false, history: undefined, historyFailed: false });
 
 export class Tests {
   readonly store: Store<TestsView> = createStore(empty());
@@ -56,6 +69,7 @@ export class Tests {
   /** Reads the project's latest run. */
   async load(projectId: string): Promise<void> {
     this.#project = projectId;
+    clearTimeout(this.#saveTimer);
     this.store.set(empty());
     if (!projectId || this.#w.watchOnly()) return;
     await this.#w.attempt(() => this.#read());
@@ -68,6 +82,7 @@ export class Tests {
     if (was?.run !== s.run) this.store.set({ chosen: undefined, output: undefined });
     this.store.set({ summary: s });
     if (this.#w.watchOnly()) return;
+    if (s.state !== "running" && this.store.get().historyShown) void this.#history();
     if (this.#reading) return void (this.#again = true);
     this.#reading = true;
     try {
@@ -130,6 +145,46 @@ export class Tests {
     const run = this.#w.runs().find((r) => r.id === tree.config);
     if (!run) return this.#w.say("That run configuration is gone.");
     await this.start(run, picks, !!tree.coverage);
+  }
+
+  /** Turns running the latest run again on each save on or off. */
+  async setRerunOnSave(on: boolean): Promise<void> {
+    const projectId = this.#project;
+    const done = await this.#w.attempt(async () => this.#w.replaceProject(await this.#w.transport.call("projects.setRerunOnSave", { projectId, on })));
+    if (done && on) this.#w.say("Saving a file runs the tests again.");
+  }
+
+  #saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * A file of a project was saved: with Rerun on save, the latest run, once
+   * ended, runs again. Saves close together run it once.
+   */
+  saved(projectId: string): void {
+    const { tree, summary } = this.store.get();
+    if (!this.#w.rerunOnSave() || projectId !== this.#project || !tree?.summary.run || this.#w.readOnly()) return;
+    if (summary?.state === "running") return;
+    clearTimeout(this.#saveTimer);
+    this.#saveTimer = setTimeout(() => {
+      if (this.store.get().summary?.state !== "running") void this.rerun();
+    }, rerunDelay);
+  }
+
+  /** Shows or hides the project's earlier runs, reading them when shown. */
+  async showHistory(on: boolean): Promise<void> {
+    this.store.set({ historyShown: on });
+    if (on && !this.#w.watchOnly()) await this.#history();
+  }
+
+  async #history(): Promise<void> {
+    this.store.set({ historyFailed: false });
+    if (!(await this.#w.attempt(() => this.#readHistory()))) this.store.set({ historyFailed: true });
+  }
+
+  async #readHistory(): Promise<void> {
+    const projectId = this.#project;
+    const { runs } = await this.#w.transport.call("tests.history", { projectId });
+    if (this.#project === projectId) this.store.set({ history: runs });
   }
 
   /** Runs again the tests that failed in the latest run. */
@@ -202,6 +257,17 @@ export function countsText(s: TestSummary | undefined): string {
   if (s.state === "running") return said;
   if (s.state === "stopped") return `Stopped. ${said}`;
   return s.exitCode && !c.failed ? `${said}. ${kindNames[s.kind ?? "go"] ?? "The tests"} ended with exit code ${s.exitCode}` : said;
+}
+
+/**
+ * What a screen reader is told of a run: that it started, and its counts once
+ * it ends. The counts shown change with every result, which would be read out
+ * one by one.
+ */
+export function announcedText(s: TestSummary | undefined): string {
+  if (!s) return "";
+  if (s.state === "running") return "Tests running";
+  return countsText(s);
 }
 
 /** A file and line named in a test's output, and where it is in the text. */
@@ -326,4 +392,29 @@ export function listed(nodes: readonly TestNode[], passedShown: boolean): { node
   };
   walk(0, 0);
   return out;
+}
+
+/**
+ * How a run of the history differs from the run before it of the same
+ * configuration, or of the same test without one: the tests that failed now
+ * and not then, and those that failed then and not now. With no run before,
+ * neither.
+ */
+export function historyDiff(runs: readonly TestHistoryEntry[], i: number): { newly: TestRef[]; fixed: TestRef[] } {
+  const e = runs[i]!;
+  const same = (o: TestHistoryEntry) => (e.config ? o.config === e.config : !o.config && o.summary.title === e.summary.title);
+  const before = runs.slice(i + 1).find(same);
+  if (!before) return { newly: [], fixed: [] };
+  const key = (r: TestRef) => `${r.package}\n${r.test}`;
+  const was = new Set(before.failed.map(key));
+  const now = new Set(e.failed.map(key));
+  return { newly: e.failed.filter((r) => !was.has(key(r))), fixed: before.failed.filter((r) => !now.has(key(r))) };
+}
+
+/** When a run started: the time today, or the day and time before. */
+export function startedText(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
 }

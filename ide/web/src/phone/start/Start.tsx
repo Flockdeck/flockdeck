@@ -1,18 +1,21 @@
 // Starting a session, or resuming one, on the phone.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { EarlierConversation } from "../../../../proto/ts/proto.ts";
+import type { ConversationMatch, EarlierConversation } from "../../../../proto/ts/proto.ts";
 import { useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
-import { upload } from "../../sessions/actions.ts";
-import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, termSize } from "../../sessions/model.ts";
+import { exportTranscript, upload } from "../../sessions/actions.ts";
+import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
+import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
-import { withDetail } from "../../app/text.ts";
+import { visible, withDetail } from "../../app/text.ts";
+import { searching, useSearch } from "../../sessions/search.ts";
 import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
 import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
+import { draftKey, useDraft } from "../app/draft.ts";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -25,30 +28,29 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
         <p class="muted">{raiseText(app.machine)}</p>
       </div>
     );
+  // With no project there is one thing to do: open one.
+  if (projects.length === 0)
+    return (
+      <div class="phone-page">
+        <h2>Open a project</h2>
+        <p class="muted">No project is open on {app.machine}. Choose a folder of code there, or type its path, and sessions start in it.</p>
+        <ClaudeBlockerBanner here={false} />
+        <OpenFolder label={`Folder path on ${app.machine}`} />
+      </div>
+    );
   return (
     <div class="phone-page">
+      <ClaudeBlockerBanner here={false} />
       <Segmented
-        label="New or resume"
+        label="New or earlier"
         value={mode}
         onChange={setMode}
         options={[
           { value: "new", label: "New" },
-          { value: "resume", label: "Resume" },
+          { value: "resume", label: "Earlier" },
         ]}
       />
-      {projects.length === 0 ? (
-        <>
-          <p class="muted">No project is open on {app.machine}.</p>
-          <OpenFolder label={`Folder path on ${app.machine}`} />
-        </>
-      ) : (
-        <Select
-          label="Project"
-          value={projectId ?? ""}
-          options={projects.map((x) => ({ value: x.id, label: x.name }))}
-          onInput={(id) => app.switchProject(id)}
-        />
-      )}
+      <Select label="Project" value={projectId ?? ""} options={projects.map((x) => ({ value: x.id, label: x.name }))} onInput={(id) => app.switchProject(id)} />
       {/* Keyed by project: a photo belongs to the project it was sent to. */}
       {mode === "new" ? <NewForm key={projectId} onStarted={p.onStarted} /> : <Earlier key={projectId} onStarted={p.onStarted} />}
     </div>
@@ -59,7 +61,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
   const { projectId, status } = useAppPick("projectId", "status", "conn");
   const git = typeof status === "object";
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useDraft(app.storage, draftKey(app.machine, `start.${projectId}`));
   const [images, setImages] = useState<{ name: string; path: string }[]>([]);
   const [uploading, setUploading] = useState(0);
   const [imageError, setImageError] = useState<string>();
@@ -125,6 +127,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       });
       // Listed first, so it opens even if reading the list again fails.
       app.keepSession(s);
+      setPrompt("");
       await app.loadSessions();
       p.onStarted(s.id);
     });
@@ -191,6 +194,14 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
           {starting.error}
         </pre>
       )}
+      {/* Claude Code missing or signed out: where the steps are. */}
+      {starting.error && !app.watchOnly && /Claude Code/.test(starting.error) && (
+        <div class="phone-link-line">
+          <a class="btn btn-link" href={setupURL} target="_blank" rel="noreferrer">
+            How to install and sign in
+          </a>
+        </div>
+      )}
     </>
   );
 }
@@ -202,6 +213,8 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
   // Busy with the conversation being resumed.
   const resuming = useAction<string>(withDetail);
   const { busy, error } = resuming;
+  const [query, setQuery] = useState("");
+  const found = useSearch(projectId, query, 0);
 
   useEffect(() => {
     if (!projectId || conn.status !== "connected") return;
@@ -221,20 +234,32 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     }, conversationId);
 
   if (!projectId) return null;
+  // A search's rows say what matched, and which session holds a conversation.
+  const rows: (EarlierConversation & Partial<Pick<ConversationMatch, "snippets" | "sessionId">>)[] | undefined = searching(query) ? found.result?.matches : list;
+  const failed = error ?? (searching(query) ? found.error : undefined);
   return (
     <>
-      {error && (
+      <Input label="Search conversations" query value={query} onInput={setQuery} />
+      {failed && (
         <pre class="output is-bad" role="alert">
-          {error}
+          {failed}
         </pre>
       )}
-      {!list && !error && <Placeholder>Loading sessions...</Placeholder>}
-      {list?.length === 0 && <Placeholder>No earlier conversations.</Placeholder>}
-      {list?.map((c) => (
+      {!rows && !failed && <Placeholder>{searching(query) ? "Searching conversations..." : "Loading earlier conversations..."}</Placeholder>}
+      {rows?.length === 0 && <Placeholder>{searching(query) ? "No conversation says that." : "No earlier conversations."}</Placeholder>}
+      {rows?.map((c) => (
         <div class="phone-earlier" key={c.conversationId}>
           <span>
-            {c.title}, {day(new Date(c.updatedAt))}
+            {visible(c.title)}, {day(new Date(c.updatedAt))}
+            {c.snippets?.map((s, i) => (
+                <span class="muted phone-earlier-snippet" key={i}>
+                  {visible(s)}
+                </span>
+              ))}
           </span>
+          {c.sessionId ? (
+            <Button onClick={() => p.onStarted(c.sessionId!)}>Open</Button>
+          ) : (
           <span class="phone-earlier-actions">
             <Button
               busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
@@ -252,7 +277,11 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
             >
               Fork
             </Button>
+            <Button variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, projectId, c.conversationId)}>
+              Export
+            </Button>
           </span>
+          )}
         </div>
       ))}
     </>

@@ -8,17 +8,19 @@ import { h } from "preact";
 import { EditorView } from "@codemirror/view";
 import { Compartment, EditorState } from "@codemirror/state";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
-import { byPackage, countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
+import { byPackage, countsText, elapsedText, failedPicks, historyDiff, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
 import { testAtCaret, testMarks } from "../src/editor/testmarks.ts";
 import { finderOf, goMain, goTests, isJsTest, isPyTest, jsTests, mainConfig, newMainConfig, pyTests, runActions, testConfig, type RunWindow } from "../src/testing/marks.ts";
 import type { RunConfig } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
+import { fileKey } from "../src/files/buffers.ts";
 
 after(() => window.happyDOM.close());
 
@@ -58,7 +60,7 @@ async function setUp(t: { after(f: () => unknown): void }, role: "owner" | "watc
     { package: "example.com/m/a", test: "TestLater", state: "skip" },
     { package: "example.com/m/b", state: "fail", output: "b/b.go:3:2: undefined: x\n" },
   ];
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   return { app, host, p };
@@ -72,10 +74,10 @@ test("a go test configuration runs into a tree, and a failure's file opens at it
   const opened: unknown[] = [];
   const realOpen = app.open.bind(app);
   app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
-  await app.tests.start(unit!);
+  await app.desk.tests.start(unit!);
   assert.ok(app.paneShown("tests"));
-  await until(() => app.tests.store.get().summary?.state === "done");
-  assert.equal(countsText(app.tests.store.get().summary), "2 passed, 2 failed, 1 skipped");
+  await until(() => app.desk.tests.store.get().summary?.state === "done");
+  assert.equal(countsText(app.desk.tests.store.get().summary), "2 passed, 2 failed, 1 skipped");
   const view = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
   t.after(() => view.unmount());
   const rows = () => [...view.root.querySelectorAll("[aria-label=Tests] li button")].map((b) => b.textContent!.replace(/\s+/g, " ").trim());
@@ -98,26 +100,88 @@ test("a go test configuration runs into a tree, and a failure's file opens at it
 
 test("Rerun failed runs only the failed rows and the package that did not build, and passed tests can be hidden", { timeout: 20000 }, async (t) => {
   const { app, host } = await setUp(t);
-  await app.tests.start(app.state.runs[0]!);
-  await until(() => app.tests.store.get().summary?.state === "done");
-  const nodes = app.tests.store.get().tree!.nodes;
+  await app.desk.tests.start(app.state.runs[0]!);
+  await until(() => app.desk.tests.store.get().summary?.state === "done");
+  const nodes = app.desk.tests.store.get().tree!.nodes;
   assert.deepEqual(failedPicks(nodes), [{ package: "example.com/m/a", test: "TestTable/empty" }, { package: "example.com/m/b" }]);
   assert.deepEqual(listed(nodes, false).map((x) => [x.node.test ?? x.node.package, x.depth]), [["example.com/m/a", 0], ["TestTable", 1], ["TestTable/empty", 2], ["TestLater", 1], ["example.com/m/b", 0]]);
-  await app.tests.rerunFailed();
-  await until(() => host.tests.started.length === 2 && app.tests.store.get().summary?.state === "done");
+  await app.desk.tests.rerunFailed();
+  await until(() => host.tests.started.length === 2 && app.desk.tests.store.get().summary?.state === "done");
   assert.deepEqual(host.tests.started[1], { config: "u", only: [{ package: "example.com/m/a", test: "TestTable/empty" }, { package: "example.com/m/b" }] });
-  assert.deepEqual(app.tests.store.get().tree!.nodes.map((n) => n.test ?? n.package), ["example.com/m/a", "TestTable", "TestTable/empty", "example.com/m/b"]);
+  assert.deepEqual(app.desk.tests.store.get().tree!.nodes.map((n) => n.test ?? n.package), ["example.com/m/a", "TestTable", "TestTable/empty", "example.com/m/b"]);
+});
+
+test("History lists the earlier runs, each with what failed newly, what was fixed and the slowest tests", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  const entry = (run: string, failed: string[], over: object = {}) => ({
+    summary: { projectId: "", run, state: "done", title: "unit", counts: { passed: 3, failed: failed.length, skipped: 0, running: 0 }, exitCode: failed.length ? 1 : 0 },
+    config: "u",
+    started: "2026-12-12T09:30:00Z",
+    elapsed: 2500,
+    failed: failed.map((test) => ({ package: "example.com/m/a", test })),
+    slowest: [{ package: "example.com/m/a", test: "TestSlow", elapsed: 1200 }],
+    ...over,
+  });
+  host.tests.history = [entry("r3", ["TestNew", "TestOld"]), entry("r2", ["TestOld", "TestGone"]), entry("r1", [], { config: undefined, summary: { projectId: "", run: "r1", state: "done", title: "TestOne", counts: { passed: 1, failed: 0, skipped: 0, running: 0 } } })];
+  const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => dock.unmount());
+  const history = [...dock.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "History")!;
+  await settled(() => history.click());
+  assert.equal(history.getAttribute("aria-pressed"), "true");
+  await until(() => dock.root.querySelectorAll(".tests-history li").length === 3);
+  const [newest, before] = [...dock.root.querySelectorAll(".tests-history li")].map((li) => li.textContent!);
+  assert.match(newest!, /took 2\.50 s/);
+  assert.match(newest!, /3 passed, 2 failed/);
+  assert.match(newest!, /Newly failing: TestNew/);
+  assert.match(newest!, /Fixed: TestGone/);
+  assert.match(newest!, /Failed: TestNew, TestOld/);
+  assert.match(newest!, /Slowest: TestSlow 1\.20 s/);
+  assert.doesNotMatch(before!, /Newly failing|Fixed/);
+  await settled(() => history.click());
+  assert.equal(dock.root.querySelector(".tests-history"), null);
+});
+
+test("a run of the history is compared with the run before it of the same configuration only", () => {
+  const e = (config: string | undefined, title: string, failed: string[]) => ({ summary: { projectId: "", run: title + failed.join(), state: "done", title, counts: { passed: 0, failed: 0, skipped: 0, running: 0 } }, ...(config && { config }), started: "", elapsed: 0, failed: failed.map((test) => ({ package: "p", test })), slowest: [] });
+  const runs = [e("u", "unit", ["A"]), e(undefined, "TestA", ["B"]), e("v", "other", ["C"]), e("u", "unit", ["C"])];
+  assert.deepEqual(historyDiff(runs, 0), { newly: [{ package: "p", test: "A" }], fixed: [{ package: "p", test: "C" }] });
+  assert.deepEqual(historyDiff(runs, 1), { newly: [], fixed: [] });
+});
+
+test("with Rerun on save, saving a file runs the latest run again, once for saves close together", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => dock.unmount());
+  const ref = { projectId: p.id, checkout: "", path: "main.go" };
+  await app.buffers.open(ref);
+  const save = async (text: string) => (app.buffers.edit(fileKey(ref), text), assert.ok(await app.save(fileKey(ref))));
+  await save("package main // 1");
+  await app.desk.tests.start(app.state.runs[0]!);
+  await until(() => app.desk.tests.store.get().summary?.state === "done");
+  await save("package main // 2");
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(host.tests.started.length, 1, "ran again with Rerun on save off");
+  const box = [...dock.root.querySelectorAll<HTMLLabelElement>("label")].find((l) => l.textContent!.includes("Rerun on save"))!.querySelector("input")!;
+  await settled(() => box.click());
+  await until(() => !!app.project?.rerunOnSave);
+  assert.equal(host.projects.find((x) => x.id === p.id)!.rerunOnSave, true, "the host keeps it for the project");
+  await save("package main // 3");
+  await save("package main // 4");
+  await until(() => host.tests.started.length === 2);
+  assert.deepEqual(host.tests.started[1], { config: "u" });
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(host.tests.started.length, 2, "two saves close together ran it twice");
 });
 
 test("a run can be stopped, and what was running shows as stopped", { timeout: 20000 }, async (t) => {
   const { app, host } = await setUp(t);
   host.tests.hang = true;
-  await app.tests.start(app.state.runs[0]!);
-  await until(() => app.tests.store.get().summary?.counts.running === 5);
-  await app.tests.stop();
-  await until(() => app.tests.store.get().summary?.state === "stopped");
-  assert.ok(app.tests.store.get().tree!.nodes.every((n) => n.state === "stopped"));
-  assert.match(countsText(app.tests.store.get().summary), /^Stopped\./);
+  await app.desk.tests.start(app.state.runs[0]!);
+  await until(() => app.desk.tests.store.get().summary?.counts.running === 5);
+  await app.desk.tests.stop();
+  await until(() => app.desk.tests.store.get().summary?.state === "stopped");
+  assert.ok(app.desk.tests.store.get().tree!.nodes.every((n) => n.state === "stopped"));
+  assert.match(countsText(app.desk.tests.store.get().summary), /^Stopped\./);
 });
 
 test("a test file has a run mark beside each test function, which runs or debugs that test", { timeout: 20000 }, async (t) => {
@@ -132,9 +196,9 @@ test("a test file has a run mark beside each test function, which runs or debugs
   const items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
   assert.deepEqual(items.map((i) => i.textContent), ["Run TestTable", "Debug TestTable"]);
   await settled(() => items[0]!.click());
-  await until(() => app.tests.store.get().summary?.state === "done");
+  await until(() => app.desk.tests.store.get().summary?.state === "done");
   assert.deepEqual(host.tests.started[0], { dir: "a", only: [{ package: "", test: "TestTable" }] });
-  assert.deepEqual(app.tests.store.get().tree!.nodes.map((n) => n.test ?? n.package), ["example.com/m/a", "TestTable", "TestTable/empty", "TestTable/full"]);
+  assert.deepEqual(app.desk.tests.store.get().tree!.nodes.map((n) => n.test ?? n.package), ["example.com/m/a", "TestTable", "TestTable/empty", "TestTable/full"]);
 
   // Ctrl+Shift+F9 debugs the test the caret is in.
   const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
@@ -169,7 +233,7 @@ test("a watching window has no run marks and no test runner", { timeout: 20000 }
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".cm-editor"));
   assert.equal(view.root.querySelector(".cm-tests"), null);
-  assert.equal(app.tests.store.get().tree, undefined);
+  assert.equal(app.desk.tests.store.get().tree, undefined);
 });
 
 test("which lines declare tests, and which test the caret is in", () => {
@@ -222,9 +286,9 @@ test("a coverage run marks the lines of its files in the editor, lists each pack
     ],
   };
   const [unit] = app.state.runs;
-  await app.tests.start(unit!, undefined, true);
+  await app.desk.tests.start(unit!, undefined, true);
   assert.deepEqual(host.tests.started[0], { config: "u", coverage: true });
-  await until(() => app.tests.store.get().coverage !== undefined);
+  await until(() => app.desk.tests.store.get().coverage !== undefined);
 
   const file = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a/a_test.go", checkout: "" } })));
   t.after(() => file.unmount());
@@ -246,7 +310,7 @@ test("a coverage run marks the lines of its files in the editor, lists each pack
   const show = [...dock.root.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].find((c) => c.parentElement!.textContent!.includes("coverage"))!;
   await settled(() => show.click());
   await until(() => bars().length === 0);
-  await app.tests.rerun();
+  await app.desk.tests.rerun();
   await until(() => host.tests.started.length === 2);
   assert.deepEqual(host.tests.started[1], { config: "u", coverage: true });
 });
@@ -336,12 +400,12 @@ test("a JavaScript test's run mark runs it by name in the test runner, with the 
   marks()[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
   await until(() => !!view.root.querySelector("[role=menu]"));
   let items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
-  assert.deepEqual(items.map((i) => i.textContent), ["Run math > adds (a + b)"]);
+  assert.deepEqual(items.map((i) => i.textContent), ["Run math > adds (a + b)", "Debug math > adds (a + b)"]);
   await settled(() => items[0]!.click());
   assert.equal(host.tests.started.length, 0, "with no node --test or vitest configuration nothing runs");
   assert.equal(app.state.toast?.text, "To run this test, add a node --test or vitest run configuration.");
 
-  await app.runs.save({ id: "", name: "unit", command: "npx vitest" });
+  await app.desk.runs.save({ id: "", name: "unit", command: "npx vitest" });
   await until(() => app.state.runs.some((r) => r.command === "npx vitest"));
   marks()[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
   await until(() => !!view.root.querySelector("[role=menu]"));
@@ -376,7 +440,7 @@ test("func main's run mark used twice quickly makes the folder's configuration o
   const started: string[] = [];
   const w: RunWindow = {
     tests: { startOne: async () => {}, start: async () => {} } as unknown as RunWindow["tests"],
-    debug: { startTest: async () => {}, start: async () => {} },
+    debug: { startTest: async () => {}, startJSTest: async () => {}, start: async () => {} },
     runs: {
       // The configuration is listed only once the save and the reload are done.
       save: async (r) => {
@@ -448,7 +512,7 @@ test("pytest's test functions and Test classes have run marks, named as their no
   const said: string[] = [];
   const w = {
     tests: { start: async (run: { id: string }, only?: unknown) => void started.push([run.id, only]), startOne: async () => {} },
-    debug: { startTest: async () => {}, start: async () => {} },
+    debug: { startTest: async () => {}, startJSTest: async () => {}, start: async () => {} },
     runs: { start: async () => {}, save: async () => {} },
     configs: () => runs,
     attempt: async (a: () => Promise<unknown>) => (await a(), true),
@@ -461,4 +525,29 @@ test("pytest's test functions and Test classes have run marks, named as their no
   assert.deepEqual(started, [["py", [{ package: "tests/test_math.py", test: "TestDiv::test_by_zero", name: ["TestDiv", "test_by_zero"] }]]]);
   runActions({ ...w, configs: () => [runs[0]!] }, "tests/test_math.py")!.run(["test_add"], "run");
   assert.deepEqual(said, ["To run this test, add a pytest run configuration."]);
+});
+
+test("a JavaScript test's mark debugs it as its node --test or vitest configuration runs it", () => {
+  const runs = [
+    { id: "unit", name: "unit", command: "node --test" },
+    { id: "web", name: "web", command: "npx vitest", folder: "web" },
+  ];
+  const debugged: unknown[] = [];
+  const said: string[] = [];
+  const w: RunWindow = {
+    tests: { start: async () => {}, startOne: async () => {} } as unknown as RunWindow["tests"],
+    debug: { startTest: async () => {}, startJSTest: async (run, file, name) => void debugged.push([run.id, file, name]), start: async () => {} },
+    runs: { start: async () => {}, save: async () => {} },
+    configs: () => runs,
+    attempt: async (a) => (await a(), true),
+    say: (text) => void said.push(text),
+    showRuns: () => {},
+  };
+  const a = runActions(w, "web/src/sum.test.ts")!;
+  assert.deepEqual(a.items(["sums", "adds one"]).map((i) => i.label), ["Run sums > adds one", "Debug sums > adds one"]);
+  a.items(["sums", "adds one"])[1]!.run();
+  assert.deepEqual(debugged, [["web", "web/src/sum.test.ts", ["sums", "adds one"]]]);
+  runActions({ ...w, configs: () => [] }, "src/sum.test.ts")!.run(["adds"], "debug");
+  assert.deepEqual(said, ["To debug this test, add a node --test or vitest run configuration."]);
+  assert.deepEqual(runActions(w, "tests/test_math.py")!.items(["test_add"]).map((i) => i.label), ["Run test_add"], "a Python test is not debugged");
 });

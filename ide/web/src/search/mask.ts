@@ -44,3 +44,45 @@ export function useMask(projectId: string | undefined, start?: string): [string,
     },
   ];
 }
+
+/** How a text search reads its query: Match case, Whole word and Regex. */
+export interface SearchModes {
+  caseSensitive: boolean;
+  wholeWord: boolean;
+  regex: boolean;
+}
+
+const modesKey = "flockdeck.searchModes";
+
+/** The modes kept in this window, all off at first. */
+export function readModes(storage: Storage): SearchModes {
+  const kept = storage.getItem(modesKey) ?? "";
+  return { caseSensitive: kept.includes("c"), wholeWord: kept.includes("w"), regex: kept.includes("r") };
+}
+
+const writeModes = (storage: Storage, m: SearchModes): void =>
+  storage.setItem(modesKey, (m.caseSensitive ? "c" : "") + (m.wholeWord ? "w" : "") + (m.regex ? "r" : ""));
+
+/**
+ * The search modes, and what changes one and keeps the change, so that Find
+ * in files and Replace in files open as they were last left. start, as
+ * Replace... gives from Find in files, is used instead of the kept modes.
+ */
+export function useModes(start?: Partial<SearchModes>): [SearchModes, (patch: Partial<SearchModes>) => void] {
+  const app = useApp();
+  const [modes, setModes] = useState<SearchModes>(() => ({ ...readModes(app.storage), ...defined(start) }));
+  return [
+    modes,
+    (patch) => {
+      const next = { ...modes, ...patch };
+      setModes(next);
+      writeModes(app.storage, next);
+    },
+  ];
+}
+
+const defined = (m: Partial<SearchModes> | undefined): Partial<SearchModes> => {
+  const out: Partial<SearchModes> = {};
+  for (const k of ["caseSensitive", "wholeWord", "regex"] as const) if (m?.[k] !== undefined) out[k] = m[k];
+  return out;
+};

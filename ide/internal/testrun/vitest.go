@@ -2,11 +2,8 @@ package testrun
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 
-	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -85,23 +82,4 @@ func vitestState(s string) string {
 		return proto.TestFailed
 	}
 	return proto.TestSkipped
-}
-
-// vitestScript is the project's own vitest, found in node_modules at or
-// above the folder the run is in, within the checkout.
-func vitestScript(checkout, at string) (string, error) {
-	for dir := at; ; dir = filepath.Dir(dir) {
-		rel, err := filepath.Rel(checkout, dir)
-		if err != nil || (rel != "." && !filepath.IsLocal(rel)) {
-			break
-		}
-		script := filepath.Join(dir, "node_modules", "vitest", "vitest.mjs")
-		if _, err := os.Stat(script); err == nil {
-			return script, nil
-		}
-		if dir == checkout {
-			break
-		}
-	}
-	return "", api.Errorf(proto.CodeUnavailable, "vitest is not installed in the project's node_modules: install the project's packages first")
 }

@@ -310,7 +310,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 		}
 		host, origin := o.Host(), o.Origin()
 		if len(host.MLDSA) == 0 || origin == "" {
-			return res, api.Errorf(proto.CodeUnavailable, "remote access is off")
+			return res, api.Errorf(proto.CodeUnavailable, "remote access is off. Turn it on in Settings, Remote and account, then pair")
 		}
 		link, err := s.StartPairing(ctx, origin, host.Fingerprint(), by)
 		if err != nil {

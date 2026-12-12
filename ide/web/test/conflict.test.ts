@@ -5,6 +5,7 @@ import { h } from "preact";
 import { EditorView } from "@codemirror/view";
 import { alignedLine, hasMarkers, hunks, keep, panes, sideName } from "../src/conflict/model.ts";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
@@ -54,7 +55,7 @@ async function conflictTab(t: { after(f: () => unknown): void }, file: string) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": file });
   host.changes.set(p.id, [{ path: "a.txt", index: "U", worktree: "U", conflict: true }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });
   await app.refreshStatus();
@@ -208,7 +209,7 @@ test("a submodule both sides moved is resolved by keeping a side, not opened as 
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
   host.changes.set(p.id, [{ path: "mod", index: "U", worktree: "U", conflict: true }]);
   host.submodules.add("mod");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });
   await app.refreshStatus();
@@ -223,4 +224,17 @@ test("a submodule both sides moved is resolved by keeping a side, not opened as 
   await settled(() => button(view.root, "Keep theirs").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
+});
+
+test("resolving a file opens the next conflicting one, and says when none is left", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await conflictTab(t, "<<<<<<< HEAD\nmine\n=======\nyours\n>>>>>>> other\n");
+  host.changes.set(app.state.projectId!, [
+    { path: "a.txt", index: "U", worktree: "U", conflict: true },
+    { path: "b.txt", index: "U", worktree: "U", conflict: true },
+  ]);
+  await app.refreshStatus();
+  await settled(() => button(view.root, "Take theirs whole...").click());
+  await settled(() => button(view.root.querySelector("[role=dialog]")!, "Take theirs").click());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "b.txt")));
+  assert.equal(app.state.toast?.text, "Resolved a.txt. Next: b.txt.");
 });

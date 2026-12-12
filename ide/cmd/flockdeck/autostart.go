@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 
 	"github.com/jmwri/flockdeck/ide/internal/autostart"
@@ -24,17 +23,22 @@ func openAutostart(dir, self string) (*autostart.Autostart, error) {
 	if err != nil {
 		return nil, err
 	}
-	return autostart.New(items, autostart.InStateDir(dir), backgroundStart(self)), nil
+	return autostart.New(items, autostart.InStateDir(dir), backgroundStart(self, signInApp)), nil
 }
 
-// backgroundStart starts the host in the background with no window. On
-// Windows flockdeck is a console program, so the window's program starts it
-// there when installed, as it has no console to show.
-func backgroundStart(self string) autostart.Command {
-	if runtime.GOOS == "windows" {
-		if app, ok := realLauncher().findApp(self); ok {
-			return autostart.Command{Program: app, Args: []string{"--background"}}
-		}
+// signInApp is the desktop app sign-in starts: only where Flockdeck installs
+// it, never one found on PATH, which runs at every sign-in from then on.
+func signInApp(self string) (string, bool) { return installedApp(self, standardApps()) }
+
+// backgroundStart starts Flockdeck in the background with no window. Where
+// the desktop app is installed it starts that, which starts the host and
+// shows the tray icon, and on Windows has no console to show; with the host
+// alone, as from the CLI install, the host starts by itself. The systemd user
+// unit on Linux, when enabled, starts the host alone in place of this, as a
+// service.
+func backgroundStart(self string, findApp func(self string) (string, bool)) autostart.Command {
+	if app, ok := findApp(self); ok {
+		return autostart.Command{Program: app, Args: []string{"--background"}}
 	}
 	return autostart.Command{Program: self, Args: []string{"start"}}
 }
@@ -55,17 +59,24 @@ func built(self string) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
-const autostartUsage = "usage: flockdeck autostart on|off|status\n"
+const autostartUsage = `usage: flockdeck autostart on|off|status
+
+  on       start the host in the background when you sign in
+  off      do not start it at sign-in
+  status   say whether it starts at sign-in
+`
 
 // autostartCommand is flockdeck autostart: it turns starting at sign-in on
 // or off, or says whether it is on.
 func autostartCommand(args []string, stdout, stderr io.Writer) int {
+	if help(args, stdout, nil, autostartUsage) {
+		return exitOK
+	}
 	if len(args) != 1 || !slices.Contains([]string{"on", "off", "status"}, args[0]) {
-		fmt.Fprint(stderr, autostartUsage)
-		return 2
+		return usageError(stderr, "autostart", "autostart takes one of on, off or status")
 	}
 	fail := func(err error) int {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	dir, err := state.Dir()

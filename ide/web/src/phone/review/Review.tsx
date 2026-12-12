@@ -1,7 +1,7 @@
 // Review on the phone: diff, commit, push, pull, and the merge of a
 // working tree's branch.
 import { Fragment } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -12,7 +12,7 @@ import { eachAtOnce } from "../../app/reads.ts";
 import { useChecks } from "../../review/use.ts";
 import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
-import { counts, diffLines } from "./diffLines.ts";
+import { changeMark, counts, diffLines, diffsToRead, namesChange } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
 import { StaleBehind, behindText, landFirstText, orderOf, orderText, stateText } from "../../trees/model.ts";
 import { useTrees } from "../../trees/actions.ts";
@@ -26,7 +26,7 @@ import { PullModeNote } from "../../changes/PullModeNote.tsx";
 import { OperationCard } from "../../changes/OperationCard.tsx";
 import { commitBlocked, commitLabel, noChangesText } from "../../changes/git.ts";
 import { underWay } from "../../gitlog/ops.ts";
-import { noProjectText } from "../start/rules.ts";
+import { NoProject } from "../start/NoProject.tsx";
 import { Opener, useOpen } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
@@ -35,7 +35,8 @@ import { RepoPicker } from "../../repos/RepoPicker.tsx";
 import { PhoneAllChanges } from "./AllChanges.tsx";
 import { severalRepos } from "../../repos/repos.ts";
 
-export function Review(p: { onOpen: (path: string) => void }) {
+/** show: a changed file whose diff is open to start with. */
+export function Review(p: { onOpen: (path: string) => void; show?: string | undefined }) {
   const app = useApp();
   const { status, statusError, projectId, conn, repos } = useAppPick("status", "statusError", "projectId", "conn", "projects", "repos", "repo", "changesRepo", "checkout");
   // Kept here, so that the diff is still open on coming back from a view.
@@ -57,19 +58,19 @@ export function Review(p: { onOpen: (path: string) => void }) {
   // A folder of repositories is not one itself; which it holds is read first.
   const noGit = status === "nogit" && repos !== undefined && !severalRepos(repos);
   if (shown) {
-    const back = shown.kind === "conflict" ? "Back to Review" : "Back to the diff";
+    const back = shown.kind === "compareRef" ? "Back to the diff" : "Back to Review";
     return <Histories first={shown} back={back} onClose={() => setShown(undefined)} onOpenFile={p.onOpen} />;
   }
   // A conflicted file, from its row or a merge card, and a file too large for
   // the branch diff open here.
-  const opener = (t: Tab) => (t.kind === "conflict" || t.kind === "compareRef" ? setShown(t) : app.open(t));
+  const opener = (t: Tab) => (t.kind === "conflict" || t.kind === "compareRef" || t.kind === "compareBranches" ? setShown(t) : app.open(t));
 
   let body;
-  if (!app.project) body = <Placeholder>{noProjectText(app.watchOnly)}</Placeholder>;
+  if (!app.project) body = <NoProject />;
   else if (app.grouped()) body = <PhoneAllChanges key={projectId} onOpen={p.onOpen} />;
   else if (noGit) body = <Placeholder>This folder is not a git repository</Placeholder>;
   else if (!status || status === "nogit") body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
-  else body = <Changes key={projectId} fresh={fresh} onOpen={p.onOpen} />;
+  else body = <Changes key={`${projectId}\n${p.show ?? ""}`} fresh={fresh} onOpen={p.onOpen} show={p.show} />;
   return (
     <Opener.Provider value={opener}>
       <div class="phone-review">
@@ -158,32 +159,54 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
 // connection have in flight.
 const diffsAtOnce = 8;
 
-function Changes(p: { fresh: boolean; onOpen: (path: string) => void }) {
+function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: string | undefined }) {
   const app = useApp();
   const openTab = useOpen();
   const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, amending } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "repos", "repo", "amending", "conn");
   // In a project folder that holds repositories, the one picked.
   const checkout = app.gitCheckout();
-  const [shown, setShown] = useState<string>();
+  const [shown, setShown] = useState<string | undefined>(p.show);
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
   const s = typeof status === "object" ? status : undefined;
 
+  // Each file's diff is read again only when it may have changed: over the
+  // relay each read is a round trip. What its row said when it was read, and
+  // the files written to since.
+  const marks = useRef(new Map<string, string>());
+  const stale = useRef(new Set<string>());
+  useEffect(
+    () =>
+      app.transport.on("files.changed", (e) => {
+        if (e.projectId !== projectId) return;
+        for (const c of (typeof app.state.status === "object" ? app.state.status.changes : [])) if (e.paths.some((x) => namesChange(x, c.path))) stale.current.add(c.path);
+      }),
+    [projectId],
+  );
   useEffect(() => {
     if (!s || !p.fresh) return;
     let current = true;
+    const due = diffsToRead(s.changes, marks.current, stale.current);
     void (async () => {
       const read = new Map<string, DiffResult>();
       // Several at once: over the relay each is a round trip.
-      await eachAtOnce(s.changes, diffsAtOnce, async (c) => {
+      await eachAtOnce(due, diffsAtOnce, async (c) => {
         if (!current) return;
         try {
           read.set(c.path, await app.transport.call("vcs.diff", { projectId: projectId!, checkout, path: c.path, staged: false }));
+          marks.current.set(c.path, changeMark(c));
+          stale.current.delete(c.path);
         } catch {
           // the row is shown without a count
         }
       });
-      // In the list's order, whichever came back first.
-      if (current) setDiffs(Object.fromEntries(s.changes.flatMap((c) => (read.has(c.path) ? [[c.path, read.get(c.path)!]] : []))));
+      if (!current) return;
+      // In the list's order, whichever came back first; a file no longer listed goes.
+      for (const path of marks.current.keys()) if (!s.changes.some((c) => c.path === path)) marks.current.delete(path);
+      setDiffs((was) => {
+        const next = Object.fromEntries(s.changes.flatMap((c) => (read.has(c.path) ? [[c.path, read.get(c.path)!]] : was[c.path] ? [[c.path, was[c.path]!]] : [])));
+        // Nothing read and nothing gone: the rows are not drawn again.
+        return read.size === 0 && Object.keys(next).length === Object.keys(was).length ? was : next;
+      });
     })();
     return () => {
       current = false;
@@ -231,9 +254,14 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void }) {
       <p class="muted">
         {visible(branch) || "Detached HEAD"}, {position}
       </p>
+      {s.head && (
+        <Button small variant="link" onClick={() => openTab({ kind: "compareBranches", checkout, ...(branch && { a: branch }) })}>
+          Compare branches...
+        </Button>
+      )}
       <CommentsBar />
       {/* The way out of a merge that stopped, and on with a rebase, as on the desk. */}
-      {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} />}
+      {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} progress={s.progress} conflicts={s.changes.filter((c) => c.conflict).map((c) => c.path)} />}
       {s.changes.length === 0 && !committing && <Placeholder>{noChangesText(visible(branch))}</Placeholder>}
       {s.changes.map((c) => {
         const diff = diffs[c.path];

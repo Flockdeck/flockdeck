@@ -516,11 +516,13 @@ func TestTrailingSlashIsNotDoubled(t *testing.T) {
 // Every picture needs words for a reader who cannot see it, and a size, so
 // that the page does not jump about as each one arrives.
 func TestImagesHaveTextAndSize(t *testing.T) {
-	_, page := home(t)
-	for _, img := range imgTag.FindAllString(page, -1) {
-		for _, attr := range []string{` alt="`, ` width="`, ` height="`} {
-			if !strings.Contains(img, attr) {
-				t.Errorf("%s has no%s…\"", img, strings.TrimSuffix(attr, `"`))
+	_, pages := generate(t)
+	for name, page := range pages {
+		for _, img := range imgTag.FindAllString(page, -1) {
+			for _, attr := range []string{` alt="`, ` width="`, ` height="`} {
+				if !strings.Contains(img, attr) {
+					t.Errorf("%s: %s has no%s…\"", name, img, strings.TrimSuffix(attr, `"`))
+				}
 			}
 		}
 	}

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRun, Session } from "../../proto/ts/proto.ts";
 import { branchFiles, branchLine, checkCounts, fileStatText, mergeChecksText, status, stoppedWorking, vcsTouches } from "../src/review/model.ts";
+import { deskController } from "./deskapp.ts";
 
 const run = (patch: Partial<CheckRun> = {}): CheckRun => ({ projectId: "p", commit: "c", name: "a", command: "x", exit: 0, startedAt: "", logFile: "a", ...patch });
 
@@ -103,7 +104,6 @@ test("the branch diff folds a viewed file and counts the files viewed", async (t
   const { mount, settled, until, window } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
   const { FakeHost } = await import("../src/net/fake.ts");
   const { memoryStorage } = await import("../src/app/storage.ts");
@@ -112,7 +112,7 @@ test("the branch diff folds a viewed file and counts the files viewed", async (t
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
   host.merge = { ...host.merge, diff: "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\n@@ -1 +1 @@\n-c\n+d\n" };
   const storage = memoryStorage();
-  const app = new Controller(createClient(host.connect), storage);
+  const app = deskController(createClient(host.connect), storage);
   await settled();
   app.store.set({ projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
@@ -145,7 +145,6 @@ test("undoing a hunk of the branch asks first, then names the hunk as it was sho
   const { mount, settled, until, window } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
   const { FakeHost } = await import("../src/net/fake.ts");
   const { memoryStorage } = await import("../src/app/storage.ts");
@@ -154,7 +153,7 @@ test("undoing a hunk of the branch asks first, then names the hunk as it was sho
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
   host.merge = { ...host.merge, diff: undoDiff };
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, [h(BranchDiff, { checkout: "/work/orchard-wt/side" }), h(Dialogs, {})]));
@@ -181,7 +180,6 @@ test("undoing a hunk while a session runs in the worktree asks a second time", a
   const { mount, settled, until, window } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
   const { FakeHost } = await import("../src/net/fake.ts");
   const { memoryStorage } = await import("../src/app/storage.ts");
@@ -190,7 +188,7 @@ test("undoing a hunk while a session runs in the worktree asks a second time", a
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
   host.merge = { ...host.merge, diff: undoDiff };
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, [h(BranchDiff, { checkout: "/work/orchard-wt/side" }), h(Dialogs, {})]));
@@ -227,7 +225,6 @@ test("a cut file shows its counts and opens in Compare, and the agent's uncommit
   const { mount, settled, until, window } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
   const { FakeHost } = await import("../src/net/fake.ts");
   const { memoryStorage } = await import("../src/app/storage.ts");
@@ -243,7 +240,7 @@ test("a cut file shows its counts and opens in Compare, and the agent's uncommit
     ],
     uncommitted: "diff --git a/w.txt b/w.txt\n@@ -1 +1 @@\n-old\n+in progress\n",
   };
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
@@ -270,7 +267,6 @@ test("when the agent's uncommitted work cannot be read safely, the branch diff s
   const { mount, until, settled, window } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
   const { FakeHost } = await import("../src/net/fake.ts");
   const { memoryStorage } = await import("../src/app/storage.ts");
@@ -278,7 +274,7 @@ test("when the agent's uncommitted work cannot be read safely, the branch diff s
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
   host.merge = { ...host.merge, diff: "diff --git a/n.txt b/n.txt\n@@ -1 +1 @@\n-1\n+one\n", uncommittedHidden: "Work not committed yet is not shown: its config runs programs: filter.x.clean." };
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));

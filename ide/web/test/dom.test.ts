@@ -4,7 +4,7 @@ import "./dom.ts";
 import { after, test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Toast } from "../src/app/Overlays.tsx";
@@ -15,6 +15,7 @@ import { addDesktopText, incomingLinks, landingText, PairingView, RemoteRoot, sc
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
+import { RelayError } from "../src/net/remote/relay.ts";
 import type { Machine } from "../src/net/remote/vault.ts";
 import type { Trouble } from "../src/net/remote/connect.ts";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
@@ -43,7 +44,7 @@ test("a notice held when it went does not hold the next one", { timeout: 20000 }
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Toast, { onOpen: undefined })));
@@ -70,7 +71,7 @@ test("Open file on a diff opens the file in the diff's checkout, not the one now
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.txt": "new\n" });
   host.diffs.set("a.txt", "@@ -1 +1 @@\n-old\n+new\n");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   // The diff is of a worktree; the window has since gone back to the main checkout.
@@ -88,7 +89,7 @@ test("Open file on a diff opens the file in the diff's checkout, not the one now
 test("the new-session form opened while away reads its roles and branches on reconnect", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   host.down = true;
@@ -108,7 +109,7 @@ test("a new session in a new worktree can start at once, on the first free sessi
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
   host.branches = ["main", "session-1"];
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.projectId && typeof app.state.status === "object");
   const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
@@ -131,7 +132,7 @@ test("Earlier does not show the last project's conversations while the new one's
   const host = new FakeHost();
   const a = host.addProject("orchard", "/work/orchard");
   const b = host.addProject("quince", "/work/quince");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.switchProject(a.id);
@@ -159,14 +160,18 @@ test("sessions of a closed project are listed under Other folders, named by the 
   const host = new FakeHost();
   const keep = host.addProject("orchard", "/work/orchard");
   const gone = host.addProject("quince", "/work/quince");
+  const forgotten = host.addProject("pear", "/work/pear");
   host.addSession(keep.id, "Moves");
   host.addSession(gone.id, "Left running", { checkout: "/work/quince-fix" });
+  host.addSession(forgotten.id, "Still pruning");
+  // A project the host no longer keeps, open or closed.
+  host.projects = host.projects.filter((p) => p !== forgotten);
   // Closed on another device, before this window ever listed it.
   const other = createClient(host.connect);
   await settled();
   await other.call("projects.close", { id: gone.id });
   other.close();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.projects && !!app.state.sessions);
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
@@ -177,16 +182,19 @@ test("sessions of a closed project are listed under Other folders, named by the 
   assert.match(text, /Left running/);
   // The project's own name, not the session's worktree.
   assert.equal(view.root.querySelector(".session-other-head .list-line")?.textContent, "quince");
+  // One the host no longer knows is opened again from Projects, as the rest of the window names it.
+  const pear = [...view.root.querySelectorAll(".session-other-head")].find((r) => r.textContent!.startsWith("pear"))!;
+  assert.equal(pear.querySelector("button")!.title, "Open its folder from Projects");
   await settled(() => button(view.root, "Reopen folder").click());
   await until(() => !!app.state.projects?.some((p) => p.id === gone.id));
   await settled();
-  assert.doesNotMatch(view.root.textContent!, /Other folders/);
+  assert.deepEqual([...view.root.querySelectorAll(".session-other-head .list-line")].map((l) => l.textContent), ["pear"]);
 });
 
 test("a group that holds others' tabs at medium width says how many groups it merges", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
@@ -211,7 +219,7 @@ test("a group that holds others' tabs at medium width says how many groups it me
 test("the phone starts a session with the model, mode and effort chosen under Options", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projects: host.projects, projectId: p.id });
@@ -249,7 +257,7 @@ test("the phone starts a session with the model, mode and effort chosen under Op
 test("a tab of a merged group has the tab menu, and Close others closes the rest of what is drawn", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
@@ -277,7 +285,7 @@ test("a tab of a merged group has the tab menu, and Close others closes the rest
 test("the splitter beside a merged group moves against the whole merged group", async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
@@ -328,7 +336,7 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   const p = host.addProject("orchard", "/work/orchard");
   host.addSession(p.id, "Moves", { state: "working" });
   const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   // Drawn before the sessions are known. Adaptive takes ?from=push out of the
   // address and passes it on (tested with the desk below).
@@ -343,11 +351,11 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   assert.notEqual(title(), "Prunes");
 });
 
-test("a phone that cannot reach its machine can go back to its machines, and forget one that refused it", { timeout: 20000 }, async (t) => {
+test("a phone that cannot reach its machine can go back to its machines, and is offered to forget one that turns it away only after two minutes", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage(), 400);
+  const app = deskController(createClient(host.connect, { backoff: [600] }), memoryStorage(), 400);
   t.after(() => (app.dispose(), app.transport.close()));
   const did: string[] = [];
   const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
@@ -361,12 +369,21 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   assert.ok(!named(away.root, "Forget this machine"), "a machine that is only away is not offered to forget");
   await settled(() => named(away.root, "Choose another machine")!.click());
   await away.unmount();
+  const forgets = (root: HTMLElement) => [...root.querySelectorAll("button")].filter((b) => b.textContent!.startsWith("Forget"));
   const refused = await mount(shell("refused"));
   t.after(() => refused.unmount());
-  assert.match(refused.root.querySelector(".phone-lost h2")!.textContent!, /refused this device/);
-  await settled(() => named(refused.root, "Forget this machine")!.click());
-  assert.deepEqual(did, ["leave", "forget"]);
+  assert.match(refused.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
+  assert.deepEqual(forgets(refused.root), [], "not offered to forget in the first two minutes");
   await refused.unmount();
+  const long = await mount(shell("refused_long"));
+  t.after(() => long.unmount());
+  assert.match(long.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
+  const [forget] = forgets(long.root);
+  assert.equal(forget?.textContent, `Forget ${app.machine}`);
+  assert.ok(forget!.classList.contains("btn-link"), "as a quiet link");
+  await settled(() => forget!.click());
+  assert.deepEqual(did, ["leave", "forget"]);
+  await long.unmount();
   // A lapsed account: Retry cannot help, so none is offered; the client keeps trying by itself.
   const lapsed = await mount(shell("lapsed"));
   t.after(() => lapsed.unmount());
@@ -380,7 +397,7 @@ test("the phone asks for the new address when its token is refused, as the desk 
   window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();
   host.refuseToken = true;
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => (app.dispose(), app.transport.close()));
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
@@ -426,7 +443,7 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => none.unmount());
   await until(() => none.root.textContent!.includes(scanToPairText));
-  assert.match(scanToPairText, /scan the code shown in Flockdeck on your desktop, under Settings > Remote and account/);
+  assert.match(scanToPairText, /scan the code shown in Flockdeck on your desktop, under Settings > Devices/);
   const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => two.unmount());
   await until(() => !!two.root.textContent?.includes("One of these desktops needs you"));
@@ -435,6 +452,49 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   const named = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
   t.after(() => named.unmount());
   await until(() => dialled.includes("b"));
+});
+
+test("on the remote page the system's back returns from a machine to the list instead of leaving the page", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: { machines: async () => [{ id: "a", name: "jim-pc", token: "a" }], pending: async () => [], open: () => Promise.reject(new Error("locked")) },
+    tunnels: () => Promise.reject(new Error("offline")),
+  } as unknown as Remote;
+  const view = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(undefined), tap: {} }));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelector("h1")?.textContent === "Cannot reach jim-pc");
+  const depth = window.history.length;
+  await settled(() => window.history.back());
+  await until(() => view.root.querySelector("h1")?.textContent === "Flockdeck");
+  assert.ok(window.history.length >= depth, "the page was not left");
+});
+
+test("a machine that turns this device away keeps its headline while tried, and offers Forget beside it after two minutes", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: { machines: async () => [{ id: "a", name: "jim-pc", token: "a" }], pending: async () => [], open: async () => new Uint8Array() },
+    tunnels: () => Promise.reject(new RelayError(4001)),
+  } as unknown as Remote;
+  const view = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(undefined), tap: {} }));
+  t.after(() => view.unmount());
+  const has = (label: string) => [...view.root.querySelectorAll("button")].some((b) => b.textContent === label);
+  const headline = () => [view.root.querySelector("h1")?.textContent, view.root.querySelector("main > p")?.textContent];
+  await until(() => has("Retry"));
+  assert.deepEqual(headline(), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
+  assert.ok(!has("Forget jim-pc"), "no Forget in the first two minutes");
+  // until reads the clock, so with the clock held the waits below count renders instead.
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  t.after(() => mock.timers.reset());
+  mock.timers.tick(120_000);
+  await settled(() => button(view.root, "Retry").click());
+  for (let i = 0; i < 100 && !has("Forget jim-pc"); i++) await settled();
+  assert.ok(has("Forget jim-pc"), "Forget is offered after two minutes");
+  assert.ok(button(view.root, "Forget jim-pc").classList.contains("btn-link"), "as a quiet link, not the headline");
+  assert.deepEqual(headline(), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."], "the headline stays");
+  assert.ok(!has("Forget this machine"), "there is no stop screen");
+  assert.ok(has("Retry"), "and it is still tried");
 });
 
 test("the remote page with no link says what it is for, how to pair from Settings, and only on a phone about the Home Screen", { timeout: 20000 }, async (t) => {
@@ -447,7 +507,7 @@ test("the remote page with no link says what it is for, how to pair from Setting
       tunnels: () => Promise.reject(new Error("offline")),
     }) as unknown as Remote;
   const words = (root: HTMLElement) => root.textContent!.replace(/\s+/g, " ");
-  const route = "Settings > Remote and account > Pair a device";
+  const route = "Settings > Devices > Pair a device";
 
   const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined) }));
   t.after(() => none.unmount());
@@ -459,6 +519,16 @@ test("the remote page with no link says what it is for, how to pair from Setting
   assert.equal(hint.length, 1, "the Home Screen is mentioned once");
   assert.ok(hint[0].classList.contains("phone-only"), "and only on a phone");
   assert.ok(button(none.root, "Pair this device"));
+  // Scanning is the one path shown; a pasted link and email wait under Other ways to pair.
+  const other = none.root.querySelector<HTMLDetailsElement>("details.remote-other")!;
+  assert.equal(other.open, false);
+  assert.equal(other.querySelector("summary")!.textContent, "Other ways to pair");
+  assert.ok(other.contains(button(none.root, "Pair this device")) && other.contains(button(none.root, "Email me a link")));
+  assert.equal(none.root.querySelectorAll(".btn-primary").length, 0, "nothing on the page competes with scanning");
+  const bad = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks("pair=broken") }));
+  t.after(() => bad.unmount());
+  await until(() => bad.root.textContent!.includes("That pairing link is incomplete"));
+  assert.equal(bad.root.querySelector<HTMLDetailsElement>("details.remote-other")!.open, true, "a bad link opens the other ways");
 
   const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined) }));
   t.after(() => one.unmount());
@@ -475,9 +545,9 @@ test("the remote page with no link says what it is for, how to pair from Setting
 test("before its first connection a remote phone names the machine it is opening", async (t) => {
   const host = new FakeHost();
   host.down = true;
-  const app = new Controller(createClient(host.connect, { backoff: [600_000] }), memoryStorage(), 400, "build-01");
+  const app = deskController(createClient(host.connect, { backoff: [600_000] }), memoryStorage(), 400, "build-01");
   t.after(() => (app.dispose(), app.transport.close()));
-  const view = await mount(h(App.Provider, { value: app }, h(Connecting, {})));
+  const view = await mount(h(App.Provider, { value: app }, h(Connecting, null)));
   t.after(() => view.unmount());
   assert.equal(view.root.querySelector("b")?.textContent, "Connecting to build-01...");
 });
@@ -508,7 +578,7 @@ test("a watching phone sees the checks on the review tab, which it may read", { 
     checks: [{ name: "test", command: "make test" }, { name: "lint", command: "make lint" }],
     runs: [ran("test", 0), ran("gone", 1)],
   };
-  const app = new Controller(createClient(host.connect), memoryStorage(), 400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 400);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   app.store.set({ projectId: p.id });
@@ -523,7 +593,7 @@ test("from another tab, the Sessions tab counts the sessions waiting for an answ
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
@@ -544,7 +614,7 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   const p = host.addProject("orchard", "/work/orchard");
   host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
@@ -561,7 +631,7 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
 
 test("the usage popover says it is open, keeps Esc after its switch saves, and leaves the focus where you clicked", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.usage);
   const outside = document.createElement("input");
@@ -632,7 +702,7 @@ test("the desk takes the push mark out of the address too", { timeout: 20000 }, 
   window.happyDOM.setURL("http://localhost/?from=push#k");
   t.after(() => window.happyDOM.setURL("http://localhost/"));
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   app.store.set({ width: "wide" });
   const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => h("p", null, "desk") })));
@@ -693,7 +763,7 @@ test("a menu with no item enabled still closes on Esc", { timeout: 20000 }, asyn
 test("a session started on the desk is shown even if the list cannot be read again", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions);
   app.switchProject(p.id);
@@ -712,7 +782,7 @@ test("Earlier is read again after Resume", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.earlier = [{ conversationId: "c-1", title: "Planting", updatedAt: "2026-12-01T10:00:00Z" }];
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions);
   app.switchProject(p.id);
@@ -733,7 +803,7 @@ test("Earlier is read again after Resume", { timeout: 20000 }, async (t) => {
 test("push is turned off at the host even where the browser cannot push", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.push = { key: "k", self: "d1", devices: [{ id: "d1", name: "This phone", kinds: { waiting: true, finished: false, error: true } }] };
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   const view = await mount(h(App.Provider, { value: app }, h(PushDevices, {})));
@@ -752,7 +822,7 @@ test("the new session form says beside the command why a start would be refused"
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.previewNote = "An effort level needs Claude Code 2.1.341 or later.";
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions);
   app.switchProject(p.id);

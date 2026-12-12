@@ -1,0 +1,124 @@
+// Reviewing a helper's branch on the desk: generated files folded away, a
+// long diff painted only where it is seen, the keyboard from change to change
+// and file to file, and the merge reached from the session's menu.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import type { MergeState } from "../../proto/ts/proto.ts";
+import { deskController } from "./deskapp.ts";
+import { App } from "../src/app/ctx.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { BranchDiff, MergeTab } from "../src/review/Review.tsx";
+import { pairFiles, branchFiles } from "../src/review/model.ts";
+import { diffMove, stepFrom } from "../src/review/keys.ts";
+import { mount, settled, until, window } from "./dom.ts";
+import { ruleOf } from "./webfiles.ts";
+
+const checkout = "/work/orchard-wt/side";
+
+async function shown(t: { after: (f: () => unknown) => void }, merge: Partial<MergeState>, view: "diff" | "merge" = "diff") {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, ...merge };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const v = await mount(h(App.Provider, { value: app }, h(view === "diff" ? BranchDiff : MergeTab, { checkout })));
+  t.after(() => v.unmount());
+  return { app, host, root: v.root };
+}
+
+const twoFiles: Partial<MergeState> = {
+  diff: [
+    "diff --git a/a.go b/a.go\n@@ -1,2 +1,2 @@\n-one\n+uno\n same\n@@ -10 +10 @@\n-ten\n+diez\n",
+    "diff --git a/b.go b/b.go\n@@ -1 +1 @@\n-x\n+equis\n",
+  ].join(""),
+  diffFiles: [
+    { path: "a.go", rel: "a.go", added: 2, removed: 2 },
+    { path: "package-lock.json", rel: "package-lock.json", added: 900, removed: 850, generated: true },
+    { path: "b.go", rel: "b.go", added: 1, removed: 1 },
+  ],
+};
+
+test("a generated file is listed folded, with its counts, and the files after it keep their own hunks", { timeout: 20000 }, async (t) => {
+  const paired = pairFiles(twoFiles.diffFiles!, branchFiles(twoFiles.diff!));
+  assert.deepEqual(paired.map((f) => f?.path), ["a.go", undefined, "b.go"]);
+  const { root } = await shown(t, twoFiles);
+  await until(() => root.querySelectorAll("section").length === 3);
+  const lock = root.querySelectorAll("section")[1]!.textContent!;
+  assert.match(lock, /package-lock\.json.*\+900 −850.*Generated file, not shown\..*Open it in Compare/);
+  assert.match(root.querySelectorAll("section")[2]!.textContent!, /equis/);
+});
+
+test("a long diff lays out and paints only the files in sight", () => {
+  assert.match(ruleOf("src/review/review.css", ".diff-rows > section"), /content-visibility: auto/);
+});
+
+test("in a branch's diff each change is one Tab stop, and the keys go from change to change, file to file and line to line", { timeout: 20000 }, async (t) => {
+  const { root } = await shown(t, twoFiles);
+  await until(() => root.querySelectorAll("button.is-commentable").length === 7);
+  const numbers = [...root.querySelectorAll<HTMLButtonElement>("button.is-commentable")];
+  assert.deepEqual(
+    numbers.map((b) => b.tabIndex),
+    [0, -1, -1, 0, -1, 0, -1],
+    "only the first line of each change is in the Tab order",
+  );
+  const rows = root.querySelector(".diff-rows")!;
+  const press = (key: string, mods: { ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean } = {}) =>
+    settled(() => (window.document.activeElement as unknown as HTMLElement).dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, ...mods }) as unknown as Event));
+  const focused = () => window.document.activeElement as unknown as HTMLElement;
+  numbers[0]!.focus();
+  await press("F7", { ctrlKey: true });
+  assert.equal(focused(), numbers[3], "next change, in the same file");
+  await press("F7", { ctrlKey: true });
+  assert.equal(focused(), numbers[5], "next change, in the next file shown");
+  await press("F7", { ctrlKey: true, shiftKey: true });
+  assert.equal(focused(), numbers[3]);
+  await press("ArrowDown");
+  assert.equal(focused(), numbers[4], "down a line");
+  await press("ArrowUp");
+  await press("ArrowUp");
+  assert.equal(focused(), numbers[2]);
+  await press("ArrowDown", { altKey: true });
+  assert.match(focused().textContent!, /^package-lock\.json/, "next file, a generated one too");
+  await press("ArrowDown", { altKey: true });
+  assert.match(focused().textContent!, /^b\.go/);
+  await press("ArrowUp", { altKey: true });
+  await press("ArrowUp", { altKey: true });
+  assert.match(focused().textContent!, /^a\.go/);
+  assert.ok(rows.contains(focused()));
+});
+
+test("the diff keys: Ctrl+F7 or Cmd+F7 on a Mac for changes, Alt with an arrow for files, and arrows alone only on a line", () => {
+  const k = (key: string, m: { ctrl?: boolean; meta?: boolean; shift?: boolean; alt?: boolean } = {}) => ({ key, ctrlKey: !!m.ctrl, metaKey: !!m.meta, shiftKey: !!m.shift, altKey: !!m.alt });
+  assert.deepEqual(diffMove(k("F7", { ctrl: true }), false, false), { to: "change", step: 1 });
+  assert.deepEqual(diffMove(k("F7", { meta: true, shift: true }), true, false), { to: "change", step: -1 });
+  assert.equal(diffMove(k("F7"), false, true), undefined, "F7 alone is the debugger's");
+  assert.equal(diffMove(k("F7", { ctrl: true }), true, false), undefined);
+  assert.deepEqual(diffMove(k("ArrowUp", { alt: true }), false, false), { to: "file", step: -1 });
+  assert.deepEqual(diffMove(k("ArrowDown"), false, true), { to: "line", step: 1 });
+  assert.equal(diffMove(k("ArrowDown"), false, false), undefined, "the page scrolls as usual elsewhere");
+  // From inside a change, back goes to its start; from its start, to the one before.
+  const at = (focus: number) => (t: number) => (t < focus ? "before" : t === focus ? "same" : "after") as "before" | "same" | "after";
+  assert.equal(stepFrom([0, 10, 20], at(15), -1), 10);
+  assert.equal(stepFrom([0, 10, 20], at(10), -1), 0);
+  assert.equal(stepFrom([0, 10, 20], at(10), 1), 20);
+  assert.equal(stepFrom([0, 10, 20], at(20), 1), undefined);
+  assert.equal(stepFrom([0, 10, 20], at(-5), 1), 0);
+});
+
+test("Confirm merge, where a session's Merge... leads, has the Merge button, and Ctrl+Enter there opens the confirmation", { timeout: 20000 }, async (t) => {
+  const { app, root } = await shown(t, {}, "merge");
+  await until(() => [...root.querySelectorAll("button")].some((b) => b.textContent === "Merge..."));
+  assert.match(root.textContent!, /Merge side into main/);
+  assert.match(root.textContent!, /Ctrl\+Enter opens the confirmation/);
+  const page = root.querySelector(".page")!;
+  await settled(() => page.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event));
+  assert.equal(app.store.get().dialog, undefined, "Enter alone does nothing");
+  await settled(() => page.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }) as unknown as Event));
+  const d = app.store.get().dialog;
+  assert.ok(d?.kind === "confirm" && d.title === "Merge side into main?");
+});

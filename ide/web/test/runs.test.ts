@@ -7,22 +7,35 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { RunsTab } from "../src/runs/RunsTab.tsx";
-import { scriptOffers } from "../src/runs/scripts.ts";
+import { isGoMain, makeOffers, scriptOffers } from "../src/runs/scripts.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { Dialogs } from "../src/app/Overlays.tsx";
+import { button, isOff, mount, settled, until, window } from "./dom.ts";
+import { deskController } from "./deskapp.ts";
 
 after(() => window.happyDOM.close());
+
+const dialog = (root: HTMLElement) => root.querySelector<HTMLElement>('[role="dialog"]')!;
+/** The field labelled label in root. */
+const field = (root: HTMLElement, label: string) => {
+  const l = [...root.querySelectorAll("label")].find((x) => x.textContent === label)!;
+  return root.ownerDocument.getElementById(l.htmlFor) as HTMLInputElement;
+};
+const typeIn = (el: HTMLInputElement, value: string) => {
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
 
 const starts = (host: { calls: { method: string; params: any }[] }) => host.calls.filter((c) => c.method === "runs.start").map((c) => c.params);
 
 test("a configuration runs in a new shell of the dock, and running it again replaces that shell", async (t) => {
   const { host, p, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Tests", command: "go test ./...", folder: "app" });
+  await app.desk.runs.save({ id: "", name: "Tests", command: "go test ./...", folder: "app" });
   const [run] = app.state.runs;
   assert.equal(run?.name, "Tests");
 
-  await app.runs.start(run!);
+  await app.desk.runs.start(run!);
   const first = app.state.dockActive!;
   assert.deepEqual(app.state.dockTerms.map((x) => x.title), ["Tests"]);
   assert.ok(app.paneShown("terminal"));
@@ -30,7 +43,7 @@ test("a configuration runs in a new shell of the dock, and running it again repl
 
   // The key is the dock's, so it works with the shell focused.
   assert.deepEqual(actionFor({ code: "F10", key: "F10", altKey: true, ctrlKey: false, metaKey: false, shiftKey: false }, "terminal", false), { type: "rerun" });
-  await app.runs.rerun();
+  await app.desk.runs.rerun();
   assert.equal(starts(host).at(-1).replace, first);
   assert.equal(starts(host).at(-1).command, "go test ./...");
   assert.deepEqual(app.state.dockTerms.map((x) => x.id), [app.state.dockActive]);
@@ -40,13 +53,13 @@ test("a configuration runs in a new shell of the dock, and running it again repl
 test("a configuration changed since it last ran is shown, not run again", async (t) => {
   const { host, p, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Serve", command: "npm start" });
-  await app.runs.start(app.state.runs[0]!);
+  await app.desk.runs.save({ id: "", name: "Serve", command: "npm start" });
+  await app.desk.runs.start(app.state.runs[0]!);
   // Another window changes the command; this one hears of it.
   await app.transport.call("runs.save", { projectId: p.id, run: { ...app.state.runs[0]!, command: "npm run danger" } });
   await until(() => app.state.runs[0]?.command === "npm run danger");
 
-  await app.runs.rerun();
+  await app.desk.runs.rerun();
   assert.equal(starts(host).length, 1);
   assert.match(app.state.toast!.text, /Serve has changed since it last ran/);
   assert.equal(app.activeTab()?.kind, "runs");
@@ -55,11 +68,11 @@ test("a configuration changed since it last ran is shown, not run again", async 
 test("a run of a command the host no longer has is refused, and the list is read again", async (t) => {
   const { host, p, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Build", command: "make" });
+  await app.desk.runs.save({ id: "", name: "Build", command: "make" });
   const shown = app.state.runs[0]!;
   // Changed behind the window's back, with no event.
   host.runs.set(p.id, [{ ...shown, command: "make clean" }]);
-  await app.runs.start(shown);
+  await app.desk.runs.start(shown);
   assert.equal(app.state.dockTerms.length, 0);
   assert.match(app.state.toast!.text, /changed since it was shown/);
   assert.equal(app.state.runs[0]!.command, "make clean");
@@ -68,7 +81,7 @@ test("a run of a command the host no longer has is refused, and the list is read
 test("the tab lists the configurations and runs one", async (t) => {
   const { host, app, done } = await fakeDesk();
   t.after(done);
-  await app.runs.save({ id: "", name: "Lint", command: "golangci-lint run" });
+  await app.desk.runs.save({ id: "", name: "Lint", command: "golangci-lint run" });
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
   assert.match(view.root.textContent!, /Lint.*golangci-lint run.*top/);
@@ -81,20 +94,38 @@ test("the tab lists the configurations and runs one", async (t) => {
   assert.match(view.root.textContent!, /Lint \(last run\)/);
 });
 
+test("a configuration's env file and variables are edited in its dialog and shown in the list", async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  await app.desk.runs.save({ id: "", name: "Serve", command: "go run ." });
+  const view = await mount(h(App.Provider, { value: app }, [h(RunsTab, {}), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Edit").click());
+  const d = dialog(view.root);
+  await settled(() => typeIn(field(d, "Env file in this folder"), ".env"));
+  await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nnot a line"));
+  assert.ok(d.textContent!.includes("Line 2 is not NAME=value"));
+  assert.ok(isOff(button(d, "Save")));
+  await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nMODE=dev=1"));
+  await settled(() => button(d, "Save").click());
+  await until(() => host.runs.get(p.id)![0]!.envFile === ".env");
+  assert.deepEqual(host.runs.get(p.id)![0]!.env, [{ name: "PORT", value: "8080" }, { name: "MODE", value: "dev=1" }]);
+  await until(() => view.root.textContent!.includes("env file .env, 2 variables"));
+});
+
 test("a watching device sees the names, and neither the commands nor a way to run them", async (t) => {
   const { host, p, t: transport, done } = await fakeDesk();
   t.after(done);
-  host.runs.set(p.id, [{ id: "r1", name: "Deploy", command: "TOKEN=secret ./deploy" }]);
+  host.runs.set(p.id, [{ id: "r1", name: "Deploy", command: "TOKEN=secret ./deploy", env: [{ name: "KEY", value: "hidden-value" }] }]);
   host.role = "watch";
   transport.close();
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
-  const app = new Controller(createClient(host.connect));
+  const app = deskController(createClient(host.connect));
   t.after(() => app.dispose());
   await until(() => app.state.runs.length === 1);
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
-  assert.doesNotMatch(view.root.textContent!, /secret/);
+  assert.doesNotMatch(view.root.textContent!, /secret|hidden-value|variable/);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Run"), "a watching device is offered Run");
 });
 
@@ -102,7 +133,7 @@ test("configurations the host could not read are said once, with where the file 
   const { host, app, done } = await fakeDesk();
   t.after(done);
   host.runsUnreadable = "/home/me/.config/flockdeck-ide/runs.json.damaged-20261210-150405.000";
-  await app.runs.load(app.state.projectId!);
+  await app.desk.runs.load(app.state.projectId!);
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
   assert.match(view.root.textContent!, /could not be read.*runs\.json\.damaged-20261210/);
@@ -110,19 +141,18 @@ test("configurations the host could not read are said once, with where the file 
   await settle();
   assert.ok(host.calls.some((c) => c.method === "runs.told"));
   assert.doesNotMatch(view.root.textContent!, /could not be read/);
-  await app.runs.load(app.state.projectId!);
+  await app.desk.runs.load(app.state.projectId!);
   await settled();
   assert.doesNotMatch(view.root.textContent!, /could not be read/, "said again");
 });
 
 test("package.json scripts are offered as configurations, each added only when asked", async (t) => {
   const { FakeHost } = await import("../src/net/fake.ts");
-  const { Controller } = await import("../src/app/controller.ts");
   const { createClient } = await import("../src/net/client.ts");
   const host = new FakeHost();
   const scripts = { test: "vitest run", unit: "node --test", build: "tsc -p .", lint: "eslint . && prettier --check .", postinstall: "husky", "bad;name": "x" };
   host.addProject("orchard", "/o", { "package.json": JSON.stringify({ name: "orchard", scripts }), "pnpm-lock.yaml": "" });
-  const app = new Controller(createClient(host.connect));
+  const app = deskController(createClient(host.connect));
   t.after(() => app.dispose());
   await settle();
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
@@ -144,6 +174,43 @@ test("package.json scripts are offered as configurations, each added only when a
   assert.match(rows()[0]![1]!, /npx vitest run/);
   assert.equal(view.root.querySelectorAll('[aria-label="Add test"]').length, 0);
   assert.ok([...view.root.querySelectorAll("[role=status]")].some((s) => s.textContent === "Added test."), "the addition was not said");
+});
+
+test("Makefile targets and Go programs are offered too, each under its own heading", async (t) => {
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", {
+    Makefile: ".PHONY: build test\nbuild:\n\tgo build ./...\ntest: build\n\tgo test ./...\n%.o: %.c\n\tcc $<\nVERSION := 1\n",
+    "cmd/server/main.go": "package main\n\nfunc main() {}\n",
+    "tools/main.go": "package tools\n",
+    "vendor/x/main.go": "package main\n\nfunc main() {}\n",
+  });
+  const app = deskController(createClient(host.connect));
+  t.after(() => app.dispose());
+  await settle();
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  const rows = (title: string) => [...view.root.querySelectorAll(`section[aria-label="${title}"] tbody tr`)].map((r) => [...r.querySelectorAll("td")].slice(0, 3).map((d) => d.textContent));
+  await until(() => rows("Go programs").length === 1);
+  assert.deepEqual(rows("From the Makefile"), [
+    ["build", "go build ./...", "make build"],
+    ["test", "go test ./...", "make test"],
+  ]);
+  assert.deepEqual(rows("Go programs"), [["server", "cmd/server/main.go", "go run ."]]);
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Add server"]')!.click());
+  await until(() => app.state.runs.length === 1);
+  assert.deepEqual(app.state.runs.map((r) => [r.name, r.command, r.folder]), [["server", "go run .", "cmd/server"]]);
+  await until(() => rows("Go programs").length === 0);
+});
+
+test("a Makefile offers the targets a person types, and a Go file is a program's only with package main and func main", () => {
+  const names = (text: string) => makeOffers(text, []).map((o) => o.script);
+  assert.deepEqual(names("all: a b\n\techo\n.DEFAULT_GOAL := all\nX ::= 1\ndist/app: main.go\nlint :\n\tx\nall:\n"), ["all", "lint"]);
+  assert.deepEqual(makeOffers("run:\n\tgo run .\n", [{ id: "r", name: "run", command: "make run" }]), []);
+  assert.ok(isGoMain("// x\npackage main\n\nfunc main() {\n}\n"));
+  assert.ok(!isGoMain("package main\n\nfunc mainly() {}\n"));
+  assert.ok(!isGoMain("package mainframe\nfunc main() {}\n"));
 });
 
 test("a script npm runs with its pre and post scripts is shown with them", () => {

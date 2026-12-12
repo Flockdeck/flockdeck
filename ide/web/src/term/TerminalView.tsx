@@ -1,7 +1,8 @@
 // A terminal on screen, and the terminal dock with its shell tabs.
 import { Button, Placeholder, Tab } from "../controls/index.ts";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
-import { PaneOptions, useMenu } from "../app/bits.tsx";
+import { useMenu } from "../app/bits.tsx";
+import { PaneOptions } from "../dock/ToolHeader.tsx";
 import { toggleDockWithFocus } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { lazy } from "../app/lazy.tsx";
@@ -22,12 +23,14 @@ export function Dock() {
       {menu.node}
       <div class="dock-head">
         <h2>Terminal</h2>
-        <div class="tabs" role="tablist">
+        <div class="tabs" role="tablist" aria-label="Terminals">
           {dockTerms.map((t) => (
             <Tab
               key={t.id}
               title={t.title}
               selected={t.id === active?.id}
+              id={`shell-tab-${t.id}`}
+              controls="shell-panel"
               focusedGroup
               onSelect={() => app.store.set({ dockActive: t.id })}
               onClose={() => close(t.id)}
@@ -52,7 +55,13 @@ export function Dock() {
           ×
         </button>
       </div>
-      {active ? <TerminalView key={active.id} id={active.id} kind="shell" /> : <Placeholder>No shell is open.</Placeholder>}
+      {active ? (
+        <div class="shell-panel" id="shell-panel" role="tabpanel" aria-labelledby={`shell-tab-${active.id}`}>
+          <TerminalView key={active.id} id={active.id} kind="shell" />
+        </div>
+      ) : (
+        <Placeholder>No shell is open.</Placeholder>
+      )}
     </section>
   );
 }

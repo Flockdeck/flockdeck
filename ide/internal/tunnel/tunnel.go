@@ -69,6 +69,10 @@ type Config struct {
 	// Nil for either means pairing is never open.
 	Pairing func() (expires time.Time, open bool)
 	Pair    func(ctx context.Context, c *secure.Conn)
+	// Rendezvous reports the open link's rendezvous, which is opened again on
+	// every control connection, since a relay that restarted has forgotten it.
+	// Nil means none is.
+	Rendezvous func() (hash string, expires time.Time, open bool)
 	// EmailPairing reports whether this machine takes devices paired by
 	// email, which the relay is told on every control connection and after
 	// EmailPairingChanged. EmailPair serves a flockdeck-pair/1 connection from
@@ -104,9 +108,13 @@ type Host struct {
 	retry  chan struct{} // dial the relay again without waiting out the backoff
 	email  chan struct{} // the email pairing setting needs sending
 	routes sync.Mutex    // one route set on the wire at a time
+	// rendezvous puts one rendezvous call on the wire at a time, so that one
+	// opened again on connecting never replaces a newer link's.
+	rendezvous sync.Mutex
 
 	mu        sync.Mutex
 	connected bool
+	worked    bool // the credential opened a control connection at least once
 	lastErr   error
 	dialling  map[string]context.CancelFunc
 	tunnels   int
@@ -194,6 +202,16 @@ func (h *Host) setStatus(connected bool, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.connected, h.lastErr = connected, err
+	h.worked = h.worked || connected
+}
+
+// refusedAfterWorking reports whether the relay refused the credential after
+// it had opened a connection: the relay revoked it, rather than never taking
+// it.
+func (h *Host) refusedAfterWorking() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.worked && errors.Is(h.lastErr, ErrCredential)
 }
 
 // Run keeps the host reachable until ctx ends, which closes every remote
@@ -306,6 +324,7 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 		h.EmailPairingChanged()
 		go h.sendEmailPairing(cctx, ws)
 	}
+	go h.reopenRendezvous(cctx)
 
 	for {
 		typ, data, err := ws.Read(cctx)

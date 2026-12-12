@@ -4,6 +4,9 @@ export const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexO
 export const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
+/** The two letter tag a file row shows before the name of a script file. */
+export const typeTag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
+
 export function nameError(name: string, siblings: string[]): string | undefined {
   if (name === "") return "Enter a name";
   if (name === "." || name === "..") return "That name is not allowed";

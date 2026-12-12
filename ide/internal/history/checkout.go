@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -76,14 +77,13 @@ func byCheckout[V any](dir string, rels []string, read func(dir string, rels []s
 }
 
 // folderRepos is nil when dir is in a repository, and otherwise the paths of
-// the repositories of the project folder dir, or git's error when it holds
-// none. Whether dir is in one comes from the prefix kept for it, so that a
-// sweep of a repository asks git nothing more than before.
+// the repositories of the project folder dir, or of the worktrees of the
+// worktree set dir, or git's error when it holds none. A repository's prefix
+// is kept, so a sweep of one asks git nothing more. A folder of repositories
+// has none to keep, and is looked through without git, which used to be
+// asked for its prefix, and fail, at every sweep.
 func folderRepos(dir string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_, err := prefixOf(ctx, dir)
-	if err == nil {
+	if _, ok := prefixes.Load(dir); ok {
 		return nil, nil
 	}
 	var paths []string
@@ -92,14 +92,21 @@ func folderRepos(dir string) ([]string, error) {
 			paths = append(paths, r.Path)
 		}
 	}
-	if len(paths) == 0 {
-		return nil, err
+	if len(paths) > 0 {
+		return paths, nil
 	}
-	return paths, nil
+	// A worktree set holds linked worktrees in place of repositories.
+	if paths = files.LinkedWorktrees(dir); len(paths) > 0 {
+		return paths, nil
+	}
+	ctx, cancel := context.WithTimeout(behind(), 10*time.Second)
+	defer cancel()
+	_, err := prefixOf(ctx, dir)
+	return nil, err
 }
 
 func ignoredIn(dir string, rels []string) map[string]bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 10*time.Second)
 	defer cancel()
 	ignored := map[string]bool{}
 	for len(rels) > 0 {
@@ -151,15 +158,29 @@ func (Checkouts) Write(dir, rel, expected string, data []byte) error {
 // maxStatus bounds what git status may write before a sweep gives up.
 const maxStatus = 8 << 20
 
+// Repos lists the repositories of the project folder dir when it holds
+// them rather than being in a repository.
+func (Checkouts) Repos(dir string) []string {
+	repos, err := folderRepos(dir)
+	if err != nil {
+		return nil
+	}
+	return repos
+}
+
 // Modified runs git status for the tracked files that differ from HEAD, in
 // the folder or the index, and stamps each that is there with its size and
 // modification time. git names them from the top of the repository, which
 // may be above dir.
 //
-// In a project folder that holds repositories, each is asked, and its files
-// are named by their paths in the folder. One git cannot read now is left to
-// the next sweep, rather than holding up the others.
-func (Checkouts) Modified(dir string) (map[string]string, error) {
+// For repository repo of a project folder that holds them, its files are
+// named by their paths in the folder. With repo "" a project folder that
+// holds repositories has each asked; one git cannot read now is left to the
+// next sweep, rather than holding up the others.
+func (c Checkouts) Modified(dir, repo string) (map[string]string, error) {
+	if repo != "" {
+		return modifiedRepo(dir, repo)
+	}
 	repos, err := folderRepos(dir)
 	if err != nil {
 		return nil, err
@@ -169,19 +190,31 @@ func (Checkouts) Modified(dir string) (map[string]string, error) {
 	}
 	changed := map[string]string{}
 	for _, repo := range repos {
-		in, err := modifiedIn(filepath.Join(dir, filepath.FromSlash(repo)))
+		in, err := modifiedRepo(dir, repo)
 		if err != nil {
 			continue
 		}
-		for rel, stamp := range in {
-			changed[repo+"/"+rel] = stamp
-		}
+		maps.Copy(changed, in)
+	}
+	return changed, nil
+}
+
+// modifiedRepo is modifiedIn for repository repo of the folder dir, with its
+// files named by their paths in the folder.
+func modifiedRepo(dir, repo string) (map[string]string, error) {
+	in, err := modifiedIn(filepath.Join(dir, filepath.FromSlash(repo)))
+	if err != nil {
+		return nil, err
+	}
+	changed := make(map[string]string, len(in))
+	for rel, stamp := range in {
+		changed[repo+"/"+rel] = stamp
 	}
 	return changed, nil
 }
 
 func modifiedIn(dir string) (map[string]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 10*time.Second)
 	defer cancel()
 	// Comparing the folder with the index runs the clean filter the
 	// repository's own configuration names, as other status reads say.
@@ -224,7 +257,7 @@ func (Checkouts) Committed(dir string, rels []string) map[string][]byte {
 }
 
 func committedIn(dir string, rels []string) map[string][]byte {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 30*time.Second)
 	defer cancel()
 	out := map[string][]byte{}
 	for len(rels) > 0 {
@@ -298,7 +331,7 @@ func (Checkouts) Moves(dir string, since time.Time) ([]RefMove, error) {
 }
 
 func movesIn(dir string, since time.Time) ([]RefMove, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 10*time.Second)
 	defer cancel()
 	out, err := gitx.ReadOnly(ctx, dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%H%x09%gd%x09%ct", "-n", strconv.Itoa(maxMoves), "HEAD", "--")
 	if err != nil {
@@ -329,6 +362,11 @@ func movesIn(dir string, since time.Time) ([]RefMove, error) {
 // prefixes keeps each folder's place in its repository, which git status
 // paths start with. It is asked again after git fails there.
 var prefixes sync.Map
+
+// behind is where the git this file runs starts from. Local history reads
+// git for its sweeps and to keep a version, which no window waits on, so it
+// gives way to the reads that one does.
+func behind() context.Context { return gitx.Background(context.Background()) }
 
 func prefixOf(ctx context.Context, dir string) (string, error) {
 	if p, ok := prefixes.Load(dir); ok {

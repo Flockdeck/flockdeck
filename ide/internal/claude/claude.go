@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
@@ -32,6 +33,7 @@ type Terminal interface {
 	Done() <-chan struct{}
 	ExitCode() int
 	Close() error
+	Input([]byte) error
 }
 
 // Terminals starts terminals.
@@ -118,17 +120,22 @@ type session struct {
 	// of the last Stop, which covers what the events do not.
 	agents  map[string]bool
 	shells  int
-	stopped bool   // the last turn event was a stop
-	named   bool   // the name was chosen or taken from a prompt
-	busy    bool   // being restarted or ended
-	cards   bool   // this launch holds permission requests for devices
-	final   string // the answer the last stop reported
-	asking  int    // spawns of it the user is being asked about
-	deskRan bool   // the screen showed a permission answered at the desk
+	stopped bool // the last turn event was a stop
+	named   bool // the name was chosen or taken from a prompt
+	busy    bool // being restarted or ended
+	typing  bool // the queued prompt is about to be typed
+	// queuedIn is the conversation the queued prompt was written for.
+	queuedIn string
+	cards    bool   // this launch holds permission requests for devices
+	final    string // the answer the last stop reported
+	asking   int    // spawns of it the user is being asked about
+	deskRan  bool   // the screen showed a permission answered at the desk
 	// resume says the session had a process when the last host stopped, and
 	// is to be started again.
 	resume bool
-	// begun is closed by the first hook of the launch, once it has started.
+	// begun is closed once the launch has started, by its first hook, or is
+	// held at a question it shows before then, which the user answers in
+	// their own time. It stays closed for the rest of the launch.
 	begun chan struct{}
 	// exitedAt is when watch saw the process end; zero while it runs.
 	exitedAt time.Time
@@ -140,6 +147,9 @@ type session struct {
 	// so its next launch is given them again.
 	prompt string
 	images []string
+	// said is whether something was said in the session's conversation, so
+	// that Claude has stored it and a launch that finds it gone says so.
+	said bool
 }
 
 // saved is a session as sessions.json keeps it. Live says it had a process
@@ -150,6 +160,7 @@ type saved struct {
 	Live   bool     `json:"live,omitempty"`
 	Prompt string   `json:"prompt,omitempty"`
 	Images []string `json:"images,omitempty"`
+	Said   bool     `json:"said,omitempty"`
 }
 
 // Manager holds the sessions.
@@ -168,9 +179,15 @@ type Manager struct {
 	goos  string
 	hold  time.Duration
 	quiet time.Duration
-	going time.Duration
-	again time.Duration // how long StartAgain waits for one session to start
-	clock func() time.Time
+	// typeAfter is how long a session is at its prompt before its queued
+	// prompt is typed.
+	typeAfter time.Duration
+	// searchRead and exportRead are how many bytes of transcripts one search
+	// and one export read at most.
+	searchRead, exportRead int64
+	going                  time.Duration
+	again                  time.Duration // how long StartAgain waits for one session to start
+	clock                  func() time.Time
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -183,7 +200,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, again: startAgainWait, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, going: goingFor, again: startAgainWait, clock: time.Now}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -201,7 +218,7 @@ func New(o Options) (*Manager, error) {
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, prompt: x.Prompt, images: x.Images})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said})
 	}
 	return m, nil
 }
@@ -216,7 +233,7 @@ func (m *Manager) save() {
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
-		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images})
+		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images, Said: s.said})
 	}
 	if err := statefile.Save(m.savedPath(), list); err != nil {
 		m.o.Log.Printf("claude: saving sessions: %v", err)
@@ -246,7 +263,17 @@ func (s *session) view() proto.Session {
 	return x
 }
 
-func (m *Manager) changed(s *session) { m.o.Broadcast("session.changed", s.view()) }
+// changed tells the devices of the session, and types its queued prompt once
+// it is at its prompt. The caller holds m.mu.
+func (m *Manager) changed(s *session) {
+	if s.Queued != "" && s.queuedIn != s.ConversationID {
+		// Written for a conversation the session no longer holds.
+		s.Queued = ""
+		m.save()
+	}
+	m.o.Broadcast("session.changed", s.view())
+	m.typeQueued(s)
+}
 
 func (s *session) setState(state proto.SessionState) {
 	if s.State != state {
@@ -299,12 +326,29 @@ func (m *Manager) List() []proto.Session {
 	return out
 }
 
-// RunningIn says whether a session's process is running in a folder or under it.
+// RunningIn says whether a session's process is running in a folder or under
+// it, or in a worktree set that holds it.
 func (m *Manager) RunningIn(dir string) bool {
 	return slices.ContainsFunc(m.List(), func(s proto.Session) bool {
-		rel, err := filepath.Rel(dir, s.Checkout)
-		return s.PID != 0 && s.State != proto.StateExited && err == nil && filepath.IsLocal(rel)
+		if s.PID == 0 || s.State == proto.StateExited {
+			return false
+		}
+		if within(dir, s.Checkout) {
+			return true
+		}
+		// A session in a worktree set runs in each of its worktrees.
+		if !within(s.Checkout, dir) {
+			return false
+		}
+		root, err := m.home(s.ProjectID)
+		return err == nil && files.SetMembers(root, s.Checkout) != nil
 	})
+}
+
+// within says whether path is dir or inside it.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 const maxName = 60
@@ -345,6 +389,22 @@ func (m *Manager) Rename(id, name string) (proto.Session, error) {
 	s.Name, s.named = name, true
 	m.save()
 	m.changed(s)
+	return s.view(), nil
+}
+
+// Pin pins a session to the top of the lists, or unpins it.
+func (m *Manager) Pin(id string, pinned bool) (proto.Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(id)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	if s.Pinned != pinned {
+		s.Pinned = pinned
+		m.save()
+		m.changed(s)
+	}
 	return s.view(), nil
 }
 
@@ -427,8 +487,8 @@ func (m *Manager) watch(s *session, t Terminal) {
 // Register adds the session and request methods to srv.
 func Register(srv *api.Server, m *Manager) {
 	registerRequests(srv, m)
-	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.ClaudeStatus, error) {
-		return m.Account(ctx), nil
+	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ClaudeStatusParams) (proto.ClaudeStatus, error) {
+		return m.Account(ctx, p.ProjectID), nil
 	}))
 	if projects, ok := m.o.Projects.(interface {
 		SetModel(id, model string) (proto.Project, error)
@@ -458,8 +518,36 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("sessions.rename", api.Func(func(_ context.Context, _ *api.Conn, p proto.RenameParams) (proto.Session, error) {
 		return m.Rename(p.ID, p.Name)
 	}))
+	srv.Handle("sessions.pin", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionPinParams) (proto.Session, error) {
+		return m.Pin(p.ID, p.Pinned)
+	}))
+	srv.Handle("sessions.queue", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionQueueParams) (proto.Session, error) {
+		return m.Queue(p.ID, p.Text)
+	}))
 	srv.Handle("sessions.end", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		return proto.Empty{}, m.End(p.ID)
+	}))
+	srv.Handle("sessions.search", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionSearchParams) (proto.SessionSearchResult, error) {
+		return m.Search(ctx, p.ProjectID, p.Query)
+	}))
+	srv.Handle("sessions.transcript", api.Func(func(ctx context.Context, c *api.Conn, p proto.TranscriptParams) (proto.TranscriptResult, error) {
+		name, text, err := m.Transcript(p.ProjectID, p.ConversationID)
+		if err != nil {
+			return proto.TranscriptResult{}, err
+		}
+		release, err := c.Reserve(int64(len(text)))
+		if err != nil {
+			return proto.TranscriptResult{}, err
+		}
+		id, err := c.Stream(ctx, func(s *api.Stream) error {
+			// A client that resets the stream has stopped wanting it.
+			_, _ = s.Write(text)
+			return nil
+		}, release)
+		if err != nil {
+			release()
+		}
+		return proto.TranscriptResult{Stream: id, Size: int64(len(text)), Name: name}, err
 	}))
 	srv.Handle("sessions.listEarlier", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.EarlierList, error) {
 		return m.Earlier(p.ProjectID)

@@ -27,6 +27,19 @@ type RenameParams struct {
 	Name string `json:"name"`
 }
 
+// SessionQueueParams queues the prompt typed into the session once Claude
+// waits at its prompt. Empty text takes the queued prompt away.
+type SessionQueueParams struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// SessionPinParams pins a session to the top of the lists, or unpins it.
+type SessionPinParams struct {
+	ID     string `json:"id"`
+	Pinned bool   `json:"pinned"`
+}
+
 // ProjectParams names a project.
 type ProjectParams struct {
 	ProjectID string `json:"projectId"`
@@ -66,6 +79,16 @@ type CheckoutParams struct {
 	Repo     string `json:"repo,omitempty"`
 	Checkout string `json:"checkout,omitempty"` // empty means Repo's main working tree
 }
+
+// ScratchCheckout, as CheckoutParams.Checkout with no Repo, names the
+// project's scratch files: a folder the host keeps in its own data directory,
+// outside every checkout. The files methods and the language servers take
+// it; git, terminals and the rest refuse it.
+const ScratchCheckout = "scratch"
+
+// OwnersOnly reports whether an event about the checkout is for Owner
+// connections only: one about scratch files, which a Watch device never reads.
+func (c CheckoutParams) OwnersOnly() bool { return c.Checkout == ScratchCheckout }
 
 // RepoParams names one repository of a project, as CheckoutParams.Repo does.
 type RepoParams struct {
@@ -381,16 +404,20 @@ type SessionList struct {
 // worktree on that branch for it.
 type SessionStartParams struct {
 	CheckoutParams
-	Name           string   `json:"name,omitempty"`
-	Prompt         string   `json:"prompt,omitempty"`
-	Model          string   `json:"model,omitempty"`
-	PermissionMode string   `json:"permissionMode,omitempty"`
-	Effort         string   `json:"effort,omitempty"` // low, medium, high, xhigh or max
-	NewBranch      string   `json:"newBranch,omitempty"`
-	RoleID         string   `json:"roleId,omitempty"`
-	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
-	Cols           int      `json:"cols"`
-	Rows           int      `json:"rows"`
+	Name           string `json:"name,omitempty"`
+	Prompt         string `json:"prompt,omitempty"`
+	Model          string `json:"model,omitempty"`
+	PermissionMode string `json:"permissionMode,omitempty"`
+	Effort         string `json:"effort,omitempty"` // low, medium, high, xhigh or max
+	NewBranch      string `json:"newBranch,omitempty"`
+	// Repos, with NewBranch, makes the branch in each of these repositories of
+	// the project folder, two or more, as a worktree set, and starts the
+	// session in the set's folder.
+	Repos  []string `json:"repos,omitempty"`
+	RoleID string   `json:"roleId,omitempty"`
+	Images []string `json:"images,omitempty"` // paths returned by sessions.attachImage
+	Cols   int      `json:"cols"`
+	Rows   int      `json:"rows"`
 }
 
 // SessionPreview is the command line sessions.start would run for the same
@@ -435,6 +462,44 @@ type EarlierConversation struct {
 	UpdatedAt      string `json:"updatedAt"`
 }
 
+// SessionSearchParams searches what was said in a project's conversations.
+type SessionSearchParams struct {
+	ProjectID string `json:"projectId"`
+	Query     string `json:"query"`
+}
+
+// ConversationMatch is a conversation that said what was searched for, with
+// a few lines around the matches, each starting with who said it.
+type ConversationMatch struct {
+	ConversationID string `json:"conversationId"`
+	Title          string `json:"title"`
+	UpdatedAt      string `json:"updatedAt"`
+	// SessionID is the session that holds the conversation, if one does.
+	SessionID string   `json:"sessionId,omitempty"`
+	Snippets  []string `json:"snippets"`
+}
+
+// SessionSearchResult answers sessions.search, newest first. More says there
+// were more matches than it lists, or that it stopped before reading every
+// conversation.
+type SessionSearchResult struct {
+	Matches []ConversationMatch `json:"matches"`
+	More    bool                `json:"more,omitempty"`
+}
+
+// TranscriptParams names a conversation of a project.
+type TranscriptParams struct {
+	ProjectID      string `json:"projectId"`
+	ConversationID string `json:"conversationId"`
+}
+
+// TranscriptResult streams a conversation as Markdown, with a file name for it.
+type TranscriptResult struct {
+	Stream uint32 `json:"stream"`
+	Size   int64  `json:"size"`
+	Name   string `json:"name"`
+}
+
 // EarlierList answers sessions.listEarlier.
 type EarlierList struct {
 	Conversations []EarlierConversation `json:"conversations"`
@@ -477,6 +542,20 @@ type StatusResult struct {
 	// merge, a cherry-pick, a revert or a rebase, or a bisect. Only an
 	// Owner is told.
 	Operation Operation `json:"operation,omitempty"`
+	// Progress is how far a rebase, or a cherry-pick or revert of several
+	// commits, has got. Only an Owner is told.
+	Progress *OperationProgress `json:"progress,omitempty"`
+}
+
+// OperationProgress is where an operation that works through commits
+// stopped: the commit, and for a rebase its step of Total; Left is how many
+// commits come after it.
+type OperationProgress struct {
+	Commit  string `json:"commit,omitempty"`
+	Subject string `json:"subject,omitempty"`
+	Step    int    `json:"step,omitempty"`
+	Total   int    `json:"total,omitempty"`
+	Left    int    `json:"left"`
 }
 
 // Operation is a git operation that can stop part way for conflicts.
@@ -531,14 +610,36 @@ type BisectState struct {
 }
 
 // ResetMode is what a reset leaves of the commits it takes off the branch:
-// their changes staged (soft) or in the working tree only (mixed). The
-// working tree is never changed.
+// their changes staged (soft) or in the working tree only (mixed), which
+// leave the files as they are, or nothing (hard), which makes the files the
+// commit's and drops uncommitted changes too.
 type ResetMode string
 
 const (
 	ResetSoft  ResetMode = "soft"
 	ResetMixed ResetMode = "mixed"
+	ResetHard  ResetMode = "hard"
 )
+
+// ResetPreviewParams asks what a reset of the checkout's branch to Commit
+// would take away, while HEAD is ExpectedHead.
+type ResetPreviewParams struct {
+	CheckoutParams
+	Commit       string `json:"commit"`
+	ExpectedHead string `json:"expectedHead"`
+}
+
+// ResetPreview is what a reset takes away: Commits leave the branch, of which
+// Unique are on no other branch, tag or remote branch; a hard reset also
+// drops the uncommitted changes to FilesTotal files, the first of them named
+// in Files.
+type ResetPreview struct {
+	Branch     string   `json:"branch"`
+	Commits    int      `json:"commits"`
+	Unique     int      `json:"unique"`
+	Files      []string `json:"files"`
+	FilesTotal int      `json:"filesTotal"`
+}
 
 // ResetParams moves the checkout's branch back to Commit, which HEAD must
 // hold. It is refused with a conflict when HEAD is no longer ExpectedHead.
@@ -604,10 +705,41 @@ type LogResult struct {
 	Next    string       `json:"next,omitempty"`
 }
 
+// MaxCompareCommits is the most commits a comparison of two branches lists
+// of each side.
+const MaxCompareCommits = 500
+
+// CompareBranchesParams names two branches, or other refs, to compare.
+type CompareBranchesParams struct {
+	CheckoutParams
+	A string `json:"a"`
+	B string `json:"b"`
+}
+
+// CompareBranchesResult is the commits in A that B does not have, and those
+// in B that A does not have, newest first. MoreA and MoreB say a side holds
+// more than MaxCompareCommits.
+type CompareBranchesResult struct {
+	OnlyA []CommitInfo `json:"onlyA"`
+	OnlyB []CommitInfo `json:"onlyB"`
+	MoreA bool         `json:"moreA,omitempty"`
+	MoreB bool         `json:"moreB,omitempty"`
+}
+
 // ShowParams names one commit.
 type ShowParams struct {
 	CheckoutParams
 	Commit string `json:"commit"`
+}
+
+// MaxCommits is the most commits one cherry-pick or revert applies.
+const MaxCommits = 100
+
+// CommitsParams names commits of a checkout, at most MaxCommits, each a
+// branch, tag or commit id, in any order.
+type CommitsParams struct {
+	CheckoutParams
+	Commits []string `json:"commits"`
 }
 
 // WorktreeDiffParams asks which tracked files of the working tree differ from
@@ -1239,11 +1371,20 @@ type KeySetParams struct {
 }
 
 // ClaudeStatus is the installed Claude Code. SignedIn is absent when it did not
-// say.
+// say. APIKey says a key Claude Code signs in with is set: in the host's
+// environment, by apiKeyHelper in Claude's settings, or saved for the project
+// asked about. A key is never tried, so it counts whether it works or not.
 type ClaudeStatus struct {
 	Installed bool   `json:"installed"`
 	Version   string `json:"version,omitempty"`
 	SignedIn  *bool  `json:"signedIn,omitempty"`
+	APIKey    bool   `json:"apiKey,omitempty"`
+}
+
+// ClaudeStatusParams names the project a status is for, whose saved keys
+// count, or none.
+type ClaudeStatusParams struct {
+	ProjectID string `json:"projectId,omitempty"`
 }
 
 // ModelParams sets a project's default model; empty means Claude's own.
@@ -1261,6 +1402,9 @@ type Helper struct {
 	State        SessionState `json:"state"`
 	Finished     bool         `json:"finished"`
 	ReadByParent bool         `json:"readByParent"`
+	// Worktrees are the worktrees of a helper in a worktree set, one per
+	// repository, each reviewed and merged on its own.
+	Worktrees []string `json:"worktrees,omitempty"`
 }
 
 // SpawnRequest is a helper a session wants to start and the user has not
@@ -1272,11 +1416,12 @@ type SpawnRequest struct {
 	ProjectID string `json:"projectId"`
 	Task      string `json:"task"`
 	Worktree  string `json:"worktree,omitempty"` // new branch
-	// Repo is the repository the worktree is of, in a project folder of several.
-	Repo  string `json:"repo,omitempty"`
-	Model string `json:"model,omitempty"`
-	Role  string `json:"role"`
-	Mode  string `json:"mode,omitempty"` // permission mode; empty is the user's setting
+	// Repos is the repositories the worktree is of, in a project folder of
+	// several: one, or for a worktree set, each of them.
+	Repos []string `json:"repos,omitempty"`
+	Model string   `json:"model,omitempty"`
+	Role  string   `json:"role"`
+	Mode  string   `json:"mode,omitempty"` // permission mode; empty is the user's setting
 }
 
 // TeamState answers team.tree and travels with team.changed.
@@ -1304,6 +1449,12 @@ type PullModeParams struct {
 
 // FormatOnSaveParams sets a project's FormatOnSave.
 type FormatOnSaveParams struct {
+	ProjectID string `json:"projectId"`
+	On        bool   `json:"on"`
+}
+
+// RerunOnSaveParams sets a project's RerunOnSave.
+type RerunOnSaveParams struct {
 	ProjectID string `json:"projectId"`
 	On        bool   `json:"on"`
 }
@@ -1452,21 +1603,27 @@ type MergeState struct {
 	// Regions are where in those files the merge conflicts, as far as git
 	// wrote conflict markers: at most MaxConflictRegions of them.
 	Regions []ConflictRegion `json:"regions,omitempty"`
+	// FastForward says Into has not moved since the branch started, so the
+	// branch can go in without a merge commit.
+	FastForward bool `json:"fastForward,omitempty"`
 }
 
 // ReviewFile is one file of a diff the review shows: its name as the diff
 // names it, from the top of the repository, and the name it had (From) when
 // renamed; Rel, its name from the checkout, or "" when it is outside it; its
-// lines added and removed, none for a Binary file; and Cut when its hunks are
-// not in the diff, which stops at a size.
+// lines added and removed, none for a Binary file; Cut when its hunks are
+// not in the diff, which stops at a size; and Generated for a file a program
+// writes, such as a lockfile, whose hunks are left out so they do not use up
+// that size.
 type ReviewFile struct {
-	Path    string `json:"path"`
-	From    string `json:"from,omitempty"`
-	Rel     string `json:"rel"`
-	Added   int    `json:"added"`
-	Removed int    `json:"removed"`
-	Binary  bool   `json:"binary,omitempty"`
-	Cut     bool   `json:"cut,omitempty"`
+	Path      string `json:"path"`
+	From      string `json:"from,omitempty"`
+	Rel       string `json:"rel"`
+	Added     int    `json:"added"`
+	Removed   int    `json:"removed"`
+	Binary    bool   `json:"binary,omitempty"`
+	Cut       bool   `json:"cut,omitempty"`
+	Generated bool   `json:"generated,omitempty"`
 }
 
 // MaxReviewFiles is the most files a review diff lists.
@@ -1490,6 +1647,9 @@ type MergeParams struct {
 	CheckoutParams
 	Commit     string `json:"commit"`
 	IntoCommit string `json:"intoCommit"`
+	// FastForward moves Into to Commit without a merge commit, which only a
+	// preview with FastForward allows.
+	FastForward bool `json:"fastForward,omitempty"`
 }
 
 // MergeResult is the merge commit, or the files left to resolve.
@@ -1682,4 +1842,59 @@ type StashIDParams struct {
 	CheckoutParams
 	ID   string `json:"id"`
 	Keep bool   `json:"keep,omitempty"`
+}
+
+// Shelf is changes put aside as a named patch, which the host keeps for the
+// project's repository, outside it. ID names it to the shelf methods.
+type Shelf struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Date  string   `json:"date"`
+	Files []string `json:"files"`
+}
+
+// ShelfList answers vcs.shelves, newest first.
+type ShelfList struct {
+	Shelves []Shelf `json:"shelves"`
+}
+
+// ShelveParams shelves whole files, Paths, and hunks of others, Hunks, as
+// one shelf called Name, then reverts them in the working tree. A whole file
+// is shelved as it differs from the last commit; a hunk as the unstaged diff
+// shows it.
+type ShelveParams struct {
+	CheckoutParams
+	Name  string      `json:"name"`
+	Paths []string    `json:"paths,omitempty"`
+	Hunks []ShelfHunk `json:"hunks,omitempty"`
+}
+
+// ShelfHunk is a hunk of a path's unstaged diff, as HunkParams names one.
+type ShelfHunk struct {
+	Path    string `json:"path"`
+	Hunk    int    `json:"hunk"`
+	Version string `json:"version"`
+}
+
+// ShelfIDParams names a shelf of the repository CheckoutParams names.
+type ShelfIDParams struct {
+	CheckoutParams
+	ID string `json:"id"`
+}
+
+// UnshelveResult is how a shelf went back into the working tree. With
+// Failed, the files that did not apply cleanly, the shelf is kept: a file
+// with conflicts has them marked in it, and one git could not merge at all
+// is left as it was.
+type UnshelveResult struct {
+	Files  []string `json:"files"`
+	Failed []string `json:"failed,omitempty"`
+}
+
+// WhatsNew answers app.whatsNew: the release the host runs, as 1.0.14, and
+// its notes as Markdown. Notes is empty when there are none, as for a
+// development build.
+type WhatsNew struct {
+	Version string `json:"version"`
+	Notes   string `json:"notes"`
 }

@@ -29,8 +29,8 @@ func TestPagePartsFollowTheHeadings(t *testing.T) {
 	got := pages[0].parts
 	want := []part{
 		{heading: "", anchor: "", text: "Pair a phone with the link from https://flockdeck.ai."},
-		{heading: "Scan the QR code", anchor: "scan-the-qr-code", text: "Open Settings. flockdeck remote pair Key Does Ctrl+K Commit"},
-		{heading: "By email", anchor: "by-email", text: "Ask for a link. Small print It expires."},
+		{heading: "Scan the QR code", anchor: "scan-the-qr-code", text: "Open Settings. flockdeck remote pair Key Does Ctrl+K Commit", level: 2},
+		{heading: "By email", anchor: "by-email", text: "Ask for a link. Small print It expires.", level: 3},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("parts = %+v, want %+v", got, want)
@@ -82,25 +82,18 @@ func TestSearchIndexListsEveryPart(t *testing.T) {
 	}
 }
 
-// Every page loads the search script from the docs' own host and names the
+// Every page loads the docs' script from the docs' own host and names the
 // index, both under fingerprinted names, and both files are written. The box
 // starts hidden, and nothing on the page runs inline.
 func TestRunWritesTheSearch(t *testing.T) {
-	section := func(order []string) string {
-		dir := t.TempDir()
-		for _, slug := range order {
-			body := "# " + strings.ToUpper(slug[:1]) + slug[1:] + "\n\nAbout " + slug + ".\n\n## Details\n\nMore.\n"
-			if err := os.WriteFile(filepath.Join(dir, slug+".md"), []byte(body), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return dir
+	page := func(slug string) string {
+		return "# " + strings.ToUpper(slug[:1]) + slug[1:] + "\n\nAbout " + slug + ".\n\n## Details\n\nMore.\n"
 	}
 	out := t.TempDir()
-	if err := run(out, section(selfHostOrder), section(ideOrder), defaultURL, defaultRepo); err != nil {
+	if err := run(out, writeSection(t, selfHostOrder, page), writeSection(t, ideOrder, page), defaultURL, defaultRepo, testVersion); err != nil {
 		t.Fatal(err)
 	}
-	script := regexp.MustCompile(`<script src="/(search\.[0-9a-f]{10}\.js)" defer></script>`)
+	script := regexp.MustCompile(`<script src="/(docs\.[0-9a-f]{10}\.js)" defer></script>`)
 	index := regexp.MustCompile(`<div class="search" role="search" data-index="/(search\.[0-9a-f]{10}\.json)" hidden>`)
 	for _, page := range []string{"index.html", "ide/install.html", "self-hosting/overview.html"} {
 		body, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(page)))
@@ -117,7 +110,7 @@ func TestRunWritesTheSearch(t *testing.T) {
 			}
 		}
 		if n := strings.Count(string(body), "<script"); n != 1 {
-			t.Errorf("%s has %d scripts, want the search script alone", page, n)
+			t.Errorf("%s has %d scripts, want the docs' own script alone", page, n)
 		}
 	}
 

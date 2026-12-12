@@ -1,6 +1,8 @@
-// Command flockdeck-app is a thin window onto the local host. It starts the
-// host when none is running, and closing it leaves the host running. It is its
-// own module, so that the host builds without a webview toolkit.
+// Command flockdeck-app is the desktop app: a window onto the local host, and
+// the tray icon, badge and notifications that say what needs you with the
+// window closed. It starts the host when none is running, and the host
+// outlives it. It is its own module, so that the host builds without a
+// webview toolkit.
 package main
 
 import (
@@ -9,13 +11,20 @@ import (
 	"html"
 	"log"
 	"os"
+	"runtime"
 	"slices"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/dock"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/attention"
+	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/relaunch"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/state"
+	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
 // icon is the Flockdeck mark at 256 px. A build without ide/build/winres has no
@@ -27,70 +36,206 @@ var icon []byte
 // version is set by the linker.
 var version = "dev"
 
-// background is the argument that starts the host and shows no window, which
-// is how the host starts at sign-in on Windows.
+// background is the argument that starts the host and the tray and shows no
+// window, which is how Flockdeck starts at sign-in on Windows.
 const background = "--background"
 
+// uniqueID names the app to the system, so that starting it again shows the
+// window of the one running.
+const uniqueID = "ai.flockdeck.app"
+
+// appShell is what the app is made of, wired together: it does what the tray,
+// notifications and macOS menu ask (attention.Actions), and answers the page.
+type appShell struct {
+	app      *application.App
+	win      *appWindow
+	link     *hostLink
+	desk     *attention.Desk
+	updater  *relaunch.Updater
+	notifier systemNotifier
+	prefs    prefsFile
+}
+
 func main() {
+	start := readArgs(os.Args[1:])
+	hidden := start.background
+	// The path it started from is where an update puts the new version: the
+	// running program may since have been renamed aside.
+	self, _ := os.Executable()
+	if start.after != 0 {
+		waitExit(start.after, replaceWait)
+	}
+	// What an update moved aside, the program this one replaced among it,
+	// can go once nothing runs it.
+	selfupdate.Sweep(self)
 	dir, err := state.Dir()
-	url, page := "", ""
+	url := ""
 	if err == nil {
 		url, err = openHost(dir, 20*time.Second)
 	}
-	if slices.Contains(os.Args[1:], background) {
-		if err != nil {
-			log.Fatal(err)
-		}
-		return
+	if hidden && err != nil {
+		log.Fatal(err)
 	}
+	win := &appWindow{}
 	if err == nil {
-		url = desk.AppURL(url)
-	}
-	if err != nil {
-		page = "<!doctype html><title>Flockdeck</title><body style=\"font:14px sans-serif;padding:24px\"><p>" +
+		win.url = desk.AppURL(url)
+	} else {
+		win.html = "<!doctype html><title>Flockdeck</title><body style=\"font:14px sans-serif;padding:24px\"><p>" +
 			html.EscapeString(err.Error()) + "</p>"
 	}
-	var app *application.App
-	app = application.New(application.Options{
+
+	notes := notifications.New()
+	notesService := &optionalService{name: "notifications", inner: notes}
+	badge := &dockBadge{d: dock.New()}
+	badge.service = &optionalService{name: "badge", inner: badge.d}
+	s := &appShell{win: win, link: &hostLink{dir: dir}, notifier: systemNotifier{notes, notesService}, prefs: newPrefsFile(dir)}
+	s.app = application.New(application.Options{
 		Name:        "Flockdeck",
 		Description: "Flockdeck " + version,
 		Icon:        icon,
-		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
-		// Choose folder... in the window opens the system's own dialog.
-		RawMessageHandler: func(w application.Window, message string, from *application.OriginInfo) {
-			onMessage(app, w, message, from)
+		Services:    []application.Service{application.NewService(notesService), application.NewService(badge.service)},
+		// Closing the window leaves the app in the tray.
+		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		Linux: application.LinuxOptions{DisableQuitOnLastWindowClosed: true},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: uniqueID,
+			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
+				// Sign-in starting it again while it runs shows nothing.
+				if !slices.Contains(d.Args, background) {
+					go win.Open()
+				}
+			},
 		},
+		RawMessageHandler: s.onMessage,
 	})
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Flockdeck", Width: 1440, Height: 900, MinWidth: 700, MinHeight: 500,
-		BackgroundColour: application.NewRGB(0x17, 0x18, 0x1b),
-		URL:              url,
-		HTML:             page,
+	win.app = s.app
+	win.opened = badge.again
+
+	tray := newTrayIcon(s.app, win.Open)
+	s.desk = attention.New(tray, badge, s.notifier, win, s)
+	s.link.desk = s.desk
+	s.updater = relaunch.New(version, start.updated, win, s.desk, selfRestart{self: self, quit: s.app.Quit})
+	s.link.updater = s.updater
+	s.desk.SetPrefs(s.prefs.load())
+	notes.OnNotificationResponse(func(r notifications.NotificationResult) {
+		// It may come on the GUI thread, which opening the window waits on.
+		if n, ok := clicked(r); ok {
+			go s.desk.Clicked(n)
+		}
 	})
-	if dir != "" {
-		// A host that was stopped and started again has a new address, which
-		// the page cannot find for itself. One that failed to start, or that
-		// has gone away (a crash, say), is started again, unless it was quit
-		// from the window's menu or Settings.
-		keep := &desk.Keeper{Dir: dir, Down: 10 * time.Second, Every: 15 * time.Second}
-		go func() {
-			for range time.Tick(2 * time.Second) {
-				next, ok := desk.URL(dir)
-				if keep.Restart(time.Now(), ok) {
-					var err error
-					next, err = openHost(dir, 10*time.Second)
-					ok = err == nil
-				}
-				if ok && desk.AppURL(next) != url {
-					url = desk.AppURL(next)
-					window.SetURL(url)
-				}
+	if runtime.GOOS == "darwin" {
+		s.app.Menu.Set(macMenu(nil, s))
+		// The dock icon, clicked with the window closed, opens it.
+		s.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+			if !win.IsOpen() {
+				go win.Open()
 			}
-		}()
+		})
 	}
-	if err := app.Run(); err != nil {
+	s.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		// ide/build/appsmoke waits for this line in CI.
+		log.Print("flockdeck-app: started in the tray")
+		badge.start()
+		if runtime.GOOS == "darwin" && notesService.running() {
+			go func() {
+				if _, err := notes.RequestNotificationAuthorization(); err != nil {
+					log.Printf("notifications: %v", err)
+				}
+			}()
+		}
+		if dir != "" {
+			go s.link.run(context.Background())
+			go s.keepHost(dir)
+			go s.followUpdate()
+		}
+	})
+	if !hidden {
+		win.start()
+	}
+	if err := s.app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// keepHost points the window at the host's page as the host changes. A host
+// that was stopped and started again has a new address, which the page cannot
+// find for itself. One that failed to start, or that has gone away (a crash,
+// say), is started again, unless it was quit from the window's menu or
+// Settings: then, once the window is closed, the app quits too.
+func (s *appShell) keepHost(dir string) {
+	keep := &desk.Keeper{Dir: dir, Down: 10 * time.Second, Every: 15 * time.Second}
+	for range time.Tick(2 * time.Second) {
+		next, ok := desk.URL(dir)
+		if keep.Restart(time.Now(), ok) {
+			var err error
+			next, err = openHost(dir, 10*time.Second)
+			ok = err == nil
+		}
+		if ok {
+			s.win.SetURL(desk.AppURL(next))
+		} else if desk.Quit(dir) && !s.win.IsOpen() {
+			s.app.Quit()
+			return
+		}
+	}
+}
+
+// followUpdate restarts the app into an update's version at a quiet moment.
+func (s *appShell) followUpdate() {
+	for now := range time.Tick(5 * time.Second) {
+		s.updater.Tick(now)
+	}
+}
+
+// onMessage answers the page's messages that are not Wails' own. Only the
+// host's page the window shows may send them.
+func (s *appShell) onMessage(w application.Window, message string, from *application.OriginInfo) {
+	if from == nil || !fromPage(from.Origin, s.win.page()) {
+		return
+	}
+	m, ok := readMessage(message)
+	if !ok {
+		return
+	}
+	switch m.kind {
+	case chooseFolder:
+		chooseFolderFor(s.app, w)
+	case readyMessage:
+		s.win.Ready(w)
+	case notifyMessage:
+		s.desk.SetPrefs(m.prefs)
+		if err := s.prefs.save(m.prefs); err != nil {
+			log.Printf("notification settings: %v", err)
+		}
+	case notifyTestMessage:
+		s.notifier.Notify(attention.Sample)
+	case menuMessage:
+		if runtime.GOOS == "darwin" {
+			// AppKit builds the menu on its own thread only.
+			application.InvokeSync(func() { s.app.Menu.Set(macMenu(m.menu, s)) })
+		}
+	}
+}
+
+// Open, OpenSession, Pair, SetStartAtSignIn, RestartToUpdate and Quit are
+// attention.Actions.
+
+func (s *appShell) Open()                 { s.win.Open() }
+func (s *appShell) OpenSession(id string) { s.win.Do(command{Kind: "session", ID: id}) }
+func (s *appShell) Pair()                 { s.win.Do(command{Kind: "pair"}) }
+func (s *appShell) SetStartAtSignIn(on bool) {
+	s.link.setAutostart(on)
+}
+func (s *appShell) RestartToUpdate() { s.updater.RestartNow() }
+
+// Quit asks the page's Quit question, which says what quitting stops, when
+// the host is there to quit; without one, only the app is left to quit.
+func (s *appShell) Quit() {
+	if s.link.connected() {
+		s.win.Do(command{Kind: "quit"})
+		return
+	}
+	s.app.Quit()
 }
 
 // openHost is the running host's page, starting the host first when there is

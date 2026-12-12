@@ -42,26 +42,26 @@ const press = (view: EditorView, code: string, mods: Partial<KeyboardEventInit> 
 
 const selected = (view: EditorView) => view.state.selection.ranges.map((r) => [r.from, r.to]);
 
-test("Alt+J selects the word, then adds each next occurrence; Shift+Alt+J takes the newest out", (t) => {
+test("Alt+G selects the word, then adds each next occurrence; Shift+Alt+G takes the newest out", (t) => {
   const view = editor(t, "foo bar foo baz foo", 1);
-  assert.ok(press(view, "KeyJ", { altKey: true }).defaultPrevented);
+  assert.ok(press(view, "KeyG", { altKey: true }).defaultPrevented);
   assert.deepEqual(selected(view), [[0, 3]]);
-  press(view, "KeyJ", { altKey: true });
-  press(view, "KeyJ", { altKey: true });
+  press(view, "KeyG", { altKey: true });
+  press(view, "KeyG", { altKey: true });
   assert.deepEqual(selected(view), [[0, 3], [8, 11], [16, 19]]);
   assert.equal(view.state.selection.main.from, 16, "the occurrence added last is not the main one");
-  press(view, "KeyJ", { altKey: true, shiftKey: true });
+  press(view, "KeyG", { altKey: true, shiftKey: true });
   assert.deepEqual(selected(view), [[0, 3], [8, 11]]);
-  press(view, "KeyJ", { altKey: true, shiftKey: true });
+  press(view, "KeyG", { altKey: true, shiftKey: true });
   assert.deepEqual(selected(view), [[0, 3]]);
-  assert.equal(press(view, "KeyJ", { altKey: true, shiftKey: true }).defaultPrevented, false, "one range is left alone");
+  assert.equal(press(view, "KeyG", { altKey: true, shiftKey: true }).defaultPrevented, false, "one range is left alone");
 });
 
-test("Ctrl+Alt+Shift+J selects every occurrence of the word at the caret, and AltGr types instead", (t) => {
+test("Ctrl+Alt+Shift+G selects every occurrence of the word at the caret, and AltGr types instead", (t) => {
   const view = editor(t, "foo bar foo baz foo", 9);
-  press(view, "KeyJ", { altKey: true, ctrlKey: true, shiftKey: true, altGraph: true });
+  press(view, "KeyG", { altKey: true, ctrlKey: true, shiftKey: true, altGraph: true });
   assert.deepEqual(selected(view), [[9, 9]], "AltGr was taken as Ctrl+Alt");
-  press(view, "KeyJ", { altKey: true, ctrlKey: true, shiftKey: true });
+  press(view, "KeyG", { altKey: true, ctrlKey: true, shiftKey: true });
   assert.deepEqual(selected(view), [[0, 3], [8, 11], [16, 19]]);
   assert.equal(view.state.selection.main.from, 8, "the caret's own occurrence is the main one");
 });

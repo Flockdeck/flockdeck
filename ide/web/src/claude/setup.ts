@@ -6,5 +6,5 @@ import { find, tabId, type Layout } from "../app/layout.ts";
 
 /** The status bar's setup line, while a remote window has the sign-in tab open. */
 export function setupStep(remote: boolean, layout: Layout): string | undefined {
-  return remote && find(layout, tabId({ kind: "signin" })) ? "Setup: step 5 of 5" : undefined;
+  return remote && find(layout, tabId({ kind: "signin" })) ? "Last setup step: sign in to Claude" : undefined;
 }

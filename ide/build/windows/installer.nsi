@@ -66,6 +66,12 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Flockdeck.lnk"
   DeleteRegKey HKCU "${KEY}"
-  ; Starting at sign-in, which the host added for this user.
+  ; Starting at sign-in, which the host added for this user, and Task
+  ; Manager's state for it. Where it was on, the choice in the state directory
+  ; goes too, so that a reinstall turns it on again; one turned off stays off.
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Flockdeck"
+  StrCmp $0 "" +2
+    Delete "$APPDATA\flockdeck-ide\autostart.json"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Flockdeck"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Flockdeck"
 SectionEnd

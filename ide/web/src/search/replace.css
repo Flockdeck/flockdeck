@@ -27,6 +27,14 @@
 .replace-line {
   text-align: right;
 }
+button.replace-line {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lk);
+  font: inherit;
+  cursor: pointer;
+}
 .replace-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

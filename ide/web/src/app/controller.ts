@@ -1,46 +1,49 @@
 // Window state and the actions that change it.
 import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
-import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
-import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
+import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage, WhatsNew } from "../../../proto/ts/proto.ts";
+import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
+import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
 import type { TodoScope } from "../todo/model.ts";
+import { offer, storedSeen } from "../whatsnew/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
+import type { ResetSpec } from "../gitlog/Reset.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
 import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
 import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
-import { Lsp } from "../editor/lsp/model.ts";
-import { mayMoveGit, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
+import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
-import { Runs, type LastRun } from "../runs/runs.ts";
-import { Debug } from "../debug/debug.ts";
-import { Tests } from "../testing/tests.ts";
-import { Forecast } from "../trees/forecast.ts";
-import { Templates } from "../templates/model.ts";
-import { Nav } from "../nav/nav.ts";
+import type { LastRun } from "../runs/runs.ts";
+import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
+import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
 import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
-import { followFavicon } from "./favicon.ts";
+import { followBadge, followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
-import { plural, visible, withDetail } from "./text.ts";
+import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
-import { dropClipboard } from "../compare/model.ts";
+import { dropClipboard } from "../compare/clipboards.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
-import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, severalRepos, type GitFile } from "../repos/repos.ts";
+import { isScratch, ScratchCheckout } from "../scratch/model.ts";
+import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, sameCheckout, severalRepos, type GitFile } from "../repos/repos.ts";
 
 /** The panes that were tool windows, which the stripe shows and hides. */
+
+/** Where this device keeps its screen reader mode for terminals. */
+const screenReaderKey = "flockdeck.screenReader";
 export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
 /** What the Problems pane shows. */
 export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookmarks";
@@ -57,11 +60,16 @@ export interface Toast {
   waiting?: boolean;
   /** A button on the notice, such as Undo. Pressing it closes the notice. */
   action?: { label: string; run: () => void };
+  /** The session is a helper whose branch is there to review. */
+  review?: boolean;
+  /** The sessions a notice of several names, which later ones of the same kind join. */
+  burst?: string[];
 }
 
 export type DialogSpec =
   // Under the text: a block of code, then a line, or a table of facts.
-  | { kind: "confirm"; title: string; text: string; code?: string; note?: string; facts?: [string, string][]; action: string; busy: string; danger?: boolean; run: () => Promise<void>; other?: { action: string; run: () => Promise<void> } }
+  /** check is a box under the text; each action is told whether it is ticked. */
+  | { kind: "confirm"; title: string; text: string; code?: string; note?: string; facts?: [string, string][]; check?: { label: string; on: boolean }; action: string; busy: string; danger?: boolean; run: (checked?: boolean) => Promise<void>; other?: { action: string; run: (checked?: boolean) => Promise<void> } }
   // A name to give: what the field is called and the button default to a rename's.
   | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
   | { kind: "branches" }
@@ -70,10 +78,12 @@ export type DialogSpec =
   | ({ kind: "newTag" } & NewTagSpec)
   | ({ kind: "newFromTemplate" } & NewFromTemplateSpec)
   | ({ kind: "rebase" } & RebaseSpec)
+  | ({ kind: "reset" } & ResetSpec)
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
   // A breakpoint's condition, hit count and log message, set from its dot.
   | { kind: "breakpoint"; path: string; line: number }
+  | { kind: "newScratch" }
   | { kind: "help" };
 
 export interface Cursor {
@@ -116,8 +126,8 @@ export interface State {
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
   signinTerm: string | undefined;
-  /** Whether claude on the host is signed in, once asked; undefined while unknown. */
-  claudeSignedIn: boolean | undefined;
+  /** Whether Claude Code is installed on the host and signed in, once asked; undefined while unknown. */
+  claude: ClaudeStatus | undefined;
   dockActive: string | undefined;
   /** The project's run configurations. */
   runs: RunConfig[];
@@ -128,17 +138,21 @@ export interface State {
   command: { chip: string; find?: boolean; query?: string; mask?: string } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
+  /** The notes of the release the host runs, once read; offered says the notice after an update is showing. */
+  whatsNew: (WhatsNew & { offered: boolean }) | undefined;
   /** The notices this window has shown, newest first. */
   notices: Notice[];
   /** Which files the TODO view lists. */
   todoScope: TodoScope;
-  /** The file Files is asked to show and select; n tells one ask from the next. */
-  selectInFiles: { path: string; n: number } | undefined;
+  /** The file Files is asked to show and select, of Scratches with scratch; n tells one ask from the next. */
+  selectInFiles: { path: string; n: number; scratch?: boolean } | undefined;
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
   /** What this window answered, by request id. */
   answers: Record<string, Answered>;
   notify: NotifySettings;
+  /** Terminals read as lines by a screen reader: this device's choice, as a screen reader is. */
+  screenReader: boolean;
   cursor: Cursor | undefined;
   /** Undefined from a host without usage. */
   usage: Usage | undefined;
@@ -148,6 +162,10 @@ export interface State {
   settingsPage: string;
   /** A shortcut is being recorded, so keys are not actions. */
   recording: boolean;
+  /** The session whose Queue prompt form is open, from its header, menu or Search. */
+  queueing?: string | undefined;
+  /** Work typed for a new session, carried to the team tab's task by Start a team instead, once. */
+  teamTask?: string | undefined;
   /** Rises when folders may have changed on disk. */
   treeTick: number;
   pushRejected: string | undefined;
@@ -190,10 +208,9 @@ function loadPanes(storage: Storage, small: boolean): Panes {
 export class Controller {
   readonly store: Store<State>;
   readonly buffers: Buffers;
-  readonly lsp: Lsp;
   readonly transport: Transport;
   /** The browser's notifications. Tests put their own here. */
-  notifier: Notifier = browserNotifier();
+  notifier: Notifier = pageNotifier();
   /** Set by the phone companion, which shows a session its own way. */
   onNotificationClick: ((sessionId: string) => void) | undefined;
   /**
@@ -207,17 +224,19 @@ export class Controller {
   /** Where this window keeps what it remembers between visits. */
   readonly storage: Storage;
   #offs: (() => void)[] = [];
+  /** The sessions the session notice on screen names, and when a system notification last showed. */
+  #burst: Burst | undefined;
+  #lastAlert: number | undefined;
   #termGone = new Set<(id?: string) => void>();
   readonly #git: Git;
   readonly #requests: Requests;
   readonly #settings: HostSettings;
   readonly #shells: Shells;
-  readonly runs: Runs;
-  readonly nav: Nav;
-  readonly debug: Debug;
-  readonly tests: Tests;
-  readonly templates: Templates;
   readonly forecast: Forecast;
+  #desk: Desk | undefined;
+  /** Whether the window has read what it reads once connected, and has opened a project, for a desk attached later to catch up. */
+  #connectedOnce = false;
+  #watchedOnce = false;
   /** Each repository's status, in a project folder of several. */
   readonly repoReads: RepoReads;
 
@@ -229,16 +248,18 @@ export class Controller {
     this.transport = transport;
     this.#machine = machine;
     this.storage = storage;
+    // A device that opened a project before it kept which release's notes it
+    // was offered has used Flockdeck before: an update, not a first install.
+    this.#usedBefore = storage.getItem("flockdeck.project") !== null;
     this.buffers = new Buffers(transport);
-    this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "", repos: undefined, repo: "", changesRepo: undefined, repoStatus: {}, collapsedRepos: new Set(),
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
-      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
-      requests: [], answers: {}, notify: readSettings(storage),
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
+      requests: [], answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
@@ -249,7 +270,11 @@ export class Controller {
         const { toast, notices } = store.get();
         if (toast === shown) return;
         shown = toast;
-        if (toast) store.set({ notices: addNotice(notices, { text: toast.text, at: new Date(), sessionId: toast.sessionId }) });
+        if (!toast) return;
+        const notice = { text: toast.text, at: new Date(), sessionId: toast.sessionId };
+        // A notice that grew to name another session takes the place of the one it grew from.
+        const grew = (toast.burst?.length ?? 0) > 1 && !!notices[0]?.sessionId && toast.burst!.includes(notices[0].sessionId);
+        store.set({ notices: grew ? [notice, ...notices.slice(1)] : addNotice(notices, notice) });
       }),
     );
     const readOnly = () => this.readOnly;
@@ -269,31 +294,7 @@ export class Controller {
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
-    this.nav = new Nav({ storage, here: () => this.#here(), show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))), say });
-    this.runs = new Runs({
-      store, transport, readOnly, attempt, say,
-      showDock: () => this.showDock("terminal"),
-      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
-      showList: () => this.open({ kind: "runs" }),
-    });
-    this.debug = new Debug({
-      transport, readOnly, attempt, say, storage: this.storage,
-      caret: () => this.#here(),
-      here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
-      watchOnly: () => this.watchOnly,
-      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
-      showDebug: () => this.showDock("debug"),
-      show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
-    });
-    this.templates = new Templates(transport);
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
-    this.tests = new Tests({
-      transport, readOnly, attempt, say,
-      here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
-      runs: () => this.state.runs,
-      watchOnly: () => this.watchOnly,
-      showTests: () => this.showDock("tests"),
-    });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("host.notice", (n) => {
@@ -301,10 +302,6 @@ export class Controller {
         else if (n.kind === "updateReady") this.say(n.message);
       }),
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
-      transport.on("templates.changed", () => void this.templates.load().catch(() => undefined)),
-      transport.on("debug.state", (e) => void this.debug.changed(e)),
-      transport.on("debug.breakpointsChanged", (e) => void this.debug.breakpointsChanged(e.projectId)),
-      transport.on("tests.changed", (e) => void this.tests.changed(e)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
       transport.on("request.opened", (r) => this.#requests.changed(r)),
@@ -316,16 +313,21 @@ export class Controller {
           void this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout: e.checkout ?? "", path }));
         }
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
-        // In a folder of repositories, only those holding the files are read again.
-        if (this.state.checkout === "") this.repoReads.paths(e.paths);
+        // In a folder of repositories, only those holding the files are read
+        // again: by path for the project folder's own files, by folder for
+        // a repository's. A worktree's files are no repository's here.
+        if (sameCheckout(e.checkout ?? "", "", this.project?.root ?? "")) this.repoReads.paths(e.paths);
+        else this.repoReads.checkout({ projectId: e.projectId, checkout: e.checkout });
         if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
-        this.forecast.soon();
+        // Only the repositories whose trees hold the files are compared again.
+        const base = e.checkout || this.project?.root;
+        this.forecast.soon(base ? { folders: e.paths.map((p) => repoFolder(base, p)) } : undefined);
       }),
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.repoReads.checkout(e);
         if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
-        this.forecast.changed(e.projectId);
+        this.forecast.changed(e.projectId, { repo: e.repo, folders: e.checkout ? [e.checkout] : undefined });
       }),
       transport.on("vcs.repos", (e) => {
         if (e.projectId !== this.state.projectId) return;
@@ -334,18 +336,52 @@ export class Controller {
           void this.forecast.load(e.projectId);
         });
       }),
-      transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#followFiles());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), this.#tellNewClashes());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
   dispose(): void {
     this.#git.dispose();
     this.forecast.dispose();
-    this.lsp.dispose();
+    this.#desk?.dispose();
     this.#offs.forEach((off) => off());
     this.#termGone.forEach((l) => l());
+  }
+
+  /** The desktop window's own models. Only the desktop window, which attaches them, may use this. */
+  get desk(): Desk {
+    if (!this.#desk) throw new Error("The desk is attached by the desktop window (attachDesk) before it is used.");
+    return this.#desk;
+  }
+
+  /**
+   * Attaches the desktop window's models, made by make, once. The desk then
+   * reads what this window has already read for itself.
+   */
+  attachDesk(make: (host: DeskHost) => Desk): Desk {
+    if (this.#desk) return this.#desk;
+    const desk = make({
+      store: this.store, transport: this.transport, storage: this.storage, buffers: this.buffers,
+      readOnly: () => this.readOnly,
+      watchOnly: () => this.watchOnly,
+      say: (text) => this.say(text),
+      attempt: (action) => this.attempt(action),
+      failed: (what, e) => this.#failed(what, e),
+      here: () => this.here(),
+      activeTab: () => this.activeTab(),
+      project: () => this.project,
+      show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))),
+      open: (tab) => this.open(tab),
+      showDock: (view) => this.showDock(view),
+      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
+      replaceProject: (p) => this.replaceProject(p),
+    });
+    this.#desk = desk;
+    desk.enter(this.state.projectId);
+    if (this.#connectedOnce) void desk.connected();
+    if (this.#watchedOnce) void desk.watch();
+    return desk;
   }
 
   /** Called with a terminal's id once it is closed, and with none when the window is. */
@@ -388,6 +424,7 @@ export class Controller {
     return c.status === "connected" ? c.hello.machine : (this.#machine ?? "this computer");
   }
   #machine: string | undefined;
+  readonly #usedBefore: boolean;
 
   get project(): Project | undefined {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
@@ -402,28 +439,14 @@ export class Controller {
     const b = this.buffers.get(key);
     if (b && isDirty(b) && this.state.projects?.find((p) => p.id === b.ref.projectId)?.formatOnSave) {
       try {
-        await this.lsp.formatBuffer(b.ref);
+        await this.#desk?.format(b.ref);
       } catch (e) {
         this.say(`Not formatted: ${errorText(e, this.machine)}`);
       }
     }
-    return this.buffers.save(key);
-  }
-
-  /** Asks for a mnemonic, a digit or letter, for a bookmark on the caret's line. */
-  askBookmarkMnemonic(): void {
-    const here = this.nav.mnemonicHere();
-    if (!here) return this.say("Put the caret on a line of a file to bookmark it.");
-    this.store.set({
-      dialog: {
-        kind: "rename",
-        title: `Bookmark line ${here.place.line} with a mnemonic`,
-        value: here.mnemonic ?? "",
-        label: "Digit or letter",
-        action: "Bookmark",
-        run: async (m) => this.nav.setMnemonic(here.place, m),
-      },
-    });
+    const saved = await this.buffers.save(key);
+    if (saved && b) this.#desk?.saved(b.ref.projectId);
+    return saved;
   }
 
   /** Puts a project the host changed in the list in place of its old self. */
@@ -439,6 +462,31 @@ export class Controller {
     this.store.set({ everConnected: true, relayDown: undefined, quit: false });
     // Events are not replayed, so everything is read again.
     void this.reload();
+    void this.#offerWhatsNew(conn.hello.version);
+  }
+
+  /** After an update, the first window to connect offers the release's notes, once on each device. */
+  async #offerWhatsNew(version: string): Promise<void> {
+    if (!offer(storedSeen(this.storage), versionName(version), this.#usedBefore)) return;
+    const notes = await this.transport.call("app.whatsNew", {}).catch(() => undefined);
+    if (notes?.notes) this.store.set({ whatsNew: { ...notes, offered: true } });
+  }
+
+  /** Reads the notes of the release the host runs; a host that has none gives empty notes. */
+  async loadWhatsNew(): Promise<void> {
+    const notes = await this.transport.call("app.whatsNew", {}).catch(() => ({ version: "", notes: "" }));
+    this.store.set((s) => ({ whatsNew: { ...notes, offered: s.whatsNew?.offered ?? false } }));
+  }
+
+  /** Opens the release's notes in a tab, and puts the notice away. */
+  showWhatsNew(): void {
+    this.dismissWhatsNew();
+    this.open({ kind: "whatsNew" });
+    if (!this.state.whatsNew) void this.loadWhatsNew();
+  }
+
+  dismissWhatsNew(): void {
+    this.store.set((s) => ({ whatsNew: s.whatsNew && { ...s.whatsNew, offered: false } }));
   }
 
   // Over the relay each round trip is tens to hundreds of ms, so the reads
@@ -483,6 +531,7 @@ export class Controller {
       // watch, not after it, for the first screen; read once more after it,
       // as a change between a read and the watch starting has no event.
       this.#readOpenAgain();
+      this.#connectedOnce = true;
       await Promise.all([
         opened(),
         sessions(),
@@ -493,7 +542,7 @@ export class Controller {
         ),
         // Only an owner may read them; a watcher keeps the defaults.
         this.watchOnly ? undefined : this.#settings.read(),
-        this.watchOnly ? undefined : this.templates.load().catch((e) => this.#failed("Your live templates could not be read", e)),
+        this.#desk?.connected(),
         this.#requests.load(),
       ]);
     });
@@ -541,19 +590,68 @@ export class Controller {
     // A restarted session has a new terminal.
     if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
     // A notice that it is waiting is wrong once it has been answered.
-    if (s.state !== "waiting" && this.state.toast?.sessionId === s.id && this.state.toast.waiting) this.#noticeStillWaiting();
+    const toast = this.state.toast;
+    if (s.state !== "waiting" && toast?.waiting && (toast.sessionId === s.id || toast.burst?.includes(s.id))) this.#noticeStillWaiting();
     const { notify } = this.state;
     const waiting = s.state === "waiting" && old?.state !== "waiting";
-    // A turn that ended by itself, only if asked for: most turns end so.
-    const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    // A turn that ended by itself, only if asked for: most turns end so. A
+    // helper's is its work done, which is told unless turned off.
+    const ended = old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    const finished = ended && (s.parentId ? notify.helpers : notify.finished);
     if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const text = waiting ? waitingText(s) : `${s.name} has finished`;
-      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
+      // Reviewing a branch reads its merge, which needs an Owner.
+      const review = !waiting && !this.watchOnly && this.#ownBranch(s);
+      const text = waiting ? waitingText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
+      const now = Date.now();
+      if (notify.inApp && !visible) {
+        // Joins the notice on screen if it is one of the same kind from moments ago.
+        const last = this.#burst && this.state.toast?.burst === this.#burst.ids ? this.#burst : undefined;
+        const b = (this.#burst = joinBurst(last, waiting ? "waiting" : "finished", s, now));
+        const many = b.ids.length > 1;
+        this.store.set({
+          toast: { title: "Flockdeck", text: many ? burstText(b) : text, sessionId: many ? b.ids[0] : s.id, waiting, burst: b.ids, ...(review && !many && { review }) },
+        });
+      }
       const away = !visible || globalThis.document?.visibilityState === "hidden";
-      if (notify.browser && away) this.notifier.show(() => this.showSession(s.id));
+      // One system notification for a burst: the text is the same each time.
+      if (notify.browser && away && !this.notifier.byApp && mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) this.#lastAlert = now;
     }
     if (mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
+  }
+
+  /**
+   * Tells two worktrees newly predicted to conflict, as the forecast finds
+   * them, while the sessions in them can still change course. The forecast
+   * first read for a project tells nothing: those clashes are not news.
+   */
+  #tellNewClashes(): () => void {
+    let seen: ForecastState = {};
+    return this.forecast.store.subscribe(() => {
+      const now = this.forecast.store.get();
+      const before = seen.projectId === now.projectId ? seen.list : undefined;
+      if (now.list) seen = now;
+      else if (seen.projectId !== now.projectId) seen = {};
+      const clashes = now.list ? newClashes(before, now.list) : [];
+      // A session waiting for an answer is the more urgent notice; the clash
+      // stays on the rows and in the status bar.
+      if (clashes.length === 0 || !this.state.notify.inApp || this.state.toast?.waiting) return;
+      const trees = this.state.width === "phone" ? undefined : { label: "Worktrees", run: () => this.open({ kind: "trees" }) };
+      this.say(newClashText(now.list!, clashes), trees);
+    });
+  }
+
+  /** Whether helper s works in a folder of its own, not its parent's, so its branch is there to review. */
+  #ownBranch(s: Session): boolean {
+    if (!s.parentId) return false;
+    const parent = this.state.sessions?.find((x) => x.id === s.parentId);
+    return !sameCheckout(s.checkout, parent?.checkout ?? "", this.project?.root ?? "");
+  }
+
+  /** Review of the branch session id works on, in the session's project and folder. */
+  reviewSession(id: string): void {
+    const s = this.state.sessions?.find((x) => x.id === id);
+    if (s) this.toSessionFolder(s, () => this.showReview(s.checkout));
   }
 
   /**
@@ -570,6 +668,13 @@ export class Controller {
   /** Sends a device's decision. What came of it arrives with the request. */
   answer(id: string, mine: Answered, extra?: { reason?: string; choice?: string }): Promise<void> {
     return this.#requests.answer(id, mine, extra);
+  }
+
+  /** Turns terminals' screen reader mode on or off on this device. */
+  setScreenReader(on: boolean): void {
+    if (on) this.storage.setItem(screenReaderKey, "on");
+    else this.storage.removeItem(screenReaderKey);
+    this.store.set({ screenReader: on });
   }
 
   setNotify(patch: Partial<NotifySettings>): void {
@@ -589,7 +694,7 @@ export class Controller {
     const moved = paneIds.filter((p) => this.state.panes.place[p].at !== "editor").map((p) => tabId(paneTab(p)));
     const layout = moved.reduce(closeTab, saved);
     // First, so the files of the new layout count for its own project.
-    this.nav.enter(id);
+    this.#desk?.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.repoReads.forget();
     this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
@@ -616,6 +721,7 @@ export class Controller {
 
   // Each read stands alone, so they go together.
   async #watchProject(): Promise<void> {
+    this.#watchedOnce = true;
     const { projectId, checkout } = this.state;
     void this.forecast.load(projectId);
     await Promise.all([
@@ -627,10 +733,7 @@ export class Controller {
           return this.refreshStatus();
         }),
       this.#shells.load(projectId ?? ""),
-      this.runs.load(projectId ?? ""),
-      this.debug.load(projectId ?? ""),
-      this.tests.load(projectId ?? ""),
-      projectId && this.lsp.load(projectId, checkout),
+      this.#desk?.watch(),
       projectId &&
         !this.watchOnly &&
         this.transport.call("files.watch", { projectId, checkout }).then(
@@ -713,6 +816,21 @@ export class Controller {
   /** Where git finds path of checkout, as a file's history and blame ask it; none for a file in no repository. */
   gitFile(checkout: string, path: string): GitFile | undefined {
     return gitFile(this.state.repos, this.project?.root ?? "", checkout, path);
+  }
+
+  /**
+   * Whether git reports a conflict in file path of checkout, as Files and the
+   * editor name it: from the status read of the repository that holds it, its
+   * group's or the one git works on, compared in that repository's own terms.
+   */
+  conflicted(checkout: string, path: string): boolean {
+    const f = this.gitFile(checkout, path);
+    if (!f) return false;
+    const { status, repos, repoStatus } = this.state;
+    const root = this.project?.root ?? "";
+    const repo = !checkout && severalRepos(repos) ? repoOfPath(repos, path) : undefined;
+    const read = [repo && repoStatus[repo.path]?.status, typeof status === "object" ? status : undefined].find((s) => s && sameCheckout(s.checkout.path, f.checkout, root));
+    return !!read && read.changes.some((c) => c.conflict && c.path === f.path);
   }
 
   /** The file of the project that path of checkout is, as Files and the editor name it. */
@@ -879,6 +997,21 @@ export class Controller {
     return this.#settings.save(patch);
   }
 
+  #quitAsked = false;
+
+  /** Opens Settings at Updates with its Quit question asked, as the desktop app's Quit does. */
+  askQuit(): void {
+    this.#quitAsked = true;
+    this.openSettings("updates");
+  }
+
+  /** Whether Quit was asked for and not yet shown; asking shows it once. */
+  takeQuitAsk(): boolean {
+    const asked = this.#quitAsked;
+    this.#quitAsked = false;
+    return asked;
+  }
+
   openSettings(page?: string): void {
     if (page) this.store.set({ settingsPage: page });
     this.open({ kind: "settings" });
@@ -984,6 +1117,7 @@ export class Controller {
       case "commit":
       case "stashes":
       case "compareTree":
+      case "compareBranches":
       case "review":
       case "merge":
         return { ...tab, checkout: this.gitCheckout() };
@@ -1003,37 +1137,49 @@ export class Controller {
       // A file of a repository's own folder is the file of the project folder that Files shows.
       tab = { ...tab, ...projectFile(this.state.repos, this.project?.root ?? "", tab.checkout, tab.path) };
       if (tab.checkout === "") this.#followRepo(tab.path);
-      this.nav.opening(this.#here(), tab);
+      this.#desk?.opening(tab);
     }
     this.setLayout(openTab(this.state.layout, tab, groupsAllowed(this.state.width)));
     // In a narrow window the side panes cover the editor.
     if (this.state.width === "narrow") this.#setPanes(hideArea(hideArea(this.state.panes, "left"), "right"));
   }
 
-  /** Whether claude.status was asked, or is being asked, since the last sign-in. */
-  #askedSignedIn = false;
+  /**
+   * The project claude.status was asked about, or is being asked about,
+   * since the last sign-in ("" for none), or undefined to ask again.
+   */
+  #claudeAskedFor: string | undefined;
 
   /**
-   * Asks the host once whether claude is signed in, and keeps the answer
-   * until a sign-in starts. claude answers from its stored sign-in, without
-   * the network. Not for a Watch device, which cannot sign in.
+   * Asks the host once for the open project whether Claude Code is
+   * installed and signed in, a key saved for that project counting, and
+   * keeps the answer until a sign-in starts or the project changes; again
+   * asks anew, as Check again does. claude answers from its stored sign-in,
+   * without the network. Not for a Watch device, which cannot install or
+   * sign in.
    */
-  async checkSignedIn(): Promise<void> {
-    if (this.#askedSignedIn || this.readOnly || this.watchOnly) return;
-    this.#askedSignedIn = true;
+  async checkClaude(again = false): Promise<ClaudeStatus | undefined> {
+    const project = this.state.projectId ?? "";
+    if ((this.#claudeAskedFor === project && !again) || this.readOnly || this.watchOnly) return this.state.claude;
+    // The last project's answer is not said of this one while it is asked.
+    if (this.#claudeAskedFor !== project) this.store.set({ claude: undefined });
+    this.#claudeAskedFor = project;
     try {
-      const r = await this.transport.call("claude.status", {});
-      this.store.set({ claudeSignedIn: r.installed ? r.signedIn : undefined });
+      const r = await this.transport.call("claude.status", project ? { projectId: project } : {});
+      // An answer about a project left since is not this one's.
+      if (this.#claudeAskedFor === project) this.store.set({ claude: r });
+      return r;
     } catch {
-      // Unknown, so Sign in to Claude stays offered; asked again on the next screen.
-      this.#askedSignedIn = false;
+      // Unknown, so nothing is said to block; asked again on the next screen.
+      if (this.#claudeAskedFor === project) this.#claudeAskedFor = undefined;
+      return undefined;
     }
   }
 
   /** The CLI's own sign-in in a terminal, and the steps. */
   async signIn(): Promise<void> {
-    this.#askedSignedIn = false;
-    this.store.set({ claudeSignedIn: undefined });
+    this.#claudeAskedFor = undefined;
+    this.store.set({ claude: undefined });
     this.open({ kind: "signinHelp" });
     this.open({ kind: "signin" });
     if (this.state.signinTerm || this.readOnly) return;
@@ -1045,19 +1191,12 @@ export class Controller {
   }
 
   /** Where the caret is in the file tab on screen. */
-  #here(): Place | undefined {
+  /** The caret's place, in the file on screen. */
+  here(): Place | undefined {
     const tab = this.activeTab();
     if (tab?.kind !== "file") return undefined;
     const at = this.state.cursor ?? { line: tab.line ?? 1, col: tab.col ?? 1 };
     return { checkout: tab.checkout, path: tab.path, line: at.line, col: at.col };
-  }
-
-  /** The file on screen is the one seen last, however it came there. */
-  #followFiles(): () => void {
-    return this.store.subscribe(() => {
-      const tab = this.activeTab();
-      if (tab?.kind === "file") this.nav.visited(tab);
-    });
   }
 
   openFile(path: string, line?: number, col?: number): void {
@@ -1128,6 +1267,17 @@ export class Controller {
     this.setLayout(splitRight(this.state.layout, id));
   }
 
+  /** Split right on the tab on screen, or says why it cannot. */
+  splitFocused(): void {
+    const l = this.state.layout;
+    const g = l.groups[l.focused];
+    const tab = g && activeTab(g);
+    if (!g || !tab) return;
+    if (l.groups.length >= groupsAllowed(this.state.width)) return this.say(l.groups.length > 1 ? "The window has no room for another group." : "The window is too narrow to split.");
+    if (g.tabs.length < 2) return this.say("Split right needs another tab in the group, to leave behind.");
+    this.split(tabId(tab));
+  }
+
   fileRef(tab: { path: string; checkout: string }): FileRef {
     return { projectId: this.state.projectId!, checkout: tab.checkout, path: tab.path };
   }
@@ -1158,9 +1308,21 @@ export class Controller {
 
   /** Shows a file in Files, its folders opened and its row selected, in the checkout it is of. */
   selectInFiles(file: { path: string; checkout: string }): void {
-    if (file.checkout !== this.state.checkout) this.setCheckout(file.checkout);
+    const scratch = isScratch(file.checkout);
+    if (!scratch && file.checkout !== this.state.checkout) this.setCheckout(file.checkout);
     this.showPane("files");
-    this.store.set({ selectInFiles: { path: file.path, n: (this.state.selectInFiles?.n ?? 0) + 1 } });
+    this.store.set({ selectInFiles: { path: file.path, n: (this.state.selectInFiles?.n ?? 0) + 1, ...(scratch ? { scratch } : {}) } });
+  }
+
+  /** Asks for a new scratch file's language and name. */
+  newScratch(): void {
+    this.store.set({ dialog: { kind: "newScratch" } });
+  }
+
+  /** A scratch file was made: Scratches lists it, and it opens. */
+  scratchMade(path: string): void {
+    this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
+    this.open({ kind: "file", path, checkout: ScratchCheckout });
   }
 
   pinTab(id: string, on: boolean): void {
@@ -1417,6 +1579,12 @@ export class Controller {
     if (this.state.dialog === dialog) this.store.set({ dialog: undefined });
   }
 
+  /** Opens the team tab with task in its field, as typed for a new session. */
+  startTeamWith(task: string): void {
+    if (task.trim()) this.store.set({ teamTask: task });
+    this.open({ kind: "team" });
+  }
+
   /** The team outline beside the team's graph and roles. */
   showTeam(): void {
     this.showTool("team", false);
@@ -1541,12 +1709,27 @@ export class Controller {
 
   nextWaiting(step: 1 | -1): void {
     const tab = this.activeTab();
-    // A session of a closed project cannot be opened here, and openSession
-    // only says so. Counted, it would be the next one every time and the
-    // others would never be reached.
-    const { projects } = this.state;
-    const reachable = (this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId));
-    const next = nextWaiting(reachable, tab?.kind === "session" ? tab.sessionId : undefined, step);
+    const next = nextWaiting(this.reachableWaiting(), tab?.kind === "session" ? tab.sessionId : undefined, step);
+    // A key or button that seems to do nothing says why.
     if (next) this.openSession(next.id);
+    else this.say("No session is waiting.");
+  }
+
+  /**
+   * The waiting sessions Next waiting goes through. A session of a closed
+   * project cannot be opened here, and openSession only says so. Counted, it
+   * would be the next one every time and the others would never be reached.
+   */
+  reachableWaiting(): Session[] {
+    const { projects } = this.state;
+    return waiting((this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId)));
+  }
+
+  /** Opens the next or previous session of the open projects, in the Sessions list's order. */
+  nextSession(step: 1 | -1): void {
+    const tab = this.activeTab();
+    const next = nextSession(this.state.sessions ?? [], this.state.projects ?? [], tab?.kind === "session" ? tab.sessionId : undefined, step);
+    if (next) this.openSession(next.id);
+    else this.say("No session is open.");
   }
 }

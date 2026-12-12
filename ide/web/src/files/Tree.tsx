@@ -4,10 +4,10 @@
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
-import { Button, TreeNote, TreeRow, ErrorText } from "../controls/index.ts";
-import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
-import { fileHistoryItems } from "../gitlog/model.ts";
-import { compareWithClipboard } from "../compare/model.ts";
+import { Button, TreeNote, TreeRow, ErrorText, Unsaved } from "../controls/index.ts";
+import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
+import { ToolHeader } from "../dock/ToolHeader.tsx";
+import { fileItems } from "./fileMenu.ts";
 import { ignore } from "./ignore.ts";
 import { applyFilePatch } from "../changes/patch.ts";
 import { useApp } from "../app/ctx.ts";
@@ -19,7 +19,7 @@ import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { unsavedPaths } from "./buffers.ts";
-import { baseOf, copyName, dirOf, droppable, folderPath, join, nameError, renamedIn, treeCopyKey } from "./ops.ts";
+import { baseOf, copyName, dirOf, typeTag, droppable, folderPath, join, nameError, renamedIn, treeCopyKey } from "./ops.ts";
 import { moveEntry, unsavedUnder } from "./move.ts";
 import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
@@ -29,12 +29,10 @@ import { goneText, lineKey, treeLines, type Edit, type TreeLine } from "./treero
 import { HostError } from "../net/transport.ts";
 import { plural, visible } from "../app/text.ts";
 import { folderMask } from "../search/mask.ts";
+import { Scratches } from "../scratch/Scratches.tsx";
 
 /** What a row being dragged carries, so a drop from outside the tree is not taken for one. */
 const dragType = "application/x-flockdeck-path";
-
-// The two letter tag of a script file.
-const tag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
 
 function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone: (name?: string) => Promise<string | undefined> }) {
   const [name, setName] = useState(p.initial);
@@ -46,7 +44,8 @@ function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone
     setError(nameError(name, p.siblings) ?? (await p.onDone(name)));
   };
   return (
-    <div class="tree-edit" style={{ paddingLeft: `${10 + 12 * p.depth}px` }}>
+    // In the tree, the row being named is one of its items.
+    <div class="tree-edit" role="treeitem" aria-level={p.depth + 1} style={{ paddingLeft: `${10 + 12 * p.depth}px` }}>
       <input
         ref={input}
         class="input"
@@ -161,7 +160,7 @@ export function FileTree() {
   const focusRow = useRef<(path: string) => void>(undefined);
   const selecting = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!asked) return;
+    if (!asked || asked.scratch) return;
     const folders = foldersOf(asked.path);
     selecting.current = asked.path;
     setOpen((o) => new Set([...o, ...folders]));
@@ -413,7 +412,6 @@ export function FileTree() {
     ...(picked && picked.dir === dir && picked.path !== path
       ? [{ label: `Compare with ${visible(baseOf(picked.path))}`, run: () => app.open({ kind: dir ? "compareFolders" : "compareFiles", checkout, path: picked.path, with: path }) }]
       : []),
-    ...(!dir ? [{ label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), checkout, path)) }] : []),
   ]);
   // Find in files, reading only the folder's files.
   const findInFolder = (dir: string): MenuItem[] => {
@@ -448,7 +446,7 @@ export function FileTree() {
             // What a drag does, for a touch screen, where rows are not dragged.
             { label: "Move to...", run: () => askMoveTo(path), disabled },
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
-            copyItem("Copy path", path, (t) => app.say(t)),
+            ...(entry.kind === "dir" ? [copyItem("Copy path", path, (t) => app.say(t))] : []),
             { label: "Add to .gitignore", disabled, run: () => void app.attempt(() => ignore(app, { projectId: project!.id, checkout }, path, entry.kind === "dir")) },
             ...(entry.kind === "file" && /\.(patch|diff)$/i.test(path)
               ? [{ label: "Apply patch...", disabled, run: () => void app.attempt(() => applyFilePatch(app, { projectId: project!.id, checkout }, path)) }]
@@ -457,7 +455,7 @@ export function FileTree() {
         : []),
       ...(entry ? compareItems(path, entry.kind === "dir") : []),
       ...(entry && entry.kind !== "dir"
-        ? fileHistoryItems((t) => app.open(t), checkout, path)
+        ? fileItems(app, checkout, path, { inFiles: true })
         : [
             ...findInFolder(dir),
             { label: "Show history for this folder", run: () => app.open({ kind: "folderHistory", path: dir, checkout }) },
@@ -570,14 +568,16 @@ export function FileTree() {
           </TreeRow>
         </div>
         <Windowed count={lines.length} scroller={tree} keyOf={(i) => lineKey(lines[i]!)} row={(i) => line(lines[i]!)} control={rowWindow} />
+        <Scratches up={() => focusPath(lines.flatMap((l) => (l.kind === "entry" ? [l.path] : [])).at(-1) ?? "")} />
         {projects
           .filter((p) => p.id !== project.id)
           .map((p) => (
-            <TreeRow key={p.id} depth={0} expanded={false} onClick={() => app.switchProject(p.id)}>
+            <TreeRow key={p.id} depth={0} onClick={() => app.switchProject(p.id)}>
               <span class="twist" aria-hidden="true">
                 ▸
               </span>
               <span class="tree-name">{p.name}</span>
+              <span class="sr">, opens this project</span>
             </TreeRow>
           ))}
       </div>
@@ -656,12 +656,12 @@ const FileLine = memo(function FileLine(p: {
         </span>
         {!p.isDir && (
           <span class="tree-type" aria-hidden="true">
-            {tag(p.entry.name)}
+            {typeTag(p.entry.name)}
           </span>
         )}
         <span class={p.mark ? "tree-name changed" : "tree-name"}>
           {p.entry.name}
-          {p.unsaved ? " •" : ""}
+          <Unsaved unsaved={p.unsaved} />
         </span>
         {p.mark && <span class={p.conflict ? "tree-mark conflict" : "tree-mark"}>{p.mark}</span>}
       </TreeRow>

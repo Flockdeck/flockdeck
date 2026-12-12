@@ -3,18 +3,28 @@ import { Loading, StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
+import { raiseText } from "../../devices/model.ts";
 import { reason, roster, usageLine } from "./groups.ts";
 import { useStore } from "../../app/store.ts";
 import { clashText, sessionClashes } from "../../trees/forecast.ts";
+import { useTeam } from "../../team/state.ts";
+import { teamText } from "../team/model.ts";
+import { useMoved } from "../app/hold.ts";
 
-export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string) => void; onStart: () => void }) {
+export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[]) => void; onStart: () => void; onTeam: () => void }) {
   const app = useApp();
   const { sessions, projects = [], usage, requests } = useAppPick("sessions", "projects", "usage", "requests", "conn");
   const [only, setOnly] = useState<string>();
   const forecast = useStore(app.forecast.store);
-  if (!sessions) return <Loading text="Connecting..." />;
+  const helpers = useTeam()?.helpers ?? [];
   const filter = projects.some((x) => x.id === only) ? only : undefined;
-  const groups = roster(sessions, filter);
+  const groups = roster(sessions ?? [], filter);
+  // A session that changes state moves to another group. A tap that lands
+  // just after is held: it was meant for the row that was there. A key
+  // press is not, as it acts on the row that has the focus.
+  const moved = useMoved(groups.map((g) => `${g.title}:${g.sessions.map((s) => s.id).join(",")}`).join("\n"));
+  const tap = (e: MouseEvent, go: () => void) => (moved && e.detail > 0 ? undefined : go());
+  if (!sessions) return <Loading text="Connecting..." />;
   return (
     <>
       {projects.length > 1 && (
@@ -26,12 +36,31 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
           ))}
         </div>
       )}
+      {helpers.length > 0 && (
+        <button type="button" class="phone-row" onClick={p.onTeam}>
+          <span class="phone-row-text">
+            <b>{teamText(helpers)}</b>
+            <span class="muted">Who started whom, what each is doing, and their branches</span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
+      )}
       {groups.length === 0 && (
         <div class="phone-page">
-          <b>No sessions</b>
+          {projects.length === 0 ? (
+            <>
+              <b>No project is open on {app.machine}</b>
+              <p class="muted">{app.watchOnly ? raiseText(app.machine) : "Open a folder of code in Start, and its sessions are listed here."}</p>
+            </>
+          ) : (
+            <>
+              <b>No sessions</b>
+              <p class="muted">A session is Claude Code working in a project. Start one, and it is listed here with its state.</p>
+            </>
+          )}
           {!app.watchOnly && (
             <Button variant="primary" onClick={p.onStart}>
-              New session
+              {projects.length === 0 ? "Open a project" : "New session"}
             </Button>
           )}
         </div>
@@ -41,16 +70,19 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
           <h2 class="phone-heading">{g.title}</h2>
           {g.sessions.map((s) => (
             <div key={s.id} class="phone-row-pair">
-              <button type="button" class="phone-row" onClick={() => p.onOpen(s.id)}>
+              <button type="button" class="phone-row" data-focus-key={s.id} onClick={(e) => tap(e, () => p.onOpen(s.id))}>
                 <StateDot state={dot(s)} />
                 <span class="phone-row-text">
-                  <b>{s.name}</b>
+                  <b>
+                    {s.name}
+                    {s.pinned && <span class="muted"> (pinned)</span>}
+                  </b>
                   <span class="muted">{reason(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests)}</span>
                   {sessionClashes(forecast, s).length > 0 && <span class="muted">{clashText(sessionClashes(forecast, s))}</span>}
                 </span>
                 <span aria-hidden="true">›</span>
               </button>
-              <button type="button" class="phone-row-side" aria-label={`What ${s.name} did on its branch`} onClick={() => p.onBranch(s.id)}>
+              <button type="button" class="phone-row-side" data-focus-key={`${s.id} branch`} aria-label={`Branch: what ${s.name} did`} onClick={(e) => tap(e, () => p.onBranch(s.id, helpers.find((h) => h.sessionId === s.id)?.worktrees))}>
                 Branch
               </button>
             </div>

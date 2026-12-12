@@ -2,11 +2,16 @@
 // needs you. Nothing here answers Claude.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, Segmented } from "../controls/index.ts";
-import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
+import { searching, useSearch, type Search } from "./search.ts";
+import { Button, Empty, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
+import { visible } from "../app/text.ts";
+import { Loading, StateDot, useMenu } from "../app/bits.tsx";
+import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
-import { resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, needsLine, otherFolders, stateLine, waiting } from "./model.ts";
+import { endFinished, exportTranscript, resume, sessionMenu } from "./actions.ts";
+import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateLine, waiting, withHelpers, type StateFilter } from "./model.ts";
+import { parseJSON, type Storage } from "../app/storage.ts";
+import { plural } from "../app/text.ts";
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
@@ -14,6 +19,7 @@ import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { clashText, sessionClashes } from "../trees/forecast.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { lazy } from "../app/lazy.tsx";
 import { ownerOnly } from "../devices/model.ts";
 
 interface RowHandlers {
@@ -22,7 +28,7 @@ interface RowHandlers {
 }
 
 /** A session's row. Drawn again only when its own props or its forecast change, not for another session's event. */
-const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
+const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; depth?: number; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
   const app = useApp();
   const s = p.session;
   const clashes = useSelect(app.forecast.store, (f) => {
@@ -35,22 +41,28 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       class={"row list-row session-row" + (p.selected ? " is-selected" : "")}
       data-key={s.id}
       aria-current={p.selected ? "true" : undefined}
+      // A helper sits a step in under the session that started it.
+      style={p.depth ? { paddingLeft: `calc(var(--s-10) + ${p.depth * 16}px)` } : undefined}
       onClick={() => p.on.current.open(s.id)}
       onContextMenu={(e) => p.on.current.menu(e, s)}
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
-        arrowFocus(e.key, document.querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
+        arrowFocus(e.key, (e.currentTarget.closest(".tool-body") ?? document).querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
       }}
     >
       <StateDot state={dot(s)} />
-      <span class="list-title">{s.name}</span>
+      <span class="list-title">
+        {s.name}
+        {s.pinned && <span class="muted"> (pinned)</span>}
+      </span>
       <span class="list-line">{checkoutName(s)}</span>
       <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" ? "list-line is-bad" : "list-line"}>
         {stateLine(s)}
         {p.parent ? `, started by ${p.parent}` : ""}
         {p.offline ? " (last seen)" : ""}
       </span>
+      {s.notice && <span class="list-line">{s.notice}</span>}
       {/* Quiet, and part of the row's name for a screen reader; a click opens
           the Worktrees page, as the row's menu does from the keyboard. */}
       {clashes && (
@@ -93,26 +105,82 @@ function Earlier() {
       current = false;
     };
   }, [projectId, conn.status, reads]);
+  const [query, setQuery] = useState("");
+  const found = useSearch(projectId, query, reads);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
-  if (!list) return <Loading text="Loading sessions..." />;
-  if (list.length === 0) return <Placeholder>No earlier conversations.</Placeholder>;
+  const field = (
+    <div class="earlier-search">
+      <Input label="Search conversations" query value={query} onInput={setQuery} />
+    </div>
+  );
+  if (searching(query)) return <>{field}<Found projectId={projectId!} found={found} open={open} /></>;
+  if (!list) return <>{field}<Loading text="Loading earlier conversations..." /></>;
+  if (list.length === 0) return <>{field}<Placeholder>No earlier conversations.</Placeholder></>;
   return (
     <>
+      {field}
       {list.map((c) => (
         <div class="earlier" key={c.conversationId}>
           <div class="grow">
             <div class="list-title">{c.title}</div>
             <div class="list-line">{day(new Date(c.updatedAt))}</div>
           </div>
-          <OwnerButton small onClick={() => void open(c.conversationId, false)}>
+          <OwnerButton small label={`Resume ${visible(c.title)}`} onClick={() => void open(c.conversationId, false)}>
             Resume
           </OwnerButton>
           {/* A new session on a copy: the conversation itself is left as it was. */}
-          <OwnerButton small variant="link" onClick={() => void open(c.conversationId, true)}>
+          <OwnerButton small variant="link" label={`Fork ${visible(c.title)}`} onClick={() => void open(c.conversationId, true)}>
             Fork
+          </OwnerButton>
+          <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, projectId!, c.conversationId)}>
+            Export
           </OwnerButton>
         </div>
       ))}
+    </>
+  );
+}
+
+/** The conversations a search found, each with what matched; one a session holds opens it. */
+function Found(p: { projectId: string; found: Search; open: (conversationId: string, fork: boolean) => Promise<void> }) {
+  const app = useApp();
+  const { result, error } = p.found;
+  if (error) return <ErrorText>{error}</ErrorText>;
+  if (!result) return <Loading text="Searching conversations..." />;
+  if (result.matches.length === 0) return <Placeholder>No conversation says that.</Placeholder>;
+  return (
+    <>
+      {result.matches.map((c) => (
+        <div class="earlier" key={c.conversationId}>
+          <div class="grow">
+            <div class="list-title">{visible(c.title)}</div>
+            <div class="list-line">{day(new Date(c.updatedAt))}</div>
+            {c.snippets.map((s, i) => (
+              <div class="list-line earlier-snippet" key={i}>
+                {visible(s)}
+              </div>
+            ))}
+          </div>
+          {c.sessionId ? (
+            <Button small label={`Open ${visible(c.title)}`} onClick={() => app.openSession(c.sessionId!)}>
+              Open
+            </Button>
+          ) : (
+            <>
+              <OwnerButton small label={`Resume ${visible(c.title)}`} onClick={() => void p.open(c.conversationId, false)}>
+                Resume
+              </OwnerButton>
+              <OwnerButton small variant="link" label={`Fork ${visible(c.title)}`} onClick={() => void p.open(c.conversationId, true)}>
+                Fork
+              </OwnerButton>
+            </>
+          )}
+          <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, p.projectId, c.conversationId)}>
+            Export
+          </OwnerButton>
+        </div>
+      ))}
+      {result.more && <p class="muted earlier-more">The 50 newest matches are shown. Add words to narrow the search.</p>}
     </>
   );
 }
@@ -139,31 +207,86 @@ function useClosedProjects(wanted: boolean): Project[] | undefined {
   return closed;
 }
 
+const filterLabels: Record<StateFilter, string> = { all: "All", waiting: "Waiting", working: "Working", finished: "Finished" };
+
+/** With this many open sessions or more, the list offers its state filter and search. */
+export const filterFrom = 5;
+
+const foldedKey = "flockdeck.sessionsFolded";
+
+/** The projects whose sessions the list shows folded, kept in this window. */
+function useFolded(storage: Storage): [ReadonlySet<string>, (id: string) => void] {
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => {
+    const kept = parseJSON(storage.getItem(foldedKey));
+    return new Set(Array.isArray(kept) ? kept.filter((x): x is string => typeof x === "string") : []);
+  });
+  const toggle = (id: string) => {
+    const next = new Set(folded);
+    if (!next.delete(id)) next.add(id);
+    setFolded(next);
+    storage.setItem(foldedKey, JSON.stringify([...next]));
+  };
+  return [folded, toggle];
+}
+
+/** A project's heading, which folds its sessions: its name, how many it has, and how many wait. */
+function GroupHead(p: { id: string; name: string; list: readonly Session[]; folded: boolean; onToggle: (id: string) => void }) {
+  const waits = p.list.filter((s) => s.state === "waiting").length;
+  return (
+    <h3 class="group-head session-group-head">
+      <button type="button" class="session-fold" aria-expanded={!p.folded} onClick={() => p.onToggle(p.id)}>
+        <span aria-hidden="true">
+          {p.folded ? "▸" : "▾"}
+        </span>
+        <span class="grow ellipsis">{p.name}</span>
+        <span class={waits ? "session-group-count is-waiting" : "session-group-count muted"}>
+          {waits ? `${waits} waiting, ${p.list.length}` : p.list.length}
+        </span>
+      </button>
+    </h3>
+  );
+}
+
 export function SessionsTool() {
   const keys = useKeys();
   const app = useApp();
   const { sessions, projects: listed, conn } = useAppPick("sessions", "projects", "conn", "projectId", "layout");
   const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
+  const [filter, setFilter] = useState<StateFilter>("all");
+  const [query, setQuery] = useState("");
+  const [folded, toggleFold] = useFolded(app.storage);
   const menu = useMenu();
   const current = app.activeTab();
   const currentId = current?.kind === "session" ? current.sessionId : undefined;
-  const groups = projects.map((p) => ({ p, list: (sessions ?? []).filter((s) => s.projectId === p.id) })).filter((g) => g.list.length > 0);
-  const others = otherFolders(sessions ?? [], listed);
+  const all = sessions ?? [];
+  // The filter and search narrow every group; a group they empty is left out.
+  const narrowing = filter !== "all" || query.trim() !== "";
+  const shown = (s: Session) => (filter === "all" || filterOf(s) === filter) && sessionMatches(s, query);
+  const groups = sessionGroups(all, projects)
+    .map((g) => ({ ...g, list: g.list.filter(shown) }))
+    .filter((g) => g.list.length > 0);
+  const others = otherFolders(all, listed)
+    .map((g) => ({ ...g, list: g.list.filter(shown) }))
+    .filter((g) => g.list.length > 0);
+  const counts = stateCounts(all);
+  const waitingNow = app.reachableWaiting().length;
+  const finished = endable([...groups.flatMap((g) => g.list), ...others.flatMap((g) => g.list)]);
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);
   useRoving(list, ".session-row");
   const on = useCurrent<RowHandlers>({ open: (id) => app.openSession(id), menu: (e, s) => menu.open(e, sessionMenu(app, s)) });
   const names = new Map((sessions ?? []).map((s) => [s.id, s.name]));
   const offline = conn.status !== "connected";
-  const row = (s: Session) => (
-    <SessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} offline={offline} selected={s.id === currentId} on={on} />
+  const row = ({ s, depth }: { s: Session; depth: number }) => (
+    <SessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} offline={offline} selected={s.id === currentId} on={on} />
   );
+  const rows = (list: readonly Session[]) => withHelpers(list).map(row);
   return (
     <>
       <ToolHeader title="Sessions">
-        <Button small variant="link" onClick={() => app.nextWaiting(1)}>
-          Next waiting {keys("waitingNext")}
+        <Button small variant="link" disabledReason={waitingNow ? undefined : "No session is waiting"} onClick={() => app.nextWaiting(1)}>
+          Next waiting {waitingNow} {keys("waitingNext")}
         </Button>
       </ToolHeader>
       <div class="tool-bar tool-bar-start">
@@ -177,19 +300,41 @@ export function SessionsTool() {
           ]}
         />
       </div>
+      {view === "open" && (all.length >= filterFrom || narrowing) && (
+        <div class="tool-bar session-filter">
+          <Segmented
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            options={(["all", "waiting", "working", "finished"] as const).map((f) => ({ value: f, label: `${filterLabels[f]} ${counts[f]}` }))}
+          />
+          <div class="session-filter-row">
+            <Input label="Filter sessions" query value={query} onInput={setQuery} />
+            {finished.length > 0 && (
+              <OwnerButton small variant="link" label={`End ${plural(finished.length, "finished session")}...`} onClick={() => endFinished(app, finished)}>
+                End finished...
+              </OwnerButton>
+            )}
+          </div>
+        </div>
+      )}
       <div class="tool-body" ref={list}>
         {view === "earlier" ? (
           <Earlier />
         ) : !sessions ? (
           <Loading text="Loading sessions..." />
         ) : groups.length + others.length === 0 ? (
-          <Placeholder>No sessions</Placeholder>
+          narrowing ? (
+            <Placeholder>No sessions match.</Placeholder>
+          ) : (
+            <Empty title="No sessions yet">A session is Claude Code working in a project. Start one with New session, and it is listed here with its state.</Empty>
+          )
         ) : (
           <>
             {groups.map((g) => (
               <div key={g.p.id}>
-                <h3 class="group-head">{g.p.name}</h3>
-                {g.list.map(row)}
+                <GroupHead id={g.p.id} name={g.p.name} list={g.list} folded={folded.has(g.p.id)} onToggle={toggleFold} />
+                {!folded.has(g.p.id) && rows(g.list)}
               </div>
             ))}
             {others.length > 0 && (
@@ -205,14 +350,14 @@ export function SessionsTool() {
                         <OwnerButton
                           small
                           variant="link"
-                          disabledReason={closed && !known ? "Open its folder with Open folder..." : undefined}
+                          disabledReason={closed && !known ? "Open its folder from Projects" : undefined}
                           busyLabel={!app.readOnly && !closed ? "Reading..." : undefined}
                           onClick={() => known && void app.reopenProject(known)}
                         >
                           Reopen folder
                         </OwnerButton>
                       </div>
-                      {g.list.map(row)}
+                      {rows(g.list)}
                     </div>
                   );
                 })}
@@ -235,10 +380,13 @@ export function SessionsTool() {
   );
 }
 
+// The phone's card for a request, loaded the first time Needs you has a prompt to answer.
+const RequestCard = lazy(() => import("../phone/cards/Cards.tsx").then((m) => m.RequestCard));
+
 export function NeedsYou() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions = [], conn } = useAppPick("sessions", "conn");
+  const { sessions = [], conn, requests } = useAppPick("sessions", "conn", "requests");
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 10_000);
@@ -252,22 +400,28 @@ export function NeedsYou() {
       <div class="tool-body">
         {lastSeen && <Placeholder>Last seen {lastSeen.toLocaleTimeString()}</Placeholder>}
         {list.length === 0 ? (
-          <div class="empty">
-            <b>Nothing needs you</b>
-            <p class="muted">Sessions waiting for you appear here.</p>
-          </div>
+          <Empty title="Nothing needs you">Sessions waiting for you appear here.</Empty>
         ) : (
-          list.map((s, i) => (
-            <div class={i === 0 ? "card card-waiting" : "card"} key={s.id}>
-              <b>{s.name}</b>
-              <div class="needs-line">
-                {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
+          list.map((s, i) => {
+            // A permission prompt is answered here, as on the phone; a Watch device only opens the session.
+            const ask = app.watchOnly ? undefined : requests.find((r) => r.sessionId === s.id && r.outcome === "open" && r.kind === "permission");
+            return (
+              <div class={i === 0 ? "card card-waiting" : "card"} key={s.id}>
+                <b>{s.name}</b>
+                <div class="needs-line">
+                  {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
+                </div>
+                {ask && (
+                  <div class="cards needs-ask">
+                    <RequestCard moved={false} first request={ask} session={s} position={undefined} />
+                  </div>
+                )}
+                <Button small label={`Open ${s.name}`} onClick={() => app.openSession(s.id)}>
+                  Open
+                </Button>
               </div>
-              <Button small onClick={() => app.openSession(s.id)}>
-                Open
-              </Button>
-            </div>
-          ))
+            );
+          })
         )}
         <p class="needs-note muted">
           {keys("waitingNext")} next, {keys("waitingPrev")} previous.

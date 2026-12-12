@@ -4,25 +4,27 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/jmwri/flockdeck/docs/releases"
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/ide/internal/checks"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/debug"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
+	"github.com/jmwri/flockdeck/ide/internal/doctor"
 	"github.com/jmwri/flockdeck/ide/internal/endsession"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/history"
@@ -45,7 +47,9 @@ import (
 	meter "github.com/jmwri/flockdeck/ide/internal/usage"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/internal/webui"
+	"github.com/jmwri/flockdeck/ide/internal/whatsnew"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
@@ -54,15 +58,33 @@ var version = "dev"
 
 const usage = `usage: flockdeck [<command>]
 
-  (no command)                 open Flockdeck, starting the host if needed
-  start                        start the host in the background if needed, and open nothing
-  serve [--addr 127.0.0.1:0]   serve the IDE on this computer
-  autostart on|off|status      start the host in the background when you sign in
-  hook                         receive a Claude Code hook event
-  mcp                          give a Claude session the tools to start helpers
-  remote <command>             remote access; flockdeck remote lists the commands
-  update [-check] [-version <tag>]
-  version
+Open and run:
+  (no command)               open Flockdeck: the desktop app, or the browser
+                             without it, starting the host if needed
+  start                      start the host in the background, and open nothing
+  serve [--addr <address>]   run the host in this shell; it prints the address
+                             to open
+  autostart on|off|status    start the host in the background when you sign in
+
+Check and update:
+  doctor [--json]            check this computer and say what to fix
+  update [--check] [--version <tag>]
+                             install the latest release, or say if there is one
+  version                    print the version
+
+Remote access:
+  remote <command>           turn remote access on and off, and pair, verify
+                             and revoke devices; flockdeck remote -h lists them
+
+Used by Claude Code:
+  hook                       receive a Claude Code hook event
+  mcp                        give a Claude session the tools to start helpers
+
+Run flockdeck <command> -h for a command's flags.
+
+` + exitCodesText + `
+doctor exits 1 when a check fails. serve exits 3 when a host is already
+running for this user.
 `
 
 // stopSignals end the host in order, so that its terminals are closed. SIGHUP
@@ -88,6 +110,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return realLauncher().background(ctx, stderr)
 	case "autostart":
 		return autostartCommand(args[1:], stdout, stderr)
+	case "doctor":
+		return doctorCommand(ctx, args[1:], stdout, stderr)
 	case "serve":
 		code, again := serve(ctx, args[1:], stdout, stderr)
 		if again != nil {
@@ -116,13 +140,21 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "version", "--version", "-version":
 		fmt.Fprintln(stdout, version)
 		return 0
-	case "help", "-h", "--help":
+	case "help", "-h", "-help", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
 	}
-	fmt.Fprintf(stderr, "flockdeck: unknown command %q\n%s", args[0], usage)
-	return 2
+	fmt.Fprintf(stderr, "flockdeck: there is no command %q. Run flockdeck -h for the list.\n", args[0])
+	return exitUsage
 }
+
+const serveUsage = `usage: flockdeck serve [--addr <address>]
+
+Runs the host in this shell until Ctrl+C, and prints the address to open
+with its token. Use it on a computer with no screen, or to see the host's log.
+It exits 3, and prints the address without the token, when a host is
+already running for this user.
+`
 
 // exitHostRunning is serve's exit code when a host already runs for this
 // user. ide/build/linux/flockdeck.service counts it as a clean stop, so that
@@ -133,14 +165,19 @@ const exitHostRunning = 3
 // serve runs the host. again, when it is not nil, is to be called after
 // serve has returned: it applies a staged update and starts the host anew.
 func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code int, again func() error) {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	addr := fs.String("addr", "127.0.0.1:0", "loopback address and port to listen on")
+	fs := flags("serve", serveUsage, stderr)
+	addr := fs.String("addr", "127.0.0.1:0", "the `address` and port to listen on, on this computer only; port 0 picks a free one")
+	if help(args, stdout, fs, serveUsage) {
+		return exitOK, nil
+	}
 	if err := fs.Parse(args); err != nil {
-		return 2, nil
+		return exitUsage, nil
+	}
+	if fs.NArg() > 0 {
+		return usageError(stderr, "serve", fmt.Sprintf("serve takes no argument %q", fs.Arg(0))), nil
 	}
 	fail := func(err error) (int, func() error) {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1, nil
 	}
 	dir, err := state.Dir()
@@ -151,7 +188,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// everything else has stopped.
 	release, err := state.LockHost(dir)
 	if errors.Is(err, state.ErrHostRunning) {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		if info, err := state.ReadHost(dir); err == nil {
 			// Without the token: this output may be a log others can read.
 			fmt.Fprintf(stderr, "flockdeck: it is listening at http://%s/. To open it, run flockdeck with no command.\n", info.Addr)
@@ -177,7 +214,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	ctx, endSession := context.WithCancel(ctx)
 	defer endSession()
 	if err := endsession.Watch(endSession, stopped); err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 	}
 	// Run after the host has stopped: a window leaves a signalled host
 	// stopped, as it does one quit from Settings.
@@ -187,7 +224,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	ln, err := listenLoopback(*addr)
 	if err != nil {
 		if taken(err, *addr) {
-			fmt.Fprintln(stderr, "flockdeck:", err)
+			sayError(stderr, err)
 			fmt.Fprintln(stderr, "flockdeck: pick another port with --addr, or leave --addr out to use a free one.")
 			return 1, nil
 		}
@@ -231,8 +268,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer terms.CloseAll()
 	term.Register(host, terms, projects.Checkout)
 	vcs.Register(host, projects.Checkout, local, projects, devices.Record)
-	servers := lsp.New(lsp.Options{Resolve: projects.Checkout, Broadcast: host.Broadcast, Log: logger})
+	shelves := vcs.OpenShelves(dir)
+	projects.WhenForgotten(shelves.Forget)
+	vcs.RegisterShelf(host, projects.Checkout, local, shelves)
+	servers := lsp.New(lsp.Options{Resolve: projects.Folder, Broadcast: host.Broadcast, Log: logger})
 	defer servers.Close()
+	// The language servers hear of a change the watcher sees as it sees it.
+	watcher.Also(servers.FilesChanged)
 	lsp.Register(host, servers)
 	runner, err := checks.Open(dir, host.Broadcast, logger)
 	if err != nil {
@@ -342,6 +384,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	debugger := debug.New(debug.Deps{
 		Runs: runBook, Breakpoints: breakpoints, Resolve: projects.Checkout, Folder: files.Folder,
 		Terminals: term.Runner{M: terms}, Record: devices.Record, Broadcast: host.Broadcast, Log: logger,
+		JSDebug: func() ([]string, error) {
+			s, err := prefs.Get()
+			if err != nil {
+				return nil, err
+			}
+			return debug.FindJSDebug(s.Debug.JSDebug, exec.LookPath)
+		},
 	})
 	defer debugger.Close()
 	debug.Register(host, debugger)
@@ -402,6 +451,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		autostart.Register(host, starts, trust.IsLocal, devices.Record)
 	}
+	checked := sharedSources(dir, self)
+	checked.Claude = claudeOnPath(func(ctx context.Context) proto.ClaudeStatus { return sessions.Account(ctx, "") })
+	checked.Host = runningHost(ln.Addr().(*net.TCPAddr).Port)
+	checked.Updater = hostUpdates{updater: updater, settings: prefs.Get}
+	checked.Workspace = workspace{list: func() ([]proto.Project, error) { return projects.List(), nil }, keys: apiKeys.Env}
+	doctor.Register(host, version, checked)
+	whatsnew.Register(host, version, whatsnew.Files{FS: releases.Notes})
 	go hostctl.Daily(ctx, updater,
 		func() bool { s, _ := prefs.Get(); return s.UpdateCheck },
 		func(v string) {
@@ -435,11 +491,17 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
 	// Once hooks can reach the host.
 	go sessions.StartAgain(ctx)
-	// Old uploads go after the host can answer, and stop with it.
-	sweepCtx, stopSweep := context.WithCancel(ctx)
+	// Old uploads go once a window has had time to read its first screen,
+	// whose git runs the sweep's would slow, and stop with the host.
+	sweepCtx, stopSweep := context.WithCancel(gitx.Background(ctx))
 	swept := make(chan struct{})
 	go func() {
 		defer close(swept)
+		select {
+		case <-time.After(sweepUploadsAfter):
+		case <-sweepCtx.Done():
+			return
+		}
 		sessions.SweepUploads(sweepCtx)
 	}()
 	defer func() {
@@ -472,6 +534,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	return 0, again
 }
+
+// sweepUploadsAfter is how long after the host starts it removes old uploads.
+const sweepUploadsAfter = 30 * time.Second
 
 // quitIfSignalled marks the host as quit when signals, the context of a
 // foreground serve that ends on Ctrl+C, SIGTERM, SIGHUP or the end of the

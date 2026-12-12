@@ -8,7 +8,10 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd } from "./actions.ts";
-import { branchTitle, checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
+import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, stateLine } from "./model.ts";
+import { EditedFiles } from "./EditedFiles.tsx";
+import { QueueForm, QueuedLine } from "./Queue.tsx";
+import { plural, visible } from "../app/text.ts";
 import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
@@ -26,10 +29,13 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const menu = useMenu();
   const usage = headLine(useAppPick("usage", "conn", "projects", "projectId").usage?.sessions.find((x) => x.id === sessionId));
   const picker = useRef<HTMLInputElement>(null);
+  const queueing = useAppPick("queueing").queueing === sessionId;
+  const setQueueing = (on: boolean) => app.store.set({ queueing: on ? sessionId : undefined });
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
-  const file = s.filesTouched?.findLast((f) => !/^([\/]|[A-Za-z]:)/.test(f));
+  const edited = editedFiles(s).inside;
+  const file = edited[0];
   const checkout = s.checkout === app.project?.root ? "" : s.checkout;
   return (
     <div class="session-tab">
@@ -42,18 +48,31 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           </span>
           <span class="grow" />
           {usage && <span class="muted session-usage">{usage}</span>}
-          <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" onClick={(e) => menu.open(e, sessionMenu(app, s))}>
+          <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" aria-expanded={menu.isOpen} onClick={(e) => menu.open(e, sessionMenu(app, s))}>
             Session menu
           </button>
         </div>
+        {s.notice && (
+          <div class="session-line">
+            <span class="muted">{s.notice}</span>
+          </div>
+        )}
         <div class="session-line">
           <span class="muted">{checkoutName(s)}</span>
           {file && (
             <Button small variant="link" onClick={() => app.open({ kind: "file", path: file, checkout })}>
-              {file}
+              {visible(file)}
+            </Button>
+          )}
+          {edited.length > 1 && (
+            <Button small variant="link" onClick={() => app.open({ kind: "branchSummary", sessionId })}>
+              {plural(edited.length, "file")} edited
             </Button>
           )}
           <span class="grow" />
+          <OwnerButton small variant="link" hint="Typed into the session once Claude waits at its prompt" onClick={() => setQueueing(!queueing)}>
+            Queue prompt
+          </OwnerButton>
           <OwnerButton small variant="link" hint="Sends Esc to Claude, which stops its turn" disabledReason={whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
             Interrupt
           </OwnerButton>
@@ -77,6 +96,8 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             }}
           />
         </div>
+        {queueing && <QueueForm session={s} onDone={() => setQueueing(false)} />}
+        <QueuedLine session={s} />
       </div>
       {s.termId ? (
         <TerminalView key={s.termId} id={s.termId} kind="claude" />
@@ -149,13 +170,13 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
       </dl>
       <div class="actions">
         <OwnerButton onClick={() => rename(app, s)}>
-          Rename
+          Rename...
         </OwnerButton>
         <OwnerButton onClick={() => restart(app, s)}>
           {s.state === "exited" ? "Resume" : "Restart"}
         </OwnerButton>
         <OwnerButton variant="danger" disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
-          End session
+          End session...
         </OwnerButton>
       </div>
       <p class="muted">
@@ -196,6 +217,15 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   );
 }
 
+/**
+ * Opens the diff of a file the session edited, once the window is in the
+ * session's folder. A session in one repository of a project of several has
+ * its paths below that repository's folder.
+ */
+function showDiff(app: ReturnType<typeof useApp>, s: Session, path: string): void {
+  app.open({ kind: "diff", path: editedPath(app.state.checkout || app.project?.root || "", s.checkout, path), checkout: app.state.checkout });
+}
+
 /** What the session did on its branch, with the branch's diff and merge a step away. */
 export function SessionBranch({ sessionId }: { sessionId: string }) {
   const app = useApp();
@@ -209,7 +239,7 @@ export function SessionBranch({ sessionId }: { sessionId: string }) {
     ...(app.watchOnly
       ? []
       : [
-          { label: "Branch diff", run: go(() => app.showReview(s.checkout)) },
+          { label: "Review", run: go(() => app.showReview(s.checkout)) },
           { label: "Merge...", run: go(() => app.open({ kind: "merge", checkout: s.checkout })) },
         ]),
   ];
@@ -217,6 +247,7 @@ export function SessionBranch({ sessionId }: { sessionId: string }) {
     <div class="page">
       <h2 class="page-title">{branchTitle(s)}</h2>
       <BranchSummaryView projectId={s.projectId} checkout={s.checkout} links={links} level={3} />
+      <EditedFiles session={s} level={3} show={(f) => go(() => showDiff(app, s, f))()} />
     </div>
   );
 }

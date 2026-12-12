@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { LSPDocumentSymbol } from "../../proto/ts/proto.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
@@ -56,7 +56,7 @@ async function setup(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.go": "type Server struct\n  Start\n  Stop\n}\n\nfunc main() {\n}\n" });
   host.symbols.set("a.go", tree);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.openFile("a.go");
@@ -73,7 +73,7 @@ const press = (el: HTMLElement, key: string) => settled(() => el.dispatchEvent(n
 
 test("the structure marks the caret's symbol, follows the caret, and a pick goes to the symbol", { timeout: 20000 }, async (t) => {
   const { app, rows, names } = await setup(t);
-  const current = () => rows().find((r) => r.getAttribute("aria-current") === "true")?.querySelector(".tree-name")?.textContent;
+  const current = () => rows().find((r) => r.getAttribute("aria-selected") === "true")?.querySelector(".tree-name")?.textContent;
   assert.deepEqual(names(), ["Server", "Start", "Stop", "main"]);
   assert.equal(current(), "Stop");
   await settled(() => app.store.set({ cursor: { line: 7, col: 1 } }));
@@ -90,7 +90,7 @@ test("the structure works from the keyboard: arrows fold and move, the filter na
   assert.deepEqual(names(), ["Server", "main"]);
   assert.equal(rows()[0]!.getAttribute("aria-expanded"), "false");
   // The caret is in Stop, now hidden: the symbol that holds it is marked.
-  assert.equal(rows()[0]!.getAttribute("aria-current"), "true");
+  assert.equal(rows()[0]!.getAttribute("aria-selected"), "true");
   await press(rows()[0]!, "ArrowRight");
   assert.deepEqual(names(), ["Server", "Start", "Stop", "main"]);
   rows()[0]!.focus();
@@ -116,7 +116,7 @@ test("the structure works from the keyboard: arrows fold and move, the filter na
 test("the structure says why it has nothing to show", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "notes.txt": "hi\n", "b.go": "package b\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(StructureTool, {})));

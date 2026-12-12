@@ -47,6 +47,7 @@ var answerLimits = map[string]answerLimit{
 	"textDocument/inlayHint":     {bytes: 4 << 20, values: 100_000},
 	"textDocument/signatureHelp": {bytes: 1 << 20, values: 20_000},
 	"textDocument/prepareRename": {bytes: 64 << 10, values: 64},
+	"completionItem/resolve":     {bytes: 1 << 20, values: 20_000},
 }
 
 // defaultAnswer bounds every other method: completion, hover, folding,

@@ -4,12 +4,13 @@ import { useContext, useState } from "preact/hooks";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { Button, Switch } from "../controls/index.ts";
+import { Button, Status, Switch } from "../controls/index.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { defaultKinds, noPushText, pushBrowser, pushPlace, subscribe, unsubscribe } from "./push.ts";
 const columns = [
   ["waiting", "Waiting"],
   ["finished", "Finished"],
+  ["helpers", "Helper done"],
   ["error", "Error"],
 ] as const;
 
@@ -82,7 +83,7 @@ export function PushDevices() {
                       <Switch
                         label={`${label} on ${d.name}`}
                         hideLabel
-                        checked={d.kinds[k]}
+                        checked={!!d.kinds[k]}
                         disabled={!may || busy}
                         onChange={(v) => void run(() => app.transport.call("push.set", { id: d.id, kinds: { ...d.kinds, [k]: v } }))}
                       />
@@ -101,7 +102,7 @@ export function PushDevices() {
           </tbody>
         </table>
       )}
-      {said && <p role="status">{said}</p>}
+      <Status text={said} />
       <p class="muted">A push says only that something needs you. It carries no project, command or session text.</p>
     </>
   );

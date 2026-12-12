@@ -153,6 +153,9 @@ func sameFile(root *os.Root, a, b string, size int64) (bool, error) {
 		if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() != size {
 			return false, nil
 		}
+		if isStateFile(f) {
+			return false, errProtected
+		}
 		in[i] = f
 	}
 	// ReadFull ends both alike when the files are alike: a short read is the end.

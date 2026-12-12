@@ -117,10 +117,10 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
                 <span class="grow">
                   <code>{shortId(s.commit.id)}</code> {name}
                 </span>
-                <Button small variant="link" label={`Move ${name} earlier`} disabledReason={i === 0 ? "It is first" : undefined} onClick={() => move(i, -1)}>
+                <Button small variant="link" label={`Up: move ${name} earlier`} disabledReason={i === 0 ? "It is first" : undefined} onClick={() => move(i, -1)}>
                   Up
                 </Button>
-                <Button small variant="link" label={`Move ${name} later`} disabledReason={i === plan.length - 1 ? "It is last" : undefined} onClick={() => move(i, 1)}>
+                <Button small variant="link" label={`Down: move ${name} later`} disabledReason={i === plan.length - 1 ? "It is last" : undefined} onClick={() => move(i, 1)}>
                   Down
                 </Button>
               </div>

@@ -30,6 +30,15 @@ type release struct {
 	Notes []published
 }
 
+// Latest is the newest release with notes, which the home page says is new;
+// nil when there are none.
+func (r release) Latest() *published {
+	if len(r.Notes) == 0 {
+		return nil
+	}
+	return &r.Notes[0]
+}
+
 // Candidate says the release is a release candidate, such as v1.0.0-rc.1.
 func (r release) Candidate() bool {
 	_, pre, ok := strings.Cut(r.Version, "-")

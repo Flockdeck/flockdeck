@@ -5,9 +5,10 @@ import { useContext } from "preact/hooks";
 import { useApp, useAppPick } from "./ctx.ts";
 import { isSmall } from "./layout.ts";
 import { plural } from "./text.ts";
+import { Announce } from "../controls/index.ts";
 import { setupStep } from "../claude/setup.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
-import { DevicesButton } from "../devices/Devices.tsx";
+import { DevicesButton } from "../devices/DevicesButton.tsx";
 import { LanguageStatus } from "../editor/lsp/Results.tsx";
 import { NotificationsButton } from "../notify/Notifications.tsx";
 import { waiting } from "../sessions/model.ts";
@@ -54,6 +55,8 @@ export function StatusBar() {
   const wide = width === "wide" || width === "full";
   return (
     <footer class="statusbar">
+      {/* Read out as the count changes, whether or not notices are on. */}
+      <Announce text={queue > 0 ? `${plural(queue, "session")} waiting` : ""} />
       {phoneLayout}
       {relayDown && <span class="is-bad">{relayDown === "refused" ? "Relay refused" : "Relay offline"}</span>}
       {setup && <span>{setup}</span>}

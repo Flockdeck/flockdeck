@@ -194,18 +194,23 @@ func (p *pairing) send(t *testing.T, msg string) {
 
 // reply is the next message's one key, or "" once the host has closed.
 func (p *pairing) reply() string {
+	for k := range p.message() {
+		return k
+	}
+	return ""
+}
+
+// message is the next message, or nil once the host has closed.
+func (p *pairing) message() map[string]json.RawMessage {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	b, err := p.c.Read(ctx)
 	if err != nil {
-		return ""
+		return nil
 	}
 	var m map[string]json.RawMessage
 	_ = json.Unmarshal(b, &m)
-	for k := range m {
-		return k
-	}
-	return ""
+	return m
 }
 
 func request(secret, name string) string {
@@ -328,6 +333,24 @@ func TestPairVerifyConnectRevoke(t *testing.T) {
 	all, _ := f.s.Audit().Download()
 	if strings.Contains(string(all), "token") {
 		t.Error("a token in the log")
+	}
+}
+
+func TestTheOpenLinksRendezvousIsWhatTheRelayWasGiven(t *testing.T) {
+	f := setup(t)
+	if _, _, open := f.s.Rendezvous(); open {
+		t.Fatal("a rendezvous with no link")
+	}
+	f.link()
+	hash, expires, open := f.s.Rendezvous()
+	given, _ := f.relay.state()
+	until, _ := f.s.Pairing()
+	if !open || hash != given || !expires.Equal(until) {
+		t.Fatalf("rendezvous %q until %v, the relay was given %q, the link ends %v", hash, expires, given, until)
+	}
+	f.paired("Work laptop")
+	if _, _, open := f.s.Rendezvous(); open {
+		t.Error("a used link's rendezvous is still reported")
 	}
 }
 

@@ -76,11 +76,43 @@ func TestAResetIsRefused(t *testing.T) {
 	work, tip := diverged(t, "ours\n", "theirs\n")
 	head := git(t, work, "rev-parse", "HEAD")
 	base := git(t, work, "rev-parse", "HEAD~1")
-	code(t, Reset(ctx, work, base, "hard", head), proto.CodeInvalid)
+	code(t, Reset(ctx, work, base, "keep", head), proto.CodeInvalid)
 	code(t, Reset(ctx, work, base, proto.ResetMixed, base), proto.CodeConflict)
 	code(t, Reset(ctx, work, tip, proto.ResetMixed, head), proto.CodeInvalid)
 	code(t, Reset(ctx, work, "--hard", proto.ResetMixed, head), proto.CodeInvalid)
 	if got := git(t, work, "rev-parse", "HEAD"); got != head {
 		t.Errorf("HEAD moved to %s", got)
 	}
+}
+
+// A hard reset makes the files the commit's, uncommitted changes and all; the
+// preview says first what goes: the commits, those nothing else holds, and
+// the files with uncommitted changes.
+func TestAHardResetDropsWhatThePreviewNames(t *testing.T) {
+	work, _ := repos(t)
+	base := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "b.txt", "b\n")
+	commitAll(t, work, "add b")
+	git(t, work, "tag", "kept")
+	write(t, work, "c.txt", "c\n")
+	head := commitAll(t, work, "add c")
+	write(t, work, "a.txt", "changed\n")
+	got, err := ResetPreview(ctx, work, base, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := proto.ResetPreview{Branch: "main", Commits: 2, Unique: 1, Files: []string{"a.txt"}, FilesTotal: 1}
+	if got.Branch != want.Branch || got.Commits != want.Commits || got.Unique != want.Unique || strings.Join(got.Files, ",") != "a.txt" || got.FilesTotal != 1 {
+		t.Fatalf("preview %+v, want %+v", got, want)
+	}
+	if _, err := ResetPreview(ctx, work, base, base); err == nil {
+		t.Error("a preview for a HEAD that moved")
+	}
+	if err := Reset(ctx, work, base, proto.ResetHard, head); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, work, "a.txt") != "one\n" || fileThere(work, "b.txt") || fileThere(work, "c.txt") {
+		t.Error("the files are not the commit's")
+	}
+	wantStatus(t, work)
 }

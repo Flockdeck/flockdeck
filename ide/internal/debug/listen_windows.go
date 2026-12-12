@@ -3,10 +3,17 @@ package debug
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"os"
 	"syscall"
+	"time"
 	"unsafe"
 
+	"golang.org/x/sys/windows"
+
+	"github.com/jmwri/flockdeck/ide/internal/cmdline"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/internal/proctree"
 )
 
@@ -20,16 +27,73 @@ func listen() (*endpoint, error) {
 	return &endpoint{ln: ln, Addr: ln.Addr().String()}, nil
 }
 
-// adapterCommand is the line typed into the terminal; PowerShell and cmd read
-// it the same.
-func adapterCommand(addr string) string { return "dlv dap --client-addr=" + addr }
+// typedShell is the shell the terminal runs: PowerShell, where there is one.
+const typedShell = cmdline.PowerShell
+
+// serveAt is an address for an adapter that listens itself: a named pipe
+// with a new random name. A pipe's default security lets only this user and
+// administrators write to it, where a loopback port would take anyone on the
+// computer. Another program of this user could make the pipe first, so
+// checkPeer checks the one serving it.
+func serveAt() (address, error) {
+	path := `\\.\pipe\flockdeck-dap-` + id.New(16)
+	return address{addr: path, args: []string{path}}, nil
+}
+
+// dial connects to the pipe, for overlapped I/O, so that closing it ends a
+// read under way. The server may identify the host but not act as it.
+func dial(path string, _ time.Duration) (io.ReadWriteCloser, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, nil, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(h), path), nil
+}
+
+// peerOf is the process at the other end of a connection to an adapter.
+func peerOf(conn io.ReadWriteCloser) (int, error) {
+	switch c := conn.(type) {
+	case net.Conn:
+		remote, ok1 := c.RemoteAddr().(*net.TCPAddr)
+		local, ok2 := c.LocalAddr().(*net.TCPAddr)
+		if !ok1 || !ok2 {
+			return 0, errors.New("not a loopback connection")
+		}
+		return ownerOf(remote, local)
+	case *os.File:
+		raw, err := c.SyscallConn()
+		if err != nil {
+			return 0, err
+		}
+		var pid uint32
+		var callErr error
+		if err := raw.Control(func(h uintptr) {
+			if r, _, e := getNamedPipeServerProcessID.Call(h, uintptr(unsafe.Pointer(&pid))); r == 0 {
+				callErr = e
+			}
+		}); err != nil {
+			return 0, err
+		}
+		return int(pid), callErr
+	}
+	return 0, errors.New("not a connection Flockdeck makes")
+}
 
 var getExtendedTcpTable = syscall.NewLazyDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
 
+var getNamedPipeServerProcessID = syscall.NewLazyDLL("kernel32.dll").NewProc("GetNamedPipeServerProcessId")
+
 // checkPeer refuses a connection whose process is not root or under it: the
-// adapter runs in the terminal the host started, root being its shell.
-func checkPeer(conn net.Conn, root int) error {
-	pid, err := ownerOf(conn.RemoteAddr().(*net.TCPAddr), conn.LocalAddr().(*net.TCPAddr))
+// adapter runs in the terminal the host started, root being its shell. The
+// process is the one that connected to the host's port, or the one serving
+// the pipe the host connected to.
+func checkPeer(conn io.ReadWriteCloser, root int) error {
+	pid, err := peerOf(conn)
 	if err != nil {
 		return fmt.Errorf("could not tell which program connected as the debugger: %w", err)
 	}

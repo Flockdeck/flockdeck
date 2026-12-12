@@ -1,6 +1,6 @@
 // The cards of one session. An answer is "sent" until
 // Claude's own events say more.
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -9,9 +9,8 @@ import "./cards.css";
 import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
 import { clock } from "../../app/time.ts";
 import { ownerOnly } from "../../devices/model.ts";
+import { useMoved } from "../app/hold.ts";
 
-// How long the answer buttons are held after the cards move.
-const holdMs = 800;
 
 const now = () => clock(new Date(), true);
 
@@ -20,7 +19,13 @@ const now = () => clock(new Date(), true);
 // say so when it comes back.
 const seenBy = new WeakMap<object, Set<string>>();
 
-export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void }) {
+/** Another session with cards to answer, and the way to it. */
+export interface NextAsking {
+  name: string;
+  open: () => void;
+}
+
+export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void; next?: NextAsking }) {
   const app = useApp();
   const { requests, answers } = useAppPick("requests", "answers", "conn");
   let seen = seenBy.get(app);
@@ -34,20 +39,14 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   const open = openCount(requests, p.session.id);
   const positions = cardPositions(list);
   // A tap meant for one card must not land on the Allow that moved under it.
-  const key = layoutKey(list);
-  const was = useRef(key);
-  const [moved, setMoved] = useState(false);
-  useLayoutEffect(() => {
-    if (was.current === key) return;
-    was.current = key;
-    setMoved(true);
-    const t = setTimeout(() => setMoved(false), holdMs);
-    return () => clearTimeout(t);
-  }, [key]);
+  const moved = useMoved(layoutKey(list));
   const asksQuestion = list.some((r) => r.kind === "question" && r.outcome === "open");
   return (
     <div class="phone-page cards">
       {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
+      <p class="sr" role="status">
+        {open > 0 && (open === 1 ? "1 card waiting for an answer" : `${open} cards waiting for an answer`)}
+      </p>
       {list.map((r) => (
         <RequestCard
           key={r.id}
@@ -60,6 +59,18 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
         />
       ))}
       {app.watchOnly && <p class="muted">{ownerOnly}.</p>}
+      {/* With this session answered, what comes next is first: the next one
+          asking, then the list. The terminal comes after. */}
+      {open === 0 && p.next && !app.watchOnly && (
+        <Button variant="primary" onClick={p.next.open}>
+          {`Next: ${p.next.name} is asking`}
+        </Button>
+      )}
+      {open === 0 && (
+        <Button onClick={p.onBack}>
+          Back to sessions
+        </Button>
+      )}
       <div class="phone-link-line">
         <Button variant="link" onClick={p.onTerminal}>
           Show the terminal
@@ -67,16 +78,24 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
         {open > 0 && !app.watchOnly && <p class="muted">You can also answer it there.</p>}
       </div>
       {asksQuestion && !app.watchOnly && <p class="muted">To type your own answer, or answer several questions, use the terminal.</p>}
-      {open === 0 && (
-        <Button onClick={p.onBack}>
-          Back to sessions
-        </Button>
-      )}
     </div>
   );
 }
 
-function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
+/**
+ * A card in a live region that is on the page before its answer is, so a
+ * screen reader reads the outcome when it replaces the buttons.
+ */
+/** One request as a card, answered in place. Needs you on the desktop shows a session's permission prompt with it. */
+export function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
+  return (
+    <div class="req-live" aria-live="polite">
+      <RequestBody {...p} />
+    </div>
+  );
+}
+
+function RequestBody(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
   const app = useApp();
   const { answers, conn } = useAppPick("answers", "conn");
   const r = p.request;
@@ -94,7 +113,7 @@ function RequestCard(p: { moved: boolean; first: boolean; request: PendingReques
   const end = settled(r, c.title, answers[r.id], confirmedAt);
   if (end) {
     return (
-      <section class={end.tone === "waiting" ? "req req-open" : "req"} aria-live="polite">
+      <section class={end.tone === "waiting" ? "req req-open" : "req"}>
         <span class="req-kicker">{end.heading}</span>
         {end.lines.map((l, i) => (
           <p key={l} class={i === 0 ? "req-title" : "muted"}>

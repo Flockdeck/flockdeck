@@ -47,6 +47,47 @@ func TestALargeBranchDiffIsCutFileByFile(t *testing.T) {
 	}
 }
 
+// A lockfile is listed with its counts but no hunks, so a large one does not
+// use up the patch and leave the files after it cut.
+func TestALockfileSpendsNoneOfTheBranchDiff(t *testing.T) {
+	main, _ := repos(t)
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "a.txt", "before\n")
+	write(t, side, "web/package-lock.json", strings.Repeat("a line of the lockfile\n", 20000))
+	write(t, side, "web/src.txt", "after\n")
+	commitAll(t, side, "agent")
+
+	s, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(s.Diff, "package-lock") || !strings.Contains(s.Diff, "+before") || !strings.Contains(s.Diff, "+after") {
+		t.Fatalf("the diff holds\n%.300s", s.Diff)
+	}
+	got := map[string]proto.ReviewFile{}
+	for _, f := range s.DiffFiles {
+		got[f.Path] = f
+	}
+	if l := got["web/package-lock.json"]; !l.Generated || l.Cut || l.Added != 20000 {
+		t.Errorf("lockfile %+v", l)
+	}
+	if f := got["web/src.txt"]; f.Generated || f.Cut {
+		t.Errorf("web/src.txt %+v", f)
+	}
+}
+
+func TestGeneratedFilesAreKnownByName(t *testing.T) {
+	for path, want := range map[string]bool{
+		"go.sum": true, "web/yarn.lock": true, "dist/app.min.js": true, "api/v1/user.pb.go": true, "app.js.map": true,
+		"go.mod": false, "src/lock.go": false, "package.json": false, "notes/yarn.lock.md": false,
+	} {
+		if generated(path) != want {
+			t.Errorf("generated(%q) = %v", path, !want)
+		}
+	}
+}
+
 // The agent's uncommitted work is its own diff, against HEAD, without
 // Flockdeck's state folder.
 func TestTheBranchDiffShowsWorkNotCommittedYet(t *testing.T) {

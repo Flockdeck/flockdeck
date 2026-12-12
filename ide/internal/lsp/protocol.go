@@ -57,6 +57,7 @@ type capabilities struct {
 	selectionRange                                                                          bool
 	implementation, typeDefinition, callHierarchy, typeHierarchy                            bool
 	willRename, didRename                                                                   bool
+	resolveCompletion                                                                       bool
 	// folderChanges is whether it takes workspace/didChangeWorkspaceFolders.
 	folderChanges bool
 }
@@ -75,7 +76,10 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		TypeDefinition  json.RawMessage `json:"typeDefinitionProvider"`
 		CallHierarchy   json.RawMessage `json:"callHierarchyProvider"`
 		TypeHierarchy   json.RawMessage `json:"typeHierarchyProvider"`
-		Workspace       struct {
+		Completion      struct {
+			Resolve bool `json:"resolveProvider"`
+		} `json:"completionProvider"`
+		Workspace struct {
 			FileOperations struct {
 				WillRename json.RawMessage `json:"willRename"`
 				DidRename  json.RawMessage `json:"didRename"`
@@ -105,7 +109,8 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		implementation: offered(raw.Implementation), typeDefinition: offered(raw.TypeDefinition),
 		callHierarchy: offered(raw.CallHierarchy), typeHierarchy: offered(raw.TypeHierarchy),
 		willRename: offered(raw.Workspace.FileOperations.WillRename), didRename: offered(raw.Workspace.FileOperations.DidRename),
-		folderChanges: offered(raw.Workspace.WorkspaceFolders.ChangeNotifications),
+		folderChanges:     offered(raw.Workspace.WorkspaceFolders.ChangeNotifications),
+		resolveCompletion: raw.Completion.Resolve,
 	}
 	return nil
 }
@@ -123,17 +128,17 @@ type workspaceFolder struct {
 // workspaceFolders is the server's workspace folders for the checkout at dir:
 // the checkout, or in a project folder that holds repositories rather than
 // being one, each repository, so that a server such as gopls takes each
-// one's module as its own.
+// one's module as its own. A repository is named by its path in the folder,
+// which tells libs/shared from apps/shared.
 func workspaceFolders(dir string) []workspaceFolder {
-	folder := func(dir string) workspaceFolder { return workspaceFolder{URI: toURI(dir), Name: filepath.Base(dir)} }
 	var out []workspaceFolder
 	for _, r := range files.Repos(dir) {
 		if r.Path != "" {
-			out = append(out, folder(filepath.Join(dir, filepath.FromSlash(r.Path))))
+			out = append(out, workspaceFolder{URI: toURI(filepath.Join(dir, filepath.FromSlash(r.Path))), Name: r.Path})
 		}
 	}
 	if len(out) == 0 {
-		return []workspaceFolder{folder(dir)}
+		return []workspaceFolder{{URI: toURI(dir), Name: filepath.Base(dir)}}
 	}
 	return out
 }
@@ -196,6 +201,7 @@ func initParams(s *server, program string, folders []workspaceFolder) any {
 				"completion": map[string]any{"completionItem": map[string]any{
 					"snippetSupport":      false,
 					"documentationFormat": []string{"plaintext", "markdown"},
+					"resolveSupport":      map[string]any{"properties": []string{"documentation", "detail"}},
 				}},
 				"codeAction": map[string]any{
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": actionKinds}},

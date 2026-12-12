@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,7 +119,7 @@ func TestCheckoutsListModifiedAndReadCommitted(t *testing.T) {
 	write("other/edited.go", []byte("edited"))
 	write("app/untracked.go", []byte("new"))
 
-	got, err := Checkouts{}.Modified(project)
+	got, err := Checkouts{}.Modified(project, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +136,7 @@ func TestCheckoutsListModifiedAndReadCommitted(t *testing.T) {
 	before := got["edited.go"]
 	time.Sleep(10 * time.Millisecond)
 	write("app/edited.go", []byte("edited twice"))
-	if again, _ := (Checkouts{}).Modified(project); again["edited.go"] == before {
+	if again, _ := (Checkouts{}).Modified(project, ""); again["edited.go"] == before {
 		t.Error("the stamp did not change with the file")
 	}
 
@@ -143,7 +144,7 @@ func TestCheckoutsListModifiedAndReadCommitted(t *testing.T) {
 	if string(base["edited.go"]) != "committed app/edited.go" || string(base["café.go"]) != "committed app/café.go" || len(base) != 2 {
 		t.Errorf("committed %q", base)
 	}
-	if _, err := (Checkouts{}).Modified(t.TempDir()); err == nil {
+	if _, err := (Checkouts{}).Modified(t.TempDir(), ""); err == nil {
 		t.Error("a folder that is not a repository listed changes")
 	}
 }
@@ -219,7 +220,7 @@ func TestTheSweepRunsNoFilterTheRepositoryNames(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("two\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Checkouts{}.Modified(repo)
+	_, err := Checkouts{}.Modified(repo, "")
 	if _, statErr := os.Stat(marker); statErr == nil {
 		t.Fatal("the sweep ran the repository's clean filter")
 	}
@@ -241,7 +242,7 @@ func TestAFolderOfRepositoriesIsReadRepositoryByRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := Checkouts{}.Modified(root)
+	got, err := Checkouts{}.Modified(root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,5 +274,114 @@ func TestAFolderOfRepositoriesIsReadRepositoryByRepository(t *testing.T) {
 		if i > 0 && m.Moved.After(moves[i-1].Moved) {
 			t.Errorf("moves are not newest first: %+v", moves)
 		}
+	}
+}
+
+// A worktree set, whose checkouts are linked worktrees rather than
+// repositories, is read worktree by worktree like a folder of repositories.
+func TestAWorktreeSetIsReadWorktreeByWorktree(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	set := root + "-login"
+	for _, rel := range []string{"api", "libs/shared"} {
+		gittest.Run(t, filepath.Join(root, filepath.FromSlash(rel)), "worktree", "add", "-q", "-b", "login", filepath.Join(set, filepath.FromSlash(rel)))
+		if err := os.WriteFile(filepath.Join(set, filepath.FromSlash(rel), "README.md"), []byte("edited\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Checkouts{}.Modified(set, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys, want := slices.Sorted(maps.Keys(got)), []string{"api/README.md", "libs/shared/README.md"}; !slices.Equal(keys, want) {
+		t.Errorf("modified %q, want %q", keys, want)
+	}
+	if repos := (Checkouts{}).Repos(set); !slices.Equal(repos, []string{"api", "libs/shared"}) {
+		t.Errorf("Repos = %q", repos)
+	}
+}
+
+// A sweep of a folder of repositories asks each repository for its status
+// and nothing more. git was also asked for the folder's own prefix at every
+// sweep, which failed every time, as the folder is in no repository.
+func TestSweepOfAFolderOfReposAsksOnlyEachRepository(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	if _, err := (Checkouts{}).Modified(root, ""); err != nil {
+		t.Fatal(err)
+	}
+	runs := gittest.Runs(t, func() {
+		if _, err := (Checkouts{}).Modified(root, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	statuses := 0
+	for _, r := range runs {
+		switch {
+		case strings.Contains(r, " status "):
+			statuses++
+		case !strings.Contains(r, " config "):
+			t.Errorf("a sweep ran %s", r)
+		}
+	}
+	if statuses != 3 {
+		t.Errorf("%d statuses for 3 repositories", statuses)
+	}
+}
+
+// A project folder of repositories is swept one repository at a time, each
+// on its own plan. One where a change is found is swept every round while
+// the others wait longer each time, a change the watcher reports has only its
+// repository swept at the next round, and a session's shell command keeps
+// none of them at every round.
+func TestEachRepositoryOfAFolderIsSweptOnItsOwnPlan(t *testing.T) {
+	f := newFixture(t)
+	f.src.Folders[dir] = []string{"api", "web"}
+	for _, rel := range []string{"api/a.go", "web/w.go"} {
+		f.src.Commit(dir, rel, []byte("committed"))
+		f.src.Put(dir, rel, []byte("committed"))
+	}
+	asked := func(repo string) int {
+		f.src.mu.Lock()
+		defer f.src.mu.Unlock()
+		return f.src.Asked[key(dir, repo)]
+	}
+	// One round every sweepEvery for n rounds: which rounds swept each.
+	rounds := func(n int, each func(i int)) (api, web []int) {
+		for i := range n {
+			if each != nil {
+				each(i)
+			}
+			a, w := asked("api"), asked("web")
+			f.sweepDue([]string{dir})
+			if asked("api") > a {
+				api = append(api, i)
+			}
+			if asked("web") > w {
+				web = append(web, i)
+			}
+			f.now = f.now.Add(sweepEvery)
+		}
+		return api, web
+	}
+	// api changes every round; web never does.
+	edit := func(i int) { f.src.Put(dir, "api/a.go", fmt.Appendf(nil, "edit %d", i)) }
+	api, web := rounds(16, edit)
+	if !slices.Equal(api, []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}) || !slices.Equal(web, []int{0, 2, 6, 14}) {
+		t.Fatalf("api swept at %v and web at %v", api, web)
+	}
+	if len(f.File(dir, "api/a.go")) == 0 {
+		t.Fatal("api's changes were not kept")
+	}
+	f.Changed(dir, []string{"web/w2.go"})
+	if api, web := rounds(1, nil); !slices.Equal(web, []int{0}) || !slices.Equal(api, []int{0}) {
+		t.Errorf("after the watcher saw a change in web: api %v, web %v", api, web)
+	}
+	f.ShellStarted(dir, "s1", "call-1", proto.HistoryAuthor{Kind: proto.AuthorSession, Name: "Figs"})
+	if _, web := rounds(8, nil); !slices.Equal(web, []int{1, 5}) {
+		t.Errorf("while a shell command ran, web was swept at %v", web)
+	}
+	f.src.Folders[dir] = []string{"api"}
+	rounds(1, nil)
+	if _, ok := f.plans[sweepKey{dir, "web"}]; ok {
+		t.Error("a repository that left the folder keeps its plan")
 	}
 }

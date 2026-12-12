@@ -58,7 +58,7 @@ p {
   cursor: pointer;
 }
 .icon-btn:hover {
-  color: #ffffff;
+  color: var(--tx-hi);
 }
 .centre {
   display: flex;
@@ -82,8 +82,8 @@ p {
 .remote-sealed {
   flex: none;
   margin: 0;
-  padding: 2px 8px;
-  font-size: 12px;
+  padding: var(--s-2) var(--s-8);
+  font-size: var(--fs-2);
 }
 .toolbar {
   display: flex;
@@ -111,7 +111,7 @@ p {
   justify-content: space-between;
   gap: var(--s-8);
   min-width: 240px;
-  height: 26px;
+  height: var(--h-control);
   padding: 0 var(--s-10);
   border: 1px solid var(--ln);
   border-radius: var(--r);
@@ -167,7 +167,7 @@ p {
   align-items: center;
   justify-content: space-between;
   gap: var(--s-8);
-  height: 28px;
+  height: var(--h-row);
   padding: 0 var(--s-8) 0 var(--s-10);
   background: var(--pn);
 }
@@ -243,6 +243,12 @@ p {
   flex: 1;
   min-width: 0;
 }
+/* Lists the tabs scrolled out of sight. */
+.tabs-all {
+  flex: none;
+  align-self: center;
+  margin: 0 var(--s-4);
+}
 .tabs-note {
   align-self: center;
   padding: 0 var(--s-8);
@@ -291,7 +297,7 @@ p {
   font-size: var(--fs-2);
 }
 .crumb {
-  padding: 0 2px;
+  padding: 0 var(--s-2);
   border: none;
   border-radius: var(--r);
   background: none;
@@ -318,13 +324,23 @@ p {
   gap: var(--s-8);
   padding: 0 var(--s-12) var(--s-8);
 }
+.log-picked {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: 0 var(--s-12) var(--s-8);
+}
+.change.is-selected {
+  background: var(--sel);
+  box-shadow: inset 2px 0 var(--bl);
+}
 .branch-list {
   max-height: 50vh;
   overflow-y: auto;
   margin-top: var(--s-8);
 }
 .branch-list .change-path[aria-pressed="true"] {
-  font-weight: 600;
+  font-weight: var(--fw-label);
 }
 .branch-actions {
   display: flex;
@@ -336,9 +352,9 @@ p {
   margin-left: var(--s-6);
   padding: 0 var(--s-4);
   border: 1px solid var(--ok);
-  border-radius: 3px;
+  border-radius: var(--r-badge);
   color: var(--ok);
-  font-size: 11px;
+  font-size: var(--fs-min);
   white-space: nowrap;
 }
 .push-warning {
@@ -370,6 +386,20 @@ p {
 .rebase-step.is-dropped .rebase-head .grow {
   text-decoration: line-through;
   opacity: 0.6;
+}
+.compare-picks {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+}
+.compare-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.compare-side > b {
+  padding: var(--s-8) var(--s-12) var(--s-4);
 }
 .compare-notes {
   flex: none;
@@ -431,6 +461,25 @@ p {
 .session-state {
   flex: none;
 }
+.queued {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-8);
+  min-width: 0;
+  padding-block: var(--s-2);
+  font-size: var(--fs-label);
+}
+.queued-text {
+  overflow: hidden;
+  max-height: 3lh;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.queue-form {
+  display: grid;
+  gap: var(--s-8);
+  padding-block: var(--s-8);
+}
 .session-usage {
   flex: 0 1 auto;
   overflow: hidden;
@@ -471,7 +520,7 @@ p {
 .term-sized {
   margin: 0;
   padding: var(--s-2) var(--s-8);
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 
 .dock-wrap {
@@ -487,8 +536,15 @@ p {
   min-width: 0;
   background: var(--ed);
 }
+/* The selected shell's panel, laid out as the dock's body. */
+.shell-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
 .dock-head .tabs {
-  height: 28px;
+  height: var(--h-row);
   background: transparent;
 }
 
@@ -511,7 +567,7 @@ button.status-item {
 }
 button.status-item.is-waiting,
 button.status-item.is-bad {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .status-item {
   height: var(--h-status);
@@ -548,33 +604,44 @@ button.status-item.is-bad {
   font-size: var(--fs-section);
 }
 /* New session: 120 px muted labels beside fields of up to 640 px. */
-.new-session > .field {
+:is(.new-session, .new-options) > .field {
   display: grid;
   grid-template-columns: 120px minmax(0, 640px);
   gap: var(--s-4) var(--s-12);
   align-items: start;
 }
-.new-session > .field > * {
+:is(.new-session, .new-options) > .field > * {
   grid-column: 2;
   justify-self: start;
 }
-.new-session > .field > .field-label {
+:is(.new-session, .new-options) > .field > .field-label {
   grid-column: 1;
   grid-row: 1;
   padding-top: var(--s-4);
   color: var(--mu);
-  font-weight: 400;
+  font-weight: var(--fw-normal);
 }
-.new-session > .field > .input {
+:is(.new-session, .new-options) > .field > .input {
   width: min(320px, 100%);
 }
-.new-session > .field > textarea.input,
-.new-session > .field > .runs {
+:is(.new-session, .new-options) > .field > textarea.input,
+:is(.new-session, .new-options) > .field > .runs {
   width: 100%;
 }
 .new-session > .actions,
-.new-session > .field-error {
+.new-session > .field-error,
+.new-session > .hint,
+.new-options > summary {
   margin-left: calc(120px + var(--s-12));
+}
+/* Name, role, model, mode and effort, folded under Options. */
+.new-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-12);
+}
+.new-options > summary {
+  cursor: pointer;
 }
 .new-session textarea {
   resize: vertical;
@@ -585,7 +652,7 @@ button.status-item.is-bad {
   align-items: flex-end;
   gap: var(--s-8);
   width: 100%;
-  max-width: 900px;
+  max-width: var(--w-page);
 }
 /* On a narrow screen the buttons go under the field. */
 .open-folder .field {
@@ -614,7 +681,7 @@ button.status-item.is-bad {
   font-size: var(--fs-2);
 }
 .table th {
-  font-weight: 600;
+  font-weight: var(--fw-label);
 }
 .table tr.is-current {
   background: var(--itemon);
@@ -691,7 +758,47 @@ button.status-item.is-bad {
   padding: var(--s-8) var(--s-10) var(--s-4);
   color: var(--mu);
   font-size: var(--fs-label);
-  font-weight: 600;
+  font-weight: var(--fw-label);
+}
+/* A project's heading folds its sessions; the whole row is the button. */
+.session-group-head {
+  padding: 0;
+}
+.session-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  width: 100%;
+  min-height: var(--h-row);
+  padding: var(--s-8) var(--s-10) var(--s-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.session-fold:hover {
+  color: var(--tx);
+}
+.session-group-count.is-waiting {
+  color: var(--y);
+}
+.session-filter {
+  border-bottom: 1px solid var(--ln);
+}
+.session-filter .seg {
+  flex-wrap: wrap;
+  align-self: flex-start;
+}
+.session-filter-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+.session-filter-row > :first-child {
+  flex: 1;
+  min-width: 0;
 }
 .session-row.is-selected .list-line:not(.is-waiting):not(.is-bad) {
   color: var(--mu-sel);
@@ -701,6 +808,16 @@ button.status-item.is-bad {
 }
 .list-line.is-bad {
   color: var(--bad);
+}
+.earlier-search {
+  padding: var(--s-6) var(--s-10) 0;
+}
+.earlier-snippet {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.earlier-more {
+  padding: var(--s-6) var(--s-10);
 }
 .earlier,
 .change {
@@ -760,16 +877,21 @@ button.status-item.is-bad {
 .dot-unknown {
   border-style: dashed;
 }
-.card-waiting .btn {
+.card-waiting > .btn {
   border-color: var(--on-y);
   color: var(--on-y);
 }
-.card .btn {
+.card > .btn {
   margin-top: var(--s-6);
+}
+/* A permission prompt answered in place is the phone's card, in its own colours. */
+.card > .needs-ask {
+  margin-top: var(--s-8);
+  color: var(--tx);
 }
 .card-waiting > .btn:first-of-type {
   background: var(--on-y);
-  color: #ffffff;
+  color: var(--tx-hi);
 }
 .card-waiting > .btn ~ .btn {
   background: transparent;
@@ -879,6 +1001,16 @@ button.status-item.is-bad {
   border-radius: var(--r-pop);
   box-shadow: var(--shadow-pop);
 }
+/* The field that narrows a long menu, and what it says when nothing is left. */
+.menu-filter {
+  display: block;
+  width: calc(100% - 2 * var(--s-8));
+  margin: var(--s-4) var(--s-8) var(--s-8);
+}
+.menu-empty {
+  display: block;
+  padding: var(--s-4) var(--s-12);
+}
 .editor-menu {
   display: contents;
 }
@@ -909,7 +1041,7 @@ button.status-item.is-bad {
   display: flex;
   flex-direction: column;
   gap: var(--s-6);
-  width: min(700px, 100vw - 32px);
+  width: min(var(--w-command), 100vw - 32px);
   max-height: calc(100vh - 80px);
   padding: var(--s-8);
   background: var(--pn);
@@ -918,7 +1050,7 @@ button.status-item.is-bad {
   box-shadow: var(--shadow-pop);
 }
 .command-scrim {
-  background: #00000078;
+  background: var(--scrim);
 }
 .command-chips,
 .command-find {
@@ -930,6 +1062,10 @@ button.status-item.is-bad {
 .command-chips .seg {
   gap: var(--s-6);
   border: 0;
+}
+.command-count {
+  margin: 0;
+  font-size: var(--fs-label);
 }
 .command-mask {
   flex: 1 1 12rem;
@@ -945,14 +1081,14 @@ button.status-item.is-bad {
 .command-find {
   padding: var(--s-8) var(--s-4) var(--s-2);
   border-top: 1px solid var(--ln);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .command-find .input {
   flex: 0 1 180px;
-  font-weight: 400;
+  font-weight: var(--fw-normal);
 }
 .command-find .muted {
-  font-weight: 400;
+  font-weight: var(--fw-normal);
 }
 .command-results {
   min-height: 0;
@@ -1033,14 +1169,14 @@ button.status-item.is-bad {
   background: var(--y);
   color: var(--on-y);
   font-size: var(--fs-min);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 button.status-item.is-offscreen {
   margin-left: calc(-1 * var(--s-12));
   padding: 0 var(--s-10);
   background: var(--y);
   color: var(--on-y);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 
 /* Code intelligence */
@@ -1096,13 +1232,13 @@ button.status-item.is-offscreen {
   box-shadow: var(--shadow-pop);
 }
 .lsp-signature b {
-  font-weight: 700;
+  font-weight: var(--fw-strong);
   text-decoration: underline;
 }
 /* An inlay hint: quieter than the code it is between. */
 .lsp-hint {
-  padding: 0 2px;
-  border-radius: 3px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-badge);
   background: var(--pn);
   color: var(--mu);
   font-size: 0.9em;
@@ -1113,7 +1249,7 @@ button.status-item.is-offscreen {
   gap: var(--s-12);
 }
 .lsp-links .link {
-  min-height: 24px;
+  min-height: var(--target);
   padding: 0;
   border: 0;
   background: none;
@@ -1160,7 +1296,7 @@ button.status-item.is-offscreen {
   flex: 1;
   min-width: 0;
 }
-.signin-help { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-8); padding: 16px 20px; max-width: 48em; overflow: auto; }
+.signin-help { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-8); padding: var(--s-16) var(--s-20); max-width: 48em; overflow: auto; }
 .signin-help ol { margin: 0; padding-left: 1.4em; }
 .signin-help p, .signin-help h2 { margin: 0; }
 
@@ -1170,7 +1306,7 @@ button.status-item.is-offscreen {
   width: 14px;
   color: var(--mu);
   font-size: var(--fs-min);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .tree-row.is-selected .tree-type {
   color: var(--mu-sel);
@@ -1216,12 +1352,12 @@ button.status-item.is-offscreen {
 }
 .role-row > .field > .field-label {
   color: var(--mu);
-  font-weight: 400;
+  font-weight: var(--fw-normal);
 }
 .new-session .hint {
   font-size: var(--fs-label);
 }
-.new-session > .field > .runs {
+:is(.new-session, .new-options) > .field > .runs {
   max-width: 640px;
   padding: var(--s-4) var(--s-8);
 }
@@ -1230,12 +1366,27 @@ button.status-item.is-offscreen {
 .changes-list {
   flex: 0 1 auto;
 }
+/* The shelf, under the changed files. */
+.shelf {
+  border-top: 1px solid var(--ln);
+  margin-top: var(--s-8);
+}
+.shelf-title {
+  margin: var(--s-8) var(--s-10) var(--s-4);
+  font-size: var(--fs-label);
+  color: var(--mu);
+}
+.shelf-diff {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0 var(--s-10) var(--s-8);
+}
 .tool-foot.commit,
 .tool-foot.changes-git {
   border-top: 1px solid var(--ln);
 }
 .tool-foot.commit textarea {
-  min-height: 26px;
+  min-height: var(--h-control);
 }
 .commit-options {
   display: flex;
@@ -1364,7 +1515,7 @@ button.status-item.is-offscreen {
   display: flex;
   gap: var(--s-8);
   width: 100%;
-  padding: 2px var(--s-8);
+  padding: var(--s-2) var(--s-8);
   border: none;
   background: none;
   color: inherit;
@@ -1436,6 +1587,19 @@ button.status-item.is-offscreen {
 }
 
 /* The dock's Tests view */
+.tests-history {
+  list-style: none;
+  margin: 0;
+  padding: var(--s-8) var(--s-12);
+  overflow: auto;
+}
+.tests-history li {
+  padding: var(--s-8) 0;
+  border-bottom: 1px solid var(--ln);
+}
+.tests-history .is-error {
+  color: var(--bad);
+}
 .tests-passed {
   display: flex;
   align-items: center;
@@ -1606,4 +1770,7 @@ button.status-item.is-offscreen {
   max-height: 240px;
   overflow: auto;
   white-space: pre-wrap;
+}
+.lsp-completion-detail {
+  color: var(--mu);
 }

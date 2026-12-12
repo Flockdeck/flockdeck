@@ -7,11 +7,19 @@ type PhoneTab = (typeof tabs)[number];
 
 export const tabNames: Record<PhoneTab, string> = { sessions: "Sessions", start: "Start", review: "Review", files: "Files", more: "More" };
 
-export type Screen = { kind: "session"; sessionId: string; cards?: boolean } | { kind: "branch"; sessionId: string } | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
+export type Screen =
+  | { kind: "session"; sessionId: string; cards?: boolean }
+  /** For a session in a worktree set: worktree is the one shown, of its worktrees. */
+  | { kind: "branch"; sessionId: string; worktree?: string; worktrees?: string[] }
+  | { kind: "team" }
+  | { kind: "whatsNew" }
+  | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
 
 export interface Nav {
   tab: PhoneTab;
   screen: Screen | undefined;
+  /** A changed file whose diff Review opens with. */
+  reviewFile?: string | undefined;
 }
 
 export const createNav = (): Store<Nav> => createStore<Nav>({ tab: "sessions", screen: undefined });

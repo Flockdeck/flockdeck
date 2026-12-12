@@ -1,28 +1,38 @@
 // The tabs of an editor group, their titles and their context menu.
-import { useEffect, useRef } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Tab as TabControl } from "../controls/index.ts";
-import { copyItem, useMenu, type MenuItem } from "./bits.tsx";
+import { useMenu, type MenuItem } from "./bits.tsx";
+import { fileItems } from "../files/fileMenu.ts";
 import type { Controller } from "./controller.ts";
-import { useApp, useAppPick } from "./ctx.ts";
-import { groupsAllowed, isPinned, tabId, tabsToClose, type Tab } from "./layout.ts";
+import { isMac, useApp, useAppPick } from "./ctx.ts";
+import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
+import { groupsAllowed, isPinned, moveToGroup, tabId, tabsToClose, type Tab } from "./layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf, dirOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
 import { reviewTitle } from "../review/model.ts";
-import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
+import { gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
 import { askRenameFile } from "../files/move.ts";
 import { visible } from "./text.ts";
 import { paneNames } from "../dock/model.ts";
 
-function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
+function useTabTitle(tab: Tab): TabTitle {
   const app = useApp();
+  // A file's conflict mark follows the statuses read.
+  useAppPick("status", "repoStatus", "repos");
+  return tabTitle(app, tab);
+}
+
+type TabTitle = { title: string; waiting?: boolean; conflict?: boolean; unsaved?: boolean };
+
+/** A tab's title, and the marks beside it. */
+export function tabTitle(app: Controller, tab: Tab): TabTitle {
   switch (tab.kind) {
     case "file": {
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
-      const status = app.state.status;
-      const conflict = typeof status === "object" && status.changes.some((c) => c.path === tab.path && c.conflict);
-      return { title: visible(baseOf(tab.path)) + (b && isDirty(b) ? " •" : ""), conflict };
+      return { title: visible(baseOf(tab.path)), unsaved: !!b && isDirty(b), conflict: app.conflicted(tab.checkout, tab.path) };
     }
     case "diff":
       return { title: visible(baseOf(tab.path)) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };
@@ -39,10 +49,12 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "fileAt":
       return { title: `${visible(baseOf(tab.path))} at ${shortId(tab.ref)}` };
     case "compareTree":
-      return { title: `Working tree vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+      return { title: `Uncommitted changes vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+    case "compareBranches":
+      return { title: tab.a && tab.b ? `${refLabel(tab.a)} vs ${refLabel(tab.b)}` : "Compare branches" };
     case "compareFiles": {
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
-      return { title: `${visible(baseOf(tab.path))}${b && isDirty(b) ? " •" : ""} vs ${tab.with ? visible(baseOf(tab.with)) : "clipboard"}` };
+      return { title: `${visible(baseOf(tab.path))} vs ${tab.with ? visible(baseOf(tab.with)) : "clipboard"}`, unsaved: !!b && isDirty(b) };
     }
     case "compareFolders":
       return { title: `${visible(baseOf(tab.path)) || "Project"} vs ${visible(baseOf(tab.with)) || "project"}` };
@@ -68,6 +80,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Sign in to Claude" };
     case "signinHelp":
       return { title: "Help" };
+    case "whatsNew":
+      return { title: "What's new" };
     case "trees":
       return { title: "Worktrees" };
     case "conflict":
@@ -112,10 +126,8 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
     ...tabLayoutItems(app, tab, strip),
     ...(tab.kind === "file"
       ? [
-          { label: "Select in Files", separated: true, run: () => app.selectInFiles(tab) },
-          { ...copyItem("Copy path", tab.path, (t) => app.say(t)), separated: false },
-          { label: "Rename file...", disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
-          ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true),
+          ...fileItems(app, tab.checkout, tab.path),
+          { label: "Rename file...", separated: true, disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
         ]
       : []),
     ...(s ? sessionMenu(app, s) : []),
@@ -135,6 +147,7 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
   };
   const pinned = isPinned(layout, id);
   const holderIndex = holder ? layout.groups.indexOf(holder) : -1;
+  const shownGroups = groupsAllowed(app.state.width);
   return [
     { label: "Close", run: () => app.close(id) },
     closeItem("Close others", "others"),
@@ -144,13 +157,30 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
     { label: pinned ? "Unpin tab" : "Pin tab", separated: true, run: () => app.pinTab(id, !pinned) },
     {
       label: "Split right",
+      hint: comboLabel(bindingOf("splitRight", changedOn(app.state.settings)), isMac()),
       separated: true,
       run: () => app.split(id),
       disabled: layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
+    // To a group beside this one, when the window shows them side by side.
+    ...(holderIndex > 0 && holderIndex < shownGroups
+      ? [{ label: "Move to the group on the left", run: () => app.setLayout(moveToGroup(layout, id, holderIndex - 1)) }]
+      : []),
+    ...(holderIndex >= 0 && holderIndex + 1 < Math.min(layout.groups.length, shownGroups)
+      ? [{ label: "Move to the group on the right", run: () => app.setLayout(moveToGroup(layout, id, holderIndex + 1)) }]
+      : []),
     { label: "Unsplit", run: () => app.unsplit(holderIndex), disabled: layout.groups.length < 2 || holderIndex < 0 },
     ...(layout.groups.length > 2 ? [{ label: "Unsplit all", run: () => app.unsplit("all") }] : []),
   ];
+}
+
+/** The ids that tie an editor group's selected tab and its panel together. */
+export const tabDomId = (group: number, index: number) => `group-${group}-tab-${index}`;
+export const panelDomId = (group: number) => `group-${group}-panel`;
+
+/** A heading for a tab whose view has none of its own, for a screen reader's list of headings. */
+export function TabHeading(p: { tab: Tab }) {
+  return <h2 class="sr">{useTabTitle(p.tab).title}</h2>;
 }
 
 export function GroupTab(p: { tab: Tab; group: number; index: number; selected: boolean; focused: boolean }) {
@@ -177,6 +207,10 @@ export function GroupTab(p: { tab: Tab; group: number; index: number; selected: 
         selected={p.selected}
         focusedGroup={p.focused}
         waiting={t.waiting}
+        unsaved={t.unsaved}
+        conflict={t.conflict}
+        id={tabDomId(p.group, p.index)}
+        controls={panelDomId(p.group)}
         onSelect={() => app.focus(p.group, p.index)}
         onClose={() => app.close(id)}
       />
@@ -193,6 +227,55 @@ export function MergedTab({ tab, selected, strip }: { tab: Tab; selected: boolea
   return (
     <div role="none" class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={(e) => menu.open(e, tabMenu(app, tab, strip))}>
       <TabControl title={t.title} pinned={isPinned(app.state.layout, tabId(tab))} {...fileTabNames(tab, strip)} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
+      {menu.node}
+    </div>
+  );
+}
+
+/**
+ * A group's row of tabs. The wheel scrolls a strip too long for its group
+ * sideways, and while tabs are out of sight a button at its end lists them
+ * all, to pick one.
+ */
+export function TabRow(p: { tabs: readonly Tab[]; onSelect: (tab: Tab) => void; note?: ComponentChildren; children: ComponentChildren }) {
+  const app = useApp();
+  const menu = useMenu();
+  const strip = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const measure = () => setOver(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    const seen = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    seen?.observe(el);
+    return () => seen?.disconnect();
+  }, [p.tabs.length]);
+  const wheel = (e: WheelEvent) => {
+    const el = strip.current;
+    if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+    el.scrollLeft += e.deltaY;
+    e.preventDefault();
+  };
+  return (
+    <div class="tabs-row">
+      <div class="tabs" role="tablist" aria-label="Open tabs" ref={strip} onWheel={wheel}>
+        {p.children}
+      </div>
+      {over && (
+        <button
+          type="button"
+          class="icon-btn tabs-all"
+          aria-label={`All ${p.tabs.length} tabs`}
+          title="All tabs"
+          aria-haspopup="menu"
+          aria-expanded={menu.isOpen}
+          onClick={(e) => menu.open(e, p.tabs.map((t) => ({ label: tabTitle(app, t).title, run: () => p.onSelect(t) })))}
+        >
+          <span aria-hidden="true">⌄</span>
+        </button>
+      )}
+      {p.note}
       {menu.node}
     </div>
   );

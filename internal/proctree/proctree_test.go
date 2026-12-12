@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -115,6 +116,23 @@ func TestEndEndsTheParentAndItsChild(t *testing.T) {
 	s := startParent(t)
 	s.tree.End(s.cmd.Process, s.reaped, 3*time.Second)
 	waitGone(t, "End", s.cmd.Process.Pid, s.child)
+}
+
+// TestEndChildrenLeavesTheParent covers a terminal whose command is ended,
+// as a debug session's adapter is when the session ends: the command and
+// what it started end, and the shell stays for its output to be read.
+func TestEndChildrenLeavesTheParent(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("a session's members cannot be listed on macOS")
+	}
+	s := startParent(t)
+	s.tree.EndChildren(s.cmd.Process, s.reaped, 3*time.Second)
+	waitGone(t, "EndChildren", s.child)
+	if !alive(s.cmd.Process.Pid) {
+		t.Fatal("EndChildren ended the parent")
+	}
+	s.tree.End(s.cmd.Process, s.reaped, 3*time.Second)
+	waitGone(t, "End after EndChildren", s.cmd.Process.Pid)
 }
 
 // TestEndTwiceAndEndOfNothing covers a second End, as a second Close of a

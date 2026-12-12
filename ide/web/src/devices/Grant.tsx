@@ -6,13 +6,13 @@ import type { Device, GrantProof } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
+import { Button, Checkbox, Dialog, ErrorText, Status } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
 import { QRCode } from "./QRCode.tsx";
 import { compareThenOwner, grantReady, deviceName, timeLeft } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
-import { copy } from "../app/bits.tsx";
+import { copy, Loading } from "../app/bits.tsx";
 
 export type GrantAsk = { kind: "owner" | "verify"; device: Device } | { kind: "link" };
 
@@ -101,21 +101,21 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
           </>
         ) : (
           <>
-            <p role="status">This code has expired.</p>
+            <p role="status">This link has expired.</p>
             <Button variant="primary" busyLabel={busy === "grant" ? "Making..." : undefined} onClick={again}>
-              New code
+              New link
             </Button>
           </>
         )}
         {error && <ErrorText>{error}</ErrorText>}
-        <p class="muted">Anyone with this link can ask to pair. Do not paste it into a terminal.</p>
+        <p class="muted">Anyone with this link can ask to pair, so send it only to your own device.</p>
       </Dialog>
     );
   }
 
   const name = device ? deviceName(device) : "";
   const title =
-    ask.kind === "link" ? "Pair a new device?" : ask.kind === "verify" ? `Verify "${name}"?` : device?.needsCode ? compareThenOwner : `Make "${name}" an owner?`;
+    ask.kind === "link" ? "Pair a new device?" : ask.kind === "verify" ? `Verify "${name}"?` : device?.needsCode ? compareThenOwner : `Make "${name}" an Owner?`;
   const action = ask.kind === "link" ? "Make link" : ask.kind === "verify" ? "Verify" : "Grant access";
   return (
     <Dialog
@@ -133,7 +133,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
             {action}
           </Button>
           {ask.kind === "verify" && (
-            <Button variant="danger" busyLabel={busy === "refuse" ? "Removing..." : undefined} disabledReason={target ? undefined : "No code yet"} onClick={() => void refuse()}>
+            <Button variant="danger" busyLabel={busy === "refuse" ? "Refusing..." : undefined} disabledReason={target ? undefined : "No code yet"} onClick={() => void refuse()}>
               It does not match
             </Button>
           )}
@@ -143,12 +143,17 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         </>
       }
     >
+      {ask.kind === "link" && (
+        <p>
+          A one-time link, and a QR code, for your phone or another computer to pair with {app.machine}. Once you check its safety code, it can watch your sessions, and you can make it an Owner.
+        </p>
+      )}
       {ask.kind === "owner" && <p>It will be able to type in terminals, run commands, change files and grant access to others.</p>}
       {ask.kind === "verify" && <p>It will be able to watch.</p>}
       {device && (
         <>
           <p>That device must show this safety code:</p>
-          {target ? <SafetyCode code={target.code} /> : <p class="muted">Loading...</p>}
+          {target ? <SafetyCode code={target.code} /> : <Loading text="Loading..." />}
           <Checkbox
             label="The codes match"
             checked={ticked}
@@ -166,7 +171,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
           <Button busyLabel={busy === "passkey" ? "Waiting for the passkey..." : undefined} disabledReason={ready.passkey ? undefined : "Tick the box first"} onClick={() => void passkey()}>
             Use passkey on this device
           </Button>
-          {proof && <p role="status">Confirmed. Press {action} within two minutes.</p>}
+          <Status text={proof ? `Confirmed. Press ${action} within two minutes.` : undefined} />
         </>
       )}
       {error && (

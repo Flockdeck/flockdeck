@@ -222,7 +222,7 @@ The TLS alert that reports a refused ALPN is not authenticated, so a relay can f
 |---|---|
 | Host key or Ed25519 signature does not match the pin | "This is not the machine you paired with". Nothing more is sent and it does not retry on its own |
 | ALPN refused | "Update this page to continue", then retry with backoff |
-| Host closes during or just after the handshake | The machine refused this device |
+| Relay does not accept the route (close 4001), or the host closes during or just after the handshake | "<machine> isn't available right now", retry with backoff. A relay that has just restarted refuses routes until their hosts send them again, and those of a host that is signed out until it signs in. After two minutes of refusals in a row the device retries every 30 seconds for as long as the page is open, and also offers "Forget <machine>". Any other answer returns it to the backoff |
 | Relay says the host is not connected | Machine unreachable, retry with backoff |
 | Relay says a limit is reached (close 4008, 8.6) | Too many connections right now, retry with backoff |
 
@@ -232,11 +232,13 @@ A device must never delete its keys because of an error. A relay can cause any o
 
 Every method of `ide/proto` and the role it needs. An Owner connection may call all of them; a Watch connection only those marked Watch, and the host refuses the rest with `forbidden` before any handler runs. A local connection (loopback with the host token) is an Owner. The parameters and results are the Go types in `ide/proto/messages.go`, and `ide/proto/ts/proto.ts` is generated from them. `TestChannelDocListsEveryMethod` fails when this table and `proto.Methods` differ.
 
-Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event.
+Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event, apart from events about scratch files (4.9).
 
 A result of 1 KiB or more that opens no stream carries `digest`, the first 16 bytes of the SHA-256 of its JSON in unpadded base64url. A request may carry `have`, the digest of the answer the device holds from the same method with the same params. When the new answer has that digest, the response is `{id, digest, same: true}` and leaves the result out. A reconnect reads everything again, as events are not replayed, and a git status or folder read again after a change elsewhere is often the same; neither is then sent whole. The digest only names bytes the device already has from this host over the channel, so it adds nothing an attacker on the relay could use. When the new answer differs and the host sent the one named by `have` on the same connection, a JSON object that changed a little comes as `{id, digest, patch}` instead: `patch.splice` names arrays and, for each, splices `{at, del, ins}` applied in order (`at` is the index in the new array), then `patch.set` replaces or adds whole fields and `patch.unset` removes them. The host keeps the last such answer for each method and params, up to 8 MiB a connection, and sends a patch only when it is under half the answer. `patch.check` is the digest of the new answer written in a form a browser can write again: object keys in code point order, no space, U+2028 and U+2029 escaped, `-0` kept. The device writes the patched answer that way and uses it only when the two agree; otherwise, or when it cannot apply the patch, it asks again without `have`. A git status of 10,000 changes that gains one change takes a few hundred bytes instead of 770 KB.
 
-A project folder may be one repository or hold several. Requests that name a checkout (`CheckoutParams`) also take `repo`: the path, relative to the project folder and with forward slashes, of the repository they act on, as `vcs.repos` lists it. Empty means the project folder's own repository. `checkout`, when given, must be a working tree of that repository; a working tree of a repository inside the project folder may also be named by its path alone, without `repo`. The host refuses with `not_found` a `repo` that is not a folder inside the project, reached through no link or junction, holding a `.git` folder of its own. The `vcs.changed` event names the repository with `repo`, and `vcs.repos` is sent with the project id when the set of repositories changes.
+A project folder may be one repository or hold several. Requests that name a checkout (`CheckoutParams`) also take `repo`: the path, relative to the project folder and with forward slashes, of the repository they act on, as `vcs.repos` lists it. Empty means the project folder's own repository. `checkout`, when given, must be a working tree of that repository; a working tree of a repository inside the project folder may also be named by its path alone, without `repo`. The host refuses with `not_found` a `repo` that is not a folder inside the project, reached through no link or junction, holding a `.git` folder of its own. Where the file system ignores case, a `repo` in another case names the same repository, and the host's answers and events name it as it is on disk. The `vcs.changed` event names the repository with `repo`, and `vcs.repos` is sent with the project id when the set of repositories changes or one of them has another branch checked out.
+
+`checkout` set to `scratch`, with no `repo`, names the project's scratch files: a folder the host keeps in its state directory, `scratch/<project id>`, made when first asked for and removed with a project that is no longer kept. The files methods and the language servers take it, with paths checked as in a checkout, and the rest of the state directory stays refused. Every other method refuses it with `invalid`. A Watch device reads no scratch files: the files methods and `lsp.status` refuse it the scratch checkout with `forbidden`, the files methods also refuse it the scratch folder reached through a project rooted above the state directory, and events about scratch files go to Owner connections only.
 
 A `vcs` method that writes the working tree, or makes a commit or a tag, first reads the repository's own git configuration. It is refused with `git`, naming the setting, when that configuration names a clean, smudge or process filter, an `include`, an LFS setting, a merge driver or a signing program. The notes below call this the write check.
 
@@ -251,6 +253,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
 | `projects.setPullMode` | Owner | Keeps `merge` or `rebase` as how the project pulls a branch that has moved on as well as fallen behind, or with none forgets it. Kept in the host's project list, never in the repository; `vcs.pull` with no `mode` uses it |
 | `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
+| `projects.setRerunOnSave` | Owner | Keeps whether the window runs the project's latest tests again when one of its files is saved. Kept in the host's project list |
 | `files.tree` | Watch | |
 | `files.read` | Watch | With `have`, the version the device holds, a file still at that version comes back as `same` and opens no stream |
 | `files.search` | Watch | Lines matching a query, as a stream of hits. `mask` is comma-separated globs, `!` to leave files out, at most 32 in 1000 bytes; past that it is refused with `invalid` |
@@ -278,13 +281,14 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `term.input` | Owner | |
 | `term.resize` | Owner | `by` names the window. The window that typed last sizes the terminal; the host keeps its name as `sizedBy` and sends `term.resized` to every window, and the others fit that size without sending one |
 | `term.close` | Owner | |
-| `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
-| `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Every change sends `runs.changed` with the project |
+| `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands or `env` values, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
+| `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Optional `envFile`, a path in the checkout, and `env`, at most 100 variables, each a name a shell can set and one line of value of at most 4000 bytes. Every change sends `runs.changed` with the project |
 | `runs.delete` | Owner | An id already gone is ignored |
-| `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
+| `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. The shell gets the configuration's environment: the variables of its `envFile`, read now (at most 64 KiB of NAME=value lines, as a .env file has them), then its `env`; a file that cannot be read or parsed refuses the run with `invalid`. `tests.start` and `debug.start` give the program the same environment. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
 | `runs.told` | Owner | The person has been told that the run configurations could not be read: `runs.list` stops giving `unreadable` |
-| `debug.start` | Owner | Debugs a run configuration whose command is `go run` or `go test`, as the window showed it, under Delve in a new terminal; one session a project, a new one ending the last (debug.md) |
-| `debug.startTest` | Owner | Debugs one test function of the package in a folder of the checkout, as `dlv test` with `-test.run '^Name$'` |
+| `debug.start` | Owner | Debugs a run configuration, as the window showed it, in a new terminal: `go run` or `go test` under Delve, and a `node`, `npm`, `npx`, `pnpm`, `yarn`, `tsx` or `ts-node` command under js-debug, refused with `unavailable` and how to install it when the host has no js-debug; one session a project, a new one ending the last (debug.md) |
+| `debug.startTest` | Owner | Debugs one test function of the package in `dir`, as `dlv test` with `-test.run '^Name$'`; or, with `id`, a node --test or vitest configuration, the test `name` (its suites' names first, at most 20 parts and 2000 bytes) of `file` under js-debug, as that configuration runs it with a name pattern for it alone |
+| `debug.adapters` | Owner | What the host found to debug with beyond Go: `jsDebug`, the command that starts js-debug, or `noJSDebug`, why it was not found. js-debug is the `debug.jsDebug` path of the settings, run under node for a `.js` file, or else `js-debug-adapter` on the PATH; nothing is downloaded |
 | `debug.stop` | Owner | Ends the session and its program |
 | `debug.continue` | Owner | Continues a stopped thread |
 | `debug.next` | Owner | Steps over |
@@ -292,10 +296,11 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `debug.stepOut` | Owner | Steps out |
 | `debug.pause` | Owner | Stops the running program where it is; in Go every goroutine stops, and the thread named, if any, is the one shown |
 | `debug.runTo` | Owner | Runs a stopped thread to a line, through a breakpoint set until the next stop |
-| `debug.threads` | Owner | The stopped program's threads, or goroutines, at most 1000 |
-| `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context, at most 1000 bytes; one that starts with `call` or `dlv` is refused with `invalid` |
+| `debug.threads` | Owner | The stopped program's threads, or goroutines, at most 1000; under js-debug, those of each of the program's processes |
+| `debug.evaluate` | Owner | A watch expression in a stopped frame, at most 1000 bytes, in the context where the adapter runs nothing of its own: `watch` for Delve, and `hover` for js-debug, where V8 refuses an expression with side effects; one that starts with `call` or `dlv` is refused with `invalid` |
 | `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
 | `debug.scopes` | Owner | A frame's scopes |
+| `debug.setVariable` | Owner | Sets a child, by `name`, of the scope or variable `ref` of the stopped program to `value`, which follows the rule for `debug.evaluate`; gives the variable as the adapter now has it |
 | `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
 | `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
 | `debug.breakpoints` | Owner | The project's breakpoints, by file, with those a running session could not place |
@@ -305,23 +310,29 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `tests.stop` | Owner | Ends a run and what it started |
 | `tests.status` | Owner | The project's latest run: at most 5000 packages, tests and subtests, and each package's folder in the checkout |
 | `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |
+| `tests.history` | Owner | The project's runs that ended since the host started, newest first, at most 20: each run's summary, configuration, start time, how long it took in milliseconds, the tests that failed (at most 100, with `moreFailed`) and its 5 slowest tests |
 | `tests.coverage` | Owner | The coverage of the project's latest run, once it has ended: for at most 5000 files their statement counts and lines as covered, partly covered or missed, at most 200,000 spans of lines in all, from a report of at most 32 MiB |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
 | `sessions.resume` | Owner | |
 | `sessions.listEarlier` | Owner | |
+| `sessions.transcript` | Owner | A conversation as Markdown on a stream, with a file name: what you and Claude said, and the tools Claude used; at most 8 MB |
+| `sessions.search` | Owner | Searches what was said in the project's 200 newest conversations, case aside; up to 50 matches, newest first, 3 lines each |
 | `sessions.rename` | Owner | |
+| `sessions.queue` | Owner | The host types the prompt, as a paste and Enter, once Claude waits at its prompt; empty text takes it away; kept across restarts, and dropped if the session starts another conversation |
+| `sessions.pin` | Owner | Pinned sessions are listed first, on every device; kept across restarts |
 | `sessions.restart` | Owner | |
 | `sessions.end` | Owner | |
 | `sessions.attachImage` | Owner | |
 | `sessions.stats` | Watch | |
 | `requests.list` | Watch | |
 | `requests.answer` | Owner | |
-| `vcs.repos` | Watch | The repositories of the project: the folder itself when it is in one, otherwise each folder up to three levels down that holds a `.git` folder, with its `path` and current `branch`. Hidden folders, package and build folders such as `node_modules` and `vendor`, linked worktrees, submodules and links are not looked in. At most 200, read again every 15 seconds |
+| `vcs.repos` | Watch | The repositories of the project: the folder itself when it is in one, otherwise each folder up to three levels down that holds a `.git` folder, with its `path` and current `branch`. Hidden folders, package and build folders such as `node_modules` and `vendor`, linked worktrees, submodules and links are not looked in. At most 200, read again every 15 seconds; a folder with none is read again less often, up to every 4 minutes, until one is found |
 | `vcs.status` | Watch | `ahead` and `behind` against the branch's upstream. A branch with no upstream that a push would publish has `newBranch`, and `ahead` counts its commits the remote does not have, as `vcs.pushPlan` does |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
 | `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so. `author` and `text` keep commits whose author or message holds them, as plain text in any case: one line of at most 200 bytes each. A `path` that is a folder is not followed through renames |
+| `vcs.compareBranches` | Watch | The commits in `a` that `b` does not have (`onlyA`) and those in `b` that `a` does not have (`onlyB`), newest first, at most 500 of each, with `moreA` and `moreB` when a side has more. In a folder of a repository, only the commits that changed it. Each of `a` and `b` is a branch, tag or commit id |
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
 | `vcs.worktreeDiff` | Watch | The tracked files under the checkout that differ between `ref` (a branch, tag or commit, at most 255 bytes, no control characters) and the working tree, with `commit` the id it named. Untracked files are not listed. At most 2000 files, with `truncated` past that |
 | `vcs.branchSummary` | Watch | What the checkout's branch holds that the project's own checkout does not: `total` commits, the newest 20 of them in `commits` (with `session` as in `vcs.log`), and each file the branch changed since it left, with lines `added` and `removed`, or `binary`. At most 200 files, with `filesCut` past that. The project's own checkout has none |
@@ -353,6 +364,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.resolve` | Owner | |
 | `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told), or ends a bisect, going back to where it started. That start point is read from git's file and must be a branch that exists or a commit; otherwise the end is refused with `conflict` |
 | `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts`. Refused with `conflict` when git's saved todo list has an `exec` line the host did not write, or the saved merge strategy is not one of git's own, and always for a bisect, which goes on by marking commits |
+| `vcs.skip` | Owner | Leaves out the commit a rebase, cherry-pick or revert stopped at and goes on, which may stop again with `conflicts`; refused for a merge or a bisect, and as `vcs.continue` is for a todo list it did not write. `vcs.status` says where it stopped in `progress` |
 | `vcs.bisect` | Owner | The bisect under way: the commit checked out (`current`), `bad`, `good` and `skipped`, how many commits are `remaining`, and once found `firstBad`. `terms` holds the words for bad and good when the bisect uses others; it is read from git's own files, shown and never replayed |
 | `vcs.bisectStart` | Owner | Starts a bisect between `bad` (HEAD when empty) and `good`, each resolved to a commit first, `good` before `bad`, and checks out the first commit to test. Refused while another operation is under way |
 | `vcs.bisectMark` | Owner | Marks the commit checked out `good`, `bad` or `skip`, and git checks out the next. Refused when no bisect is under way, when it has found the first bad commit, or when it uses its own terms. A command is never run to mark commits (no `bisect run`) |
@@ -364,16 +376,22 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.tagPush` | Owner | Sends a local tag to the remote a push of the branch goes to, named in full so a branch of the same name is not touched |
 | `vcs.tagDelete` | Owner | Deletes the local tag; with `remote`, deletes it on the remote first |
 | `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused. Answers with the commit it was at, in full and short, which also goes in the audit log |
-| `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
-| `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |
+| `vcs.cherryPick` | Owner | `commits`, 1 to 100, none a merge, applied oldest first; of several, one already applied is passed over. Stops with `conflicts`, to go on with `vcs.continue` (or `vcs.commit` for one) once resolved |
+| `vcs.revertCommit` | Owner | A new commit for each of `commits` that undoes it, the newest first, none a merge. Stops with `conflicts` as `vcs.cherryPick` does |
 | `vcs.rebase` | Owner | Interactive: every commit after `onto`, reordered, reworded, squashed, fixed up or dropped. Stops with `conflicts` as `vcs.integrate` does. Refused with `conflict` and detail `rewrite` for commits on the upstream until `rewrite` is set |
-| `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
+| `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds: `soft` or `mixed` leave the working tree, `hard` makes the files the commit's, after the host keeps each file it changes. Refused when HEAD is not `expectedHead` |
+| `vcs.resetPreview` | Owner | What a reset to the commit takes away: the commits that leave the branch, how many of them no other branch, tag or remote branch holds, and the files with uncommitted changes (the first 20, and the count). Refused as `vcs.reset` is |
 | `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. A rebase is refused with `conflict` while the checkout has uncommitted changes, whatever `rebase.autoStash` says. Stops with `conflicts` |
 | `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
 | `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too, or with `paths` (at most 1000, each inside the checkout) only those files' changes. Refused with `conflict` when there is nothing to stash |
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
 | `vcs.stashBranch` | Owner | Makes branch `name` at the commit stash `id` was made on, checks it out and applies the stash there, dropping it if it applied. Local history keeps the files it may write over |
 | `vcs.stashDrop` | Owner | |
+| `vcs.shelves` | Owner | The shelves of the checkout's repository, newest first, at most 200. The host keeps them in its state directory, `shelf/<project id>/<repository>/`, named by the repository's main working tree, so its worktrees share them and each repository of a folder of them has its own. A project no longer kept takes its shelves with it |
+| `vcs.shelve` | Owner | Puts whole files `paths`, untracked text files too, as they differ from the last commit, and `hunks` of other files' unstaged diffs, each named as `vcs.hunk` names one and refused with `conflict` when its `version` is old, on a shelf called `name` (one line, at most 200 bytes), then reverts them. At most 1000 files and hunks and 16 MiB of patch. The shelf is saved before anything is reverted. Local history keeps each file first |
+| `vcs.unshelve` | Owner | Applies a shelf to the working tree; when it applies as it is, the shelf is dropped. Otherwise git merges it three ways, marking conflicts in the files, and `failed` names the files that did not apply cleanly; the shelf is kept. Local history keeps each file first |
+| `vcs.shelfDiff` | Owner | A shelf's patch as a `DiffResult` |
+| `vcs.shelfDrop` | Owner | |
 | `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
 | `review.editComment` | Owner | |
@@ -396,7 +414,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `lsp.moved` | Owner | Tells the running servers that `path` moved to `to` |
 | `lsp.signatureHelp` | Owner | |
 | `lsp.inlayHints` | Owner | |
-| `lsp.completion` | Owner | |
+| `lsp.completion` | Owner | Items carry documentation up to 1000 bytes each, 64 KiB in all. From a server that resolves items, one without documentation has `resolve`, and the list a number, `list` |
+| `lsp.completionDoc` | Owner | The documentation and detail of item `item` of completion list `list`, asked of the server, cut as `lsp.completion` cuts them; empty for an item of a list that is no longer the last |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
 | `lsp.selectionRanges` | Owner | The pieces of code around a place, the smallest first, each holding the one before: what Extend selection steps through |
@@ -442,7 +461,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account, with `qr`, the code as a QR code, for a phone to carry it. Only at this computer |
 | `remote.deleteAccount` | Owner | Deletes the relay account with every desktop on it, this computer included, when `confirm` is `"delete"` (`invalid` otherwise). A running subscription is refused with `conflict` before anything is disconnected: deleting the account does not cancel it, so it is cancelled from Billing first and the account can be deleted once the period paid for has ended. Once the relay has deleted it, this computer's credential is deleted, remote access turns off and devices are disconnected; a refusal leaves everything as it was. Paired devices are kept. Only at this computer, so a lost or stolen device cannot delete the account. The CLI is `flockdeck remote delete-account` |
 | `settings.get` | Owner | |
-| `settings.set` | Owner | |
+| `settings.set` | Owner | `debug.jsDebug` is empty, or a whole path of at most 1024 bytes without control characters |
 | `settings.setModel` | Owner | |
 | `templates.list` | Owner | The person's live templates, kept on the host in templates.json, never read from a repository. The `templates.changed` event carries nothing, so Watch connections learn nothing of them |
 | `templates.set` | Owner | Replaces them: at most 200, each an abbreviation of at most 30 letters, digits or `_`, for Go, TypeScript, Python or every language, and a body of at most 4096 bytes of plain text |
@@ -460,6 +479,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `host.setAutostart` | Owner | Turning it on works only from the host's own computer; turning it off works from any owner |
 | `host.logs` | Owner | |
 | `host.logsDownload` | Owner | |
+| `host.doctor` | Owner | Checks the host's computer, as `flockdeck doctor` does: Claude Code, git, the host, start at sign-in, the relay, language servers, disk space, updates and each project's folder. The report holds no secret, token or account email |
+| `app.whatsNew` | Watch | The release the host runs, as `1.0.14`, and its notes as Markdown, built into the host from `docs/releases`. Both are empty for a development build |
 
 ## 5. Pairing
 
@@ -567,10 +588,10 @@ A device can also pair through the relay account's verified email address, with 
 2. Opened on that device, the page sends the link code with the binding secret. The relay answers with the account's connected hosts that have the setting on.
 3. For each host, the device makes a new identity (section 3) and asks the relay for a tunnel, stating its identity's fingerprint. The relay sends the host `open` with `emailPair` and that fingerprint (8.2).
 4. The host takes only `flockdeck-pair/1` on that tunnel, and only from a certificate and Ed25519 key whose fingerprint is the stated one, refused otherwise with the reason `stated_key`. The device takes the host's keys from the handshake; there is no link fingerprint to check them against.
-5. The device sends `{"pair":{"name":"…","passkey":{…}}}`, with no secret. With the setting on, the host stores the device verified, as Watch, with `addedBy` and `verifiedBy` `email`, records a notice of kind `email` and an audit line, registers its route, and replies `pending` with the route and then `verified` (5.2 steps 7 and 10). With the setting off it closes the connection and stores nothing.
+5. The device sends `{"pair":{"name":"…","passkey":{…}}}`, with no secret. With the setting on, the host stores the device verified, as Watch, with `addedBy` and `verifiedBy` `email`, records a notice of kind `email` and an audit line, registers its route, and replies `pending` with the route and then `verified` (5.2 steps 7 and 10). With the setting off it closes the connection and stores nothing. With a full device list it replies `{"refused":{"reason":"full"}}` and closes, and the device says "This desktop has the most devices it can pair. Remove one in Settings > Devices on the desktop, then ask for a new link."
 6. The device pins the host's keys, shows the safety code (5.3) and says "A device paired by email joins as Watch. To confirm it, compare the safety code shown here with the one in Settings > Devices on the desktop. To give it full control, make it an Owner at the computer." The host lists the device as added by email, with the same code.
 
-A device that already has a pin for a host closes that connection after the handshake, before step 5, and keeps its pin. The binding secret is kept, sealed, beside the device's keys (section 3), so the link opens in any tab of the browser that asked for it. Asking again replaces it.
+A device that already has a pin for a host first sends `{"listed":"<fingerprint>"}`, the fingerprint of the key it pinned there. The host answers `{"listed":true}` and closes while a device with that key is listed, and the device keeps its pin. On `{"listed":false}` the pin is dead (the device was revoked), so the device goes on to step 5 and its new pin replaces the old one. A host that does not know the question closes the connection, and the device keeps its pin. The answer tells the device nothing it would not see once paired as Watch. The binding secret is kept, sealed, beside the device's keys (section 3), so the link opens in any tab of the browser that asked for it. Asking again keeps it, so every link still in flight opens on that device.
 
 What this rests on. A link pairing carries the host's fingerprint from the host, so the device checks whom it reached, and the owner's comparison of codes is what admits the device. Pairing by email has neither: the relay states the device's key to the host, and the device takes the host's key from a connection the relay joins. So with the setting on, a relay that did not follow this protocol could pair a key of its own as a Watch device, or stand between a device and the host it pairs with, until the safety codes are compared. Comparing the safety code on the device with the one the host lists for it gives the same assurance as a link pairing. A host with the setting off takes no device this way, and the rest of this specification applies unchanged to a device paired by email once it is paired: it connects on `flockdeck/1` with its pinned keys, and is revoked, renamed or listed as any other.
 
@@ -723,6 +744,8 @@ What the relay says is advice. `routeId` and `pair` do not decide anything on th
 | `GET /pair` (WebSocket) | device | First message, text: `{"rendezvous":"…"}` |
 
 The relay consumes a rendezvous on its first use. If the host is connected it sends `open` with `pair`, and the device socket gets `{"type":"ready"}` once the host has dialled. Unknown, used and expired are the same answer (close 4004).
+
+The relay keeps the rendezvous in memory only. While a link is open, the host opens its rendezvous again on each control connection, with `ttlSeconds` set to what is left of the link's time, so a link given out before a relay restart still works after it.
 
 Pairing by email (5.7) uses two more device sockets. Each takes one text message.
 

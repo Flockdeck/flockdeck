@@ -4,11 +4,12 @@ import { useMemo, useState } from "preact/hooks";
 import { Fragment } from "preact";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
 import { Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
-import { Loading, ToolHeader } from "../app/bits.tsx";
+import { Loading } from "../app/bits.tsx";
+import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
-import { branchFiles, fileStatText, mergeChecksText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
+import { branchFiles, fileStatText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
 import { MaxReviewFiles, type ReviewFile } from "../../../proto/ts/proto.ts";
 import type { Hunk } from "./undo.ts";
 import { useChecks, useMerge } from "./use.ts";
@@ -17,6 +18,8 @@ import type { DiffLineAt } from "./draftComments.ts";
 import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
 import { visible } from "../app/text.ts";
+import { diffMove, focusAgainst, stepFrom } from "./keys.ts";
+import { isMac } from "../app/ctx.ts";
 import { shortId } from "../gitlog/model.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
@@ -164,14 +167,14 @@ function ReviewFileView(p: {
   const hunks = useMemo(() => (f ? hunksOf(f) : []), [f]);
   return (
     <section>
-      <div class="diff-hunk diff-file-head">
+      <div class="diff-hunk diff-file-head" tabIndex={-1}>
         <span class="grow">{rf.from ? `${visible(rf.from)} → ${visible(rf.path)}` : visible(rf.path)}</span>
         <span class="muted diff-file-stat">{fileStatText(rf)}</span>
         {p.viewed && <Checkbox label="Viewed" name={`${visible(rf.path)} viewed`} checked={p.viewed.on} onChange={p.viewed.set} />}
       </div>
-      {rf.cut && (
+      {(rf.cut || rf.generated) && (
         <div class="review-cut">
-          <span class="muted">Too large to show here.</span>
+          <span class="muted">{rf.generated ? "Generated file, not shown." : "Too large to show here."}</span>
           {rf.rel && (
             <Button small variant="link" onClick={() => open({ kind: "compareRef", path: rf.rel!, checkout: p.checkout, ref: p.compareWith })}>
               Open it in Compare
@@ -195,8 +198,9 @@ function ReviewFileView(p: {
                   </Button>
                 </div>
               )}
-              <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`}>
-                {commenting ? <LineNumber at={at} /> : <span class="diff-num">{l.line}</span>}
+              <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`} data-hunk={i === 0 || f.lines[i - 1] === null ? "" : undefined} tabIndex={-1}>
+                {/* One Tab stop for each change: the arrow keys go between its lines. */}
+                {commenting ? <LineNumber at={at} tabbable={i === 0 || f.lines[i - 1] === null} /> : <span class="diff-num">{l.line}</span>}
                 <span class="diff-sign">{l.sign === "-" ? "−" : l.sign}</span>
                 <span class="diff-text">{l.text}</span>
               </div>
@@ -206,6 +210,36 @@ function ReviewFileView(p: {
         })}
     </section>
   );
+}
+
+/** Where the focus is against el: inside it, or before or after it in the page. */
+/** A line takes the focus on its number, which comments, where it has one. */
+const focusLine = (line: Element | undefined) => {
+  const el = (line?.querySelector<HTMLElement>("button.is-commentable") ?? line) as HTMLElement | undefined;
+  el?.focus();
+  el?.scrollIntoView?.({ block: "nearest" });
+};
+
+/** The diff's keys, from anywhere in it but a field being typed in. */
+function moveInDiff(e: KeyboardEvent) {
+  const target = e.target as HTMLElement;
+  if (target.closest("textarea, input, select")) return;
+  const rows = e.currentTarget as HTMLElement;
+  const line = target.closest(".branch-line");
+  const move = diffMove(e, isMac(), !!line);
+  if (!move) return;
+  e.preventDefault();
+  if (move.to === "line") {
+    const lines = [...(line!.closest("section")?.querySelectorAll(".branch-line") ?? [])];
+    return focusLine(lines[lines.indexOf(line!) + move.step]);
+  }
+  const targets = [...rows.querySelectorAll<HTMLElement>(move.to === "change" ? ".branch-line[data-hunk]" : ".diff-file-head")];
+  const to = stepFrom(targets, focusAgainst, move.step);
+  if (move.to === "change") focusLine(to);
+  else if (to) {
+    to.focus();
+    to.scrollIntoView?.({ block: "start" });
+  }
 }
 
 /** The branch against what it merges into. */
@@ -250,7 +284,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
             {files.filter((f) => isViewed(viewed, f)).length} of {files.length} files viewed
           </div>
         )}
-        <div class="diff-rows">
+        <div class="diff-rows" onKeyDown={moveInDiff}>
           {selfMerge(merge) ? (
             <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>
           ) : (
@@ -306,7 +340,6 @@ export function MergeTab({ checkout }: { checkout: string }) {
   const app = useApp();
   useAppPick("conn");
   const { value: merge, error } = useMerge(checkout);
-  const { value: checks } = useChecks(checkout);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
   if (selfMerge(merge)) return <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>;
@@ -322,12 +355,12 @@ export function MergeTab({ checkout }: { checkout: string }) {
         <dd>
           {merge.files}, +{merge.added} −{merge.removed}
         </dd>
-        <dt>Checks</dt>
-        <dd>{checks ? mergeChecksText(checks, merge.commit) : "..."}</dd>
         <dt>Confirmed by</dt>
         <dd>you, at {remote ? "this device" : "this computer"}</dd>
       </dl>
-      <p class="muted">You confirm the exact commit before it merges.</p>
+      <p class="muted">You confirm the exact commit before it merges. {isMac() ? "Cmd+Enter" : "Ctrl+Enter"} opens the confirmation.</p>
+      {/* Where Merge... in a session's menu leads: the merge itself is here too. */}
+      <MergeCard checkout={checkout} mergeKey />
     </div>
   );
 }

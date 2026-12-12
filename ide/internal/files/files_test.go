@@ -320,11 +320,14 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 	if _, err := p.SetFormatOnSave(a.ID, true); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := p.SetRerunOnSave(a.ID, true); err != nil {
+		t.Fatal(err)
+	}
 	p, err = OpenProjects(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID || p.PullMode(a.ID) != proto.PullRebase || !l[0].FormatOnSave {
+	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID || p.PullMode(a.ID) != proto.PullRebase || !l[0].FormatOnSave || !l[0].RerunOnSave {
 		t.Fatalf("after restart: %+v", l)
 	}
 	if _, err := p.SetPullMode(a.ID, ""); err != nil || p.PullMode(a.ID) != "" {
@@ -442,6 +445,31 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 	names, err := Names(context.Background(), dir)
 	if err != nil || !slices.Equal(names.Paths, []string{".gitignore", "bin", "src/a.txt"}) {
 		t.Errorf("names %v %v", names.Paths, err)
+	}
+}
+
+// A search reads the next files while it looks at one. Its hits still come
+// in the order of the files, and a search cancelled ends with its error.
+func TestSearchHitsKeepTheOrderOfTheFiles(t *testing.T) {
+	dir := t.TempDir()
+	var want []string
+	for i := range 3 * readAhead {
+		name := fmt.Sprintf("f%02d.txt", i)
+		put(t, dir, name, "hay\nneedle\n")
+		want = append(want, name+":2:1")
+	}
+	put(t, dir, "bin.dat", "needle\x00")
+	var out bytes.Buffer
+	if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := hits(t, out.Bytes()); !slices.Equal(got, want) {
+		t.Fatalf("hits %v, want %v", got, want)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Search(ctx, dir, Query{Text: "needle"}, io.Discard); err == nil {
+		t.Fatal("a cancelled search ended without its error")
 	}
 }
 
@@ -922,5 +950,23 @@ func TestAPollDoesNotReportAProjectClosedMeanwhile(t *testing.T) {
 	finish()
 	if len(got) != 0 {
 		t.Errorf("reported %v", got)
+	}
+}
+
+// What the watcher reports reaches those it was asked to tell too, such as
+// the language servers, after the clients.
+func TestTheWatcherTellsItsOtherListeners(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.go", "a")
+	var order []string
+	w := NewWatcher(func(e proto.FilesChanged) { order = append(order, "clients "+strings.Join(e.Paths, ",")) })
+	w.Also(func(e proto.FilesChanged) { order = append(order, "servers "+strings.Join(e.Paths, ",")) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Poll()
+	put(t, dir, "a.go", "changed")
+	w.Poll()
+	if want := []string{"clients a.go", "servers a.go"}; !slices.Equal(order, want) {
+		t.Fatalf("told %v, want %v", order, want)
 	}
 }

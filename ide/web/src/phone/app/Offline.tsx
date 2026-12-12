@@ -1,37 +1,51 @@
-import { useContext, useRef } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { retryHelps, unreachableText } from "../../devices/model.ts";
-import { RemoteContext } from "../../devices/Remote.tsx";
+import { ForgetMachine, RemoteContext } from "../../devices/Remote.tsx";
 
 /** A remote window can always go back to its machines, whatever this one does. */
 function Elsewhere() {
   const remote = useContext(RemoteContext);
+  const app = useApp();
   if (!remote) return null;
   return (
     <>
-      {remote.trouble === "refused" && (
-        <Button variant="danger" onClick={() => remote.forget()}>
-          Forget this machine
-        </Button>
-      )}
       <Button onClick={() => remote.leave()}>Choose another machine</Button>
+      <ForgetMachine machine={app.machine} trouble={remote.trouble} forget={remote.forget} />
     </>
   );
 }
 
-export function Connecting() {
+/** How long a first connection takes before the page says more, in milliseconds. */
+export const slowMs = 10_000;
+
+/** slow: how long before it says more, slowMs unless given. */
+export function Connecting({ slow: after = slowMs }: { slow?: number }) {
   const app = useApp();
   useAppPick("conn");
+  // A first connection over the relay can take a while; past slowMs the page
+  // says what to check and offers to try again now.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), after);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div class="phone-page" role="status">
       <b>Connecting to {app.machine}...</b>
+      {slow && <p class="muted">This is taking longer than usual. Check that Flockdeck is running on {app.machine} and that it is online.</p>}
+      {slow && <Button onClick={() => app.transport.retryNow()}>Retry</Button>}
       <Elsewhere />
     </div>
   );
 }
 
-export function Unreachable() {
+/**
+ * The machine cannot be reached. over: the page had connected, so this is a
+ * band above the screen it was on, which stays, rather than a page of its own.
+ */
+export function Unreachable({ over }: { over?: boolean }) {
   const app = useApp();
   const { conn } = useAppPick("conn");
   const trouble = useContext(RemoteContext)?.trouble;
@@ -40,9 +54,9 @@ export function Unreachable() {
   const trying = conn.status === "connecting";
   const [title, text] = unreachableText(app.machine, seen.current, trouble);
   return (
-    <div class="phone-page phone-lost" role="alert">
+    <div class={over ? "phone-lost is-over" : "phone-page phone-lost"} role="alert">
       <h2>{title}</h2>
-      <p class="muted">{text}</p>
+      <p class="muted">{over ? `${text} What is on screen is as it was when the connection dropped.` : text}</p>
       {trouble === "version" && (
         <Button variant="primary" onClick={() => location.reload()}>
           Reload

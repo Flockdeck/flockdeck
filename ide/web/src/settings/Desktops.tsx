@@ -1,11 +1,12 @@
 // The desktops on the relay account, and the join code that adds one.
+import { Loading } from "../app/bits.tsx";
 import { useRef, useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
-import { Button, ErrorText, Placeholder } from "../controls/index.ts";
+import { Button, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { refocusWhenGone } from "../controls/opener.ts";
+import { whenGone } from "../controls/opener.ts";
 import { sentence } from "../app/text.ts";
 import { QRCode } from "../devices/QRCode.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
@@ -70,7 +71,9 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
     void removing.run(async () => {
       await app.transport.call("remote.removeDesktop", { id: d.id });
       desktops.set((l) => (l ?? []).filter((x) => x.id !== d.id));
-      if (row) refocusWhenGone(row, near);
+      // Said here, it wins over the dialog's own guess of a control nearby,
+      // which can be the next field on the page rather than the next row.
+      if (row) whenGone(row, () => near?.isConnected && near.focus());
       onChanged();
     });
   };
@@ -85,7 +88,7 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
         <Button onClick={() => void desktops.again()}>Retry</Button>
       </>
     );
-  else if (!list) body = <Placeholder>Loading...</Placeholder>;
+  else if (!list) body = <Loading text="Loading..." />;
   else
     body = (
       <>
@@ -103,7 +106,7 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
                 disabled={app.readOnly || busy}
                 onClick={() => setAsking(d)}
               >
-                Remove
+                Remove...
               </Button>
             </li>
           ))}
