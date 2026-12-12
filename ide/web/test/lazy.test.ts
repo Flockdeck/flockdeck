@@ -76,18 +76,18 @@ test("the remote client's code that fails to load after an update says to reload
   assert.ok(reloads === 1);
 });
 
-test("the remote client's code that fails to load otherwise says so, and Try again loads it again", async () => {
+test("the remote client's code that fails to load otherwise says so, and Try again reloads the page", async () => {
+  // A browser may keep a failed import, so loading it again in the same page can fail again.
   const root = document.createElement("div");
   let tries = 0;
-  const load = async () => {
-    if (++tries === 1) throw new Error("offline");
-    root.textContent = "started";
-  };
-  await bootRemote(root, load, async () => false, () => {});
+  let reloads = 0;
+  await bootRemote(root, async () => {
+    tries++;
+    throw new Error("offline");
+  }, async () => false, () => reloads++);
   assert.match(root.textContent!, /^This page did not load\. Check that this device is online, then try again\./);
   button(root, "Try again").click();
-  await until(() => root.textContent === "started");
-  assert.ok(tries === 2);
+  assert.ok(reloads === 1 && tries === 1);
 });
 
 test("once loaded, the next view of its kind shows at once", { timeout: 20000 }, async (t) => {

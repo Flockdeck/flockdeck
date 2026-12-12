@@ -5,8 +5,9 @@ import { pageUpdated } from "../app/updated.ts";
 
 /**
  * Runs load, which loads the remote client and shows it. If that fails,
- * root says why and offers the one thing that helps: Reload when Flockdeck
- * was updated since the page opened, or Try again, which runs load again.
+ * root says why and offers Reload when Flockdeck was updated since the page
+ * opened, or Try again otherwise. Both reload the page: a browser may keep a
+ * failed import, so importing again in the same page can fail again.
  */
 export async function bootRemote(
   root: HTMLElement,
@@ -27,15 +28,11 @@ export async function bootRemote(
     if (old) {
       text.textContent = "Flockdeck was updated since this page opened. Reload the page to continue.";
       action.textContent = "Reload";
-      action.onclick = reload;
     } else {
       text.textContent = "This page did not load. Check that this device is online, then try again.";
       action.textContent = "Try again";
-      action.onclick = () => {
-        root.textContent = "Loading...";
-        void bootRemote(root, load, updated, reload);
-      };
     }
+    action.onclick = reload;
     root.replaceChildren(text, action);
   }
 }
