@@ -128,11 +128,15 @@
   gap: 4px;
   margin: 8px 0 12px;
 }
+.remote-other,
 .remote-email,
 .remote-email-desktop {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.remote-other > summary {
+  cursor: pointer;
 }
 .remote-email-desktop h2 {
   margin: 0;

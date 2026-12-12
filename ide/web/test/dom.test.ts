@@ -459,6 +459,16 @@ test("the remote page with no link says what it is for, how to pair from Setting
   assert.equal(hint.length, 1, "the Home Screen is mentioned once");
   assert.ok(hint[0].classList.contains("phone-only"), "and only on a phone");
   assert.ok(button(none.root, "Pair this device"));
+  // Scanning is the one path shown; a pasted link and email wait under Other ways to pair.
+  const other = none.root.querySelector<HTMLDetailsElement>("details.remote-other")!;
+  assert.equal(other.open, false);
+  assert.equal(other.querySelector("summary")!.textContent, "Other ways to pair");
+  assert.ok(other.contains(button(none.root, "Pair this device")) && other.contains(button(none.root, "Email me a link")));
+  assert.equal(none.root.querySelectorAll(".btn-primary").length, 0, "nothing on the page competes with scanning");
+  const bad = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks("pair=broken") }));
+  t.after(() => bad.unmount());
+  await until(() => bad.root.textContent!.includes("That pairing link is incomplete"));
+  assert.equal(bad.root.querySelector<HTMLDetailsElement>("details.remote-other")!.open, true, "a bad link opens the other ways");
 
   const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined) }));
   t.after(() => one.unmount());

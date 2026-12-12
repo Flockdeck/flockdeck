@@ -149,27 +149,19 @@ func (s stuck) Run(context.Context) []proto.DoctorCheck {
 	return nil
 }
 
-// answered tells when a check has answered.
-type answered struct {
-	Check
-	done chan struct{}
-}
-
-func (a answered) Run(ctx context.Context) []proto.DoctorCheck {
-	defer close(a.done)
-	return a.Check.Run(ctx)
-}
-
 func TestACheckThatDoesNotAnswerIsReportedAndTheRestKeepTheirOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := stuck{released: make(chan struct{})}
 	defer close(s.released)
-	git := answered{Git{fakeGit{version: "2.47.1"}}, make(chan struct{})}
-	login := answered{StartAtSignIn{fakeLoginItem{on: true}}, make(chan struct{})}
+	git := Git{fakeGit{version: "2.47.1"}}
+	login := StartAtSignIn{fakeLoginItem{on: true}}
+	// Time runs out once the two quick checks have handed over their lines:
+	// waiting only for their Run to return would race the hand-over.
+	handed := make(chan int, 3)
 	done := make(chan []proto.DoctorCheck)
-	go func() { done <- Run(ctx, []Check{git, s, login}) }()
-	<-git.done
-	<-login.done
+	go func() { done <- run(ctx, []Check{git, s, login}, func(i int) { handed <- i }) }()
+	<-handed
+	<-handed
 	cancel()
 	lines := <-done
 	expect(t, lines, []line{{proto.DoctorOK, "2.47.1"}, {proto.DoctorWarn, "did not answer"}, {proto.DoctorOK, "on"}})
