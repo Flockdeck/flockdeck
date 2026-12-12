@@ -45,10 +45,11 @@ func (m *Manager) Stop() {
 
 // StartAgain starts the sessions that were running when the last host
 // stopped, each resuming its conversation, so that a helper comes back as it
-// was and its parent can still message it. They start one at
-// a time: the next once the last has sent its first hook, or has ended, or
-// after m.again. Without a Claude Code to run, or once the host is stopping,
-// it starts no more, and those not started stay saved for the next host.
+// was and its parent can still message it. They start one at a time: the
+// next once the last has sent its first hook, shows a question before it
+// starts, or has ended, or after m.again. Without a Claude Code to run, or
+// once the host is stopping, it starts no more, and those not started stay
+// saved for the next host.
 func (m *Manager) StartAgain(ctx context.Context) {
 	for _, id := range m.toStartAgain() {
 		if ctx.Err() != nil {
@@ -166,10 +167,16 @@ func (m *Manager) ForgetProject(projectID string) {
 	m.save()
 }
 
-// begin says the launch has sent a hook, so it has started.
+// begin says the launch has started, or is held at a question. It closes
+// begun once and keeps it, so that StartAgain, which reads it after the start,
+// finds it closed.
 func (s *session) begin() {
-	if s.begun != nil {
+	if s.begun == nil {
+		return
+	}
+	select {
+	case <-s.begun:
+	default:
 		close(s.begun)
-		s.begun = nil
 	}
 }

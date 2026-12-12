@@ -439,3 +439,46 @@ func TestAPromptNotYetTakenIsGivenAgainAfterARestart(t *testing.T) {
 		})
 	}
 }
+
+// A session held at a question before it starts, the folder trust question
+// say, does not hold up the next one: the user answers it in their own time.
+func TestStartAgainMovesOnFromASessionHeldAtAQuestion(t *testing.T) {
+	f := newFixture(t)
+	a, b := f.start(t, proto.SessionStartParams{Name: "a"}), f.start(t, proto.SessionStartParams{Name: "b"})
+	f.Stop()
+	again, _ := f.reopen(t)
+	screens := &screenTerms{}
+	again.o.Terminals = screens
+	again.again = time.Hour
+	finish := runAgain(again)
+	waitFor(t, "a to start", func() bool { return sessionOf(t, again, a.ID).State == proto.StateStarting })
+	screens.started[0].out <- []byte("Quick safety check: Is this a project you created or one you trust?\r\n❯ 1. Yes, I trust this folder")
+	waitFor(t, "b to start", func() bool { return sessionOf(t, again, b.ID).State == proto.StateStarting })
+	started(t, again, b.ID)
+	finish(t)
+}
+
+// A launch whose first hook comes before StartAgain looks for it, as StartAgain
+// takes the lock again after the start, does not hold up the next session.
+func TestAHookBeforeStartAgainLooksDoesNotHoldItUp(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	f.Stop()
+	again, _ := f.reopen(t)
+	x, old, err := again.claim(s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := again.restart(context.Background(), x, old, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	started(t, again, s.ID)
+	again.mu.Lock()
+	begun := x.begun
+	again.mu.Unlock()
+	select {
+	case <-begun:
+	default:
+		t.Error("the launch has begun, but what StartAgain waits on is not closed")
+	}
+}

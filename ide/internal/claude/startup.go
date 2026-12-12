@@ -63,6 +63,7 @@ func (m *Manager) heldAtStartup(s *session, launchID string) {
 		return
 	}
 	s.wait(proto.WaitStartup, "")
+	s.begin()
 	m.tell(s)
 	m.changed(s)
 }

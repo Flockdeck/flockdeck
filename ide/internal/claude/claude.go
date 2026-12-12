@@ -132,7 +132,9 @@ type session struct {
 	// resume says the session had a process when the last host stopped, and
 	// is to be started again.
 	resume bool
-	// begun is closed by the first hook of the launch, once it has started.
+	// begun is closed once the launch has started, by its first hook, or is
+	// held at a question it shows before then, which the user answers in
+	// their own time. It stays closed for the rest of the launch.
 	begun chan struct{}
 	// exitedAt is when watch saw the process end; zero while it runs.
 	exitedAt time.Time
