@@ -1393,7 +1393,8 @@ export class FakeHost {
           this.merging = "Merge branch '" + this.merge.branch + "'";
           return { conflicts: this.#stop(p.projectId) };
         }
-        return { commit: "9b01e44" };
+        if (p.fastForward && !this.merge.fastForward) throw new HostError("conflict", `${this.merge.into} has moved on since the branch started`);
+        return { commit: p.fastForward ? this.merge.commit : "9b01e44" };
       case "vcs.abort":
         this.merging = undefined;
         this.operation = undefined;

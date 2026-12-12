@@ -52,6 +52,13 @@ Editor and changes:
 - Completion fetches an item's documentation when you choose it, from
   language servers that send it on request.
 
+Helpers and worktrees:
+
+- The merge dialog offers Fast-forward next to Merge when the project's
+  branch has not moved since the branch started, which takes the branch's
+  commits in as they are, with no merge commit. Its History line says which
+  of the two the merge can be.
+
 Desktop app:
 
 - The desktop app has a tray icon (the menu bar on a Mac). It shows the

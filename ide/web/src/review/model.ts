@@ -154,7 +154,7 @@ export const fileStatText = (f: FileStat) => (f.binary ? "binary" : `+${f.added}
 
 /** The merge table: exactly what will be merged, and from where. */
 export function mergeFacts(
-  m: { commit: string; subject: string; into: string; intoCommit: string },
+  m: { commit: string; subject: string; into: string; intoCommit: string; fastForward?: boolean },
   from: string,
   checks: ChecksState | undefined,
 ): [string, string][] {
@@ -162,6 +162,12 @@ export function mergeFacts(
     ["Commit", `${shortId(m.commit)} ${visible(m.subject)}`],
     ["Checks", checks ? mergeChecksText(checks, m.commit) : "Not read"],
     ["Into", `${visible(m.into)} at ${shortId(m.intoCommit)}`],
+    [
+      "History",
+      m.fastForward
+        ? `${visible(m.into)} has not moved since the branch started: it can fast-forward to the branch, or take a merge commit`
+        : `${visible(m.into)} has moved on since the branch started: a merge commit joins them`,
+    ],
     ["Confirming from", from],
   ];
 }

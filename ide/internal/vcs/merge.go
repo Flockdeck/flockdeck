@@ -128,6 +128,9 @@ func mergePreview(ctx context.Context, from, into string, diffs bool) (proto.Mer
 	}
 	if s.Commits > 0 {
 		s.Conflicts, s.Regions = predicted(ctx, into, s.IntoCommit, s.Commit)
+		// reads no working tree: both are commits.
+		_, err := gitx.ReadOnly(ctx, into, "merge-base", "--is-ancestor", "--end-of-options", s.IntoCommit, s.Commit)
+		s.FastForward = err == nil
 	}
 	return s, nil
 }
@@ -322,8 +325,10 @@ func readDiffs(ctx context.Context, from, span string, s *proto.MergeState) erro
 
 // Merge merges commit into into's branch, if both are still where the caller
 // saw them. A conflict leaves the merge in progress in into, to be resolved
-// there, and is reported as a conflict.
-func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.MergeResult, error) {
+// there, and is reported as a conflict. With fastForward, into's branch is
+// moved to commit and no merge commit is made, which only a branch whose base
+// is still into's commit allows.
+func Merge(ctx context.Context, from, into, commit, intoCommit string, fastForward bool) (proto.MergeResult, error) {
 	var res proto.MergeResult
 	s, err := MergeSummary(ctx, from, into)
 	if err != nil {
@@ -335,9 +340,16 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 	if s.Blocked != "" {
 		return res, coded(proto.CodeConflict, s.Blocked)
 	}
+	if fastForward && !s.FastForward {
+		return res, coded(proto.CodeConflict, s.Into+" has moved on since the branch started, so it cannot be fast-forwarded; merge it with a merge commit")
+	}
 	message := "Merge branch '" + s.Branch + "' into " + s.Into
+	how := []string{"--no-ff", "--no-edit", "-m", message}
+	if fastForward {
+		how = []string{"--ff-only"}
+	}
 	// Merged by commit id, so that what runs is what was shown.
-	left, err := mayConflict(ctx, into, "merge", "--no-ff", "--no-edit", "-m", message, commit)
+	left, err := mayConflict(ctx, into, slices.Concat([]string{"merge"}, how, []string{commit})...)
 	if err != nil {
 		return res, err
 	}

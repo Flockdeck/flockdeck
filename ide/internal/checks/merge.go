@@ -81,7 +81,7 @@ func (r *Runner) preview(ctx context.Context, projectID, from, into string, diff
 }
 
 // Merge merges, after the gate.
-func (r *Runner) Merge(ctx context.Context, projectID, from, into, commit, intoCommit string) (proto.MergeResult, error) {
+func (r *Runner) Merge(ctx context.Context, projectID, from, into, commit, intoCommit string, fastForward bool) (proto.MergeResult, error) {
 	s, err := r.preview(ctx, projectID, from, into, false)
 	switch {
 	case err != nil:
@@ -91,7 +91,7 @@ func (r *Runner) Merge(ctx context.Context, projectID, from, into, commit, intoC
 	case s.Blocked != "":
 		return proto.MergeResult{}, api.Errorf(proto.CodeConflict, "%s", s.Blocked)
 	}
-	return vcs.Merge(ctx, from, into, commit, intoCommit)
+	return vcs.Merge(ctx, from, into, commit, intoCommit, fastForward)
 }
 
 // RegisterMerge adds the merge methods. They are the Owner's, and a merge is
@@ -120,7 +120,7 @@ func RegisterMerge(srv *api.Server, r *Runner, resolve func(proto.CheckoutParams
 		// A merge that has started runs to its end if the client goes.
 		done := vcs.GitRun(h, resolve, p.ProjectID, into, nil)
 		defer done()
-		res, err := r.Merge(context.WithoutCancel(ctx), p.ProjectID, from, into, p.Commit, p.IntoCommit)
+		res, err := r.Merge(context.WithoutCancel(ctx), p.ProjectID, from, into, p.Commit, p.IntoCommit, p.FastForward)
 		if err != nil {
 			return res, err
 		}

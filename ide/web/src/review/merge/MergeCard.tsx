@@ -46,6 +46,25 @@ export function MergeCard({ checkout }: { checkout: string }) {
   const confirm = () => {
     const shown = merge;
     asked.current = true;
+    const run = (fastForward: boolean) => async () => {
+      let result;
+      try {
+        result = await app.transport.call("vcs.merge", { ...at, commit: shown.commit, intoCommit: shown.intoCommit, ...(fastForward && { fastForward }) });
+      } catch (e) {
+        // A refusal means what was shown is old: the dialog closes, so
+        // that merging is asked again about what is there now.
+        await read();
+        setError((e as Error).message);
+        return;
+      }
+      await read();
+      const conflict = result.conflicts?.[0];
+      if (conflict) {
+        setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
+        app.setCheckout("");
+        open({ kind: "conflict", path: conflict.path, checkout: "" });
+      } else setDone(fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`);
+    };
     app.store.set({
       dialog: {
         kind: "confirm",
@@ -55,25 +74,8 @@ export function MergeCard({ checkout }: { checkout: string }) {
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
         action: "Merge",
         busy: "Merging...",
-        run: async () => {
-          let result;
-          try {
-            result = await app.transport.call("vcs.merge", { ...at, commit: shown.commit, intoCommit: shown.intoCommit });
-          } catch (e) {
-            // A refusal means what was shown is old: the dialog closes, so
-            // that merging is asked again about what is there now.
-            await read();
-            setError((e as Error).message);
-            return;
-          }
-          await read();
-          const conflict = result.conflicts?.[0];
-          if (conflict) {
-            setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
-            app.setCheckout("");
-            open({ kind: "conflict", path: conflict.path, checkout: "" });
-          } else setDone(`Merged as ${shortId(result.commit!)}.`);
-        },
+        run: run(false),
+        ...(shown.fastForward && { other: { action: "Fast-forward", run: run(true) } }),
       },
     });
   };
