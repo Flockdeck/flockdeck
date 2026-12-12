@@ -50,7 +50,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
     });
   return (
     <div class="diff">
-      <div class="crumbs">Stashes of this checkout, newest first</div>
+      <div class="crumbs">Stashes of this folder, newest first</div>
       {action.error && <ErrorText>{action.error}</ErrorText>}
       {list.value.stashes.length === 0 && <Placeholder>No stashes.</Placeholder>}
       <div class="diff-rows" role="list">

@@ -154,7 +154,7 @@ test("a watch device picks a branch, and its log opens as its own tab", { timeou
   t.after(() => view.unmount());
   await settled();
   const select = await picker(view.root);
-  assert.deepEqual([...select.options].map((o) => o.textContent), ["This checkout", "main", "side"]);
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["This folder", "main", "side"]);
   select.value = "side";
   await settled(() => select.dispatchEvent(new Event("input", { bubbles: true })));
   assert.equal(tabId(app.activeTab()!), tabId({ kind: "gitLog", checkout: "", ref: "side" }));

@@ -300,7 +300,7 @@ func (m *Manager) Rename(ctx context.Context, q proto.LSPRenameParams) (proto.LS
 		}
 		list, ok := fileEdits(s.dir, edit)
 		if !ok {
-			return api.Errorf(proto.CodeInvalid, "the rename would change files outside the checkout, or make, move or delete one")
+			return api.Errorf(proto.CodeInvalid, "the rename would change files outside the folder, or make, move or delete one")
 		}
 		res = proto.LSPAction{Title: cut("Rename to "+name, 200), Files: list}
 		if b, err := json.Marshal(res); err != nil || len(b) > maxResult {

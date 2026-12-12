@@ -45,7 +45,7 @@ func movePaths(dir string, q proto.MoveParams) (string, string, error) {
 	from, to := path.Clean(q.Path), path.Clean(q.To)
 	for _, p := range []string{from, to} {
 		if _, err := files.Clean(p); err != nil || p == "." {
-			return "", "", api.Errorf(proto.CodeInvalid, "a move is of a file or folder inside the checkout")
+			return "", "", api.Errorf(proto.CodeInvalid, "a move is of a file or folder inside the open folder")
 		}
 		if files.InGit(dir, p) {
 			return "", "", api.Errorf(proto.CodeInvalid, "git's own files cannot be moved here")
@@ -82,7 +82,7 @@ func (m *Manager) WillMove(ctx context.Context, q proto.MoveParams) (proto.LSPAc
 			}
 			got, ok := fileEdits(s.dir, edit)
 			if !ok {
-				return api.Errorf(proto.CodeInvalid, "%s's edits for the move would change files outside the checkout, or make, move or delete one", s.lang.command)
+				return api.Errorf(proto.CodeInvalid, "%s's edits for the move would change files outside the folder, or make, move or delete one", s.lang.command)
 			}
 			// Two servers' edits to one file could overlap; the first's are kept.
 			for _, f := range got {

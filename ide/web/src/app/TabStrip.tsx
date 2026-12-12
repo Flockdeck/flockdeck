@@ -39,7 +39,7 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "fileAt":
       return { title: `${visible(baseOf(tab.path))} at ${shortId(tab.ref)}` };
     case "compareTree":
-      return { title: `Working tree vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+      return { title: `Uncommitted changes vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "compareBranches":
       return { title: tab.a && tab.b ? `${refLabel(tab.a)} vs ${refLabel(tab.b)}` : "Compare branches" };
     case "compareFiles": {

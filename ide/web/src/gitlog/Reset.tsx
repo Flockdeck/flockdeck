@@ -27,7 +27,7 @@ const modes: { value: ResetMode; label: string }[] = [
 
 /** What a reset in mode takes away, in words. */
 export function resetText(p: ResetPreview, mode: ResetMode, commit: string): string[] {
-  const branch = p.branch ? visible(p.branch) : "the checkout";
+  const branch = p.branch ? visible(p.branch) : "the folder";
   const lines = [`${plural(p.commits, "commit")} leave ${branch}.${p.unique > 0 ? ` ${p.unique === p.commits ? (p.unique === 1 ? "It is" : "They are") : `${p.unique} of them are`} on no other branch or tag.` : ""}`];
   if (mode === "soft") lines.push("Your files are not changed: the changes those commits made stay staged.");
   else if (mode === "mixed") lines.push("Your files are not changed: the changes those commits made are left in them, unstaged.");

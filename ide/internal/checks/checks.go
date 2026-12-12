@@ -385,7 +385,7 @@ func (r *Runner) one(dir, commit, id, command string) {
 		now, dirty, err := r.checkout.Head(ctx, dir)
 		if exit == 0 && (err != nil || now != commit || dirty) {
 			exit = -1
-			r.note(id, "\n[flockdeck: the checkout changed while this ran, so it does not count]\n")
+			r.note(id, "\n[flockdeck: the folder changed while this ran, so it does not count]\n")
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()

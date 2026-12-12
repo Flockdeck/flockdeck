@@ -27,7 +27,7 @@ type GitLogTab = Extract<Tab, { kind: "gitLog" }>;
 export function logHeading(t: GitLogTab): string {
   const of = t.ref ? `Commits of ${t.ref}` : "Commits";
   if (t.path) return `${of} that changed ${visible(t.path)}`;
-  return t.ref ? of : "Commits of this checkout";
+  return t.ref ? of : "Commits of this folder";
 }
 
 /** The choices of a branch pick: none, named first, then each branch. */

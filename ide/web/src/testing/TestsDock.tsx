@@ -156,7 +156,7 @@ function CoverageList() {
   if (!coverage) return <Placeholder>No run with coverage has finished yet.</Placeholder>;
   const { data, checkout } = coverage;
   if (data.unread) return <Placeholder>No coverage: {visible(data.unread)}</Placeholder>;
-  if (!data.files.length) return <Placeholder>The tests covered no files of the checkout.</Placeholder>;
+  if (!data.files.length) return <Placeholder>The tests covered no files of this folder.</Placeholder>;
   return (
     <div class="debug-vars tests-output">
       {data.cut && <p class="muted">Only part of the report is listed.</p>}

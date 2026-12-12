@@ -152,7 +152,7 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 		return err
 	}
 	if files.Shielded(dir)(path) {
-		return coded(proto.CodeForbidden, "Flockdeck's own state directory cannot be opened here")
+		return coded(proto.CodeForbidden, "Flockdeck's own state folder cannot be opened here")
 	}
 	found, err := stages(ctx, dir, literal(path))
 	if err != nil {

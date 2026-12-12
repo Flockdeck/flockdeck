@@ -110,7 +110,7 @@ func rel(checkout, path string) (string, bool) {
 }
 
 func notPlain(name string) error {
-	return api.Errorf(proto.CodeForbidden, "%s in this checkout is a link or a file, not a folder Flockdeck can keep uploads in", name)
+	return api.Errorf(proto.CodeForbidden, "%s in this folder is a link or a file, not a folder Flockdeck can keep uploads in", name)
 }
 
 // openFolder opens checkout's uploads folder as a root of its own, first

@@ -65,8 +65,8 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
     >
       <Input label="Name" value={run.name} onInput={(name) => set({ name })} error={saving.error} />
       <Input label="Command" value={run.command} onInput={(command) => set({ command })} />
-      <Input label="Folder in the checkout" value={run.folder ?? ""} onInput={(folder) => set({ folder: folder || undefined })} />
-      <Input label="Env file in the checkout" value={run.envFile ?? ""} onInput={(envFile) => set({ envFile: envFile || undefined })} />
+      <Input label="Folder inside this folder" value={run.folder ?? ""} onInput={(folder) => set({ folder: folder || undefined })} />
+      <Input label="Env file in this folder" value={run.envFile ?? ""} onInput={(envFile) => set({ envFile: envFile || undefined })} />
       <TextArea label="Environment variables, one NAME=value a line" rows={3} value={envLines} onInput={setEnvLines} error={"error" in env ? env.error : undefined} />
       <p class="muted">The env file is read each time the configuration runs, tests or debugs. The variables here are set over it.</p>
     </Dialog>
@@ -157,8 +157,8 @@ export function RunsTab() {
 
 /** How each kind of offer is headed and introduced, and what its second column is. */
 const sources: { source: OfferSource; title: string; text: string; column: string }[] = [
-  { source: "package.json", title: "From package.json", text: "Scripts in this checkout's package.json. Add one to make it a run configuration.", column: "In package.json" },
-  { source: "Makefile", title: "From the Makefile", text: "Targets of this checkout's Makefile. Add one to make it a run configuration.", column: "Recipe" },
+  { source: "package.json", title: "From package.json", text: "Scripts in this folder's package.json. Add one to make it a run configuration.", column: "In package.json" },
+  { source: "Makefile", title: "From the Makefile", text: "Targets of this folder's Makefile. Add one to make it a run configuration.", column: "Recipe" },
   { source: "Go", title: "Go programs", text: "Folders with a Go program's func main. Add one to run it with go run.", column: "File" },
 ];
 
