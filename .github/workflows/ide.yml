@@ -10,7 +10,8 @@
 #
 # The desktop app is its own module, which go test ./... leaves out. Each job
 # builds and tests it only when the pull request changes what it is built
-# from (.github/scripts/app-changed.sh).
+# from (.github/scripts/app-changed.sh), and then runs it against the built
+# host (.github/scripts/app-smoke.sh).
 name: ide
 
 on:
@@ -71,6 +72,7 @@ jobs:
         run: |
           go vet ./...
           go test -timeout 20m ./...
+          sh ../../../.github/scripts/app-smoke.sh
 
   other:
     if: github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
@@ -138,3 +140,4 @@ jobs:
         run: |
           go vet ./...
           go test -timeout 20m ./...
+          sh ../../../.github/scripts/app-smoke.sh
