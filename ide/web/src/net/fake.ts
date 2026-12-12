@@ -112,6 +112,8 @@ export class FakeHost {
   /** What claude.status says of the sign-in, and how often it was asked. */
   signedIn: boolean | undefined = true;
   claudeAsked = 0;
+  /** A key in the host's environment, or apiKeyHelper, which claude.status counts for every project. */
+  apiKey = false;
   /** Whether claude.status finds Claude Code on the host. */
   claudeInstalled = true;
   /** The most entries files.tree lists of a folder before it says the rest are left out. */
@@ -1148,7 +1150,13 @@ export class FakeHost {
       }
       case "claude.status":
         this.claudeAsked++;
-        return this.claudeInstalled ? { installed: true, version: "2.1.300", signedIn: this.signedIn } : { installed: false };
+        if (!this.claudeInstalled) return { installed: false };
+        return {
+          installed: true,
+          version: "2.1.300",
+          signedIn: this.signedIn,
+          apiKey: this.apiKey || this.keys.some((k) => k.projectId === p.projectId && k.name === "ANTHROPIC_API_KEY"),
+        };
       case "checks.get":
         return this.checks;
       case "checks.allow":

@@ -3,6 +3,7 @@ package debug
 import (
 	"errors"
 	"io"
+	"time"
 )
 
 // Adapter is a debug adapter as a session uses it: how the host reaches it,
@@ -20,6 +21,9 @@ type Adapter interface {
 	// WatchContext is the evaluate context watches are read in, the one in
 	// which the adapter reads values and runs nothing of its own.
 	WatchContext() string
+	// LaunchWithin is how long the launch request may take before the
+	// session ends: for Delve a build, for js-debug only a start.
+	LaunchWithin() time.Duration
 	// Children says whether the program is debugged in child sessions the
 	// adapter asks for, the launch's own session only starting them. The
 	// breakpoints then go to the children.

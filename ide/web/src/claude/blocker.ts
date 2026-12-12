@@ -4,6 +4,9 @@ import type { ClaudeStatus } from "../../../proto/ts/proto.ts";
 import { signInCommand } from "../app/controller.ts";
 import { setupURL } from "../sessions/model.ts";
 
+/** Whether Claude Code is known to have no sign-in: any key it signs in with counts as one. */
+export const signedOut = (s: ClaudeStatus): boolean => s.signedIn === false && !s.apiKey;
+
 export interface ClaudeBlocker {
   kind: "install" | "signin";
   title: string;
@@ -22,7 +25,7 @@ export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here
       title: `Claude Code isn't installed on ${machine}`,
       text: `Sessions run Claude Code. Install it from ${setupURL}, then restart Flockdeck.`,
     };
-  if (s.signedIn === false)
+  if (signedOut(s))
     return {
       kind: "signin",
       title: `Claude Code isn't signed in on ${machine}`,

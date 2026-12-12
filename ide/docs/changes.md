@@ -212,6 +212,11 @@ Desktop app:
   the old one, and `Flockdeck.app` swaps its `Contents` folder in one
   step, so a crash or power cut while an update goes in leaves the old
   version or the new one to start.
+- On Windows, a copy reached through a junction, as in a profile moved to
+  another drive, updates. It used to stop with "The system cannot find
+  the path specified".
+- An update checks that it can write where it will put the new version,
+  in Flockdeck.app's own folder for the bundle, before it downloads it.
 - On a Mac the desktop app has a menu bar: Settings and Pair a device in
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
@@ -301,6 +306,11 @@ First run:
   Claude Code, or Sign in, and Check again. A phone, which cannot run the
   sign-in, is told to sign in from the computer or run claude auth login.
   The first screen no longer offers a sign-in when Claude Code is missing.
+- An API key counts as signed in: one set in the machine's environment,
+  an apiKeyHelper in Claude's settings, or a key saved in Settings for a
+  project, which counts for that project. The first screen, New session,
+  the phone's Start, Settings and `flockdeck doctor` say "an API key is
+  set" instead of asking you to sign in. The key is never tried or shown.
 - Done after signing in checks the sign-in, and keeps the steps open until
   Claude Code says it is signed in. The steps name the command they run.
   The remote setup line reads "Last setup step: sign in to Claude".

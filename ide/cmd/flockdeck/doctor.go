@@ -13,6 +13,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/doctor"
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/keys"
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/settings"
 	"github.com/jmwri/flockdeck/ide/internal/state"
@@ -74,13 +75,18 @@ func commandSources(dir, self string) doctor.Sources {
 	s.Claude = claudeOnPath(claude.Inspect)
 	s.Host = probedHost(dir)
 	s.Updater = savedUpdates(dir)
-	s.Workspace = workspace{list: func() ([]proto.Project, error) {
+	ws := workspace{list: func() ([]proto.Project, error) {
 		c, err := files.ReadConfig(dir)
 		if err != nil {
 			return nil, err
 		}
 		return c.Projects()
 	}}
+	// Unreadable, no project's key is said.
+	if saved, err := keys.Open(dir); err == nil {
+		ws.keys = saved.Env
+	}
+	s.Workspace = ws
 	return s
 }
 
@@ -192,11 +198,17 @@ func (h hostUpdates) Updates() doctor.UpdateState {
 // workspace looks at the projects' folders on this computer.
 type workspace struct {
 	list func() ([]proto.Project, error)
+	// keys are the variables saved for a project; nil for none.
+	keys func(projectID string) []string
 }
 
 func (w workspace) Projects() ([]proto.Project, error) { return w.list() }
 
-func (workspace) Folder(root string) doctor.ProjectFolder {
+func (w workspace) KeySaved(projectID string) bool {
+	return w.keys != nil && claude.SignsIn(w.keys(projectID))
+}
+
+func (workspace) Folder(ctx context.Context, root string) doctor.ProjectFolder {
 	fi, err := os.Stat(root)
 	if err != nil {
 		return doctor.ProjectFolder{}
@@ -205,7 +217,7 @@ func (workspace) Folder(root string) doctor.ProjectFolder {
 		return doctor.ProjectFolder{Exists: true, NotDir: true}
 	}
 	f := doctor.ProjectFolder{Exists: true}
-	for _, r := range files.Repos(root) {
+	for _, r := range files.ReposUntil(ctx, root) {
 		f.Repos = append(f.Repos, r.Path)
 	}
 	return f

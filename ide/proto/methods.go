@@ -255,7 +255,7 @@ var Methods = []Method{
 	owner("keys.list", Empty{}, KeyList{}),
 	owner("keys.set", KeySetParams{}, KeyList{}),
 	owner("keys.remove", KeyParams{}, KeyList{}),
-	owner("claude.status", Empty{}, ClaudeStatus{}),
+	owner("claude.status", ClaudeStatusParams{}, ClaudeStatus{}),
 
 	owner("host.status", Empty{}, HostStatus{}),
 	owner("host.updateStatus", Empty{}, UpdateStatus{}),

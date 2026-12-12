@@ -113,3 +113,23 @@ func TestAWorktreeSetOutlivesAMovedRepository(t *testing.T) {
 		t.Fatalf("with no repository left: SetMembers = %q", got)
 	}
 }
+
+// git 2.48 and later, with worktree.useRelativePaths, write a worktree's .git
+// file with a path from the worktree. A set made so is a set.
+func TestAWorktreeSetWithRelativePathsIsASet(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	set := workSet(t, root, "login", "api", "web")
+	for _, r := range []string{"api", "web"} {
+		tree := filepath.Join(set, r)
+		rel, err := filepath.Rel(tree, filepath.Join(root, r, ".git", "worktrees", r))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, ".git"), []byte("gitdir: "+filepath.ToSlash(rel)+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := SetMembers(root, set); !slices.Equal(got, []string{"api", "web"}) {
+		t.Fatalf("SetMembers = %q", got)
+	}
+}

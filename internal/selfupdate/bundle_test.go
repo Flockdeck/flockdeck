@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -306,5 +308,88 @@ func TestApplySwapsTheBundleWhereTheSystemCannot(t *testing.T) {
 	}
 	if got := readTree(t, contents); !sameTree(got, newBundle("new")) {
 		t.Errorf("installed bundle = %v", got)
+	}
+}
+
+// linkFolder makes link lead to the folder target: a junction on Windows,
+// where making a symbolic link needs a right this account may not have, and
+// a symbolic link elsewhere. It skips the test where neither can be made.
+func linkFolder(t *testing.T, target, link string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+			t.Skipf("cannot make a junction: %v %s", err, out)
+		}
+		return
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("cannot make a link: %v", err)
+	}
+}
+
+// sameFolder says whether a and b are one folder, however each is reached.
+func sameFolder(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
+// Apply writes beside the program a link leads to, or for a program in an
+// app bundle, beside the bundle's Contents, so that is the folder WritesIn
+// gives, for an update to check before it downloads anything.
+func TestWritesInIsTheFolderApplyWritesIn(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	flat := filepath.Join(root, "flat")
+	app := filepath.Join(root, "Flockdeck.app")
+	writeTree(t, flat, map[string]string{binaryName: "program"})
+	writeTree(t, filepath.Join(app, "Contents"), newBundle("old"))
+	linkFolder(t, flat, filepath.Join(root, "to-flat"))
+	cases := map[string]string{
+		filepath.Join(flat, binaryName):                     flat,
+		filepath.Join(app, "Contents", "MacOS", binaryName): app,
+		filepath.Join(root, "to-flat", binaryName):          flat,
+	}
+	// Only macOS has bundles, and only a symbolic link leads into one there.
+	if runtime.GOOS != "windows" {
+		linkFolder(t, filepath.Join(app, "Contents", "MacOS"), filepath.Join(root, "to-bundle"))
+		cases[filepath.Join(root, "to-bundle", binaryName)] = app
+	}
+
+	for exe, want := range cases {
+		got, err := WritesIn(exe)
+		if err != nil || !sameFolder(got, want) {
+			t.Errorf("WritesIn(%s) = %q, %v; want %q", exe, got, err, want)
+		}
+	}
+	if _, err := WritesIn(filepath.Join(root, "gone", binaryName)); err == nil {
+		t.Error("WritesIn gave a folder for a program that is not there")
+	}
+}
+
+// A program reached through a link to its folder (on Windows a junction,
+// which Go cannot follow) is updated in the folder the link leads to.
+func TestApplyThroughALinkedFolder(t *testing.T) {
+	root := t.TempDir()
+	install := filepath.Join(root, "install")
+	writeTree(t, install, map[string]string{binaryName: "the old program"})
+	linkFolder(t, install, filepath.Join(root, "linked"))
+	dir := filepath.Join(root, "update")
+	staged := filepath.Join(dir, "staging", binaryName)
+	writeTree(t, filepath.Dir(staged), map[string]string{binaryName: "the new program"})
+	if err := save(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Apply(dir, filepath.Join(root, "linked", binaryName)); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(install, binaryName)); string(got) != "the new program" {
+		t.Errorf("program = %q, want the new one", got)
 	}
 }

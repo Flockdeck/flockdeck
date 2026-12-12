@@ -1143,32 +1143,41 @@ export class Controller {
     if (this.state.width === "narrow") this.#setPanes(hideArea(hideArea(this.state.panes, "left"), "right"));
   }
 
-  /** Whether claude.status was asked, or is being asked, since the last sign-in. */
-  #askedClaude = false;
+  /**
+   * The project claude.status was asked about, or is being asked about,
+   * since the last sign-in ("" for none), or undefined to ask again.
+   */
+  #claudeAskedFor: string | undefined;
 
   /**
-   * Asks the host once whether Claude Code is installed and signed in, and
-   * keeps the answer until a sign-in starts; again asks anew, as Check again
-   * does. claude answers from its stored sign-in, without the network. Not
-   * for a Watch device, which cannot install or sign in.
+   * Asks the host once for the open project whether Claude Code is
+   * installed and signed in, a key saved for that project counting, and
+   * keeps the answer until a sign-in starts or the project changes; again
+   * asks anew, as Check again does. claude answers from its stored sign-in,
+   * without the network. Not for a Watch device, which cannot install or
+   * sign in.
    */
   async checkClaude(again = false): Promise<ClaudeStatus | undefined> {
-    if ((this.#askedClaude && !again) || this.readOnly || this.watchOnly) return this.state.claude;
-    this.#askedClaude = true;
+    const project = this.state.projectId ?? "";
+    if ((this.#claudeAskedFor === project && !again) || this.readOnly || this.watchOnly) return this.state.claude;
+    // The last project's answer is not said of this one while it is asked.
+    if (this.#claudeAskedFor !== project) this.store.set({ claude: undefined });
+    this.#claudeAskedFor = project;
     try {
-      const r = await this.transport.call("claude.status", {});
-      this.store.set({ claude: r });
+      const r = await this.transport.call("claude.status", project ? { projectId: project } : {});
+      // An answer about a project left since is not this one's.
+      if (this.#claudeAskedFor === project) this.store.set({ claude: r });
       return r;
     } catch {
       // Unknown, so nothing is said to block; asked again on the next screen.
-      this.#askedClaude = false;
+      if (this.#claudeAskedFor === project) this.#claudeAskedFor = undefined;
       return undefined;
     }
   }
 
   /** The CLI's own sign-in in a terminal, and the steps. */
   async signIn(): Promise<void> {
-    this.#askedClaude = false;
+    this.#claudeAskedFor = undefined;
     this.store.set({ claude: undefined });
     this.open({ kind: "signinHelp" });
     this.open({ kind: "signin" });

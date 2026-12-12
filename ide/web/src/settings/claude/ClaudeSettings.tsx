@@ -7,6 +7,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { Row } from "../Row.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
+import { signedOut } from "../../claude/blocker.ts";
 import { setupURL } from "../../sessions/model.ts";
 import { signInCommand } from "../../app/controller.ts";
 import { OwnerButton } from "../../app/owner.tsx";
@@ -97,12 +98,12 @@ export function ClaudeSettings() {
         help={
           status?.installed && (
             <OwnerButton variant="link" onClick={() => void run(signInCommand)}>
-              {status.signedIn === false ? "Sign in" : "Sign in again"}
+              {signedOut(status) ? "Sign in" : "Sign in again"}
             </OwnerButton>
           )
         }
       >
-        {status?.installed && <span class={"dot dot-" + (status.signedIn === false ? "failed" : "finished")} aria-hidden="true" />}
+        {status?.installed && <span class={"dot dot-" + (signedOut(status) ? "failed" : "finished")} aria-hidden="true" />}
         <span>{status ? statusText(status) : "checking..."}</span>
         {status && !status.installed && (
           <a href={setupURL} target="_blank" rel="noreferrer">

@@ -15,6 +15,7 @@ import { folderKindText } from "../src/app/EditorArea.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { modeHint, notGitText } from "../src/sessions/model.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { statusText } from "../src/settings/claude/model.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -39,6 +40,27 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   assert.equal(out.title, "Claude Code isn't signed in on box");
   assert.match(out.text, /Sign in here, or run claude auth login in a terminal on box\./);
   assert.match(claudeBlocker({ installed: true, signedIn: false }, "box", false)!.text, /Sign in from Flockdeck on the computer/);
+});
+
+test("any key Claude Code signs in with counts as signed in, a project's key only for that project", { timeout: 20000 }, async (t) => {
+  assert.equal(claudeBlocker({ installed: true, version: "2.1.300", signedIn: false, apiKey: true }, "box"), undefined);
+  assert.equal(statusText({ installed: true, version: "2.1.300", signedIn: false, apiKey: true }), "2.1.300, an API key is set");
+  const host = new FakeHost();
+  host.signedIn = false;
+  const keyed = host.addProject("orchard", "/work/orchard");
+  const other = host.addProject("meadow", "/work/meadow");
+  host.keys = [{ name: "ANTHROPIC_API_KEY", projectId: keyed.id, masked: "sk-ant-…9fQ2" }];
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(keyed.id));
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => host.claudeAsked > 0);
+  await settled();
+  assert.equal(view.root.querySelector(".banner"), null, "the project with a key is not blocked");
+  await settled(() => app.switchProject(other.id));
+  await until(() => /Claude Code isn't signed in on build-01/.test(view.root.querySelector(".banner")?.textContent ?? ""));
+  await settled(() => app.switchProject(keyed.id));
+  await until(() => view.root.querySelector(".banner") === null);
 });
 
 test("Done after signing in checks the sign-in, and stays with the steps until Claude Code says it is signed in", { timeout: 20000 }, async (t) => {

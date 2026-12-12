@@ -48,7 +48,7 @@ func repoAsking(ctx context.Context, dir string, more ...string) (prefix string,
 	if err != nil {
 		// git's words for it change with its language, so it is asked again.
 		if !gitx.IsRepo(dir) {
-			return "", nil, coded(proto.CodeNotFound, "this folder is not a git repository")
+			return "", nil, notARepo(dir)
 		}
 		return "", nil, gitFailed(err)
 	}
@@ -63,6 +63,21 @@ func repoAsking(ctx context.Context, dir string, more ...string) (prefix string,
 		answers = lines[2:]
 	}
 	return prefix, answers, nil
+}
+
+// notARepo is the refusal of the folder dir, which is in no repository. A
+// worktree set's folder holds a worktree of each of its repositories, and
+// is told so with the ones to open.
+func notARepo(dir string) error {
+	trees := files.LinkedWorktrees(dir)
+	switch len(trees) {
+	case 0:
+		return coded(proto.CodeNotFound, "this folder is not a git repository")
+	case 1:
+		return coded(proto.CodeNotFound, "this folder holds a worktree of "+trees[0]+": open it")
+	}
+	names := strings.Join(trees[:len(trees)-1], ", ") + " and " + trees[len(trees)-1]
+	return coded(proto.CodeNotFound, "this folder holds a worktree of each of "+names+": open one of them")
 }
 
 // checkPath refuses a path that is not a plain relative path inside the

@@ -285,6 +285,11 @@ export interface ClaudeStatus {
   installed: boolean;
   version?: string;
   signedIn?: boolean;
+  apiKey?: boolean;
+}
+
+export interface ClaudeStatusParams {
+  projectId?: string;
 }
 
 export interface CommitDetail extends CommitInfo {
@@ -2438,7 +2443,7 @@ export interface Methods {
   "keys.list": { params: Empty; result: KeyList };
   "keys.set": { params: KeySetParams; result: KeyList };
   "keys.remove": { params: KeyParams; result: KeyList };
-  "claude.status": { params: Empty; result: ClaudeStatus };
+  "claude.status": { params: ClaudeStatusParams; result: ClaudeStatus };
   "host.status": { params: Empty; result: HostStatus };
   "host.updateStatus": { params: Empty; result: UpdateStatus };
   "host.checkUpdate": { params: Empty; result: UpdateStatus };

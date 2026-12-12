@@ -3,7 +3,9 @@ package doctor
 import (
 	"bytes"
 	"context"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -261,5 +263,75 @@ func TestTheReportShowsTheHomeFolderAsTilde(t *testing.T) {
 	}
 	if d := got["Project shared"].Detail; !strings.HasPrefix(d, `C:\Users\Joe\shared`) {
 		t.Errorf("Project shared = %q, a folder beside home changed", d)
+	}
+}
+
+// slowFolders is a workspace whose folders each take until release to look
+// at, or until the run's time is up, and which counts those looked at.
+type slowFolders struct {
+	fakeWorkspace
+	release chan struct{}
+	looked  *atomic.Int32
+}
+
+func (s slowFolders) Folder(ctx context.Context, root string) ProjectFolder {
+	s.looked.Add(1)
+	select {
+	case <-ctx.Done():
+	case <-s.release:
+	}
+	return ProjectFolder{Exists: true}
+}
+
+// Nothing a report started outlives it: once the run's time is up, the
+// projects check looks at no further folder and ends, though the folder it
+// was looking at answers only later.
+func TestAReportThatRunsOutOfTimeLeavesNoCheckRunning(t *testing.T) {
+	w := slowFolders{release: make(chan struct{}), looked: &atomic.Int32{}}
+	w.projects = []proto.Project{{Name: "a", Root: "/a"}, {Name: "b", Root: "/b"}, {Name: "c", Root: "/c"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	check := Projects{w}
+	go func() {
+		defer close(ended)
+		check.Run(ctx)
+	}()
+	for w.looked.Load() == 0 {
+		runtime.Gosched()
+	}
+	cancel()
+	close(w.release)
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the projects check went on after the run's time was up")
+	}
+	if n := w.looked.Load(); n != 1 {
+		t.Errorf("%d folders were looked at, want only the one under way when time was up", n)
+	}
+}
+
+// Any key Claude Code signs in with counts as signed in, without being
+// tried: one the whole computer has makes the sign-in line ok, and one saved
+// for a project gives that project a line saying so.
+func TestAnAPIKeyCountsAsSignedIn(t *testing.T) {
+	expect(t, Claude{fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no(), APIKey: true}}.Run(context.Background()),
+		[]line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorOK, "an API key is set"}})
+	expect(t, Claude{fakeClaude{Installed: true, Version: "2.1.300", APIKey: true}}.Run(context.Background()),
+		[]line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorOK, "an API key is set"}})
+
+	w := fakeWorkspace{
+		projects: []proto.Project{{ID: "k", Name: "keyed", Root: "/src/keyed"}, {ID: "o", Name: "other", Root: "/src/other"}},
+		folders:  map[string]ProjectFolder{"/src/keyed": {Exists: true, Repos: []string{""}}, "/src/other": {Exists: true, Repos: []string{""}}},
+		keyed:    map[string]bool{"k": true},
+	}
+	lines := Projects{w}.Run(context.Background())
+	expect(t, lines, []line{
+		{proto.DoctorOK, "a git repository"},
+		{proto.DoctorOK, "an API key is set for this project"},
+		{proto.DoctorOK, "a git repository"},
+	})
+	if lines[1].Name != "Claude sign-in in keyed" {
+		t.Errorf("the key's line is named %q", lines[1].Name)
 	}
 }

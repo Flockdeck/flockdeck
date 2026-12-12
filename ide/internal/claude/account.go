@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,20 +14,26 @@ import (
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
-// Account says which claude is installed and whether it is signed in. It is
-// asked with the host's own environment, so no project's API key counts as a
-// sign-in.
-func (m *Manager) Account(ctx context.Context) proto.ClaudeStatus {
-	return account(ctx, m.o.Program, m.goos)
+// Account says which claude is installed and whether it is signed in, for
+// the project projectID ("" for none), whose saved keys count as well as the
+// host's own.
+func (m *Manager) Account(ctx context.Context, projectID string) proto.ClaudeStatus {
+	var saved []string
+	if m.o.Keys != nil && projectID != "" {
+		saved = m.o.Keys(projectID)
+	}
+	return account(ctx, m.o.Program, m.goos, saved)
 }
 
 // Inspect is Account for the claude found on PATH, without a Manager. It
 // asks only `claude --version` and `claude auth status`, which change nothing.
 func Inspect(ctx context.Context) proto.ClaudeStatus {
-	return account(ctx, "", runtime.GOOS)
+	return account(ctx, "", runtime.GOOS, nil)
 }
 
-func account(ctx context.Context, name, goos string) proto.ClaudeStatus {
+// account is the status of the claude called name. saved are the variables
+// saved in Flockdeck for the project asked about.
+func account(ctx context.Context, name, goos string, saved []string) proto.ClaudeStatus {
 	var st proto.ClaudeStatus
 	if name == "" {
 		name = "claude"
@@ -36,6 +43,8 @@ func account(ctx context.Context, name, goos string) proto.ClaudeStatus {
 		return st
 	}
 	st.Installed = true
+	// A key is never tried: that would call out.
+	st.APIKey = signsIn(os.Environ(), goos) || signsIn(saved, goos) || apiKeyHelper(claudeHome())
 	run := func(args ...string) []byte {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
@@ -58,4 +67,28 @@ func account(ctx context.Context, name, goos string) proto.ClaudeStatus {
 		st.SignedIn = auth.LoggedIn
 	}
 	return st
+}
+
+// credentialVars are the variables Claude Code signs in with.
+var credentialVars = []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
+
+// SignsIn says whether env, as NAME=value entries, gives a variable Claude
+// Code signs in with a value.
+func SignsIn(env []string) bool { return signsIn(env, runtime.GOOS) }
+
+func signsIn(env []string, goos string) bool {
+	for _, kv := range env {
+		if _, value, _ := strings.Cut(kv, "="); value != "" && slices.Contains(credentialVars, envName(kv, goos)) {
+			return true
+		}
+	}
+	return false
+}
+
+// apiKeyHelper says whether the user's Claude settings in home name an
+// apiKeyHelper, a program Claude Code runs for its key.
+func apiKeyHelper(home string) bool {
+	var helper string
+	_ = json.Unmarshal(userSettings(home)["apiKeyHelper"], &helper)
+	return strings.TrimSpace(helper) != ""
 }

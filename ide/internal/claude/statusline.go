@@ -59,6 +59,19 @@ func claudeHome() string {
 // settings are given on the command line, which it does not hold back, so a
 // command copied from the checkout would run before anyone had said it could.
 func userStatusLine(home string) map[string]any {
+	var line map[string]any
+	if json.Unmarshal(userSettings(home)["statusLine"], &line) != nil || line["type"] != "command" {
+		return nil
+	}
+	if c, _ := line["command"].(string); strings.TrimSpace(c) == "" {
+		return nil
+	}
+	return line
+}
+
+// userSettings are the user's own Claude settings, home's settings.json, by
+// key, or nil.
+func userSettings(home string) map[string]json.RawMessage {
 	if home == "" {
 		return nil
 	}
@@ -70,14 +83,7 @@ func userStatusLine(home string) map[string]any {
 	if json.Unmarshal(bytes.TrimPrefix(data, []byte("\ufeff")), &settings) != nil {
 		return nil
 	}
-	var line map[string]any
-	if json.Unmarshal(settings["statusLine"], &line) != nil || line["type"] != "command" {
-		return nil
-	}
-	if c, _ := line["command"].(string); strings.TrimSpace(c) == "" {
-		return nil
-	}
-	return line
+	return settings
 }
 
 // statusLineSetting is the statusLine of a session's settings file. The rest of

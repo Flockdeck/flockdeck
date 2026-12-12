@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,8 +21,6 @@ import (
 )
 
 const (
-	// launchWithin is how long a build and launch may take.
-	launchWithin = 10 * time.Minute
 	// askWithin is how long any other request may take.
 	askWithin = 30 * time.Second
 )
@@ -50,6 +50,9 @@ type session struct {
 	exit   *int
 	// unplaced is, by path, the breakpoints the adapter did not take.
 	unplaced map[string][]proto.DebugUnplaced
+	// placedAs is, for each connection, the file and line of each
+	// breakpoint id the adapter gave, for its later breakpoint events.
+	placedAs map[*client]map[int]placedLine
 	// runningTo is the file whose breakpoints have one added by runTo, and
 	// the connection they were set in.
 	runningTo string
@@ -194,9 +197,14 @@ func (s *session) start(p *proc, command string, args any, breakpoints bool) err
 	}
 	launched := make(chan error, 1)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), launchWithin)
+		within := s.adapter.LaunchWithin()
+		ctx, cancel := context.WithTimeout(context.Background(), within)
 		defer cancel()
-		launched <- c.call(ctx, command, args, nil)
+		err := c.call(ctx, command, args, nil)
+		if errors.Is(err, errNoAnswer) {
+			err = fmt.Errorf("the debugger did not start the program within %s", plainDuration(within))
+		}
+		launched <- err
 	}()
 	// Delve says initialized once the program is built; others before the
 	// launch is answered. Breakpoints go in between.
@@ -234,6 +242,18 @@ func (s *session) start(p *proc, command string, args any, breakpoints bool) err
 	return <-launched
 }
 
+// plainDuration is d as a person reads it: "10 minutes", "a minute", or
+// as Go writes it otherwise.
+func plainDuration(d time.Duration) string {
+	switch {
+	case d == time.Minute:
+		return "a minute"
+	case d > time.Minute && d%time.Minute == 0:
+		return fmt.Sprintf("%d minutes", d/time.Minute)
+	}
+	return d.String()
+}
+
 // follow handles a connection's events until it ends. The session ends with
 // the parent's; a child's ending drops the child.
 func (s *session) follow(p *proc) {
@@ -267,6 +287,8 @@ func (s *session) follow(p *proc) {
 			if b.Category == "stdout" || b.Category == "stderr" {
 				s.printLog(b.Output)
 			}
+		case "breakpoint":
+			s.breakpointChanged(c, m.Body)
 		case "exited":
 			var b struct {
 				ExitCode int `json:"exitCode"`
@@ -625,6 +647,7 @@ func (s *session) setBreakpoints(ctx context.Context, path string, bps []proto.D
 
 // placed is the adapter's answer for one breakpoint.
 type placed struct {
+	ID       int    `json:"id"`
 	Verified bool   `json:"verified"`
 	Line     int    `json:"line"`
 	Message  string `json:"message"`
@@ -679,6 +702,7 @@ func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, b
 		}
 	}
 	s.mu.Lock()
+	s.rememberIDs(c, path, answers, moved)
 	was := s.unplaced[path]
 	if s.unplaced == nil {
 		s.unplaced = map[string][]proto.DebugUnplaced{}
@@ -690,6 +714,70 @@ func (s *session) sendBreakpoints(ctx context.Context, c *client, path string, b
 	}
 	s.mu.Unlock()
 	return changed || !slices.Equal(was, unplaced), nil
+}
+
+// placedLine is where a breakpoint the adapter gave an id is kept.
+type placedLine struct {
+	path string
+	line int
+}
+
+// rememberIDs keeps the ids the adapter gave a file's breakpoints on c, in
+// place of those it gave before. The caller holds s.mu.
+func (s *session) rememberIDs(c *client, path string, answers []placed, bps []proto.DebugBreakpoint) {
+	if s.placedAs == nil {
+		s.placedAs = map[*client]map[int]placedLine{}
+	}
+	ids := s.placedAs[c]
+	if ids == nil {
+		ids = map[int]placedLine{}
+		s.placedAs[c] = ids
+	}
+	maps.DeleteFunc(ids, func(_ int, at placedLine) bool { return at.path == path })
+	for i, a := range answers {
+		if a.ID != 0 {
+			ids[a.ID] = placedLine{path: path, line: bps[i].Line}
+		}
+	}
+}
+
+// breakpointChanged takes a breakpoint event: an adapter that places a
+// breakpoint later, once the code it is in has loaded, as js-debug does
+// through a source map, says so this way. The window is told when that
+// changes which lines are unplaced.
+func (s *session) breakpointChanged(c *client, body json.RawMessage) {
+	var b struct {
+		Reason     string `json:"reason"`
+		Breakpoint placed `json:"breakpoint"`
+	}
+	if json.Unmarshal(body, &b) != nil || (b.Reason != "changed" && b.Reason != "new") {
+		return
+	}
+	s.mu.Lock()
+	at, ok := s.placedAs[c][b.Breakpoint.ID]
+	if !ok || s.ended {
+		s.mu.Unlock()
+		return
+	}
+	was := s.unplaced[at.path]
+	now := slices.DeleteFunc(slices.Clone(was), func(u proto.DebugUnplaced) bool { return u.Line == at.line })
+	if !b.Breakpoint.Verified {
+		now = append(now, proto.DebugUnplaced{Line: at.line, Message: cut(b.Breakpoint.Message, maxName)})
+		slices.SortFunc(now, func(x, y proto.DebugUnplaced) int { return x.Line - y.Line })
+	}
+	if len(now) == 0 {
+		delete(s.unplaced, at.path)
+	} else {
+		if s.unplaced == nil {
+			s.unplaced = map[string][]proto.DebugUnplaced{}
+		}
+		s.unplaced[at.path] = now
+	}
+	project := s.state.ProjectID
+	s.mu.Unlock()
+	if !slices.Equal(was, now) {
+		s.g.d.Broadcast("debug.breakpointsChanged", proto.ProjectParams{ProjectID: project})
+	}
 }
 
 // unplacedLines is, by path, the breakpoints the adapter did not take.

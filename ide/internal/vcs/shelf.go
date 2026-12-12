@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
@@ -31,6 +32,9 @@ const (
 type Shelved struct {
 	proto.Shelf
 	Patch string `json:"patch"`
+	// Roots is the first commits of the repository it was made in, which
+	// know it again once the repository is renamed.
+	Roots []string `json:"roots,omitempty"`
 }
 
 // ShelfStore keeps the shelves of each repository of each project. A
@@ -41,6 +45,10 @@ type ShelfStore interface {
 	Get(project, repo, id string) (Shelved, error)
 	Put(project, repo string, s Shelved) error
 	Drop(project, repo, id string) error
+	// Repos is the repositories of a project that have shelves.
+	Repos(project string) ([]string, error)
+	// Move gives the shelves of repository from to repository to.
+	Move(project, from, to string) error
 }
 
 // Shelve puts the changes to paths, and the hunks named, on a new shelf of
@@ -92,7 +100,7 @@ func Shelve(ctx context.Context, dir string, store ShelfStore, project, repo str
 	}
 	files := slices.Concat(whole.files, hunks.files)
 	slices.Sort(files)
-	s := Shelved{Shelf: proto.Shelf{ID: id.New(8), Name: name, Date: time.Now().UTC().Format(time.RFC3339), Files: files}, Patch: patch}
+	s := Shelved{Shelf: proto.Shelf{ID: id.New(8), Name: name, Date: time.Now().UTC().Format(time.RFC3339), Files: files}, Patch: patch, Roots: rootCommits(ctx, dir)}
 	if err := store.Put(project, repo, s); err != nil {
 		return none, err
 	}
@@ -430,6 +438,59 @@ func shelfRepo(resolve resolver, p proto.CheckoutParams, dir string) (string, er
 	return rel, nil
 }
 
+// rootCommits is the commits with no parent that HEAD of the checkout at dir
+// comes from, sorted: what a repository is known by when its folder is
+// renamed. A branch with no commits has none.
+func rootCommits(ctx context.Context, dir string) []string {
+	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--max-parents=0", "HEAD", "--")
+	if err != nil {
+		return nil
+	}
+	roots := outputLines(out)
+	slices.Sort(roots)
+	return roots
+}
+
+// adoptMoved gives repository repo of project, whose checkout is at dir, the
+// shelves kept for a repository that is gone, when they were made in a
+// repository with the same first commits: repo is that one, renamed or moved
+// in the project folder. gone says whether a repository's path no longer
+// holds one.
+func adoptMoved(ctx context.Context, store ShelfStore, project, repo, dir string, gone func(repo string) bool) error {
+	kept, err := store.Repos(project)
+	if err != nil {
+		return err
+	}
+	var orphans []string
+	for _, k := range kept {
+		if k != repo && gone(k) {
+			orphans = append(orphans, k)
+		}
+	}
+	if len(orphans) == 0 {
+		return nil
+	}
+	roots := rootCommits(ctx, dir)
+	if len(roots) == 0 {
+		return nil
+	}
+	for _, k := range orphans {
+		list, err := store.List(project, k)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(list, func(sh proto.Shelf) bool {
+			got, err := store.Get(project, k, sh.ID)
+			return err == nil && slices.ContainsFunc(got.Roots, func(r string) bool { return slices.Contains(roots, r) })
+		}) {
+			if err := store.Move(project, k, repo); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // RegisterShelf serves the shelf methods, with store keeping the shelves.
 // Shelving and unshelving keep first the files they change.
 func RegisterShelf(srv *api.Server, resolve resolver, h GitRuns, store ShelfStore) {
@@ -437,6 +498,15 @@ func RegisterShelf(srv *api.Server, resolve resolver, h GitRuns, store ShelfStor
 	on := func(p proto.CheckoutParams, dir string, f func(repo string) error) error {
 		repo, err := shelfRepo(resolve, p, dir)
 		if err != nil {
+			return err
+		}
+		root, err := resolve(proto.CheckoutParams{ProjectID: p.ProjectID})
+		if err != nil {
+			return err
+		}
+		// A repository renamed in the project folder keeps its shelves.
+		gone := func(k string) bool { _, err := files.RepoDir(root, k); return err != nil }
+		if err := adoptMoved(context.Background(), store, p.ProjectID, repo, dir, gone); err != nil {
 			return err
 		}
 		return f(repo)
