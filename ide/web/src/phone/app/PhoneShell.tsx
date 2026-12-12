@@ -33,6 +33,7 @@ import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 import { visible } from "../../app/text.ts";
 import { EditedFiles } from "../../sessions/EditedFiles.tsx";
+import { worktreeName } from "../../team/model.ts";
 
 interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
@@ -72,15 +73,15 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   };
   const branchOf = screen?.kind === "branch" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // In the session's project, whose branch its merge card merges into.
-  const showBranch = (sessionId: string, worktree?: string) => {
+  const showBranch = (sessionId: string, worktrees: string[] = [], worktree = worktrees[0]) => {
     const s = app.state.sessions?.find((x) => x.id === sessionId);
-    const show = () => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId, ...(worktree && { worktree }) } });
+    const show = () => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId, ...(worktree && { worktree, worktrees }) } });
     if (s && app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
     else show();
   };
   const showTeam = () => nav.set({ tab: "sessions", screen: { kind: "team" } });
   // Its Review is of the session's project and folder.
-  const review = (s: Session) => app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined }));
+  const review = (s: Pick<Session, "projectId" | "checkout">) => app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined }));
   // One that ended leaves the list, and its screen goes with it.
   useEffect(() => {
     if (screen?.kind === "session" && sessions && !open) nav.set({ screen: undefined });
@@ -191,10 +192,18 @@ export function PhoneShell({ fromPush }: PhoneProps) {
       />
     );
   else if (branchOf) {
+    // A session in a worktree set shows one repository's worktree at a time, with the way to the others.
     const at = (screen?.kind === "branch" && screen.worktree) || branchOf.checkout;
+    const set = screen?.kind === "branch" ? (screen.worktrees ?? []) : [];
+    const others = set.filter((w) => w !== at).map((w) => ({ label: `Branch of ${worktreeName(branchOf.checkout, w)}`, run: () => showBranch(branchOf.id, set, w) }));
     body = (
       <div class="phone-page">
-        <BranchSummaryView projectId={branchOf.projectId} checkout={at} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
+        <BranchSummaryView
+          projectId={branchOf.projectId}
+          checkout={at}
+          level={2}
+          links={[{ label: "Review", run: () => review({ ...branchOf, checkout: at }) }, ...others, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]}
+        />
         <EditedFiles session={branchOf} level={2} />
         {/* A session in a worktree of its own merges from here, as from Review. */}
         {at !== "" && branchOf.projectId === projectId && <MergeCard checkout={at} />}

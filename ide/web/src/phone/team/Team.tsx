@@ -9,7 +9,7 @@ import { nodeLine, tree, worktreeName, type Node } from "../../team/model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { Results } from "../../team/TeamTab.tsx";
 
-export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktree?: string) => void; onBack: () => void }) {
+export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void; onBack: () => void }) {
   const app = useApp();
   const { sessions = [], projects = [] } = useAppPick("sessions", "projects", "conn");
   const team = useTeam();
@@ -43,7 +43,7 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
               {n.open &&
                 n.checkout !== "" &&
                 n.worktrees.map((w) => (
-                  <Button key={w} onClick={() => p.onBranch(n.id, w)}>
+                  <Button key={w} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
                     Branch and merge {worktreeName(n.checkout, w)}
                   </Button>
                 ))}

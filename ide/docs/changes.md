@@ -99,7 +99,9 @@ Helpers and worktrees:
   project folder with each repository's worktree at its own path, so paths
   read as they do in the project folder. Its result names each commit and
   file by its repository. The Team page has Review for each repository's
-  branch, and the phone has Branch and merge for each. Each branch is
+  branch, and the phone has Branch and merge for each. On the phone a
+  session row's Branch opens the first repository's branch, with a link to
+  each of the others, and Review there opens the one shown. Each branch is
   reviewed and merged on its own, and removing the last of the set's
   worktrees removes its folder.
 
