@@ -30,7 +30,7 @@ test("a conversation search that fails says why, not that it is still searching"
   host.failing.add("sessions.search");
   const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
   t.after(() => view.unmount());
-  await settled(() => button(view.root.querySelector(".seg")!, "Resume").click());
+  await settled(() => button(view.root.querySelector(".seg")!, "Earlier").click());
   await until(() => !!view.root.querySelector(".phone-earlier"));
   const field = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Search conversations")!;
   const input = document.getElementById(field.htmlFor) as HTMLInputElement;

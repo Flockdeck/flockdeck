@@ -703,7 +703,7 @@ func (s *session) runTo(ctx context.Context, p proto.DebugRunToParams) error {
 	path, err := files.Clean(p.Path)
 	path = filepath.ToSlash(path)
 	if err != nil || path == "" || path == "." || p.Line < 1 {
-		return api.Errorf(proto.CodeInvalid, "run to a line of a file in the checkout")
+		return api.Errorf(proto.CodeInvalid, "run to a line of a file in the folder")
 	}
 	on, _, err := s.of(p.Thread)
 	if err != nil {

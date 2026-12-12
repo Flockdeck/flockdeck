@@ -1168,6 +1168,12 @@ export class FakeHost {
         this.team = { ...this.team, pending: this.team.pending.filter((a) => a.id !== p.id) };
         after.push(() => this.emit("team.changed", this.team));
         return {};
+      case "projects.setRerunOnSave": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        if (p.on) x.rerunOnSave = true;
+        else delete x.rerunOnSave;
+        return { ...x };
+      }
       case "projects.setFormatOnSave": {
         const x = this.projects.find((q) => q.id === p.projectId)!;
         if (p.on) x.formatOnSave = true;

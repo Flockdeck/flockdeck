@@ -136,7 +136,7 @@ test("recent files, recent places and bookmarks are kept for the project across 
   // The mark beside the line is all a sighted person gets; a screen reader is told.
   assert.equal(app.nav.store.get().said, "Bookmarked line 2.");
   app.nav.toggleBookmark();
-  assert.equal(app.nav.store.get().said, "Took the bookmark off line 2.");
+  assert.equal(app.nav.store.get().said, "Deleted the bookmark on line 2.");
   app.nav.toggleBookmark();
   app.open({ kind: "file", path: "c.txt", checkout: "", line: 1, col: 1 });
   const { files, locations, bookmarks } = app.nav.store.get();
@@ -201,7 +201,7 @@ test("the Bookmarks view lists the bookmarks by file and line, goes to one, and 
   assert.deepEqual(groups(), [["a.txt", ["line 2"]], ["b.txt", ["line 1uno", "2 line 3tres"]]]);
   await settled(() => (view.root.querySelectorAll<HTMLButtonElement>(".lsp-row")[2]!).click());
   assert.deepEqual(app.activeTab(), { kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Remove the bookmark on line 2 of a.txt"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Delete the bookmark on line 2 of a.txt"]')!.click());
   assert.deepEqual(groups(), [["b.txt", ["line 1uno", "2 line 3tres"]]]);
   // One Tab stop; Down moves and Delete removes from the keyboard.
   const rows = () => [...view.root.querySelectorAll<HTMLButtonElement>(".bookmark-item")];

@@ -7,7 +7,7 @@ import type { ComponentChildren } from "preact";
 import { memo } from "../app/memo.ts";
 import { useCallback, useMemo, useRef } from "preact/hooks";
 import type { TestRef, TestTree } from "../../../proto/ts/proto.ts";
-import { useApp } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { DockHead } from "../app/DockHead.tsx";
 import { useStore } from "../app/store.ts";
@@ -23,7 +23,9 @@ const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "sk
 
 export function TestsDock() {
   const app = useApp();
-  const { summary, tree, chosen, passedShown, coverage, coverageShown, historyShown, rerunOnSave } = useStore(app.tests.store);
+  const { summary, tree, chosen, passedShown, coverage, coverageShown, historyShown } = useStore(app.tests.store);
+  useAppPick("projects", "projectId");
+  const rerunOnSave = !!app.project?.rerunOnSave;
   const running = summary?.state === "running";
   const ran = tree?.summary.run ? tree : undefined;
   const failed = !!summary?.counts.failed || !!ran?.nodes.some((n) => n.state === "fail");
@@ -45,7 +47,7 @@ export function TestsDock() {
             History
           </OwnerButton>
           <label class="tests-passed" title={app.whyReadOnly}>
-            <input type="checkbox" checked={rerunOnSave} disabled={!!app.whyReadOnly} onChange={(e) => app.tests.setRerunOnSave(e.currentTarget.checked)} /> Rerun on save
+            <input type="checkbox" checked={rerunOnSave} disabled={!!app.whyReadOnly} onChange={(e) => void app.tests.setRerunOnSave(e.currentTarget.checked)} /> Rerun on save
           </label>
           <label class="tests-passed">
             <input type="checkbox" checked={passedShown} onChange={(e) => app.tests.showPassed(e.currentTarget.checked)} /> Show passed
@@ -154,7 +156,7 @@ function CoverageList() {
   if (!coverage) return <Placeholder>No run with coverage has finished yet.</Placeholder>;
   const { data, checkout } = coverage;
   if (data.unread) return <Placeholder>No coverage: {visible(data.unread)}</Placeholder>;
-  if (!data.files.length) return <Placeholder>The tests covered no files of the checkout.</Placeholder>;
+  if (!data.files.length) return <Placeholder>The tests covered no files of this folder.</Placeholder>;
   return (
     <div class="debug-vars tests-output">
       {data.cut && <p class="muted">Only part of the report is listed.</p>}

@@ -20,7 +20,7 @@ export function OperationCard({ op, branch, base, progress }: { op: Operation; b
       dialog: {
         kind: "confirm",
         title: `Abort the ${what}?`,
-        text: `Puts ${branch || "the checkout"} back as it was. Resolutions made so far are lost.`,
+        text: `Puts ${branch || "the folder"} back as it was. Resolutions made so far are lost.`,
         action: `Abort ${what}`,
         busy: "Aborting...",
         danger: true,

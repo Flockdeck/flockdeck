@@ -17,6 +17,8 @@ export type Screen =
 export interface Nav {
   tab: PhoneTab;
   screen: Screen | undefined;
+  /** A changed file whose diff Review opens with. */
+  reviewFile?: string | undefined;
 }
 
 export const createNav = (): Store<Nav> => createStore<Nav>({ tab: "sessions", screen: undefined });

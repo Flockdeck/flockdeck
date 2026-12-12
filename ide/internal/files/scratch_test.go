@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -83,5 +84,48 @@ func TestScratchFilesAreAFolderOfTheirOwn(t *testing.T) {
 	projects.dropScratch(project.ID)
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("scratch folder kept: %v", err)
+	}
+}
+
+// Scratch files are an Owner's notes: a Watch device can neither list,
+// read, search nor watch them, while it still reads the project's files.
+func TestAWatchDeviceReadsNoScratchFiles(t *testing.T) {
+	state := t.TempDir()
+	Protect(state)
+	t.Cleanup(func() { Protect(filepath.Join(t.TempDir(), "none")) })
+	projects, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := projects.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := api.New(api.Options{})
+	Register(srv, projects, nil)
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	scratch := proto.CheckoutParams{ProjectID: project.ID, Checkout: proto.ScratchCheckout}
+	if e := owner.Call("files.create", proto.CreateParams{PathParams: proto.PathParams{CheckoutParams: scratch, Path: "notes.md"}, Kind: proto.KindFile, Content: "secret\n"}, &proto.Empty{}); e != nil {
+		t.Fatal(e)
+	}
+	refused := func(method string, params any) {
+		t.Helper()
+		e := watch.Call(method, params, &struct{}{})
+		if e == nil || e.Code != proto.CodeForbidden || !strings.Contains(e.Message, "watch") {
+			t.Errorf("%s: %v, want a refusal that names watch", method, e)
+		}
+	}
+	refused("files.tree", proto.PathParams{CheckoutParams: scratch})
+	refused("files.names", scratch)
+	refused("files.read", proto.ReadParams{PathParams: proto.PathParams{CheckoutParams: scratch, Path: "notes.md"}})
+	refused("files.search", proto.SearchParams{CheckoutParams: scratch, Query: "secret"})
+	refused("files.watch", scratch)
+	var tree proto.TreeResult
+	if e := watch.Call("files.tree", proto.PathParams{CheckoutParams: proto.CheckoutParams{ProjectID: project.ID}}, &tree); e != nil {
+		t.Errorf("the project's own files: %v", e)
+	}
+	if e := owner.Call("files.tree", proto.PathParams{CheckoutParams: scratch}, &tree); e != nil || len(tree.Entries) != 1 {
+		t.Errorf("the Owner's scratch files: %+v %v", tree, e)
 	}
 }

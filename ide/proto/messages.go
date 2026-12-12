@@ -1440,6 +1440,12 @@ type FormatOnSaveParams struct {
 	On        bool   `json:"on"`
 }
 
+// RerunOnSaveParams sets a project's RerunOnSave.
+type RerunOnSaveParams struct {
+	ProjectID string `json:"projectId"`
+	On        bool   `json:"on"`
+}
+
 // SpawnAskParams sets whether a project's spawns ask the user.
 type SpawnAskParams struct {
 	ProjectID string `json:"projectId"`

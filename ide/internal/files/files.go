@@ -397,7 +397,7 @@ func Folder(dir, p string) (string, error) {
 			return err
 		}
 		if fi, err := root.Stat(at); err != nil || !fi.IsDir() {
-			return api.Errorf(proto.CodeInvalid, "%s is not a folder of the checkout", c)
+			return api.Errorf(proto.CodeInvalid, "%s is not a folder inside the open folder", c)
 		}
 		out = filepath.Join(dir, at)
 		return nil

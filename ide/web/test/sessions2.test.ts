@@ -170,7 +170,7 @@ test("the phone's Earlier searches the conversations too, and opens the session 
   let started = "";
   const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: (id: string) => (started = id) })));
   t.after(() => view.unmount());
-  await settled(() => button(view.root.querySelector(".seg")!, "Resume").click());
+  await settled(() => button(view.root.querySelector(".seg")!, "Earlier").click());
   await until(() => !!view.root.querySelector(".phone-earlier"));
   const field = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Search conversations")!;
   const input = document.getElementById(field.htmlFor) as HTMLInputElement;
@@ -241,4 +241,23 @@ test("why a session did not start again, or started fresh, is said on the desk's
   assert.ok(text(".session-head").some((r) => r.includes(gone)), "the session's tab");
   assert.ok(text(".phone-row").some((r) => r.includes(gone)), "the phone's row of the stopped session");
   assert.ok(text(".phone-row").some((r) => r.includes(fresh)), "the phone's row of the fresh session");
+});
+
+test("Queue prompt... in the session menu, and so in Search, opens the form in the session's header", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Login", { state: "working", termId: undefined });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  app.store.set({ projects: host.projects, projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await settled();
+  assert.equal(view.root.querySelector(".queue-form"), null);
+  await settled(() => sessionMenu(app, app.state.sessions![0]!).find((m) => m.label === "Queue prompt...")!.run());
+  assert.ok(view.root.querySelector(".queue-form"), "the form opens");
+  await settled(() => button(view.root.querySelector(".queue-form")!, "Cancel").click());
+  assert.equal(view.root.querySelector(".queue-form"), null);
+  assert.equal(app.state.queueing, undefined);
 });

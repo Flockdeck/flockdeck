@@ -35,7 +35,7 @@ test("the phone resolves a text conflict block by block, then applies it and goe
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 2);
   assert.match(view.root.textContent!, /b\\u\{202e\}\.txt changed on both sides/);
   assert.equal(view.root.querySelector(".merge-pane"), null, "no merge editor at 320px");
-  assert.match(view.root.textContent!, /To edit the result by hand, resolve it on a computer\./);
+  assert.match(view.root.textContent!, /To edit the result by hand, resolve it on the desktop\./);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep yours for conflict 1"]')!.click());
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 1);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep both for conflict 1"]')!.click());
@@ -60,7 +60,7 @@ test("a block whose sides git wrote unclearly sends the phone to a computer", { 
   const file = "<<<<<<< HEAD\na\n=======\n=======\nb\n>>>>>>> other\n";
   const { view } = await phoneReview(t, { "c.txt": file }, "c.txt");
   await until(() => view.root.textContent!.includes("Conflict 1"));
-  assert.match(view.root.textContent!, /Conflict 1: a line of ======= makes the sides unclear\. Resolve it on a computer\./);
+  assert.match(view.root.textContent!, /Conflict 1: a line of ======= makes the sides unclear\. Resolve it on the desktop\./);
 });
 
 test("a watching phone lists a conflicted file but offers no Resolve conflict", { timeout: 20000 }, async (t) => {

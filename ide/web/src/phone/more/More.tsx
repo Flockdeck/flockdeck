@@ -52,7 +52,7 @@ export function More() {
             {d.pending && owner && (
               <div class="more-pad">
                 <Button variant="danger" onClick={() => ask({ kind: "revoke", device: d })}>
-                  Revoke
+                  Revoke...
                 </Button>
               </div>
             )}
@@ -80,7 +80,7 @@ export function More() {
       <button type="button" class="phone-row" onClick={() => app.store.set({ fullIde: true })}>
         <StateDot state="idle" />
         <span class="phone-row-text">
-          <b>Open the full IDE</b>
+          <b>Open the desktop layout</b>
           <span class="muted">made for wider screens</span>
         </span>
         <span aria-hidden="true">›</span>

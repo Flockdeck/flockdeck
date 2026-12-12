@@ -23,7 +23,7 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
     if ((t.kind === "compareRef" && top.kind === "compareRef" && t.path === top.path) || (t.kind === "compareBranches" && top.kind === "compareBranches")) setStack((s) => [...s.slice(0, -1), t]);
     else if (isHistoryView(t)) setStack((s) => [...s, t]);
     else if (t.kind === "file") p.onOpenFile(t.path);
-    else app.say("That opens on the desk.");
+    else app.say("That opens on the desktop.");
   };
   const back = () => (stack.length > 1 ? setStack((s) => s.slice(0, -1)) : p.onClose());
   // Each view replaces the one before, with the button that opened it: Back,

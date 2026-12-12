@@ -1,13 +1,13 @@
 // Claude and API keys.
 import { useId, useState } from "preact/hooks";
 import type { Key } from "../../../../proto/ts/proto.ts";
-import { Button, Dialog, Input, Placeholder, Select, Switch, ErrorText } from "../../controls/index.ts";
+import { Button, Dialog, Input, Placeholder, Select, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { Row } from "../Row.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
-import { modelOptions, setupURL } from "../../sessions/model.ts";
+import { setupURL } from "../../sessions/model.ts";
 import { signInCommand } from "../../app/controller.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { ownerOnly } from "../../devices/model.ts";
@@ -57,18 +57,15 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
 
 export function ClaudeSettings() {
   const app = useApp();
-  const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
+  const { projects = [] } = useAppPick("projects", "conn");
   const claude = useLoad(() => app.transport.call("claude.status", {}), [], { skip: app.watchOnly });
   const keyList = useLoad(() => app.transport.call("keys.list", {}).then((r) => r.keys), [], { skip: app.watchOnly });
   const [status, keys] = [claude.value, keyList.value];
   const [adding, setAdding] = useState<{ replace?: Key }>();
-  const modelChange = useAction();
-  const error = modelChange.error ?? keyList.error ?? claude.error;
-  const project = projects.find((x) => x.id === projectId);
+  const error = keyList.error ?? claude.error;
 
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
 
-  const setModel = (model: string) => modelChange.run(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: projectId!, model })));
 
   // The host's own terminal, where Claude asks for what it needs.
   const run = async (command: string) => {
@@ -94,24 +91,6 @@ export function ClaudeSettings() {
 
   return (
     <div class="settings-stack">
-      {project && (
-        <>
-          <h3>Defaults per project</h3>
-          <Select
-            label={`${project.name} model`}
-            value={project.model ?? ""}
-            options={modelOptions(project.model)}
-            onInput={(m) => void setModel(m)}
-            disabled={app.readOnly}
-          />
-          <Switch
-            label="Ask before a session starts a helper"
-            checked={!project.spawnUnasked}
-            disabledReason={app.whyReadOnly}
-            onChange={(ask) => void app.attempt(async () => app.replaceProject(await app.transport.call("team.setSpawnAsk", { projectId: project.id, ask })))}
-          />
-        </>
-      )}
       <h3>Sign-in</h3>
       <Row
         label={`Claude Code on ${app.machine}`}
@@ -163,7 +142,7 @@ export function ClaudeSettings() {
                     Replace
                   </OwnerButton>
                   <OwnerButton small variant="danger" onClick={() => remove(k)}>
-                    Remove
+                    Remove...
                   </OwnerButton>
                 </td>
               </tr>

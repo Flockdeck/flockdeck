@@ -161,7 +161,7 @@ test("the remove dialog of a worktree names its ignored files", async (t) => {
   });
   await until(() => view.root.textContent!.includes("moves"));
   const row = [...view.root.querySelectorAll<HTMLElement>("tbody tr")].find((e) => e.textContent!.includes("moves"))!;
-  const remove = [...row.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove")!;
+  const remove = [...row.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Remove...")!;
   await settled(() => remove.click());
   await until(() => view.root.textContent!.includes("ignored files"));
   assert.match(view.root.textContent!, /It also deletes 2 ignored files, 2 KB, that git does not keep: \.env, build\/\./);
@@ -229,7 +229,7 @@ test("a merged worktree is removed with its branch in one step, or its branch is
     // The branch list loads beside the worktrees; the dialog needs it.
     await until(() => host.calls.some((c) => c.method === "vcs.branches"));
     await settled();
-    await settled(() => button(row, "Remove").click());
+    await settled(() => button(row, "Remove...").click());
     const dialog = () => view.root.querySelector("[role=dialog]")!;
     await until(() => /and branch moves, which is merged/.test(dialog()?.textContent ?? ""));
     await settled(() => button(dialog(), label).click());

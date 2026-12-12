@@ -42,14 +42,14 @@ test("a desktop is removed after a yes, and only it, and the focus goes on to th
   assert.ok(text().includes("This desktop"), text());
   const row = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("lab-02"))!;
   // Each row's Remove says which desktop it removes.
-  assert.ok(button(row as HTMLElement, "Remove").getAttribute("aria-label") === "Remove lab-02");
-  button(row as HTMLElement, "Remove").focus();
-  await settled(() => button(row as HTMLElement, "Remove").click());
+  assert.ok(button(row as HTMLElement, "Remove...").getAttribute("aria-label") === "Remove lab-02");
+  button(row as HTMLElement, "Remove...").focus();
+  await settled(() => button(row as HTMLElement, "Remove...").click());
   assert.ok(text().includes("The desktops and devices it added stay."), text());
   await settled(() => button(document.body as HTMLElement, "Cancel").click());
   assert.equal(called(host, "remote.removeDesktop").length, 0);
 
-  await settled(() => button(row as HTMLElement, "Remove").click());
+  await settled(() => button(row as HTMLElement, "Remove...").click());
   await settled(() => button(document.querySelector(".dialog") as HTMLElement, "Remove").click());
   assert.deepEqual(called(host, "remote.removeDesktop").map((c) => c.params), [{ id: "lab" }]);
   assert.ok(!root.textContent?.includes("lab-02"), root.textContent ?? "");
@@ -63,7 +63,7 @@ test("removing this computer from a device says the connection ends", async (t) 
   host.remote = { ...host.remote, local: false };
   const { root, text } = await open(t, host);
   const row = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("build-01"))!;
-  await settled(() => button(row as HTMLElement, "Remove").click());
+  await settled(() => button(row as HTMLElement, "Remove...").click());
   assert.ok(text().includes("this connection ends"), text());
   assert.ok(text().includes("Only someone at build-01 can turn remote access on again."), text());
   assert.ok(text().includes("Paired devices are kept."), text());

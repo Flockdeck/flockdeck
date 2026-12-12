@@ -75,7 +75,7 @@ test("a shelf that does not apply cleanly is kept, and the files are named", { t
   assert.equal(host.shelfList.length, 1);
 
   // Delete asks first.
-  await settled(() => button(view.root, "Delete").click());
+  await settled(() => button(view.root, "Delete...").click());
   await settled(() => button(body.querySelector<HTMLElement>("[role=dialog]")!, "Delete").click());
   await until(() => !view.root.querySelector(".shelf"));
   assert.equal(host.shelfList.length, 0);

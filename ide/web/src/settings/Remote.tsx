@@ -161,7 +161,7 @@ export function Remote() {
       <p class="muted">{state.local ? "If you change it, every device has to pair again." : `Only ${app.machine} itself can change it.`}</p>
       {state.local && relay.trim() !== state.relay && (
         <div class="settings-actions">
-          <Button onClick={() => setAsking("relay")}>Change relay</Button>
+          <Button onClick={() => setAsking("relay")}>Change relay...</Button>
           <Button variant="link" onClick={() => setRelay(state.relay)}>
             Keep {state.relay}
           </Button>

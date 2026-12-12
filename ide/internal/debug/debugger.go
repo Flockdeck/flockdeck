@@ -179,14 +179,14 @@ func (g *Debugger) startJSTest(ctx context.Context, p proto.DebugStartTestParams
 	}
 	file, err := files.Clean(p.File)
 	if err != nil || file == "" || file == "." {
-		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "debug a test of a file in the checkout")
+		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "debug a test of a file in the folder")
 	}
 	pattern := jscmd.NamePattern([][]string{p.Name})
 	pick := func(dir, at string) (Adapter, error) {
 		rel, err := filepath.Rel(at, filepath.Join(dir, file))
 		// A file is an argument of its own: one that reads as an option is refused.
 		if rel = filepath.ToSlash(rel); err != nil || strings.HasPrefix(rel, "-") {
-			return nil, api.Errorf(proto.CodeInvalid, "debug a test of a file in the checkout")
+			return nil, api.Errorf(proto.CodeInvalid, "debug a test of a file in the folder")
 		}
 		l := NodeLaunch{Program: "node", Args: jscmd.NodeDebugArgs(c, []string{rel}, pattern)}
 		if c.Kind == jscmd.Vitest {

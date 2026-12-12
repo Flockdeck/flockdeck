@@ -22,7 +22,7 @@ var protected atomic.Pointer[string]
 // holds the user's scratch files, is not.
 func Protect(dir string) { protected.Store(&dir) }
 
-var errProtected = api.Errorf(proto.CodeForbidden, "Flockdeck's own state directory cannot be opened here")
+var errProtected = api.Errorf(proto.CodeForbidden, "Flockdeck's own state folder cannot be opened here")
 
 // resolve follows every link and junction in path, as far as it exists.
 // filepath.EvalSymlinks does not follow junctions.

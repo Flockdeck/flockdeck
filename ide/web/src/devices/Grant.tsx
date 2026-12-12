@@ -133,7 +133,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
             {action}
           </Button>
           {ask.kind === "verify" && (
-            <Button variant="danger" busyLabel={busy === "refuse" ? "Removing..." : undefined} disabledReason={target ? undefined : "No code yet"} onClick={() => void refuse()}>
+            <Button variant="danger" busyLabel={busy === "refuse" ? "Refusing..." : undefined} disabledReason={target ? undefined : "No code yet"} onClick={() => void refuse()}>
               It does not match
             </Button>
           )}

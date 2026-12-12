@@ -8,7 +8,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd } from "./actions.ts";
-import { branchTitle, checkoutName, editedFiles, imageTypes, processLine, stateLine } from "./model.ts";
+import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, stateLine } from "./model.ts";
 import { EditedFiles } from "./EditedFiles.tsx";
 import { QueueForm, QueuedLine } from "./Queue.tsx";
 import { plural, visible } from "../app/text.ts";
@@ -29,7 +29,8 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const menu = useMenu();
   const usage = headLine(useAppPick("usage", "conn", "projects", "projectId").usage?.sessions.find((x) => x.id === sessionId));
   const picker = useRef<HTMLInputElement>(null);
-  const [queueing, setQueueing] = useState(false);
+  const queueing = useAppPick("queueing").queueing === sessionId;
+  const setQueueing = (on: boolean) => app.store.set({ queueing: on ? sessionId : undefined });
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
@@ -169,13 +170,13 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
       </dl>
       <div class="actions">
         <OwnerButton onClick={() => rename(app, s)}>
-          Rename
+          Rename...
         </OwnerButton>
         <OwnerButton onClick={() => restart(app, s)}>
           {s.state === "exited" ? "Resume" : "Restart"}
         </OwnerButton>
         <OwnerButton variant="danger" disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
-          End session
+          End session...
         </OwnerButton>
       </div>
       <p class="muted">
@@ -222,12 +223,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
  * its paths below that repository's folder.
  */
 function showDiff(app: ReturnType<typeof useApp>, s: Session, path: string): void {
-  const checkout = app.state.checkout;
-  const slashed = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
-  const root = slashed(checkout || app.project?.root || "");
-  const folder = slashed(s.checkout);
-  const below = folder !== root && folder.startsWith(root + "/") ? folder.slice(root.length + 1) + "/" : "";
-  app.open({ kind: "diff", path: below + path, checkout });
+  app.open({ kind: "diff", path: editedPath(app.state.checkout || app.project?.root || "", s.checkout, path), checkout: app.state.checkout });
 }
 
 /** What the session did on its branch, with the branch's diff and merge a step away. */

@@ -101,7 +101,7 @@ test("a configuration's env file and variables are edited in its dialog and show
   t.after(() => view.unmount());
   await settled(() => button(view.root, "Edit").click());
   const d = dialog(view.root);
-  await settled(() => typeIn(field(d, "Env file in the checkout"), ".env"));
+  await settled(() => typeIn(field(d, "Env file in this folder"), ".env"));
   await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nnot a line"));
   assert.ok(d.textContent!.includes("Line 2 is not NAME=value"));
   assert.ok(isOff(button(d, "Save")));

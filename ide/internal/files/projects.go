@@ -303,6 +303,12 @@ func (p *Projects) SetFormatOnSave(id string, on bool) (proto.Project, error) {
 	return p.update(id, func(x *proto.Project) { x.FormatOnSave = on })
 }
 
+// SetRerunOnSave keeps whether the window runs a project's latest tests
+// again when one of its files is saved.
+func (p *Projects) SetRerunOnSave(id string, on bool) (proto.Project, error) {
+	return p.update(id, func(x *proto.Project) { x.RerunOnSave = on })
+}
+
 // PullMode is the project's kept pull mode, or none for an unknown project.
 func (p *Projects) PullMode(id string) proto.PullMode {
 	project, err := p.Get(id)

@@ -1,7 +1,8 @@
 // The tabs of an editor group, their titles and their context menu.
 import { useEffect, useRef } from "preact/hooks";
 import { Tab as TabControl } from "../controls/index.ts";
-import { copyItem, useMenu, type MenuItem } from "./bits.tsx";
+import { useMenu, type MenuItem } from "./bits.tsx";
+import { fileItems } from "../files/fileMenu.ts";
 import type { Controller } from "./controller.ts";
 import { useApp, useAppPick } from "./ctx.ts";
 import { groupsAllowed, isPinned, tabId, tabsToClose, type Tab } from "./layout.ts";
@@ -9,7 +10,7 @@ import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf, dirOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
 import { reviewTitle } from "../review/model.ts";
-import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
+import { gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
 import { askRenameFile } from "../files/move.ts";
 import { visible } from "./text.ts";
@@ -39,7 +40,7 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "fileAt":
       return { title: `${visible(baseOf(tab.path))} at ${shortId(tab.ref)}` };
     case "compareTree":
-      return { title: `Working tree vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+      return { title: `Uncommitted changes vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "compareBranches":
       return { title: tab.a && tab.b ? `${refLabel(tab.a)} vs ${refLabel(tab.b)}` : "Compare branches" };
     case "compareFiles": {
@@ -114,10 +115,8 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
     ...tabLayoutItems(app, tab, strip),
     ...(tab.kind === "file"
       ? [
-          { label: "Select in Files", separated: true, run: () => app.selectInFiles(tab) },
-          { ...copyItem("Copy path", tab.path, (t) => app.say(t)), separated: false },
-          { label: "Rename file...", disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
-          ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true),
+          ...fileItems(app, tab.checkout, tab.path),
+          { label: "Rename file...", separated: true, disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
         ]
       : []),
     ...(s ? sessionMenu(app, s) : []),

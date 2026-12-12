@@ -29,12 +29,12 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
   return (
     <div class="phone-page">
       <Segmented
-        label="New or resume"
+        label="New or earlier"
         value={mode}
         onChange={setMode}
         options={[
           { value: "new", label: "New" },
-          { value: "resume", label: "Resume" },
+          { value: "resume", label: "Earlier" },
         ]}
       />
       {projects.length === 0 ? (

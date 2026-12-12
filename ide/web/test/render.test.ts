@@ -145,7 +145,7 @@ test("a card answered at the desk while the phone was away still says so when it
   // The screen goes while offline, and the card is answered at the desk.
   host.setRequest("r1", { outcome: "answeredAtDesk" });
   await settle();
-  assert.match(cards(), /answered or dropped at the desk/);
+  assert.match(cards(), /answered or dropped on the desktop/);
   app.dispose();
 });
 

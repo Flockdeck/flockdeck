@@ -35,7 +35,8 @@ import { RepoPicker } from "../../repos/RepoPicker.tsx";
 import { PhoneAllChanges } from "./AllChanges.tsx";
 import { severalRepos } from "../../repos/repos.ts";
 
-export function Review(p: { onOpen: (path: string) => void }) {
+/** show: a changed file whose diff is open to start with. */
+export function Review(p: { onOpen: (path: string) => void; show?: string | undefined }) {
   const app = useApp();
   const { status, statusError, projectId, conn, repos } = useAppPick("status", "statusError", "projectId", "conn", "projects", "repos", "repo", "changesRepo", "checkout");
   // Kept here, so that the diff is still open on coming back from a view.
@@ -69,7 +70,7 @@ export function Review(p: { onOpen: (path: string) => void }) {
   else if (app.grouped()) body = <PhoneAllChanges key={projectId} onOpen={p.onOpen} />;
   else if (noGit) body = <Placeholder>This folder is not a git repository</Placeholder>;
   else if (!status || status === "nogit") body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
-  else body = <Changes key={projectId} fresh={fresh} onOpen={p.onOpen} />;
+  else body = <Changes key={`${projectId}\n${p.show ?? ""}`} fresh={fresh} onOpen={p.onOpen} show={p.show} />;
   return (
     <Opener.Provider value={opener}>
       <div class="phone-review">
@@ -158,13 +159,13 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
 // connection have in flight.
 const diffsAtOnce = 8;
 
-function Changes(p: { fresh: boolean; onOpen: (path: string) => void }) {
+function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: string | undefined }) {
   const app = useApp();
   const openTab = useOpen();
   const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, amending } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "repos", "repo", "amending", "conn");
   // In a project folder that holds repositories, the one picked.
   const checkout = app.gitCheckout();
-  const [shown, setShown] = useState<string>();
+  const [shown, setShown] = useState<string | undefined>(p.show);
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
   const s = typeof status === "object" ? status : undefined;
 

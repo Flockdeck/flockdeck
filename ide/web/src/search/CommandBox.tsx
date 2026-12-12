@@ -46,7 +46,7 @@ function actions(app: Controller): Row[] {
   const keys = (id: Shortcut) => comboLabel(bindingOf(id, changedOn(app.state.settings)), isMac());
   add("New session", () => app.open({ kind: "newSession" }));
   add("Sign in to Claude", () => void app.signIn());
-  add("All projects", () => app.open({ kind: "projects" }));
+  add("Projects", () => app.open({ kind: "projects" }));
   // Every tool window with a key, as its key opens it.
   for (const x of shortcutList) {
     const a = shortcutAction(x.id, "other");
@@ -63,7 +63,7 @@ function actions(app: Controller): Row[] {
   add(label("toggleBookmark"), () => app.nav.toggleBookmark(), keys("toggleBookmark"));
   add(label("mnemonicBookmark"), () => app.askBookmarkMnemonic(), keys("mnemonicBookmark"));
   add(label("bookmarks"), () => app.store.set({ command: { chip: "Bookmarks" } }), keys("bookmarks"));
-  if (app.nav.store.get().bookmarks.length) add("Remove all bookmarks", () => app.nav.clearBookmarks());
+  if (app.nav.store.get().bookmarks.length) add("Delete all bookmarks", () => app.nav.clearBookmarks());
   add("TODO", () => (app.showDock("todo"), focusResultsSoon()));
   add("Bookmarks view", () => (app.showDock("bookmarks"), focusResultsSoon()));
   add(label("problems"), () => (app.showDock("problems"), focusResultsSoon()), keys("problems"));

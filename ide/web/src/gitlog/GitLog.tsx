@@ -212,7 +212,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
 function LogBranchPick({ tab }: { tab: TabOf<"gitLog"> }) {
   const open = useOpen();
   const pick = (ref: string) => open({ kind: "gitLog", checkout: tab.checkout, ...(tab.path ? { path: tab.path } : {}), ...(ref ? { ref } : {}) });
-  return <BranchPick label="Branch" value={tab.ref ?? ""} first="This checkout" onPick={pick} />;
+  return <BranchPick label="Branch" value={tab.ref ?? ""} first="This folder" onPick={pick} />;
 }
 
 export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {

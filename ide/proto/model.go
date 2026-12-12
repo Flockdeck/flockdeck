@@ -16,6 +16,9 @@ type Project struct {
 	// FormatOnSave has the window reformat a changed file through its
 	// language server before saving it.
 	FormatOnSave bool `json:"formatOnSave,omitempty"`
+	// RerunOnSave has the window run the latest tests again once a file of
+	// the project is saved.
+	RerunOnSave bool `json:"rerunOnSave,omitempty"`
 }
 
 // Checkout is a working tree of a project. It is read from git, never stored.

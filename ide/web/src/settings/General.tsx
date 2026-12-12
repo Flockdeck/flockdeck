@@ -10,7 +10,6 @@ import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLa
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
 import { turnOnAtComputer } from "../devices/model.ts";
-import { CheckComputer } from "./Doctor.tsx";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
@@ -164,7 +163,6 @@ function StartAtSignIn() {
 export function General() {
   const app = useApp();
   const { settings } = useAppPick("settings", "conn", "projects", "projectId");
-  const project = app.project;
   const [recording, setRecording] = useState<Shortcut>();
   const t = settings.terminal;
   const h = settings.history;
@@ -174,7 +172,6 @@ export function General() {
     <div class="settings-rows">
       {app.whyReadOnly && <p class="muted">{app.whyReadOnly}.</p>}
       <StartAtSignIn />
-      <CheckComputer />
       <h3>Appearance</h3>
       <Fixed label="Theme" value="Dark" />
       <div class="field">
@@ -243,14 +240,6 @@ export function General() {
         disabledReason={app.whyReadOnly}
         onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
       />
-      {project && (
-        <Switch
-          label={`Reformat files in ${project.name} with the language server when they are saved`}
-          checked={!!project.formatOnSave}
-          disabledReason={app.whyReadOnly}
-          onChange={(on) => void app.attempt(async () => app.replaceProject(await app.transport.call("projects.setFormatOnSave", { projectId: project.id, on })))}
-        />
-      )}
 
       <h3>Terminal</h3>
       <Fixed label="Font" value="Red Hat Mono" />

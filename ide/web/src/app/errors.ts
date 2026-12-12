@@ -10,13 +10,21 @@ export const saidByDialog = (err: HostError, conn: ConnectionState): boolean => 
  * a button. A Watch device's refusal and a fault on the host say what
  * happened, since their own messages are written for logs; any other error,
  * another refusal among them ("this can only be done on this computer"),
- * shows its message.
+ * shows its message as a sentence.
  */
 export function errorText(e: unknown, machine: string): string {
   const { code, message, detail } = e as Partial<HostError> & Error;
   // The host words every refusal of a Watch device's role with "watch".
   if (code === "forbidden" && /\bwatch/i.test(message ?? "")) return ownerOnly;
-  if (code === "forbidden") return capital(message ?? "");
   if (code === "internal") return `Something went wrong on ${machine}${detail ? ` (${detail})` : ""}`;
-  return message;
+  // An error of the window's own is already worded for the person.
+  return code ? hostSentence(message ?? "") : message;
 }
+
+/**
+ * A host message as the window shows it. The host writes most of them as
+ * log lines ("that session is gone") and a few as sentences; each is shown
+ * the same way: a capital first, and no full stop, which the place it is
+ * shown in adds where it needs one.
+ */
+export const hostSentence = (message: string): string => capital(message.trim().replace(/\.$/, ""));

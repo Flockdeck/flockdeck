@@ -18,11 +18,11 @@ export function CheckComputer() {
   const check = () => void checking.run(async () => setReport(await app.transport.call("host.doctor", {})));
   return (
     <>
-      <h3>This computer</h3>
+      <h3>Check this computer</h3>
       <p class="muted">Checks Claude Code, git, the host, start at sign-in, the relay, disk space, updates, and each project's folder and language servers on {app.machine}.</p>
       <div>
         <OwnerButton busyLabel={checking.busy && "Checking..."} onClick={check}>
-          {report ? "Check again" : "Check this computer"}
+          {report ? "Check again" : "Check"}
         </OwnerButton>
       </div>
       {checking.error && <ErrorText as="p">{checking.error}</ErrorText>}

@@ -211,7 +211,7 @@ test("with Select on, a drag selects on the phone, and Copy copies the selection
   assert.equal(term.touchSelects, false);
 });
 
-test("the phone renames and ends a session with the desktop's dialogs, and a watching phone is offered neither", { timeout: 20000 }, async (t) => {
+test("the phone renames, pins and ends a session as the desktop does, and a watching phone is offered none of them", { timeout: 20000 }, async (t) => {
   const screen = async (role: "owner" | "watch", state: Session["state"] = "idle") => {
     const host = new FakeHost();
     host.role = role;
@@ -227,21 +227,23 @@ test("the phone renames and ends a session with the desktop's dialogs, and a wat
     return { host, app, root: view.root, labels };
   };
   const { host, app, root } = await screen("owner");
-  await settled(() => button(root, "Rename").click());
+  await settled(() => button(root, "Rename...").click());
   const named = app.state.dialog;
   assert.equal(named?.kind, "rename");
   await (named?.kind === "rename" && named.run("Planting"));
   assert.equal(host.sessions[0]!.name, "Planting");
-  await settled(() => button(root, "End session").click());
+  await settled(() => button(root, "Pin to top").click());
+  await until(() => !!host.sessions[0]!.pinned);
+  await settled(() => button(root, "End session...").click());
   const ending = app.state.dialog;
   assert.ok(ending?.kind === "confirm" && /^End "/.test(ending.title), "End asks first");
   assert.equal(host.sessions.length, 1);
   await ending.run();
   assert.equal(host.sessions.length, 0);
 
-  assert.ok(!(await screen("owner", "exited")).labels().includes("End session"), "an exited session has nothing to end");
+  assert.ok(!(await screen("owner", "exited")).labels().includes("End session..."), "an exited session has nothing to end");
   const watching = (await screen("watch")).labels();
-  assert.ok(!watching.includes("Rename") && !watching.includes("End session"), `a watching phone offers ${watching.join(", ")}`);
+  assert.ok(!watching.includes("Rename...") && !watching.includes("Pin to top") && !watching.includes("End session..."), `a watching phone offers ${watching.join(", ")}`);
 });
 
 test("said text is followed by Enter, and cannot end its own paste", () => {
@@ -699,7 +701,7 @@ test("on the phone the notice is as wide as the screen and sits above the tab ba
   assert.match(ruleOf("src/phone/app/phone.css", ".phone .toast .icon-btn"), /min-height: var\(--target-phone\)/);
 });
 
-test("Open the full IDE on a phone has a way back: Phone layout in the status bar", { timeout: 20000 }, async (t) => {
+test("Open the desktop layout on a phone has a way back: Phone layout in the status bar", { timeout: 20000 }, async (t) => {
   const { Adaptive } = await import("../src/phone/app/Adaptive.tsx");
   const { StatusBar } = await import("../src/app/StatusBar.tsx");
   const { More } = await import("../src/phone/more/More.tsx");
@@ -710,7 +712,7 @@ test("Open the full IDE on a phone has a way back: Phone layout in the status ba
   await until(() => app.state.conn.status === "connected");
   const more = await mount(h(App.Provider, { value: app }, h(More, {})));
   t.after(() => more.unmount());
-  await settled(() => [...more.root.querySelectorAll("button")].find((b) => b.textContent!.includes("Open the full IDE"))!.click());
+  await settled(() => [...more.root.querySelectorAll("button")].find((b) => b.textContent!.includes("Open the desktop layout"))!.click());
   assert.equal(app.state.fullIde, true);
   const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => h(StatusBar, {}) })));
   t.after(() => view.unmount());

@@ -61,6 +61,26 @@ test("on the phone, a session row's Branch shows the same summary, and Review go
   assert.equal(app.state.checkout, checkout);
 });
 
+test("on the phone, Show diff beside a file it edited opens Review on that file's diff", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\n", "b.txt": "two\n" });
+  host.addSession(p.id, "Fixes", { filesTouched: ["b.txt"] });
+  host.changes.set(p.id, []);
+  host.changes.get(p.id)!.push({ path: "a.txt", index: " ", worktree: "M", conflict: false }, { path: "b.txt", index: " ", worktree: "M", conflict: false });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('[aria-label="What Fixes did on its branch"]'));
+  await settled(() => (view.root.querySelector('[aria-label="What Fixes did on its branch"]') as HTMLButtonElement).click());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show diff"));
+  await settled(() => button(view.root, "Show diff").click());
+  await until(() => view.root.querySelectorAll(".phone-change").length === 2);
+  const expanded = [...view.root.querySelectorAll<HTMLElement>(".phone-change button[aria-expanded]")].map((b) => [b.querySelector("b")!.textContent, b.getAttribute("aria-expanded")]);
+  assert.deepEqual(expanded, [["a.txt", "false"], ["b.txt", "true"]]);
+});
+
 test("a summary of a session in another project reads again when that project's own branch moves", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const open = host.addProject("orchard", "/work/orchard");
