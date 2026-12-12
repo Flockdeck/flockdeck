@@ -2,9 +2,7 @@ package vcs
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -86,14 +84,7 @@ func TestAPatchIsRefused(t *testing.T) {
 func TestAPatchThroughALinkOnDiskIsRefused(t *testing.T) {
 	work, _ := repos(t)
 	outside := t.TempDir()
-	at := filepath.Join(work, "sub")
-	if runtime.GOOS == "windows" {
-		if out, err := exec.Command("cmd", "/c", "mklink", "/J", at, outside).CombinedOutput(); err != nil {
-			t.Skipf("mklink: %v %s", err, out)
-		}
-	} else if err := os.Symlink(outside, at); err != nil {
-		t.Skip(err)
-	}
+	linkFolder(t, filepath.Join(work, "sub"), outside)
 	_, err := ApplyPatch(ctx, work, patchOf("sub/x.txt", "out"), false)
 	code(t, err, proto.CodeInvalid)
 	if _, err := os.Stat(filepath.Join(outside, "x.txt")); err == nil {
