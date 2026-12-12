@@ -7,7 +7,8 @@ import { useSelect } from "../../app/store.ts";
 import { useAction } from "../../app/action.ts";
 import { Button, ErrorText, TextArea } from "../../controls/index.ts";
 import { OwnerButton } from "../../app/owner.tsx";
-import { askTarget, askText, whyNotAsk } from "../model.ts";
+import { askTarget, whyNotAsk } from "../model.ts";
+import { queueAfter } from "../../sessions/actions.ts";
 
 export function AskForChanges({ checkout }: { checkout: string }) {
   const app = useApp();
@@ -15,7 +16,7 @@ export function AskForChanges({ checkout }: { checkout: string }) {
   // does not draw it again.
   const target = useSelect(app.store, (st) => {
     const s = askTarget(st.sessions ?? [], st.projectId ?? "", checkout);
-    return s && { id: s.id, name: s.name, queued: s.queued, ended: s.state === "exited", working: s.state === "working" };
+    return s && { id: s.id, name: s.name, queued: s.queued, state: s.state, ended: s.state === "exited" };
   });
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -30,9 +31,7 @@ export function AskForChanges({ checkout }: { checkout: string }) {
   }
   const send = () =>
     action.run(async () => {
-      await app.transport.call("sessions.queue", { id: target!.id, text: askText(target!.queued, text) });
-      await app.loadSessions();
-      app.say(target!.working ? `Queued for ${target!.name}, to send once it waits at its prompt.` : `Sent to ${target!.name}.`);
+      app.say(await queueAfter(app, target!, text));
       setText("");
       setOpen(false);
     });

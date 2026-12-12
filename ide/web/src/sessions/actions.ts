@@ -5,7 +5,7 @@ import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
 import { readAll, writeAll } from "../net/transport.ts";
 import { saveToBrowser } from "../files/download.ts";
-import { endable, imageError, imageTypes, termSize } from "./model.ts";
+import { askText, endable, imageError, imageTypes, queueHelps, termSize } from "./model.ts";
 import { nameList, plural } from "../app/text.ts";
 import { sameCheckout } from "../repos/repos.ts";
 import { isScratch } from "../scratch/model.ts";
@@ -107,6 +107,18 @@ export function queuePrompt(app: Controller, s: Session, text: string): Promise<
     await app.transport.call("sessions.queue", { id: s.id, text });
     await app.loadSessions();
   });
+}
+
+/**
+ * Gives the session text to act on: queued after any prompt queued already,
+ * so the host types it once Claude waits at its prompt, which is at once if
+ * it waits there now, and never into a question. Returns what to tell the
+ * person.
+ */
+export async function queueAfter(app: Controller, s: Pick<Session, "id" | "name" | "queued" | "state">, text: string): Promise<string> {
+  await app.transport.call("sessions.queue", { id: s.id, text: askText(s.queued, text) });
+  await app.loadSessions();
+  return queueHelps(s) ? `Queued for ${s.name}, to send once it waits at its prompt.` : `Sent to ${s.name}.`;
 }
 
 /** Pins the session to the top of the lists on every device, or unpins it. */

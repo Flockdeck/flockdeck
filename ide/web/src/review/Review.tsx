@@ -9,10 +9,11 @@ import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
-import { branchFiles, fileStatText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
+import { branchFiles, fileStatText, noLinesText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
 import { MaxReviewFiles, type ReviewFile } from "../../../proto/ts/proto.ts";
 import type { Hunk } from "./undo.ts";
-import { useChecks, useMerge } from "./use.ts";
+import { useBranchSummary, useChecks, useMerge } from "./use.ts";
+import { CommitList } from "./BranchSummary.tsx";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
 import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
@@ -182,6 +183,7 @@ function ReviewFileView(p: {
           )}
         </div>
       )}
+      {!p.viewed?.on && noLinesText(rf) && <div class="review-cut muted">{noLinesText(rf)}</div>}
       {f &&
         !p.viewed?.on &&
         f.lines.map((l, i) => {
@@ -358,9 +360,22 @@ export function MergeTab({ checkout }: { checkout: string }) {
         <dt>Confirmed by</dt>
         <dd>you, at {remote ? "this device" : "this computer"}</dd>
       </dl>
+      <MergeCommits checkout={checkout} commit={merge.commit} />
       <p class="muted">You confirm the exact commit before it merges. {isMac() ? "Cmd+Enter" : "Ctrl+Enter"} opens the confirmation.</p>
       {/* Where Merge... in a session's menu leads: the merge itself is here too. */}
       <MergeCard checkout={checkout} mergeKey />
     </div>
+  );
+}
+
+/** The commits a merge takes in, once the branch read is of the commit the merge shows. */
+function MergeCommits({ checkout, commit }: { checkout: string; commit: string }) {
+  const { value: s } = useBranchSummary(checkout);
+  if (!s || s.commit !== commit || s.total === 0) return null;
+  return (
+    <section class="merge-commits" aria-label="Commits to merge">
+      <h3 class="review-heading">Commits to merge</h3>
+      <CommitList summary={s} />
+    </section>
   );
 }

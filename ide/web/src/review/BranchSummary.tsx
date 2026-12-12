@@ -8,6 +8,7 @@ import { plural, visible } from "../app/text.ts";
 import { byline, shortId } from "../gitlog/model.ts";
 import { branchLine, fileStatText, mergeChecksText } from "./model.ts";
 import { useBranchSummary, useChecks } from "./use.ts";
+import type { BranchSummary } from "../../../proto/ts/proto.ts";
 import "./review.css";
 
 export type SummaryLink = { label: string; run: () => void };
@@ -19,22 +20,11 @@ export function BranchSummaryView(p: { projectId: string; checkout: string; link
   const checks = useChecks(p.checkout, { project: p.projectId }).value;
   if (!s) return error ? <ErrorText>{error}</ErrorText> : <Loading text="Reading the branch..." />;
   if (s.total === 0) return <Placeholder>{branchLine(s)}.</Placeholder>;
-  const earlier = s.total - s.commits.length;
   return (
     <div class="branch-summary">
       <p>{branchLine(s)}.</p>
       <H>Commits</H>
-      <ol class="branch-summary-list">
-        {s.commits.map((c) => (
-          <li key={c.id}>
-            <span>
-              <code>{shortId(c.id)}</code> {visible(c.subject)}
-            </span>
-            <span class="muted">{byline(c)}</span>
-          </li>
-        ))}
-      </ol>
-      {earlier > 0 && <p class="muted">and {plural(earlier, "earlier commit")}</p>}
+      <CommitList summary={s} />
       <H>Files</H>
       <dl class="facts">
         {s.files.map((f) => (
@@ -55,5 +45,25 @@ export function BranchSummaryView(p: { projectId: string; checkout: string; link
         ))}
       </div>
     </div>
+  );
+}
+
+/** The branch's newest commits, newest first, and how many earlier ones there are. */
+export function CommitList({ summary: s }: { summary: Pick<BranchSummary, "total" | "commits"> }) {
+  const earlier = s.total - s.commits.length;
+  return (
+    <>
+      <ol class="branch-summary-list">
+        {s.commits.map((c) => (
+          <li key={c.id}>
+            <span>
+              <code>{shortId(c.id)}</code> {visible(c.subject)}
+            </span>
+            <span class="muted">{byline(c)}</span>
+          </li>
+        ))}
+      </ol>
+      {earlier > 0 && <p class="muted">and {plural(earlier, "earlier commit")}</p>}
+    </>
   );
 }

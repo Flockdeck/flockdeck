@@ -11,9 +11,11 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { BranchDiff, MergeTab } from "../src/review/Review.tsx";
-import { pairFiles, branchFiles } from "../src/review/model.ts";
+import { pairFiles, branchFiles, noLinesText } from "../src/review/model.ts";
 import { diffMove, stepFrom } from "../src/review/keys.ts";
-import { mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
+import { MergeCard } from "../src/review/merge/MergeCard.tsx";
+import { Dialogs } from "../src/app/Overlays.tsx";
 import { ruleOf } from "./webfiles.ts";
 
 const checkout = "/work/orchard-wt/side";
@@ -121,4 +123,58 @@ test("Confirm merge, where a session's Merge... leads, has the Merge button, and
   await settled(() => page.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }) as unknown as Event));
   const d = app.store.get().dialog;
   assert.ok(d?.kind === "confirm" && d.title === "Merge side into main?");
+});
+
+test("Confirm merge lists the commits it takes in", { timeout: 20000 }, async (t) => {
+  const { root } = await shown(t, {}, "merge");
+  await until(() => !!root.querySelector(".merge-commits"));
+  const items = [...root.querySelectorAll(".merge-commits li")].map((li) => li.textContent);
+  assert.equal(items.length, 2);
+  assert.match(items[0]!, /3f9c1a2 Return the failing field/);
+  // Only a branch read of the commit the merge shows is listed as what it takes in.
+  const other = await shown(t, { commit: "aaaaaaa" }, "merge");
+  await until(() => [...other.root.querySelectorAll("button")].some((b) => b.textContent === "Merge..."));
+  await settled();
+  assert.ok(other.root.querySelector(".merge-commits") === null);
+});
+
+test("a merge that would conflict offers to rebase the worktree first, so the conflicts are resolved there", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.worktrees.push({ path: checkout, branch: "side", behind: 2, ahead: 1 });
+  host.merge = { ...host.merge, conflicts: ["a.txt"] };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const v = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout }), h(Dialogs, {})]));
+  t.after(() => v.unmount());
+  const rebase = () => [...v.root.querySelectorAll("button")].find((b) => b.textContent === "Rebase onto main...");
+  await until(() => !!rebase());
+  await settled(() => rebase()!.click());
+  await until(() => /Rebase side onto main\?/.test(v.root.querySelector('[role="dialog"]')?.textContent ?? ""));
+  await settled(() => button(v.root.querySelector<HTMLElement>('[role="dialog"]')!, "Rebase").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.integrate" && (c.params as { checkout: string }).checkout === checkout));
+  // A merge with no conflict to come has no such offer.
+  const clean = await shown(t, {}, "merge");
+  clean.host.worktrees.push({ path: checkout, branch: "side", behind: 2, ahead: 1 });
+  await until(() => [...clean.root.querySelectorAll("button")].some((b) => b.textContent === "Merge..."));
+  await settled();
+  assert.ok(![...clean.root.querySelectorAll("button")].some((b) => b.textContent?.startsWith("Rebase onto")));
+});
+
+test("a binary file, and a rename with nothing else changed, say so in place of lines", { timeout: 20000 }, async (t) => {
+  assert.equal(noLinesText({ added: 3, removed: 1 }), undefined);
+  assert.equal(noLinesText({ binary: true, added: 0, removed: 0, cut: true }), undefined, "a cut file says so itself");
+  assert.equal(noLinesText({ from: "old.ts", added: 2, removed: 0 }), undefined, "a rename with edits shows them");
+  const { root } = await shown(t, {
+    diff: "",
+    diffFiles: [
+      { path: "logo.png", rel: "logo.png", added: 0, removed: 0, binary: true },
+      { path: "src/new.ts", from: "src/old.ts", rel: "src/new.ts", added: 0, removed: 0 },
+    ],
+  });
+  await until(() => root.querySelectorAll(".review-cut").length === 2);
+  assert.deepEqual([...root.querySelectorAll(".review-cut")].map((e) => e.textContent), ["A binary file, whose contents are not shown.", "Renamed, with no other changes."]);
+  assert.match(root.textContent!, /src\/old\.ts → src\/new\.ts/);
 });

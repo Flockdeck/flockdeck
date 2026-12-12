@@ -21,6 +21,15 @@ import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
+import { commitMerge } from "../changes/OperationCard.tsx";
+import { underWay } from "../gitlog/ops.ts";
+import type { Controller } from "../app/controller.ts";
+
+/** A merge is under way in checkout. */
+const mergingIn = (app: Controller, checkout: string) => {
+  const s = app.statusOf(checkout);
+  return !!s && underWay(s) === "merge";
+};
 
 const tookText: Record<Kept, string> = { ours: "Took yours", theirs: "Took theirs", both: "Kept both", base: "Kept the original" };
 
@@ -73,6 +82,8 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
       if (next) {
         app.open({ kind: "conflict", path: next.path, checkout: tab.checkout });
         app.say(`Resolved ${visible(tab.path)}. Next: ${visible(next.path)}.`);
+      } else if (mergingIn(app, tab.checkout)) {
+        app.say(`Resolved ${visible(tab.path)}. No conflicts are left: commit the merge to finish it.`, { label: "Commit merge", run: () => void commitMerge(app, tab.checkout) });
       } else app.say(`Resolved ${visible(tab.path)}. No conflicts are left.`);
     });
 

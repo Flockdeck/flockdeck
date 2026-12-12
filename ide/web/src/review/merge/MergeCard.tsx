@@ -59,7 +59,8 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   // The window's worktrees, with no read of its own: only removal is wanted,
   // which reads the sessions as it asks, so the card is not drawn again for
   // each session's change.
-  const { act } = useTreesWith(app, projectId, [], setError);
+  // The branch merged into is the one a rebase would go onto.
+  const { act } = useTreesWith(app, projectId, [], setError, merge ? [merge.into] : []);
   // Once merged, the worktree's work is in the project's branch, and the
   // worktree and its branch are done with.
   const tree = act?.list.worktrees.find((w) => !w.main && folderKey(w.path) === folderKey(checkout));
@@ -164,6 +165,12 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
           <OwnerButton variant={merged ? undefined : "primary"} disabledReason={merge.blocked} onClick={confirm}>
             Merge...
           </OwnerButton>
+          {/* A merge that would conflict can be rebased first, so the conflicts are resolved in the worktree, not the project folder. */}
+          {warning && !done && act && tree && act.rebases(tree) && (
+            <OwnerButton hint="Resolve the conflicts in the worktree, so the project folder is not left mid-merge" disabledReason={act.rebaseBlocked(tree)} onClick={() => act.rebase(tree)}>
+              Rebase onto {visible(act.onto(tree))}...
+            </OwnerButton>
+          )}
           {!done && <AskForChanges checkout={checkout} />}
           {running.length > 0 && (
             <OwnerButton label={running.length === 1 ? `End session ${running[0]!.name}` : undefined} onClick={() => endInFolder(app, running)}>

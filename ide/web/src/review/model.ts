@@ -153,6 +153,14 @@ export function branchLine(s: BranchSummary): string {
 /** "+3 −1", the lines a branch added to a file and removed from it. */
 export const fileStatText = (f: FileStat) => (f.binary ? "binary" : `+${f.added} −${f.removed}`);
 
+/** What a review file with no lines to show says in their place: a binary file, or a rename and nothing more. */
+export function noLinesText(f: Pick<ReviewFile, "binary" | "from" | "added" | "removed" | "cut" | "generated">): string | undefined {
+  if (f.cut || f.generated) return undefined;
+  if (f.binary) return f.from ? "Renamed. A binary file, whose contents are not shown." : "A binary file, whose contents are not shown.";
+  if (f.from && f.added === 0 && f.removed === 0) return "Renamed, with no other changes.";
+  return undefined;
+}
+
 /** The merge table: exactly what will be merged, and from where. */
 export function mergeFacts(
   m: { commit: string; subject: string; into: string; intoCommit: string; fastForward?: boolean },
@@ -217,5 +225,3 @@ export function whyNotAsk(s: { name: string; ended: boolean } | undefined): stri
   return undefined;
 }
 
-/** The prompt queued once text is asked for: after what was queued already, which is kept. */
-export const askText = (queued: string | undefined, text: string) => (queued ? `${queued}\n\n${text.trim()}` : text.trim());

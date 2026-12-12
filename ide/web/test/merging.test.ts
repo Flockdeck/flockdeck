@@ -100,3 +100,35 @@ test("a conflict region's text shows its control and bidi characters spelled out
   const pres = [...view.root.querySelectorAll(".conflict-region pre")].map((p) => p.textContent);
   assert.deepEqual(pres, ["ok \\u{202e}reversed\n", "bell\\u{7}\n"]);
 });
+
+test("with no conflict left, the merge under way has Commit merge, which commits it with git's message", async (t) => {
+  const { mount, settled, until, window, button } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { OperationCard } = await import("../src/changes/OperationCard.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "a" });
+  host.changes.set(p.id, [{ path: "a.ts", index: "M", worktree: " ", conflict: false }]);
+  host.merging = "Merge branch 'side' into main";
+  const app = deskController(createClient(host.connect, { backoff: [0.01] }));
+  t.after(() => (app.dispose(), app.transport.close()));
+  await settle();
+  app.store.set({ projectId: p.id, checkout: "" });
+  await app.refreshStatus();
+  app.store.set({ commitMessage: "" });
+  const base = { projectId: p.id, checkout: "" };
+  const card = (conflicts: string[]) => mount(h(App.Provider, { value: app }, h(OperationCard, { op: "merge", branch: "main", base, conflicts })));
+  const stuck = await card(["b.ts"]);
+  t.after(() => stuck.unmount());
+  assert.ok(![...stuck.root.querySelectorAll("button")].some((b) => b.textContent === "Commit merge"), "not while a file conflicts");
+  const ready = await card([]);
+  t.after(async () => {
+    await ready.unmount();
+    window.happyDOM.close();
+  });
+  await settled(() => button(ready.root, "Commit merge").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.commit"));
+  const sent = host.calls.find((c) => c.method === "vcs.commit")!.params as { paths: string[]; message: string };
+  assert.deepEqual([sent.paths, sent.message], [["a.ts"], "Merge branch 'side' into main"]);
+  await until(() => (app.state.toast as { text?: string } | undefined)?.text === "The merge is committed.");
+});

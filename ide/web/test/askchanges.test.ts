@@ -9,7 +9,8 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { MergeCard } from "../src/review/merge/MergeCard.tsx";
-import { askTarget, askText, whyNotAsk } from "../src/review/model.ts";
+import { askTarget, whyNotAsk } from "../src/review/model.ts";
+import { askText } from "../src/sessions/model.ts";
 import { button, mount, settled, until } from "./dom.ts";
 
 const s = (id: string, extra: Partial<Session>) => ({ id, projectId: "p", name: id, checkout: "/w/fix", state: "idle", ...extra }) as Session;
