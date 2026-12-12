@@ -222,7 +222,7 @@ The TLS alert that reports a refused ALPN is not authenticated, so a relay can f
 |---|---|
 | Host key or Ed25519 signature does not match the pin | "This is not the machine you paired with". Nothing more is sent and it does not retry on its own |
 | ALPN refused | "Update this page to continue", then retry with backoff |
-| Relay does not accept the route (close 4001), or the host closes during or just after the handshake | "<machine> isn't available right now", retry with backoff. A relay that has just restarted refuses routes until their hosts send them again, so after two minutes of refusals in a row the device stops retrying and offers "Forget this machine" and Retry |
+| Relay does not accept the route (close 4001), or the host closes during or just after the handshake | "<machine> isn't available right now", retry with backoff. A relay that has just restarted refuses routes until their hosts send them again, and those of a host that is signed out until it signs in. After two minutes of refusals in a row the device retries every 30 seconds for as long as the page is open, and also offers "Forget <machine>". Any other answer returns it to the backoff |
 | Relay says the host is not connected | Machine unreachable, retry with backoff |
 | Relay says a limit is reached (close 4008, 8.6) | Too many connections right now, retry with backoff |
 

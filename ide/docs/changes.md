@@ -327,8 +327,9 @@ Pairing:
   without pairing again. Where the relay needs a confirmed email, the
   desktop says Sign in again, with a button that opens the email step.
 - A phone or browser that a desktop turns away says the desktop isn't
-  available right now and keeps trying. After two minutes of that it
-  stops, and offers Retry and Forget this machine.
+  available right now and keeps trying. After two minutes it tries every
+  30 seconds, and offers Forget <desktop> too. A desktop that signs in
+  again later gets its phones back by itself.
 
 First run:
 

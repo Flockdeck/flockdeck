@@ -10,11 +10,11 @@ import { viewportOf, widthClass } from "../app/layout.ts";
 import { createStore, useCurrent, useSelect, useStore, type Store } from "../app/store.ts";
 import { backEntry, type BackEntry } from "../phone/app/back.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
-import { RemoteContext, sealedText } from "../devices/Remote.tsx";
+import { ForgetMachine, RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { retryHelps, unreachableText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
-import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
+import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
@@ -450,7 +450,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     const trouble = createStore<{ is: Trouble }>({ is: undefined });
     const transport = createClient(
       remoteConnect(remote, machine, (is) => trouble.set({ is })),
-      { backoff: remote.secure.backoff() },
+      { backoff: machineBackoff(remote.secure.backoff(), () => trouble.get().is) },
     );
     return { trouble, app: new Controller(transport, localStorage, viewportOf(window), machine.name) };
   }, [machine.id]);
@@ -486,11 +486,8 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
   const name = machine.name;
   const forget = () =>
     setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void forgetMachine(remote, machine.id, live.app).then(onLeave) });
-  const wrongHost = is === "host_key";
-  // Nothing more is tried by itself: its stored keys name a machine that has
-  // changed, or the machine kept turning this device away.
-  const stop = wrongHost || is === "turned_away";
-  const [title, text] = wrongHost
+  const stop = is === "host_key";
+  const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
     : is === "pending"
       ? [`Waiting to be verified on ${name}`, "Verify it there under Settings, Devices, or run flockdeck remote verify."]
@@ -520,21 +517,21 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <h1>{title}</h1>
       {text && <p>{text}</p>}
       <div class="remote-actions">
-        {!wrongHost && retryHelps(is) && (conn.status === "disconnected" || conn.status === "unauthorized") && (
-          <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>
-        )}
+        {!stop && retryHelps(is) && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
         {stop && (
+          // Its stored keys name a machine that has changed.
           <Button variant="danger" onClick={forget}>
             Forget this machine
           </Button>
         )}
         <Button onClick={leave}>{stop ? "Choose another machine" : conn.status === "connecting" ? "Cancel" : "Back"}</Button>
+        <ForgetMachine machine={name} trouble={is} forget={forget} />
       </div>
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable" || is === "refused" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "refused" || is === "refused_long" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
   if (!everConnected && !plain)
     return (
       <>
@@ -544,7 +541,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     );
   return (
     <App.Provider value={live.app}>
-      <RemoteContext.Provider value={{ machineId: machine.id, leave, trouble: is, granting: grant }}>
+      <RemoteContext.Provider value={{ machineId: machine.id, leave, forget, trouble: is, granting: grant }}>
         <Adaptive />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <Over label={title}>{screen}</Over>}

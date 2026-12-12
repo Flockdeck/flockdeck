@@ -420,6 +420,7 @@ test("a phone the machine turns away says it is trying, one on another version t
   const seen = new Date(2026, 11, 8, 19, 51);
   // A relay that has just restarted turns devices away too, so nothing is said of revoking while it tries.
   assert.deepEqual(unreachableText("jim-pc", seen, "refused"), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
+  assert.deepEqual(unreachableText("jim-pc", seen, "refused_long"), unreachableText("jim-pc", seen, "refused"), "however long it lasts");
   const [versionTitle, versionLine] = unreachableText("jim-pc", seen, "version");
   assert.equal(versionTitle, "Update this page to continue");
   assert.match(versionLine, /Reload the page\. If that does not help, update Flockdeck on jim-pc\.$/);
@@ -665,7 +666,7 @@ test("the phone's status line says this computer when the page is not remote, an
   const { RemoteContext } = await import("../src/devices/Remote.tsx");
   const status = async (remote: boolean) => {
     const frame = h(Frame, { nav: createNav(), title: "desk", children: null });
-    const remoteInfo = { machineId: "m", leave: () => {}, trouble: undefined };
+    const remoteInfo = { machineId: "m", leave: () => {}, forget: () => {}, trouble: undefined };
     const view = await mount(remote ? h(RemoteContext.Provider, { value: remoteInfo }, frame) : frame);
     t.after(() => view.unmount());
     return view.root.querySelector(".phone-status")!.textContent;
