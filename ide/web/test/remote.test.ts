@@ -9,7 +9,7 @@ import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
 import { createVault, hostId, type KeyValue, type Machine } from "../src/net/remote/vault.ts";
 import { parseEmailFragment, parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
-import { askForLink, emailLinkGone, openEmailLink, type EmailPairing, type EmailState } from "../src/pair/emailpair.ts";
+import { askForLink, emailLinkGone, emailRelayText, openEmailLink, type EmailPairing, type EmailState } from "../src/pair/emailpair.ts";
 import { emailPairedText } from "../src/pair/RemoteRoot.tsx";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
@@ -636,6 +636,11 @@ test("asking for a second link leaves the first one working on this device", asy
   // The relay binds each link to the secret it was asked with; the link opens with the one kept.
   assert.equal(second!.request.bind, first!.request.bind);
   assert.equal(toBase64url((await remote.vault.bind())!), first!.request.bind);
+});
+
+test("an address the relay will not use is said to be the address, not the connection", () => {
+  assert.equal(emailRelayText(new RelayError(1008)), "Flockdeck cannot use that email address. Check it and try again.");
+  assert.equal(emailRelayText(new RelayError(1006)), "The relay could not be reached. Check the connection and try again.");
 });
 
 test("the relay's email-pair socket answers once, and a close without an answer is its code", async () => {

@@ -20,6 +20,8 @@ export function emailRelayText(e: unknown): string {
   if (e instanceof RelayError) {
     if (e.code === 4008) return "Too many links were asked for. Try again later.";
     if (e.code === 4004) return emailLinkGone;
+    // The relay refuses an address it will not mail with a policy close.
+    if (e.code === 1008) return "Flockdeck cannot use that email address. Check it and try again.";
     if (e.code === 4010) return "Pairing by email is not available. Pair with the link from flockdeck remote pair.";
   }
   return "The relay could not be reached. Check the connection and try again.";
