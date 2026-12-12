@@ -487,8 +487,8 @@ func (m *Manager) watch(s *session, t Terminal) {
 // Register adds the session and request methods to srv.
 func Register(srv *api.Server, m *Manager) {
 	registerRequests(srv, m)
-	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.ClaudeStatus, error) {
-		return m.Account(ctx), nil
+	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ClaudeStatusParams) (proto.ClaudeStatus, error) {
+		return m.Account(ctx, p.ProjectID), nil
 	}))
 	if projects, ok := m.o.Projects.(interface {
 		SetModel(id, model string) (proto.Project, error)

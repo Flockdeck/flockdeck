@@ -1371,11 +1371,20 @@ type KeySetParams struct {
 }
 
 // ClaudeStatus is the installed Claude Code. SignedIn is absent when it did not
-// say.
+// say. APIKey says a key Claude Code signs in with is set: in the host's
+// environment, by apiKeyHelper in Claude's settings, or saved for the project
+// asked about. A key is never tried, so it counts whether it works or not.
 type ClaudeStatus struct {
 	Installed bool   `json:"installed"`
 	Version   string `json:"version,omitempty"`
 	SignedIn  *bool  `json:"signedIn,omitempty"`
+	APIKey    bool   `json:"apiKey,omitempty"`
+}
+
+// ClaudeStatusParams names the project a status is for, whose saved keys
+// count, or none.
+type ClaudeStatusParams struct {
+	ProjectID string `json:"projectId,omitempty"`
 }
 
 // ModelParams sets a project's default model; empty means Claude's own.

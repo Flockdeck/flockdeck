@@ -451,10 +451,10 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		autostart.Register(host, starts, trust.IsLocal, devices.Record)
 	}
 	checked := sharedSources(dir, self)
-	checked.Claude = claudeOnPath(sessions.Account)
+	checked.Claude = claudeOnPath(func(ctx context.Context) proto.ClaudeStatus { return sessions.Account(ctx, "") })
 	checked.Host = runningHost(ln.Addr().(*net.TCPAddr).Port)
 	checked.Updater = hostUpdates{updater: updater, settings: prefs.Get}
-	checked.Workspace = workspace{list: func() ([]proto.Project, error) { return projects.List(), nil }}
+	checked.Workspace = workspace{list: func() ([]proto.Project, error) { return projects.List(), nil }, keys: apiKeys.Env}
 	doctor.Register(host, version, checked)
 	whatsnew.Register(host, version, whatsnew.Files{FS: releases.Notes})
 	go hostctl.Daily(ctx, updater,

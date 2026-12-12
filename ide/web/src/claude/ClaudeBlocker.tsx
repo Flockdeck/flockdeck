@@ -11,8 +11,9 @@ import { claudeBlocker } from "./blocker.ts";
 export function ClaudeBlockerBanner(p: { here?: boolean }) {
   const here = p.here ?? true;
   const app = useApp();
-  const { conn, claude } = useAppPick("conn", "claude");
-  useEffect(() => void app.checkClaude(), [conn.status]);
+  // A key saved for a project counts for that project, so a switch asks again.
+  const { conn, claude, projectId } = useAppPick("conn", "claude", "projectId");
+  useEffect(() => void app.checkClaude(), [conn.status, projectId]);
   const checking = useAction();
   const b = claudeBlocker(claude, app.machine, here);
   if (!b || app.watchOnly) return null;

@@ -310,3 +310,28 @@ func TestAReportThatRunsOutOfTimeLeavesNoCheckRunning(t *testing.T) {
 		t.Errorf("%d folders were looked at, want only the one under way when time was up", n)
 	}
 }
+
+// Any key Claude Code signs in with counts as signed in, without being
+// tried: one the whole computer has makes the sign-in line ok, and one saved
+// for a project gives that project a line saying so.
+func TestAnAPIKeyCountsAsSignedIn(t *testing.T) {
+	expect(t, Claude{fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no(), APIKey: true}}.Run(context.Background()),
+		[]line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorOK, "an API key is set"}})
+	expect(t, Claude{fakeClaude{Installed: true, Version: "2.1.300", APIKey: true}}.Run(context.Background()),
+		[]line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorOK, "an API key is set"}})
+
+	w := fakeWorkspace{
+		projects: []proto.Project{{ID: "k", Name: "keyed", Root: "/src/keyed"}, {ID: "o", Name: "other", Root: "/src/other"}},
+		folders:  map[string]ProjectFolder{"/src/keyed": {Exists: true, Repos: []string{""}}, "/src/other": {Exists: true, Repos: []string{""}}},
+		keyed:    map[string]bool{"k": true},
+	}
+	lines := Projects{w}.Run(context.Background())
+	expect(t, lines, []line{
+		{proto.DoctorOK, "a git repository"},
+		{proto.DoctorOK, "an API key is set for this project"},
+		{proto.DoctorOK, "a git repository"},
+	})
+	if lines[1].Name != "Claude sign-in in keyed" {
+		t.Errorf("the key's line is named %q", lines[1].Name)
+	}
+}

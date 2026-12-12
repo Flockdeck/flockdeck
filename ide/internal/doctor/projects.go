@@ -29,10 +29,13 @@ type Workspace interface {
 	// Servers are the language servers the project at root needs, looking
 	// at the root and at each repository in repos.
 	Servers(root string, repos []string) []LanguageServer
+	// KeySaved says a key Claude Code signs in with is saved in Flockdeck
+	// for the project.
+	KeySaved(projectID string) bool
 }
 
-// Projects checks each project's folder, and the language servers for the
-// languages it uses.
+// Projects checks each project's folder, a key saved for it, and the
+// language servers for the languages it uses.
 type Projects struct{ Workspace Workspace }
 
 func (Projects) Name() string { return "Projects" }
@@ -54,6 +57,9 @@ func (p Projects) Run(ctx context.Context) []proto.DoctorCheck {
 			break
 		}
 		lines = append(lines, folderLine(pr, folder))
+		if p.Workspace.KeySaved(pr.ID) {
+			lines = append(lines, ok("Claude sign-in in "+pr.Name, "an API key is set for this project"))
+		}
 		if !folder.Exists || folder.NotDir {
 			continue
 		}

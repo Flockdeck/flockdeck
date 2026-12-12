@@ -304,6 +304,11 @@ First run:
   Claude Code, or Sign in, and Check again. A phone, which cannot run the
   sign-in, is told to sign in from the computer or run claude auth login.
   The first screen no longer offers a sign-in when Claude Code is missing.
+- An API key counts as signed in: one set in the machine's environment,
+  an apiKeyHelper in Claude's settings, or a key saved in Settings for a
+  project, which counts for that project. The first screen, New session,
+  the phone's Start, Settings and `flockdeck doctor` say "an API key is
+  set" instead of asking you to sign in. The key is never tried or shown.
 - Done after signing in checks the sign-in, and keeps the steps open until
   Claude Code says it is signed in. The steps name the command they run.
   The remote setup line reads "Last setup step: sign in to Claude".

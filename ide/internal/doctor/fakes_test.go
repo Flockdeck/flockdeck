@@ -71,7 +71,10 @@ type fakeWorkspace struct {
 	folders  map[string]ProjectFolder
 	servers  map[string][]LanguageServer
 	asked    map[string][]string // the repos Servers was given, by root
+	keyed    map[string]bool     // the projects with a key saved, by ID
 }
+
+func (f fakeWorkspace) KeySaved(projectID string) bool { return f.keyed[projectID] }
 
 func (f fakeWorkspace) Projects() ([]proto.Project, error) { return f.projects, f.err }
 func (f fakeWorkspace) Folder(_ context.Context, root string) ProjectFolder {

@@ -16,7 +16,8 @@ type ClaudeCode interface {
 }
 
 // Claude checks the Claude Code version against the oldest Flockdeck runs,
-// and the sign-in when Claude Code says.
+// and the sign-in when Claude Code says. Any key Claude Code signs in with
+// counts as signed in.
 type Claude struct{ Code ClaudeCode }
 
 func (Claude) Name() string { return "Claude Code" }
@@ -33,12 +34,13 @@ func (c Claude) Run(ctx context.Context) []proto.DoctorCheck {
 		return []proto.DoctorCheck{fail(name, fmt.Sprintf("%s is older than %s", st.Version, claude.MinVersion), "Run claude update, then restart Flockdeck.")}
 	}
 	lines := []proto.DoctorCheck{ok(name, st.Version)}
-	if st.SignedIn != nil {
-		if *st.SignedIn {
-			lines = append(lines, ok("Claude sign-in", "signed in"))
-		} else {
-			lines = append(lines, fail("Claude sign-in", "signed out", "Run claude auth login in a terminal and sign in."))
-		}
+	switch {
+	case st.SignedIn != nil && *st.SignedIn:
+		lines = append(lines, ok("Claude sign-in", "signed in"))
+	case st.APIKey:
+		lines = append(lines, ok("Claude sign-in", "an API key is set"))
+	case st.SignedIn != nil:
+		lines = append(lines, fail("Claude sign-in", "signed out", "Run claude auth login in a terminal and sign in."))
 	}
 	return lines
 }
