@@ -96,12 +96,13 @@ func run(t target) error {
 		defer removeWinres()
 	}
 	ld := "-s -w -X main.version=" + t.version
-	files := []string{filepath.Join(abs, t.exe("flockdeck"))}
-	if err := build(t, ".", "./ide/cmd/flockdeck", files[0], ld, false, ""); err != nil {
+	host := filepath.Join(abs, t.exe("flockdeck"))
+	if err := build(t, ".", "./ide/cmd/flockdeck", host, ld, false, ""); err != nil {
 		return err
 	}
+	app := ""
 	if t.app {
-		app := filepath.Join(abs, t.exe("flockdeck-app"))
+		app = filepath.Join(abs, t.exe("flockdeck-app"))
 		appLD := ld
 		if t.os == "windows" {
 			appLD += " -H=windowsgui"
@@ -114,15 +115,31 @@ func run(t target) error {
 		if err := checkTags(app, releaseTags); err != nil {
 			return err
 		}
-		files = append(files, app)
 	}
-	files = append(files, "LICENSE", "THIRD-PARTY-NOTICES.md")
+	extras := []string{"LICENSE", "THIRD-PARTY-NOTICES.md"}
 	// What a headless install needs beside the program.
 	switch t.os {
 	case "linux":
-		files = append(files, "ide/deploy/install.sh", "ide/build/linux/flockdeck.service")
+		extras = append(extras, "ide/deploy/install.sh", "ide/build/linux/flockdeck.service")
 	case "darwin":
-		files = append(files, "ide/build/darwin/ai.flockdeck.host.plist")
+		extras = append(extras, "ide/build/darwin/ai.flockdeck.host.plist")
+	}
+	var icon []byte
+	if t.os == "darwin" && app != "" {
+		src, err := os.ReadFile("ide/build/appicon.png")
+		if err != nil {
+			return err
+		}
+		if icon, err = icns(src); err != nil {
+			return err
+		}
+	}
+	files, err := programs(t, abs, host, app, icon, adhocSign)
+	if err != nil {
+		return err
+	}
+	for _, x := range extras {
+		files = append(files, file(x))
 	}
 	for _, ext := range t.archives() {
 		path := filepath.Join(t.out, t.name(ext))
@@ -222,16 +239,29 @@ func mode(path string) int64 {
 	return 0o644
 }
 
-func writeZip(path string, files []string) error {
+// read is an entry's bytes, none for a directory.
+func (e entry) read() ([]byte, error) {
+	if e.isDir() {
+		return nil, nil
+	}
+	return os.ReadFile(e.src)
+}
+
+func writeZip(path string, files []entry) error {
 	return writeArchive(path, func(w io.Writer) error {
 		z := zip.NewWriter(w)
 		for _, f := range files {
-			data, err := os.ReadFile(f)
+			data, err := f.read()
 			if err != nil {
 				return err
 			}
-			h := &zip.FileHeader{Name: filepath.Base(f), Method: zip.Deflate}
-			h.SetMode(os.FileMode(mode(f)))
+			h := &zip.FileHeader{Name: f.name, Method: zip.Deflate}
+			if f.isDir() {
+				h.Method = zip.Store
+				h.SetMode(os.ModeDir | os.FileMode(f.mode))
+			} else {
+				h.SetMode(os.FileMode(f.mode))
+			}
 			e, err := z.CreateHeader(h)
 			if err != nil {
 				return err
@@ -244,16 +274,20 @@ func writeZip(path string, files []string) error {
 	})
 }
 
-func writeTarGz(path string, files []string) error {
+func writeTarGz(path string, files []entry) error {
 	return writeArchive(path, func(w io.Writer) error {
 		g := gzip.NewWriter(w)
 		tw := tar.NewWriter(g)
 		for _, f := range files {
-			data, err := os.ReadFile(f)
+			data, err := f.read()
 			if err != nil {
 				return err
 			}
-			if err := tw.WriteHeader(&tar.Header{Name: filepath.Base(f), Mode: mode(f), Size: int64(len(data)), Typeflag: tar.TypeReg}); err != nil {
+			h := &tar.Header{Name: f.name, Mode: f.mode, Size: int64(len(data)), Typeflag: tar.TypeReg}
+			if f.isDir() {
+				h.Typeflag = tar.TypeDir
+			}
+			if err := tw.WriteHeader(h); err != nil {
 				return err
 			}
 			if _, err := tw.Write(data); err != nil {
