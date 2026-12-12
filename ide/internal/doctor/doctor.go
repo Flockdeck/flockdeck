@@ -33,12 +33,21 @@ const Timeout = 20 * time.Second
 // checks were given. A check still running when ctx ends, or after Timeout,
 // is left behind and reported as not answering.
 func Run(ctx context.Context, checks []Check) []proto.DoctorCheck {
+	return run(ctx, checks, func(int) {})
+}
+
+// run is Run, calling handed(i) once check i's lines are waiting to be read.
+// A check counts as answered from then, not from when its Run returns.
+func run(ctx context.Context, checks []Check, handed func(i int)) []proto.DoctorCheck {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	answers := make([]chan []proto.DoctorCheck, len(checks))
 	for i, c := range checks {
 		answers[i] = make(chan []proto.DoctorCheck, 1)
-		go func() { answers[i] <- c.Run(ctx) }()
+		go func() {
+			answers[i] <- c.Run(ctx)
+			handed(i)
+		}()
 	}
 	var lines []proto.DoctorCheck
 	for i, c := range checks {

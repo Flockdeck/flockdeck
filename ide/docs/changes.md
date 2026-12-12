@@ -312,6 +312,9 @@ First run:
   the phone waiting to be verified names Settings, Devices on the computer.
 - The doctor's fixes for Claude Code name the install page and claude auth
   login, and a session that cannot find Claude Code names the install page.
+- The remote page shows one way to pair: scan the code from Pair a device
+  with the camera. A pasted link and pairing by email are under Other ways
+  to pair, which opens by itself after an incomplete link.
 
 Accessibility:
 
