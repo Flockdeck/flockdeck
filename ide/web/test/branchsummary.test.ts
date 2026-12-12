@@ -38,7 +38,7 @@ test("from a session's menu, its branch's commits, files and checks open in a ta
   assert.match(text(), /2 commits on side that main does not have/);
   assert.match(text(), /Read\\u\{202e\} the field/);
   assert.match(text(), /src\/field\.ts\+12 −3/);
-  await settled(() => button(view.root, "Branch diff").click());
+  await settled(() => button(view.root, "Review").click());
   assert.equal(app.state.checkout, checkout);
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "review" && x.checkout === checkout)));
 });

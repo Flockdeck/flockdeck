@@ -31,7 +31,8 @@ export function regionsTitle(m: MergeState): string {
   return `Where it conflicts: ${plural(regions.length, "region")}${files > 1 ? ` in ${plural(files, "file")}` : ""}`;
 }
 
-export const reviewTitle = (checkout: string) => (checkout ? `${checkout.replaceAll("\\", "/").split("/").filter(Boolean).pop()} diff` : "Branch diff");
+/** Review's tab, named as the pane and every link to it are. */
+export const reviewTitle = (checkout: string) => (checkout ? `Review: ${checkout.replaceAll("\\", "/").split("/").filter(Boolean).pop()}` : "Review");
 
 export interface DiffLine {
   /** The line's number in the new file, or in the old one for a removed line. */

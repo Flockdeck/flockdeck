@@ -53,7 +53,7 @@ test("a watching device's branch summary offers neither the diff nor the merge, 
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".branch-summary"));
   const labels = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
-  assert.equal(labels.includes("Branch diff"), false);
+  assert.equal(labels.includes("Review"), false);
   assert.equal(labels.includes("Merge..."), false);
 });
 

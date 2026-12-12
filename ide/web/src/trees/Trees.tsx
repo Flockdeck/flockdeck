@@ -42,7 +42,7 @@ export function Trees() {
           { label: "Changes", run: () => changes(w) },
         ]
       : []),
-    ...(w.prunable ? [] : [{ label: "Show git history", run: () => app.open({ kind: "gitLog", checkout: checkoutOf(w) }) }]),
+    ...(w.prunable ? [] : [{ label: "Git log", run: () => app.open({ kind: "gitLog", checkout: checkoutOf(w) }) }]),
     ...(rebases(w) ? [{ label: `Rebase onto ${visible(onto(w))}...`, disabled: !!rebaseBlocked(w), run: () => rebase(w) }] : []),
     copyItem("Copy path", w.path, (t) => app.say(t)),
     ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!removeBlocked(w), run: () => void remove(w) }] : []),

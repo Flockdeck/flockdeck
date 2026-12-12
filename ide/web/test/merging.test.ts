@@ -18,8 +18,8 @@ test("a merge that git cannot make is said before it is asked for", () => {
 test("the project's own checkout has no merge, and review tabs are told apart", () => {
   assert.equal(selfMerge(state({ branch: "main" })), true);
   assert.equal(selfMerge(state({})), false);
-  assert.equal(reviewTitle(""), "Branch diff");
-  assert.equal(reviewTitle("C:\\work\\fix-login"), "fix-login diff");
+  assert.equal(reviewTitle(""), "Review");
+  assert.equal(reviewTitle("C:\\work\\fix-login"), "Review: fix-login");
 });
 
 test("a merge under way fills in git's message, once, so Commit is ready", async () => {
