@@ -571,3 +571,22 @@ test("a diff open in the phone's grouped Review is read again when its file chan
   x.host.emit("files.changed", { projectId: x.p.id, checkout: "", paths: ["web/app.ts"] });
   await until(() => /second edit/.test(view.root.textContent ?? ""));
 });
+
+test("a file event from a worktree is not taken for the project folder's files", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status).length === 3);
+  await settled();
+  let from = x.host.calls.length;
+  // A worktree's own web/app.ts is no file of the repository web.
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "/o/api-topic", paths: ["web/app.ts"] });
+  await settled();
+  assert.deepEqual(statusOrder(x, from), []);
+  // An event from a repository's own folder names its files from there.
+  from = x.host.calls.length;
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "/o/web", paths: ["app.ts"] });
+  await until(() => statusOrder(x, from).length > 0);
+  assert.deepEqual(statusOrder(x, from), ["/o/web"]);
+});

@@ -38,7 +38,7 @@ import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
-import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, severalRepos, type GitFile } from "../repos/repos.ts";
+import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, sameCheckout, severalRepos, type GitFile } from "../repos/repos.ts";
 
 /** The panes that were tool windows, which the stripe shows and hides. */
 export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
@@ -311,8 +311,11 @@ export class Controller {
           void this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout: e.checkout ?? "", path }));
         }
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
-        // In a folder of repositories, only those holding the files are read again.
-        if (this.state.checkout === "") this.repoReads.paths(e.paths);
+        // In a folder of repositories, only those holding the files are read
+        // again: by path for the project folder's own files, by folder for
+        // a repository's. A worktree's files are no repository's here.
+        if (sameCheckout(e.checkout ?? "", "", this.project?.root ?? "")) this.repoReads.paths(e.paths);
+        else this.repoReads.checkout({ projectId: e.projectId, checkout: e.checkout });
         if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
         this.forecast.soon();
       }),
