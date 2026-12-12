@@ -32,7 +32,8 @@ test("the account shows what 1.0 has: no sign-on, pairing by email, browsers or 
   for (const gone of ["Single sign-on", "Pair by email", "browser", "Manage account", "Sign in", "Send invite", "Invite by email"]) {
     assert.ok(!text().includes(gone), `still shows ${gone}`);
   }
-  assert.ok(text().includes("2 desktops"), text());
+  // The desktops are listed, each by name; no count repeats the list.
+  assert.ok(text().includes("build-01") && text().includes("lab-02"), text());
   assert.equal(root.querySelectorAll("a[target=_blank]").length, 0);
 });
 

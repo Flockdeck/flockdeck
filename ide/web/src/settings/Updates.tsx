@@ -79,6 +79,13 @@ export function Updates() {
           Check now
         </Button>
       </Row>
+      <Switch
+        label="Check once a day"
+        hint="Says when a release is ready to install. Nothing installs by itself."
+        checked={settings.updateCheck}
+        disabledReason={app.whyReadOnly}
+        onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
+      />
       {status.versions.length > 0 && (
         <Row label="Install a version">
           <select class="input" aria-label="Install a version" value={chosen} onInput={(e) => setVersion(e.currentTarget.value)}>
@@ -97,12 +104,6 @@ export function Updates() {
           </Button>
         </Row>
       )}
-      <Switch
-        label="Check once a day"
-        checked={settings.updateCheck}
-        disabledReason={app.whyReadOnly}
-        onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
-      />
       <Row label="Restart Flockdeck" help="Open sessions start again once Flockdeck is back.">
         <Button disabledReason={readOnly} onClick={() => setAsking({ what: "restart" })}>
           Restart

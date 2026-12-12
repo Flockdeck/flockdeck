@@ -316,6 +316,32 @@ First run:
   with the camera. A pasted link and pairing by email are under Other ways
   to pair, which opens by itself after an incomplete link.
 
+Settings:
+
+- Screen reader mode for terminals is each device's own, kept by the window,
+  so a Watch device can turn it on. The host drops the old shared setting
+  (settings.terminal.screenReader) from config.json at its next start, and
+  writes nothing when there is nothing to drop. A setting a newer version
+  wrote is still kept.
+- On a Watch device, the pages of the host's settings start with "You can
+  see these settings for <computer>. Only an Owner device can change them."
+  Notifications says it is kept on this device. The read-only lines that
+  only General and This project had are gone.
+- General runs from common to rare: appearance, editor, terminal, keyboard
+  shortcuts, layout, startup, local history, TODO, debugging. The Theme,
+  Keymap and terminal Font rows, which had one value each, are gone.
+- Sticky lines, inlay hints, scrollback, screen reader mode, space for
+  versions, the three project switches and Check once a day say what they do,
+  through a hint the switch or field is described by.
+- Pair a device is in Devices only. Remote and account links to it from the
+  remote page's QR code, and the relay moves to the end of the page with what
+  it is for. The account's Linked row, which the desktops list repeats, is
+  gone. Pairing with remote access off says where to turn it on.
+- Check once a day sits under Check now in Updates.
+- Search finds the names and headings each page shows, and nothing a page
+  does not show.
+- ide/flockdeck and ide/flockdeck.exe, which go build leaves, are ignored.
+
 Accessibility:
 
 - Each tab strip is one Tab stop, its selected tab, and the arrow keys move

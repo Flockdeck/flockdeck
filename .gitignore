@@ -1,6 +1,9 @@
 /dist/
 /flockdeck
 /flockdeck.exe
+# What go build ./cmd/flockdeck leaves in ide/.
+/ide/flockdeck
+/ide/flockdeck.exe
 .idea/
 
 ide/web/node_modules/

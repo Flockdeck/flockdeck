@@ -2000,7 +2000,6 @@ export interface TerminalSettings {
   scrollback: number;
   cursor: string;
   cursorBlink: boolean;
-  screenReader: boolean;
 }
 
 export interface TestCounts {
