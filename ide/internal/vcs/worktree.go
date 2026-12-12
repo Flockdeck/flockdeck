@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -74,17 +75,83 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 	member := func(i int) string { return filepath.Join(set, filepath.FromSlash(repos[i])) }
 	for i, dir := range dirs {
 		if err := gitx.AddNewBranch(dir, member(i), branch); err != nil {
+			// Undone whatever happens to the call: a client that hangs up
+			// now would leave the branches, and the name refused.
+			undo := context.WithoutCancel(ctx)
+			var left []string
 			for j := range i {
-				_ = gitx.Remove(dirs[j], member(j), true)
-				_, _ = DeleteBranch(ctx, dirs[j], branch, true)
+				if undoMember(undo, dirs[j], member(j), branch) {
+					left = append(left, member(j))
+				}
 				removeEmpty(set, member(j))
 			}
 			removeEmpty(set, member(i))
-			return "", inRepo(repos[i], gitFailed(err))
+			failed := inRepo(repos[i], gitFailed(err))
+			if e, ok := errors.AsType[*proto.Error](failed); ok && len(left) > 0 {
+				it := "it holds only the new checkout: delete it"
+				if len(left) > 1 {
+					it = "they hold only the new checkout: delete them"
+				}
+				e.Message += ". " + strings.Join(left, " and ") + " could not be removed, and " + it
+			}
+			return "", failed
 		}
 	}
 	return set, nil
 }
+
+// undoMember takes away a worktree of a set being made, at path, of the
+// repository at dir, with its new branch, and says whether its folder is
+// left. A folder that cannot be removed, a file held open in it, keeps git's
+// record of the worktree, which keeps its branch checked out; the record
+// goes too, so that the branch goes and the name can be used again. The
+// folder holds nothing but the checkout just made.
+func undoMember(ctx context.Context, dir, path, branch string) (left bool) {
+	if err := removeMember(dir, path); err != nil {
+		_ = removeFolder(path)
+		if _, err := os.Lstat(path); err == nil {
+			forgetWorktree(dir, path)
+		}
+		_, _ = gitx.Prune(dir)
+	}
+	_, _ = DeleteBranch(ctx, dir, branch, true)
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// forgetWorktree removes git's record of the linked worktree at path from
+// the repository at dir: the folder its .git file names, when that is one of
+// the repository's own.
+func forgetWorktree(dir, path string) {
+	data, err := os.ReadFile(filepath.Join(path, ".git"))
+	if err != nil {
+		return
+	}
+	line, _, _ := strings.Cut(string(data), "\n")
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir: ")
+	if !ok {
+		return
+	}
+	if !filepath.IsAbs(gitdir) {
+		gitdir = filepath.Join(path, gitdir)
+	}
+	common, err := gitx.CommonDir(dir)
+	if err != nil || !files.SameDir(filepath.Dir(filepath.Clean(gitdir)), filepath.Join(common, "worktrees")) {
+		return
+	}
+	_ = os.RemoveAll(gitdir)
+}
+
+// removeMember and removeFolder remove a worktree of a set and a folder, as
+// variables so that a test can have them fail as a file held open makes them.
+var (
+	removeMember = removeSetMember
+	removeFolder = os.RemoveAll
+)
+
+// removeSetMember removes the worktree at path of the repository at dir,
+// with whatever is in it.
+func removeSetMember(dir, path string) error { return gitx.Remove(dir, path, true) }
 
 // inRepo names the repository of a set that an error came from.
 func inRepo(repo string, err error) error {
