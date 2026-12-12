@@ -196,7 +196,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
         {failed}
         {found.map((h, i) =>
           h.ambiguous ? (
-            <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on a computer.</Placeholder>
+            <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on the desktop.</Placeholder>
           ) : (
             <Fragment key={i}>
               <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} />
@@ -210,7 +210,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
         )}
         <Announce text={said} />
         <div class="conflict-bar">
-          <span class="grow muted">To edit the result by hand, resolve it on a computer.</span>
+          <span class="grow muted">To edit the result by hand, resolve it on the desktop.</span>
           {apply}
         </div>
       </div>

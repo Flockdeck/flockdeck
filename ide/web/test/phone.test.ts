@@ -701,7 +701,7 @@ test("on the phone the notice is as wide as the screen and sits above the tab ba
   assert.match(ruleOf("src/phone/app/phone.css", ".phone .toast .icon-btn"), /min-height: var\(--target-phone\)/);
 });
 
-test("Open the full IDE on a phone has a way back: Phone layout in the status bar", { timeout: 20000 }, async (t) => {
+test("Open the desktop layout on a phone has a way back: Phone layout in the status bar", { timeout: 20000 }, async (t) => {
   const { Adaptive } = await import("../src/phone/app/Adaptive.tsx");
   const { StatusBar } = await import("../src/app/StatusBar.tsx");
   const { More } = await import("../src/phone/more/More.tsx");
@@ -712,7 +712,7 @@ test("Open the full IDE on a phone has a way back: Phone layout in the status ba
   await until(() => app.state.conn.status === "connected");
   const more = await mount(h(App.Provider, { value: app }, h(More, {})));
   t.after(() => more.unmount());
-  await settled(() => [...more.root.querySelectorAll("button")].find((b) => b.textContent!.includes("Open the full IDE"))!.click());
+  await settled(() => [...more.root.querySelectorAll("button")].find((b) => b.textContent!.includes("Open the desktop layout"))!.click());
   assert.equal(app.state.fullIde, true);
   const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => h(StatusBar, {}) })));
   t.after(() => view.unmount());
