@@ -57,6 +57,10 @@ jobs:
           go build ./ide/cmd/flockdeck
       - name: Shell scripts parse
         run: git ls-files '*.sh' | xargs -n1 bash -n
+      # The Host step skips TestWithJSDebug, which needs js-debug itself.
+      - name: Debugging with js-debug
+        timeout-minutes: 3
+        run: sh .github/scripts/jsdebug-smoke.sh
       - name: Desktop window and release archives
         run: |
           sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
