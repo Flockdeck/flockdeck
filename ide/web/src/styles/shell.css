@@ -1504,6 +1504,19 @@ button.status-item.is-offscreen {
 }
 
 /* The dock's Tests view */
+.tests-history {
+  list-style: none;
+  margin: 0;
+  padding: var(--s-8) var(--s-12);
+  overflow: auto;
+}
+.tests-history li {
+  padding: var(--s-8) 0;
+  border-bottom: 1px solid var(--ln);
+}
+.tests-history .is-error {
+  color: var(--bad);
+}
 .tests-passed {
   display: flex;
   align-items: center;

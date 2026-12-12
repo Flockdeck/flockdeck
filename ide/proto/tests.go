@@ -195,3 +195,39 @@ type Coverage struct {
 	Unread string         `json:"unread,omitempty"`
 	Cut    bool           `json:"cut,omitempty"`
 }
+
+const (
+	// MaxTestHistory is how many ended runs a project's history keeps, and
+	// MaxHistoryFailed how many failed tests each names.
+	MaxTestHistory   = 20
+	MaxHistoryFailed = 100
+	// MaxHistorySlowest is how many of a run's slowest tests it names.
+	MaxHistorySlowest = 5
+)
+
+// TestRef names a test of a run, with how long it took in milliseconds.
+type TestRef struct {
+	Package string `json:"package"`
+	Test    string `json:"test"`
+	Elapsed int    `json:"elapsed,omitempty"`
+}
+
+// TestHistoryEntry is an ended run as the history keeps it: when it started,
+// how long it took in milliseconds, how it went, the tests that failed (at
+// most MaxHistoryFailed, with MoreFailed past them) and its slowest tests.
+// Config is the run configuration it ran, if any.
+type TestHistoryEntry struct {
+	Summary    TestSummary `json:"summary"`
+	Config     string      `json:"config,omitempty"`
+	Started    string      `json:"started"`
+	Elapsed    int         `json:"elapsed"`
+	Failed     []TestRef   `json:"failed"`
+	MoreFailed bool        `json:"moreFailed,omitempty"`
+	Slowest    []TestRef   `json:"slowest"`
+}
+
+// TestHistory is a project's ended runs since the host started, newest
+// first, at most MaxTestHistory.
+type TestHistory struct {
+	Runs []TestHistoryEntry `json:"runs"`
+}

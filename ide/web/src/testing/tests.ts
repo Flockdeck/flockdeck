@@ -1,7 +1,7 @@
 // The test runner, for the open project: its latest run's packages, tests
 // and subtests, the output of the one chosen, and running them again. The
 // host runs go test and keeps the run; a Watch window has only the counts.
-import type { Coverage, CoverSpan, FileCoverage, RunConfig, TestNode, TestOutput, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
+import type { Coverage, CoverSpan, FileCoverage, RunConfig, TestHistoryEntry, TestNode, TestOutput, TestPick, TestRef, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -19,6 +19,9 @@ export interface TestsView {
   coverage: { run: string; checkout: string; data: Coverage } | undefined;
   /** Whether the editor marks the lines coverage found. */
   coverageShown: boolean;
+  /** Whether the view shows the project's earlier runs, and those runs, newest first, once read. */
+  historyShown: boolean;
+  history: TestHistoryEntry[] | undefined;
 }
 
 /** The node chosen to show the coverage of the run, not a test's output. */
@@ -39,7 +42,7 @@ export interface TestsWindow {
   showTests(): void;
 }
 
-const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true });
+const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true, historyShown: false, history: undefined });
 
 export class Tests {
   readonly store: Store<TestsView> = createStore(empty());
@@ -68,6 +71,7 @@ export class Tests {
     if (was?.run !== s.run) this.store.set({ chosen: undefined, output: undefined });
     this.store.set({ summary: s });
     if (this.#w.watchOnly()) return;
+    if (s.state !== "running" && this.store.get().historyShown) void this.#w.attempt(() => this.#readHistory());
     if (this.#reading) return void (this.#again = true);
     this.#reading = true;
     try {
@@ -130,6 +134,18 @@ export class Tests {
     const run = this.#w.runs().find((r) => r.id === tree.config);
     if (!run) return this.#w.say("That run configuration is gone.");
     await this.start(run, picks, !!tree.coverage);
+  }
+
+  /** Shows or hides the project's earlier runs, reading them when shown. */
+  async showHistory(on: boolean): Promise<void> {
+    this.store.set({ historyShown: on });
+    if (on && !this.#w.watchOnly()) await this.#w.attempt(() => this.#readHistory());
+  }
+
+  async #readHistory(): Promise<void> {
+    const projectId = this.#project;
+    const { runs } = await this.#w.transport.call("tests.history", { projectId });
+    if (this.#project === projectId) this.store.set({ history: runs });
   }
 
   /** Runs again the tests that failed in the latest run. */
@@ -326,4 +342,29 @@ export function listed(nodes: readonly TestNode[], passedShown: boolean): { node
   };
   walk(0, 0);
   return out;
+}
+
+/**
+ * How a run of the history differs from the run before it of the same
+ * configuration, or of the same test without one: the tests that failed now
+ * and not then, and those that failed then and not now. With no run before,
+ * neither.
+ */
+export function historyDiff(runs: readonly TestHistoryEntry[], i: number): { newly: TestRef[]; fixed: TestRef[] } {
+  const e = runs[i]!;
+  const same = (o: TestHistoryEntry) => (e.config ? o.config === e.config : !o.config && o.summary.title === e.summary.title);
+  const before = runs.slice(i + 1).find(same);
+  if (!before) return { newly: [], fixed: [] };
+  const key = (r: TestRef) => `${r.package}\n${r.test}`;
+  const was = new Set(before.failed.map(key));
+  const now = new Set(e.failed.map(key));
+  return { newly: e.failed.filter((r) => !was.has(key(r))), fixed: before.failed.filter((r) => !now.has(key(r))) };
+}
+
+/** When a run started: the time today, or the day and time before. */
+export function startedText(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
 }

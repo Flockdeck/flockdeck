@@ -75,6 +75,7 @@ var Methods = []Method{
 	owner("tests.stop", TestRunParams{}, Empty{}),
 	owner("tests.status", ProjectParams{}, TestTree{}),
 	owner("tests.output", TestOutputParams{}, TestOutput{}),
+	owner("tests.history", ProjectParams{}, TestHistory{}),
 	owner("tests.coverage", TestRunParams{}, Coverage{}),
 	owner("debug.evaluate", DebugEvaluateParams{}, DebugVariable{}),
 	owner("debug.stack", DebugThreadParams{}, DebugStack{}),

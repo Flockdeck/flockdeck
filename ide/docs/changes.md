@@ -65,6 +65,10 @@ Running and testing:
   with the target, shown with its recipe, and each folder with a Go
   program's func main as go run in that folder. In a folder of
   repositories, each repository's Makefile is offered.
+- History, in the Tests view, lists the latest 20 test runs, newest first:
+  when each started, how long it took and how it
+  went, the tests that failed newly and those fixed since the run before it
+  of the same configuration, and its slowest tests.
 
 Desktop app:
 

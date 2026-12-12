@@ -65,8 +65,10 @@ type Runner struct {
 	d     Deps
 	every time.Duration // the least time between two tests.changed of a run
 
-	mu   sync.Mutex
-	runs map[string]*run // by project
+	mu      sync.Mutex
+	runs    map[string]*run                     // by project
+	history map[string][]proto.TestHistoryEntry // by project, newest first
+	now     func() time.Time
 }
 
 // New returns a runner with no runs.
@@ -74,7 +76,7 @@ func New(d Deps) *Runner {
 	if d.Log == nil {
 		d.Log = log.Default()
 	}
-	return &Runner{d: d, every: 250 * time.Millisecond, runs: map[string]*run{}}
+	return &Runner{d: d, every: 250 * time.Millisecond, runs: map[string]*run{}, history: map[string][]proto.TestHistoryEntry{}, now: time.Now}
 }
 
 type run struct {
@@ -83,6 +85,7 @@ type run struct {
 	// folder go test ran in, relative to the checkout.
 	config, oneDir, folder string
 	proc                   Proc
+	started                time.Time
 	reader                 reader
 	cover                  *coverage
 	done                   chan struct{}
@@ -203,7 +206,7 @@ func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, l laun
 		return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not run %s: %s", l.name, err.Error())
 	}
 	x := &run{
-		dir: dir, proc: proc, reader: l.reader, cover: l.cover, done: make(chan struct{}), tree: newTree(l.sep), modules: modules(dir, at),
+		dir: dir, proc: proc, started: r.now(), reader: l.reader, cover: l.cover, done: make(chan struct{}), tree: newTree(l.sep), modules: modules(dir, at),
 		summary: proto.TestSummary{ProjectID: where.ProjectID, Run: id.New(8), State: proto.TestRunning, Title: title, Checkout: where.Checkout, Kind: l.kind},
 	}
 	what(x)
@@ -257,7 +260,9 @@ func (r *Runner) follow(x *run) {
 		x.summary.State = proto.TestStopped
 	}
 	x.summary.ExitCode = &code
+	entry := entryOf(x, r.now())
 	x.mu.Unlock()
+	r.remember(entry.Summary.ProjectID, entry)
 	r.tell(x, true)
 }
 

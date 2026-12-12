@@ -2,7 +2,7 @@
 // those a rerun picks or a one-test run names, all at once a moment after it
 // starts, or with hang, only when stopped. Packages are under example.com/m,
 // in the folder of the same name. A run with coverage gives coverage.
-import type { Coverage, Events, RunConfig, TestNode, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
+import type { Coverage, Events, RunConfig, TestHistoryEntry, TestNode, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
 import { whyNoCoverage, whyNoTests } from "../testing/tests.ts";
 import { HostError } from "./transport.ts";
 
@@ -25,6 +25,8 @@ export const fakeModule = "example.com/m";
 export class FakeTests {
   results: FakeTest[] = [];
   coverage: Coverage = { files: [] };
+  /** What tests.history answers. */
+  history: TestHistoryEntry[] = [];
   /** A run goes on until it is stopped. */
   hang = false;
   /** What each run was asked to run: its configuration or folder, and the tests picked. */
@@ -56,6 +58,8 @@ export class FakeTests {
         const named = (t: FakeTest) => t.package === pkg && (!t.test || t.test === p.test || t.test.startsWith(p.test + "/") || p.test.startsWith(t.test + "/"));
         return this.#begin(p, p.test, { dir: p.dir, folder: p.dir }, this.results.filter(named));
       }
+      case "tests.history":
+        return { runs: this.history };
       case "tests.status":
         return this.#runs.get(p.projectId)?.tree ?? { summary: { projectId: p.projectId, run: "", state: "", counts: { passed: 0, failed: 0, skipped: 0, running: 0 } }, folder: "", nodes: [] };
       case "tests.stop": {

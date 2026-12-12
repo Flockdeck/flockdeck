@@ -307,6 +307,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `tests.stop` | Owner | Ends a run and what it started |
 | `tests.status` | Owner | The project's latest run: at most 5000 packages, tests and subtests, and each package's folder in the checkout |
 | `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |
+| `tests.history` | Owner | The project's runs that ended since the host started, newest first, at most 20: each run's summary, configuration, start time, how long it took in milliseconds, the tests that failed (at most 100, with `moreFailed`) and its 5 slowest tests |
 | `tests.coverage` | Owner | The coverage of the project's latest run, once it has ended: for at most 5000 files their statement counts and lines as covered, partly covered or missed, at most 200,000 spans of lines in all, from a report of at most 32 MiB |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
