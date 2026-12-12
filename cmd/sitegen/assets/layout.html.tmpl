@@ -32,8 +32,9 @@
 <!-- The fonts are the site's own files rather than a font service's, which
      would have been told of every visit: the privacy policy says this site
      asks nobody else for anything. IBM Plex Sans sets nearly every word, so it is
-     asked for at once rather than when the stylesheet is read; the system
-     faces named in site.css stand in until it arrives. -->
+     asked for at once rather than when the stylesheet is read; until it
+     arrives, a face on the reader's machine sized to match it stands in (see
+     internal/brand/tokens.css), so the text does not move when it lands. -->
 <link rel="preload" href="{{asset "fonts/ibm-plex-sans.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{asset "site.css"}}">
 <link rel="alternate" type="application/atom+xml" title="Flockdeck releases" href="releases.atom">

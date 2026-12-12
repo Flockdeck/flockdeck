@@ -1,7 +1,28 @@
 /* The design's tokens (design/tokens.css), which flockdeck.ai and the docs
-   share: internal/brand puts this block into both style sheets. --exited is
+   share: internal/brand puts these rules into both style sheets. --exited is
    the failure red, the name it has on every surface; an agent that has
    merely exited is --ended. */
+/* The faces shown until the site's own fonts arrive: a font already on the
+   reader's machine, sized and spaced to match, so the text does not move
+   when the site's font takes its place. The figures are measured from the
+   two fonts: Arial (or its metric twins) for IBM Plex Sans, and Courier New
+   (or Liberation Mono) for JetBrains Mono, whose widths it already shares. */
+@font-face {
+  font-family: "IBM Plex Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 101.6%;
+  ascent-override: 100.9%;
+  descent-override: 27.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Courier New"), local("CourierNewPSMT"), local("Liberation Mono"), local("Cousine");
+  size-adjust: 100%;
+  ascent-override: 102%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
 :root {
   color-scheme: dark;
 
@@ -44,9 +65,9 @@
   --radius-xs: 4px;
   --shadow: 0 20px 56px -16px rgb(0 0 0 / .75);
 
-  --display: "IBM Plex Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, Ubuntu, "Helvetica Neue", sans-serif;
-  --body:    "IBM Plex Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, Ubuntu, "Helvetica Neue", sans-serif;
-  --mono:    "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "SF Mono", monospace;
+  --display: "IBM Plex Sans", "IBM Plex Sans Fallback", "Segoe UI", -apple-system, BlinkMacSystemFont, Ubuntu, "Helvetica Neue", sans-serif;
+  --body:    "IBM Plex Sans", "IBM Plex Sans Fallback", "Segoe UI", -apple-system, BlinkMacSystemFont, Ubuntu, "Helvetica Neue", sans-serif;
+  --mono:    "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "Cascadia Mono", Consolas, "SF Mono", monospace;
 
   --dur-1: 80ms;
   --dur-4: 400ms;
