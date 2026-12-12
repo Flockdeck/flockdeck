@@ -66,8 +66,10 @@ func TestCommitSessionsAreKeptBoundedAndPruned(t *testing.T) {
 		t.Error("lost across a restart")
 	}
 
+	// One past the bound with "new": the oldest goes. Equally old commits go
+	// in no set order, so no more are added than make one too many.
 	var many []string
-	for i := range maxCommits + 1 {
+	for i := range maxCommits {
 		many = append(many, fmt.Sprint("c", i))
 	}
 	f.now = f.now.Add(time.Minute)
