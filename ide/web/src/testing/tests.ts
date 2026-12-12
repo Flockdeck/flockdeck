@@ -22,6 +22,8 @@ export interface TestsView {
   /** Whether the view shows the project's earlier runs, and those runs, newest first, once read. */
   historyShown: boolean;
   history: TestHistoryEntry[] | undefined;
+  /** The earlier runs could not be read. */
+  historyFailed: boolean;
   /** Whether saving a file of the project runs the latest run again. */
   rerunOnSave: boolean;
 }
@@ -47,7 +49,7 @@ export interface TestsWindow {
   showTests(): void;
 }
 
-const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true, historyShown: false, history: undefined, rerunOnSave: false });
+const empty = (): TestsView => ({ summary: undefined, tree: undefined, chosen: undefined, output: undefined, passedShown: true, coverage: undefined, coverageShown: true, historyShown: false, history: undefined, historyFailed: false, rerunOnSave: false });
 
 export class Tests {
   readonly store: Store<TestsView> = createStore(empty());
@@ -77,7 +79,7 @@ export class Tests {
     if (was?.run !== s.run) this.store.set({ chosen: undefined, output: undefined });
     this.store.set({ summary: s });
     if (this.#w.watchOnly()) return;
-    if (s.state !== "running" && this.store.get().historyShown) void this.#w.attempt(() => this.#readHistory());
+    if (s.state !== "running" && this.store.get().historyShown) void this.#history();
     if (this.#reading) return void (this.#again = true);
     this.#reading = true;
     try {
@@ -167,7 +169,12 @@ export class Tests {
   /** Shows or hides the project's earlier runs, reading them when shown. */
   async showHistory(on: boolean): Promise<void> {
     this.store.set({ historyShown: on });
-    if (on && !this.#w.watchOnly()) await this.#w.attempt(() => this.#readHistory());
+    if (on && !this.#w.watchOnly()) await this.#history();
+  }
+
+  async #history(): Promise<void> {
+    this.store.set({ historyFailed: false });
+    if (!(await this.#w.attempt(() => this.#readHistory()))) this.store.set({ historyFailed: true });
   }
 
   async #readHistory(): Promise<void> {

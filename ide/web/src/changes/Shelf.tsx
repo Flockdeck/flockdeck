@@ -52,7 +52,9 @@ export function ShelfList({ base }: { base: Base }) {
   const action = useAction();
   const [shown, setShown] = useState<{ id: string; diff: string }>();
   const shelves = list.value?.shelves ?? [];
-  if (app.readOnly || shelves.length === 0) return null;
+  if (app.readOnly) return null;
+  if (list.error) return <ErrorText>The shelves could not be read: {list.error}</ErrorText>;
+  if (shelves.length === 0) return null;
   const why = action.busy ? "Working..." : undefined;
 
   const unshelve = (s: Shelf) =>

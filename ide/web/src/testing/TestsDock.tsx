@@ -228,7 +228,8 @@ function testsText(refs: readonly TestRef[], more = false): string {
 /** The project's latest ended runs, newest first, each with what changed since the run before it. */
 function History() {
   const app = useApp();
-  const { history } = useStore(app.tests.store);
+  const { history, historyFailed } = useStore(app.tests.store);
+  if (!history && historyFailed) return <Placeholder>The earlier runs could not be read. Press History again to try again.</Placeholder>;
   if (!history) return <Placeholder>Reading earlier runs...</Placeholder>;
   if (history.length === 0) return <Placeholder>No test run has ended yet.</Placeholder>;
   return (
