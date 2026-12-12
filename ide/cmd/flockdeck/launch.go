@@ -107,25 +107,62 @@ func appName() string {
 	return "flockdeck-app"
 }
 
-// findApp is the window beside this program (the install directory), or else
-// the first on PATH. Where this program is a link, as ~/.local/bin/flockdeck
-// to the host inside Flockdeck.app, the window beside the program it links to
-// counts too.
+// findApp is the window beside this program or the one it links to
+// (installedApp), or else the first on PATH.
 func (l launcher) findApp(self string) (string, bool) {
-	dirs := []string{filepath.Dir(self)}
-	if real, err := filepath.EvalSymlinks(self); err == nil && filepath.Dir(real) != dirs[0] {
-		dirs = append(dirs, filepath.Dir(real))
-	}
-	for _, dir := range dirs {
-		beside := filepath.Join(dir, appName())
-		if fi, err := os.Stat(beside); err == nil && fi.Mode().IsRegular() {
-			return beside, true
-		}
+	if app, ok := installedApp(self, nil); ok {
+		return app, true
 	}
 	if p, err := l.lookPath(appName()); err == nil {
 		return p, true
 	}
 	return "", false
+}
+
+// installedApp is the window beside this program (the install directory);
+// where this program is a link, as ~/.local/bin/flockdeck to the host inside
+// Flockdeck.app, beside the program it links to; or else the first of
+// standard that is there.
+func installedApp(self string, standard []string) (string, bool) {
+	var places []string
+	dirs := []string{filepath.Dir(self)}
+	if real, err := filepath.EvalSymlinks(self); err == nil && filepath.Dir(real) != dirs[0] {
+		dirs = append(dirs, filepath.Dir(real))
+	}
+	for _, dir := range dirs {
+		places = append(places, filepath.Join(dir, appName()))
+	}
+	for _, p := range append(places, standard...) {
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+// standardApps are where the install scripts put the window: install.ps1's
+// folder on Windows, Flockdeck.app in the user's or the system's Applications
+// on macOS, and ~/.local/bin elsewhere.
+func standardApps() []string {
+	home, _ := os.UserHomeDir()
+	var apps []string
+	switch runtime.GOOS {
+	case "windows":
+		if local := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) {
+			apps = append(apps, filepath.Join(local, "Programs", "flockdeck", appName()))
+		}
+	case "darwin":
+		inBundle := filepath.Join("Flockdeck.app", "Contents", "MacOS", appName())
+		if filepath.IsAbs(home) {
+			apps = append(apps, filepath.Join(home, "Applications", inBundle))
+		}
+		apps = append(apps, filepath.Join("/Applications", inBundle))
+	default:
+		if filepath.IsAbs(home) {
+			apps = append(apps, filepath.Join(home, ".local", "bin", appName()))
+		}
+	}
+	return apps
 }
 
 // launch opens Flockdeck. With the window installed it starts that, which

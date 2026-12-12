@@ -22,8 +22,12 @@ func openAutostart(dir, self string) (*autostart.Autostart, error) {
 	if err != nil {
 		return nil, err
 	}
-	return autostart.New(items, autostart.InStateDir(dir), backgroundStart(self, realLauncher().findApp)), nil
+	return autostart.New(items, autostart.InStateDir(dir), backgroundStart(self, signInApp)), nil
 }
+
+// signInApp is the desktop app sign-in starts: only where Flockdeck installs
+// it, never one found on PATH, which runs at every sign-in from then on.
+func signInApp(self string) (string, bool) { return installedApp(self, standardApps()) }
 
 // backgroundStart starts Flockdeck in the background with no window. Where
 // the desktop app is installed it starts that, which starts the host and

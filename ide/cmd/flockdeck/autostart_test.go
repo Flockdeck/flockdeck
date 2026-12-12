@@ -85,3 +85,34 @@ func TestSignInStartsTheAppWhereItIsInstalled(t *testing.T) {
 		t.Errorf("the entry runs:\n%s", b)
 	}
 }
+
+// Sign-in runs only a desktop app from where Flockdeck installs it: beside
+// the host, in the bundle a linked host is in, or the system's own install
+// place. A flockdeck-app found on PATH, which could be a folder in someone's
+// repository, is never registered to run at every sign-in.
+func TestSignInNeverTakesTheAppFromPath(t *testing.T) {
+	onPath := t.TempDir()
+	if err := os.WriteFile(filepath.Join(onPath, appName()), []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", onPath)
+	self := filepath.Join(t.TempDir(), "flockdeck")
+	if app, ok := signInApp(self); ok {
+		t.Fatalf("sign-in would run %s, from PATH", app)
+	}
+	standard := standardApps()
+	if len(standard) == 0 {
+		t.Fatal("no standard install place on this system")
+	}
+	if err := os.MkdirAll(filepath.Dir(standard[0]), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(standard[0], []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The test home is the whole run's: the next test must not find it.
+	t.Cleanup(func() { os.Remove(standard[0]) })
+	if app, ok := signInApp(self); !ok || app != standard[0] {
+		t.Fatalf("signInApp() = %q, %v; want the installed %s", app, ok, standard[0])
+	}
+}
