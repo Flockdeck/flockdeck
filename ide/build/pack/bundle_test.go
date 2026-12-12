@@ -60,7 +60,8 @@ func plistDict(t *testing.T, data []byte) map[string]string {
 // The bundle tells macOS what the app is: the identifier notifications and
 // the badge need, the program to run, its icon and the release's version.
 func TestTheBundleNamesTheAppAndItsVersion(t *testing.T) {
-	for tag, version := range map[string]string{"v1.2.3": "1.2.3", "v1.3.0-rc.1": "1.3.0"} {
+	// macOS reads only numbers and dots: a pre-release or build suffix goes.
+	for tag, version := range map[string]string{"v1.2.3": "1.2.3", "v1.3.0-rc.1": "1.3.0", "v1.4.0+build.7": "1.4.0", "1.5.2": "1.5.2"} {
 		got := plistDict(t, infoPlist(tag))
 		want := map[string]string{
 			"CFBundleIdentifier":           "ai.flockdeck.app",

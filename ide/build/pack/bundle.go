@@ -29,10 +29,10 @@ const (
 )
 
 // bundleVersion is the release's version as macOS wants it: numbers and
-// dots, so v1.2.3-rc.1 is 1.2.3.
+// dots, so v1.2.3-rc.1 and v1.2.3+build.7 are 1.2.3.
 func bundleVersion(tag string) string {
 	v := strings.TrimPrefix(tag, "v")
-	if i := strings.IndexByte(v, '-'); i >= 0 {
+	if i := strings.IndexFunc(v, func(r rune) bool { return r != '.' && (r < '0' || r > '9') }); i >= 0 {
 		v = v[:i]
 	}
 	return v
