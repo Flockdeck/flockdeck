@@ -2000,7 +2000,6 @@ export interface TerminalSettings {
   scrollback: number;
   cursor: string;
   cursorBlink: boolean;
-  screenReader: boolean;
 }
 
 export interface TestCounts {
@@ -2163,6 +2162,11 @@ export interface VerifyParams {
   fingerprint: string;
   yes: boolean;
   grant?: GrantProof;
+}
+
+export interface WhatsNew {
+  version: string;
+  notes: string;
 }
 
 export interface Worktree {
@@ -2445,6 +2449,7 @@ export interface Methods {
   "host.logs": { params: Empty; result: LogTail };
   "host.logsDownload": { params: Empty; result: StreamResult };
   "host.doctor": { params: Empty; result: DoctorReport };
+  "app.whatsNew": { params: Empty; result: WhatsNew };
 }
 
 export interface Events {
@@ -2710,4 +2715,5 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "host.logs": "owner",
   "host.logsDownload": "owner",
   "host.doctor": "owner",
+  "app.whatsNew": "watch",
 };

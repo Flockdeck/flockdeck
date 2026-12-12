@@ -165,7 +165,9 @@ func TestApplyReplacesTheWholeBundle(t *testing.T) {
 
 // A failure part-way leaves the installed bundle whole and the update
 // staged: the new Contents that cannot be renamed into place has the old one
-// put back, and one that cannot even be moved aside changes nothing.
+// put back, and one that cannot even be moved aside changes nothing. The
+// renames are the way taken where the system cannot swap the two folders, so
+// the swap is refused too; on macOS it would otherwise go round them.
 func TestApplyLeavesTheBundleWholeWhenItFails(t *testing.T) {
 	withCompanion(t)
 	for _, failing := range []string{"Contents.new", "Contents"} {
@@ -173,6 +175,9 @@ func TestApplyLeavesTheBundleWholeWhenItFails(t *testing.T) {
 			dir := t.TempDir()
 			contents, exe := installBundle(t)
 			stageBundle(t, dir)
+			oldExchange := exchange
+			exchange = func(a, b string) error { return errors.New("not supported") }
+			t.Cleanup(func() { exchange = oldExchange })
 			old := rename
 			rename = func(src, dst string) error {
 				if filepath.Base(src) == failing {

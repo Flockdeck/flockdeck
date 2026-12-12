@@ -35,12 +35,21 @@ const Timeout = 20 * time.Second
 // is reported as not answering. Each check stops when its ctx ends, stopping
 // any program it started, so nothing a report started outlives it.
 func Run(ctx context.Context, checks []Check) []proto.DoctorCheck {
+	return run(ctx, checks, func(int) {})
+}
+
+// run is Run, calling handed(i) once check i's lines are waiting to be read.
+// A check counts as answered from then, not from when its Run returns.
+func run(ctx context.Context, checks []Check, handed func(i int)) []proto.DoctorCheck {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	answers := make([]chan []proto.DoctorCheck, len(checks))
 	for i, c := range checks {
 		answers[i] = make(chan []proto.DoctorCheck, 1)
-		go func() { answers[i] <- c.Run(ctx) }()
+		go func() {
+			answers[i] <- c.Run(ctx)
+			handed(i)
+		}()
 	}
 	var lines []proto.DoctorCheck
 	for i, c := range checks {

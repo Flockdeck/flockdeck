@@ -100,7 +100,7 @@ test("the phone's More lists the recent notices, and one about a session opens i
   app.store.set({ toast: { title: "Flockdeck", text: "Moves is waiting", sessionId: s.id, waiting: true } });
   const opened: string[] = [];
   app.onNotificationClick = (id) => void opened.push(id);
-  const view = await mount(h(App.Provider, { value: app }, h(More, {})));
+  const view = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
   t.after(() => view.unmount());
   const item = view.root.querySelector<HTMLButtonElement>(".recent-notices-list button");
   assert.equal(item?.textContent, "Moves is waiting");

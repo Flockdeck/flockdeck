@@ -60,9 +60,9 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 				return "", coded(proto.CodeInvalid, r+" is named twice")
 			// The inner one's worktree would be inside the outer one's,
 			// where removing the outer one can delete it.
-			case within(d, dir):
+			case holds(d, dir):
 				return "", coded(proto.CodeInvalid, r+" is inside "+repos[j])
-			case within(dir, d):
+			case holds(dir, d):
 				return "", coded(proto.CodeInvalid, repos[j]+" is inside "+r)
 			}
 		}
@@ -144,6 +144,16 @@ var (
 // removeSetMember removes the worktree at path of the repository at dir,
 // with whatever is in it.
 func removeSetMember(dir, path string) error { return gitx.Remove(dir, path, true) }
+
+// holds reports whether the repository folder inner is inside outer. Both
+// come from RepoDir with one root, which reaches them through no link, so
+// their names compare as they are: resolving one alone would set a root
+// named another way, such as an 8.3 name or macOS's /var, apart from the
+// other.
+func holds(outer, inner string) bool {
+	rel, err := filepath.Rel(outer, inner)
+	return err == nil && rel != "." && filepath.IsLocal(rel)
+}
 
 // inRepo names the repository of a set that an error came from.
 func inRepo(repo string, err error) error {

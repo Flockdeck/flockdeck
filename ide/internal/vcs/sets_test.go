@@ -141,8 +141,11 @@ func TestAWorktreeSetRefusesANameThatClashesWithABranch(t *testing.T) {
 // A repository inside another's folder would have its worktree inside the
 // other's worktree in the set, where removing the outer one, with the inner
 // one ignored, deletes the inner one's work. Such a set is refused.
+// The project folder is given as Windows runners name their temp folder, by
+// its 8.3 name; on macOS t.TempDir is already under /var, a link to
+// /private/var.
 func TestAWorktreeSetRefusesARepositoryInsideAnother(t *testing.T) {
-	root := gittest.MultiRepo(t)
+	root := shortName(t, gittest.MultiRepo(t))
 	inner := filepath.Join(root, "api", "vendor", "lib")
 	if err := os.MkdirAll(inner, 0o700); err != nil {
 		t.Fatal(err)

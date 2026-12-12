@@ -92,6 +92,9 @@ export class FakeHost {
   /** Whether the host takes devices paired by email. */
   emailPairing = true;
   /** What host.doctor finds. */
+  /** The release the host runs, as hello gives it, and its notes. */
+  version = "fake";
+  releaseNotes = "";
   doctor: DoctorCheck[] = [
     { name: "Claude Code", status: "ok", detail: "2.1.300" },
     { name: "Disk space", status: "warn", detail: "3.0 GB free", fix: "Free some space on the drive that holds /home/me/.config/flockdeck-ide." },
@@ -620,7 +623,7 @@ export class FakeHost {
     switch (method) {
       case "hello":
         link.greeted = true;
-        return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine };
+        return { major: Major, minor: Minor, version: this.version, role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
       case "files.browse": {
@@ -1075,6 +1078,8 @@ export class FakeHost {
         return { on: this.autostart, local: this.local };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
+      case "app.whatsNew":
+        return { version: this.version, notes: this.releaseNotes };
       case "host.doctor":
         return { version: "fake", os: "linux", arch: "amd64", checks: this.doctor };
       case "host.logs":

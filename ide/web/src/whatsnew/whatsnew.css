@@ -1,0 +1,16 @@
+.whatsnew-notice {
+  position: fixed;
+  right: var(--s-16);
+  bottom: 40px;
+  z-index: 15;
+}
+.whatsnew {
+  max-width: 760px;
+  overflow: auto;
+}
+.whatsnew h2 {
+  margin-top: var(--s-16);
+}
+.whatsnew li + li {
+  margin-top: var(--s-6);
+}

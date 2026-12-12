@@ -29,13 +29,13 @@ const decorations = (accent: string): ISearchOptions["decorations"] => ({
   activeMatchColorOverviewRuler: "#ffffff",
 });
 
-function options({ terminal: t }: Settings) {
+function options({ terminal: t }: Settings, screenReader: boolean) {
   return {
     fontSize: t.fontSize,
     scrollback: t.scrollback,
     cursorStyle: t.cursor as "block" | "bar" | "underline",
     cursorBlink: t.cursorBlink && !reducedMotion(),
-    screenReaderMode: t.screenReader,
+    screenReaderMode: screenReader,
   };
 }
 
@@ -47,7 +47,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   const term = new Xterm({
     fontFamily: token("--mono"),
     lineHeight,
-    ...options(app.state.settings),
+    ...options(app.state.settings, app.state.screenReader),
     allowProposedApi: true, // the search addon's match decorations
     theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
   });
@@ -78,7 +78,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   let sizedBy: string | undefined;
   const sizer = () => sizedBy === app.windowId;
   // The text size this window would use, before any fitting.
-  let base = options(app.state.settings).fontSize;
+  let base = app.state.settings.terminal.fontSize;
   const elsewheres = new Set<(elsewhere: boolean) => void>();
   let elsewhere = false;
   const tellElsewhere = () => {
@@ -135,12 +135,14 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   });
 
   let settings = app.state.settings;
+  let reader = app.state.screenReader;
   const unsubscribe = app.store.subscribe(() => {
     const next = app.state.settings;
-    if (next === settings) return;
+    if (next === settings && app.state.screenReader === reader) return;
     const sameSize = next.terminal.fontSize === settings.terminal.fontSize;
     settings = next;
-    const { fontSize, ...rest } = options(next);
+    reader = app.state.screenReader;
+    const { fontSize, ...rest } = options(next, reader);
     Object.assign(term.options, rest);
     // The phone picks its own text size.
     if (!sameSize && app.state.width !== "phone") {

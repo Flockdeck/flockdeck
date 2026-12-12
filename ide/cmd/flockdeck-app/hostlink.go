@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/attention"
+	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/relaunch"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -14,8 +15,9 @@ import (
 // hostLink keeps the app connected to the host for the tray, the badge and
 // the notifications, with the window open or closed.
 type hostLink struct {
-	dir  string
-	desk *attention.Desk
+	dir     string
+	desk    *attention.Desk
+	updater *relaunch.Updater
 
 	mu sync.Mutex
 	c  *desk.Client
@@ -49,8 +51,11 @@ func (h *hostLink) follow(ctx context.Context, page string) {
 		return
 	}
 	defer c.Close()
+	// ide/build/appsmoke waits for this line in CI.
+	log.Print("tray: connected to the host")
 	h.set(c)
 	defer h.set(nil)
+	h.updater.HostVersion(c.HostVersion())
 	defer h.desk.Disconnected()
 	go h.followAutostart(ctx, c)
 	if err := c.Sessions(ctx, h.desk.Sessions); err != nil && ctx.Err() == nil {

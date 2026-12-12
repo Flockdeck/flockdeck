@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -24,32 +22,35 @@ import (
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
-const doctorUsage = "usage: flockdeck doctor [--json]\n"
+const doctorUsage = `usage: flockdeck doctor [--json]
+
+Checks this computer: Claude Code, git, the host, the data folder, disk
+space, start at sign-in, the relay, updates and each open project. Each
+problem comes with what to do. It exits 1 when a check fails.
+`
 
 // doctorCommand is flockdeck doctor: it checks this computer and prints a
 // line for each thing it looked at. It exits 1 when any line is a fail.
 func doctorCommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprint(stderr, doctorUsage) }
-	asJSON := fs.Bool("json", false, "print the report as JSON, for support")
-	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
-		return 0
-	} else if err != nil {
-		return 2
+	fs := flags("doctor", doctorUsage, stderr)
+	asJSON := fs.Bool("json", false, "print the report as JSON, to send to support")
+	if help(args, stdout, fs, doctorUsage) {
+		return exitOK
+	}
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fs.Usage()
-		return 2
+		return usageError(stderr, "doctor", fmt.Sprintf("doctor takes no argument %q", fs.Arg(0)))
 	}
 	dir, err := state.Dir()
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	self, err := os.Executable()
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	report := doctor.Examine(ctx, version, commandSources(dir, self))

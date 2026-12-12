@@ -42,12 +42,12 @@ func (c *remoteCmd) removeDesktop(ctx context.Context, ref string) error {
 		return err
 	}
 	if len(r.Desktops) != 1 {
-		return fmt.Errorf("there is no desktop %q on the account", ref)
+		return fmt.Errorf("there is no desktop %q on the account. Run flockdeck remote desktops for their names", ref)
 	}
 	d := r.Desktops[0]
 	question := fmt.Sprintf("Remove %q from the account? The devices and desktops it added stay.", d.Name)
 	if d.Self {
-		question = fmt.Sprintf("Remove this desktop (%q) from the account? Remote access turns off and its relay credential is deleted. Paired devices are kept.", d.Name)
+		question = fmt.Sprintf("Remove this desktop (%q) from the account? Remote access turns off and its relay sign-in is deleted. Paired devices are kept.", d.Name)
 	}
 	if !c.yes(question) {
 		fmt.Fprintln(c.out, "Nothing was removed.")
@@ -74,7 +74,7 @@ func (c *remoteCmd) deleteAccount(ctx context.Context) error {
 		return err
 	}
 	if r.Deletable == nil {
-		return errors.New("the host did not say what the account holds")
+		return errors.New("the host did not say what the account holds, so nothing was deleted. Run flockdeck remote delete-account again")
 	}
 	fmt.Fprintln(c.out, deleteAccountText(*r.Deletable))
 	fmt.Fprintf(c.out, "Type %s to delete the account: ", account.ConfirmDelete)

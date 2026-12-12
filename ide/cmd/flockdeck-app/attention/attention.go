@@ -41,6 +41,9 @@ type Actions interface {
 	OpenSession(id string)
 	Pair()
 	SetStartAtSignIn(on bool)
+	// RestartToUpdate restarts the app into the version an update put in
+	// place.
+	RestartToUpdate()
 	Quit()
 }
 
@@ -134,6 +137,8 @@ type Desk struct {
 	prefs   Prefs
 	// startAtSignIn is nil until the host has said.
 	startAtSignIn *bool
+	// restart says the app is to restart into an update's version.
+	restart bool
 }
 
 // New returns a Desk with the default prefs and no sessions, and shows its
@@ -214,6 +219,18 @@ func (d *Desk) SetStartAtSignIn(on bool) {
 	}
 }
 
+// SetRestartPending is told whether the app is to restart into the version an
+// update put in place: the menu then offers Restart to update.
+func (d *Desk) SetRestartPending(on bool) {
+	d.mu.Lock()
+	same := d.restart == on
+	d.restart = on
+	d.mu.Unlock()
+	if !same {
+		d.redraw()
+	}
+}
+
 // Clicked is told that a notification was clicked: it opens the session it
 // was about.
 func (d *Desk) Clicked(n Notice) {
@@ -250,6 +267,9 @@ func tooltip(waiting int) string {
 func (d *Desk) items() []Item {
 	a := d.actions
 	items := []Item{{Kind: Action, Label: "Open Flockdeck", Choose: a.Open}}
+	if d.restart {
+		items = append(items, Item{Kind: Action, Label: "Restart to update", Choose: a.RestartToUpdate})
+	}
 	if len(d.waiting) > 0 {
 		items = append(items, Item{Kind: Separator}, Item{Kind: Heading, Label: "Needs you"})
 		for i, s := range d.waiting {

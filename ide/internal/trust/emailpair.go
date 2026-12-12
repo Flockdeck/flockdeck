@@ -24,7 +24,7 @@ var (
 	ErrOwnerAtComputer = errors.New("a device paired by email is made an Owner at the computer, after comparing its safety code")
 	// ErrEmailOnInTerminal keeps turning pairing by email on out of the IDE's
 	// own terminals, where a session could run it.
-	ErrEmailOnInTerminal = errors.New("pairing by email is turned on from a terminal outside the IDE, or in Settings; run this over SSH or in a console outside the IDE")
+	ErrEmailOnInTerminal = errors.New("pairing by email is not turned on from Flockdeck's terminals. Run this in a terminal outside Flockdeck or over SSH, or turn it on in Settings")
 	// ErrCodeUnchecked: the code compared is not the device's.
 	ErrCodeUnchecked = errors.New("compare the device's safety code, then make it an Owner")
 )

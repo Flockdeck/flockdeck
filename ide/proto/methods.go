@@ -268,6 +268,7 @@ var Methods = []Method{
 	owner("host.logs", Empty{}, LogTail{}),
 	owner("host.logsDownload", Empty{}, StreamResult{}),
 	owner("host.doctor", Empty{}, DoctorReport{}),
+	watch("app.whatsNew", Empty{}, WhatsNew{}),
 }
 
 // Event describes one notification.

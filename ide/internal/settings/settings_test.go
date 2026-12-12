@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -231,5 +232,41 @@ func TestTheJSDebugPathIsAWholePath(t *testing.T) {
 	}
 	if got, err := s.Set(proto.SettingsPatch{Debug: &proto.DebugSettings{}}); err != nil || got.Debug.JSDebug != "" {
 		t.Errorf("not cleared: %+v, %v", got.Debug, err)
+	}
+}
+
+// A setting this version took out leaves the file at the next start, with
+// what else the file holds kept as it was; a file without one is not written.
+func TestARemovedSettingIsDroppedFromTheFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	os.WriteFile(path, []byte(`{"settings":{"accent":"#b18cff","terminal":{"fontSize":14,"scrollback":5000,"cursor":"bar","cursorBlink":false,"screenReader":true},"later":{"on":true}}}`), 0o600)
+	s, _ := open(t, dir)
+	if err := s.Tidy(); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	flat := strings.Join(strings.Fields(string(raw)), "")
+	if strings.Contains(flat, "screenReader") {
+		t.Errorf("the removed setting is still there: %s", raw)
+	}
+	for _, want := range []string{`"fontSize":14`, `"cursor":"bar"`, `"later":{"on":true}`, `"accent":"#b18cff"`} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("config.json lost %s: %s", want, raw)
+		}
+	}
+	if got, _ := s.Get(); got.Terminal.FontSize != 14 || got.Accent != "#b18cff" {
+		t.Errorf("settings after the tidy: %+v", got)
+	}
+
+	// Nothing to drop: the file is left alone.
+	before, _ := os.Stat(path)
+	os.Chtimes(path, before.ModTime().Add(-time.Hour), before.ModTime().Add(-time.Hour))
+	before, _ = os.Stat(path)
+	if err := s.Tidy(); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.Stat(path); !after.ModTime().Equal(before.ModTime()) {
+		t.Error("a file with nothing removed was written")
 	}
 }

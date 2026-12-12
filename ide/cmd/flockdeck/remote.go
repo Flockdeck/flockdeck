@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -24,28 +23,50 @@ import (
 
 const remoteUsage = `usage: flockdeck remote <command>
 
-  enable [--relay URL] [--client-origin URL]
-                                turn remote access on; a join code or invite
-                                is read from FLOCKDECK_REMOTE_JOIN or
-                                FLOCKDECK_REMOTE_INVITE
-  disable                       turn it off; paired devices are kept
-  status
-  pair                          show a link that pairs one device
-  verify [device]               compare the safety code and answer
-  role <device> <owner|watch>
-  revoke <device>               remove a device and those it added
-  list                          the paired devices
-  notices [--seen]              recent device changes; --seen marks them read
-  email-pairing [on|off]        whether a device can pair by an emailed link,
-                                as Watch; on by default
-  desktops                      the desktops on the relay account
-  remove [desktop]              take a desktop off the account, or this
-                                one if none is named; what it added stays
-  join-code                     a one-time code that puts another desktop
-                                on this account
-  delete-account                delete the relay account and take every
-                                desktop off it; cancel a subscription first
+Remote access:
+  enable [--relay <url>] [--client-origin <url>]
+                             turn remote access on; a join code or invite is
+                             read from FLOCKDECK_REMOTE_JOIN or
+                             FLOCKDECK_REMOTE_INVITE
+  disable                    turn it off; paired devices are kept
+  status                     say whether it is on, and show the remote page
+                             to open on a phone
+
+Devices:
+  pair                       show a one-time link and QR code that pairs one
+                             device
+  verify [<device>]          compare a new device's safety code, and verify it
+                             as Watch or refuse it
+  role <device> owner|watch  make a device an Owner, or Watch
+  revoke <device>            revoke a device, and choose which of those it
+                             added to revoke too
+  list                       list the paired devices
+  notices [--seen]           list recent device changes
+  email-pairing [on|off]     say or set whether a device can pair by an
+                             emailed link, as Watch; on by default
+
+Account:
+  desktops                   list the desktops on the relay account
+  remove [<desktop>]         remove a desktop from the account, this one if
+                             none is named; what it added stays
+  join-code                  make a one-time code that adds another desktop to
+                             this account
+  delete-account             delete the relay account and remove every desktop
+                             from it; cancel a subscription first
+
+A <device> or <desktop> is its name or its id, as list and desktops show.
+verify and delete-account ask questions, so they need a terminal.
+
+` + exitCodesText + `
 `
+
+// remoteFlagsUsage is the help of a remote command that has flags.
+func remoteFlagsUsage(op string) string {
+	return map[string]string{
+		"enable":  "usage: flockdeck remote enable [--relay <url>] [--client-origin <url>]\n\nTurns remote access on. The flags are for a relay you host yourself.\n",
+		"notices": "usage: flockdeck remote notices [--seen]\n\nLists the devices paired, verified or made Owner that you have not seen.\n",
+	}[op]
+}
 
 // claudeMarkers are set in the environment Claude Code gives what it runs.
 var claudeMarkers = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"}
@@ -67,40 +88,48 @@ type remoteCmd struct {
 func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, remoteUsage)
-		return 2
+		return exitUsage
+	}
+	if args[0] == "help" || args[0] == "-h" || args[0] == "-help" || args[0] == "--help" {
+		fmt.Fprint(stdout, remoteUsage)
+		return exitOK
 	}
 	if stdin == nil {
 		stdin = strings.NewReader("")
 	}
 	op, rest := args[0], args[1:]
-	set := flag.NewFlagSet("remote "+op, flag.ContinueOnError)
-	set.SetOutput(stderr)
+	set := flags("remote "+op, remoteFlagsUsage(op), stderr)
 	var relay, origin *string
 	var seen *bool
 	switch op {
 	case "enable":
-		relay = set.String("relay", "", "relay URL, for your own hosting")
-		origin = set.String("client-origin", "", "where the browser client is hosted, for your own hosting")
+		relay = set.String("relay", "", "the relay's `url`, when you host your own")
+		origin = set.String("client-origin", "", "the `url` the remote page is served from, when you host your own")
 	case "notices":
-		seen = set.Bool("seen", false, "acknowledge them")
+		seen = set.Bool("seen", false, "mark the notices shown as seen")
 	case "disable", "status", "pair", "verify", "role", "revoke", "list", "desktops", "remove", "delete-account", "join-code", "email-pairing":
+		set.Usage = func() { fmt.Fprint(set.Output(), remoteUsage) }
 	default:
-		fmt.Fprintf(stderr, "flockdeck: unknown remote command %q\n%s", op, remoteUsage)
-		return 2
+		fmt.Fprintf(stderr, "flockdeck: there is no remote command %q. Run flockdeck remote -h for the list.\n", op)
+		return exitUsage
+	}
+	if wantsHelp(rest) {
+		set.SetOutput(stdout)
+		set.Usage()
+		return exitOK
 	}
 	if err := set.Parse(rest); err != nil {
-		return 2
+		return exitUsage
 	}
 	rest = set.Args()
 	most := map[string]int{"verify": 1, "role": 2, "revoke": 1, "remove": 1, "email-pairing": 1}[op]
-	if len(rest) > most || (op == "role" && len(rest) != 2) {
-		fmt.Fprint(stderr, remoteUsage)
-		return 2
+	switch {
+	case op == "role" && len(rest) != 2:
+		return usageError(stderr, "remote", "role takes a device and a role: flockdeck remote role <device> owner|watch")
+	case len(rest) > most:
+		return usageError(stderr, "remote", fmt.Sprintf("%s takes no argument %q", op, rest[most]))
 	}
-	fail := func(err error) int {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1
-	}
+	fail := func(err error) int { return sayError(stderr, err) }
 
 	seenSet := op == "notices" && *seen
 	originSet := op == "enable" && *origin != ""
@@ -110,7 +139,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 	terminal := isTerminal(stdin)
 	if (op == "verify" || op == "delete-account") && !terminal {
-		return fail(fmt.Errorf("%s needs an interactive terminal", op))
+		return fail(fmt.Errorf("remote %s asks you a question, so it needs a terminal, not a pipe or a script. Run it in a terminal", op))
 	}
 
 	do, release, err := reach()
@@ -140,7 +169,7 @@ func refuseHere(op string, grants, opens bool) error {
 	if op == "pair" || op == "verify" || op == "role" || op == "remove" || op == "delete-account" || grants {
 		for _, name := range claudeMarkers {
 			if os.Getenv(name) != "" {
-				return fmt.Errorf("remote %s cannot be run inside Claude Code (%s is set)", op, name)
+				return fmt.Errorf("remote %s does not run inside Claude Code (%s is set), so that a session cannot grant access. Run it in a terminal of your own", op, name)
 			}
 		}
 	}
@@ -213,16 +242,16 @@ func (c *remoteCmd) run(ctx context.Context, op string, rest []string, q trust.R
 // emailPairing shows the email pairing setting, or sets it to to.
 func (c *remoteCmd) emailPairing(ctx context.Context, to string) error {
 	if to != "" && to != "on" && to != "off" {
-		return errors.New("email-pairing takes on or off")
+		return fmt.Errorf("email-pairing takes on or off, not %q", to)
 	}
 	r, err := c.do(ctx, "email-pairing", trust.Request{EmailPairing: to, PID: os.Getpid()})
 	if err != nil {
 		return err
 	}
 	if r.EmailPairing != nil && *r.EmailPairing {
-		fmt.Fprintln(c.out, "Pairing by email is on. A device can pair with this computer, as Watch, by a link emailed to the account's address.")
+		fmt.Fprintln(c.out, "Pairing by email is on. A device can pair with this desktop, as Watch, by a link emailed to the account's address.")
 	} else {
-		fmt.Fprintln(c.out, "Pairing by email is off. Devices pair with this computer by the link from flockdeck remote pair.")
+		fmt.Fprintln(c.out, "Pairing by email is off. Devices pair with this desktop by the link from flockdeck remote pair.")
 	}
 	return nil
 }
@@ -238,7 +267,7 @@ func reach() (func(context.Context, string, trust.Request) (trust.Reply, error),
 	if errors.Is(err, state.ErrHostRunning) {
 		info, err := state.ReadHost(dir)
 		if err != nil {
-			return nil, nil, fmt.Errorf("the host is starting or stopping; try again (%w)", err)
+			return nil, nil, errors.New("the host is starting or stopping. Try again in a moment")
 		}
 		return overHTTP(info), func() {}, nil
 	}
@@ -267,11 +296,11 @@ func overHTTP(info state.HostInfo) func(context.Context, string, trust.Request) 
 		req.Header.Set("Authorization", "Bearer "+info.Token)
 		res, err := client.Do(req)
 		if err != nil {
-			return r, fmt.Errorf("the running host did not answer: %w", err)
+			return r, errors.New("the running host did not answer. Run flockdeck doctor to check it")
 		}
 		defer res.Body.Close()
 		if res.StatusCode != http.StatusOK {
-			return r, fmt.Errorf("the running host refused the command: %s", res.Status)
+			return r, fmt.Errorf("the running host refused the command (%s). Run flockdeck doctor to check it", res.Status)
 		}
 		if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&r); err != nil {
 			return r, err
@@ -285,7 +314,7 @@ func overHTTP(info state.HostInfo) func(context.Context, string, trust.Request) 
 
 func (c *remoteCmd) status(st *trust.RemoteStatus) {
 	if st == nil || !st.Enabled {
-		fmt.Fprintln(c.out, "Remote access is off, or the host is not running.")
+		fmt.Fprintln(c.out, "Remote access is off, or the host is not running. To turn it on: flockdeck remote enable")
 		if st != nil && st.Error != "" {
 			fmt.Fprintln(c.out, st.Error)
 		}
@@ -306,13 +335,13 @@ func (c *remoteCmd) status(st *trust.RemoteStatus) {
 		fmt.Fprintln(c.out, st.Error)
 	}
 	if st.Refused {
-		fmt.Fprintln(c.out, "The relay refused this machine. Run: flockdeck remote disable, then flockdeck remote enable")
+		fmt.Fprintln(c.out, "The relay refused this desktop. Run flockdeck remote disable, then flockdeck remote enable.")
 	}
 	// Where a phone opens the remote client, before it pairs.
 	if st.ClientOrigin != "" {
 		fmt.Fprintln(c.out)
 		c.showQR(st.ClientOrigin)
-		fmt.Fprintf(c.out, "Scan to open the remote page on your phone, or open %s there. Then pair it: flockdeck remote pair\n", st.ClientOrigin)
+		fmt.Fprintf(c.out, "Scan to open the remote page on your phone, or open %s there. This only opens the page: to pair the phone, run flockdeck remote pair.\n", st.ClientOrigin)
 	}
 }
 
@@ -396,7 +425,7 @@ func (c *remoteCmd) pair(ctx context.Context) error {
 		return err
 	}
 	c.showQR(r.Link.URL)
-	fmt.Fprintf(c.out, "Open this on your phone or laptop. It works once and expires in 10 minutes.\n\n%s\n\nThen run: flockdeck remote verify\n", r.Link.URL)
+	fmt.Fprintf(c.out, "Scan the code, or open this link, on your phone or laptop. It works once and expires in 10 minutes.\n\n%s\n\nThen run flockdeck remote verify to compare its safety code.\n", r.Link.URL)
 	return nil
 }
 
@@ -409,7 +438,7 @@ func (c *remoteCmd) joinCode(ctx context.Context) error {
 		return err
 	}
 	if r.JoinCode == nil {
-		return errors.New("the host made no join code")
+		return errors.New("the host made no join code. Run flockdeck remote join-code again")
 	}
 	j := r.JoinCode
 	fmt.Fprintf(c.out, "Join code %s. It works once and expires at %s.\n\n", j.Code, j.Expires.Local().Format("15:04"))
@@ -448,12 +477,12 @@ func (c *remoteCmd) verify(ctx context.Context, name string) error {
 	// It never guesses.
 	if len(found) != 1 {
 		if len(r.Pending) == 0 {
-			return trust.ErrNoPending
+			return fmt.Errorf("%w. Pair one first: flockdeck remote pair", trust.ErrNoPending)
 		}
 		for _, p := range r.Pending {
 			fmt.Fprintf(c.out, "waiting: %q (%s)\n", p.Name, p.ID)
 		}
-		return errors.New("say which device, by name or id")
+		return errors.New("more than one device is waiting. Say which: flockdeck remote verify <device>")
 	}
 	p := found[0]
 	fmt.Fprintf(c.out, "%q, paired %s (%s ago)\nSafety code\n", p.Name, p.AddedAt.Local().Format("15:04:05"), time.Since(p.AddedAt).Round(time.Second))
@@ -463,8 +492,8 @@ func (c *remoteCmd) verify(ctx context.Context, name string) error {
 		return err
 	}
 	if !yes {
-		return fmt.Errorf("%s was refused and removed", p.Name)
+		return fmt.Errorf("%s was refused and removed. If it was yours, pair it again with flockdeck remote pair", p.Name)
 	}
-	fmt.Fprintf(c.out, "%s verified\nIt can watch. To let it act: flockdeck remote role %q owner\n", p.Name, p.Name)
+	fmt.Fprintf(c.out, "%s is verified, as Watch: it can see your sessions. To make it an Owner: flockdeck remote role %q owner\n", p.Name, p.Name)
 	return nil
 }

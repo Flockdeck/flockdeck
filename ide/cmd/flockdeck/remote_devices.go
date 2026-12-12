@@ -24,9 +24,17 @@ func roleName(r proto.Role) string {
 	return "Watch"
 }
 
+// roleWithArticle is the role as a sentence says it: an Owner, or Watch.
+func roleWithArticle(r proto.Role) string {
+	if r == proto.RoleOwner {
+		return "an Owner"
+	}
+	return "Watch"
+}
+
 func (c *remoteCmd) list(devices []trust.Info) {
 	if len(devices) == 0 {
-		fmt.Fprintln(c.out, "No paired devices.")
+		fmt.Fprintln(c.out, "No paired devices. To pair one: flockdeck remote pair")
 	}
 	for _, d := range devices {
 		state := roleName(d.Role)
@@ -53,12 +61,15 @@ func (c *remoteCmd) find(ctx context.Context, name string) (trust.Info, error) {
 		}
 	}
 	c.list(devices)
-	return trust.Info{}, errors.New("say which device, by name or id")
+	if name == "" {
+		return trust.Info{}, errors.New("say which device, by the name or id listed above")
+	}
+	return trust.Info{}, fmt.Errorf("there is no device %q. Use a name or id listed above", name)
 }
 
 func (c *remoteCmd) role(ctx context.Context, name string, role proto.Role) error {
 	if role != proto.RoleOwner && role != proto.RoleWatch {
-		return errors.New("the role must be owner or watch")
+		return fmt.Errorf("the role is owner or watch, not %q", role)
 	}
 	d, err := c.find(ctx, name)
 	if err != nil {
@@ -69,10 +80,10 @@ func (c *remoteCmd) role(ctx context.Context, name string, role proto.Role) erro
 		// Paired by email: the code is compared here before it can act, by a
 		// person, as verify's is.
 		if !c.terminal {
-			return errors.New("making a device paired by email an Owner needs an interactive terminal, to compare its safety code")
+			return errors.New("a device paired by email becomes an Owner only after you compare its safety code, which needs a terminal. Run this in a terminal")
 		}
 		if len(d.SafetyCode) != 8 {
-			return errors.New("the safety code could not be shown; run this on the computer itself")
+			return errors.New("the safety code could not be shown. Run this on the desktop itself")
 		}
 		fmt.Fprintf(c.out, "%q paired by email. Compare the safety code it shows with this one:\n", d.Name)
 		c.code([8]string(d.SafetyCode))
@@ -84,7 +95,7 @@ func (c *remoteCmd) role(ctx context.Context, name string, role proto.Role) erro
 	if _, err := c.do(ctx, "role", q); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.out, "%s: %s\n", d.Name, roleName(role))
+	fmt.Fprintf(c.out, "%s is now %s.\n", d.Name, roleWithArticle(role))
 	return nil
 }
 

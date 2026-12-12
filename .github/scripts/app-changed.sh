@@ -9,6 +9,6 @@
 # and the two trees are all a diff needs.
 set -eu
 git fetch --no-tags --depth=1 origin "$BASE"
-if git diff --name-only "$BASE" HEAD | grep -Eq '^(ide/cmd/flockdeck-app/|ide/internal/desk/|internal/selfupdate/|ide/build/pack/|go\.(mod|sum)$|\.github/workflows/ide\.yml$|\.github/scripts/app-changed\.sh$)'; then
+if git diff --name-only "$BASE" HEAD | grep -Eq '^(ide/cmd/flockdeck-app/|ide/internal/desk/|internal/selfupdate/|ide/build/pack/|ide/build/appsmoke/|go\.(mod|sum)$|\.github/workflows/ide\.yml$|\.github/scripts/app-(changed|smoke)\.sh$)'; then
 	echo run=true >>"$GITHUB_OUTPUT"
 fi

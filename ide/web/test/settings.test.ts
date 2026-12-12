@@ -107,7 +107,6 @@ test("the account rows are the relay's words, and nothing when it has none", () 
   assert.deepEqual(accountRows(state), [
     ["Account", "No email address"],
     ["Plan", "No plan"],
-    ["Linked", "1 desktop"],
   ]);
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
 });

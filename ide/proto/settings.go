@@ -49,11 +49,10 @@ type HistorySettings struct {
 
 // TerminalSettings are how terminals are drawn.
 type TerminalSettings struct {
-	FontSize     float64 `json:"fontSize"`
-	Scrollback   int     `json:"scrollback"`
-	Cursor       string  `json:"cursor"` // block, bar or underline
-	CursorBlink  bool    `json:"cursorBlink"`
-	ScreenReader bool    `json:"screenReader"`
+	FontSize    float64 `json:"fontSize"`
+	Scrollback  int     `json:"scrollback"`
+	Cursor      string  `json:"cursor"` // block, bar or underline
+	CursorBlink bool    `json:"cursorBlink"`
 }
 
 // EditorSettings are how code editors are drawn.

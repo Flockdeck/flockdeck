@@ -59,9 +59,14 @@ export function refocus(...candidates: (HTMLElement | string | (() => HTMLElemen
  * can take it. Gives up after five seconds if el stays.
  */
 export function refocusWhenGone(el: Element, ...candidates: Parameters<typeof refocus>): void {
+  whenGone(el, () => refocus(...candidates));
+}
+
+/** Runs then once el has gone from the page. Gives up after five seconds if el stays. */
+export function whenGone(el: Element, then: () => void): void {
   const stop = performance.now() + 5000;
   const look = () => {
-    if (!el.isConnected) return refocus(...candidates);
+    if (!el.isConnected) return then();
     if (performance.now() < stop) requestAnimationFrame(look);
   };
   look();

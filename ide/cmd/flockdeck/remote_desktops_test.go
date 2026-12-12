@@ -96,7 +96,7 @@ func TestRemoteRemoveThisComputer(t *testing.T) {
 
 func TestRemoteRemoveTakesOneName(t *testing.T) {
 	unmarked(t)
-	if code, out := command(t, "", "remove", "a", "b"); code != 2 || !strings.Contains(out, "remove [desktop]") {
+	if code, out := command(t, "", "remove", "a", "b"); code != 2 || !strings.Contains(out, `remove takes no argument "b"`) {
 		t.Error("two names:", out)
 	}
 }

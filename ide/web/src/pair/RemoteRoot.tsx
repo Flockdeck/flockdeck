@@ -195,12 +195,17 @@ function Machines(p: {
           </div>
         </Banner>
       )}
-      <form onSubmit={(e) => (e.preventDefault(), add())}>
-        <Input label="Pairing link" value={pasted} onInput={(v) => (setPasted(v), setError(undefined))} error={error} />
-      </form>
-      <Button onClick={add}>Pair this device</Button>
-      <EmailLink remote={p.remote} />
       {held && held.machines.length > 0 && <p>{addDesktopText}</p>}
+      {/* Scanning is the way to pair; a link and email are for when the camera cannot reach the desktop's screen. */}
+      <details class="remote-other" open={p.badLink || !!error}>
+        <summary>Other ways to pair</summary>
+        <p class="muted">{otherWaysText}</p>
+        <form onSubmit={(e) => (e.preventDefault(), add())}>
+          <Input label="Pairing link" value={pasted} onInput={(v) => (setPasted(v), setError(undefined))} error={error} />
+        </form>
+        <Button onClick={add}>Pair this device</Button>
+        <EmailLink remote={p.remote} />
+      </details>
       <HomeScreenHint />
       <p class="muted">{sealedText}</p>
     </main>
@@ -225,7 +230,7 @@ function EmailLink({ remote }: { remote: Remote }) {
   };
   return (
     <form class="remote-email" onSubmit={(e) => (e.preventDefault(), send())}>
-      <Input label="Or pair by email" value={email} onInput={(v) => (setEmail(v), setSent(false), setError(undefined))} error={error} />
+      <Input label="Your account's email address" value={email} onInput={(v) => (setEmail(v), setSent(false), setError(undefined))} error={error} />
       <Button disabledReason={valid ? undefined : "Enter your account's email address"} onClick={send}>
         {sending ? "Sending..." : "Email me a link"}
       </Button>
@@ -302,10 +307,13 @@ const desktopFullText = "This desktop has the most devices it can pair. Remove o
 export const landingText = "Use Flockdeck on your desktop from this device. Pair the two once, then open your desktop here.";
 
 /** What the page says with no desktop paired: where the code to scan is. */
-export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Remote and account > Pair a device. Or run flockdeck remote pair there and open the link it prints.";
+export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Devices > Pair a device, with this device's camera.";
+
+/** What Other ways to pair says: when a link or email is the way. */
+export const otherWaysText = "Paste the link that Pair a device or flockdeck remote pair makes on your desktop, or have a link emailed to you if the desktop allows pairing by email.";
 
 /** What the page says once a desktop is paired: how to add another. */
-export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Remote and account > Pair a device, or run flockdeck remote pair there.";
+export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Devices > Pair a device.";
 
 function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
