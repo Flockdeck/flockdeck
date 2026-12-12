@@ -713,6 +713,21 @@ export class Controller {
     return gitFile(this.state.repos, this.project?.root ?? "", checkout, path);
   }
 
+  /**
+   * Whether git reports a conflict in file path of checkout, as Files and the
+   * editor name it: from the status read of the repository that holds it, its
+   * group's or the one git works on, compared in that repository's own terms.
+   */
+  conflicted(checkout: string, path: string): boolean {
+    const f = this.gitFile(checkout, path);
+    if (!f) return false;
+    const { status, repos, repoStatus } = this.state;
+    const root = this.project?.root ?? "";
+    const repo = !checkout && severalRepos(repos) ? repoOfPath(repos, path) : undefined;
+    const read = [repo && repoStatus[repo.path]?.status, typeof status === "object" ? status : undefined].find((s) => s && sameCheckout(s.checkout.path, f.checkout, root));
+    return !!read && read.changes.some((c) => c.conflict && c.path === f.path);
+  }
+
   /** The file of the project that path of checkout is, as Files and the editor name it. */
   projectFile(checkout: string, path: string): GitFile {
     return projectFile(this.state.repos, this.project?.root ?? "", checkout, path);

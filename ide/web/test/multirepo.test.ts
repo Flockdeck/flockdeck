@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
+import { EditorArea } from "../src/app/EditorArea.tsx";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewWorktree } from "../src/trees/NewWorktree.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
@@ -589,4 +590,26 @@ test("a file event from a worktree is not taken for the project folder's files",
   x.host.emit("files.changed", { projectId: x.p.id, checkout: "/o/web", paths: ["app.ts"] });
   await until(() => statusOrder(x, from).length > 0);
   assert.deepEqual(statusOrder(x, from), ["/o/web"]);
+});
+
+test("a file's tab is marked as in conflict from the status of the repository that holds it", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  // web's app.ts is in conflict; api has a web/app.ts of its own that is not.
+  x.host.repoChanges.set("/o/web", [{ ...change("app.ts"), conflict: true }]);
+  x.host.repoChanges.set("/o/api", [change("main.go"), change("web/app.ts")]);
+  const view = await mount(h(App.Provider, { value: x.app }, [h(ChangesTool, {}), h(EditorArea, {})]));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status).length === 3);
+  const marked = () => [...view.root.querySelectorAll(".tab-wrap.is-conflict")].map((w) => w.textContent ?? "");
+  x.app.open({ kind: "file", path: "api/web/app.ts", checkout: "" });
+  await settled();
+  assert.deepEqual(marked(), [], "api's web/app.ts is not in conflict");
+  x.app.open({ kind: "file", path: "web/app.ts", checkout: "" });
+  await until(() => marked().length === 1);
+  // With one repository picked, the mark is the same.
+  x.app.setChangesRepo("web");
+  await until(() => typeof x.app.state.status === "object" && x.app.state.status.checkout.path === "/o/web");
+  await settled();
+  assert.equal(marked().length, 1);
 });
