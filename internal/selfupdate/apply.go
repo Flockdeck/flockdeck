@@ -181,12 +181,16 @@ func bundleContents(exePath string) (string, bool) {
 }
 
 // swapContents puts the staged Contents folder in place of an installed
-// bundle's, whole: the copy is written beside it as Contents.new, the
-// installed one renamed to Contents.old, and the copy renamed into place. A
-// folder can be renamed while a program in it runs, which keeps running from
+// bundle's, whole: the copy is written beside it as Contents.new and swapped
+// with the installed one in one step, which then goes to Contents.old. A
+// folder can be swapped while a program in it runs, which keeps running from
 // the files it has open. A failure on the way leaves the installed bundle as
 // it was, and the update staged; Sweep removes Contents.old at the next
 // start.
+//
+// Where the system cannot swap two folders, the installed one is renamed to
+// Contents.old and the copy into place, and a crash between the two leaves
+// the bundle without its Contents.
 func swapContents(staged, contents string) error {
 	next := contents + ".new"
 	if err := os.RemoveAll(next); err != nil {
@@ -199,6 +203,11 @@ func swapContents(staged, contents string) error {
 	old := contents + ".old"
 	if err := os.RemoveAll(old); err != nil {
 		old = fmt.Sprintf("%s.old-%d", contents, time.Now().UnixNano())
+	}
+	if exchange != nil && exchange(next, contents) == nil {
+		// Left as Contents.new if this fails, which Sweep removes as well.
+		_ = rename(next, old)
+		return nil
 	}
 	if err := rename(contents, old); err != nil {
 		os.RemoveAll(next)
