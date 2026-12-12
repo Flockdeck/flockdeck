@@ -58,15 +58,33 @@ export function treeActions(app: Controller, c: TreeContext) {
   const rebaseBlocked = (w: Worktree) => why ?? (w.dirty ? "Commit or stash its changes first" : undefined);
   const removeBlocked = (w: Worktree) => why ?? (w.kept ? `Kept: ${w.kept}` : undefined);
 
-  const remove = async (w: Worktree) => {
-    // Its tabs close with it, and unsaved text in them would go too.
-    const unsaved = app.buffers.dirty().filter((b) => b.ref.projectId === projectId && b.ref.checkout === w.path);
-    if (unsaved.length > 0) return c.fail(`Save or close ${unsaved.map((b) => visible(baseOf(b.ref.path))).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
-    // Removing deletes its ignored files too, which git cannot bring back.
-    const ignored = await app.transport.call("vcs.worktrees.ignored", { projectId, ...repoOf(w), path: w.path }).then(
+  // Its tabs close with it, and unsaved text in them would go too.
+  const unsavedIn = (trees: Worktree[]) => {
+    const unsaved = app.buffers.dirty().filter((b) => b.ref.projectId === projectId && trees.some((w) => b.ref.checkout === w.path));
+    return unsaved.length > 0 ? `Save or close ${unsaved.map((b) => `${visible(baseOf(b.ref.path))} in ${checkoutName({ checkout: b.ref.checkout })}`).join(", ")} first.` : undefined;
+  };
+  // Removing deletes its ignored files too, which git cannot bring back.
+  const ignoredIn = (w: Worktree) =>
+    app.transport.call("vcs.worktrees.ignored", { projectId, ...repoOf(w), path: w.path }).then(
       (i) => ignoredText(i),
       () => "Its ignored files, which git does not keep, could not be counted.",
     );
+  // The folders may be gone though a branch was kept: their tabs close
+  // whenever a tree is no longer listed.
+  const closeRemoved = async (trees: Worktree[]) => {
+    const repos = [...new Set(trees.map((w) => w.repo ?? ""))];
+    const now = await Promise.all(repos.map((repo) => app.transport.call("vcs.worktrees.list", { projectId, ...(repo ? { repo } : {}) }).catch(() => undefined)));
+    for (const w of trees) {
+      const listed = now[repos.indexOf(w.repo ?? "")];
+      if (listed && !listed.worktrees.some((x) => x.path === w.path)) app.checkoutRemoved(w.path, projectId);
+    }
+    await again();
+  };
+
+  const remove = async (w: Worktree) => {
+    const unsaved = unsavedIn([w]);
+    if (unsaved) return c.fail(unsaved);
+    const ignored = await ignoredIn(w);
     // A merged branch is done with: it goes with its folder unless kept.
     const withBranch = branches.includes(w.branch);
     const removeIt = (deleteBranch: boolean) => async () => {
@@ -75,11 +93,7 @@ export function treeActions(app: Controller, c: TreeContext) {
         // The row goes without a word otherwise, as a screen reader hears it.
         app.say(`Removed ${checkoutName({ checkout: w.path })}${deleteBranch ? ` and its branch ${visible(w.branch)}` : ""}.`);
       } finally {
-        // The folder may be gone though the branch was kept: its tabs close
-        // whenever the tree is no longer listed.
-        const now = await app.transport.call("vcs.worktrees.list", { projectId, ...repoOf(w) }).catch(() => undefined);
-        if (now && !now.worktrees.some((x) => x.path === w.path)) app.checkoutRemoved(w.path, projectId);
-        await again();
+        await closeRemoved([w]);
       }
     };
     app.store.set({
@@ -143,5 +157,38 @@ export function treeActions(app: Controller, c: TreeContext) {
       },
     });
 
-  return { projectId, list, branches, stale, prune, nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove };
+  // Worktrees whose branches are merged and that nothing keeps: their work
+  // is in the project's branch, so the folders and branches are done with.
+  const merged = list.worktrees.filter((w) => isBranch(w) && w.merged && !w.kept);
+  const removeMerged = async () => {
+    const trees = merged;
+    const unsaved = unsavedIn(trees);
+    if (unsaved) return c.fail(unsaved);
+    const ignored = (await Promise.all(trees.map(ignoredIn))).map((text, i) => text && `${checkoutName({ checkout: trees[i]!.path })}: ${text}`).filter(Boolean);
+    const n = plural(trees.length, "merged worktree");
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Remove ${n}?`,
+        text: `Deletes the folders and their branches, which are merged, so their commits stay: ${trees.map((w) => `${checkoutName({ checkout: w.path })} (${visible(w.branch)})`).join(", ")}.${ignored.length ? ` ${ignored.join(" ")}` : ""}`,
+        action: "Remove all",
+        busy: "Removing...",
+        danger: true,
+        run: async () => {
+          const kept: string[] = [];
+          // One at a time: each repository's git takes one change at a time.
+          for (const w of trees) {
+            await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, deleteBranch: true }).catch((e: Error) => {
+              kept.push(`${checkoutName({ checkout: w.path })}: ${e.message}`);
+            });
+          }
+          await closeRemoved(trees);
+          const gone = trees.length - kept.length;
+          app.say(`Removed ${plural(gone, "merged worktree")} and ${gone === 1 ? "its branch" : "their branches"}.${kept.length ? ` Not removed: ${kept.join("; ")}.` : ""}`);
+        },
+      },
+    });
+  };
+
+  return { projectId, list, branches, stale, prune, merged, removeMerged, nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove };
 }

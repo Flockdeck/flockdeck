@@ -58,6 +58,11 @@ Helpers and worktrees:
   branch has not moved since the branch started, which takes the branch's
   commits in as they are, with no merge commit. Its History line says which
   of the two the merge can be.
+- After a merge, the merge card offers Remove worktree, which removes the
+  worktree and its merged branch after the usual confirmation. Remove
+  merged, next to Create worktree on the desk and the phone, removes every
+  merged worktree with no uncommitted work and no session running in it,
+  with its branch, in one step, and names any it could not remove.
 
 Desktop app:
 

@@ -14,12 +14,14 @@ import "../review.css";
 import { plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
+import { useTrees } from "../../trees/actions.ts";
+import { folderKey } from "../../repos/repos.ts";
 
 
 export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
   const open = useOpen();
-  const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
+  const { projectId, dialog, sessions = [] } = useAppPick("projectId", "dialog", "conn", "width", "sessions");
   const card = useRef<HTMLDivElement>(null);
   // A card scrolled away, as on the phone's list of them, reads once shown.
   const away = !useOnScreen(card);
@@ -29,6 +31,10 @@ export function MergeCard({ checkout }: { checkout: string }) {
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
   const asked = useRef(false);
+  const { act } = useTrees(app, projectId, sessions, setError);
+  // Once merged, the worktree's work is in the project's branch, and the
+  // worktree and its branch are done with.
+  const tree = act?.list.worktrees.find((w) => !w.main && folderKey(w.path) === folderKey(checkout));
 
   // The dialog hands focus back to the Merge button, which a merge disables.
   useEffect(() => {
@@ -101,6 +107,11 @@ export function MergeCard({ checkout }: { checkout: string }) {
           <OwnerButton variant="primary" disabledReason={merge.blocked} onClick={confirm}>
             Merge...
           </OwnerButton>
+          {done && act && tree?.merged && (
+            <OwnerButton disabledReason={act.removeBlocked(tree)} onClick={() => void act.remove(tree)}>
+              Remove worktree...
+            </OwnerButton>
+          )}
         </div>
         {app.state.width === "phone" && <span class="muted">You confirm the exact commit before it merges.</span>}
       </div>

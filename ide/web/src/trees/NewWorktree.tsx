@@ -1,5 +1,6 @@
-// Making a worktree on a new branch, and pruning the entries of worktrees
-// whose folders are gone: the same form on the desk and the phone.
+// Making a worktree on a new branch, pruning the entries of worktrees whose
+// folders are gone, and removing the merged ones: the same form on the desk
+// and the phone.
 import { useState } from "preact/hooks";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
@@ -55,6 +56,11 @@ export function NewWorktree(p: { act: TreeActions; class?: string }) {
         {stale.length > 0 && (
           <OwnerButton onClick={p.act.prune}>
             Prune {stale.length} stale
+          </OwnerButton>
+        )}
+        {p.act.merged.length > 0 && (
+          <OwnerButton onClick={() => void p.act.removeMerged()}>
+            Remove {p.act.merged.length} merged...
           </OwnerButton>
         )}
       </form>

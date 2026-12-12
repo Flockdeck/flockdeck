@@ -1543,6 +1543,7 @@ export class FakeHost {
         return this.ignored;
       case "vcs.worktrees.remove": {
         const gone = this.worktrees.find((w) => w.path === p.path);
+        if (gone?.kept) throw new HostError("conflict", "this working tree is kept: " + gone.kept);
         this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
         if (p.deleteBranch && gone) this.branches = this.branches.filter((b) => b !== gone.branch);
         return {};
