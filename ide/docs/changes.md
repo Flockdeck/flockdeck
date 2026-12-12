@@ -62,6 +62,9 @@ Sessions:
 
 Editor and changes:
 
+- Changes and Worktrees show a project's state sooner after Flockdeck
+  starts or a project opens: on Windows, a repository's status is ready in
+  about half the time.
 - Shelve and Unshelve put checked files, untracked ones included, or
   single hunks of a diff on a named shelf that Flockdeck keeps for the
   repository, outside it. The Shelf list in Changes brings a shelf back
@@ -313,6 +316,8 @@ Pairing:
   email, and says to remove one in Settings, Devices.
 - A phone or browser reconnects within a second or two when the relay
   restarts, instead of waiting out its usual backoff.
+- A pairing link or QR code shown before the relay restarts still works
+  after it.
 
 First run:
 

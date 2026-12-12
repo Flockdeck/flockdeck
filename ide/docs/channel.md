@@ -745,6 +745,8 @@ What the relay says is advice. `routeId` and `pair` do not decide anything on th
 
 The relay consumes a rendezvous on its first use. If the host is connected it sends `open` with `pair`, and the device socket gets `{"type":"ready"}` once the host has dialled. Unknown, used and expired are the same answer (close 4004).
 
+The relay keeps the rendezvous in memory only. While a link is open, the host opens its rendezvous again on each control connection, with `ttlSeconds` set to what is left of the link's time, so a link given out before a relay restart still works after it.
+
 Pairing by email (5.7) uses two more device sockets. Each takes one text message.
 
 | Call | First message | Answer |

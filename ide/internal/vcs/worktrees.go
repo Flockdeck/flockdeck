@@ -26,12 +26,17 @@ type InUse = func(path string) bool
 
 // Worktrees lists the working trees of the repository at root.
 func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, error) {
-	if _, err := repo(ctx, root); err != nil {
+	// Both only read; the list is let go if root is no repository.
+	var all []gitx.Worktree
+	var listErr error
+	listed := meanwhile(func() { all, listErr = gitx.ListDetailed(root) })
+	_, err := repo(ctx, root)
+	listed()
+	if err != nil {
 		return nil, err
 	}
-	all, err := gitx.ListDetailed(root)
-	if err != nil {
-		return nil, gitFailed(err)
+	if listErr != nil {
+		return nil, gitFailed(listErr)
 	}
 	var base string
 	for _, w := range all {

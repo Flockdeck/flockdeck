@@ -24,6 +24,33 @@ func TestStatusStartsGitThreeTimes(t *testing.T) {
 	}
 }
 
+// Each git run costs about 40 ms on Windows, and a window opening a project
+// waits on its status. The configuration check and the remotes, which a
+// branch with no upstream is counted against, are read alongside the runs
+// that do not need them, so a status waits on two runs in a row, not four.
+func TestStatusWaitsOnTwoGitRunsInARow(t *testing.T) {
+	work, _ := repos(t)
+	spans := gittest.Spans(t, func() { status(t, work) })
+	find := func(name string) gittest.Span {
+		for _, s := range spans {
+			for _, a := range s.Args {
+				if a == name {
+					return s
+				}
+			}
+		}
+		t.Fatalf("no git %s among %+v", name, spans)
+		return gittest.Span{}
+	}
+	overlap := func(a, b gittest.Span) bool { return a.Start.Before(b.End) && b.Start.Before(a.End) }
+	if prefix, config := find("rev-parse"), find("config"); !overlap(prefix, config) {
+		t.Errorf("the configuration was read after the prefix: %+v, then %+v", prefix, config)
+	}
+	if st, remote := find("status"), find("remote"); !overlap(st, remote) {
+		t.Errorf("the remotes were read after the status: %+v, then %+v", st, remote)
+	}
+}
+
 // Opening a folder of repositories tracks the branches of each. Where each
 // keeps them was asked of git, once a repository, one after another; it is
 // read from the .git folder each has, and is where git says it is.

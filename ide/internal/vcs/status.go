@@ -21,17 +21,26 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 		Checkout: proto.Checkout{Path: filepath.Clean(dir), ProjectID: projectID},
 		Changes:  []proto.Change{},
 	}
+	// Comparing the working tree runs whatever clean filter the repository's
+	// own configuration names, so it is checked before status runs. Reading
+	// it runs nothing, so it goes with the question below.
+	var unsafe error
+	configRead := meanwhile(func() { unsafe = gitx.UnsafeReadConfig(ctx, dir) })
 	// Where git keeps the marks of an operation under way is asked with the
 	// prefix: one run of git rather than seven.
 	prefix, answers, err := repoAsking(ctx, dir, operationArgs()...)
+	configRead()
 	if err != nil {
 		return res, err
 	}
-	// Comparing the working tree runs whatever clean filter the repository's
-	// own configuration names.
-	if err := gitx.UnsafeReadConfig(ctx, dir); err != nil {
-		return res, gitFailed(err)
+	if unsafe != nil {
+		return res, gitFailed(unsafe)
 	}
+	// A branch with no upstream is counted against the remote a push would
+	// pick, which is only known after status; the remotes are read with it.
+	var remotes []string
+	remotesRead := meanwhile(func() { remotes = gitx.Remotes(dir) })
+	defer remotesRead()
 	out, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, "--no-optional-locks", "status", "--porcelain=v2", "--branch",
 		"-z", "--untracked-files=all", "--ignore-submodules=dirty")
 	if errors.Is(err, gitx.ErrTooLarge) {
@@ -42,7 +51,8 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 	}
 	tracked := parseStatus(out, prefix, &res)
 	if !tracked && res.Checkout.Branch != "" && res.Head != "" {
-		res.Checkout.Ahead, res.Checkout.NewBranch = newBranchAhead(ctx, dir, res.Checkout.Branch)
+		remotesRead()
+		res.Checkout.Ahead, res.Checkout.NewBranch = newBranchAhead(ctx, dir, res.Checkout.Branch, remotes)
 	}
 	// Everything that names a path, diff, stage, revert and commit included,
 	// starts from this list.

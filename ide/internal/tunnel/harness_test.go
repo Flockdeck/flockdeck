@@ -37,6 +37,8 @@ type relay struct {
 	routes     map[string]string // routeId -> hash
 	routeSets  int
 	rendezvous string
+	ttlSeconds int // the last rendezvous's
+	opened     int // rendezvous opened
 	waiting    map[string]chan *websocket.Conn
 	next       int
 	seen       bytes.Buffer
@@ -98,7 +100,8 @@ func newRelay(t *testing.T) *relay {
 		_ = json.NewDecoder(req.Body).Decode(&body)
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.rendezvous = body.Hash
+		r.rendezvous, r.ttlSeconds = body.Hash, body.TTLSeconds
+		r.opened++
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("DELETE /api/ide/v1/host/rendezvous", host(func(w http.ResponseWriter, _ *http.Request) {

@@ -81,6 +81,31 @@ func (h *Host) OpenRendezvous(ctx context.Context, hash string, ttl time.Duratio
 	if ttl <= 0 || ttl > maxRendezvous {
 		return errors.New("a rendezvous lasts at most 10 minutes")
 	}
+	h.rendezvous.Lock()
+	defer h.rendezvous.Unlock()
+	return h.putRendezvous(ctx, hash, ttl)
+}
+
+// reopenRendezvous opens the open link's rendezvous again, for a relay that
+// restarted while the link was out. The link is read under the lock, so a
+// newer link's own call always lands last.
+func (h *Host) reopenRendezvous(ctx context.Context) {
+	if h.cfg.Rendezvous == nil {
+		return
+	}
+	h.rendezvous.Lock()
+	defer h.rendezvous.Unlock()
+	hash, expires, open := h.cfg.Rendezvous()
+	ttl := min(expires.Sub(h.now()), maxRendezvous)
+	if !open || ttl < time.Second {
+		return
+	}
+	if err := h.putRendezvous(ctx, hash, ttl); err != nil && ctx.Err() == nil {
+		h.cfg.Log.Printf("tunnel: opening the rendezvous again: %v", err)
+	}
+}
+
+func (h *Host) putRendezvous(ctx context.Context, hash string, ttl time.Duration) error {
 	_, err := h.call(ctx, http.MethodPut, "host/rendezvous", map[string]any{
 		"hash": hash, "ttlSeconds": max(1, int(ttl/time.Second)),
 	})
@@ -89,6 +114,8 @@ func (h *Host) OpenRendezvous(ctx context.Context, hash string, ttl time.Duratio
 
 // CloseRendezvous closes the rendezvous, if one is open.
 func (h *Host) CloseRendezvous(ctx context.Context) error {
+	h.rendezvous.Lock()
+	defer h.rendezvous.Unlock()
 	_, err := h.call(ctx, http.MethodDelete, "host/rendezvous", nil)
 	return err
 }

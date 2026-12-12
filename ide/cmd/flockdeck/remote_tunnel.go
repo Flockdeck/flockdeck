@@ -51,6 +51,7 @@ func newRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Ser
 		Devices:      store,
 		Pairing:      store.Pairing,
 		Pair:         func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
+		Rendezvous:   store.Rendezvous,
 		EmailPairing: store.EmailPairing,
 		EmailPair:    func(ctx context.Context, c *secure.Conn) { store.ServeEmailPairing(ctx, c) },
 		Routes:       func() []tunnel.Route { return tunnelRoutes(store.Routes()) },
