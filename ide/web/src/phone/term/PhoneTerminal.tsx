@@ -66,7 +66,7 @@ export function PhoneTerminal(p: { session: Session }) {
       {asking && timedOut && <p class="phone-term-expired">The card timed out after 10 minutes. Claude is still asking here.</p>}
       {p.session.state === "exited" && id && !app.watchOnly && (
         <div class="phone-term-ended">
-          <span>This session has exited.</span>
+          <span>Claude exited. The conversation is saved.</span>
           <Button onClick={() => restart(app, p.session)}>Resume</Button>
         </div>
       )}

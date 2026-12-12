@@ -238,7 +238,7 @@ export function SessionBranch({ sessionId }: { sessionId: string }) {
     ...(app.watchOnly
       ? []
       : [
-          { label: "Branch diff", run: go(() => app.showReview(s.checkout)) },
+          { label: "Review", run: go(() => app.showReview(s.checkout)) },
           { label: "Merge...", run: go(() => app.open({ kind: "merge", checkout: s.checkout })) },
         ]),
   ];

@@ -27,7 +27,7 @@ export function restart(app: Controller, s: Session): void {
 }
 
 /** Why the session cannot be ended, or undefined. */
-export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "The session has exited" : undefined);
+export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "Claude has exited" : undefined);
 
 export function end(app: Controller, s: Session): void {
   app.store.set({
@@ -150,16 +150,18 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
   const disabled = app.readOnly;
   const exited = s.state === "exited";
   return [
-    { label: "Rename...", run: () => rename(app, s), disabled },
-    { label: s.pinned ? "Unpin" : "Pin to top", run: () => pin(app, s), disabled },
-    { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled },
+    { label: "Rename...", run: () => rename(app, s), disabled, owner: true },
+    // "session", as a session tab's menu also has Pin tab.
+    { label: s.pinned ? "Unpin session" : "Pin session to top", run: () => pin(app, s), disabled, owner: true },
+    { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled, owner: true },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "What it did on its branch", run: () => app.open({ kind: "branchSummary", sessionId: s.id }) },
-    { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s) },
-    { label: "Export transcript", run: () => void exportTranscript(app, s.projectId, s.conversationId), disabled },
+    { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
+    { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
+    { label: "Export transcript", run: () => void exportTranscript(app, s.projectId, s.conversationId), disabled, owner: true },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
     // The keyboard's way to the Worktrees page the row's mark opens.
     ...(sessionClashes(app.forecast.store.get(), s).length ? [{ label: "Show the conflict forecast", run: () => app.open({ kind: "trees" }) }] : []),
-    { label: "End session...", run: () => end(app, s), disabled: disabled || !!whyNoEnd(s), separated: true, danger: true },
+    { label: "End session...", run: () => end(app, s), disabled: disabled || !!whyNoEnd(s), separated: true, danger: true, owner: true },
   ];
 }

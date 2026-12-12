@@ -40,9 +40,9 @@ export function AskForChanges({ checkout }: { checkout: string }) {
     <form class="ask-changes" onSubmit={(e) => (e.preventDefault(), void send())}>
       <TextArea label={`What should ${target?.name ?? "the session"} change?`} value={text} onInput={setText} rows={3} />
       <div class="actions">
-        <Button submit variant="primary" disabledReason={why ?? (action.busy ? "Sending..." : !text.trim() ? "Say what to change" : undefined)}>
+        <OwnerButton submit variant="primary" disabledReason={why ?? (action.busy ? "Sending..." : !text.trim() ? "Say what to change" : undefined)}>
           {action.busy ? "Sending..." : "Send"}
-        </Button>
+        </OwnerButton>
         <Button onClick={() => setOpen(false)}>Cancel</Button>
       </div>
       {action.error && <ErrorText>{action.error}</ErrorText>}

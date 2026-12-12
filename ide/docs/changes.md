@@ -10,7 +10,7 @@ Flockdeck/flockdeck.
 
 Sessions:
 
-- Pin a session from its menu (Pin to top) to list it first in Sessions and
+- Pin a session from its menu (Pin session to top) to list it first in Sessions and
   on the phone's list. Pins are shown on every device and kept across
   restarts.
 - Next session and Previous session go through every open session in the
@@ -176,7 +176,26 @@ Checking the computer:
   support. The relay is the only computer it asks over the network, and
   the report holds no token, credential or account email.
 - Settings > General has Check this computer, which shows the same
-  report for the host's computer. Only an owner device sees it.
+  report for the host's computer. Only an Owner device sees it.
+
+One product:
+
+- Search lists every tool window that has a key (Worktrees, Team and
+  Structure too), Go to symbol, and Interrupt from the session menu.
+  Settings in Search use the words their pages show, and the missing rows
+  are listed.
+- A Watch device no longer sees the session menu's Owner items, the Tests
+  view's Rerun, Stop and History, Queue, Send, a helper notice's Review or
+  run configuration offers.
+- Conversation search, earlier test runs, the branch pick, scratch files
+  and shelves say when they could not be read, instead of waiting or
+  showing nothing.
+- F7, F8, F9 and Shift+F8 leave a focused terminal alone. The keyboard
+  shortcuts list shows them and F6.
+- Review's tab is "Review: <folder>", and a session's branch page links to
+  Review. A worktree row's Show git history is Git log.
+- The merge card offers Remove worktree... whenever the branch is merged.
+- Roles read Owner and Watch throughout: Make Owner, Make Watch.
 
 ## v1.0.13 (12 December 2026)
 

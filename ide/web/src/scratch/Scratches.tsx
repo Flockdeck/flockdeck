@@ -21,6 +21,7 @@ export function Scratches(p: { up: () => void }) {
   const asked = useSelect(app.store, (s) => s.selectInFiles);
   const [open, setOpen] = useState(false);
   const [names, setNames] = useState<string[]>();
+  const [failed, setFailed] = useState(false);
   const menu = useMenu();
   const rows = useRef<HTMLDivElement>(null);
   const owner = conn.status === "connected" && conn.hello.role === "owner";
@@ -29,8 +30,11 @@ export function Scratches(p: { up: () => void }) {
   const load = () => {
     if (!projectId || !owner) return;
     app.transport.call("files.tree", { ...place, path: "" }).then(
-      (r) => setNames(r.entries.filter((e) => e.kind === "file").map((e) => e.name).sort((a, b) => a.localeCompare(b))),
-      () => setNames([]),
+      (r) => {
+        setFailed(false);
+        setNames(r.entries.filter((e) => e.kind === "file").map((e) => e.name).sort((a, b) => a.localeCompare(b)));
+      },
+      () => setFailed(true),
     );
   };
   useEffect(load, [projectId, owner, treeTick]);
@@ -74,7 +78,7 @@ export function Scratches(p: { up: () => void }) {
   const fileItems = (name: string): MenuItem[] => [
     { label: "Open", run: () => openFile(name) },
     { label: "Rename...", hint: "F2", owner: true, run: () => rename(name) },
-    { label: "Delete", hint: "Delete", owner: true, danger: true, run: () => remove(name) },
+    { label: "Delete...", hint: "Delete", owner: true, danger: true, run: () => remove(name) },
   ];
   const keyDown = (e: KeyboardEvent, name?: string) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -103,6 +107,8 @@ export function Scratches(p: { up: () => void }) {
         </span>
         <span class="tree-name">Scratches</span>
       </TreeRow>
+      {open && failed && !names && <TreeNote depth={1}>The scratch files could not be read.</TreeNote>}
+      {open && !failed && !names && <TreeNote depth={1}>Loading...</TreeNote>}
       {open && names?.length === 0 && (
         <TreeNote depth={1}>
           <Button small variant="link" onClick={() => app.newScratch()}>

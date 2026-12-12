@@ -37,9 +37,9 @@ export function QueueForm(p: { session: Session; onDone: () => void }) {
     >
       <TextArea label="Next prompt, sent when Claude waits" rows={2} value={text} onInput={setText} />
       <div class="actions">
-        <Button submit variant="primary" disabled={!text.trim()}>
+        <OwnerButton submit variant="primary" disabledReason={text.trim() ? undefined : "Write the prompt to queue"}>
           Queue
-        </Button>
+        </OwnerButton>
         <Button onClick={p.onDone}>Cancel</Button>
       </div>
     </form>

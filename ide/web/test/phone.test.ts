@@ -527,7 +527,7 @@ test("the phone says how each worktree merges, makes a worktree, and prunes a st
   await settled(() => button(view.root, "Create worktree").click());
   await until(() => host.calls.some((c) => c.method === "vcs.worktrees.create" && c.params.branch === "docs"));
 
-  await settled(() => button(view.root, "Prune 1 stale").click());
+  await settled(() => button(view.root, "Prune 1 stale...").click());
   const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
   // A folder's name can hold any character: the dialog spells them out.
   await until(() => (dialog()?.textContent ?? "").includes("/o-wt/go\\u{202e}ne"));

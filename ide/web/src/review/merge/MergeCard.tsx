@@ -112,7 +112,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
             Merge...
           </OwnerButton>
           {!done && <AskForChanges checkout={checkout} />}
-          {done && act && tree?.merged && (
+          {act && tree?.merged && (
             <OwnerButton disabledReason={act.removeBlocked(tree)} onClick={() => void act.remove(tree)}>
               Remove worktree...
             </OwnerButton>

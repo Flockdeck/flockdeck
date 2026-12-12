@@ -9,23 +9,17 @@ import type { DebugThread, DebugVariable } from "../../../proto/ts/proto.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
 import { useStore } from "../app/store.ts";
+import { focusOf } from "../app/shortcuts.ts";
 import { memo } from "../app/memo.ts";
 import { visible } from "../app/text.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown, treeKeyDown } from "../app/arrows.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { maxWatches, stateText, type Step } from "./debug.ts";
+import { debugSteps, maxWatches, stateText } from "./debug.ts";
 import { DockHead } from "../app/DockHead.tsx";
 
 /** A page of an array or slice's elements. */
 const page = 100;
-
-const steps: { how: Step; text: string; key: string }[] = [
-  { how: "continue", text: "Continue", key: "F9" },
-  { how: "next", text: "Step over", key: "F8" },
-  { how: "stepIn", text: "Step into", key: "F7" },
-  { how: "stepOut", text: "Step out", key: "Shift+F8" },
-];
 
 export function DebugDock() {
   const app = useApp();
@@ -40,7 +34,7 @@ export function DebugDock() {
     <section class="dock" aria-label="Debug">
       <DockHead title={name ? `Debug: ${name}` : "Debug"} hide="Hide debug" terminal>
         <div class="debug-steps" role="toolbar" aria-label="Step">
-          {steps.map((s) => (
+          {debugSteps.map((s) => (
             <Button key={s.how} small label={`${s.text} (${s.key})`} disabledReason={notStopped} onClick={() => void app.debug.step(s.how)}>
               {s.text}
             </Button>
@@ -356,13 +350,16 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
   );
 });
 
-/** F9, F8, F7 and Shift+F8 step the stopped program from anywhere in the window. */
+/**
+ * F9, F8, F7 and Shift+F8 step the stopped program from anywhere in the
+ * window but a terminal, whose program reads those keys itself.
+ */
 export function DebugKeys() {
   const app = useApp();
   useEffect(() => {
-    const keys: Record<string, Step> = { F9: "continue", F8: "next", F7: "stepIn", "Shift+F8": "stepOut" };
+    const keys = Object.fromEntries(debugSteps.map((s) => [s.key, s.how]));
     const down = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.ctrlKey || e.altKey || e.metaKey || focusOf(e.target as Element) === "terminal") return;
       const how = keys[(e.shiftKey ? "Shift+" : "") + e.key];
       if (!how || app.debug.store.get().status?.state !== "stopped") return;
       e.preventDefault();

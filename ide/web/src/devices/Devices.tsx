@@ -139,12 +139,12 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
     return (
       <Dialog
         key="lower"
-        title={`Make "${deviceName(d)}" watch only?`}
+        title={`Make "${deviceName(d)}" a Watch device?`}
         onCancel={cancel}
         actions={
           <>
             <Button variant="danger" busyLabel={busy ? "Changing..." : undefined} onClick={() => void lower()}>
-              Make watch only
+              Make Watch
             </Button>
             <Button initialFocus onClick={cancel}>
               Cancel
@@ -152,7 +152,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
           </>
         }
       >
-        <div>It disconnects and reconnects as watch only.</div>
+        <div>It disconnects and reconnects as a Watch device.</div>
         {d.id === devs.list?.self && <div>This is the device you are using.</div>}
         {failed}
       </Dialog>
@@ -208,7 +208,7 @@ export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a:
           disabledReason={byEmail && remote ? ownerAtComputer : undefined}
           onClick={() => onAsk({ kind: d.role === "owner" ? "lower" : "owner", device: d })}
         >
-          {d.role === "owner" ? "Make watch only" : byEmail ? compareThenOwner : "Make owner"}
+          {d.role === "owner" ? "Make Watch" : byEmail ? compareThenOwner : "Make Owner"}
         </Button>
       )}
       <Button small onClick={() => onAsk({ kind: "rename", device: d, name: deviceName(d) })}>
@@ -315,7 +315,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
           </tbody>
         </table>
       )}
-      {owner && devices.length > 0 && <p class="muted">Verifying a device or making it an owner asks you to confirm.</p>}
+      {owner && devices.length > 0 && <p class="muted">Verifying a device or making it an Owner asks you to confirm.</p>}
     </div>
   );
 }

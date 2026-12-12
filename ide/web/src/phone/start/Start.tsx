@@ -225,16 +225,17 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
 
   if (!projectId) return null;
   // A search's rows say what matched, and which session holds a conversation.
-  const rows: (EarlierConversation & Partial<Pick<ConversationMatch, "snippets" | "sessionId">>)[] | undefined = searching(query) ? found?.matches : list;
+  const rows: (EarlierConversation & Partial<Pick<ConversationMatch, "snippets" | "sessionId">>)[] | undefined = searching(query) ? found.result?.matches : list;
+  const failed = error ?? (searching(query) ? found.error : undefined);
   return (
     <>
       <Input label="Search conversations" query value={query} onInput={setQuery} />
-      {error && (
+      {failed && (
         <pre class="output is-bad" role="alert">
-          {error}
+          {failed}
         </pre>
       )}
-      {!rows && !error && <Placeholder>{searching(query) ? "Searching conversations..." : "Loading sessions..."}</Placeholder>}
+      {!rows && !failed && <Placeholder>{searching(query) ? "Searching conversations..." : "Loading earlier conversations..."}</Placeholder>}
       {rows?.length === 0 && <Placeholder>{searching(query) ? "No conversation says that." : "No earlier conversations."}</Placeholder>}
       {rows?.map((c) => (
         <div class="phone-earlier" key={c.conversationId}>

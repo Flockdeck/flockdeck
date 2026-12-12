@@ -1,9 +1,9 @@
 // The session list, earlier conversations, and who
 // needs you. Nothing here answers Claude.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { EarlierConversation, Project, Session, SessionSearchResult } from "../../../proto/ts/proto.ts";
-import { searching, useSearch } from "./search.ts";
-import { Button, Input, Placeholder, Segmented } from "../controls/index.ts";
+import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
+import { searching, useSearch, type Search } from "./search.ts";
+import { Button, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
 import { visible } from "../app/text.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
@@ -106,8 +106,8 @@ function Earlier() {
       <Input label="Search conversations" query value={query} onInput={setQuery} />
     </div>
   );
-  if (searching(query)) return <>{field}<Found projectId={projectId!} result={found} open={open} /></>;
-  if (!list) return <Loading text="Loading sessions..." />;
+  if (searching(query)) return <>{field}<Found projectId={projectId!} found={found} open={open} /></>;
+  if (!list) return <>{field}<Loading text="Loading earlier conversations..." /></>;
   if (list.length === 0) return <>{field}<Placeholder>No earlier conversations.</Placeholder></>;
   return (
     <>
@@ -135,13 +135,15 @@ function Earlier() {
 }
 
 /** The conversations a search found, each with what matched; one a session holds opens it. */
-function Found(p: { projectId: string; result: SessionSearchResult | undefined; open: (conversationId: string, fork: boolean) => Promise<void> }) {
+function Found(p: { projectId: string; found: Search; open: (conversationId: string, fork: boolean) => Promise<void> }) {
   const app = useApp();
-  if (!p.result) return <Loading text="Searching conversations..." />;
-  if (p.result.matches.length === 0) return <Placeholder>No conversation says that.</Placeholder>;
+  const { result, error } = p.found;
+  if (error) return <ErrorText>{error}</ErrorText>;
+  if (!result) return <Loading text="Searching conversations..." />;
+  if (result.matches.length === 0) return <Placeholder>No conversation says that.</Placeholder>;
   return (
     <>
-      {p.result.matches.map((c) => (
+      {result.matches.map((c) => (
         <div class="earlier" key={c.conversationId}>
           <div class="grow">
             <div class="list-title">{visible(c.title)}</div>
@@ -171,7 +173,7 @@ function Found(p: { projectId: string; result: SessionSearchResult | undefined; 
           </OwnerButton>
         </div>
       ))}
-      {p.result.more && <p class="muted earlier-more">The 50 newest matches are shown. Add words to narrow the search.</p>}
+      {result.more && <p class="muted earlier-more">The 50 newest matches are shown. Add words to narrow the search.</p>}
     </>
   );
 }

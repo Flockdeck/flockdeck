@@ -55,7 +55,7 @@ export function NewWorktree(p: { act: TreeActions; class?: string }) {
         </Button>
         {stale.length > 0 && (
           <OwnerButton onClick={p.act.prune}>
-            Prune {stale.length} stale
+            Prune {stale.length} stale...
           </OwnerButton>
         )}
         {p.act.merged.length > 0 && (

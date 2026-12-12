@@ -172,7 +172,8 @@ function ScriptOffers() {
   const { runs, projectId, checkout, repos } = useAppPick("runs", "projectId", "checkout", "repos");
   // A folder of repositories offers the scripts of each one's package.json.
   const folders = !checkout && severalRepos(repos) ? repos.map((r) => r.path) : [""];
-  const offers = useLoad(() => loadScriptOffers(app.transport, { projectId: projectId!, checkout }, runs, folders), [projectId, checkout, runs, folders.join("\n")], { skip: !projectId });
+  // A Watch device sees no commands, so it is offered none to add.
+  const offers = useLoad(() => loadScriptOffers(app.transport, { projectId: projectId!, checkout }, runs, folders), [projectId, checkout, runs, folders.join("\n")], { skip: !projectId || app.watchOnly });
   const [said, setSaid] = useState("");
   const add = (o: ScriptOffer) =>
     void app.attempt(async () => {

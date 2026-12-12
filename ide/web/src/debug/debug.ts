@@ -58,6 +58,14 @@ export interface DebugWindow {
 
 export type Step = "continue" | "next" | "stepIn" | "stepOut";
 
+/** The steps of a stopped program, with the key for each. */
+export const debugSteps: readonly { how: Step; text: string; key: string }[] = [
+  { how: "continue", text: "Continue", key: "F9" },
+  { how: "next", text: "Step over", key: "F8" },
+  { how: "stepIn", text: "Step into", key: "F7" },
+  { how: "stepOut", text: "Step out", key: "Shift+F8" },
+];
+
 const empty = (): DebugView => ({
   breakpoints: {}, unplaced: {}, watches: [], status: undefined, thread: undefined, frames: [], frame: undefined, stop: 0, evaluating: undefined, adapters: undefined,
 });

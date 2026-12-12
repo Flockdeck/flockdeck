@@ -169,7 +169,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
             ]}
           />
           <span class="muted hint">
-            {where === "worktree" ? "Its own branch and files, so agents do not overwrite each other." : "Works in the folder you have open."}
+            {where === "worktree" ? "Its own branch and files, so sessions do not overwrite each other." : "Works in the folder you have open."}
           </span>
         </div>
       )}

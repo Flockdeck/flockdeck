@@ -115,7 +115,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
 
   const name = device ? deviceName(device) : "";
   const title =
-    ask.kind === "link" ? "Pair a new device?" : ask.kind === "verify" ? `Verify "${name}"?` : device?.needsCode ? compareThenOwner : `Make "${name}" an owner?`;
+    ask.kind === "link" ? "Pair a new device?" : ask.kind === "verify" ? `Verify "${name}"?` : device?.needsCode ? compareThenOwner : `Make "${name}" an Owner?`;
   const action = ask.kind === "link" ? "Make link" : ask.kind === "verify" ? "Verify" : "Grant access";
   return (
     <Dialog

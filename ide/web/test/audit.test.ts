@@ -6,7 +6,7 @@ const line = { time: "2026-12-03T09:58:00Z", deviceId: "d1", action: "verify", t
 
 test("an audit line is said in words", () => {
   assert.equal(whatText(line), "Verified Phone");
-  assert.equal(whatText({ ...line, action: "role", outcome: "owner" }), "Set Phone to owner");
+  assert.equal(whatText({ ...line, action: "role", outcome: "owner" }), "Set Phone to Owner");
   assert.equal(whatText({ ...line, action: "refused", target: "term.write", outcome: "role_watch", count: 3 }), "Refused: term.write (role watch), 3 times");
 });
 

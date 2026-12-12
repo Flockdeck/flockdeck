@@ -9,9 +9,10 @@ import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { tabId } from "../app/layout.ts";
 import { tabLayoutItems } from "../app/TabStrip.tsx";
-import { focusResultsSoon } from "../app/dockfocus.ts";
+import { focusResultsSoon, toolShortcut, worktreesShortcut } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
+import { shortcutAction } from "../app/shortcuts.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
@@ -46,9 +47,12 @@ function actions(app: Controller): Row[] {
   add("New session", () => app.open({ kind: "newSession" }));
   add("Sign in to Claude", () => void app.signIn());
   add("All projects", () => app.open({ kind: "projects" }));
-  add("Files", () => app.showTool("files", false), keys("files"));
-  add("Sessions", () => app.showTool("sessions", false), keys("sessions"));
-  add("Changes", () => app.showTool("changes", false), keys("changes"));
+  // Every tool window with a key, as its key opens it.
+  for (const x of shortcutList) {
+    const a = shortcutAction(x.id, "other");
+    if (a?.type === "tool") add(x.label, () => (a.tool === "worktrees" ? worktreesShortcut(app) : toolShortcut(app, a.tool)), keys(x.id));
+  }
+  add(label("goToSymbol"), () => app.store.set({ command: { chip: "Symbols" } }), keys("goToSymbol"));
   add(label("findInFiles"), () => app.store.set({ command: { chip: "Text in files" } }), keys("findInFiles"));
   if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
   add("Needs you", () => app.showTool("needs", false));
