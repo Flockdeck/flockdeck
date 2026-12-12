@@ -571,10 +571,10 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 | b-link code | "Check this matches build-01." |
 | b-link buttons | "It matches", "It does not match" |
 | b-link waiting | "Waiting to be verified on build-01", then "Run flockdeck remote verify there." |
-| b-link failed | "Pairing failed", then "This link no longer works. On the machine, run flockdeck remote pair for a new link." |
+| b-link failed | "Pairing failed", then "This link no longer works. Check that Flockdeck is running on your desktop, then make a new link there with Pair a device or flockdeck remote pair." A relay that cannot be reached, a limit and a lapsed account each say so instead, as does a desktop that refuses the device or a pairing that expires. |
 | Mismatch after yes | "Revoke this device on build-01", then "build-01 accepted this device before you said the codes did not match. On build-01, run flockdeck remote revoke and choose Work laptop." |
 | Same name, new identity | "You already have a machine called build-01 with a different identity. This is a different machine, or someone pretending to be yours." |
-| Changed host key | "This is not the machine you paired with", then "Nothing was sent." While connected: "The identity key of build-01 changed. Nothing was sent." |
+| Changed host key | "This is not the machine you paired with", then "Nothing was sent." While pairing, it adds "Make a new link on your desktop with Pair a device or flockdeck remote pair, and open that one." While connected: "The identity key of build-01 changed. Nothing was sent." |
 | h-pair | "Open this on your phone or laptop. It works once and expires in 10 minutes.", the link, then "Then run: flockdeck remote verify" |
 | h-verify | "Does the device show the same code? [y/N]", then "Work laptop verified" and "It can watch. To let it act: flockdeck remote role "Work laptop" owner" |
 

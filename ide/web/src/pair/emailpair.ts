@@ -2,11 +2,12 @@
 // the relay for a link bound to a secret it keeps; the link, opened here, names
 // the desktops that allow it, and each one is paired over flockdeck-pair/1 with
 // a new identity whose fingerprint the relay passes on.
-import { carry, type Remote } from "../net/remote/connect.ts";
+import { carry, troubleOf, type Remote } from "../net/remote/connect.ts";
 import { RelayError } from "../net/remote/relay.ts";
 import type { Channel } from "../net/remote/secure.ts";
 import { cleanName, toBase64url } from "../net/remote/text.ts";
 import { hostId, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
+import { relayTroubleText } from "./pairing.ts";
 
 /** What the page says once a link has been asked for. */
 export const linkSentText = "If that address belongs to a Flockdeck account, a link is on its way. Open it on this device within 10 minutes.";
@@ -14,17 +15,21 @@ export const linkSentText = "If that address belongs to a Flockdeck account, a l
 /** What an emailed link that opens nothing says. */
 export const emailLinkGone = "This link no longer works. Ask for a new one on this device.";
 
+const offline = relayTroubleText("unreachable", "try again")!;
+
 /** What a refused request or link says, from the relay's close code. */
 export function emailRelayText(e: unknown): string {
   if (e instanceof UnsupportedBrowser) return e.message;
   if (e instanceof RelayError) {
-    if (e.code === 4008) return "Too many links were asked for. Try again later.";
     if (e.code === 4004) return emailLinkGone;
     // The relay refuses an address it will not mail with a policy close.
     if (e.code === 1008) return "Flockdeck cannot use that email address. Check it and try again.";
-    if (e.code === 4010) return "Pairing by email is not available. Pair with the link from flockdeck remote pair.";
+    if (e.code === 4010) return "Pairing by email is not available. Scan the code that Pair a device shows on your desktop instead.";
+    // It could not look the address up.
+    if (e.code === 1011) return "Flockdeck Remote could not do that. Try again in a few minutes.";
+    return relayTroubleText(troubleOf(e), "try again") ?? offline;
   }
-  return "The relay could not be reached. Check the connection and try again.";
+  return offline;
 }
 
 /**

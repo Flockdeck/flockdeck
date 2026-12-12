@@ -315,7 +315,7 @@ export const emailPairedText =
 export const noEmailDesktopsText =
   "No desktop on this account allows pairing by email right now. Turn it on at the computer under Settings > Devices, or run flockdeck remote email-pairing on there.";
 
-const desktopFailedText = "This desktop did not pair. Ask for a new link, or pair with the link from flockdeck remote pair.";
+const desktopFailedText = "This desktop did not pair. Check that Flockdeck is running on it, then ask for a new link.";
 const desktopFullText = "This desktop has the most devices it can pair. Remove one in Settings > Devices on the desktop, then ask for a new link.";
 
 /** The line under the landing page's title: what the page is for. */
@@ -428,7 +428,11 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
         back,
       );
     case "wrongHost":
-      return page("This is not the machine you paired with", <p>Nothing was sent.</p>, back);
+      return page(
+        "This is not the machine you paired with",
+        <p>Nothing was sent. Make a new link on your desktop with Pair a device or flockdeck remote pair, and open that one.</p>,
+        back,
+      );
     case "outdated":
       return page("Update this page to continue", <Button onClick={() => location.reload()}>Reload</Button>);
   }
