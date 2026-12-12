@@ -26,8 +26,13 @@ export type Tab =
   | { kind: "commit"; checkout: string; commit: string }
   | { kind: "stashes"; checkout: string }
   | { kind: "compare"; path: string; checkout: string }
-  /** The file at a branch or commit beside the working copy. No ref until one is picked. */
-  | { kind: "compareRef"; path: string; checkout: string; ref?: string }
+  /**
+   * The file at a branch or commit beside the working copy. No ref until one
+   * is picked. With topAt, a file outside the checkout, by its path from the
+   * top of the repository, beside itself at commit topAt: its working copy is
+   * not read.
+   */
+  | { kind: "compareRef"; path: string; checkout: string; ref?: string; topAt?: string }
   | { kind: "fileAt"; path: string; checkout: string; ref: string }
   /** A file outside the project that a language server pointed to, by its absolute path, read only. */
   | { kind: "external"; path: string; line?: number; col?: number }
@@ -72,9 +77,10 @@ export function tabId(t: Tab): string {
   switch (t.kind) {
     case "diff":
       return `${t.kind}:${t.checkout}:${t.path}` + (t.commit ? `@${t.commit}` : "");
+    case "compareRef":
+      return `${t.kind}:${t.checkout}:${t.path}` + (t.topAt ? `@top:${t.topAt}` : "");
     case "file":
     case "compare":
-    case "compareRef":
     case "conflict":
     case "history":
     case "folderHistory":

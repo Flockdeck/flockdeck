@@ -794,6 +794,9 @@ type WorktreeDiff struct {
 type FileAtParams struct {
 	PathParams
 	Ref string `json:"ref"`
+	// Top says Path is from the top of the repository, as a review names a
+	// file outside the checkout. No rename is followed.
+	Top bool `json:"top,omitempty"`
 }
 
 // FileAtResult is the file at Commit, the full id Ref named. Path is its name

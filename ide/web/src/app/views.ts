@@ -43,3 +43,10 @@ export const BreakpointDialog = lazy(() => import("../debug/BreakpointDialog.tsx
 export const EditsPreview = lazy(() => import("../editor/lsp/Preview.tsx").then((m) => m.EditsPreview));
 export const HelpDialog = lazy(() => import("./HelpDialog.tsx").then((m) => m.HelpDialog));
 export const NotificationsDialog = lazy(() => import("../notify/Notifications.tsx").then((m) => m.NotificationsDialog));
+// Tool windows and tabs that are not open when the window first paints.
+export const ChangesTool = lazy(() => import("../changes/Changes.tsx").then((m) => m.ChangesTool));
+export const ResultsDock = lazy(() => import("../editor/lsp/Results.tsx").then((m) => m.ResultsDock));
+export const Trees = lazy(() => import("../trees/Trees.tsx").then((m) => m.Trees));
+export const NewSession = lazy(() => import("../sessions/new/NewSession.tsx").then((m) => m.NewSession));
+export const WhatsNewView = lazy(() => import("../whatsnew/WhatsNew.tsx").then((m) => m.WhatsNewView));
+export const NotificationSettings = lazy(() => import("../notify/Notifications.tsx").then((m) => m.NotificationSettings));

@@ -3,7 +3,7 @@
 // its code is there from the start.
 import type { ComponentType } from "preact";
 import { lazy } from "../app/lazy.tsx";
-import { NotificationSettings } from "../notify/Notifications.tsx";
+import { NotificationSettings } from "../app/views.ts";
 
 /**
  * keptBy says who a page's settings belong to: the host, which only an

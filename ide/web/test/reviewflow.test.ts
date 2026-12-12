@@ -17,6 +17,7 @@ import { button, mount, settled, until, window } from "./dom.ts";
 import { MergeCard } from "../src/review/merge/MergeCard.tsx";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { ruleOf } from "./webfiles.ts";
+import { setOthers, setText } from "../src/trees/model.ts";
 
 const checkout = "/work/orchard-wt/side";
 
@@ -161,6 +162,56 @@ test("a merge that would conflict offers to rebase the worktree first, so the co
   await until(() => [...clean.root.querySelectorAll("button")].some((b) => b.textContent === "Merge..."));
   await settled();
   assert.ok(![...clean.root.querySelectorAll("button")].some((b) => b.textContent?.startsWith("Rebase onto")));
+});
+
+test("a merge card in a worktree set names the set's other repositories, each merged on its own card", { timeout: 20000 }, async (t) => {
+  const set = "C:\\work\\orchard-login";
+  const sessions = [{ checkout: set, worktrees: [`${set}\\api`, `${set}\\Web`, `${set}\\tools\\cli`] }];
+  assert.deepEqual(setOthers(sessions, "c:/work/orchard-login/api/"), ["Web", "tools/cli"]);
+  assert.deepEqual(setOthers(sessions, "C:\\work\\orchard"), [], "a worktree in no set");
+  assert.equal(setText(["web"]), "One of a worktree set: web is merged on its own card.");
+  assert.equal(setText([]), undefined);
+
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.addSession(p.id, "login", { checkout: "/work/orchard-wt", worktrees: [checkout, "/work/orchard-wt/web"] });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const v = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout })));
+  t.after(() => v.unmount());
+  await until(() => /One of a worktree set: web is merged on its own card\./.test(v.root.textContent ?? ""));
+});
+
+test("a file too large to show, outside the checkout, opens in Compare by its path from the top at the two commits", { timeout: 20000 }, async (t) => {
+  const { app, root } = await shown(t, {
+    diff: "",
+    diffFiles: [
+      { path: "tools/big.json", rel: "", added: 9000, removed: 0, cut: true },
+      { path: "sub/big.json", rel: "big.json", added: 9000, removed: 0, cut: true },
+    ],
+  });
+  await until(() => root.querySelectorAll(".review-cut button").length === 2);
+  const [outside] = [...root.querySelectorAll<HTMLElement>(".review-cut button")];
+  await settled(() => outside!.click());
+  // The fake's merge is of 3f9c1a2 into 9b01e44.
+  const tab = app.state.layout.groups.flatMap((g) => g.tabs).find((x) => x.kind === "compareRef");
+  assert.deepEqual(tab, { kind: "compareRef", path: "tools/big.json", checkout, ref: "9b01e44", topAt: "3f9c1a2" });
+});
+
+test("a diff opened to review takes the focus at its first change, once", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, ...twoFiles };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id, focusReview: checkout });
+  const v = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout })));
+  t.after(() => v.unmount());
+  await until(() => app.state.focusReview === undefined);
+  assert.ok(window.document.activeElement?.closest(".diff-rows"), "the focus is in the diff");
 });
 
 test("a binary file, and a rename with nothing else changed, say so in place of lines", { timeout: 20000 }, async (t) => {

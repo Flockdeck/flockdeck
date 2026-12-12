@@ -5,8 +5,9 @@ package spawn
 
 import (
 	"maps"
-	"path/filepath"
 	"slices"
+
+	"github.com/jmwri/flockdeck/ide/internal/vcs"
 )
 
 // maxEach is the most commits or files a helper's result lists.
@@ -19,7 +20,7 @@ const maxEach = 200
 func (t *Team) setChanges(set string, bases map[string]string) (branch string, commits, files, made []string) {
 	commits, files = []string{}, []string{}
 	for _, repo := range slices.Sorted(maps.Keys(bases)) {
-		dir := filepath.Join(set, filepath.FromSlash(repo))
+		dir := vcs.SetMember(set, repo)
 		b, c, f := t.checkout.Changes(dir, bases[repo])
 		if branch == "" {
 			branch = b
@@ -45,7 +46,7 @@ func (c *child) worktrees() []string {
 	}
 	var out []string
 	for _, repo := range slices.Sorted(maps.Keys(c.Bases)) {
-		out = append(out, filepath.Join(c.Checkout, filepath.FromSlash(repo)))
+		out = append(out, vcs.SetMember(c.Checkout, repo))
 	}
 	return out
 }

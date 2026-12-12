@@ -357,7 +357,11 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 		if err != nil {
 			return proto.FileAtResult{}, err
 		}
-		res, data, err := FileAt(ctx, dir, p.Path, p.Ref)
+		read := FileAt
+		if p.Top {
+			read = FileAtTop
+		}
+		res, data, err := read(ctx, dir, p.Path, p.Ref)
 		release()
 		if err != nil || res.Missing {
 			return res, err

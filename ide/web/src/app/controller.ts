@@ -177,6 +177,8 @@ export interface State {
   recording: boolean;
   /** The session whose Queue prompt form is open, from its header, menu or Search. */
   queueing?: string | undefined;
+  /** The checkout whose review diff takes the focus once it is drawn, once. */
+  focusReview?: string | undefined;
   /** Work typed for a new session, carried to the team tab's task by Start a team instead, once. */
   teamTask?: string | undefined;
   /** The helper the team tab picks when it opens, from the Team tool window, once. */
@@ -1116,7 +1118,7 @@ export class Controller {
    * the rest to the one picked. A file in no repository's stays.
    */
   gitTab(tab: Tab): Tab {
-    if (!("checkout" in tab) || tab.checkout !== "" || !severalRepos(this.state.repos)) return tab;
+    if (!("checkout" in tab) || tab.checkout !== "" || !severalRepos(this.state.repos) || (tab.kind === "compareRef" && tab.topAt)) return tab;
     switch (tab.kind) {
       case "diff":
       case "compareRef":
@@ -1631,8 +1633,9 @@ export class Controller {
   }
 
   /** Checks in the tool window, the branch's diff, and the merge beside it. */
+  /** The review of checkout: its diff, focused, with Confirm merge beside it and the Review tool window. */
   showReview(checkout: string): void {
-    this.store.set({ reviewCheckout: checkout });
+    this.store.set({ reviewCheckout: checkout, focusReview: checkout });
     const merge: Tab = { kind: "merge", checkout };
     if (!find(this.state.layout, tabId(merge))) {
       this.open(merge);
@@ -1640,8 +1643,10 @@ export class Controller {
       // Beside the diff, where there is room for another group.
       if (this.state.layout.groups.length < groupsAllowed(this.state.width)) this.split(tabId(merge));
     }
-    this.open({ kind: "review", checkout });
+    // The tool window first: one moved into the editor is a tab, which would
+    // otherwise be the one in front.
     this.showTool("review", false);
+    this.open({ kind: "review", checkout });
   }
 
   showTool(tool: Tool, toggle = true): void {

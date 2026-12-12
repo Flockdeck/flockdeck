@@ -1,7 +1,7 @@
 // The line along the bottom of the window: what needs attention, and where the cursor is.
 import { useSelect } from "./store.ts";
 import { clashCount } from "../trees/forecast.ts";
-import { useContext } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 import { useApp, useAppPick } from "./ctx.ts";
 import { isSmall } from "./layout.ts";
 import { plural } from "./text.ts";
@@ -10,7 +10,7 @@ import { setupStep } from "../claude/setup.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { DevicesButton } from "../devices/DevicesButton.tsx";
 import { LanguageStatus } from "../editor/lsp/Results.tsx";
-import { NotificationsButton } from "../notify/Notifications.tsx";
+import { NotificationsDialog } from "./views.ts";
 import { waiting } from "../sessions/model.ts";
 import { shared } from "../trees/model.ts";
 import { goToLine } from "../search/CommandBox.tsx";
@@ -119,5 +119,18 @@ function Caret() {
       Ln {cursor.line}, Col {cursor.col}
       {cursor.selected && ` (${selectedText(cursor.selected)})`}
     </button>
+  );
+}
+
+/** The status bar's Notifications, whose dialog loads its code when it opens. */
+function NotificationsButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" class="status-item" onClick={() => setOpen(true)}>
+        Notifications
+      </button>
+      {open && <NotificationsDialog onClose={() => setOpen(false)} />}
+    </>
   );
 }

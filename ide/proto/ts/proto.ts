@@ -680,6 +680,7 @@ export interface Error {
 
 export interface FileAtParams extends PathParams {
   ref: string;
+  top?: boolean;
 }
 
 export interface FileAtResult {
@@ -1728,6 +1729,7 @@ export interface Session {
   mode?: string;
   pinned?: boolean;
   queued?: string;
+  worktrees?: string[];
   notice?: string;
 }
 

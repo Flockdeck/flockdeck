@@ -46,3 +46,13 @@ export const forgetViewed = (storage: Storage, projectId: string, checkout: stri
 
 /** Whether f is viewed as it is now: marked, and not changed since. */
 export const isViewed = (marks: Map<string, string>, f: DiffFile) => marks.get(f.path) === markOf(f);
+
+/** Whether f was marked viewed and has changed since, so is to be read again. */
+export const changedSinceViewed = (marks: Map<string, string>, f: DiffFile) => marks.has(f.path) && !isViewed(marks, f);
+
+/** The diff's line of how many files are viewed, and how many changed since they were. */
+export function viewedText(marks: Map<string, string>, files: readonly DiffFile[]): string {
+  const viewed = files.filter((f) => isViewed(marks, f)).length;
+  const changed = files.filter((f) => changedSinceViewed(marks, f)).length;
+  return `${viewed} of ${files.length} files viewed` + (changed ? `, ${changed} changed since ${changed === 1 ? "it was" : "they were"}` : "");
+}
