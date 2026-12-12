@@ -1,5 +1,5 @@
 // Open a folder, switch, rename and close.
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { FolderBrowser } from "./FolderBrowser.tsx";
 import { chooseNativeFolder } from "./folders.ts";
 import { desktopPost } from "../app/desktop.ts";
@@ -12,6 +12,7 @@ import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 import { raiseText } from "../devices/model.ts";
 import { visible } from "../app/text.ts";
+import { ClaudeBlockerBanner } from "../claude/ClaudeBlocker.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { beside, refocusWhenGone } from "../controls/opener.ts";
 
@@ -54,10 +55,11 @@ export function OpenFolder(p: { label: string }) {
     <>
       <form class="open-folder" onSubmit={submit}>
         <Input label={p.label} value={path} onInput={setPath} error={opening.error} disabled={app.readOnly} />
-        <Button disabledReason={app.whyReadOnly} onClick={() => void choose()}>
+        {/* One primary action: Choose folder... until a path is typed, then Open. */}
+        <Button variant={path.trim() ? undefined : "primary"} disabledReason={app.whyReadOnly} onClick={() => void choose()}>
           Choose folder...
         </Button>
-        <Button submit variant="primary" disabledReason={opening.busy ? undefined : why} busyLabel={opening.busy ? "Opening..." : undefined}>
+        <Button submit variant={path.trim() ? "primary" : undefined} disabledReason={opening.busy ? undefined : why} busyLabel={opening.busy ? "Opening..." : undefined}>
           Open
         </Button>
       </form>
@@ -201,8 +203,7 @@ export function ProjectsTab() {
 
 export function FirstOpen() {
   const app = useApp();
-  const { conn, claudeSignedIn } = useAppPick("conn", "claudeSignedIn");
-  useEffect(() => void app.checkSignedIn(), [conn.status]);
+  useAppPick("conn");
   // Opening a folder is the Owner's: a Watch device waits for one.
   if (app.watchOnly)
     return (
@@ -214,15 +215,12 @@ export function FirstOpen() {
   return (
     <div class="centre first-open">
       <h1>Open a project</h1>
-      <p class="muted">Type the full path of a folder on {app.machine}, such as ~/code/app.</p>
+      <p class="muted">
+        A project is a folder of code on {app.machine}, usually a git repository, and sessions work in it. Choose the folder, or type its path, such as ~/code/app.
+      </p>
+      <ClaudeBlockerBanner />
       <OpenFolder label="Folder path" />
       <RecentlyClosed />
-      {/* Offered unless the host says claude is signed in. */}
-      {claudeSignedIn !== true && (
-        <Button variant="link" onClick={() => void app.signIn()}>
-          Sign in to Claude
-        </Button>
-      )}
       <a class="link" href="https://app.flockdeck.ai" target="_blank" rel="noreferrer">
         Connect to another machine
       </a>

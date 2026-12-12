@@ -6,7 +6,8 @@ import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorT
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, checkoutName, efforts, imageTypes, models, nextSessionBranch, permissionModes, setupURL, termSize } from "../model.ts";
+import { branchError, checkoutName, efforts, imageTypes, models, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
+import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
 
@@ -135,6 +136,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         }
       }}
     >
+      {!failure && <ClaudeBlockerBanner />}
       {failure && (
         <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
           <span>{failure.message}</span>
@@ -173,19 +175,27 @@ export function NewSession(p: { checkout?: string | undefined }) {
           </span>
         </div>
       )}
+      {/* A folder that is not a repository has no branches to give a session. */}
+      {status === "nogit" && !choice.repo && !p.checkout && <p class="muted hint">{notGitText}</p>}
       {worktree && <RepoSelect choice={choice} />}
       {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
-      <Input label="Name" value={name} onInput={setName} />
-      <div class="role-row">
-        <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
-        <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
-          Edit roles
-        </Button>
-      </div>
-      <Select label="Model" value={model} options={models} onInput={setModel} />
-      <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
-      <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
-      <TextArea label="First message" value={prompt} onInput={setPrompt} />
+      <TextArea label="First message" value={prompt} onInput={setPrompt} hint="Optional. Left empty, Claude starts and waits for you in its terminal." />
+      {/* Closed, so a first session needs only Start; the line says what is set. */}
+      <details class="new-options">
+        <summary>
+          Options <span class="muted">{optionsLine({ model, role: roles.find((r) => r.id === roleId)?.name, mode, effort })}</span>
+        </summary>
+        <Input label="Name" value={name} onInput={setName} />
+        <div class="role-row">
+          <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
+          <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
+            Edit roles
+          </Button>
+        </div>
+        <Select label="Model" value={model} options={models} onInput={setModel} />
+        <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} hint={modeHint(mode)} />
+        <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
+      </details>
       <div class="actions">
         <Button small onClick={() => picker.current?.click()}>
           Attach image
@@ -224,7 +234,9 @@ export function NewSession(p: { checkout?: string | undefined }) {
         <Button submit variant="primary" disabled={why !== undefined} busyLabel={starting ? "Starting..." : undefined}>
           Start session
         </Button>
-        <Button onClick={() => app.open({ kind: "team" })}>Start a team instead</Button>
+        <Button variant="link" onClick={() => app.open({ kind: "team" })}>
+          Start a team instead
+        </Button>
         {why && <span class="muted">{why}</span>}
       </div>
     </form>

@@ -30,6 +30,7 @@ export function FolderBrowser(p: { onChoose: (path: string) => void; onCancel: (
       <p class="folder-at">
         <code>{here ? visible(here.path) : visible(at) || "Home folder"}</code>
       </p>
+      <p class="muted">Click a folder to go into it, then press Choose this folder to open the one shown.</p>
       {shown.error && <ErrorText>{shown.error}</ErrorText>}
       {shown.error && at && <Button onClick={() => go("")}>Go to the home folder</Button>}
       {here && (

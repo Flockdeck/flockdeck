@@ -28,6 +28,7 @@ import { useNewAddress } from "../../app/newAddress.tsx";
 import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
+import { PhoneNav } from "./navContext.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
@@ -232,7 +233,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   return (
     <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
       <ViewOnly />
-      {body}
+      <PhoneNav.Provider value={nav}>{body}</PhoneNav.Provider>
       <Opener.Provider value={(t: Tab) => (t.kind === "compareBranches" ? setCompared(t) : app.open(t))}>
         <Dialogs />
       </Opener.Provider>

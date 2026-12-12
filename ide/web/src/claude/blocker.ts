@@ -1,0 +1,34 @@
+// What stops a session starting on the host: Claude Code not installed, or not
+// signed in. The doctor's Claude check says the same, with the same fixes.
+import type { ClaudeStatus } from "../../../proto/ts/proto.ts";
+import { signInCommand } from "../app/controller.ts";
+import { setupURL } from "../sessions/model.ts";
+
+export interface ClaudeBlocker {
+  kind: "install" | "signin";
+  title: string;
+  text: string;
+}
+
+/**
+ * What blocks sessions on machine, or undefined when nothing is known to.
+ * here: this window can run the sign-in; the phone cannot.
+ */
+export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here = true): ClaudeBlocker | undefined {
+  if (!s) return undefined;
+  if (!s.installed)
+    return {
+      kind: "install",
+      title: `Claude Code isn't installed on ${machine}`,
+      text: `Sessions run Claude Code. Install it from ${setupURL}, then restart Flockdeck.`,
+    };
+  if (s.signedIn === false)
+    return {
+      kind: "signin",
+      title: `Claude Code isn't signed in on ${machine}`,
+      text: here
+        ? `Sessions need it signed in. Sign in here, or run ${signInCommand} in a terminal on ${machine}.`
+        : `Sessions need it signed in. Sign in from Flockdeck on the computer, or run ${signInCommand} in a terminal on ${machine}.`,
+    };
+  return undefined;
+}

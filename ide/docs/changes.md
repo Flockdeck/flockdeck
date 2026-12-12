@@ -273,6 +273,41 @@ Pairing:
 - A desktop with the most devices it can pair says so to a device pairing by
   email, and says to remove one in Settings, Devices.
 
+First run:
+
+- The first screen, New session and the phone's Start say when Claude Code
+  is not installed or not signed in on the machine, with the fix: Install
+  Claude Code, or Sign in, and Check again. A phone, which cannot run the
+  sign-in, is told to sign in from the computer or run claude auth login.
+  The first screen no longer offers a sign-in when Claude Code is missing.
+- Done after signing in checks the sign-in, and keeps the steps open until
+  Claude Code says it is signed in. The steps name the command they run.
+  The remote setup line reads "Last setup step: sign in to Claude".
+- The first screen says what a project is and has one primary action:
+  Choose folder... until a path is typed, then Open. The folder browser
+  says how to choose a folder.
+- With no project open, the tool window buttons that need one say "Open a
+  project first", and Settings and the terminal still work.
+- The empty editor of a new project says what a new session gets there: its
+  own branch and worktree, a branch of one of the repositories in a folder
+  of several, or the shared folder when it is not a git repository. New
+  session says the same for a folder that is not a repository.
+- New session folds Name, Role, Model, Permission mode and Effort under
+  Options, which says what is set. Each permission mode says what it lets
+  Claude do, and First message says it is optional. Start a team instead is
+  a link beside Start session.
+- On the phone, Sessions with no project says so, and its button opens
+  Start, which shows only the folder to open. Review and Files have Open a
+  project.
+- Team says what a helper is before the first one, Start a team says the
+  manager works in the project folder, and the helper approval says where
+  its answer goes.
+- Devices with none paired says what pairing is for. The pairing dialog
+  says what a paired device can do, an expired link offers New link, and
+  the phone waiting to be verified names Settings, Devices on the computer.
+- The doctor's fixes for Claude Code name the install page and claude auth
+  login, and a session that cannot find Claude Code names the install page.
+
 Accessibility:
 
 - Each tab strip is one Tab stop, its selected tab, and the arrow keys move

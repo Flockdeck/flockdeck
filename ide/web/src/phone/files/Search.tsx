@@ -14,7 +14,7 @@ import { useMask } from "../../search/mask.ts";
 import { MaskField } from "../../search/MaskField.tsx";
 import { ProjectPick } from "./ProjectPick.tsx";
 import { visible } from "../../app/text.ts";
-import { noProjectText } from "../start/rules.ts";
+import { NoProject } from "../start/NoProject.tsx";
 
 // A search waits this long after the last key. Longer than at the desk: a phone types slower.
 const typingPause = 300;
@@ -82,7 +82,7 @@ export function Search(p: {
       </div>
       {p.file || (
         <>
-          {!projectId && <Placeholder>{noProjectText(app.watchOnly)}</Placeholder>}
+          {!projectId && <NoProject />}
           {!query && unsaved.map((b) => file(b.ref.path, "unsaved changes"))}
           {!query && matches.filter((n) => !unsaved.some((b) => fileKey(b.ref) === fileKey({ projectId: projectId!, checkout: "", path: n }))).map((n) => file(n))}
           {query && (

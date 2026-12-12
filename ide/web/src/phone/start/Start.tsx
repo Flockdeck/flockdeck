@@ -6,7 +6,8 @@ import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { exportTranscript, upload } from "../../sessions/actions.ts";
-import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, termSize } from "../../sessions/model.ts";
+import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
+import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
 import { visible, withDetail } from "../../app/text.ts";
 import { searching, useSearch } from "../../sessions/search.ts";
@@ -26,8 +27,19 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
         <p class="muted">{raiseText(app.machine)}</p>
       </div>
     );
+  // With no project there is one thing to do: open one.
+  if (projects.length === 0)
+    return (
+      <div class="phone-page">
+        <h2>Open a project</h2>
+        <p class="muted">No project is open on {app.machine}. Choose a folder of code there, or type its path, and sessions start in it.</p>
+        <ClaudeBlockerBanner here={false} />
+        <OpenFolder label={`Folder path on ${app.machine}`} />
+      </div>
+    );
   return (
     <div class="phone-page">
+      <ClaudeBlockerBanner here={false} />
       <Segmented
         label="New or earlier"
         value={mode}
@@ -37,19 +49,7 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
           { value: "resume", label: "Earlier" },
         ]}
       />
-      {projects.length === 0 ? (
-        <>
-          <p class="muted">No project is open on {app.machine}.</p>
-          <OpenFolder label={`Folder path on ${app.machine}`} />
-        </>
-      ) : (
-        <Select
-          label="Project"
-          value={projectId ?? ""}
-          options={projects.map((x) => ({ value: x.id, label: x.name }))}
-          onInput={(id) => app.switchProject(id)}
-        />
-      )}
+      <Select label="Project" value={projectId ?? ""} options={projects.map((x) => ({ value: x.id, label: x.name }))} onInput={(id) => app.switchProject(id)} />
       {/* Keyed by project: a photo belongs to the project it was sent to. */}
       {mode === "new" ? <NewForm key={projectId} onStarted={p.onStarted} /> : <Earlier key={projectId} onStarted={p.onStarted} />}
     </div>
@@ -191,6 +191,14 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         <pre class="output is-bad" role="alert">
           {starting.error}
         </pre>
+      )}
+      {/* Claude Code missing or signed out: where the steps are. */}
+      {starting.error && !app.watchOnly && /Claude Code/.test(starting.error) && (
+        <div class="phone-link-line">
+          <a class="btn btn-link" href={setupURL} target="_blank" rel="noreferrer">
+            How to install and sign in
+          </a>
+        </div>
       )}
     </>
   );

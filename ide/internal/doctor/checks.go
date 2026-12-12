@@ -26,7 +26,7 @@ func (c Claude) Run(ctx context.Context) []proto.DoctorCheck {
 	st := c.Code.Claude(ctx)
 	switch {
 	case !st.Installed:
-		return []proto.DoctorCheck{fail(name, "not found on PATH", "Install Claude Code, then restart Flockdeck.")}
+		return []proto.DoctorCheck{fail(name, "not found on PATH", "Install Claude Code from "+claude.SetupURL+", then restart Flockdeck.")}
 	case st.Version == "":
 		return []proto.DoctorCheck{fail(name, "its version could not be read", "Run claude --version in a terminal to see what is wrong, then reinstall Claude Code if it does not answer.")}
 	case !claude.Supports(st.Version):
@@ -37,7 +37,7 @@ func (c Claude) Run(ctx context.Context) []proto.DoctorCheck {
 		if *st.SignedIn {
 			lines = append(lines, ok("Claude sign-in", "signed in"))
 		} else {
-			lines = append(lines, fail("Claude sign-in", "signed out", "Run claude in a terminal and sign in."))
+			lines = append(lines, fail("Claude sign-in", "signed out", "Run claude auth login in a terminal and sign in."))
 		}
 	}
 	return lines

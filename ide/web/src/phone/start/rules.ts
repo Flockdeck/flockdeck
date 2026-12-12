@@ -15,11 +15,6 @@ export function startBlocked(s: StartState): string | undefined {
 }
 
 /** What Review and Files say with no project open: an Owner opens one in Start. */
-export const noProjectText = (watchOnly: boolean): string => (watchOnly ? "No project is open." : "No project is open. Open one in Start.");
+export const noProjectText = (watchOnly: boolean): string => (watchOnly ? "No project is open." : "No project is open. Open a folder of code to see its files and changes here.");
 
-/** What the closed Options line says: the choices that are not the
- * defaults, or "defaults". */
-export function optionsLine(o: { model: string; role?: string; mode: string; effort: string }): string {
-  const set = [o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
-  return set.length ? set.join(", ") : "defaults";
-}
+export { optionsLine } from "../../sessions/model.ts";

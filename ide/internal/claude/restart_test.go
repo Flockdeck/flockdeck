@@ -382,7 +382,7 @@ func TestSessionsStayToStartAgainWhenClaudeCannotRun(t *testing.T) {
 		notice string
 		spoil  func(t *testing.T, m *Manager, stop context.CancelFunc)
 	}{
-		{"Claude Code is missing", "Flockdeck did not start this session again: Claude Code was not found on PATH. Install it, then restart Flockdeck.", func(t *testing.T, m *Manager, _ context.CancelFunc) {
+		{"Claude Code is missing", "Flockdeck did not start this session again: Claude Code was not found on PATH. Install it from https://code.claude.com/docs/en/setup, then restart Flockdeck.", func(t *testing.T, m *Manager, _ context.CancelFunc) {
 			m.o.Program = filepath.Join(t.TempDir(), "no-claude-here")
 		}},
 		{"the host stops while the version is read", "", func(_ *testing.T, m *Manager, stop context.CancelFunc) {

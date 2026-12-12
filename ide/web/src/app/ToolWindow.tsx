@@ -25,6 +25,9 @@ interface Entry {
   run: () => void;
 }
 
+// The panes that work with no project open: Settings and the terminal.
+const anyTime = new Set<PaneId>(["settings", "terminal"]);
+
 export function Stripe({ side }: { side: StripeSide }) {
   const app = useApp();
   const { dockView, panes } = useAppPick("panes", "dockView", "layout");
@@ -33,6 +36,8 @@ export function Stripe({ side }: { side: StripeSide }) {
   const count = useSelect(app.store, (s) => (s.projectId ? waiting(s.sessions ?? []).length : 0));
   const keys = useKeys();
   const front = app.activeTab()?.kind;
+  // With no project, only what is the host's works: the rest says to open one.
+  const hasProject = useSelect(app.store, (s) => (s.projects?.length ?? 1) > 0);
   const entries: Entry[] = [
     { pane: "files", group: "top", icon: "files", name: "Files", shortcut: keys("files"), active: on("files"), run: () => app.showTool("files") },
     { pane: "sessions", group: "top", icon: "sessions", name: "Sessions", shortcut: keys("sessions"), badge: count || undefined, active: on("sessions") || on("needs"), run: () => app.showTool("sessions") },
@@ -58,7 +63,9 @@ export function Stripe({ side }: { side: StripeSide }) {
   const buttons = (group: StripeGroup): ComponentChildren =>
     here
       .filter((x) => x.spot.group === group)
-      .map(({ e }) => <StripeButton key={e.name} icon={e.icon} name={e.name} shortcut={e.shortcut} badge={e.badge} active={e.active} onClick={e.run} />);
+      .map(({ e }) => (
+        <StripeButton key={e.name} icon={e.icon} name={e.name} shortcut={e.shortcut} badge={e.badge} active={e.active} disabledReason={!hasProject && !anyTime.has(e.pane) ? "Open a project first" : undefined} onClick={e.run} />
+      ));
   return (
     <StripeBar side={side}>
       {buttons("top")}

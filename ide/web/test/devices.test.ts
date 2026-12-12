@@ -78,9 +78,9 @@ test("a pairing link counts down, and once it has expired offers a new code", { 
   assert.ok(view.root.querySelector(".dialog h2")!.nextElementSibling!.matches("svg.qr-code-large"));
   assert.match(view.root.querySelector("[role=timer]")!.textContent!, /^Works once\. Expires in 0:0[12]\.$/);
   button(view.root, "Copy link");
-  await until(() => view.root.textContent!.includes("This code has expired."), 5000);
+  await until(() => view.root.textContent!.includes("This link has expired."), 5000);
   assert.equal(view.root.querySelector("svg.qr-code"), null, "an expired code is not shown to be scanned");
-  await settled(() => button(view.root, "New code").click());
+  await settled(() => button(view.root, "New link").click());
   await until(() => !!view.root.querySelector("svg.qr-code"));
   assert.equal(made.length, 2);
 });

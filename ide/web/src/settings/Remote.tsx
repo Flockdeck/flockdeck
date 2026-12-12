@@ -127,7 +127,7 @@ export function Remote() {
           <div>
             <p>Scan to open on your phone</p>
             <p class="muted">
-              Or open <code>{state.clientOrigin}</code> there. Then pair it with Pair a device.
+              Or open <code>{state.clientOrigin}</code> there. This only opens the page: to pair the phone, press Pair below and scan the one-time code it shows.
             </p>
           </div>
         </div>

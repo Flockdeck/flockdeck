@@ -96,7 +96,7 @@ export function TeamTool() {
     <>
       <ToolHeader title="Team" />
       <div class="tool-body" ref={lines} onKeyDown={arrows}>
-        {nodes.length === 0 && <Placeholder>No helpers yet</Placeholder>}
+        {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
         {nodes.map((n) => (
           <button
             key={n.id}
@@ -130,6 +130,9 @@ export function TeamTool() {
     </>
   );
 }
+
+/** What Team says before any helper has started. */
+export const noHelpersText = "No helpers yet. A helper is another Claude session, started by a manager session, that works on part of a task on its own branch and reports back. Start a team to begin.";
 
 export function TeamTab() {
   const app = useApp();
@@ -167,7 +170,7 @@ export function TeamTab() {
             "{a.parent}" wants to start a helper: {a.task}
           </div>
         ))}
-        {nodes.length === 0 && <Placeholder>No helpers yet</Placeholder>}
+        {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
         <div ref={graph} onKeyDown={arrows}>
           {nodes.map((n) => (
             <div key={n.id} class={n.depth ? "team-branch" : undefined} style={n.depth > 1 ? { marginLeft: `${(n.depth - 1) * 44}px` } : undefined}>
@@ -211,7 +214,12 @@ export function TeamTab() {
         {!app.watchOnly && (
           <div class="team-start">
             <b>Start a team</b>
-            <TextArea label="Describe the work for the manager to split up" value={task} onInput={setTask} />
+            <TextArea
+              label="Describe the work for the manager to split up"
+              value={task}
+              onInput={setTask}
+              hint={`The manager works in ${app.project?.name ?? "the project folder"} itself, and starts helpers on branches of their own, each with your approval.`}
+            />
             <div class="actions">
               <OwnerButton
                 variant="primary"

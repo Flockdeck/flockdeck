@@ -370,7 +370,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       return page(
         `Waiting to be verified on ${state.machine}`,
         <p>
-          Run <code>flockdeck remote verify</code> there.
+          On {state.machine}, verify it under Settings, Devices, after checking that the safety codes match. Or run <code>flockdeck remote verify</code> there.
         </p>,
         <div class="remote-actions">
           <Button onClick={p.onLeave}>Cancel</Button>
@@ -467,7 +467,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
     : is === "pending"
-      ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
+      ? [`Waiting to be verified on ${name}`, "Verify it there under Settings, Devices, or run flockdeck remote verify."]
       : is || conn.status === "disconnected"
         ? unreachableText(name, undefined, is)
         : [`Connecting to ${name}...`, ""];

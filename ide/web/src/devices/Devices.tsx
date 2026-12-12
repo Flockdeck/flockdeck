@@ -268,9 +268,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
       {!list ? (
         !error && <Placeholder>Loading...</Placeholder>
       ) : devices.length === 0 ? (
-        <Placeholder>
-          No paired devices. Run <code>flockdeck remote pair</code> on this computer.
-        </Placeholder>
+        <Placeholder>No paired devices. Pair your phone to answer Claude and review changes from it.</Placeholder>
       ) : (
         <table class="table">
           <thead>

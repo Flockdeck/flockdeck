@@ -20,6 +20,9 @@ import (
 // the first that starts a hook as a program and arguments, with no shell.
 var minVersion = [3]int{2, 1, 269}
 
+// SetupURL is where Claude Code's install and sign-in steps are.
+const SetupURL = "https://code.claude.com/docs/en/setup"
+
 // MinVersion is minVersion as people read it.
 var MinVersion = fmt.Sprintf("%d.%d.%d", minVersion[0], minVersion[1], minVersion[2])
 
@@ -70,7 +73,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	}
 	exe, err := exec.LookPath(name)
 	if err != nil {
-		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH. Install it, then restart Flockdeck.")
+		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH. Install it from %s, then restart Flockdeck.", SetupURL)
 	}
 	m.version.Lock()
 	defer m.version.Unlock()

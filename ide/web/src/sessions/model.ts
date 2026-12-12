@@ -169,6 +169,28 @@ export const permissionModes = [
   { value: "dontAsk", label: "dontAsk" },
 ];
 
+const modeHints: Record<string, string> = {
+  "": "As Claude Code is set up for this folder.",
+  default: "Asks before each edit and command.",
+  acceptEdits: "Edits files without asking, and asks before commands.",
+  plan: "Reads and plans, and changes nothing until you accept the plan.",
+  auto: "Claude Code decides which actions to ask you about.",
+  dontAsk: "Uses only the tools its settings allow, and refuses the rest without asking.",
+};
+
+/** What the closed Options line says: the choices that are not the
+ * defaults, or "defaults". */
+export function optionsLine(o: { model: string; role?: string; mode: string; effort: string }): string {
+  const set = [o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
+  return set.length ? set.join(", ") : "defaults";
+}
+
+/** What a permission mode lets Claude do, in a line. */
+export const modeHint = (mode: string): string | undefined => modeHints[mode];
+
+/** Why a session in a folder that is not a git repository has no branch of its own. */
+export const notGitText = "This folder is not a git repository, so sessions share it and get no branch or worktree of their own.";
+
 /** The values of claude's --effort. Empty passes none: the user's setting. */
 export const efforts = [
   { value: "", label: "Your setting" },
