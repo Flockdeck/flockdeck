@@ -49,8 +49,9 @@ Editor and changes:
 - Shelve and Unshelve put checked files, untracked ones included, or
   single hunks of a diff on a named shelf that Flockdeck keeps for the
   repository, outside it. The Shelf list in Changes brings a shelf back
-  with a three-way merge, shows its diff, and deletes it; a shelf that
-  meets conflicts is kept, and the files are named.
+  with a three-way merge, edits not yet staged included, shows its diff,
+  and deletes it. A shelf that merges cleanly goes from the list; one that
+  meets conflicts is kept, and its files show as conflicts to resolve.
 - Scratch files are notes and snippets that belong to a project but live
   outside its folder and git. Make one in any language from Search or the
   Scratches list at the foot of Files. They open with full editor
@@ -109,7 +110,10 @@ Helpers and worktrees:
   session row's Branch opens the first repository's branch, with a link to
   each of the others, and Review there opens the one shown. Each branch is
   reviewed and merged on its own, and removing the last of the set's
-  worktrees removes its folder.
+  worktrees removes its folder. A set stays whole if one of its
+  repositories is renamed or deleted later, and a branch name that clashes
+  with a branch in any of its repositories is refused before any worktree
+  is made.
 
 Running and testing:
 
