@@ -98,6 +98,12 @@ func (h *testHost) dial(t *testing.T) *testClient {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newTestClient(t, ctx, cancel, ws)
+}
+
+// newTestClient reads ws as a window does, and says hello.
+func newTestClient(t *testing.T, ctx context.Context, cancel context.CancelFunc, ws *websocket.Conn) *testClient {
+	t.Helper()
 	ws.SetReadLimit(proto.HeaderSize + proto.MaxControl)
 	c := &testClient{ws: ws, ctx: ctx, cancel: cancel, waiting: map[uint64]chan proto.Response{}}
 	go c.read()

@@ -90,6 +90,10 @@ running for this user.
 
 // stopSignals end the host in order, so that its terminals are closed. SIGHUP
 // is what a closed console or a dropped ssh connection sends.
+// served is given the host's API as serve makes it. A test serves remote
+// devices' connections on it, as the tunnel does.
+var served = func(*api.Server) {}
+
 var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 
 func main() {
@@ -246,6 +250,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger})
 	defer devices.Close()
 	host := api.New(api.Options{Version: version, Machine: machine, Log: logger, Token: kept.Token, OnForbidden: devices.Forbidden})
+	served(host)
 	files.Protect(dir)
 	projects, err := files.OpenProjects(dir)
 	if err != nil {
