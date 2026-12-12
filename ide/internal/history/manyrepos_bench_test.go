@@ -19,7 +19,7 @@ import (
 func BenchmarkManyReposSweep(b *testing.B) {
 	root := gittest.ManyReposFolder(b)
 	for b.Loop() {
-		changed, err := Checkouts{}.Modified(root)
+		changed, err := Checkouts{}.Modified(root, "")
 		if err != nil || len(changed) != 0 {
 			b.Fatalf("%d changed, %v", len(changed), err)
 		}

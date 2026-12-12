@@ -18,13 +18,14 @@ type FakeSource struct {
 	Head    map[string][]byte    // the commit's files, dir + "|" + rel
 	Times   map[string]time.Time // when files were written, dir + "|" + rel
 	Reflog  map[string][]RefMove // dir to HEAD's moves, newest first
-	Asked   map[string]int       // dir to how often Modified was called
+	Asked   map[string]int       // dir, or dir + "|" + repo, to how often Modified was called
+	Folders map[string][]string  // dir to its repositories, when a folder of them
 	Refused error                // what Write answers, if set
 }
 
 // NewFakeSource returns an empty FakeSource.
 func NewFakeSource() *FakeSource {
-	return &FakeSource{Files: map[string][]byte{}, Ignore: map[string]bool{}, Head: map[string][]byte{}, Times: map[string]time.Time{}, Reflog: map[string][]RefMove{}, Asked: map[string]int{}}
+	return &FakeSource{Files: map[string][]byte{}, Ignore: map[string]bool{}, Head: map[string][]byte{}, Times: map[string]time.Time{}, Reflog: map[string][]RefMove{}, Asked: map[string]int{}, Folders: map[string][]string{}}
 }
 
 func key(dir, rel string) string { return dir + "|" + rel }
@@ -85,13 +86,27 @@ func (f *FakeSource) Commit(dir, rel string, data []byte) {
 	f.Head[key(dir, rel)] = data
 }
 
-func (f *FakeSource) Modified(dir string) (map[string]string, error) {
+// Repos is what Folders says of dir.
+func (f *FakeSource) Repos(dir string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Asked[dir]++
+	return f.Folders[dir]
+}
+
+func (f *FakeSource) Modified(dir, repo string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	asked := dir
+	if repo != "" {
+		asked = key(dir, repo)
+	}
+	f.Asked[asked]++
 	out := map[string]string{}
 	for k, head := range f.Head {
 		d, rel, _ := strings.Cut(k, "|")
+		if repo != "" && !strings.HasPrefix(rel, repo+"/") {
+			continue
+		}
 		if now, ok := f.Files[k]; d == dir && ok && !bytes.Equal(now, head) {
 			out[rel] = f.Version(now)
 		}
