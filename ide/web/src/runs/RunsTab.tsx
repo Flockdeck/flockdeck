@@ -8,7 +8,7 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
-import { loadScriptOffers, type ScriptOffer } from "./scripts.ts";
+import { loadScriptOffers, type OfferSource, type ScriptOffer } from "./scripts.ts";
 import { envSummary, envText, parseEnv } from "./runs.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { severalRepos } from "../repos/repos.ts";
@@ -153,10 +153,17 @@ export function RunsTab() {
   );
 }
 
+/** How each kind of offer is headed and introduced, and what its second column is. */
+const sources: { source: OfferSource; title: string; text: string; column: string }[] = [
+  { source: "package.json", title: "From package.json", text: "Scripts in this checkout's package.json. Add one to make it a run configuration.", column: "In package.json" },
+  { source: "Makefile", title: "From the Makefile", text: "Targets of this checkout's Makefile. Add one to make it a run configuration.", column: "Recipe" },
+  { source: "Go", title: "Go programs", text: "Folders with a Go program's func main. Add one to run it with go run.", column: "File" },
+];
+
 /**
- * The checkout's package.json scripts that are not configurations yet, each
- * added with one click. The script's text is shown as package.json has it,
- * with the command the configuration will run.
+ * The checkout's package.json scripts, Makefile targets and Go programs that
+ * are not configurations yet, each added with one click. What each runs is
+ * shown as the file has it, with the command the configuration will run.
  */
 function ScriptOffers() {
   const app = useApp();
@@ -170,18 +177,20 @@ function ScriptOffers() {
       await app.runs.save({ id: "", name: o.name, command: o.command, ...(o.folder ? { folder: o.folder } : {}) });
       setSaid(`Added ${o.name}.`);
     });
-  const list = offers.value ?? [];
+  const all = offers.value ?? [];
   return (
     <>
-      {list.length > 0 && (
-        <>
-          <h3>From package.json</h3>
-          <p class="muted">Scripts in this checkout's package.json. Add one to make it a run configuration.</p>
+      {sources.map(({ source, title, text, column }) => {
+        const list = all.filter((o) => o.source === source);
+        return list.length === 0 ? null : (
+        <section key={source} aria-label={title}>
+          <h3>{title}</h3>
+          <p class="muted">{text}</p>
           <table class="table">
             <thead>
               <tr>
-                <th>Script</th>
-                <th>In package.json</th>
+                <th>{source === "Go" ? "Program" : source === "Makefile" ? "Target" : "Script"}</th>
+                <th>{column}</th>
                 <th>Runs</th>
                 <th>
                   <span class="sr">Actions</span>
@@ -212,8 +221,9 @@ function ScriptOffers() {
               ))}
             </tbody>
           </table>
-        </>
-      )}
+        </section>
+        );
+      })}
       <Announce text={said} />
     </>
   );

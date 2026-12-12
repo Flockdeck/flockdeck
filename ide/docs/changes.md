@@ -60,6 +60,11 @@ Running and testing:
   is read each time the configuration runs, tests or debugs, and its own
   variables are set over it. The list says what each one sets. Watch
   devices see neither the values nor the commands.
+- Run configurations offers Makefile targets and Go programs to add, as it
+  does package.json scripts: each target of the checkout's Makefile as make
+  with the target, shown with its recipe, and each folder with a Go
+  program's func main as go run in that folder. In a folder of
+  repositories, each repository's Makefile is offered.
 
 Desktop app:
 
