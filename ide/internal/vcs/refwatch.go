@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -128,7 +129,7 @@ func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) (*refPro
 			trees[r.Path] = old.trees[r.Path]
 			continue
 		}
-		common, err := gitx.CommonDir(filepath.Join(root, filepath.FromSlash(r.Path)))
+		common, err := commonDir(filepath.Join(root, filepath.FromSlash(r.Path)))
 		if err != nil {
 			continue
 		}
@@ -139,6 +140,25 @@ func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) (*refPro
 	x := &refProject{root: root, repos: repos, found: w.now(), trees: trees}
 	w.projects[projectID] = x
 	return x, old != nil && !slices.EqualFunc(old.repos, repos, func(a, b proto.Repo) bool { return a.Path == b.Path })
+}
+
+// commonDir is where the repository at dir keeps its branches. A repository
+// of a folder of them has a .git folder of its own, which is that place, and
+// is read without git: opening a folder of 30 repositories ran git 30 times
+// for it, one after another. Anything else, such as a folder inside a
+// repository or a linked worktree, is asked of git.
+func commonDir(dir string) (string, error) {
+	g := filepath.Join(dir, ".git")
+	if fi, err := os.Lstat(g); err == nil && fi.IsDir() {
+		if _, err := os.Lstat(filepath.Join(g, "commondir")); errors.Is(err, fs.ErrNotExist) {
+			// Spelled as git spells it, with its links resolved.
+			if real, err := filepath.EvalSymlinks(g); err == nil {
+				g = real
+			}
+			return filepath.Clean(g), nil
+		}
+	}
+	return gitx.CommonDir(dir)
 }
 
 // Forget stops watching a project.

@@ -3,6 +3,7 @@ package vcs
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -78,15 +79,22 @@ func BenchmarkManyReposStatusAfterChange(b *testing.B) {
 // What the ref watcher does in a minute at idle: a poll every refPollEvery,
 // with the folder looked through again every repoRescan, on a clock moved on
 // by hand rather than waited for. Nothing changes, so nothing is reported.
+// held is the memory the watcher keeps for the folder.
 func BenchmarkManyReposRefWatcherMinute(b *testing.B) {
 	root := gittest.ManyReposFolder(b)
 	at := time.Now()
 	reported := 0
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
 	w := NewRefWatcher(func(proto.CheckoutParams) { reported++ }, func(string) { reported++ })
 	w.now = func() time.Time { return at }
 	if got := w.Track("p", root); len(got) != gittest.ManyRepos {
 		b.Fatalf("tracked %d repositories", len(got))
 	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	b.ReportMetric(float64(after.HeapAlloc)-float64(before.HeapAlloc), "B-held")
 	for b.Loop() {
 		for range time.Minute / refPollEvery {
 			at = at.Add(refPollEvery)
@@ -95,5 +103,21 @@ func BenchmarkManyReposRefWatcherMinute(b *testing.B) {
 	}
 	if reported != 0 {
 		b.Fatalf("%d reports at idle", reported)
+	}
+}
+
+// The forecast's read of every repository of the folder, as the client asks
+// for it with vcs.worktrees.list: each repository's worktrees, and the
+// forecast of those that differ.
+func BenchmarkManyReposWorktreesAll(b *testing.B) {
+	dirs := manyDirs(gittest.ManyReposFolder(b))
+	for b.Loop() {
+		for _, dir := range dirs {
+			trees, err := Worktrees(ctx, dir, nil)
+			if err != nil {
+				b.Fatal(err)
+			}
+			Forecast(ctx, dir, trees)
+		}
 	}
 }

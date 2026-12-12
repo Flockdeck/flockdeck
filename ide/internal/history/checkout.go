@@ -77,13 +77,12 @@ func byCheckout[V any](dir string, rels []string, read func(dir string, rels []s
 
 // folderRepos is nil when dir is in a repository, and otherwise the paths of
 // the repositories of the project folder dir, or git's error when it holds
-// none. Whether dir is in one comes from the prefix kept for it, so that a
-// sweep of a repository asks git nothing more than before.
+// none. A repository's prefix is kept, so a sweep of one asks git nothing
+// more. A folder of repositories has none to keep, and is looked through
+// without git, which used to be asked for its prefix, and fail, at every
+// sweep.
 func folderRepos(dir string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_, err := prefixOf(ctx, dir)
-	if err == nil {
+	if _, ok := prefixes.Load(dir); ok {
 		return nil, nil
 	}
 	var paths []string
@@ -92,10 +91,13 @@ func folderRepos(dir string) ([]string, error) {
 			paths = append(paths, r.Path)
 		}
 	}
-	if len(paths) == 0 {
-		return nil, err
+	if len(paths) > 0 {
+		return paths, nil
 	}
-	return paths, nil
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := prefixOf(ctx, dir)
+	return nil, err
 }
 
 func ignoredIn(dir string, rels []string) map[string]bool {
