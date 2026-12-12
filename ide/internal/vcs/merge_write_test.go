@@ -3,9 +3,7 @@ package vcs
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
@@ -60,14 +58,7 @@ func TestRenamingMarkersReplacesTheFile(t *testing.T) {
 func TestRenamingMarkersStaysInTheCheckout(t *testing.T) {
 	dir, outside := t.TempDir(), t.TempDir()
 	write(t, outside, "a.txt", marker)
-	link := filepath.Join(dir, "sub")
-	if runtime.GOOS == "windows" {
-		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, outside).CombinedOutput(); err != nil {
-			t.Skipf("mklink: %v %s", err, out)
-		}
-	} else if err := os.Symlink(outside, link); err != nil {
-		t.Skip(err)
-	}
+	linkFolder(t, filepath.Join(dir, "sub"), outside)
 	nameTheirs(dir, conflictedFile("sub/a.txt"), "c0ffee", "side")
 	if got := contents(t, filepath.Join(outside, "a.txt")); got != marker {
 		t.Fatalf("a file outside the checkout was changed: %q", got)

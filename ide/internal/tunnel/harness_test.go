@@ -51,8 +51,11 @@ type relay struct {
 	// acceptOnRegister clears refuse once a registration succeeds: the relay
 	// revoked the old credential and takes the new one.
 	acceptOnRegister bool
-	registerCalls    int    // registrations asked for, refused or not
-	asked            string // the last registration's body
+	// revokeOnConnect closes every control connection with 4001 once it is
+	// open: a relay that takes each new credential and then revokes it.
+	revokeOnConnect bool
+	registerCalls   int    // registrations asked for, refused or not
+	asked           string // the last registration's body
 
 	// A relay that wants a verified email (magiclink.go in the relay).
 	needVerified bool
@@ -209,9 +212,13 @@ func (r *relay) handleControl(w http.ResponseWriter, req *http.Request) {
 	old := r.control
 	r.control = ws
 	r.controls++
+	revoke := r.revokeOnConnect
 	r.mu.Unlock()
 	if old != nil {
 		go old.Close(4002, "replaced")
+	}
+	if revoke {
+		go ws.Close(4001, "this desktop is no longer registered with the relay")
 	}
 	for {
 		_, data, err := ws.Read(context.Background())

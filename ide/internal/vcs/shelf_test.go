@@ -160,6 +160,77 @@ func TestShelveRefusals(t *testing.T) {
 	}
 }
 
+// A file reached through a link (a junction on Windows, which git lists the
+// files behind as untracked) is not read onto a shelf.
+func TestShelveDoesNotReadThroughALink(t *testing.T) {
+	work, _ := repos(t)
+	outside := t.TempDir()
+	write(t, outside, "secret.txt", "outside\n")
+	linkFolder(t, filepath.Join(work, "lnk"), outside)
+	store := OpenShelves(t.TempDir())
+	_, err := Shelve(ctx, work, store, shelfProject, "", proto.ShelveParams{
+		CheckoutParams: proto.CheckoutParams{ProjectID: shelfProject}, Name: "x", Paths: []string{"lnk/secret.txt"},
+	})
+	code(t, err, proto.CodeInvalid)
+	if l := shelfList(t, store, ""); len(l) != 0 {
+		t.Errorf("a file behind a link was shelved: %+v", l)
+	}
+	if read(t, outside, "secret.txt") != "outside\n" {
+		t.Error("the file behind the link changed")
+	}
+}
+
+// A folder swapped for a link since a shelf was made is not written through.
+func TestUnshelveDoesNotWriteThroughALink(t *testing.T) {
+	work, _ := repos(t)
+	store := OpenShelves(t.TempDir())
+	write(t, work, "sub/a.txt", "new\n")
+	s, err := Shelve(ctx, work, store, shelfProject, "", proto.ShelveParams{
+		CheckoutParams: proto.CheckoutParams{ProjectID: shelfProject}, Name: "x", Paths: []string{"sub/a.txt"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(work, "sub")); err == nil {
+		t.Fatal("the shelved file's new folder was left")
+	}
+	outside := t.TempDir()
+	linkFolder(t, filepath.Join(work, "sub"), outside)
+	_, err = Unshelve(ctx, work, store, shelfProject, "", s.ID)
+	code(t, err, proto.CodeInvalid)
+	if _, err := os.Stat(filepath.Join(outside, "a.txt")); err == nil {
+		t.Fatal("unshelving wrote through a link")
+	}
+	if len(shelfList(t, store, "")) != 1 {
+		t.Error("a refused unshelve dropped the shelf")
+	}
+}
+
+// Repositories whose names differ in more than letter case keep apart
+// shelves, on a file system that ignores case too.
+func TestShelvesOfReposNamedAlikeButForCaseStayApart(t *testing.T) {
+	store := OpenShelves(t.TempDir())
+	// Their names in base64, "YWFh" and "YWFH", differ only in case.
+	for _, repo := range []string{"aaa", "aaG"} {
+		if err := store.Put(shelfProject, repo, Shelved{Shelf: proto.Shelf{ID: "s-" + strings.ToLower(repo[2:]), Name: repo, Date: "2026-12-11T00:00:00Z", Files: []string{"a"}}, Patch: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, repo := range []string{"aaa", "aaG"} {
+		if l := shelfList(t, store, repo); len(l) != 1 || l[0].Name != repo {
+			t.Errorf("%s has %+v", repo, l)
+		}
+	}
+	got, err := store.Repos(shelfProject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"aaG", "aaa"}) {
+		t.Errorf("repos %q", got)
+	}
+}
+
 // Each repository of a project has its own shelves, kept under the store's
 // folder whatever its path, and a project no longer kept takes them along.
 func TestShelvesArePerRepository(t *testing.T) {
