@@ -118,6 +118,8 @@ func main() {
 		})
 	}
 	s.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		// ide/build/appsmoke waits for this line in CI.
+		log.Print("flockdeck-app: started in the tray")
 		badge.start()
 		if runtime.GOOS == "darwin" && notesService.running() {
 			go func() {

@@ -49,6 +49,8 @@ func (h *hostLink) follow(ctx context.Context, page string) {
 		return
 	}
 	defer c.Close()
+	// ide/build/appsmoke waits for this line in CI.
+	log.Print("tray: connected to the host")
 	h.set(c)
 	defer h.set(nil)
 	defer h.desk.Disconnected()
