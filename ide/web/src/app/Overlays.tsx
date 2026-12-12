@@ -251,9 +251,10 @@ export function Toast({ onOpen, onReview }: { onOpen?: (sessionId: string) => vo
   };
   // A notice with an action, such as Undo, stays until it is dismissed, so
   // there is time to reach it from the keyboard (F6) or a screen reader. So
-  // does a session waiting for you, which goes once it no longer waits.
+  // does one with Open or Review, such as a session waiting for you, which
+  // goes once it no longer waits.
   useEffect(() => {
-    if (!toast || held || toast.action || toast.waiting) return;
+    if (!toast || held || toast.action || toast.sessionId) return;
     const t = setTimeout(close, toastTime);
     return () => clearTimeout(t);
   }, [toast, held]);

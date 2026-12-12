@@ -126,9 +126,14 @@ test("the branch diff folds a viewed file, counts the files viewed, and marks on
     window.happyDOM.close();
   });
   await until(() => view.root.textContent!.includes("0 of 2 files viewed"));
+  // The count is read out when a file is marked, not as the diff changes.
+  assert.equal(view.root.querySelector(".review-viewed")!.getAttribute("role"), null);
+  const said = view.root.querySelector('.diff > [role="status"]')!;
+  assert.equal(said.textContent, "");
   const box = view.root.querySelector<HTMLInputElement>(".diff-file-head input")!;
   await settled(() => box.click());
   assert.match(view.root.textContent!, /1 of 2 files viewed/);
+  assert.equal(said.textContent, "1 of 2 files viewed");
   const sections = [...view.root.querySelectorAll("section")];
   assert.equal(sections[0]!.querySelectorAll(".branch-line").length, 0, "a viewed file's lines are shown");
   assert.equal(sections[1]!.querySelectorAll(".branch-line").length, 2);

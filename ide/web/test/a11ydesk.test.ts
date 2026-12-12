@@ -111,6 +111,9 @@ test("a notice is read from a region that is there before it, an action keeps it
     act(() => app.store.set({ toast: { title: "Flockdeck", text: "Fixes is waiting for you.", sessionId: "s1", waiting: true } }));
     mock.timers.tick(60000);
     assert.ok(app.state.toast?.waiting, "a session waiting for you stays up until it is dealt with");
+    act(() => app.store.set({ toast: { title: "Fixes finished", text: "Its branch is ready to review.", sessionId: "s1", review: true } }));
+    mock.timers.tick(60000);
+    assert.ok(app.state.toast?.review, "a notice with Open and Review stays until it is dismissed");
   } finally {
     mock.timers.reset();
   }

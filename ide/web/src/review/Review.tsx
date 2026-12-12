@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Fragment } from "preact";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
-import { Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
+import { Announce, Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useOpen } from "../app/open.ts";
@@ -262,6 +262,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const { value: merge, error } = useMerge(checkout);
   const key = viewedKey(projectId ?? "", checkout);
   const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
+  const [said, setSaid] = useState("");
   // Another checkout's diff reads its own marks.
   const viewed = marks.key === key ? marks.marks : readViewed(app.storage, key);
   const paired = useMemo(() => pairFiles(merge?.diffFiles ?? [], branchFiles(merge?.diff ?? "")), [merge?.diffFiles, merge?.diff]);
@@ -270,6 +271,8 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const mark = (f: DiffFile, on: boolean) => {
     const r = setViewed(app.storage, key, viewed, f, on);
     setMarks({ key, marks: r.marks });
+    // Read out when the user marks a file, not each time the diff changes.
+    setSaid(viewedText(r.marks, files));
     if (!r.saved) app.say("This device's storage is full, so the viewed marks last only until the page is closed.");
   };
   const lines = useMemo(
@@ -300,8 +303,9 @@ export function BranchDiff({ checkout }: { checkout: string }) {
           </div>
         )}
         <CommentsBar />
+        <Announce text={said} />
         {files.length > 1 && (
-          <div class="review-viewed muted" role="status">
+          <div class="review-viewed muted">
             {viewedText(viewed, files)}
           </div>
         )}

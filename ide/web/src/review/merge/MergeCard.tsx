@@ -3,7 +3,7 @@
 import { Loading } from "../../app/bits.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
-import { Card, ErrorText, Status } from "../../controls/index.ts";
+import { Announce, Card, ErrorText, Status } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useSelect } from "../../app/store.ts";
 import { refocus } from "../../controls/opener.ts";
@@ -22,6 +22,10 @@ import { setOthers, setText } from "../../trees/model.ts";
 import { folderKey, sameCheckout } from "../../repos/repos.ts";
 import { endInFolder } from "../../sessions/actions.ts";
 import { isMac } from "../../app/ctx.ts";
+
+/** What a merge card reads out of its state: why it is blocked, or that it would conflict. */
+export const mergeStateText = (blocked: string | undefined, warning: string | undefined): string =>
+  [blocked && `Blocked: ${blocked}`, warning].filter(Boolean).join(". ");
 
 /** Where a project keeps whether a merge removes its worktree after. */
 export const removeAfterMergeKey = (projectId: string) => `flockdeck.removeAfterMerge.${projectId}`;
@@ -161,6 +165,8 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         {checks && <span class="muted">Checks: {mergeChecksText(checks, merge.commit)}</span>}
         {/* After a merge there is nothing left to merge, which is no news. */}
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}
+        {/* A merge that becomes blocked, or that would now conflict, is read out as it changes. */}
+        <Announce text={done ? "" : mergeStateText(merge.blocked, warning)} />
         {warning && <ErrorText as="span">{warning}</ErrorText>}
         {warning && !done && <ConflictRegions merge={merge} />}
         <Status as="span" text={done} />

@@ -12,6 +12,8 @@ import { FakeHost } from "../src/net/fake.ts";
 import { SettingsTab, searchText } from "../src/settings/Settings.tsx";
 import { SessionsTool, foundText, shownText } from "../src/sessions/Sessions.tsx";
 import { inputName } from "../src/term/Terminal.tsx";
+import { MergeCard, mergeStateText } from "../src/review/merge/MergeCard.tsx";
+import { ruleOf } from "./webfiles.ts";
 import { mount, settled, until, window } from "./dom.ts";
 
 const type = (field: HTMLInputElement, text: string) =>
@@ -65,4 +67,29 @@ test("filtering the sessions says how many are left, and a conversation search w
 test("a terminal's input is named by what it is the terminal of", () => {
   assert.equal(inputName("Fix login"), "Fix login, terminal input");
   assert.equal(inputName(undefined), "Terminal input");
+});
+
+test("a merge card reads out why it is blocked, or that it would conflict, from a region there before", { timeout: 20000 }, async (t) => {
+  assert.equal(mergeStateText(undefined, undefined), "");
+  assert.equal(mergeStateText("checks are running", undefined), "Blocked: checks are running");
+  assert.equal(mergeStateText("checks are running", "Merging would conflict in 1 file"), "Blocked: checks are running. Merging would conflict in 1 file");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/work/orchard-wt/side" })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('.merge-card [role="status"]'));
+  const region = view.root.querySelector('.merge-card [role="status"]')!;
+  assert.equal(region.textContent, "");
+  host.merge = { ...host.merge, blocked: "checks are running" };
+  host.emit("vcs.changed", { projectId: p.id, checkout: "/work/orchard-wt/side" });
+  await until(() => region.textContent === "Blocked: checks are running");
+});
+
+test("the focus ring is white on every selected fill, where blue would not stand out", () => {
+  for (const selector of [".tree-row.is-selected:focus-visible", ".change.is-selected:focus-visible", ".command-row.is-selected:focus-visible", ".debug-frames button.on:focus-visible", '.settings-nav button[aria-current="page"]:focus-visible', ".diff-num.is-picked:focus-visible"])
+    assert.match(ruleOf("src/styles/base.css", selector), /outline-color: var\(--tx-hi\)/, selector);
 });

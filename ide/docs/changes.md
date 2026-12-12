@@ -25,6 +25,14 @@ Sessions:
   of earlier conversations says how many it found, to a screen reader.
 - A session's terminal input is named by its session, and a dock shell's by
   its tab, so a screen reader tells them apart.
+- A notice with Open or Review stays until it is dismissed, as the waiting
+  notice does.
+- The merge card reads out when a merge becomes blocked or would conflict.
+- A review reads out the viewed count when you mark a file, and no longer
+  each time the diff changes.
+- The focus ring is white on every selected fill: tree rows, changes,
+  Search results, debug frames, Settings' current page and picked line
+  numbers.
 - On the first screen, Connect to another machine says it opens
   app.flockdeck.ai in your browser.
 - When starting a session would leave less than 1.5 GB of memory free,
