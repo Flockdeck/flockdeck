@@ -210,7 +210,9 @@ func TestThePrivacyPolicyStatesTheRelaysRetention(t *testing.T) {
 		"keeps the computer enrolled and the account as it is",
 		"The relay never stores the match code in readable form, only a one-way hash",
 		"If you confirm an address that already has an account, the new computer is added to that account",
-		"once for each notice that a computer joined or an account was made",
+		"once for each notice that a computer joined or an account was made or deleted",
+		"However an account is deleted, by you, by us at your request or because it was not in use, the relay then emails its confirmed address once",
+		"keeps no copy afterwards",
 	} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("privacy.html does not say %q", want)
