@@ -336,6 +336,24 @@ func TestPairVerifyConnectRevoke(t *testing.T) {
 	}
 }
 
+func TestTheOpenLinksRendezvousIsWhatTheRelayWasGiven(t *testing.T) {
+	f := setup(t)
+	if _, _, open := f.s.Rendezvous(); open {
+		t.Fatal("a rendezvous with no link")
+	}
+	f.link()
+	hash, expires, open := f.s.Rendezvous()
+	given, _ := f.relay.state()
+	until, _ := f.s.Pairing()
+	if !open || hash != given || !expires.Equal(until) {
+		t.Fatalf("rendezvous %q until %v, the relay was given %q, the link ends %v", hash, expires, given, until)
+	}
+	f.paired("Work laptop")
+	if _, _, open := f.s.Rendezvous(); open {
+		t.Error("a used link's rendezvous is still reported")
+	}
+}
+
 func TestWrongReusedAndExpiredSecret(t *testing.T) {
 	f := setup(t)
 	l := f.link()

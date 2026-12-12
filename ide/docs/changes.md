@@ -298,6 +298,8 @@ Pairing:
   email, and says to remove one in Settings, Devices.
 - A phone or browser reconnects within a second or two when the relay
   restarts, instead of waiting out its usual backoff.
+- A pairing link or QR code shown before the relay restarts still works
+  after it.
 
 First run:
 

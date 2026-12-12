@@ -215,6 +215,57 @@ func TestReconnectSendsTheFullRouteSet(t *testing.T) {
 	}
 }
 
+func TestARestartedRelayGetsTheOpenRendezvousAgain(t *testing.T) {
+	var mu sync.Mutex
+	link := struct {
+		hash    string
+		expires time.Time
+		open    bool
+	}{hashOf("rendezvous"), time.Now().Add(4 * time.Minute), true}
+	f := newFixture(t, func(c *Config) {
+		c.Rendezvous = func() (string, time.Time, bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			return link.hash, link.expires, link.open
+		}
+	})
+	f.start()
+	restart := func() (opened int) {
+		f.relay.mu.Lock()
+		ws, controls, opened := f.relay.control, f.relay.controls, f.relay.opened
+		f.relay.rendezvous = ""
+		f.relay.mu.Unlock()
+		go ws.Close(websocket.StatusGoingAway, "")
+		eventually(t, "the reconnection", f.relay.with(func() bool { return f.relay.controls > controls && f.relay.control != ws }))
+		return opened
+	}
+
+	restart()
+	eventually(t, "the rendezvous opened again", f.relay.with(func() bool { return f.relay.rendezvous == hashOf("rendezvous") }))
+	f.relay.mu.Lock()
+	ttl := f.relay.ttlSeconds
+	f.relay.mu.Unlock()
+	if ttl > 240 || ttl < 200 {
+		t.Errorf("opened again for %ds, want what is left of the link's 4 minutes", ttl)
+	}
+
+	// A link that has ended or been used is not opened again.
+	mu.Lock()
+	link.open = false
+	mu.Unlock()
+	f.relay.mu.Lock()
+	sets := f.relay.routeSets
+	f.relay.mu.Unlock()
+	opened := restart()
+	eventually(t, "the routes sent again", f.relay.with(func() bool { return f.relay.routeSets > sets }))
+	time.Sleep(100 * time.Millisecond) // time for a rendezvous call, were one made
+	f.relay.mu.Lock()
+	defer f.relay.mu.Unlock()
+	if f.relay.opened != opened || f.relay.rendezvous != "" {
+		t.Errorf("a closed link's rendezvous was opened: %d opens, %q", f.relay.opened-opened, f.relay.rendezvous)
+	}
+}
+
 func TestRefusedCredentialStops(t *testing.T) {
 	// 4001 on the live connection.
 	f := newFixture(t, nil)
