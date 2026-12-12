@@ -267,7 +267,7 @@ export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void
           <section key={i} class="remote-email-desktop">
             <h2>{d.name}</h2>
             {d.state.step === "pairing" && <p class="muted">Pairing...</p>}
-            {d.state.step === "failed" && <p>{desktopFailedText}</p>}
+            {d.state.step === "failed" && <p>{d.state.reason === "full" ? desktopFullText : desktopFailedText}</p>}
             {d.state.step === "known" && <p class="muted">Already paired with this device.</p>}
             {d.state.step === "done" && d.state.sameName && <Banner tone="warning" title={sameNameText(d.name)} />}
             {d.state.step === "done" && <SafetyCode code={d.state.code} />}
@@ -294,6 +294,7 @@ export const noEmailDesktopsText =
   "No desktop on this account allows pairing by email right now. Turn it on at the computer under Settings > Devices, or run flockdeck remote email-pairing on there.";
 
 const desktopFailedText = "This desktop did not pair. Ask for a new link, or pair with the link from flockdeck remote pair.";
+const desktopFullText = "This desktop has the most devices it can pair. Remove one in Settings > Devices on the desktop, then ask for a new link.";
 
 /** The line under the landing page's title: what the page is for. */
 export const landingText = "Use Flockdeck on your desktop from this device. Pair the two once, then open your desktop here.";

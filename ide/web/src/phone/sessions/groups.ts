@@ -28,7 +28,9 @@ export function roster(sessions: Session[], projectId?: string): Group[] {
 
 const verbs: Record<string, string> = { Edit: "edit", Write: "write", Read: "read", MultiEdit: "edit" };
 
-/** A row's second line. Idle rows say which project, the others what they are doing. */
+/** A row's second line. Idle rows say which project, the others what they
+ * are doing; one that did not start again with the host, or started fresh,
+ * says why. */
 export function reason(s: Session, project: string, requests: readonly PendingRequest[] = []): string {
   if (s.state === "waiting") {
     if (s.waitingFor === "question") return "asked a question";
@@ -45,6 +47,7 @@ export function reason(s: Session, project: string, requests: readonly PendingRe
     const tool = s.tool ?? "working";
     return s.background > 0 ? `${tool}, ${s.background} in background` : tool;
   }
+  if (s.notice) return s.notice;
   if (s.state === "idle") return project;
   return stateLine(s);
 }

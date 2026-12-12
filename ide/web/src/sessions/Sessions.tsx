@@ -56,6 +56,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
         {p.parent ? `, started by ${p.parent}` : ""}
         {p.offline ? " (last seen)" : ""}
       </span>
+      {s.notice && <span class="list-line">{s.notice}</span>}
       {/* Quiet, and part of the row's name for a screen reader; a click opens
           the Worktrees page, as the row's menu does from the keyboard. */}
       {clashes && (

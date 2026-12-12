@@ -15,7 +15,7 @@ import { sessionMenu } from "../src/sessions/actions.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
-import { SessionBranch } from "../src/sessions/SessionTab.tsx";
+import { SessionBranch, SessionTab } from "../src/sessions/SessionTab.tsx";
 import { QueueForm, QueuedLine } from "../src/sessions/Queue.tsx";
 import { button, mount, settled, until } from "./dom.ts";
 
@@ -218,4 +218,27 @@ test("Export transcript saves the conversation as a Markdown file, from the sess
   await settled(() => button(view.root.querySelector(".earlier")!, "Export").click());
   await until(() => saved.length === 2);
   assert.deepEqual(saved[1], { name: "c-old.md", text: "# Upload form\n" });
+});
+
+test("why a session did not start again, or started fresh, is said on the desk's row and tab and on the phone", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const gone = "Flockdeck did not start this session again: its folder is gone.";
+  const fresh = "The conversation was no longer stored, so this session started fresh.";
+  const stopped = host.addSession(p.id, "Docs", { state: "unknown", termId: undefined, notice: gone });
+  host.addSession(p.id, "Login", { notice: fresh });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(
+    h(App.Provider, { value: app }, h(SessionsTool, {}), h(SessionTab, { sessionId: stopped.id }), h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })),
+  );
+  t.after(() => view.unmount());
+  const text = (selector: string) => [...view.root.querySelectorAll(selector)].map((r) => r.textContent ?? "");
+  await until(() => text(".session-row").length === 2);
+  assert.ok(text(".session-row").some((r) => r.includes(gone)), "the desk's row of the stopped session");
+  assert.ok(text(".session-row").some((r) => r.includes(fresh)), "the desk's row of the fresh session");
+  assert.ok(text(".session-head").some((r) => r.includes(gone)), "the session's tab");
+  assert.ok(text(".phone-row").some((r) => r.includes(gone)), "the phone's row of the stopped session");
+  assert.ok(text(".phone-row").some((r) => r.includes(fresh)), "the phone's row of the fresh session");
 });

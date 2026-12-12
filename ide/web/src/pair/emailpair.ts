@@ -45,9 +45,10 @@ export type DesktopState =
   | { step: "pairing" }
   /** sameName: a machine this device already has is called the same, with another identity (channel.md 5.5). */
   | { step: "done"; id: string; code: string[]; sameName: boolean }
-  /** This device has a pin for it already, which stays as it is. */
+  /** This device has a pin for it already, which the desktop still lists. */
   | { step: "known"; id: string }
-  | { step: "failed" };
+  /** reason "full": the desktop has the most devices it can pair. */
+  | { step: "failed"; reason?: "full" };
 
 export interface Desktop {
   name: string;
@@ -111,11 +112,17 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
     channels.add(channel);
     try {
       const id = hostId(channel.host.fingerprint);
-      // Closed before the request, so the desktop adds nothing.
-      if (await remote.vault.machine(id)) return { step: "known", id };
+      const pinned = await remote.vault.machine(id);
+      if (stopped) return { step: "failed" };
+      // Closed before the request, so the desktop adds nothing, unless it
+      // says it no longer lists the key pinned: then the pin is dead, and
+      // this pairing replaces it.
+      if (pinned && (await stillListed(channel, pinned))) return { step: "known", id };
       if (stopped) return { step: "failed" };
       await channel.write(encode({ pair: { name } }));
-      const pending = decode(await channel.read()).pending as Record<string, unknown> | undefined;
+      const reply = decode(await channel.read());
+      if ((reply.refused as { reason?: unknown } | undefined)?.reason === "full") return { step: "failed", reason: "full" };
+      const pending = reply.pending as Record<string, unknown> | undefined;
       const routeToken = text(pending?.routeToken);
       const record: Machine = {
         ...identity,
@@ -133,6 +140,21 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
     } finally {
       channel.close();
       channels.delete(channel);
+    }
+  };
+
+  /**
+   * Asks the desktop whether it still lists the key this device pinned for it.
+   * A desktop from before the question closes the connection, which counts as
+   * listed, so nothing changes there.
+   */
+  const stillListed = async (channel: Channel, pinned: Machine): Promise<boolean> => {
+    const keys = remote.secure.publicKeys(await remote.vault.open(pinned.seed), pinned.edPublic);
+    await channel.write(encode({ listed: toBase64url(keys.fingerprint) }));
+    try {
+      return decode(await channel.read()).listed !== false;
+    } catch {
+      return true;
     }
   };
 

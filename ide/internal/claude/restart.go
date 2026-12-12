@@ -2,8 +2,10 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -45,18 +47,21 @@ func (m *Manager) Stop() {
 
 // StartAgain starts the sessions that were running when the last host
 // stopped, each resuming its conversation, so that a helper comes back as it
-// was and its parent can still message it. They start one at
-// a time: the next once the last has sent its first hook, or has ended, or
-// after m.again. Without a Claude Code to run, or once the host is stopping,
-// it starts no more, and those not started stay saved for the next host.
+// was and its parent can still message it. They start one at a time: the
+// next once the last has sent its first hook, shows a question before it
+// starts, or has ended, or after m.again. Without a Claude Code to run, or
+// once the host is stopping, it starts no more, and those not started stay
+// saved for the next host.
 func (m *Manager) StartAgain(ctx context.Context) {
-	for _, id := range m.toStartAgain() {
+	ids := m.toStartAgain()
+	for i, id := range ids {
 		if ctx.Err() != nil {
 			return
 		}
 		if _, err := m.program(ctx); err != nil {
 			if ctx.Err() == nil {
 				m.o.Log.Printf("claude: not starting sessions again as the host started: %v", err)
+				m.noteNotStarted(ids[i:], notStarted(reason(err)))
 			}
 			return
 		}
@@ -101,7 +106,7 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 	case old != nil:
 		// Started by hand meanwhile, so it runs already.
 	case !m.projectOpen(s.ProjectID):
-		why = "its project is not open"
+		why = "its project is closed"
 	case !isDir(s.Checkout):
 		why = "its folder is gone"
 	default:
@@ -110,30 +115,64 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 				return nil, nil, false // the host is stopping; the next one tries
 			}
 			m.o.Log.Printf("claude: starting %s again as the host started: %v", s.Name, err)
-			m.keepStopped(s, false)
+			m.keepStopped(s, false, notStarted(reason(err)))
 			return nil, nil, false
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		return s.begun, s.term.Done(), true
 	}
+	notice := ""
 	if why != "" {
 		m.o.Log.Printf("claude: not starting %s again as the host started: %s", s.Name, why)
+		notice = notStarted(why)
 	}
-	m.keepStopped(s, true)
+	m.keepStopped(s, true, notice)
 	return nil, nil, false
 }
 
-// keepStopped saves s as not to be started again, and lets go of the claim
-// on it when claimed.
-func (m *Manager) keepStopped(s *session, claimed bool) {
+// keepStopped saves s as not to be started again, with the notice that says
+// why, and lets go of the claim on it when claimed.
+func (m *Manager) keepStopped(s *session, claimed bool, notice string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s.resume = false
 	if claimed {
 		s.busy = false
 	}
+	if notice != "" {
+		s.Notice = notice
+		m.changed(s)
+	}
 	m.save()
+}
+
+// noteNotStarted gives the sessions still to be started again a notice that
+// says why they were not. They stay to be started by the next host.
+func (m *Manager) noteNotStarted(ids []string, notice string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.resume && slices.Contains(ids, s.ID) {
+			s.Notice = notice
+			m.changed(s)
+		}
+	}
+	m.save()
+}
+
+// notStarted is the notice of a session the host did not start again.
+func notStarted(why string) string {
+	return "Flockdeck did not start this session again: " + strings.TrimSuffix(why, ".") + "."
+}
+
+// reason is what an error says to the user.
+func reason(err error) string {
+	var coded *proto.Error
+	if errors.As(err, &coded) {
+		return coded.Message
+	}
+	return err.Error()
 }
 
 func (m *Manager) projectOpen(id string) bool {
@@ -166,10 +205,16 @@ func (m *Manager) ForgetProject(projectID string) {
 	m.save()
 }
 
-// begin says the launch has sent a hook, so it has started.
+// begin says the launch has started, or is held at a question. It closes
+// begun once and keeps it, so that StartAgain, which reads it after the start,
+// finds it closed.
 func (s *session) begin() {
-	if s.begun != nil {
+	if s.begun == nil {
+		return
+	}
+	select {
+	case <-s.begun:
+	default:
 		close(s.begun)
-		s.begun = nil
 	}
 }

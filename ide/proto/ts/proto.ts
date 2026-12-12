@@ -1707,6 +1707,7 @@ export interface Session {
   mode?: string;
   pinned?: boolean;
   queued?: string;
+  notice?: string;
 }
 
 export interface SessionExited {
