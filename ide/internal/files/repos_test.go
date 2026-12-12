@@ -220,3 +220,30 @@ func TestSearchLeavesOutARepositoryGitCannotList(t *testing.T) {
 		t.Errorf("the other repositories are not listed: %v", res.Paths)
 	}
 }
+
+// The checkouts of a folder of them are listed a few at once. The names
+// still come in the folder's order, each checkout's under its folder, and a
+// limit cuts the list where it would have cut it listed one at a time.
+func TestTheNamesOfAFolderOfReposKeepTheirOrder(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	all, err := Names(context.Background(), root)
+	if err != nil || all.Truncated {
+		t.Fatal(all, err)
+	}
+	for _, want := range []string{"api/README.md", "libs/shared/README.md", "notes.md", "web/README.md"} {
+		if !slices.Contains(all.Paths, want) {
+			t.Fatalf("%s is not among %v", want, all.Paths)
+		}
+	}
+	if !slices.IsSorted(all.Paths) {
+		t.Fatalf("not in the folder's order: %v", all.Paths)
+	}
+	defer func(n int) { maxListed = n }(maxListed)
+	for n := 1; n < len(all.Paths); n++ {
+		maxListed = n
+		cut, err := Names(context.Background(), root)
+		if err != nil || !cut.Truncated || !slices.Equal(cut.Paths, all.Paths[:n]) {
+			t.Fatalf("at most %d: %v, cut %v, %v", n, cut.Paths, cut.Truncated, err)
+		}
+	}
+}
