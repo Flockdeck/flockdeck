@@ -119,6 +119,27 @@ test("a project with no sessions says what would stop the first one, with its fi
   await until(() => view.root.querySelector(".banner") === null);
 });
 
+test("a project with no sessions offers Resume only when it has an earlier conversation", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await until(() => host.calls.some((c) => c.method === "sessions.listEarlier"));
+  await settled();
+  const resume = () => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Resume");
+  assert.ok(!resume(), "Resume with nothing to resume");
+  assert.match(view.root.textContent!, /Start Claude, or open a file\./);
+  host.earlier = [{ conversationId: "c1", title: "Fix the login", updatedAt: "2026-12-01T10:00:00Z" }];
+  await settled(() => app.switchProject(p.id));
+  view.unmount();
+  const again = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => again.unmount());
+  await until(() => [...again.root.querySelectorAll("button")].some((b) => b.textContent === "Resume"));
+  assert.match(again.root.textContent!, /resume an earlier conversation/);
+});
+
 test("New session needs only Start: the options are folded and say what is set, and each permission mode says what it does", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");

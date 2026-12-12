@@ -14,6 +14,7 @@ import type { Repo } from "../../../proto/ts/proto.ts";
 import { GroupTab, MergedTab, panelDomId, TabHeading, TabRow, tabDomId } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { ClaudeBlockerBanner } from "../claude/ClaudeBlocker.tsx";
+import { useLoad } from "./load.ts";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
@@ -112,10 +113,16 @@ function NoSessions() {
   const { status, repos } = useAppPick("projectId", "conn", "projects", "status", "repos");
   const none = useSelect(app.store, (st) => !(st.sessions ?? []).some((s) => s.projectId === st.projectId));
   const keys = useKeys();
+  // A project with no sessions offers Resume only when it has a conversation to resume.
+  const projectId = app.state.projectId;
+  const earlier = useLoad(() => app.transport.call("sessions.listEarlier", { projectId: projectId! }).then((r) => r.conversations.length), [projectId, none], {
+    skip: !none || !projectId || app.watchOnly,
+  });
+  const resumes = !none || (earlier.value ?? 0) > 0;
   return (
     <div class="centre">
       <b>{none ? `No sessions in ${app.project?.name}` : "No tab is open"}</b>
-      <span class="muted">Start Claude, resume an earlier conversation, or open a file.</span>
+      <span class="muted">{resumes ? "Start Claude, resume an earlier conversation, or open a file." : "Start Claude, or open a file."}</span>
       {/* What the folder is decides what a new session can be given. */}
       {none && <span class="muted">{folderKindText(status, repos)}</span>}
       {/* A first session would fail: what stops it, and its fix, come first. */}
@@ -127,7 +134,7 @@ function NoSessions() {
         >
           New session
         </OwnerButton>
-        <Button onClick={() => app.showTool("sessions", false)}>Resume</Button>
+        {resumes && <Button onClick={() => app.showTool("sessions", false)}>Resume</Button>}
         <Button onClick={() => app.store.set({ command: { chip: "Files" } })}>Go to file {keys("commandBox")}</Button>
       </div>
     </div>

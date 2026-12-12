@@ -10,6 +10,7 @@ import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLa
 import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
+import { deviceNote } from "./Row.tsx";
 import { turnOnAtComputer } from "../devices/model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
@@ -181,7 +182,7 @@ export function General() {
       </div>
 
       <h3>Layout</h3>
-      <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. This device keeps the layout.</p>
+      <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. {deviceNote}</p>
       <div>
         <Button onClick={() => app.resetLayout()}>Reset layout</Button>
       </div>
@@ -335,4 +336,4 @@ export function KeysSettings() {
 }
 
 /** What screen reader mode does, and that each device has its own. */
-export const screenReaderHint = "Terminals give a screen reader their text as lines it can read. Kept on this device, so each device has its own.";
+export const screenReaderHint = `Terminals give a screen reader their text as lines it can read. ${deviceNote}`;

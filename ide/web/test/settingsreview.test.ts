@@ -11,7 +11,8 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { EditorSettings, General, KeysSettings, TerminalPage, screenReaderHint } from "../src/settings/General.tsx";
-import { ProjectSettings } from "../src/settings/ProjectSettings.tsx";
+import { ProjectSettings, modelHint } from "../src/settings/ProjectSettings.tsx";
+import { deviceNote } from "../src/settings/Row.tsx";
 import { Updates } from "../src/settings/Updates.tsx";
 import { button } from "./dom.ts";
 import { KeptBy, readOnlyText } from "../src/settings/Settings.tsx";
@@ -61,6 +62,15 @@ test("a page of settings says whether they are this project's or every project's
   const every = await mount(h(App.Provider, { value: app }, h(KeptBy, { keptBy: "host", allProjects: true })));
   t.after(() => every.unmount());
   assert.equal(words(every.root), `Kept on ${app.machine} for every project, and the same on every device.`);
+  // A page with rows kept by each device says so above, and each such row says so itself.
+  assert.deepEqual(pages.filter((x) => x.someOnDevice).map((x) => x.id), ["general", "terminal"]);
+  const mixed = await mount(h(App.Provider, { value: app }, h(KeptBy, { keptBy: "host", allProjects: true, someOnDevice: true })));
+  t.after(() => mixed.unmount());
+  assert.equal(words(mixed.root), `Kept on ${app.machine} for every project, and the same on every device, apart from those that say they are kept on this device.`);
+  const general = await mount(h(App.Provider, { value: app }, h(General, null)));
+  t.after(() => general.unmount());
+  assert.ok(words(general.root).includes(`Move to in its Options menu. ${deviceNote}`), "Layout says it is this device's");
+  assert.ok(screenReaderHint.endsWith(deviceNote));
 });
 
 test("General shows every word Search finds for it, has no row that cannot change, and runs from common to rare", async (t) => {
@@ -97,6 +107,10 @@ test("This project shows every word Search finds for it, and its switches say wh
   t.after(() => view.unmount());
   await until(() => /Model for new sessions/.test(view.root.textContent!));
   for (const term of pages.find((x) => x.id === "project")!.settings) assert.ok(words(view.root).includes(term), term);
+  const model = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Model for new sessions")!;
+  const select = document.getElementById(model.getAttribute("for")!)!;
+  assert.equal(document.getElementById(select.getAttribute("aria-describedby")!)!.textContent, modelHint);
+  assert.match(modelHint, /^Claude's own default is .* Sessions already running keep the model they started with\.$/);
   const ask = switchNamed(view.root, "Ask before a session starts a helper")!;
   assert.match(document.getElementById(ask.getAttribute("aria-describedby")!)!.textContent!, /starts its helpers without asking you/);
 });

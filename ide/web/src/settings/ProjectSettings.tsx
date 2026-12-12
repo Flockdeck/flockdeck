@@ -26,6 +26,7 @@ export function ProjectSettings() {
     <div class="settings-stack">
       <Select
         label="Model for new sessions"
+        hint={modelHint}
         value={project.model ?? ""}
         options={modelOptions(project.model)}
         onInput={(model) => save(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: project.id, model })))}
@@ -56,3 +57,7 @@ export function ProjectSettings() {
     </div>
   );
 }
+
+/** What the model choice means: the empty choice, and that it is for new sessions only. */
+export const modelHint =
+  "Claude's own default is the model Claude Code picks for your account, or the one its own settings name. Sessions already running keep the model they started with.";

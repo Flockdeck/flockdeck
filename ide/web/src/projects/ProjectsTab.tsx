@@ -82,6 +82,9 @@ function SessionCount({ sessions }: { sessions: Session[] }) {
   );
 }
 
+/** Where another machine is connected to, in a browser. */
+export const webApp = "https://app.flockdeck.ai";
+
 /** How many recently closed projects the tab offers to reopen. */
 export const shownClosed = 10;
 
@@ -221,9 +224,13 @@ export function FirstOpen() {
       <ClaudeBlockerBanner />
       <OpenFolder label="Folder path" />
       <RecentlyClosed />
-      <a class="link" href="https://app.flockdeck.ai" target="_blank" rel="noreferrer">
-        Connect to another machine
-      </a>
+      {/* It leaves the window, so it says where it goes. */}
+      <p class="muted">
+        <a class="link" href={webApp} target="_blank" rel="noreferrer">
+          Connect to another machine
+        </a>
+        : opens app.flockdeck.ai in your browser.
+      </p>
     </div>
   );
 }
