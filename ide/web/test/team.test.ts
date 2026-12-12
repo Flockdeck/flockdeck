@@ -20,12 +20,15 @@ const session = (id: string, patch: Partial<Session> = {}) => ({ id, projectId: 
 const helper = (sessionId: string, parentId: string, patch: Partial<Helper> = {}): Helper => ({ sessionId, parentId, name: sessionId, state: "working", finished: false, readByParent: false, ...patch });
 
 test("the team tree follows who started whom", () => {
-  const sessions = [session("lead"), session("a", { parentId: "lead" }), session("alone"), session("b", { parentId: "a" })];
+  const sessions = [session("lead"), session("a", { parentId: "lead" }), session("alone"), session("b", { parentId: "a", state: "working", tool: "Edit", filesTouched: ["x.go", "y.go", "z.go"], checkout: "/w/b" })];
   const helpers = [helper("a", "lead", { finished: true }), helper("b", "a"), helper("gone", "lead", { finished: true, readByParent: true })];
   const nodes = tree(sessions, helpers, "p");
   assert.deepEqual(nodes.map((n) => [n.id, n.depth]), [["lead", 0], ["a", 1], ["b", 2], ["gone", 1]]);
   assert.equal(nodeLine(nodes[0]!, "manager"), "manager, 1 result waiting to be read");
   assert.equal(nodeLine(nodes[3]!, undefined), "finished");
+  // What a helper is doing, and how much it has touched, at a glance.
+  assert.equal(nodeLine(nodes[2]!, "worker"), "worker, working: Edit, 3 files edited");
+  assert.equal(nodes[2]!.checkout, "/w/b");
   assert.equal(nodes[3]!.open, false);
   assert.deepEqual(tree(sessions, helpers, "other"), []);
 });
@@ -81,4 +84,23 @@ test("Start a team says nothing of roles until they are read", { timeout: 20000 
   host.release();
   await until(() => view.root.querySelector("td") !== null);
   assert.doesNotMatch(view.root.textContent!, /No role can start helpers/);
+});
+
+test("a helper with a worktree of its own has Review branch beside Open session", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const fix = host.addSession(p.id, "fix-flag", { parentId: lead.id, checkout: "/w/fix", state: "working", tool: "Bash", filesTouched: ["a.go"] });
+  host.team = { helpers: [helper(fix.id, lead.id, { name: "fix-flag" })], pending: [] };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("working: Bash, 1 file edited"));
+  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.textContent!.includes("fix-flag"))!;
+  await settled(() => node.click());
+  const review = [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Review branch")!;
+  await settled(() => review.click());
+  assert.equal(app.state.reviewCheckout, "/w/fix");
 });

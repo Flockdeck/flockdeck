@@ -1329,6 +1329,7 @@ export interface PushKinds {
   waiting: boolean;
   finished: boolean;
   error: boolean;
+  helpers?: boolean;
 }
 
 export interface PushParams extends CheckoutParams {

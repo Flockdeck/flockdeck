@@ -20,7 +20,8 @@ import { OwnerButton } from "../app/owner.tsx";
 // The role a team starts with, if the project has one of this name.
 const managerRole = "manager";
 
-function Results({ node }: { node: Node }) {
+/** What the helpers of node returned to it, for an Owner. */
+export function Results({ node }: { node: Node }) {
   const app = useApp();
   useAppPick("conn");
   const team = useTeam();
@@ -186,6 +187,12 @@ export function TeamTab() {
               <Button small disabledReason={withResults.open ? undefined : "The session has ended"} onClick={() => app.openSession(withResults.id)}>
                 Open session
               </Button>
+              {/* A helper in a worktree of its own: its branch is its work, to review and merge. */}
+              {withResults.checkout !== "" && (
+                <Button small onClick={() => app.showReview(withResults.checkout)}>
+                  Review branch
+                </Button>
+              )}
             </div>
             <Results key={withResults.id} node={withResults} />
           </>

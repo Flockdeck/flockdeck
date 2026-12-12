@@ -40,7 +40,8 @@ func readMessage(message string) (pageMessage, bool) {
 	case message == chooseFolder, message == readyMessage, message == notifyTestMessage:
 		return pageMessage{kind: message}, true
 	case strings.HasPrefix(message, notifyMessage):
-		var p attention.Prefs
+		// A setting the page does not send keeps its default.
+		p := attention.DefaultPrefs
 		if json.Unmarshal([]byte(message[len(notifyMessage):]), &p) != nil {
 			return pageMessage{}, false
 		}

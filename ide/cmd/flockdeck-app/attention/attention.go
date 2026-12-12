@@ -52,10 +52,13 @@ type Prefs struct {
 	Notify bool `json:"notify"`
 	// Finished shows one when a session finishes its turn as well.
 	Finished bool `json:"finished"`
+	// Helpers shows one when a helper finishes, whatever Finished says: a
+	// helper's turn ending is its work done.
+	Helpers bool `json:"helpers"`
 }
 
 // DefaultPrefs apply until the window has sent its own.
-var DefaultPrefs = Prefs{Notify: true}
+var DefaultPrefs = Prefs{Notify: true, Helpers: true}
 
 // Notice is a system notification. It can show on a locked screen, so, as the
 // browser's does, it names no project, command or session.
@@ -154,7 +157,7 @@ func (d *Desk) Sessions(all []proto.Session) {
 		if s.State == proto.StateWaiting {
 			d.waiting = append(d.waiting, s)
 		}
-		if !first && d.notable(old[s.ID], s.State) {
+		if !first && d.notable(old[s.ID], s) {
 			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: waitingBody})
 		}
 	}
@@ -168,15 +171,17 @@ func (d *Desk) Sessions(all []proto.Session) {
 }
 
 // notable reports whether a change of state is one to notify of: a session
-// that starts waiting, or, when asked for, one that finishes its turn.
-func (d *Desk) notable(was, is proto.SessionState) bool {
+// that starts waiting, or, when asked for, one that finishes its turn, which
+// for a helper is asked for unless turned off.
+func (d *Desk) notable(was proto.SessionState, s proto.Session) bool {
+	is := s.State
 	switch {
 	case !d.prefs.Notify:
 		return false
 	case is == proto.StateWaiting:
 		return was != proto.StateWaiting
-	case d.prefs.Finished && was == proto.StateWorking:
-		return is == proto.StateIdle || is == proto.StateFinished
+	case was == proto.StateWorking && (is == proto.StateIdle || is == proto.StateFinished):
+		return d.prefs.Finished || d.prefs.Helpers && s.ParentID != ""
 	}
 	return false
 }

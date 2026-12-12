@@ -132,28 +132,40 @@ func TestNotificationsFollowTheSettingsAndTheFocus(t *testing.T) {
 		from    proto.SessionState
 		to      proto.SessionState
 		want    bool
+		helper  bool
 	}{
-		"waiting":                       {DefaultPrefs, false, proto.StateWorking, proto.StateWaiting, true},
-		"waiting, window focused":       {DefaultPrefs, true, proto.StateWorking, proto.StateWaiting, false},
-		"waiting, notifications off":    {Prefs{}, false, proto.StateWorking, proto.StateWaiting, false},
-		"finished, not asked for":       {DefaultPrefs, false, proto.StateWorking, proto.StateIdle, false},
-		"finished, asked for":           {Prefs{Notify: true, Finished: true}, false, proto.StateWorking, proto.StateIdle, true},
-		"finished state, asked for":     {Prefs{Notify: true, Finished: true}, false, proto.StateWorking, proto.StateFinished, true},
-		"idle from waiting, asked for":  {Prefs{Notify: true, Finished: true}, false, proto.StateWaiting, proto.StateIdle, false},
-		"finished, notifications off":   {Prefs{Finished: true}, false, proto.StateWorking, proto.StateIdle, false},
-		"a new session already waiting": {DefaultPrefs, false, "", proto.StateWaiting, true},
+		"waiting":                       {DefaultPrefs, false, proto.StateWorking, proto.StateWaiting, true, false},
+		"waiting, window focused":       {DefaultPrefs, true, proto.StateWorking, proto.StateWaiting, false, false},
+		"waiting, notifications off":    {Prefs{}, false, proto.StateWorking, proto.StateWaiting, false, false},
+		"finished, not asked for":       {DefaultPrefs, false, proto.StateWorking, proto.StateIdle, false, false},
+		"finished, asked for":           {Prefs{Notify: true, Finished: true}, false, proto.StateWorking, proto.StateIdle, true, false},
+		"finished state, asked for":     {Prefs{Notify: true, Finished: true}, false, proto.StateWorking, proto.StateFinished, true, false},
+		"idle from waiting, asked for":  {Prefs{Notify: true, Finished: true}, false, proto.StateWaiting, proto.StateIdle, false, false},
+		"finished, notifications off":   {Prefs{Finished: true}, false, proto.StateWorking, proto.StateIdle, false, false},
+		"a new session already waiting": {DefaultPrefs, false, "", proto.StateWaiting, true, false},
+		// A helper's turn ending is its work done, told unless turned off.
+		"a helper finished":                    {DefaultPrefs, false, proto.StateWorking, proto.StateFinished, true, true},
+		"a helper finished, helpers off":       {Prefs{Notify: true}, false, proto.StateWorking, proto.StateFinished, false, true},
+		"a helper finished, notifications off": {Prefs{Helpers: true}, false, proto.StateWorking, proto.StateFinished, false, true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			d, f := newDesk()
 			d.SetPrefs(c.prefs)
 			f.focused = c.focused
+			at := func(state proto.SessionState) proto.Session {
+				s := session("a", state)
+				if c.helper {
+					s.ParentID = "lead"
+				}
+				return s
+			}
 			var before []proto.Session
 			if c.from != "" {
-				before = []proto.Session{session("a", c.from)}
+				before = []proto.Session{at(c.from)}
 			}
 			d.Sessions(before)
-			d.Sessions([]proto.Session{session("a", c.to)})
+			d.Sessions([]proto.Session{at(c.to)})
 			if got := len(f.notices) == 1; got != c.want {
 				t.Errorf("notified %v, want %v", got, c.want)
 			}
