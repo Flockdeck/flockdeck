@@ -114,10 +114,7 @@ func patchFiles(ctx context.Context, dir, patch string) ([]string, error) {
 		if !ok {
 			return nil, coded(proto.CodeInvalid, "the patch changes "+p+", outside the checkout")
 		}
-		if err := visible(dir, rel); err != nil {
-			return nil, err
-		}
-		if err := noLinkOnTheWay(dir, rel); err != nil {
+		if err := plainTarget(dir, rel); err != nil {
 			return nil, err
 		}
 		paths = append(paths, rel)
@@ -151,6 +148,17 @@ func numstatPaths(out string) []string {
 		}
 	}
 	return paths
+}
+
+// plainTarget checks rel as every path git is to change in the checkout at
+// dir is checked: inside the checkout and outside git's folder and the
+// hidden ones, and not reached through a link on disk. git for Windows
+// follows a junction as if it were a folder, in status, diff and apply.
+func plainTarget(dir, rel string) error {
+	if err := visible(dir, rel); err != nil {
+		return err
+	}
+	return noLinkOnTheWay(dir, rel)
 }
 
 // noLinkOnTheWay refuses rel when it, or a folder on the way to it, is a link

@@ -133,7 +133,7 @@ func wholeFiles(ctx context.Context, dir string, st proto.StatusResult, paths []
 		return part, nil
 	}
 	for _, p := range paths {
-		if err := visible(dir, p); err != nil {
+		if err := plainTarget(dir, p); err != nil {
 			return part, err
 		}
 	}
@@ -174,17 +174,23 @@ func wholeFiles(ctx context.Context, dir string, st proto.StatusResult, paths []
 }
 
 // newFilePatch is the patch that makes the untracked text file at rel as it
-// is now.
+// is now. It is read through a root at dir, so that a folder swapped for a
+// link since rel was checked does not lead outside.
 func newFilePatch(dir, rel string) (string, error) {
-	full := filepath.Join(dir, filepath.FromSlash(rel))
-	fi, err := os.Lstat(full)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	defer root.Close()
+	file := filepath.FromSlash(rel)
+	fi, err := root.Lstat(file)
 	if err != nil || !fi.Mode().IsRegular() {
 		return "", coded(proto.CodeInvalid, rel+" is not a plain file, so it is not shelved")
 	}
 	if fi.Size() > maxShelfPatch {
 		return "", coded(proto.CodeTooLarge, rel+" is too large to shelve")
 	}
-	data, err := os.ReadFile(full)
+	data, err := root.ReadFile(file)
 	if err != nil {
 		return "", gitFailed(err)
 	}
@@ -253,7 +259,7 @@ func shelfHunks(ctx context.Context, dir string, st proto.StatusResult, whole []
 	}
 	var b strings.Builder
 	for _, path := range part.files {
-		if err := visible(dir, path); err != nil {
+		if err := plainTarget(dir, path); err != nil {
 			return part, err
 		}
 		c, ok := find(st.Changes, path)
@@ -326,6 +332,9 @@ func Unshelve(ctx context.Context, dir string, store ShelfStore, project, repo, 
 		return res, err
 	}
 	res.Files = s.Files
+	if err := shelfTargets(ctx, dir, s.Patch); err != nil {
+		return res, err
+	}
 	args, err := applyArgs(ctx, dir)
 	if err != nil {
 		return res, err
@@ -358,6 +367,22 @@ func Unshelve(ctx context.Context, dir string, store ShelfStore, project, repo, 
 		res.Failed = failedIn(gitx.ErrorOutput(refused), s.Files)
 	}
 	return res, nil
+}
+
+// shelfTargets checks each file a shelf's patch changes, as git reads its
+// paths from the checkout at dir, with plainTarget: the checkout may have
+// changed since the shelf was made.
+func shelfTargets(ctx context.Context, dir, patch string) error {
+	out, err := gitx.ReadOnlyInput(ctx, dir, patch, maxStatus, "apply", "--numstat", "-z")
+	if err != nil {
+		return coded(proto.CodeInvalid, "the shelf is not a patch git can read: "+gitx.ErrorOutput(err))
+	}
+	for _, p := range numstatPaths(out) {
+		if err := plainTarget(dir, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // unmerged is the files of the checkout git holds as conflicted, named from
