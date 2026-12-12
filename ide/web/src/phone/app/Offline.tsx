@@ -28,7 +28,11 @@ export function Connecting() {
   );
 }
 
-export function Unreachable() {
+/**
+ * The machine cannot be reached. over: the page had connected, so this is a
+ * band above the screen it was on, which stays, rather than a page of its own.
+ */
+export function Unreachable({ over }: { over?: boolean }) {
   const app = useApp();
   const { conn } = useAppPick("conn");
   const trouble = useContext(RemoteContext)?.trouble;
@@ -37,9 +41,9 @@ export function Unreachable() {
   const trying = conn.status === "connecting";
   const [title, text] = unreachableText(app.machine, seen.current, trouble);
   return (
-    <div class="phone-page phone-lost" role="alert">
+    <div class={over ? "phone-lost is-over" : "phone-page phone-lost"} role="alert">
       <h2>{title}</h2>
-      <p class="muted">{text}</p>
+      <p class="muted">{over ? `${text} What is on screen is as it was when the connection dropped.` : text}</p>
       {trouble === "version" && (
         <Button variant="primary" onClick={() => location.reload()}>
           Reload

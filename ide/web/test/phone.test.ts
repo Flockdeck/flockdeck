@@ -125,6 +125,20 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
 });
 
+test("Send and Queue say why they are off: nothing typed, or no connection", { timeout: 20000 }, async (t) => {
+  const { root, host, app } = await phoneControls(t);
+  // No retry outlives the test.
+  t.after(() => app.transport.close());
+  const why = (label: string) => button(root, label).getAttribute("title");
+  assert.equal(why("Send"), "Type what to send");
+  assert.equal(why("Queue"), "Type what to queue");
+  await typeInto(root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!, "go on");
+  host.down = true;
+  host.disconnect();
+  await until(() => why("Send") === "Not connected");
+  assert.equal(why("Queue"), "Not connected");
+});
+
 test("what is typed while a prompt is being sent stays in the field once it has gone", { timeout: 20000 }, async (t) => {
   const sent: string[] = [];
   let release = () => {};
@@ -461,7 +475,10 @@ test("on the phone every row, tab, key and button is 44 px to the finger", () =>
   tall("src/phone/sessions/sessions.css", ".phone-row-side");
   tall("src/phone/sessions/sessions.css", ".phone-filter button");
   tall("src/phone/term/term.css", ".phone-keys button");
-  tall("src/phone/start/start.css", ".phone .check");
+  tall("src/phone/app/phone.css", ".phone .check");
+  tall("src/phone/app/phone.css", ".phone .switch");
+  // In the shell's styles, which every view has: a view's own come only with it.
+  for (const view of ["src/phone/start/start.css", "src/phone/more/more.css", "src/phone/review/review.css"]) assert.equal(ruleOf(view, ".phone .check"), "", view);
   tall("src/phone/review/review.css", ".phone-change > button");
   tall("src/phone/review/review.css", "button.phone-change");
   assert.match(readWebFile("src/phone/app/phone.css"), /--phone-tab-height: (4[4-9]|[5-9]\d)px/);

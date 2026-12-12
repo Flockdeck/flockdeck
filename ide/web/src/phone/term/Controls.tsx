@@ -213,11 +213,11 @@ export function Controls(p: {
             />
             {/* While Claude works, what is typed can wait for its prompt. */}
             {p.session.state === "working" && (
-              <Button disabled={!text.trim() || !online} onClick={() => void queuePrompt(app, p.session, text).then((ok) => ok && setText(""))}>
+              <Button disabledReason={!online ? "Not connected" : !text.trim() ? "Type what to queue" : undefined} onClick={() => void queuePrompt(app, p.session, text).then((ok) => ok && setText(""))}>
                 Queue
               </Button>
             )}
-            <Button submit variant="primary" disabled={!text || !online} busyLabel={sending ? "Sending..." : undefined}>
+            <Button submit variant="primary" disabledReason={!online ? "Not connected" : !text ? "Type what to send" : undefined} busyLabel={sending ? "Sending..." : undefined}>
               Send
             </Button>
           </form>

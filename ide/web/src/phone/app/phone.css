@@ -188,6 +188,35 @@
   background: var(--ed);
   text-align: center;
 }
+/* After a drop, a band above the screen it was on, which stays. */
+.phone .phone-lost.is-over {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--s-8);
+  padding: var(--s-8) var(--s-12);
+  border-bottom: 1px solid var(--ln);
+  text-align: left;
+}
+.phone-lost.is-over h2 {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fs-section);
+}
+.phone-lost.is-over p {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* Switches and boxes are targets too, in every view: the views' own styles
+   load with them, and Review's boxes come before Start's or More's. */
+.phone .switch,
+.phone .check {
+  min-height: var(--target-phone);
+  min-width: var(--target-phone);
+  align-items: center;
+}
 /* A confirmation sheet's buttons are the width of the sheet. */
 .phone .dialog-actions {
   flex-direction: column;
@@ -202,6 +231,9 @@
 /* The status that holds the button to a card that arrived. */
 .phone-asking {
   display: contents;
+}
+.phone-asking .btn {
+  margin: var(--s-6) var(--s-8) 0;
 }
 /* A phone on its side has little height: the status line moves into the
    header's row, and the tab bar keeps only a finger's height. */

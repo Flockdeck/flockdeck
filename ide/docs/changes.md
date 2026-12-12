@@ -507,6 +507,14 @@ Accessibility:
 
 Phone:
 
+- When the connection drops, the phone keeps the screen it was on, with a
+  band above it that says the machine cannot be reached and offers Retry.
+  It says when the connection is back.
+- "Claude is asking. Show the card" is above the keys, where the thumb is,
+  instead of at the top of the terminal.
+- Send and Queue say why they are off: nothing typed, or no connection.
+- The check boxes in Review are a finger's size even when Start and More
+  have not been opened yet.
 - With a session's cards answered, Next opens the session that has waited
   longest for an answer, with its cards.
 - What is typed to Claude, and a new session's first message, are kept on

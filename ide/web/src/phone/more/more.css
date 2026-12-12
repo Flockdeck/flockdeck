@@ -5,12 +5,6 @@
   align-items: stretch;
   gap: var(--s-8);
 }
-/* Switches and boxes are targets too. */
-.phone .switch,
-.phone .check {
-  min-height: var(--target-phone);
-  align-items: center;
-}
 .more {
   display: flex;
   flex-direction: column;
