@@ -154,6 +154,8 @@ export interface State {
   settingsPage: string;
   /** A shortcut is being recorded, so keys are not actions. */
   recording: boolean;
+  /** The session whose Queue prompt form is open, from its header, menu or Search. */
+  queueing?: string | undefined;
   /** Rises when folders may have changed on disk. */
   treeTick: number;
   pushRejected: string | undefined;

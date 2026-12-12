@@ -156,6 +156,8 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled, owner: true },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "What it did on its branch", run: () => app.open({ kind: "branchSummary", sessionId: s.id }) },
+    // Opens the form in the session's header, which a queued prompt is typed in.
+    { label: "Queue prompt...", run: () => (app.openSession(s.id), app.store.set({ queueing: s.id })), disabled, owner: true },
     { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
     { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
     { label: "Export transcript", run: () => void exportTranscript(app, s.projectId, s.conversationId), disabled, owner: true },

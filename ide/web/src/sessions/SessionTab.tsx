@@ -29,7 +29,8 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const menu = useMenu();
   const usage = headLine(useAppPick("usage", "conn", "projects", "projectId").usage?.sessions.find((x) => x.id === sessionId));
   const picker = useRef<HTMLInputElement>(null);
-  const [queueing, setQueueing] = useState(false);
+  const queueing = useAppPick("queueing").queueing === sessionId;
+  const setQueueing = (on: boolean) => app.store.set({ queueing: on ? sessionId : undefined });
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
