@@ -1,6 +1,8 @@
 package autostart
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +35,48 @@ func TestALaunchAgentStartsTheCommand(t *testing.T) {
 		}
 	}
 	removeAndCheck(t, agent)
+}
+
+// A LaunchAgent the user installed by hand under Flockdeck's name, such as
+// ide/build/darwin's, starts the host itself. Flockdeck leaves it as it is,
+// reads the setting as on, and says how to turn it off. One Flockdeck wrote is
+// still rewritten for a program that moved.
+func TestALaunchAgentTheUserInstalledIsLeftAlone(t *testing.T) {
+	agent := LaunchAgent(t.TempDir())
+	if err := agent.Add(Command{Program: "/Users/zoë/Downloads/A & B/flockdeck", Args: []string{"start"}}); err != nil {
+		t.Fatal(err)
+	}
+	moved := Command{Program: "/Applications/Flockdeck.app/Contents/MacOS/flockdeck-app", Args: []string{"--background"}}
+	if err := agent.Add(moved); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(agent.Path); err != nil || !strings.Contains(string(b), "flockdeck-app</string>") {
+		t.Fatalf("Flockdeck's own agent was not rewritten for the moved program: %v\n%s", err, b)
+	}
+
+	hand, err := os.ReadFile(filepath.Join("..", "..", "build", "darwin", "ai.flockdeck.host.plist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(agent.Path, hand, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := New(agent, InStateDir(t.TempDir()), moved)
+	if err := a.Started(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Set(true); err != nil {
+		t.Fatal(err)
+	}
+	if !on(t, a) {
+		t.Error("the hand-installed agent starts the host, but the setting reads as off")
+	}
+	if err := a.Set(false); !errors.Is(err, ErrAgentStarts) {
+		t.Errorf("turning it off = %v", err)
+	}
+	if b, err := os.ReadFile(agent.Path); err != nil || !bytes.Equal(b, hand) {
+		t.Errorf("the hand-installed agent was changed: %v\n%s", err, b)
+	}
 }
 
 // An XDG autostart entry runs the command with no terminal, each argument
