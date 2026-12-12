@@ -207,3 +207,23 @@ func TestAFailedSetIsUndoneWhenTheCallerGoesOrAFolderStays(t *testing.T) {
 		}
 	}
 }
+
+// A set's own folder is no repository. Asked of it, git's own refusal read
+// "not a git repository" on a helper's branch page; the answer names the
+// worktrees to open instead.
+func TestASetsFolderIsRefusedWithItsWorktreesNamed(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	set, err := NewWorktreeSet(ctx, root, []string{"api", "libs/shared"}, "login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "this folder holds a worktree of each of api and libs/shared: open one of them"
+	_, err = Status(ctx, "p", set)
+	if e, ok := err.(*proto.Error); !ok || e.Message != want {
+		t.Errorf("status: %v", err)
+	}
+	_, err = BranchSummary(ctx, set, filepath.Join(root, "api"), 10)
+	if e, ok := err.(*proto.Error); !ok || e.Message != want {
+		t.Errorf("branch summary: %v", err)
+	}
+}
