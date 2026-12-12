@@ -63,7 +63,7 @@ function actions(app: Controller): Row[] {
   add(label("toggleBookmark"), () => app.nav.toggleBookmark(), keys("toggleBookmark"));
   add(label("mnemonicBookmark"), () => app.askBookmarkMnemonic(), keys("mnemonicBookmark"));
   add(label("bookmarks"), () => app.store.set({ command: { chip: "Bookmarks" } }), keys("bookmarks"));
-  if (app.nav.store.get().bookmarks.length) add("Remove all bookmarks", () => app.nav.clearBookmarks());
+  if (app.nav.store.get().bookmarks.length) add("Delete all bookmarks", () => app.nav.clearBookmarks());
   add("TODO", () => (app.showDock("todo"), focusResultsSoon()));
   add("Bookmarks view", () => (app.showDock("bookmarks"), focusResultsSoon()));
   add(label("problems"), () => (app.showDock("problems"), focusResultsSoon()), keys("problems"));

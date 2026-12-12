@@ -95,9 +95,9 @@ test("a template added in Settings is kept on the host and comes before the edit
   await until(() => app.templates.store.get().mine.length === 1 && !!page.root.querySelector("table code"));
   await until(() => document.activeElement === button("New template"));
   // Removed, the focus goes back to New template, and the removal is said.
-  await settled(() => button("Remove").click());
+  await settled(() => button("Delete").click());
   await until(() => document.activeElement === button("New template"));
-  assert.equal(page.root.querySelector("[role=status]")!.textContent, "Removed iferr.");
+  assert.equal(page.root.querySelector("[role=status]")!.textContent, "Deleted iferr.");
   await settled(() => app.templates.save([{ abbr: "iferr", language: "go", body: "if err != nil {\n\tpanic(${1:err})\n}" }]));
   const { editor, type, tab } = await editorOf(t, app, "main.go");
   await settled(() => editor.dispatch({ selection: { anchor: 26 } }));

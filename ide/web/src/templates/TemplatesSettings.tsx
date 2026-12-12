@@ -40,7 +40,7 @@ export function TemplatesSettings() {
     void app.attempt(async () => {
       const t = mine[at]!;
       await app.templates.save(mine.filter((_, i) => i !== at));
-      setSaid(`Removed ${t.abbr}.`);
+      setSaid(`Deleted ${t.abbr}.`);
       refocus(at);
     });
   return (
@@ -73,8 +73,8 @@ export function TemplatesSettings() {
                   <OwnerButton small label={`Edit ${t.abbr}`} onClick={() => setEditing({ at: i, t })}>
                     Edit
                   </OwnerButton>
-                  <OwnerButton small variant="danger" label={`Remove ${t.abbr}`} onClick={() => remove(i)}>
-                    Remove
+                  <OwnerButton small variant="danger" label={`Delete ${t.abbr}`} onClick={() => remove(i)}>
+                    Delete
                   </OwnerButton>
                 </td>
               </tr>

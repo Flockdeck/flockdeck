@@ -100,7 +100,7 @@ export class Nav {
     if (!here) return this.#w.say("Put the caret on a line of a file to bookmark it.");
     const was = this.store.get().bookmarks;
     const bookmarks = toggled(was, here);
-    this.#set({ bookmarks, said: bookmarks.length > was.length ? `Bookmarked line ${here.line}.` : `Took the bookmark off line ${here.line}.` });
+    this.#set({ bookmarks, said: bookmarks.length > was.length ? `Bookmarked line ${here.line}.` : `Deleted the bookmark on line ${here.line}.` });
   }
 
   /** The caret's line and the mnemonic of its bookmark, if it has one; undefined off a file. */
