@@ -61,17 +61,19 @@ test("in a folder of repositories each merged worktree is removed from its own r
   assert.deepEqual(removed(host), [{ projectId: p.id, repo: "api", path: "/w/api-fix", deleteBranch: true }]);
 });
 
-test("a merge card offers to remove the worktree once its branch is merged", { timeout: 20000 }, async (t) => {
+test("a merge card offers to remove the worktree whenever its branch is merged, merged here or before", { timeout: 20000 }, async (t) => {
   const { host, app, p } = await project(t);
+  const has = (root: HTMLElement, label: string) => [...root.querySelectorAll("button")].some((b) => b.textContent === label);
+  host.merge = { ...host.merge, branch: "open" };
+  const open = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/w/open" })));
+  await until(() => open.root.textContent!.includes("Merge into main"));
+  assert.equal(has(open.root, "Remove worktree..."), false, "a branch with work to merge is kept");
+  open.unmount();
+
   host.merge = { ...host.merge, branch: "done" };
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/done" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
-  const has = (label: string) => [...view.root.querySelectorAll("button")].some((b) => b.textContent === label);
-  assert.equal(has("Remove worktree..."), false, "nothing to remove before the merge");
-  await settled(() => button(view.root, "Merge...").click());
-  await settled(() => button(view.root, "Merge").click());
-  await until(() => has("Remove worktree..."));
+  await until(() => has(view.root, "Remove worktree..."));
   await settled(() => button(view.root, "Remove worktree...").click());
   await settled(() => button(view.root, "Remove with branch").click());
   await until(() => removed(host).length === 1);
