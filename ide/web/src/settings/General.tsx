@@ -151,14 +151,12 @@ function StartAtSignIn() {
   );
 }
 
+/** The settings of the window and the computer that are not the editor's, the terminal's or the keys'. */
 export function General() {
   const app = useApp();
-  const { settings, screenReader } = useAppPick("settings", "conn", "projects", "projectId", "screenReader");
-  const [recording, setRecording] = useState<Shortcut>();
-  const t = settings.terminal;
+  const { settings } = useAppPick("settings", "conn", "projects", "projectId");
   const h = settings.history;
   const readOnly = app.readOnly;
-  const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
   // From what most people change to what few do.
   return (
     <div class="settings-rows">
@@ -181,82 +179,6 @@ export function General() {
           ))}
         </div>
       </div>
-
-      <h3>Editor</h3>
-      <Switch
-        label="Fold markers beside the line numbers"
-        checked={settings.editor.foldGutter}
-        disabledReason={app.whyReadOnly}
-        onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
-      />
-      <Switch
-        label="Sticky lines"
-        hint="The first lines of the blocks you scroll into stay at the top."
-        checked={settings.editor.stickyLines}
-        disabledReason={app.whyReadOnly}
-        onChange={(stickyLines) => void app.saveSettings({ editor: { ...settings.editor, stickyLines } })}
-      />
-      <Switch
-        label="Inlay hints"
-        hint="Types and parameter names from the language server, shown between the code."
-        checked={settings.editor.inlayHints}
-        disabledReason={app.whyReadOnly}
-        onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
-      />
-
-      <h3>Terminal</h3>
-      <Select
-        label="Font size"
-        value={String(t.fontSize)}
-        disabled={readOnly}
-        options={options([11, 12, 12.5, 13, 14, 15, 16, 17, 18])}
-        onInput={(v) => terminal({ fontSize: Number(v) })}
-      />
-      <Select
-        label="Cursor"
-        value={`${t.cursor}:${t.cursorBlink}`}
-        disabled={readOnly}
-        options={cursors}
-        onInput={(v) => {
-          const [cursor, blink] = v.split(":");
-          terminal({ cursor: cursor!, cursorBlink: blink === "true" });
-        }}
-      />
-      <Select
-        label="Scrollback"
-        hint="How many lines each terminal keeps to scroll back through."
-        value={String(t.scrollback)}
-        disabled={readOnly}
-        options={options([1000, 5000, 10000, 50000, 100000], (v) => `${v.toLocaleString()} lines`)}
-        onInput={(v) => terminal({ scrollback: Number(v) })}
-      />
-      <Switch
-        label="Screen reader mode"
-        hint={screenReaderHint}
-        checked={screenReader}
-        onChange={(on) => app.setScreenReader(on)}
-      />
-
-      <h3>Keyboard shortcuts</h3>
-      <p class="muted">{isMac() ? "JetBrains-style keys, as on a Mac. Windows and Linux keep their own." : "JetBrains-style keys, as on Windows and Linux. A Mac keeps its own."}</p>
-      <dl class="settings-keys">
-        {shortcutList.map((s) => (
-          <div key={s.id}>
-            <dt>{s.label}</dt>
-            <dd>
-              <kbd>{comboLabel(bindingOf(s.id, changedOn(settings)), isMac())}</kbd>
-              <OwnerButton small onClick={() => setRecording(s.id)}>
-                Change<span class="sr"> {s.label}</span>
-              </OwnerButton>
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {Object.keys(changedOn(settings)).length > 0 && !readOnly && (
-        <Button variant="link" onClick={() => void app.saveSettings(shortcutsPatch({}))}>
-          Restore default keys
-        </Button>
-      )}
 
       <h3>Layout</h3>
       <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. This device keeps the layout.</p>
@@ -296,8 +218,117 @@ export function General() {
         options={options([64, 256, 1024, 4096], (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
         onInput={(v) => void app.saveSettings({ history: { ...h, maxMB: Number(v) } })}
       />
+    </div>
+  );
+}
+
+/** How the editor shows code, the words the TODO view lists, and where the debugger is. */
+export function EditorSettings() {
+  const app = useApp();
+  const { settings } = useAppPick("settings", "conn");
+  return (
+    <div class="settings-rows">
+      <Switch
+        label="Fold markers beside the line numbers"
+        checked={settings.editor.foldGutter}
+        disabledReason={app.whyReadOnly}
+        onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
+      />
+      <Switch
+        label="Sticky lines"
+        hint="The first lines of the blocks you scroll into stay at the top."
+        checked={settings.editor.stickyLines}
+        disabledReason={app.whyReadOnly}
+        onChange={(stickyLines) => void app.saveSettings({ editor: { ...settings.editor, stickyLines } })}
+      />
+      <Switch
+        label="Inlay hints"
+        hint="Types and parameter names from the language server, shown between the code."
+        checked={settings.editor.inlayHints}
+        disabledReason={app.whyReadOnly}
+        onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
+      />
+
       <TodoSetting />
       <DebugSetting />
+    </div>
+  );
+}
+
+/** How terminals look, and screen reader mode, which each device has its own. */
+export function TerminalPage() {
+  const app = useApp();
+  const { settings, screenReader } = useAppPick("settings", "conn", "screenReader");
+  const t = settings.terminal;
+  const readOnly = app.readOnly;
+  const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
+  return (
+    <div class="settings-rows">
+      <Select
+        label="Font size"
+        value={String(t.fontSize)}
+        disabled={readOnly}
+        options={options([11, 12, 12.5, 13, 14, 15, 16, 17, 18])}
+        onInput={(v) => terminal({ fontSize: Number(v) })}
+      />
+      <Select
+        label="Cursor"
+        value={`${t.cursor}:${t.cursorBlink}`}
+        disabled={readOnly}
+        options={cursors}
+        onInput={(v) => {
+          const [cursor, blink] = v.split(":");
+          terminal({ cursor: cursor!, cursorBlink: blink === "true" });
+        }}
+      />
+      <Select
+        label="Scrollback"
+        hint="How many lines each terminal keeps to scroll back through."
+        value={String(t.scrollback)}
+        disabled={readOnly}
+        options={options([1000, 5000, 10000, 50000, 100000], (v) => `${v.toLocaleString()} lines`)}
+        onInput={(v) => terminal({ scrollback: Number(v) })}
+      />
+      <Switch
+        label="Screen reader mode"
+        hint={screenReaderHint}
+        checked={screenReader}
+        onChange={(on) => app.setScreenReader(on)}
+      />
+
+    </div>
+  );
+}
+
+/** The keyboard shortcuts, each changed by pressing the new keys. */
+export function KeysSettings() {
+  const app = useApp();
+  const { settings } = useAppPick("settings", "conn");
+  const [recording, setRecording] = useState<Shortcut>();
+  const readOnly = app.readOnly;
+  return (
+    <div class="settings-rows">
+      <h3>Keyboard shortcuts</h3>
+      <p class="muted">{isMac() ? "JetBrains-style keys, as on a Mac. Windows and Linux keep their own." : "JetBrains-style keys, as on Windows and Linux. A Mac keeps its own."}</p>
+      <dl class="settings-keys">
+        {shortcutList.map((s) => (
+          <div key={s.id}>
+            <dt>{s.label}</dt>
+            <dd>
+              <kbd>{comboLabel(bindingOf(s.id, changedOn(settings)), isMac())}</kbd>
+              <OwnerButton small onClick={() => setRecording(s.id)}>
+                Change<span class="sr"> {s.label}</span>
+              </OwnerButton>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {Object.keys(changedOn(settings)).length > 0 && !readOnly && (
+        <Button variant="link" onClick={() => void app.saveSettings(shortcutsPatch({}))}>
+          Restore default keys
+        </Button>
+      )}
+
       {recording && <Record id={recording} onClose={() => setRecording(undefined)} />}
     </div>
   );

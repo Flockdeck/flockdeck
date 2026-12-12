@@ -41,7 +41,8 @@ export function settingElement(root: HTMLElement, name: string): HTMLElement | u
   const own = (el: Element) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim().toLowerCase();
   const el = [...root.querySelectorAll<HTMLElement>("*")].find((x) => own(x) === want);
   // A field's label is inside the field, which holds its control too.
-  return el && (el.closest<HTMLElement>(".field") ?? el.closest<HTMLElement>("label, dt, h3") ?? el);
+  // A shortcut's name is a term of a row that holds its keys and Change.
+  return el && (el.closest<HTMLElement>(".field") ?? el.closest<HTMLElement>("dt")?.parentElement ?? el.closest<HTMLElement>("label, h3") ?? el);
 }
 
 // How long a setting found by Search is marked, in milliseconds.
@@ -79,6 +80,9 @@ function useSeek(body: { current: HTMLElement | null }, seek: { name: string; n:
     };
   }, [seek?.n]);
 }
+
+/** The most settings a page lists under it as found; the rest are counted. */
+export const shownMatches = 4;
 
 /** What a Watch device is told above the settings it can only read. */
 export const readOnlyText = (machine: string) => `You can see these settings for ${machine}. Only an Owner device can change them.`;
@@ -125,11 +129,20 @@ export function SettingsTab() {
           <nav class="settings-nav" aria-label="Settings">
             {found.map(({ id, matched }) => {
               const p = pages.find((x) => x.id === id)!;
+              const more = matched.length - shownMatches;
               return (
-                <button key={id} type="button" aria-current={id === current.id ? "page" : undefined} onClick={() => go(id, matched[0])}>
-                  {p.label}
-                  {matched.length > 0 && <span class="settings-matched">{matched.join(", ")}</span>}
-                </button>
+                <div key={id} class="settings-hit">
+                  <button type="button" aria-current={id === current.id ? "page" : undefined} onClick={() => go(id, matched[0])}>
+                    {p.label}
+                  </button>
+                  {/* Each setting found goes to its own row. */}
+                  {matched.slice(0, shownMatches).map((m) => (
+                    <button key={m} type="button" class="settings-matched" aria-label={`${m}, in ${p.label}`} onClick={() => go(id, m)}>
+                      {m}
+                    </button>
+                  ))}
+                  {more > 0 && <span class="settings-more muted">and {more} more</span>}
+                </div>
               );
             })}
             {found.length === 0 && <p class="muted settings-none">No settings match "{query.trim()}".</p>}

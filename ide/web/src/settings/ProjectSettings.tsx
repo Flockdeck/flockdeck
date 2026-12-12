@@ -1,6 +1,6 @@
 // This project: what the host keeps for the open project, apart from the
 // settings of the window and the computer.
-import { Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
+import { Button, Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { modelOptions } from "../sessions/model.ts";
@@ -10,7 +10,17 @@ export function ProjectSettings() {
   useAppPick("projects", "projectId", "conn");
   const project = app.project;
   const saving = useAction();
-  if (!project) return <Placeholder>Open a project to change its settings.</Placeholder>;
+  if (!project)
+    return (
+      <Placeholder>
+        <span>Open a project to change its settings.</span>
+        <div class="actions">
+          <Button small onClick={() => app.open({ kind: "projects" })}>
+            Open a project
+          </Button>
+        </div>
+      </Placeholder>
+    );
   const save = (call: () => Promise<unknown>) => void saving.run(call);
   return (
     <div class="settings-stack">

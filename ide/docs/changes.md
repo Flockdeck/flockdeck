@@ -10,6 +10,12 @@ Flockdeck/flockdeck.
 
 Sessions:
 
+- After installing Claude Code with its installer, Check again finds it
+  without restarting Flockdeck: the installer's folder, ~/.local/bin, is
+  looked in when Claude Code is not on the PATH Flockdeck started with.
+- A project with no sessions says what would stop the first one, such as
+  Claude Code not signed in, with Sign in and Check again, before New
+  session is pressed.
 - When starting a session would leave less than 1.5 GB of memory free,
   Flockdeck says how much is free and about how much a Claude Code
   session uses, measured from the sessions running, and starts it only
@@ -103,6 +109,15 @@ Settings:
   finds the project's reformat setting.
 - General and Live templates say they are kept for every project, and This
   project says it is kept for that project alone.
+- Settings has Editor, Terminal and Keys pages of their own, taken out of
+  General, which keeps Appearance, Layout, Startup, Sessions and Local
+  history.
+- Search in Settings finds a keyboard shortcut by its action, such as Go
+  to symbol, and opens Keys on its row. Each setting found is its own link
+  under its page, up to four, with how many more.
+- This project, with no project open, has Open a project.
+- Updates says why when the version cannot be read, with Try again, in
+  place of loading until the page is closed.
 
 Editor and terminal:
 

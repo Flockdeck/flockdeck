@@ -13,6 +13,7 @@ import { notGitText } from "../sessions/model.ts";
 import type { Repo } from "../../../proto/ts/proto.ts";
 import { GroupTab, MergedTab, panelDomId, TabHeading, TabRow, tabDomId } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
+import { ClaudeBlockerBanner } from "../claude/ClaudeBlocker.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
@@ -117,6 +118,8 @@ function NoSessions() {
       <span class="muted">Start Claude, resume an earlier conversation, or open a file.</span>
       {/* What the folder is decides what a new session can be given. */}
       {none && <span class="muted">{folderKindText(status, repos)}</span>}
+      {/* A first session would fail: what stops it, and its fix, come first. */}
+      {none && <ClaudeBlockerBanner />}
       <div class="actions">
         <OwnerButton
           variant="primary"

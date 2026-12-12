@@ -11,7 +11,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { claudeBlocker } from "../src/claude/blocker.ts";
 import { SignInHelp } from "../src/claude/SignIn.tsx";
 import { Stripe } from "../src/app/ToolWindow.tsx";
-import { folderKindText } from "../src/app/EditorArea.tsx";
+import { EditorArea, folderKindText } from "../src/app/EditorArea.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { modeHint, notGitText } from "../src/sessions/model.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
@@ -35,7 +35,7 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   const missing = claudeBlocker({ installed: false }, "box")!;
   assert.equal(missing.kind, "install");
   assert.equal(missing.title, "Claude Code isn't installed on box");
-  assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then restart Flockdeck\./);
+  assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
   const out = claudeBlocker({ installed: true, version: "2.1.300", signedIn: false }, "box")!;
   assert.equal(out.title, "Claude Code isn't signed in on box");
   assert.match(out.text, /Sign in here, or run claude auth login in a terminal on box\./);
@@ -101,6 +101,22 @@ test("the empty editor says what a new session gets in this folder", () => {
   assert.match(folderKindText({}, [{ path: "" }] as never), /its own branch and worktree/);
   assert.match(folderKindText("nogit", [{ path: "api" }, { path: "web" }] as never), /^This folder holds 2 repositories\./);
   assert.match(folderKindText("nogit", [{ path: "api" }] as never), /^This folder holds 1 repository\./);
+});
+
+test("a project with no sessions says what would stop the first one, with its fix, before New session is pressed", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.signedIn = false;
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await until(() => /No sessions in orchard/.test(view.root.textContent!));
+  await until(() => /Claude Code isn't signed in on build-01/.test(view.root.querySelector(".banner")?.textContent ?? ""));
+  assert.ok(button(view.root.querySelector<HTMLElement>(".banner")!, "Sign in"));
+  host.signedIn = true;
+  await settled(() => button(view.root.querySelector<HTMLElement>(".banner")!, "Check again").click());
+  await until(() => view.root.querySelector(".banner") === null);
 });
 
 test("New session needs only Start: the options are folded and say what is set, and each permission mode says what it does", { timeout: 20000 }, async (t) => {

@@ -10,8 +10,10 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { General, screenReaderHint } from "../src/settings/General.tsx";
+import { EditorSettings, General, KeysSettings, TerminalPage, screenReaderHint } from "../src/settings/General.tsx";
 import { ProjectSettings } from "../src/settings/ProjectSettings.tsx";
+import { Updates } from "../src/settings/Updates.tsx";
+import { button } from "./dom.ts";
 import { KeptBy, readOnlyText } from "../src/settings/Settings.tsx";
 import { pages } from "../src/settings/pages.tsx";
 import { fakeDesk } from "./fakedesk.ts";
@@ -52,7 +54,7 @@ test("a page of settings says whether they are this project's or every project's
   t.after(done);
   await settled(() => app.switchProject(p.id));
   assert.deepEqual(pages.filter((x) => x.keptBy === "project").map((x) => x.id), ["project"]);
-  assert.deepEqual(pages.filter((x) => x.allProjects).map((x) => x.id), ["general", "templates"]);
+  assert.deepEqual(pages.filter((x) => x.allProjects).map((x) => x.id), ["general", "editor", "terminal", "keys", "templates"]);
   const project = await mount(h(App.Provider, { value: app }, h(KeptBy, { keptBy: "project" })));
   t.after(() => project.unmount());
   assert.equal(words(project.root), `Kept for orchard on ${app.machine}, for every device. Other projects have their own.`);
@@ -72,7 +74,19 @@ test("General shows every word Search finds for it, has no row that cannot chang
   // A row with one value changes nothing.
   for (const gone of ["Theme", "Keymap", "Red Hat Mono"]) assert.ok(!text.includes(gone), gone);
   const headings = [...view.root.querySelectorAll("h3")].map((x) => x.textContent);
-  assert.deepEqual(headings, ["Appearance", "Editor", "Terminal", "Keyboard shortcuts", "Layout", "Startup", "Sessions", "Local history", "TODO", "Debugging"]);
+  assert.deepEqual(headings, ["Appearance", "Layout", "Startup", "Sessions", "Local history"]);
+});
+
+test("Editor, Terminal and Keys each show every word Search finds for them", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  for (const [id, Page] of [["editor", EditorSettings], ["terminal", TerminalPage], ["keys", KeysSettings]] as const) {
+    const view = await mount(h(App.Provider, { value: app }, h(Page, null)));
+    await settled();
+    const text = words(view.root);
+    for (const term of pages.find((p) => p.id === id)!.settings) assert.ok(text.includes(term), `Search finds "${term}" but ${id} does not show it`);
+    await view.unmount();
+  }
 });
 
 test("This project shows every word Search finds for it, and its switches say what they do", async (t) => {
@@ -94,7 +108,7 @@ test("screen reader mode is this device's own: a Watch device turns it on, it is
   const watcher = deskController(createClient(host.connect), storage);
   t.after(() => watcher.dispose());
   await until(() => watcher.state.conn.status === "connected");
-  const view = await mount(h(App.Provider, { value: watcher }, h(General, null)));
+  const view = await mount(h(App.Provider, { value: watcher }, h(TerminalPage, null)));
   t.after(() => view.unmount());
   await until(() => !!switchNamed(view.root, "Screen reader mode"));
   const reader = () => switchNamed(view.root, "Screen reader mode")!;
@@ -112,4 +126,28 @@ test("screen reader mode is this device's own: a Watch device turns it on, it is
   const third = deskController(createClient(host.connect), storage);
   t.after(() => third.dispose());
   assert.equal(third.state.screenReader, false);
+});
+
+test("This project with no project open offers to open one", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  app.store.set({ projectId: undefined });
+  const view = await mount(h(App.Provider, { value: app }, h(ProjectSettings, null)));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent!, /Open a project to change its settings\./);
+  await settled(() => button(view.root, "Open a project").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "projects")));
+});
+
+test("Updates that cannot be read say why, with Try again, in place of loading for ever", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.failing.add("host.updateStatus");
+  const view = await mount(h(App.Provider, { value: app }, h(Updates, null)));
+  t.after(() => view.unmount());
+  await until(() => /Could not read the version and updates/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /The machine is busy/);
+  host.failing.delete("host.updateStatus");
+  await settled(() => button(view.root, "Try again").click());
+  await until(() => /Check for updates/.test(view.root.textContent!));
 });

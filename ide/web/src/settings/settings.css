@@ -7,8 +7,8 @@
 .settings-nav {
   flex: 1; display: flex; flex-direction: column; overflow: auto; padding: var(--s-8) 0;
 }
-.settings-nav button { display: flex; flex-direction: column; align-items: flex-start; }
-.settings-matched { color: var(--mu); font-size: var(--fs-2); }
+.settings-hit { display: flex; flex-direction: column; }
+.settings-more { margin: 0 var(--s-8); padding: var(--s-2) var(--s-8) var(--s-2) var(--s-20); font-size: var(--fs-2); }
 .settings-none { margin: var(--s-4) var(--s-16); }
 .settings-nav button {
   min-height: var(--h-row); margin: 0 var(--s-8); padding: var(--s-4) var(--s-8); border: 0; border-radius: var(--r);
@@ -16,6 +16,7 @@
 }
 .settings-nav button:hover { background: var(--hov); }
 .settings-nav button[aria-current="page"] { background: var(--sel); }
+.settings-nav button.settings-matched { padding-left: var(--s-20); color: var(--mu); font-size: var(--fs-2); }
 .settings-body { flex: 1; min-width: 0; overflow: auto; padding: var(--s-16) var(--s-28) var(--s-28); }
 .settings-body > * { max-width: var(--w-page); }
 .settings-body h2 { font-size: var(--fs-title); }
