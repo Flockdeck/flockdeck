@@ -1,5 +1,6 @@
 // Editor groups and their tabs, as plain values. At most three groups.
 import type { PaneId } from "../dock/model.ts";
+import type { LSPLocation } from "../../../proto/ts/proto.ts";
 
 export type Tab =
   | { kind: "file"; path: string; checkout: string; line?: number; col?: number }
@@ -28,6 +29,8 @@ export type Tab =
   /** The file at a branch or commit beside the working copy. No ref until one is picked. */
   | { kind: "compareRef"; path: string; checkout: string; ref?: string }
   | { kind: "fileAt"; path: string; checkout: string; ref: string }
+  /** A file outside the project that a language server pointed to, by its absolute path, read only. */
+  | { kind: "external"; path: string; line?: number; col?: number }
   /** The files of the working tree that differ from a branch or commit. No ref until one is picked. */
   | { kind: "compareTree"; checkout: string; ref?: string }
   /** The commits each of two branches has that the other does not. No branch until one is picked. */
@@ -100,12 +103,24 @@ export function tabId(t: Tab): string {
       return `${t.kind}:${t.sessionId}`;
     case "pane":
       return `${t.kind}:${t.pane}`;
+    case "external":
+      return `${t.kind}:${t.path}`;
     default:
       return t.kind;
   }
 }
 
 export const activeTab = (g: Group): Tab | undefined => g.tabs[g.active];
+
+/** The name of a file outside the project, whose path may have either slash. */
+export const externalName = (path: string) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+
+/** The tab that shows a place a language server named: the file, or one outside the project, read only. */
+export function locationTab(at: Pick<LSPLocation, "path" | "external" | "range">, checkout: string): Tab {
+  const line = at.range.start.line + 1;
+  const col = at.range.start.character + 1;
+  return at.external ? { kind: "external", path: at.path, line, col } : { kind: "file", path: at.path, checkout, line, col };
+}
 
 /** The file a tab holds open to change: a file's, a conflict's, or the left of a file comparison. */
 export const heldFile = (t: Tab): { path: string; checkout: string } | undefined =>

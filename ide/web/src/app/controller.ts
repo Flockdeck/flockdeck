@@ -86,6 +86,9 @@ export type DialogSpec =
   | { kind: "newScratch" }
   | { kind: "help" };
 
+/** How many closed tabs Reopen closed tab keeps. */
+const closedKept = 10;
+
 export interface Cursor {
   line: number;
   col: number;
@@ -144,7 +147,8 @@ export interface State {
   runsUnreadable: string | undefined;
   lastRun: LastRun | undefined;
   /** query: what the search starts with, such as the selected text; mask: the files it reads, if not the kept mask. */
-  command: { chip: string; find?: boolean; query?: string; mask?: string } | undefined;
+  /** Search, open. find opens Find in terminal, on the terminal term when given. */
+  command: { chip: string; find?: boolean; term?: string; query?: string; mask?: string } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
   /** The notes of the release the host runs, once read; offered says the notice after an update is showing. */
@@ -706,6 +710,8 @@ export class Controller {
     this.#desk?.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.repoReads.forget();
+    // Closed tabs were the other project's.
+    this.#closed = [];
     this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
     return this.#watchProject();
@@ -1136,6 +1142,7 @@ export class Controller {
   }
 
   open(tab: Tab): void {
+    this.#closed = this.#closed.filter((t) => tabId(t) !== tabId(tab));
     // Its pane, wherever it is, shows the search it was opened with.
     if (tab.kind === "replace") this.store.set({ replaceSearch: tab });
     // Settings, Worktrees, Run configurations and Replace in files moved out of the editor open where they are.
@@ -1348,10 +1355,25 @@ export class Controller {
     return at && this.#heldOnlyBy(this.state.layout.groups[at.group]!.tabs[at.index]!);
   }
 
+  /** The tabs closed last in this project, newest first, that Reopen closed tab brings back. */
+  #closed: Tab[] = [];
+
+  closedTabs(): readonly Tab[] {
+    return this.#closed;
+  }
+
+  /** Opens a closed tab again, the one closed last unless told which. */
+  reopenClosed(tab: Tab | undefined = this.#closed[0]): void {
+    if (!tab) return this.say("No closed tab to reopen.");
+    this.open(tab);
+  }
+
   #shut(id: string): void {
     const at = find(this.state.layout, id);
     if (!at) return;
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
+    // The sign-in tab goes with its terminal, which closes with it.
+    if (tab.kind !== "signin") this.#closed = [tab, ...this.#closed.filter((t) => tabId(t) !== id)].slice(0, closedKept);
     const held = this.#heldOnlyBy(tab);
     if (held) this.buffers.forget(held);
     dropClipboard(id);
@@ -1710,6 +1732,13 @@ export class Controller {
   /** Opens a shell in the dock and returns its id, or nothing if it did not open. */
   openShell(): Promise<string | undefined> {
     return this.#shells.open();
+  }
+
+  /** Asks for a shell's new name, and gives it. */
+  askRenameShell(id: string): void {
+    const t = this.state.dockTerms.find((x) => x.id === id);
+    if (!t || this.readOnly) return;
+    this.store.set({ dialog: { kind: "rename", title: `Rename ${t.title}`, value: t.title, run: (name) => this.#shells.rename(id, name) } });
   }
 
   closeShell(id: string): Promise<void> {

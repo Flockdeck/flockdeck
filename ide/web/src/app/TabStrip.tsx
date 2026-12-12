@@ -7,7 +7,7 @@ import { fileItems } from "../files/fileMenu.ts";
 import type { Controller } from "./controller.ts";
 import { isMac, useApp, useAppPick } from "./ctx.ts";
 import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
-import { groupsAllowed, isPinned, moveToGroup, tabId, tabsToClose, type Tab } from "./layout.ts";
+import { externalName, groupsAllowed, isPinned, moveToGroup, tabId, tabsToClose, type Tab } from "./layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf, dirOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
@@ -48,6 +48,8 @@ export function tabTitle(app: Controller, tab: Tab): TabTitle {
       return { title: `${visible(baseOf(tab.path))} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "fileAt":
       return { title: `${visible(baseOf(tab.path))} at ${shortId(tab.ref)}` };
+    case "external":
+      return { title: visible(externalName(tab.path)) };
     case "compareTree":
       return { title: `Uncommitted changes vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "compareBranches":
@@ -134,6 +136,12 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
   ];
 }
 
+/** Reopen closed tab, naming the tab it brings back. */
+export function reopenItem(app: Controller): MenuItem {
+  const last = app.closedTabs()[0];
+  return { label: "Reopen closed tab", hint: last && tabTitle(app, last).title, disabled: !last, run: () => app.reopenClosed() };
+}
+
 /** Closing, pinning and splitting a tab, in its menu and in Search. */
 export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[]): MenuItem[] {
   const id = tabId(tab);
@@ -154,6 +162,7 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
     closeItem("Close all", "all"),
     closeItem("Close tabs to the right", "right"),
     closeItem("Close unmodified tabs", "unmodified"),
+    reopenItem(app),
     { label: pinned ? "Unpin tab" : "Pin tab", separated: true, run: () => app.pinTab(id, !pinned) },
     {
       label: "Split right",

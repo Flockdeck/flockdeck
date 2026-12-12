@@ -12,7 +12,8 @@ import { compare, refLabel, type AtRef, type Side } from "../src/compare/model.t
 import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { branchOptions, fileHistoryItems } from "../src/gitlog/model.ts";
 import { fileKey } from "../src/files/buffers.ts";
-import type { Tab } from "../src/app/layout.ts";
+import { locationTab, type Tab } from "../src/app/layout.ts";
+import { ExternalTab } from "../src/editor/ExternalTab.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
@@ -161,4 +162,26 @@ test("a file's log shows the file as a commit had it, read only, under its name 
   assert.equal(content.textContent, "long ago");
   assert.equal(content.getAttribute("aria-label"), "a.ts at commit 22222222");
   assert.match(text(), /It was named old\.ts then\./);
+});
+
+test("a definition outside the project opens read only at its line, and a file no server named is refused", { timeout: 20000 }, async (t) => {
+  const range = { start: { line: 2, character: 5 }, end: { line: 2, character: 12 } };
+  assert.deepEqual(locationTab({ path: "src/a.ts", external: false, range }, "/w"), { kind: "file", path: "src/a.ts", checkout: "/w", line: 3, col: 6 });
+  const tab = locationTab({ path: "C:\\Go\\src\\fmt\\print.go", external: true, range }, "/w");
+  assert.deepEqual(tab, { kind: "external", path: "C:\\Go\\src\\fmt\\print.go", line: 3, col: 6 });
+  assert.ok(tab.kind === "external");
+
+  const { host, app } = await setup(t);
+  host.external.set(tab.path, "package fmt\n\nfunc Println() {}\n");
+  const view = await mount(h(App.Provider, { value: app }, h(ExternalTab, { tab })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-content"));
+  assert.match(view.root.textContent!, /C:\\Go\\src\\fmt\\print\.go, outside the project, read only\./);
+  assert.equal(view.root.querySelector(".cm-content")!.getAttribute("aria-label"), "print.go");
+  assert.equal(view.root.querySelector(".cm-content")!.getAttribute("aria-readonly"), "true");
+
+  const refused = await mount(h(App.Provider, { value: app }, h(ExternalTab, { tab: { kind: "external", path: "/etc/passwd" } })));
+  t.after(() => refused.unmount());
+  await until(() => refused.root.textContent!.includes("Cannot show passwd"));
+  assert.match(refused.root.textContent!, /Only a file a language server pointed to can be shown/);
 });

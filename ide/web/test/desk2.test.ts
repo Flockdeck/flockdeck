@@ -16,6 +16,8 @@ import { addNotice } from "../src/notify/recent.ts";
 import { pathsIn } from "../src/term/links.ts";
 import { fileOpener, findFile } from "../src/term/files.ts";
 import { NotificationsDialog } from "../src/notify/Notifications.tsx";
+import { reopenItem } from "../src/app/TabStrip.tsx";
+import { CommandBox } from "../src/search/CommandBox.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -156,4 +158,27 @@ test("Ctrl+click on a project file's path in a terminal opens it at its line", {
   await settled(() => go());
   const tab = app.activeTab();
   assert.ok(tab?.kind === "file" && tab.path === "src/b.ts" && tab.line === 1 && tab.col === 2);
+});
+
+test("Reopen closed tab brings back the tab closed last, and Search lists the closed tabs even with none open", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  assert.equal(reopenItem(app).disabled, true, "nothing closed yet");
+  await settled(() => app.openFile("a.ts"));
+  await settled(() => app.openFile("src/b.ts"));
+  await settled(() => app.close(app.activeTabId()!));
+  await settled(() => app.close(app.activeTabId()!));
+  assert.equal(app.activeTab(), undefined);
+  assert.equal(reopenItem(app).hint, "a.ts", "the menu names the tab it brings back");
+
+  app.store.set({ command: { chip: "Actions", query: "Reopen" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".command-row").length > 0);
+  const labels = [...view.root.querySelectorAll(".command-row")].map((r) => r.children[1]!.textContent);
+  assert.deepEqual(labels, ["Reopen a.ts", "Reopen b.ts"]);
+
+  await settled(() => reopenItem(app).run());
+  const tab = app.activeTab();
+  assert.ok(tab?.kind === "file" && tab.path === "a.ts");
+  assert.equal(reopenItem(app).hint, "b.ts", "a tab reopened leaves the list");
 });

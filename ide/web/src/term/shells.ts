@@ -7,7 +7,7 @@ import { termSize } from "../sessions/model.ts";
 /** What the dock's shells need from the window. */
 export interface ShellsWindow {
   readonly store: Store<Pick<State, "projectId" | "checkout" | "dockTerms" | "dockActive" | "signinTerm">>;
-  readonly transport: Pick<Transport, "call">;
+  readonly transport: Pick<Transport, "call" | "on">;
   readOnly(): boolean;
   attempt(action: () => Promise<unknown>): Promise<boolean>;
   /** Tells the terminal views that this terminal is closed. */
@@ -19,6 +19,17 @@ export class Shells {
 
   constructor(w: ShellsWindow) {
     this.#w = w;
+    // A shell renamed in any window has the name in every window's tab.
+    w.transport.on("term.renamed", (t) => this.#named(t));
+  }
+
+  #named(t: { id: string; title: string }): void {
+    this.#w.store.set((s) => (s.dockTerms.some((x) => x.id === t.id) ? { dockTerms: s.dockTerms.map((x) => (x.id === t.id ? { ...x, title: t.title } : x)) } : {}));
+  }
+
+  /** Names a shell. The host keeps the name while the shell runs; a refusal is thrown, for the dialog to show. */
+  async rename(id: string, title: string): Promise<void> {
+    this.#named(await this.#w.transport.call("term.rename", { id, title }));
   }
 
   /** Lists the project's shells. "" is the shells opened with no project. */

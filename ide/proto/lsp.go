@@ -139,6 +139,17 @@ type LSPLocations struct {
 	Truncated bool          `json:"truncated"`
 }
 
+// LSPExternalParams names a file outside the project that a language server
+// pointed to, by its absolute path as the location gave it.
+type LSPExternalParams struct {
+	Path string `json:"path"`
+}
+
+// LSPExternalFile is the text of a file outside the project, to show read only.
+type LSPExternalFile struct {
+	Text string `json:"text"`
+}
+
 // LSPRangeParams asks about a stretch of a synced file.
 type LSPRangeParams struct {
 	PathParams

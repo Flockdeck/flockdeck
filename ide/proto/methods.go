@@ -54,6 +54,7 @@ var Methods = []Method{
 	watch("term.attach", IDParams{}, TermAttachResult{}),
 	owner("term.input", TermInputParams{}, Empty{}),
 	owner("term.resize", TermResizeParams{}, Empty{}),
+	owner("term.rename", TermRenameParams{}, Terminal{}),
 	owner("term.close", IDParams{}, Empty{}),
 
 	watch("runs.list", ProjectParams{}, RunList{}),
@@ -183,6 +184,7 @@ var Methods = []Method{
 	owner("lsp.close", PathParams{}, Empty{}),
 	owner("lsp.hover", LSPPositionParams{}, LSPHover{}),
 	owner("lsp.definition", LSPPositionParams{}, LSPLocations{}),
+	owner("lsp.external", LSPExternalParams{}, LSPExternalFile{}),
 	owner("lsp.references", LSPPositionParams{}, LSPLocations{}),
 	owner("lsp.implementation", LSPPositionParams{}, LSPLocations{}),
 	owner("lsp.typeDefinition", LSPPositionParams{}, LSPLocations{}),
@@ -291,6 +293,7 @@ var Events = []Event{
 	{"lsp.diagnostics", LSPFileDiagnostics{}},
 	{"check.changed", CheckRun{}},
 	{"term.resized", TermResized{}},
+	{"term.renamed", Terminal{}},
 	{"review.changed", CheckoutParams{}},
 	{"runs.changed", ProjectParams{}},
 	{"debug.state", DebugState{}},

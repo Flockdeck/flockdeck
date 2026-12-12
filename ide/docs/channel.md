@@ -280,6 +280,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
 | `term.input` | Owner | |
 | `term.resize` | Owner | `by` names the window. The window that typed last sizes the terminal; the host keeps its name as `sizedBy` and sends `term.resized` to every window, and the others fit that size without sending one |
+| `term.rename` | Owner | Names a terminal of a project: one line of at most 60 characters, trimmed. The host keeps the name while the terminal runs and sends `term.renamed`, the terminal, to every window |
 | `term.close` | Owner | |
 | `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands or `env` values, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
 | `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Optional `envFile`, a path in the checkout, and `env`, at most 100 variables, each a name a shell can set and one line of value of at most 4000 bytes. Every change sends `runs.changed` with the project |
@@ -403,6 +404,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `lsp.close` | Owner | |
 | `lsp.hover` | Owner | |
 | `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.external` | Owner | Reads a file outside the project, only one a language server named as a location; text up to 5 MB, else `too_large` or `invalid` |
 | `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.implementation` | Owner | Where the interface, method or type at a place is implemented, at most 200 places; `unavailable` from a server that cannot say |
 | `lsp.typeDefinition` | Owner | Where the type of what is at a place is defined |

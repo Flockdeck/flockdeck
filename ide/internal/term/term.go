@@ -246,8 +246,24 @@ func (t *Term) AttachBudget(budget Budget) (*Reader, int, error) {
 	return t.out.attach(budget)
 }
 
+// Rename gives the terminal the title clients show for it. The host keeps it
+// in memory, as long as the terminal: a shell does not outlive the host.
+func (t *Term) Rename(title string) proto.Terminal {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.title = title
+	return t.info()
+}
+
+// name is the terminal's title, for its messages.
+func (t *Term) name() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.title
+}
+
 func (t *Term) gone() error {
-	return &proto.Error{Code: proto.CodeNotFound, Message: "the process in " + t.title + " has ended"}
+	return &proto.Error{Code: proto.CodeNotFound, Message: "the process in " + t.name() + " has ended"}
 }
 
 // Print shows text in the terminal as if the process wrote it; nothing is
@@ -282,7 +298,7 @@ func (t *Term) Input(p []byte) error {
 	t.inMu.Lock()
 	defer t.inMu.Unlock()
 	if len(t.queued)+len(p) > maxInput {
-		return &proto.Error{Code: proto.CodeTooLarge, Message: t.title + " has stopped accepting input"}
+		return &proto.Error{Code: proto.CodeTooLarge, Message: t.name() + " has stopped accepting input"}
 	}
 	t.queued = append(t.queued, p...)
 	if !t.writing {

@@ -43,6 +43,7 @@ export function Dock() {
               onMenu={(e) =>
                 menu.open(e, [
                   { label: "Close shell", run: () => close(t.id) },
+                  { label: "Rename shell...", owner: true, disabled: !!app.whyReadOnly, run: () => app.askRenameShell(t.id) },
                   { label: "Close other shells", disabled: dockTerms.length < 2, run: () => closeOthers(t.id) },
                   { label: "New shell", owner: true, disabled: !!app.whyReadOnly, run: () => void app.openShell() },
                 ])
