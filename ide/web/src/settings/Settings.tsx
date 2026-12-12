@@ -2,6 +2,7 @@
 import { useState } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { pages } from "./pages.tsx";
+import { Banner } from "../controls/index.ts";
 import "./settings.css";
 
 /** The pages that have what query names, in their name or a setting's, with the settings it names. */
@@ -13,6 +14,18 @@ export function findSettings(query: string): { id: string; matched: string[] }[]
     return matched.length || p.label.toLowerCase().includes(q) ? [{ id: p.id, matched }] : [];
   });
 }
+
+/** Above a page: whose settings these are, and, on a device that cannot change them, why. */
+export function KeptBy({ keptBy }: { keptBy: "host" | "device" }) {
+  const app = useApp();
+  useAppPick("conn");
+  if (keptBy === "device") return <p class="muted settings-kept">Kept on this device. Each device has its own.</p>;
+  if (!app.watchOnly) return null;
+  return <Banner tone="info" title={readOnlyText(app.machine)} />;
+}
+
+/** What a Watch device is told above the settings it can only read. */
+export const readOnlyText = (machine: string) => `You can see these settings for ${machine}. Only an Owner device can change them.`;
 
 export function SettingsTab() {
   const app = useApp();
@@ -61,6 +74,7 @@ export function SettingsTab() {
         </div>
         <div class="settings-body">
           <h2 class="sr">{current.label}</h2>
+          <KeptBy keptBy={current.keptBy} />
           <Page key={current.id} />
         </div>
       </div>

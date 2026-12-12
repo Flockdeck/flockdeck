@@ -9,7 +9,7 @@ export const defaults: Settings = {
   shortcuts: {},
   macShortcuts: {},
   updateCheck: true,
-  terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
+  terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true },
   history: { keepDays: 30, maxMB: 256 },
   editor: { foldGutter: true, inlayHints: false, stickyLines: true },
   todo: ["TODO", "FIXME", "HACK", "XXX"],
@@ -347,7 +347,6 @@ export function accountRows(s: RemoteState): [string, string][] {
   return [
     ["Account", a.email || "No email address"],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
-    ["Linked", plural(a.desktops, "desktop")],
   ];
 }
 

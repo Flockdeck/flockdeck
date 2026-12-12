@@ -307,13 +307,13 @@ const desktopFullText = "This desktop has the most devices it can pair. Remove o
 export const landingText = "Use Flockdeck on your desktop from this device. Pair the two once, then open your desktop here.";
 
 /** What the page says with no desktop paired: where the code to scan is. */
-export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Remote and account > Pair a device, with this device's camera.";
+export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Devices > Pair a device, with this device's camera.";
 
 /** What Other ways to pair says: when a link or email is the way. */
 export const otherWaysText = "Paste the link that Pair a device or flockdeck remote pair makes on your desktop, or have a link emailed to you if the desktop allows pairing by email.";
 
 /** What the page says once a desktop is paired: how to add another. */
-export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Remote and account > Pair a device.";
+export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Devices > Pair a device.";
 
 function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");

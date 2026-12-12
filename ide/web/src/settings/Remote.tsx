@@ -8,7 +8,6 @@ import { Banner, Button, Input, Placeholder, Switch, ErrorText } from "../contro
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
-import { Devices } from "../devices/Devices.tsx";
 import { QRCode } from "../devices/QRCode.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
 import { Desktops, JoinCodeRow } from "./Desktops.tsx";
@@ -56,7 +55,6 @@ export function Remote() {
   const failed = action.error;
   const busy = !!action.busy;
   const [asking, setAsking] = useState<"off" | "relay">();
-  const [pairing, setPairing] = useState(false);
   const [loads, setLoads] = useState(0);
 
   const take = (s: RemoteState) => {
@@ -127,8 +125,11 @@ export function Remote() {
           <div>
             <p>Scan to open on your phone</p>
             <p class="muted">
-              Or open <code>{state.clientOrigin}</code> there. This only opens the page: to pair the phone, press Pair below and scan the one-time code it shows.
+              Or open <code>{state.clientOrigin}</code> there. This only opens the page: to pair the phone, press Pair a device under Devices and scan the one-time code it shows.
             </p>
+            <Button small onClick={() => app.store.set({ settingsPage: "devices" })}>
+              Go to Devices
+            </Button>
           </div>
         </div>
       )}
@@ -157,16 +158,6 @@ export function Remote() {
           </div>
         </div>
       )}
-      <Input label="Relay" value={relay} onInput={setRelay} disabled={readOnly || !state.local} />
-      <p class="muted">{state.local ? "If you change it, every device has to pair again." : `Only ${app.machine} itself can change it.`}</p>
-      {state.local && relay.trim() !== state.relay && (
-        <div class="settings-actions">
-          <Button onClick={() => setAsking("relay")}>Change relay...</Button>
-          <Button variant="link" onClick={() => setRelay(state.relay)}>
-            Keep {state.relay}
-          </Button>
-        </div>
-      )}
       <JoinCodeRow state={state} />
       {code.enter && (
         <>
@@ -175,11 +166,6 @@ export function Remote() {
           <p class="muted">Used when you turn remote access on, if this desktop has no account yet. A join code adds it to the account that made the code.</p>
         </>
       )}
-      <Row label="Pair a device">
-        <Button disabledReason={state.enabled ? undefined : "Turn remote access on first"} onClick={() => setPairing(true)}>
-          Pair
-        </Button>
-      </Row>
 
       <h3>Account</h3>
       {state.accountError && (
@@ -205,6 +191,23 @@ export function Remote() {
         </>
       )}
 
+      <h3>Relay</h3>
+      <Input
+        label="Relay"
+        hint={state.local ? "The server that connects your devices to this desktop. Change it only for a relay you host yourself: every device then pairs again." : `Only ${app.machine} itself can change it.`}
+        value={relay}
+        onInput={setRelay}
+        disabled={readOnly || !state.local}
+      />
+      {state.local && relay.trim() !== state.relay && (
+        <div class="settings-actions">
+          <Button onClick={() => setAsking("relay")}>Change relay...</Button>
+          <Button variant="link" onClick={() => setRelay(state.relay)}>
+            Keep {state.relay}
+          </Button>
+        </div>
+      )}
+
       {asking === "off" && (
         <RemoteConfirm title="Turn remote access off?" action="Turn off" variant="primary-danger" onConfirm={() => (setAsking(undefined), set(false))} onCancel={() => setAsking(undefined)}>
           <p>All remote devices disconnect.</p>
@@ -216,7 +219,6 @@ export function Remote() {
           <p>Every device has to pair again.</p>
         </RemoteConfirm>
       )}
-      {pairing && <Devices onClose={() => setPairing(false)} />}
     </div>
   );
 }

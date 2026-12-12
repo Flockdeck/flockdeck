@@ -14,7 +14,6 @@ export function ProjectSettings() {
   const save = (call: () => Promise<unknown>) => void saving.run(call);
   return (
     <div class="settings-stack">
-      {app.whyReadOnly && <p class="muted">{app.whyReadOnly}.</p>}
       <p class="muted">Kept for {project.name} on {app.machine}, for every device.</p>
       <Select
         label="Model for new sessions"
@@ -25,17 +24,25 @@ export function ProjectSettings() {
       />
       <Switch
         label="Ask before a session starts a helper"
+        hint="Off, a manager session starts its helpers without asking you first."
         checked={!project.spawnUnasked}
         disabledReason={app.whyReadOnly}
         onChange={(ask) => save(async () => app.replaceProject(await app.transport.call("team.setSpawnAsk", { projectId: project.id, ask })))}
       />
       <Switch
         label="Reformat files with the language server when they are saved"
+        hint="Only files whose language has a language server running."
         checked={!!project.formatOnSave}
         disabledReason={app.whyReadOnly}
         onChange={(on) => save(async () => app.replaceProject(await app.transport.call("projects.setFormatOnSave", { projectId: project.id, on })))}
       />
-      <Switch label="Run the latest tests again when a file is saved" checked={!!project.rerunOnSave} disabledReason={app.whyReadOnly} onChange={(on) => void app.tests.setRerunOnSave(on)} />
+      <Switch
+        label="Run the latest tests again when a file is saved"
+        hint="The tests you ran last, in the Tests view."
+        checked={!!project.rerunOnSave}
+        disabledReason={app.whyReadOnly}
+        onChange={(on) => void app.tests.setRerunOnSave(on)}
+      />
       {saving.error && <ErrorText>{saving.error}</ErrorText>}
     </div>
   );

@@ -277,6 +277,52 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 	return v, s.config.SetValue(key, s.withUnknown(v))
 }
 
+// removed is each setting this version took out, by its path in the stored
+// settings. It is dropped from the file, unlike a setting this version does
+// not know, which a newer version may have written.
+var removed = [][]string{
+	// v1.0.14: screen reader mode is each device's own, kept by the window.
+	{"terminal", "screenReader"},
+}
+
+// Tidy drops the removed settings from config, and writes nothing when it
+// holds none. The host runs it once as it starts.
+func (s *Store) Tidy() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var stored map[string]any
+	if err := s.config.Value(key, &stored); err != nil || stored == nil {
+		return nil
+	}
+	if !dropRemoved(stored) {
+		return nil
+	}
+	return s.config.SetValue(key, stored)
+}
+
+// dropRemoved takes the removed settings out of stored, and reports whether
+// it held any.
+func dropRemoved(stored map[string]any) bool {
+	dropped := false
+	for _, path := range removed {
+		at := stored
+		for _, k := range path[:len(path)-1] {
+			next, ok := at[k].(map[string]any)
+			if !ok {
+				at = nil
+				break
+			}
+			at = next
+		}
+		last := path[len(path)-1]
+		if _, ok := at[last]; ok && at != nil {
+			delete(at, last)
+			dropped = true
+		}
+	}
+	return dropped
+}
+
 // withUnknown is v with what the file holds that this version does not know,
 // so that a newer version's settings outlive a change made here: settings it
 // has no field for, and shortcuts for actions it does not have, unless their
@@ -296,13 +342,18 @@ func (s *Store) withUnknown(v proto.Settings) map[string]any {
 		}
 	}
 	for k, val := range stored {
-		if _, ok := out[k]; !ok {
+		if _, ok := out[k]; !ok && !isRemoved(k) {
 			out[k] = val
 		}
 	}
 	out["shortcuts"] = withUnknownActions(v.Shortcuts, stored["shortcuts"])
 	out["macShortcuts"] = withUnknownActions(v.MacShortcuts, stored["macShortcuts"])
 	return out
+}
+
+// isRemoved reports whether k is a top-level setting this version took out.
+func isRemoved(k string) bool {
+	return slices.ContainsFunc(removed, func(path []string) bool { return len(path) == 1 && path[0] == k })
 }
 
 // withUnknownActions is mine with the shortcuts of raw for actions this
@@ -331,6 +382,8 @@ func withUnknownActions(mine map[string]string, raw json.RawMessage) map[string]
 // Register answers the settings methods.
 func Register(srv *api.Server, config Config) *Store {
 	s := New(config)
+	// A failure leaves the old keys, which nothing reads, for the next start.
+	_ = s.Tidy()
 	srv.Handle("settings.get", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Settings, error) {
 		return s.Get()
 	}))

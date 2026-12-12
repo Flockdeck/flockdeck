@@ -44,6 +44,9 @@ import { isScratch, ScratchCheckout } from "../scratch/model.ts";
 import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, sameCheckout, severalRepos, type GitFile } from "../repos/repos.ts";
 
 /** The panes that were tool windows, which the stripe shows and hides. */
+
+/** Where this device keeps its screen reader mode for terminals. */
+const screenReaderKey = "flockdeck.screenReader";
 export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
 /** What the Problems pane shows. */
 export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookmarks";
@@ -148,6 +151,8 @@ export interface State {
   /** What this window answered, by request id. */
   answers: Record<string, Answered>;
   notify: NotifySettings;
+  /** Terminals read as lines by a screen reader: this device's choice, as a screen reader is. */
+  screenReader: boolean;
   cursor: Cursor | undefined;
   /** Undefined from a host without usage. */
   usage: Usage | undefined;
@@ -252,7 +257,7 @@ export class Controller {
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
       dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
-      requests: [], answers: {}, notify: readSettings(storage),
+      requests: [], answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
@@ -660,6 +665,13 @@ export class Controller {
   /** Sends a device's decision. What came of it arrives with the request. */
   answer(id: string, mine: Answered, extra?: { reason?: string; choice?: string }): Promise<void> {
     return this.#requests.answer(id, mine, extra);
+  }
+
+  /** Turns terminals' screen reader mode on or off on this device. */
+  setScreenReader(on: boolean): void {
+    if (on) this.storage.setItem(screenReaderKey, "on");
+    else this.storage.removeItem(screenReaderKey);
+    this.store.set({ screenReader: on });
   }
 
   setNotify(patch: Partial<NotifySettings>): void {

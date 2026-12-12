@@ -250,6 +250,15 @@
   color: #ffffff;
 }
 
+/* A switch with a line under it on what it does, set in under the label. */
+.switch-field {
+  display: flex;
+  flex-direction: column;
+}
+.switch-field > .hint {
+  margin-left: calc(28px + var(--s-8));
+  font-size: 12px;
+}
 .switch,
 .check {
   display: inline-flex;

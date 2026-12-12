@@ -73,16 +73,6 @@ const cursors = ["block", "bar", "underline"].flatMap((c) => {
   ];
 });
 
-/** A setting that has only one value. */
-function Fixed(p: { label: string; value: string }) {
-  return (
-    <div class="field">
-      <span class="field-label">{p.label}</span>
-      <span>{p.value}</span>
-    </div>
-  );
-}
-
 function TodoSetting() {
   const app = useApp();
   const { settings } = useAppPick("settings", "conn");
@@ -94,7 +84,7 @@ function TodoSetting() {
     <>
       <h3>TODO</h3>
       <p class="muted">The TODO view lists comments with these words, matched as whole words in this letter case.</p>
-      <Input label="Words" value={text} disabled={app.readOnly} onInput={setText} />
+      <Input label="TODO words" value={text} disabled={app.readOnly} onInput={setText} />
       <div class="actions">
         <OwnerButton disabledReason={!changed ? "Nothing changed" : todoWords(text).length === 0 ? "Type at least one word" : undefined} onClick={() => void app.saveSettings({ todo: todoWords(text) })}>
           Save words
@@ -162,18 +152,16 @@ function StartAtSignIn() {
 
 export function General() {
   const app = useApp();
-  const { settings } = useAppPick("settings", "conn", "projects", "projectId");
+  const { settings, screenReader } = useAppPick("settings", "conn", "projects", "projectId", "screenReader");
   const [recording, setRecording] = useState<Shortcut>();
   const t = settings.terminal;
   const h = settings.history;
   const readOnly = app.readOnly;
   const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
+  // From what most people change to what few do.
   return (
     <div class="settings-rows">
-      {app.whyReadOnly && <p class="muted">{app.whyReadOnly}.</p>}
-      <StartAtSignIn />
       <h3>Appearance</h3>
-      <Fixed label="Theme" value="Dark" />
       <div class="field">
         <span class="field-label">Accent</span>
         <div class="swatches" role="group" aria-label="Accent">
@@ -193,15 +181,63 @@ export function General() {
         </div>
       </div>
 
-      <h3>Layout</h3>
-      <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. This device keeps the layout.</p>
-      <div>
-        <Button onClick={() => app.resetLayout()}>Reset layout</Button>
-      </div>
+      <h3>Editor</h3>
+      <Switch
+        label="Fold markers beside the line numbers"
+        checked={settings.editor.foldGutter}
+        disabledReason={app.whyReadOnly}
+        onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
+      />
+      <Switch
+        label="Sticky lines"
+        hint="The first lines of the blocks you scroll into stay at the top."
+        checked={settings.editor.stickyLines}
+        disabledReason={app.whyReadOnly}
+        onChange={(stickyLines) => void app.saveSettings({ editor: { ...settings.editor, stickyLines } })}
+      />
+      <Switch
+        label="Inlay hints"
+        hint="Types and parameter names from the language server, shown between the code."
+        checked={settings.editor.inlayHints}
+        disabledReason={app.whyReadOnly}
+        onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
+      />
 
-      <h3>Keys</h3>
-      <Fixed label="Keymap" value="JetBrains style" />
-      <p class="muted">{isMac() ? "These are the keys on a Mac. Windows and Linux keep their own." : "These are the keys on Windows and Linux. A Mac keeps its own."}</p>
+      <h3>Terminal</h3>
+      <Select
+        label="Font size"
+        value={String(t.fontSize)}
+        disabled={readOnly}
+        options={options([11, 12, 12.5, 13, 14, 15, 16, 17, 18])}
+        onInput={(v) => terminal({ fontSize: Number(v) })}
+      />
+      <Select
+        label="Cursor"
+        value={`${t.cursor}:${t.cursorBlink}`}
+        disabled={readOnly}
+        options={cursors}
+        onInput={(v) => {
+          const [cursor, blink] = v.split(":");
+          terminal({ cursor: cursor!, cursorBlink: blink === "true" });
+        }}
+      />
+      <Select
+        label="Scrollback"
+        hint="How many lines each terminal keeps to scroll back through."
+        value={String(t.scrollback)}
+        disabled={readOnly}
+        options={options([1000, 5000, 10000, 50000, 100000], (v) => `${v.toLocaleString()} lines`)}
+        onInput={(v) => terminal({ scrollback: Number(v) })}
+      />
+      <Switch
+        label="Screen reader mode"
+        hint={screenReaderHint}
+        checked={screenReader}
+        onChange={(on) => app.setScreenReader(on)}
+      />
+
+      <h3>Keyboard shortcuts</h3>
+      <p class="muted">{isMac() ? "JetBrains-style keys, as on a Mac. Windows and Linux keep their own." : "JetBrains-style keys, as on Windows and Linux. A Mac keeps its own."}</p>
       <dl class="settings-keys">
         {shortcutList.map((s) => (
           <div key={s.id}>
@@ -221,53 +257,13 @@ export function General() {
         </Button>
       )}
 
-      <h3>Editor</h3>
-      <Switch
-        label="Fold markers beside the line numbers"
-        checked={settings.editor.foldGutter}
-        disabledReason={app.whyReadOnly}
-        onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
-      />
-      <Switch
-        label="Sticky lines: the first lines of the blocks you scroll into stay at the top"
-        checked={settings.editor.stickyLines}
-        disabledReason={app.whyReadOnly}
-        onChange={(stickyLines) => void app.saveSettings({ editor: { ...settings.editor, stickyLines } })}
-      />
-      <Switch
-        label="Inlay hints: types and parameter names from the language server"
-        checked={settings.editor.inlayHints}
-        disabledReason={app.whyReadOnly}
-        onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
-      />
+      <h3>Layout</h3>
+      <p class="muted">Drag a pane by its head to the left, right or bottom, or into the editor, or use Move to in its Options menu. This device keeps the layout.</p>
+      <div>
+        <Button onClick={() => app.resetLayout()}>Reset layout</Button>
+      </div>
 
-      <h3>Terminal</h3>
-      <Fixed label="Font" value="Red Hat Mono" />
-      <Select
-        label="Font size"
-        value={String(t.fontSize)}
-        disabled={readOnly}
-        options={options([11, 12, 12.5, 13, 14, 15, 16, 17, 18])}
-        onInput={(v) => terminal({ fontSize: Number(v) })}
-      />
-      <Select
-        label="Scrollback"
-        value={String(t.scrollback)}
-        disabled={readOnly}
-        options={options([1000, 5000, 10000, 50000, 100000], (v) => `${v.toLocaleString()} lines`)}
-        onInput={(v) => terminal({ scrollback: Number(v) })}
-      />
-      <Select
-        label="Cursor"
-        value={`${t.cursor}:${t.cursorBlink}`}
-        disabled={readOnly}
-        options={cursors}
-        onInput={(v) => {
-          const [cursor, blink] = v.split(":");
-          terminal({ cursor: cursor!, cursorBlink: blink === "true" });
-        }}
-      />
-      <Switch label="Screen reader mode" checked={t.screenReader} disabledReason={app.whyReadOnly} onChange={(screenReader) => terminal({ screenReader })} />
+      <StartAtSignIn />
 
       <h3>Local history</h3>
       <p class="muted">Earlier versions of the text files in your projects, kept on this computer. Open one from a file's tab menu or the file tree.</p>
@@ -280,6 +276,7 @@ export function General() {
       />
       <Select
         label="Space for versions"
+        hint="The oldest versions go first once they take more than this."
         value={String(h.maxMB)}
         disabled={readOnly}
         options={options([64, 256, 1024, 4096], (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
@@ -291,3 +288,6 @@ export function General() {
     </div>
   );
 }
+
+/** What screen reader mode does, and that each device has its own. */
+export const screenReaderHint = "Terminals give a screen reader their text as lines it can read. Kept on this device, so each device has its own.";

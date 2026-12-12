@@ -426,7 +426,7 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => none.unmount());
   await until(() => none.root.textContent!.includes(scanToPairText));
-  assert.match(scanToPairText, /scan the code shown in Flockdeck on your desktop, under Settings > Remote and account/);
+  assert.match(scanToPairText, /scan the code shown in Flockdeck on your desktop, under Settings > Devices/);
   const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => two.unmount());
   await until(() => !!two.root.textContent?.includes("One of these desktops needs you"));
@@ -447,7 +447,7 @@ test("the remote page with no link says what it is for, how to pair from Setting
       tunnels: () => Promise.reject(new Error("offline")),
     }) as unknown as Remote;
   const words = (root: HTMLElement) => root.textContent!.replace(/\s+/g, " ");
-  const route = "Settings > Remote and account > Pair a device";
+  const route = "Settings > Devices > Pair a device";
 
   const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined) }));
   t.after(() => none.unmount());
