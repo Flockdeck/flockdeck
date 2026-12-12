@@ -93,6 +93,15 @@ Helpers and worktrees:
   Finished off. Tapping the
   notification with nothing waiting opens the helper that has just finished
   on its branch, or the team when several have.
+- In a project folder that holds several repositories, a session can give
+  a helper one branch in several of them by naming each in the spawn
+  tool's repos. The helper works in a worktree set: a folder beside the
+  project folder with each repository's worktree at its own path, so paths
+  read as they do in the project folder. Its result names each commit and
+  file by its repository. The Team page has Review for each repository's
+  branch, and the phone has Branch and merge for each. Each branch is
+  reviewed and merged on its own, and removing the last of the set's
+  worktrees removes its folder.
 
 Running and testing:
 

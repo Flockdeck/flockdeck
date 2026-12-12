@@ -9,7 +9,7 @@ import { StateDot, ToolHeader } from "../app/bits.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
-import { nodeLine, tree, type Node } from "./model.ts";
+import { nodeLine, tree, worktreeName, type Node } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
@@ -187,12 +187,19 @@ export function TeamTab() {
               <Button small disabledReason={withResults.open ? undefined : "The session has ended"} onClick={() => app.openSession(withResults.id)}>
                 Open session
               </Button>
-              {/* A helper in a worktree of its own: its branch is its work, to review and merge. */}
-              {withResults.checkout !== "" && (
+              {/* A helper in a worktree of its own: its branch is its work, to review and merge. In a
+                  worktree set each repository's branch is reviewed and merged on its own. */}
+              {withResults.checkout !== "" && withResults.worktrees.length === 0 && (
                 <Button small onClick={() => app.showReview(withResults.checkout)}>
                   Review branch
                 </Button>
               )}
+              {withResults.checkout !== "" &&
+                withResults.worktrees.map((w) => (
+                  <Button small key={w} onClick={() => app.showReview(w)}>
+                    Review {worktreeName(withResults.checkout, w)}
+                  </Button>
+                ))}
             </div>
             <Results key={withResults.id} node={withResults} />
           </>

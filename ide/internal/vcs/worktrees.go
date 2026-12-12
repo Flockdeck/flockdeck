@@ -438,7 +438,15 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 			return proto.Empty{}, err
 		}
 		defer changed(named(p.RepoParams))
+		// A set's folder goes with the last of its worktrees.
+		set := ""
+		if top, err := root(proto.RepoParams{ProjectID: p.ProjectID}); err == nil {
+			set = SetHolding(top, p.Path)
+		}
 		branch, gone, err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch)
+		if set != "" && (err == nil || branch != "") {
+			removeEmpty(set, filepath.Clean(p.Path))
+		}
 		if err == nil && branch != "" {
 			record(ctx, "delete branch", branch+" at "+gone.Commit+" in "+dir)
 		}

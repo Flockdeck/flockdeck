@@ -72,9 +72,9 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   };
   const branchOf = screen?.kind === "branch" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // In the session's project, whose branch its merge card merges into.
-  const showBranch = (sessionId: string) => {
+  const showBranch = (sessionId: string, worktree?: string) => {
     const s = app.state.sessions?.find((x) => x.id === sessionId);
-    const show = () => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId } });
+    const show = () => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId, ...(worktree && { worktree }) } });
     if (s && app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
     else show();
   };
@@ -190,16 +190,17 @@ export function PhoneShell({ fromPush }: PhoneProps) {
         file={file && <File key={`${file.checkout ?? ""}\n${file.path}`} path={file.path} checkout={file.checkout} line={file.line} onOpenFile={openFile} />}
       />
     );
-  else if (branchOf)
+  else if (branchOf) {
+    const at = (screen?.kind === "branch" && screen.worktree) || branchOf.checkout;
     body = (
       <div class="phone-page">
-        <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
+        <BranchSummaryView projectId={branchOf.projectId} checkout={at} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
         <EditedFiles session={branchOf} level={2} />
         {/* A session in a worktree of its own merges from here, as from Review. */}
-        {branchOf.checkout !== "" && branchOf.projectId === projectId && <MergeCard checkout={branchOf.checkout} />}
+        {at !== "" && branchOf.projectId === projectId && <MergeCard checkout={at} />}
       </div>
     );
-  else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
+  } else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} />;

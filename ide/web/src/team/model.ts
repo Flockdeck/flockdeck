@@ -21,6 +21,8 @@ export interface Node {
   files: number;
   /** The folder it works in, whose branch is its work; "" for the project folder. */
   checkout: string;
+  /** A helper in a worktree set: the worktree of each repository, in its checkout. */
+  worktrees: string[];
 }
 
 /**
@@ -31,7 +33,7 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
   const mine = new Map(sessions.filter((s) => s.projectId === projectId).map((s) => [s.id, s]));
   const all = new Map<string, { parent: string; node: Omit<Node, "depth" | "unread"> }>();
   for (const s of mine.values()) {
-    all.set(s.id, { parent: s.parentId ?? "", node: { id: s.id, name: s.name, roleId: s.roleId, state: s.state, finished: false, open: true, ...seen(s) } });
+    all.set(s.id, { parent: s.parentId ?? "", node: { id: s.id, name: s.name, roleId: s.roleId, state: s.state, finished: false, open: true, worktrees: [], ...seen(s) } });
   }
   for (const h of helpers) {
     const s = mine.get(h.sessionId);
@@ -39,7 +41,7 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
     const state = !s ? "exited" : h.state === "unknown" ? "unknown" : s.state;
     all.set(h.sessionId, {
       parent: h.parentId,
-      node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s, ...(s ? { ...seen(s), ...(state === "unknown" && { doing: undefined }) } : { files: 0, checkout: "" }) },
+      node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s, worktrees: h.worktrees ?? [], ...(s ? { ...seen(s), ...(state === "unknown" && { doing: undefined }) } : { files: 0, checkout: "" }) },
     });
   }
   const children = new Map<string, string[]>();
@@ -60,6 +62,10 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
 
 /** What a node shows of its session as it is now. */
 const seen = (s: Session) => ({ doing: s.state === "exited" ? undefined : stateLine(s), files: s.filesTouched?.length ?? 0, checkout: s.checkout ?? "" });
+
+/** A set's worktree named by its repository: its path in the set's folder. */
+export const worktreeName = (checkout: string, worktree: string): string =>
+  (worktree.startsWith(checkout) ? worktree.slice(checkout.length).replace(/^[\\/]/, "") : worktree).replaceAll("\\", "/");
 
 export function nodeLine(n: Node, role: string | undefined): string {
   const state = n.finished && n.state === "exited" ? "finished" : (n.doing ?? n.state);

@@ -1,0 +1,57 @@
+package files
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// A worktree set is one new branch made in several repositories of a project
+// folder, for a helper whose task spans them: a folder beside the project
+// folder holding a linked worktree of each repository at the repository's own
+// path, so that "api/main.go" names the same file in the set as in the
+// project folder.
+
+// SetMembers is the repositories, as paths in the project folder root, whose
+// worktrees the folder dir holds when dir is a worktree set of root, and nil
+// when it is not one. A set is beside root, is in no repository, and holds
+// only linked worktrees, each of root's repository at the same path; a folder
+// that also holds a repository or another worktree is not one. It is read
+// without git.
+func SetMembers(root, dir string) []string {
+	root, dir = filepath.Clean(root), filepath.Clean(dir)
+	if !filepath.IsAbs(dir) || !SameDir(filepath.Dir(dir), filepath.Dir(root)) || SameDir(dir, root) {
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		return nil
+	}
+	members := LinkedWorktrees(dir)
+	for _, rel := range members {
+		if !worktreeOf(filepath.Join(dir, filepath.FromSlash(rel)), filepath.Join(root, filepath.FromSlash(rel))) {
+			return nil
+		}
+	}
+	return members
+}
+
+// worktreeOf says whether the folder tree is a linked worktree of the
+// repository at repo, as its .git file says: git writes there the folder it
+// keeps for the worktree, inside the repository's .git/worktrees.
+func worktreeOf(tree, repo string) bool {
+	data, err := os.ReadFile(filepath.Join(tree, ".git"))
+	if err != nil {
+		return false
+	}
+	line, _, _ := strings.Cut(string(data), "\n")
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir: ")
+	if !ok || !filepath.IsAbs(gitdir) {
+		return false
+	}
+	kept := filepath.Dir(filepath.Clean(gitdir))
+	if filepath.Base(kept) != "worktrees" {
+		return false
+	}
+	own, err := os.Lstat(filepath.Join(repo, ".git"))
+	return err == nil && own.IsDir() && SameDir(filepath.Dir(kept), filepath.Join(repo, ".git"))
+}
