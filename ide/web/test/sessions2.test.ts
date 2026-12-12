@@ -33,13 +33,13 @@ test("a pinned session is listed first on the desk and the phone, and every devi
   const phone = () => [...view.root.querySelectorAll(".phone-row b")].map((r) => r.textContent);
   await until(() => desk().length === 2);
   assert.deepEqual(desk(), ["Docs", "Login"]);
-  const pin = sessionMenu(app, app.state.sessions!.find((s) => s.id === later.id)!).find((m) => m.label === "Pin to top")!;
+  const pin = sessionMenu(app, app.state.sessions!.find((s) => s.id === later.id)!).find((m) => m.label === "Pin session to top")!;
   await settled(() => pin.run());
   await until(() => desk()[0] === "Login (pinned)");
   assert.deepEqual(desk(), ["Login (pinned)", "Docs"]);
   assert.equal(phone()[0], "Login (pinned)");
   assert.deepEqual(host.calls.filter((c) => c.method === "sessions.pin").map((c) => c.params), [{ id: later.id, pinned: true }]);
-  const unpin = sessionMenu(app, app.state.sessions!.find((s) => s.id === later.id)!).find((m) => m.label === "Unpin")!;
+  const unpin = sessionMenu(app, app.state.sessions!.find((s) => s.id === later.id)!).find((m) => m.label === "Unpin session")!;
   await settled(() => unpin.run());
   await until(() => desk()[1] === "Login");
 });

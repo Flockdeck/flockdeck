@@ -182,6 +182,11 @@ test("Search has a command for each move, and Reset layout", { timeout: 20000 },
   assert.ok((await actionRows(app, "reset layout")).some((r) => r.endsWith("Reset layout")));
 });
 
+test("Search opens every tool window that has a key, and Go to symbol", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  for (const name of ["Worktrees", "Team", "Structure", "Go to symbol"]) assert.ok((await actionRows(app, name)).some((r) => r.includes(name)), name);
+});
+
 /** The rows Search lists among its actions for query. */
 async function actionRows(app: Controller, query: string): Promise<string[]> {
   app.store.set({ command: { chip: "Actions" } });

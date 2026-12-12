@@ -10,7 +10,7 @@ Flockdeck/flockdeck.
 
 Sessions:
 
-- Pin a session from its menu (Pin to top) to list it first in Sessions and
+- Pin a session from its menu (Pin session to top) to list it first in Sessions and
   on the phone's list. Pins are shown on every device and kept across
   restarts.
 - Next session and Previous session go through every open session in the

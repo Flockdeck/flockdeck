@@ -151,10 +151,12 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
   const exited = s.state === "exited";
   return [
     { label: "Rename...", run: () => rename(app, s), disabled, owner: true },
-    { label: s.pinned ? "Unpin" : "Pin to top", run: () => pin(app, s), disabled, owner: true },
+    // "session", as a session tab's menu also has Pin tab.
+    { label: s.pinned ? "Unpin session" : "Pin session to top", run: () => pin(app, s), disabled, owner: true },
     { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled, owner: true },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "What it did on its branch", run: () => app.open({ kind: "branchSummary", sessionId: s.id }) },
+    { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
     { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
     { label: "Export transcript", run: () => void exportTranscript(app, s.projectId, s.conversationId), disabled, owner: true },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
