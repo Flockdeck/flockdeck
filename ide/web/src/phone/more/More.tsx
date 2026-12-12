@@ -52,7 +52,7 @@ export function More() {
             {d.pending && owner && (
               <div class="more-pad">
                 <Button variant="danger" onClick={() => ask({ kind: "revoke", device: d })}>
-                  Revoke
+                  Revoke...
                 </Button>
               </div>
             )}

@@ -142,7 +142,7 @@ export function ClaudeSettings() {
                     Replace
                   </OwnerButton>
                   <OwnerButton small variant="danger" onClick={() => remove(k)}>
-                    Remove
+                    Remove...
                   </OwnerButton>
                 </td>
               </tr>

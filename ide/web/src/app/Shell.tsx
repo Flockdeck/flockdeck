@@ -80,15 +80,15 @@ function Toolbar() {
       const hint = p.id === projectId ? "current" : n ? plural(n, "session") : undefined;
       return { label: p.name, hint, run: () => app.switchProject(p.id) };
     }),
-    { label: "Open folder...", run: () => app.open({ kind: "projects" }), separated: true },
-    { label: "Team and roles...", run: () => app.open({ kind: "team" }) },
-    { label: "Claude and API keys...", run: () => app.openSettings("claude") },
+    { label: "Projects", run: () => app.open({ kind: "projects" }), separated: true },
+    { label: "Team and roles", run: () => app.open({ kind: "team" }) },
+    { label: "Claude and API keys", run: () => app.openSettings("claude") },
   ];
   const branchMenu = () =>
     branch !== undefined
       ? [
           { label: `${app.project?.name} (project folder)`, run: () => app.setCheckout("") },
-          { label: "Worktrees...", run: () => app.open({ kind: "trees" }) },
+          { label: "Worktrees", run: () => app.open({ kind: "trees" }) },
           // Other checkouts are the ones sessions work in. It never runs git checkout.
           ...[...new Set((app.state.sessions ?? []).filter((s) => s.projectId === projectId && s.checkout && s.checkout !== project?.root).map((s) => s.checkout))].map(
             (path) => ({ label: checkoutName({ checkout: path }), run: () => app.setCheckout(path) }),

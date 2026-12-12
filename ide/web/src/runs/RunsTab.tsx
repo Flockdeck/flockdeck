@@ -56,7 +56,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
           </Button>
           {p.run.id && (
             <Button variant="danger" onClick={remove}>
-              Delete
+              Delete...
             </Button>
           )}
           <Button onClick={p.done}>Cancel</Button>

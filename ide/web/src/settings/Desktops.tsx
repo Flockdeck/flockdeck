@@ -103,7 +103,7 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
                 disabled={app.readOnly || busy}
                 onClick={() => setAsking(d)}
               >
-                Remove
+                Remove...
               </Button>
             </li>
           ))}

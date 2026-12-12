@@ -208,14 +208,14 @@ export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a:
           disabledReason={byEmail && remote ? ownerAtComputer : undefined}
           onClick={() => onAsk({ kind: d.role === "owner" ? "lower" : "owner", device: d })}
         >
-          {d.role === "owner" ? "Make Watch" : byEmail ? compareThenOwner : "Make Owner"}
+          {d.role === "owner" ? "Make Watch..." : byEmail ? `${compareThenOwner}...` : "Make Owner..."}
         </Button>
       )}
       <Button small onClick={() => onAsk({ kind: "rename", device: d, name: deviceName(d) })}>
-        Rename
+        Rename...
       </Button>
       <Button small variant="danger" onClick={() => onAsk({ kind: "revoke", device: d })}>
-        Revoke
+        Revoke...
       </Button>
     </>
   );

@@ -165,13 +165,13 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
       </dl>
       <div class="actions">
         <OwnerButton onClick={() => rename(app, s)}>
-          Rename
+          Rename...
         </OwnerButton>
         <OwnerButton onClick={() => restart(app, s)}>
           {s.state === "exited" ? "Resume" : "Restart"}
         </OwnerButton>
         <OwnerButton variant="danger" disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
-          End session
+          End session...
         </OwnerButton>
       </div>
       <p class="muted">

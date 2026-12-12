@@ -31,7 +31,7 @@ async function treesPage(t: { after: (f: () => unknown) => void }) {
 
 test("removing a worktree from its row's button gives the focus to the next control, not the page", { timeout: 20000 }, async (t) => {
   const { view, row, dialog } = await treesPage(t);
-  const remove = button(row("moves")!, "Remove");
+  const remove = button(row("moves")!, "Remove...");
   remove.focus();
   await settled(() => remove.click());
   await until(() => !!dialog());
@@ -45,7 +45,7 @@ test("removing a worktree from its row's button gives the focus to the next cont
 test("removing a worktree and making one, from its button or Enter in the name, say so when done", { timeout: 20000 }, async (t) => {
   const { app, view, row, dialog } = await treesPage(t);
   const said = () => (app.state.toast as { text?: string } | undefined)?.text ?? "";
-  await settled(() => button(row("moves")!, "Remove").click());
+  await settled(() => button(row("moves")!, "Remove...").click());
   await until(() => !!dialog());
   await settled(() => button(dialog()!, "Remove with branch").click());
   await until(() => said() === "Removed moves and its branch moves.");

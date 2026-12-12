@@ -74,7 +74,7 @@ export function AuditLog() {
                 <td class="table-actions">
                   {owner && revocable(e, devices, deviceName) && (
                     <Button small onClick={() => setAsked({ kind: "revoke", device: revocable(e, devices, deviceName)! })}>
-                      Revoke
+                      Revoke...
                     </Button>
                   )}
                 </td>

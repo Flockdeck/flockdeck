@@ -177,7 +177,7 @@ export function ProjectsTab() {
               </td>
               <td class="table-actions">
                 <OwnerButton small label={`Rename ${x.name}`} onClick={() => rename(x.id, x.name)}>
-                  Rename
+                  Rename...
                 </OwnerButton>
                 <OwnerButton
                   small

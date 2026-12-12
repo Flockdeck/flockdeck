@@ -227,23 +227,23 @@ test("the phone renames, pins and ends a session as the desktop does, and a watc
     return { host, app, root: view.root, labels };
   };
   const { host, app, root } = await screen("owner");
-  await settled(() => button(root, "Rename").click());
+  await settled(() => button(root, "Rename...").click());
   const named = app.state.dialog;
   assert.equal(named?.kind, "rename");
   await (named?.kind === "rename" && named.run("Planting"));
   assert.equal(host.sessions[0]!.name, "Planting");
   await settled(() => button(root, "Pin to top").click());
   await until(() => !!host.sessions[0]!.pinned);
-  await settled(() => button(root, "End session").click());
+  await settled(() => button(root, "End session...").click());
   const ending = app.state.dialog;
   assert.ok(ending?.kind === "confirm" && /^End "/.test(ending.title), "End asks first");
   assert.equal(host.sessions.length, 1);
   await ending.run();
   assert.equal(host.sessions.length, 0);
 
-  assert.ok(!(await screen("owner", "exited")).labels().includes("End session"), "an exited session has nothing to end");
+  assert.ok(!(await screen("owner", "exited")).labels().includes("End session..."), "an exited session has nothing to end");
   const watching = (await screen("watch")).labels();
-  assert.ok(!watching.includes("Rename") && !watching.includes("Pin to top") && !watching.includes("End session"), `a watching phone offers ${watching.join(", ")}`);
+  assert.ok(!watching.includes("Rename...") && !watching.includes("Pin to top") && !watching.includes("End session..."), `a watching phone offers ${watching.join(", ")}`);
 });
 
 test("said text is followed by Enter, and cannot end its own paste", () => {

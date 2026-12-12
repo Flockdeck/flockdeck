@@ -50,14 +50,14 @@ export function PhoneTerminal(p: { session: Session }) {
         </OwnerButton>
       )}
       <OwnerButton variant="link" onClick={() => rename(app, p.session)}>
-        Rename
+        Rename...
       </OwnerButton>
       <OwnerButton variant="link" onClick={() => pin(app, p.session)}>
         {p.session.pinned ? "Unpin" : "Pin to top"}
       </OwnerButton>
       {!whyNoEnd(p.session) && (
         <OwnerButton variant="link" onClick={() => end(app, p.session)}>
-          End session
+          End session...
         </OwnerButton>
       )}
     </>

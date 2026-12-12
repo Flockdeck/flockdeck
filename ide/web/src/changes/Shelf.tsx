@@ -115,7 +115,7 @@ export function ShelfList({ base }: { base: Base }) {
                 Diff
               </Button>
               <Button small variant="link" label={`Delete ${visible(s.name)}`} disabledReason={why} onClick={() => remove(s)}>
-                Delete
+                Delete...
               </Button>
             </div>
             {shown?.id === s.id && (

@@ -46,7 +46,7 @@ function actions(app: Controller): Row[] {
   const keys = (id: Shortcut) => comboLabel(bindingOf(id, changedOn(app.state.settings)), isMac());
   add("New session", () => app.open({ kind: "newSession" }));
   add("Sign in to Claude", () => void app.signIn());
-  add("All projects", () => app.open({ kind: "projects" }));
+  add("Projects", () => app.open({ kind: "projects" }));
   // Every tool window with a key, as its key opens it.
   for (const x of shortcutList) {
     const a = shortcutAction(x.id, "other");

@@ -45,7 +45,7 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
           </Button>
           {p.role.id && (
             <Button variant="danger" onClick={remove}>
-              Delete role
+              Delete role...
             </Button>
           )}
           <Button onClick={() => p.done()}>Cancel</Button>

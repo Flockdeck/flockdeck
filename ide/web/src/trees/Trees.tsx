@@ -127,7 +127,7 @@ export function Trees() {
                   )}
                   {isBranch(w) && (
                     <Button small variant="danger" disabledReason={removeBlocked(w)} onClick={() => void remove(w)}>
-                      Remove
+                      Remove...
                     </Button>
                   )}
                 </td>

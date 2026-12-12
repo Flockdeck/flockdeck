@@ -231,7 +231,7 @@ test("a device paired by email is made an Owner at the computer only with the fi
   const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
   t.after(() => view.unmount());
   await until(() => !!view.root.textContent?.includes(compareThenOwner));
-  await settled(() => button(view.root, compareThenOwner).click());
+  await settled(() => button(view.root, `${compareThenOwner}...`).click());
   await until(() => view.root.querySelector(".dialog h2")?.textContent === compareThenOwner);
   assert.match(view.root.querySelector(".dialog")!.textContent!, /24680/, "its safety code is shown to compare");
   await settled(() => view.root.querySelector<HTMLInputElement>('.dialog input[type="checkbox"]')!.click());
