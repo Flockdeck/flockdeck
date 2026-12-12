@@ -2,7 +2,7 @@
 // dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
-  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, methodRoles,
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
   type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
@@ -381,7 +381,8 @@ export class FakeHost {
 
   output(termId: string, data: string): void {
     const t = this.terminals.get(termId)!;
-    t.output += data;
+    // The host keeps what a replay can carry, as the fake does.
+    t.output = (t.output + data).slice(-TermReplaySize);
     for (const [id, s] of this.#streams) if (s.term === termId) this.#send(s.link, id, utf8(data));
   }
 
@@ -471,6 +472,13 @@ export class FakeHost {
     }
     link.credit.set(id, credit);
     if (q.length === 0 && link.ending.delete(id)) this.#deliver(link, encodeFrame(FrameClose, id));
+  }
+
+  /** Closes a terminal as the host does: its streams end and it is forgotten. */
+  #closeTerminal(termId: string | undefined): void {
+    if (!termId) return;
+    this.terminals.delete(termId);
+    for (const [id, s] of this.#streams) if (s.term === termId) this.#end(s.link, id);
   }
 
   #end(link: Link, id: number): void {
@@ -1033,7 +1041,7 @@ export class FakeHost {
         return info;
       }
       case "term.close":
-        this.terminals.delete(terminal().id);
+        this.#closeTerminal(terminal().id);
         return {};
       case "devices.audit":
         return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
@@ -1308,7 +1316,8 @@ export class FakeHost {
       case "sessions.end": {
         const s = session();
         this.sessions = this.sessions.filter((x) => x !== s);
-        after.push(() => this.emit("session.exited", { id: s.id, exitCode: 0 }));
+        this.#closeTerminal(s.termId);
+        after.push(() => this.emit("session.exited", { id: s.id, exitCode: 0, ended: true }));
         return {};
       }
       case "sessions.attachImage": {
