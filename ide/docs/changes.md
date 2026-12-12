@@ -37,6 +37,12 @@ Sessions:
   Earlier and the phone's Resume, save the conversation as a Markdown file
   named after it: what you and Claude said, turn by turn, and the tools
   Claude used.
+- A session Flockdeck could not start again after a restart says why on its
+  row, in its tab and on the phone: its folder is gone, its project is
+  closed, Claude Code was not found, or Claude could not be started.
+- A session whose conversation was no longer stored says it started fresh.
+- Sessions starting again after a restart no longer wait on one that shows
+  Claude's question about trusting a folder; the next one starts at once.
 
 Editor and changes:
 
@@ -207,6 +213,25 @@ One product:
   Review. A worktree row's Show git history is Git log.
 - The merge card offers Remove worktree... whenever the branch is merged.
 - Roles read Owner and Watch throughout: Make Owner, Make Watch.
+
+Starting at sign-in:
+
+- On Windows, Settings shows "Start Flockdeck when you sign in" as off when
+  it is turned off in Task Manager's Startup apps, and turning it on in
+  Settings turns it on there too.
+- On a Mac, a LaunchAgent you installed for Flockdeck yourself is left as it
+  is, and Settings says how to turn it off.
+- On Windows, uninstalling and installing again keeps Flockdeck starting at
+  sign-in if it did before.
+
+Pairing:
+
+- A phone or browser a desktop removed pairs with it again from an emailed
+  link.
+- A desktop with the most devices it can pair says so to a device pairing by
+  email, and says to remove one in Settings, Devices.
+- An emailed link opened near the end of its 10 minutes has 5 minutes from
+  then to reach every desktop.
 
 ## v1.0.13 (12 December 2026)
 
