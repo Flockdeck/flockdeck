@@ -132,11 +132,11 @@ type Book struct {
 	mu      sync.Mutex
 	entries []Entry // oldest first
 	next    int
-	added   int                          // since the last prune
-	gitTill map[string]time.Time         // checkout folder to when git's changes end
-	gitNow  map[string]int               // git commands running in a checkout
+	added   int                            // since the last prune
+	gitTill map[string]time.Time           // checkout folder to when git's changes end
+	gitNow  map[string]int                 // git commands running in a checkout
 	swept   map[sweepKey]map[string]string // what a plan sweeps to Modified's last answer
-	shells  map[string][]shellRun        // checkout folder to sessions' shell commands
+	shells  map[string][]shellRun          // checkout folder to sessions' shell commands
 	// made is which session made which commit; reflogSeen is how far each
 	// checkout's reflog has been read.
 	made       map[string]CommitAuthor
