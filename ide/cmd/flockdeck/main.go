@@ -240,6 +240,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	vcs.RegisterShelf(host, projects.Checkout, local, shelves)
 	servers := lsp.New(lsp.Options{Resolve: projects.Folder, Broadcast: host.Broadcast, Log: logger})
 	defer servers.Close()
+	// The language servers hear of a change the watcher sees as it sees it.
+	watcher.Also(servers.FilesChanged)
 	lsp.Register(host, servers)
 	runner, err := checks.Open(dir, host.Broadcast, logger)
 	if err != nil {

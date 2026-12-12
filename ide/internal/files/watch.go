@@ -68,6 +68,9 @@ type watched struct {
 // Watcher reports changes in the watched folders of watched checkouts.
 type Watcher struct {
 	notify func(proto.FilesChanged)
+	// also are told what notify is, as the language servers are.
+	alsoMu sync.Mutex
+	also   []func(proto.FilesChanged)
 
 	recheck time.Duration
 
@@ -251,9 +254,22 @@ func (w *Watcher) Poll() {
 			events = append(events, e)
 		}
 	}
+	w.alsoMu.Lock()
+	also := slices.Clone(w.also)
+	w.alsoMu.Unlock()
 	for _, e := range events {
 		w.notify(e)
+		for _, f := range also {
+			f(e)
+		}
 	}
+}
+
+// Also has f told each change the watcher reports, after the clients.
+func (w *Watcher) Also(f func(proto.FilesChanged)) {
+	w.alsoMu.Lock()
+	defer w.alsoMu.Unlock()
+	w.also = append(w.also, f)
 }
 
 // look is one poll of one checkout: what its folders were, read under the

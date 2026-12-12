@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -153,15 +154,29 @@ func (Checkouts) Write(dir, rel, expected string, data []byte) error {
 // maxStatus bounds what git status may write before a sweep gives up.
 const maxStatus = 8 << 20
 
+// Repos lists the repositories of the project folder dir when it holds
+// them rather than being in a repository.
+func (Checkouts) Repos(dir string) []string {
+	repos, err := folderRepos(dir)
+	if err != nil {
+		return nil
+	}
+	return repos
+}
+
 // Modified runs git status for the tracked files that differ from HEAD, in
 // the folder or the index, and stamps each that is there with its size and
 // modification time. git names them from the top of the repository, which
 // may be above dir.
 //
-// In a project folder that holds repositories, each is asked, and its files
-// are named by their paths in the folder. One git cannot read now is left to
-// the next sweep, rather than holding up the others.
-func (Checkouts) Modified(dir string) (map[string]string, error) {
+// For repository repo of a project folder that holds them, its files are
+// named by their paths in the folder. With repo "" a project folder that
+// holds repositories has each asked; one git cannot read now is left to the
+// next sweep, rather than holding up the others.
+func (c Checkouts) Modified(dir, repo string) (map[string]string, error) {
+	if repo != "" {
+		return modifiedRepo(dir, repo)
+	}
 	repos, err := folderRepos(dir)
 	if err != nil {
 		return nil, err
@@ -171,13 +186,25 @@ func (Checkouts) Modified(dir string) (map[string]string, error) {
 	}
 	changed := map[string]string{}
 	for _, repo := range repos {
-		in, err := modifiedIn(filepath.Join(dir, filepath.FromSlash(repo)))
+		in, err := modifiedRepo(dir, repo)
 		if err != nil {
 			continue
 		}
-		for rel, stamp := range in {
-			changed[repo+"/"+rel] = stamp
-		}
+		maps.Copy(changed, in)
+	}
+	return changed, nil
+}
+
+// modifiedRepo is modifiedIn for repository repo of the folder dir, with its
+// files named by their paths in the folder.
+func modifiedRepo(dir, repo string) (map[string]string, error) {
+	in, err := modifiedIn(filepath.Join(dir, filepath.FromSlash(repo)))
+	if err != nil {
+		return nil, err
+	}
+	changed := make(map[string]string, len(in))
+	for rel, stamp := range in {
+		changed[repo+"/"+rel] = stamp
 	}
 	return changed, nil
 }
