@@ -125,8 +125,17 @@ func (s *Server) handle(method string, r route) {
 	s.routes[method] = r
 }
 
-// Broadcast sends an event to every connection that has said hello.
+// ownersOnly is event data only Owner connections may see. An event that
+// carries proto.CheckoutParams has it, and names the scratch files with it.
+type ownersOnly interface{ OwnersOnly() bool }
+
+// Broadcast sends an event to every connection that has said hello, or for
+// data that is ownersOnly, to every Owner connection that has.
 func (s *Server) Broadcast(event string, data any) {
+	owners := false
+	if o, ok := data.(ownersOnly); ok {
+		owners = o.OwnersOnly()
+	}
 	raw, err := json.Marshal(data)
 	if err != nil {
 		s.opts.Log.Printf("api: event %s: %v", event, err)
@@ -143,7 +152,7 @@ func (s *Server) Broadcast(event string, data any) {
 	}
 	s.mu.Unlock()
 	for _, c := range conns {
-		if c.greeted.Load() {
+		if c.greeted.Load() && (!owners || c.Role() == proto.RoleOwner) {
 			c.sendControl(msg)
 		}
 	}

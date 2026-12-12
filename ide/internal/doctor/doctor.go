@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -121,6 +122,8 @@ type Sources struct {
 	Relay     RelayLink
 	Updater   Updater
 	Workspace Workspace
+	// Home is the user's home folder, which the report shows as ~.
+	Home string
 }
 
 // Checks are the standard checks, in the order they are reported.
@@ -140,5 +143,34 @@ func Checks(s Sources) []Check {
 
 // Examine runs the standard checks for the report.
 func Examine(ctx context.Context, version string, s Sources) proto.DoctorReport {
-	return proto.DoctorReport{Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, Checks: Run(ctx, Checks(s))}
+	lines := Run(ctx, Checks(s))
+	if home := homePattern(s.Home); home != nil {
+		for i := range lines {
+			lines[i].Detail = home.ReplaceAllString(lines[i].Detail, "~$1")
+			lines[i].Fix = home.ReplaceAllString(lines[i].Fix, "~$1")
+		}
+	}
+	return proto.DoctorReport{Version: version, OS: runtime.GOOS, Arch: runtime.GOARCH, Checks: lines}
+}
+
+// homePattern matches the home folder at the start of a path, with either
+// slash and in any case, as Windows spells paths both ways, and captures what
+// follows it. It is nil for no home folder.
+func homePattern(home string) *regexp.Regexp {
+	home = strings.TrimRight(home, `\/`)
+	if home == "" {
+		return nil
+	}
+	var p strings.Builder
+	p.WriteString("(?i)")
+	for _, r := range home {
+		if r == '/' || r == '\\' {
+			p.WriteString(`[\\/]`)
+		} else {
+			p.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	// A folder whose name only starts with the home folder's is another.
+	p.WriteString(`([^\pL\pN_.\-]|$)`)
+	return regexp.MustCompile(p.String())
 }

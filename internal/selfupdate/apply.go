@@ -7,9 +7,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
+
+// renamesOverRunning says whether a rename can put a file in place of a
+// program that is running, as every system but Windows allows. A variable so
+// that a test can take that path on Windows too.
+var renamesOverRunning = runtime.GOOS != "windows"
 
 // Apply replaces the running program's file with the staged binary, and the
 // Companion beside it, where one is installed, with the staged one.
@@ -81,11 +87,12 @@ func Fits(p *Pending, exePath string) error {
 
 // replace puts the staged file src at target, which may be running.
 //
-// A file there is moved aside rather than written over. Windows will not let
-// an executable that is running be replaced, but it will let it be renamed, so
-// moving it out of the way and putting the new one at the old name works while
-// the program is still running from it. The moved-aside file is swept up by
-// the next start, once nothing holds it open.
+// On Windows a file there is moved aside rather than written over. Windows
+// will not let an executable that is running be replaced, but it will let it
+// be renamed, so moving it out of the way and putting the new one at the old
+// name works while the program is still running from it. Elsewhere the new
+// one is renamed over it, with the old one kept by a link. Either way the
+// old one is swept up by the next start, once nothing holds it open.
 //
 // The staged file is copied rather than renamed into place because the state
 // directory and the installation are frequently on different volumes, and a
@@ -125,6 +132,19 @@ func replace(src, target string) (undo func() error, err error) {
 	if err := os.Remove(old); err != nil && !errors.Is(err, os.ErrNotExist) {
 		old = fmt.Sprintf("%s.old-%d", target, time.Now().UnixNano())
 	}
+	// Where a rename can replace a running program, the old one is kept by a
+	// second name and the new one renamed straight over it, so the name
+	// always holds one or the other. Moved aside first, a crash or power cut
+	// between the two renames left nothing there to start. A file system
+	// with no links takes the way Windows has to.
+	if renamesOverRunning && os.Link(target, old) == nil {
+		if err := rename(next, target); err != nil {
+			os.Remove(next)
+			os.Remove(old)
+			return nil, fmt.Errorf("put the new version in place: %w", err)
+		}
+		return func() error { return rename(old, target) }, nil
+	}
 	if err := rename(target, old); err != nil {
 		os.Remove(next)
 		return nil, fmt.Errorf("move the running version aside: %w", err)
@@ -161,12 +181,16 @@ func bundleContents(exePath string) (string, bool) {
 }
 
 // swapContents puts the staged Contents folder in place of an installed
-// bundle's, whole: the copy is written beside it as Contents.new, the
-// installed one renamed to Contents.old, and the copy renamed into place. A
-// folder can be renamed while a program in it runs, which keeps running from
+// bundle's, whole: the copy is written beside it as Contents.new and swapped
+// with the installed one in one step, which then goes to Contents.old. A
+// folder can be swapped while a program in it runs, which keeps running from
 // the files it has open. A failure on the way leaves the installed bundle as
 // it was, and the update staged; Sweep removes Contents.old at the next
 // start.
+//
+// Where the system cannot swap two folders, the installed one is renamed to
+// Contents.old and the copy into place, and a crash between the two leaves
+// the bundle without its Contents.
 func swapContents(staged, contents string) error {
 	next := contents + ".new"
 	if err := os.RemoveAll(next); err != nil {
@@ -179,6 +203,11 @@ func swapContents(staged, contents string) error {
 	old := contents + ".old"
 	if err := os.RemoveAll(old); err != nil {
 		old = fmt.Sprintf("%s.old-%d", contents, time.Now().UnixNano())
+	}
+	if exchange != nil && exchange(next, contents) == nil {
+		// Left as Contents.new if this fails, which Sweep removes as well.
+		_ = rename(next, old)
+		return nil
 	}
 	if err := rename(contents, old); err != nil {
 		os.RemoveAll(next)

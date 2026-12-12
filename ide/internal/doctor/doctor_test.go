@@ -231,3 +231,35 @@ func expect(t *testing.T, got []proto.DoctorCheck, want []line) {
 		}
 	}
 }
+
+// A report is pasted into bug reports, so the home folder, which names the
+// account, is shown as ~ in every detail and fix, however a path spells it.
+// A folder that only starts with the same letters is left as it is.
+func TestTheReportShowsTheHomeFolderAsTilde(t *testing.T) {
+	s := healthy()
+	s.Home = `C:\Users\Jo`
+	s.Folder = fakeFolder{path: `C:\Users\Jo\AppData\Roaming\flockdeck-ide`, private: true, free: 3 << 30}
+	s.Workspace = fakeWorkspace{
+		projects: []proto.Project{{Name: "app", Root: "c:/users/jo/src/app"}, {Name: "shared", Root: `C:\Users\Joe\shared`}},
+	}
+	lines := Examine(context.Background(), "v1.0.13", s).Checks
+	got := map[string]proto.DoctorCheck{}
+	for _, l := range lines {
+		got[l.Name] = l
+		if text := strings.ToLower(l.Detail + " " + l.Fix); strings.Contains(text, `users\jo\`) || strings.Contains(text, "users/jo/") {
+			t.Errorf("%s shows the home folder: %+v", l.Name, l)
+		}
+	}
+	if d := got["Data folder"].Detail; d != `~\AppData\Roaming\flockdeck-ide` {
+		t.Errorf("Data folder = %q", d)
+	}
+	if f := got["Disk space"].Fix; !strings.Contains(f, `~\AppData`) {
+		t.Errorf("Disk space fix = %q", f)
+	}
+	if d := got["Project app"].Detail; !strings.HasPrefix(d, "~/src/app") {
+		t.Errorf("Project app = %q", d)
+	}
+	if d := got["Project shared"].Detail; !strings.HasPrefix(d, `C:\Users\Joe\shared`) {
+		t.Errorf("Project shared = %q, a folder beside home changed", d)
+	}
+}

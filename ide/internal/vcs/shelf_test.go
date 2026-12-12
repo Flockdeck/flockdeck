@@ -259,3 +259,64 @@ func TestShelvesFollowTheRepository(t *testing.T) {
 		}
 	}
 }
+
+// A shelf brought back onto a file that changed since, by a commit or by
+// edits not staged, is merged three ways with what the file holds now. A
+// clean merge drops the shelf and leaves the index as it was; a conflict is
+// marked in the file and held in the index as any conflict is. git's own
+// three-way apply refuses a file whose edits are not staged, and stages what
+// it merges, so the edits were never merged and a clean merge was staged and
+// its shelf kept.
+func TestUnshelveMergesWithWhatChangedSince(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		commit   bool   // whether the change since is committed or left unstaged
+		line     int    // the line changed since; the shelf changes line 6
+		want     string // a.txt after
+		conflict bool
+	}{
+		{name: "committed", commit: true, line: 4, want: numbered(9, map[int]string{4: "since", 6: "shelved"})},
+		{name: "not staged", line: 4, want: numbered(9, map[int]string{4: "since", 6: "shelved"})},
+		{name: "not staged, the same line", line: 6, conflict: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			work, _ := repos(t)
+			write(t, work, "a.txt", numbered(9, nil))
+			commitAll(t, work, "nine")
+			store := OpenShelves(t.TempDir())
+			write(t, work, "a.txt", numbered(9, map[int]string{6: "shelved"}))
+			s, err := Shelve(ctx, work, store, shelfProject, "", proto.ShelveParams{CheckoutParams: proto.CheckoutParams{ProjectID: shelfProject}, Name: "six", Paths: []string{"a.txt"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, work, "a.txt", numbered(9, map[int]string{tc.line: "since"}))
+			if tc.commit {
+				commitAll(t, work, "since")
+			}
+			res, err := Unshelve(ctx, work, store, shelfProject, "", s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.conflict {
+				text := read(t, work, "a.txt")
+				if !slices.Equal(res.Failed, []string{"a.txt"}) || !strings.Contains(text, "<<<<<<<") || !strings.Contains(text, "since") || !strings.Contains(text, "shelved") {
+					t.Fatalf("%+v %q", res, text)
+				}
+				if c, ok := find(status(t, work).Changes, "a.txt"); !ok || !c.Conflict {
+					t.Errorf("the conflict is not in the index: %+v", c)
+				}
+				if len(shelfList(t, store, "")) != 1 {
+					t.Error("the shelf went despite the conflict")
+				}
+				return
+			}
+			if len(res.Failed) != 0 || read(t, work, "a.txt") != tc.want {
+				t.Fatalf("%+v %q", res, read(t, work, "a.txt"))
+			}
+			wantStatus(t, work, ".M a.txt")
+			if len(shelfList(t, store, "")) != 0 {
+				t.Error("a shelf that merged cleanly was kept")
+			}
+		})
+	}
+}

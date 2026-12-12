@@ -91,6 +91,8 @@ func sharedSources(dir, self string) doctor.Sources {
 		Folder: state.Folder{Dir: dir},
 		Relay:  savedRelay(dir),
 	}
+	// Without a home folder, paths are shown whole.
+	s.Home, _ = os.UserHomeDir()
 	if a, err := openAutostart(dir, self); err != nil {
 		s.LoginItem = unreadable{err}
 	} else {

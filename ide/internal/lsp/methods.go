@@ -25,7 +25,10 @@ const (
 // Register adds the lsp methods to srv. All but lsp.status can start a
 // program, so a device that can only watch may not call them.
 func Register(srv *api.Server, m *Manager) {
-	srv.Handle("lsp.status", api.Func(func(_ context.Context, _ *api.Conn, q proto.CheckoutParams) (proto.LSPStatusResult, error) {
+	srv.Handle("lsp.status", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.LSPStatusResult, error) {
+		if err := files.MayOpen(c, q); err != nil {
+			return proto.LSPStatusResult{}, err
+		}
 		return m.Status(q)
 	}))
 	// In order with each other, so an older text never replaces a newer one.

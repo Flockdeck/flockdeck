@@ -109,3 +109,49 @@ func TestTheLastWorktreeOfASetTakesItsFolder(t *testing.T) {
 		t.Fatal("the project folder went")
 	}
 }
+
+// git cannot keep a branch a/b beside a branch a, or a beside a/b. A name
+// that clashes so in one repository refuses the set before a worktree is
+// made, with the branch in the way named, as a name taken is.
+func TestAWorktreeSetRefusesANameThatClashesWithABranch(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	git(t, filepath.Join(root, "web"), "branch", "feat")
+	git(t, filepath.Join(root, "web"), "branch", "fix/login")
+	for branch, want := range map[string]string{
+		"feat/login": "web: the branch feat is in the way of feat/login",
+		"fix":        "web: the branch fix/login is in the way of fix",
+	} {
+		_, err := NewWorktreeSet(ctx, root, []string{"api", "web"}, branch)
+		if e, ok := err.(*proto.Error); !ok || e.Code != proto.CodeInvalid || e.Message != want {
+			t.Errorf("%s: %v, want %q", branch, err, want)
+		}
+		if out := gittest.Run(t, filepath.Join(root, "api"), "branch", "--list", branch); out != "" {
+			t.Errorf("%s: api's branch was left: %q", branch, out)
+		}
+	}
+	if _, err := NewWorktreeSet(ctx, root, []string{"api", "web"}, "feature"); err != nil {
+		t.Errorf("a name that only starts like another branch's: %v", err)
+	}
+}
+
+// A repository inside another's folder would have its worktree inside the
+// other's worktree in the set, where removing the outer one, with the inner
+// one ignored, deletes the inner one's work. Such a set is refused.
+func TestAWorktreeSetRefusesARepositoryInsideAnother(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	inner := filepath.Join(root, "api", "vendor", "lib")
+	if err := os.MkdirAll(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git(t, inner, "init", "-q", "--initial-branch=main")
+	setup(t, inner)
+	write(t, inner, "lib.go", "package lib\n")
+	commitAll(t, inner, "first")
+	_, err := NewWorktreeSet(ctx, root, []string{"api", "api/vendor/lib"}, "login")
+	if e, ok := err.(*proto.Error); !ok || e.Code != proto.CodeInvalid || e.Message != "api/vendor/lib is inside api" {
+		t.Fatalf("a set of a repository and one inside it: %v", err)
+	}
+	if _, err := os.Stat(root + "-login"); err == nil {
+		t.Fatal("a refused set left its folder")
+	}
+}

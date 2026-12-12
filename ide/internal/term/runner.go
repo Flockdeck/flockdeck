@@ -47,3 +47,11 @@ func (r Runner) Close(project, id string) {
 		t.Close()
 	}
 }
+
+// EndCommand ends what runs in a shell of the project, leaving the shell. A
+// terminal that is gone, or is not one of the project's shells, is left.
+func (r Runner) EndCommand(project, id string) {
+	if t, err := r.M.Get(id); err == nil && t.project == project {
+		t.EndCommand()
+	}
+}

@@ -84,8 +84,8 @@ func Protected(path string) bool {
 	if !under(at, state) {
 		return false
 	}
-	scratch, err := os.Stat(filepath.Join(*dir, scratchFolder))
-	return err != nil || !under(at, scratch)
+	scratch, ok := scratchFolderInfo()
+	return !ok || !under(at, scratch)
 }
 
 // holds reports whether the state directory is inside path, which then must not

@@ -1,6 +1,8 @@
 package files
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,31 +29,63 @@ func SetMembers(root, dir string) []string {
 		return nil
 	}
 	members := LinkedWorktrees(dir)
+	present := false
 	for _, rel := range members {
-		if !worktreeOf(filepath.Join(dir, filepath.FromSlash(rel)), filepath.Join(root, filepath.FromSlash(rel))) {
+		of, moved := worktreeOf(filepath.Join(dir, filepath.FromSlash(rel)), filepath.Join(root, filepath.FromSlash(rel)))
+		if !of {
 			return nil
 		}
+		present = present || !moved
+	}
+	// A repository may be renamed or deleted after its worktree is made, but
+	// not every one.
+	if !present {
+		return nil
 	}
 	return members
 }
 
 // worktreeOf says whether the folder tree is a linked worktree of the
 // repository at repo, as its .git file says: git writes there the folder it
-// keeps for the worktree, inside the repository's .git/worktrees.
-func worktreeOf(tree, repo string) bool {
+// keeps for the worktree, inside the repository's .git/worktrees. moved says
+// the repository is not there any more, renamed or deleted since, and the
+// worktree still names where it was.
+func worktreeOf(tree, repo string) (of, moved bool) {
 	data, err := os.ReadFile(filepath.Join(tree, ".git"))
 	if err != nil {
-		return false
+		return false, false
 	}
 	line, _, _ := strings.Cut(string(data), "\n")
 	gitdir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir: ")
 	if !ok || !filepath.IsAbs(gitdir) {
-		return false
+		return false, false
 	}
 	kept := filepath.Dir(filepath.Clean(gitdir))
 	if filepath.Base(kept) != "worktrees" {
-		return false
+		return false, false
 	}
 	own, err := os.Lstat(filepath.Join(repo, ".git"))
-	return err == nil && own.IsDir() && SameDir(filepath.Dir(kept), filepath.Join(repo, ".git"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return namesFolder(filepath.Dir(kept), filepath.Join(repo, ".git")), true
+	}
+	return err == nil && own.IsDir() && SameDir(filepath.Dir(kept), filepath.Join(repo, ".git")), false
+}
+
+// namesFolder says whether path names the folder want, which need not be
+// there: their last names match, case aside, up to a folder that is there and
+// is the same in both.
+func namesFolder(path, want string) bool {
+	for {
+		if SameDir(path, want) {
+			return true
+		}
+		if !strings.EqualFold(filepath.Base(path), filepath.Base(want)) {
+			return false
+		}
+		up, wantUp := filepath.Dir(path), filepath.Dir(want)
+		if up == path || wantUp == want {
+			return false
+		}
+		path, want = up, wantUp
+	}
 }
