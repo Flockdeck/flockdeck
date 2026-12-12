@@ -1274,6 +1274,17 @@ export class Controller {
     this.setLayout(splitRight(this.state.layout, id));
   }
 
+  /** Split right on the tab on screen, or says why it cannot. */
+  splitFocused(): void {
+    const l = this.state.layout;
+    const g = l.groups[l.focused];
+    const tab = g && activeTab(g);
+    if (!g || !tab) return;
+    if (l.groups.length >= groupsAllowed(this.state.width)) return this.say(l.groups.length > 1 ? "The window has no room for another group." : "The window is too narrow to split.");
+    if (g.tabs.length < 2) return this.say("Split right needs another tab in the group, to leave behind.");
+    this.split(tabId(tab));
+  }
+
   fileRef(tab: { path: string; checkout: string }): FileRef {
     return { projectId: this.state.projectId!, checkout: tab.checkout, path: tab.path };
   }

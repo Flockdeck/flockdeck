@@ -19,6 +19,8 @@ import { clipboardKey, zoomAfter, zoomMax, zoomMin, zoomsBy } from "../src/term/
 import { terminalTheme } from "../src/term/theme.ts";
 import { terminalItems } from "../src/term/menu.ts";
 import { MatchText } from "../src/search/MatchText.tsx";
+import { actionFor } from "../src/app/shortcuts.ts";
+import { comboLabel, refused } from "../src/settings/model.ts";
 
 test("Go to file prefers letters that start words, and all in the file's name", () => {
   const got = rank("ctrl", ["src/catalog/rl.ts", "src/app/controller.ts", "docs/c/t/r/l.md"], (x) => x);
@@ -167,4 +169,29 @@ test("a tab moves to the group beside it, which shows it, and its own group clos
   assert.deepEqual(paths(emptied.groups[0]!), ["a", "b", "c"]);
   assert.equal(emptied.groups[0]!.active, 2);
   assert.equal(emptied.focused, 0);
+});
+
+test("Ctrl+\\ (Cmd+\\ on a Mac) splits the tab on screen to the right, or says why it cannot", async (t) => {
+  const key = (mac: boolean) => ({ code: "Backslash", key: "\\", altKey: false, ctrlKey: !mac, metaKey: mac, shiftKey: false });
+  assert.deepEqual(actionFor(key(false), "editor", false), { type: "splitRight" });
+  assert.deepEqual(actionFor(key(true), "other", true), { type: "splitRight" });
+  assert.equal(actionFor(key(false), "terminal", false), undefined, "a terminal keeps Ctrl+\\");
+  assert.equal(comboLabel("Mod+Backslash", false), "Ctrl+\\");
+  assert.equal(refused("splitRight", "Alt+Backslash", undefined, false), "A backslash goes with Ctrl alone.");
+
+  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  t.after(() => app.dispose());
+  const f = (path: string): Tab => ({ kind: "file", path, checkout: "" });
+  app.store.set({ width: "full" });
+  app.setLayout({ groups: [{ tabs: [f("a")], active: 0 }], focused: 0, ratios: [1] });
+  app.splitFocused();
+  assert.equal(app.state.layout.groups.length, 1);
+  assert.match(app.state.toast?.text ?? "", /needs another tab/);
+  app.setLayout({ groups: [{ tabs: [f("a"), f("b")], active: 1 }], focused: 0, ratios: [1] });
+  app.splitFocused();
+  assert.deepEqual(app.state.layout.groups.map((g) => g.tabs.map((x) => (x as { path: string }).path)), [["a"], ["b"]]);
+  app.setLayout({ groups: [{ tabs: [f("a"), f("c")], active: 0 }, { tabs: [f("b")], active: 0 }], focused: 0, ratios: [1, 1] });
+  app.splitFocused();
+  assert.equal(app.state.layout.groups.length, 2, "a full window holds two groups");
+  assert.match(app.state.toast?.text ?? "", /no room/);
 });

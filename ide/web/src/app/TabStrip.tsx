@@ -5,7 +5,8 @@ import { Tab as TabControl } from "../controls/index.ts";
 import { useMenu, type MenuItem } from "./bits.tsx";
 import { fileItems } from "../files/fileMenu.ts";
 import type { Controller } from "./controller.ts";
-import { useApp, useAppPick } from "./ctx.ts";
+import { isMac, useApp, useAppPick } from "./ctx.ts";
+import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
 import { groupsAllowed, isPinned, moveToGroup, tabId, tabsToClose, type Tab } from "./layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf, dirOf } from "../files/ops.ts";
@@ -156,6 +157,7 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
     { label: pinned ? "Unpin tab" : "Pin tab", separated: true, run: () => app.pinTab(id, !pinned) },
     {
       label: "Split right",
+      hint: comboLabel(bindingOf("splitRight", changedOn(app.state.settings)), isMac()),
       separated: true,
       run: () => app.split(id),
       disabled: layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,

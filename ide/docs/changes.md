@@ -487,6 +487,10 @@ Editor and terminal:
   button at its end lists every tab, to pick one.
 - A tab's menu has Move to the group on the left and on the right, when
   the editor is split.
+- Ctrl+\ (Cmd+\ on a Mac) splits the tab on screen to the right. It is in
+  the keyboard shortcuts settings, a tab's menu shows it beside Split right,
+  and on a Mac it is in the View menu. When the group has one tab, or the
+  window has no room for another group, Flockdeck says so.
 - In a terminal, Ctrl and the mouse wheel (Cmd on a Mac) zoom the text in
   this window, and the terminal menu has Reset text size. Ctrl+Shift+C and
   Ctrl+Shift+V copy and paste, leaving Ctrl+C and Ctrl+V to the program.
