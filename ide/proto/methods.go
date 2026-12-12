@@ -89,6 +89,7 @@ var Methods = []Method{
 	owner("sessions.preview", SessionStartParams{}, SessionPreview{}),
 	owner("sessions.resume", SessionResumeParams{}, Session{}),
 	owner("sessions.listEarlier", ProjectParams{}, EarlierList{}),
+	owner("sessions.search", SessionSearchParams{}, SessionSearchResult{}),
 	owner("sessions.rename", RenameParams{}, Session{}),
 	owner("sessions.pin", SessionPinParams{}, Session{}),
 	owner("sessions.queue", SessionQueueParams{}, Session{}),

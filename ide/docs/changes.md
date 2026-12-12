@@ -83,6 +83,11 @@ Sessions and starting:
   A question or permission prompt is never answered with it. The queued
   prompt shows under the header with Clear, and on the phone, Queue next
   to Send does the same while Claude works.
+- Search conversations, in Sessions' Earlier list and the phone's Resume,
+  finds what you or Claude said in the project's conversations, case aside.
+  Each match shows a few lines around the words, marked with who said them.
+  A conversation a session holds opens that session; the others offer
+  Resume and Fork.
 
 Panes:
 

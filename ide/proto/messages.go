@@ -448,6 +448,30 @@ type EarlierConversation struct {
 	UpdatedAt      string `json:"updatedAt"`
 }
 
+// SessionSearchParams searches what was said in a project's conversations.
+type SessionSearchParams struct {
+	ProjectID string `json:"projectId"`
+	Query     string `json:"query"`
+}
+
+// ConversationMatch is a conversation that said what was searched for, with
+// a few lines around the matches, each starting with who said it.
+type ConversationMatch struct {
+	ConversationID string `json:"conversationId"`
+	Title          string `json:"title"`
+	UpdatedAt      string `json:"updatedAt"`
+	// SessionID is the session that holds the conversation, if one does.
+	SessionID string   `json:"sessionId,omitempty"`
+	Snippets  []string `json:"snippets"`
+}
+
+// SessionSearchResult answers sessions.search, newest first. More says there
+// were more matches than it lists.
+type SessionSearchResult struct {
+	Matches []ConversationMatch `json:"matches"`
+	More    bool                `json:"more,omitempty"`
+}
+
 // EarlierList answers sessions.listEarlier.
 type EarlierList struct {
 	Conversations []EarlierConversation `json:"conversations"`

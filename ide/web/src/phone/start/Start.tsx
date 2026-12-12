@@ -1,6 +1,6 @@
 // Starting a session, or resuming one, on the phone.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { EarlierConversation } from "../../../../proto/ts/proto.ts";
+import type { ConversationMatch, EarlierConversation } from "../../../../proto/ts/proto.ts";
 import { useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -8,7 +8,8 @@ import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorT
 import { upload } from "../../sessions/actions.ts";
 import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, termSize } from "../../sessions/model.ts";
 import { optionsLine, startBlocked } from "./rules.ts";
-import { withDetail } from "../../app/text.ts";
+import { visible, withDetail } from "../../app/text.ts";
+import { searching, useSearch } from "../../sessions/search.ts";
 import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
@@ -202,6 +203,8 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
   // Busy with the conversation being resumed.
   const resuming = useAction<string>(withDetail);
   const { busy, error } = resuming;
+  const [query, setQuery] = useState("");
+  const found = useSearch(projectId, query, 0);
 
   useEffect(() => {
     if (!projectId || conn.status !== "connected") return;
@@ -221,20 +224,31 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     }, conversationId);
 
   if (!projectId) return null;
+  // A search's rows say what matched, and which session holds a conversation.
+  const rows: (EarlierConversation & Partial<Pick<ConversationMatch, "snippets" | "sessionId">>)[] | undefined = searching(query) ? found?.matches : list;
   return (
     <>
+      <Input label="Search conversations" query value={query} onInput={setQuery} />
       {error && (
         <pre class="output is-bad" role="alert">
           {error}
         </pre>
       )}
-      {!list && !error && <Placeholder>Loading sessions...</Placeholder>}
-      {list?.length === 0 && <Placeholder>No earlier conversations.</Placeholder>}
-      {list?.map((c) => (
+      {!rows && !error && <Placeholder>{searching(query) ? "Searching conversations..." : "Loading sessions..."}</Placeholder>}
+      {rows?.length === 0 && <Placeholder>{searching(query) ? "No conversation says that." : "No earlier conversations."}</Placeholder>}
+      {rows?.map((c) => (
         <div class="phone-earlier" key={c.conversationId}>
           <span>
-            {c.title}, {day(new Date(c.updatedAt))}
+            {visible(c.title)}, {day(new Date(c.updatedAt))}
+            {c.snippets?.map((s, i) => (
+                <span class="muted phone-earlier-snippet" key={i}>
+                  {visible(s)}
+                </span>
+              ))}
           </span>
+          {c.sessionId ? (
+            <Button onClick={() => p.onStarted(c.sessionId!)}>Open</Button>
+          ) : (
           <span class="phone-earlier-actions">
             <Button
               busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
@@ -253,6 +267,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
               Fork
             </Button>
           </span>
+          )}
         </div>
       ))}
     </>

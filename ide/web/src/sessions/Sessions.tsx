@@ -1,8 +1,10 @@
 // The session list, earlier conversations, and who
 // needs you. Nothing here answers Claude.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, Segmented } from "../controls/index.ts";
+import type { EarlierConversation, Project, Session, SessionSearchResult } from "../../../proto/ts/proto.ts";
+import { searching, useSearch } from "./search.ts";
+import { Button, Input, Placeholder, Segmented } from "../controls/index.ts";
+import { visible } from "../app/text.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { resume, sessionMenu } from "./actions.ts";
@@ -96,11 +98,20 @@ function Earlier() {
       current = false;
     };
   }, [projectId, conn.status, reads]);
+  const [query, setQuery] = useState("");
+  const found = useSearch(projectId, query, reads);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
+  const field = (
+    <div class="earlier-search">
+      <Input label="Search conversations" query value={query} onInput={setQuery} />
+    </div>
+  );
+  if (searching(query)) return <>{field}<Found result={found} open={open} /></>;
   if (!list) return <Loading text="Loading sessions..." />;
-  if (list.length === 0) return <Placeholder>No earlier conversations.</Placeholder>;
+  if (list.length === 0) return <>{field}<Placeholder>No earlier conversations.</Placeholder></>;
   return (
     <>
+      {field}
       {list.map((c) => (
         <div class="earlier" key={c.conversationId}>
           <div class="grow">
@@ -116,6 +127,45 @@ function Earlier() {
           </OwnerButton>
         </div>
       ))}
+    </>
+  );
+}
+
+/** The conversations a search found, each with what matched; one a session holds opens it. */
+function Found(p: { result: SessionSearchResult | undefined; open: (conversationId: string, fork: boolean) => Promise<void> }) {
+  const app = useApp();
+  if (!p.result) return <Loading text="Searching conversations..." />;
+  if (p.result.matches.length === 0) return <Placeholder>No conversation says that.</Placeholder>;
+  return (
+    <>
+      {p.result.matches.map((c) => (
+        <div class="earlier" key={c.conversationId}>
+          <div class="grow">
+            <div class="list-title">{visible(c.title)}</div>
+            <div class="list-line">{day(new Date(c.updatedAt))}</div>
+            {c.snippets.map((s, i) => (
+              <div class="list-line earlier-snippet" key={i}>
+                {visible(s)}
+              </div>
+            ))}
+          </div>
+          {c.sessionId ? (
+            <Button small onClick={() => app.openSession(c.sessionId!)}>
+              Open
+            </Button>
+          ) : (
+            <>
+              <OwnerButton small onClick={() => void p.open(c.conversationId, false)}>
+                Resume
+              </OwnerButton>
+              <OwnerButton small variant="link" onClick={() => void p.open(c.conversationId, true)}>
+                Fork
+              </OwnerButton>
+            </>
+          )}
+        </div>
+      ))}
+      {p.result.more && <p class="muted earlier-more">The 50 newest matches are shown. Add words to narrow the search.</p>}
     </>
   );
 }

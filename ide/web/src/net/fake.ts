@@ -252,6 +252,8 @@ export class FakeHost {
   ahead = 0;
   behind = 0;
   earlier: { conversationId: string; title: string; updatedAt: string }[] = [];
+  /** What was said in each conversation, by its id, for sessions.search and sessions.transcript. */
+  transcripts = new Map<string, string>();
   pushError: string | undefined;
   /** A setting that makes a push need confirmation. */
   pushRisk: string | undefined;
@@ -1186,6 +1188,17 @@ export class FakeHost {
         return { stats: this.sessions.filter((s) => s.state !== "exited").map((s) => ({ id: s.id, processes: 3, memory: 412 << 20, cpuPercent: 14 })) };
       case "sessions.listEarlier":
         return { conversations: this.earlier };
+      case "sessions.search": {
+        const q = String(p.query).trim().toLowerCase();
+        if (q.length < 2) throw new HostError("invalid", "search for 2 to 200 characters on one line");
+        const held = (id: string) => this.sessions.find((s) => s.conversationId === id)?.id;
+        const known = [...this.earlier, ...this.sessions.map((s) => ({ conversationId: s.conversationId, title: s.name, updatedAt: s.stateSince }))];
+        const matches = known.flatMap((c) => {
+          const lines = (this.transcripts.get(c.conversationId) ?? "").split("\n").filter((l) => l.toLowerCase().includes(q));
+          return lines.length ? [{ ...c, sessionId: held(c.conversationId), snippets: lines.slice(0, 3) }] : [];
+        });
+        return { matches };
+      }
       case "sessions.rename":
         session().name = p.name;
         return session();

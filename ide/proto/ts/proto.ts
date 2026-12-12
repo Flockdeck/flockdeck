@@ -335,6 +335,14 @@ export interface ConflictRegion {
   theirs: string;
 }
 
+export interface ConversationMatch {
+  conversationId: string;
+  title: string;
+  updatedAt: string;
+  sessionId?: string;
+  snippets: string[];
+}
+
 export interface CoverSpan {
   from: number;
   to: number;
@@ -1639,6 +1647,16 @@ export interface SessionResumeParams {
   rows: number;
 }
 
+export interface SessionSearchParams {
+  projectId: string;
+  query: string;
+}
+
+export interface SessionSearchResult {
+  matches: ConversationMatch[];
+  more?: boolean;
+}
+
 export interface SessionStartParams extends CheckoutParams {
   name?: string;
   prompt?: string;
@@ -2091,6 +2109,7 @@ export interface Methods {
   "sessions.preview": { params: SessionStartParams; result: SessionPreview };
   "sessions.resume": { params: SessionResumeParams; result: Session };
   "sessions.listEarlier": { params: ProjectParams; result: EarlierList };
+  "sessions.search": { params: SessionSearchParams; result: SessionSearchResult };
   "sessions.rename": { params: RenameParams; result: Session };
   "sessions.pin": { params: SessionPinParams; result: Session };
   "sessions.queue": { params: SessionQueueParams; result: Session };
@@ -2340,6 +2359,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "sessions.preview": "owner",
   "sessions.resume": "owner",
   "sessions.listEarlier": "owner",
+  "sessions.search": "owner",
   "sessions.rename": "owner",
   "sessions.pin": "owner",
   "sessions.queue": "owner",

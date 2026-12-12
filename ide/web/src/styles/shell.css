@@ -721,6 +721,16 @@ button.status-item.is-bad {
 .list-line.is-bad {
   color: var(--bad);
 }
+.earlier-search {
+  padding: var(--s-6) var(--s-10) 0;
+}
+.earlier-snippet {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.earlier-more {
+  padding: var(--s-6) var(--s-10);
+}
 .earlier,
 .change {
   display: flex;

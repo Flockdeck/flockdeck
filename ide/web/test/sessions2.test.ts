@@ -13,6 +13,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { sessionMenu } from "../src/sessions/actions.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { SessionBranch } from "../src/sessions/SessionTab.tsx";
 import { QueueForm, QueuedLine } from "../src/sessions/Queue.tsx";
@@ -120,4 +121,66 @@ test("a prompt queued on the desk is shown with Clear, which takes it away", asy
   await settled(() => button(line.root, "Clear").click());
   await until(() => !app.state.sessions!.find((x) => x.id === s.id)!.queued);
   assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params.text), ["then the docs\nand the notes", ""]);
+});
+
+test("Earlier searches what was said in the project's conversations, and opens or resumes what it finds", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const open = host.addSession(p.id, "Login");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  host.transcripts.set("c-old", "You: Add a Retry button\nClaude: The retry button is in.");
+  host.transcripts.set(open.conversationId, "You: why does retry fail?");
+  host.transcripts.set("c-none", "nothing here");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  const field = await (async () => {
+    await until(() => !!view.root.querySelector(".earlier-search input"));
+    return view.root.querySelector<HTMLInputElement>(".earlier-search input")!;
+  })();
+  await settled(() => {
+    field.value = "RETRY";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await until(() => view.root.querySelectorAll(".earlier-snippet").length === 3);
+  const rows = [...view.root.querySelectorAll<HTMLElement>(".earlier")];
+  assert.deepEqual(rows.map((r) => r.querySelector(".list-title")!.textContent), ["Upload form", "Login"]);
+  assert.deepEqual([...rows[0]!.querySelectorAll(".earlier-snippet")].map((s) => s.textContent), ["You: Add a Retry button", "Claude: The retry button is in."]);
+  // The one a session holds opens that session; the other is resumed.
+  await settled(() => button(rows[1]!, "Open").click());
+  await until(() => app.activeTab()?.kind === "session");
+  await settled(() => button(rows[0]!, "Resume").click());
+  await until(() => host.calls.some((c) => c.method === "sessions.resume" && c.params.conversationId === "c-old"));
+});
+
+test("the phone's Earlier searches the conversations too, and opens the session that holds one", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const open = host.addSession(p.id, "Login");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  host.transcripts.set("c-old", "You: Add a Retry button");
+  host.transcripts.set(open.conversationId, "You: why does retry fail?");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  app.store.set({ projects: host.projects, projectId: p.id });
+  let started = "";
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: (id: string) => (started = id) })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root.querySelector(".seg")!, "Resume").click());
+  await until(() => !!view.root.querySelector(".phone-earlier"));
+  const field = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Search conversations")!;
+  const input = document.getElementById(field.htmlFor) as HTMLInputElement;
+  await settled(() => {
+    input.value = "retry";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await until(() => view.root.querySelectorAll(".phone-earlier-snippet").length === 2);
+  const rows = [...view.root.querySelectorAll<HTMLElement>(".phone-earlier")];
+  await settled(() => button(rows[1]!, "Open").click());
+  assert.equal(started, open.id);
+  assert.ok(button(rows[0]!, "Resume"));
 });

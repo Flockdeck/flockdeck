@@ -166,9 +166,9 @@ type Manager struct {
 	// typeAfter is how long a session is at its prompt before its queued
 	// prompt is typed.
 	typeAfter time.Duration
-	going time.Duration
-	again time.Duration // how long StartAgain waits for one session to start
-	clock func() time.Time
+	going     time.Duration
+	again     time.Duration // how long StartAgain waits for one session to start
+	clock     func() time.Time
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -485,6 +485,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 	srv.Handle("sessions.end", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		return proto.Empty{}, m.End(p.ID)
+	}))
+	srv.Handle("sessions.search", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionSearchParams) (proto.SessionSearchResult, error) {
+		return m.Search(ctx, p.ProjectID, p.Query)
 	}))
 	srv.Handle("sessions.listEarlier", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.EarlierList, error) {
 		return m.Earlier(p.ProjectID)
