@@ -29,6 +29,10 @@ const (
 	// repoRescan is how often a project folder is looked through again for
 	// repositories that came or went.
 	repoRescan = 15 * time.Second
+	// maxRepoRescan is the longest a project folder in which no repository
+	// was found waits to be looked through again: the wait doubles from
+	// repoRescan each time nothing is found.
+	maxRepoRescan = 4 * time.Minute
 )
 
 type refStamp struct {
@@ -47,6 +51,8 @@ type refProject struct {
 	root  string
 	repos []proto.Repo
 	found time.Time // when repos was last looked for
+	// wait is how long Poll leaves the folder before looking again.
+	wait  time.Duration
 	trees map[string]*refTree
 }
 
@@ -59,6 +65,22 @@ func (x *refProject) due(now time.Time) bool {
 		return false
 	}
 	return now.Sub(x.found) >= repoRescan
+}
+
+// pollDue is due for Poll, which looks through a folder in which no
+// repository was found less and less often, up to maxRepoRescan apart. A
+// request (Track) still looks every repoRescan.
+func (x *refProject) pollDue(now time.Time) bool {
+	return x.due(now) && now.Sub(x.found) >= x.wait
+}
+
+// nextWait is how long Poll waits before looking through a folder again
+// after finding repos there, when it waited was before.
+func nextWait(repos []proto.Repo, was time.Duration) time.Duration {
+	if len(repos) > 0 {
+		return repoRescan
+	}
+	return min(max(was, repoRescan)*2, maxRepoRescan)
 }
 
 // stillOneRepo says whether the project is one repository and that
@@ -137,7 +159,11 @@ func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) (*refPro
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	x := &refProject{root: root, repos: repos, found: w.now(), trees: trees}
+	was := time.Duration(0)
+	if old != nil && len(old.repos) == 0 {
+		was = old.wait
+	}
+	x := &refProject{root: root, repos: repos, found: w.now(), wait: nextWait(repos, was), trees: trees}
 	w.projects[projectID] = x
 	return x, old != nil && !slices.EqualFunc(old.repos, repos, func(a, b proto.Repo) bool { return a.Path == b.Path })
 }
@@ -170,7 +196,7 @@ func (w *RefWatcher) Poll() {
 	var moved []proto.CheckoutParams
 	var regrouped []string
 	for id, x := range projects {
-		if x.due(w.now()) {
+		if x.pollDue(w.now()) {
 			var changed bool
 			if x, changed = w.update(id, x.root, w.find(x.root)); changed {
 				regrouped = append(regrouped, id)

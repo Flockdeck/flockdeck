@@ -360,3 +360,37 @@ func TestRefWatcherReportsABranchSwitch(t *testing.T) {
 		}
 	}
 }
+
+// A project folder with no repository is looked through less and less
+// often, up to maxRepoRescan apart, and every repoRescan again once one is
+// found there.
+func TestRefWatcherBacksOffAFolderWithNoRepository(t *testing.T) {
+	root := t.TempDir()
+	clock := time.Now()
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
+	w.now = func() time.Time { return clock }
+	looks := 0
+	w.find = func(root string) []proto.Repo {
+		looks++
+		return files.Repos(root)
+	}
+	w.Track("p", root)
+	// Polled every repoRescan for half an hour: with the wait doubling from
+	// repoRescan to maxRepoRescan, that is far fewer looks than 120.
+	for range 120 {
+		clock = clock.Add(repoRescan)
+		w.Poll()
+	}
+	if most := 1 + 4 + int(30*time.Minute/maxRepoRescan); looks > most {
+		t.Fatalf("looked through %d times in half an hour, want at most %d", looks, most)
+	}
+	git(t, root, "init", "-q", "found")
+	clock = clock.Add(maxRepoRescan)
+	w.Poll()
+	before := looks
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	if looks != before+1 {
+		t.Fatalf("with a repository found, not looked through again after repoRescan: %d, %d", before, looks)
+	}
+}
