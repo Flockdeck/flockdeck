@@ -69,6 +69,13 @@ name. By default Delve leaves the program's output on its own stdout, so the
 output and input are in that terminal, where a run's are. Closing the
 terminal ends the session, and Delve exits when the host disconnects.
 
+When a session ends, however it ends, the host ends what is still running
+in its terminal under the shell: js-debug's server, which would take the
+next session rather than exit, an adapter that hangs, and anything the
+program started that the adapter left. The shell stays, with the output.
+On Windows these are the console programs of the terminal's job, and on
+Linux the other processes of the shell's session.
+
 ### Node: js-debug
 
 js-debug's standalone DAP server, `dapDebugServer.js` from the
