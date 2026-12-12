@@ -16,7 +16,7 @@ import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
-import { Button } from "../../controls/index.ts";
+import { Announce, Button } from "../../controls/index.ts";
 import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
 import { branchTitle, checkoutName, editedPath, waiting } from "../../sessions/model.ts";
@@ -153,6 +153,14 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   const lost = useRef(false);
   if (conn.status === "disconnected") lost.current = true;
   else if (conn.status !== "connecting") lost.current = false;
+  // Said when the connection is back, since the band only goes away.
+  const [back, setBack] = useState("");
+  const wasLost = useRef(false);
+  useEffect(() => {
+    if (wasLost.current && !lost.current && conn.status === "connected") setBack(`Connected to ${app.machine} again.`);
+    else if (lost.current) setBack("");
+    wasLost.current = lost.current;
+  }, [lost.current, conn.status]);
 
   if (conn.status === "outdated") {
     return (
@@ -176,7 +184,9 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   }
 
   let body: ComponentChildren;
-  if (lost.current) body = <Unreachable />;
+  // Once connected, a drop keeps the screen it was on, under a band that says so.
+  const over = lost.current && everConnected;
+  if (lost.current && !everConnected) body = <Unreachable />;
   else if (!everConnected) body = <Connecting />;
   // A comparison opened from the Branches popup, over the screen it came from.
   else if (compared) body = <Histories first={compared} back="Back" onClose={() => setCompared(undefined)} onOpenFile={openFile} />;
@@ -193,17 +203,21 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   // A card that arrives does not take the terminal away while it is typed in.
   else if (open)
     body = (
-      <>
-        {/* On the page before a card arrives, so a screen reader reads it. */}
-        <div class="phone-asking" role="status">
-          {asked > 0 && (
-            <Button variant="primary" onClick={() => setCards(true)}>
-              {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
-            </Button>
-          )}
-        </div>
-        <PhoneTerminal key={open.id} session={open} />
-      </>
+      <PhoneTerminal
+        key={open.id}
+        session={open}
+        notice={
+          // On the page before a card arrives, so a screen reader reads it,
+          // and above the keys, where the thumb is.
+          <div class="phone-asking" role="status">
+            {asked > 0 && (
+              <Button variant="primary" onClick={() => setCards(true)}>
+                {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
+              </Button>
+            )}
+          </div>
+        }
+      />
     );
   // Files keeps the search field above the file, and typing in it searches. It
   // is the same Search either way, so the field keeps the focus.
@@ -257,8 +271,10 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
+    <Frame nav={nav} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
       <ViewOnly />
+      {over && <Unreachable over />}
+      <Announce text={back} />
       <PhoneNav.Provider value={nav}>{body}</PhoneNav.Provider>
       <Opener.Provider value={(t: Tab) => (t.kind === "compareBranches" ? setCompared(t) : app.open(t))}>
         <Dialogs />

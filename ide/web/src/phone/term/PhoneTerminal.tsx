@@ -1,4 +1,5 @@
 // The CLI itself, with a row of keys and a field to type in.
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
@@ -13,7 +14,8 @@ import { openCount } from "../cards/model.ts";
 import { Controls, Latest } from "./Controls.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 
-export function PhoneTerminal(p: { session: Session }) {
+/** notice: what goes between the terminal and its keys, such as the way to a card that arrived. */
+export function PhoneTerminal(p: { session: Session; notice?: ComponentChildren }) {
   const app = useApp();
   const { conn, everConnected, requests } = useAppPick("conn", "everConnected", "requests");
   const box = useRef<HTMLDivElement>(null);
@@ -89,6 +91,7 @@ export function PhoneTerminal(p: { session: Session }) {
           {!app.watchOnly && <Button onClick={() => restart(app, p.session)}>Resume</Button>}
         </div>
       )}
+      {p.notice}
       {held && id ? (
         <Controls
           t={held}
