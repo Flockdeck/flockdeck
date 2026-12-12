@@ -159,3 +159,31 @@ func TestAWatchDeviceReadsAFileAtABranchOnAStream(t *testing.T) {
 		t.Errorf("a missing file: %+v %v", missing, e)
 	}
 }
+
+// The project is the folder the user opened: a device that can only watch
+// reads no file of the repository outside it, though an Owner may, to
+// compare one a review names.
+func TestAWatchDeviceReadsNothingFromTheTopOutsideTheCheckout(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/in.txt", "inside\n")
+	commitAll(t, work, "a subfolder")
+	sub := filepath.Join(work, "sub")
+	srv := api.New(api.Options{})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return sub, nil }, &gitHistory{before: map[string]string{}}, nil, nil)
+	top := func(path string) proto.FileAtParams {
+		return proto.FileAtParams{PathParams: proto.PathParams{Path: path}, Ref: "main", Top: true}
+	}
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	if e := watch.Call("vcs.fileAt", top("a.txt"), nil); e == nil || e.Code != proto.CodeForbidden {
+		t.Errorf("outside the checkout: %v, want forbidden", e)
+	}
+	var in proto.FileAtResult
+	if e := watch.Call("vcs.fileAt", top("sub/in.txt"), &in); e != nil || in.Missing {
+		t.Errorf("inside the checkout, from the top: %+v %v", in, e)
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	var out proto.FileAtResult
+	if e := owner.Call("vcs.fileAt", top("a.txt"), &out); e != nil || out.Missing {
+		t.Errorf("an Owner, outside the checkout: %+v %v", out, e)
+	}
+}
