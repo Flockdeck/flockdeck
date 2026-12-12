@@ -157,6 +157,7 @@ test("Billing is opened by the host at its own computer, and in a tab that canno
   assert.equal(await openBilling(given, false, browser), undefined);
   assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "tab https://billing.example/start opener=null"]);
   // A relay with no such link is said to have none, and nothing is opened.
+  assert.equal(billingElsewhere, "Billing is not available on this Flockdeck Remote service.");
   assert.equal(await openBilling(refuse("not_found"), false, browser), billingElsewhere);
   assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "closed"]);
   assert.equal(await openBilling(refuse("not_found"), true, browser), billingElsewhere);

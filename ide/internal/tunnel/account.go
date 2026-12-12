@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -71,13 +70,23 @@ func (r *Remote) BillingLink(ctx context.Context) (string, time.Time, error) {
 	// The page opens whatever it is given, so only a web address goes on.
 	u, err := url.Parse(link.URL)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && api.LoopbackHost(hostPort(u)))) {
-		return "", time.Time{}, errors.New("the relay's answer could not be read")
+		return "", time.Time{}, errors.New(errUnreadable)
 	}
 	return link.URL, link.ExpiresAt, nil
 }
 
+// What the account calls say when the relay does not give an answer of its
+// own. Settings shows them under the button that was pressed, so they name
+// Flockdeck Remote, not the relay, and say what to do next.
+const (
+	errUnreachable = "Flockdeck Remote could not be reached. Check that this computer is online, then try again."
+	errNoMessage   = "Flockdeck Remote could not do that. Try again in a few minutes."
+	errUnreadable  = "Flockdeck could not read Flockdeck Remote's answer. Check for a Flockdeck update, then try again."
+)
+
 // relay is one call to the relay's account API as this host. That API is the
-// relay's own, beside the IDE's tunnel calls.
+// relay's own, beside the IDE's tunnel calls. A refusal carries the relay's
+// own message, which is written for a person.
 func (r *Remote) relay(ctx context.Context, method, path string, body, answer any) error {
 	r.mu.Lock()
 	set := r.set
@@ -94,7 +103,7 @@ func (r *Remote) relay(ctx context.Context, method, path string, body, answer an
 	defer cancel()
 	resp, err := send(ctx, noRedirect, method, (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/api/v1/" + path}).String(), set.Credential, body)
 	if err != nil {
-		return errors.New("the relay could not be reached")
+		return errors.New(errUnreachable)
 	}
 	defer resp.Body.Close()
 	data := io.LimitReader(resp.Body, 64<<10)
@@ -107,15 +116,15 @@ func (r *Remote) relay(ctx context.Context, method, path string, body, answer an
 		}
 		_ = json.NewDecoder(data).Decode(&e)
 		if e.Error == "" {
-			return &refusal{resp.StatusCode, fmt.Sprintf("the relay answered %d", resp.StatusCode)}
+			return &refusal{resp.StatusCode, errNoMessage}
 		}
-		return &refusal{resp.StatusCode, "the relay said: " + printable(e.Error)}
+		return &refusal{resp.StatusCode, printable(e.Error)}
 	}
 	if answer == nil {
 		return nil
 	}
 	if err := json.NewDecoder(data).Decode(answer); err != nil {
-		return errors.New("the relay's answer could not be read")
+		return errors.New(errUnreadable)
 	}
 	return nil
 }
