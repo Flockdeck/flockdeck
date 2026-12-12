@@ -1248,3 +1248,25 @@ func TestEachRepositoryIsAWorkspaceFolderWithAName(t *testing.T) {
 		t.Errorf("one repository's folders: %+v", got)
 	}
 }
+
+// Scratch files are an Owner's notes. lsp.status, the one lsp method a Watch
+// device may call, gives it neither the scratch folder's servers nor the
+// problems they found, which quote the files' names and words.
+func TestAWatchDeviceGetsNoScratchProblems(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "oops\ntwo")
+	srv := api.New(api.Options{})
+	Register(srv, r.m)
+	scratch := proto.CheckoutParams{ProjectID: "p", Checkout: proto.ScratchCheckout}
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	if e := watch.Call("lsp.status", scratch, &proto.LSPStatusResult{}); e == nil || e.Code != proto.CodeForbidden {
+		t.Errorf("a Watch device's scratch status: %v, want forbidden", e)
+	}
+	if e := watch.Call("lsp.status", proto.CheckoutParams{ProjectID: "p"}, &proto.LSPStatusResult{}); e != nil {
+		t.Errorf("a Watch device's project status: %v", e)
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	if e := owner.Call("lsp.status", scratch, &proto.LSPStatusResult{}); e != nil {
+		t.Errorf("the Owner's scratch status: %v", e)
+	}
+}
