@@ -20,7 +20,8 @@ type Command struct {
 
 // LoginItems is where the system keeps the programs it starts when the user
 // signs in: the Run key on Windows, a LaunchAgent on macOS, an XDG autostart
-// entry elsewhere. Each holds at most one entry for Flockdeck.
+// entry elsewhere. Each holds at most one entry for Flockdeck. Add writes
+// nothing when the entry already starts the command.
 type LoginItems interface {
 	Add(Command) error
 	Remove() error
@@ -67,13 +68,26 @@ func (a *Autostart) Set(on bool) error {
 	return a.choices.Choose()
 }
 
-// FirstStart applies the default, on, when the setting has never been chosen.
-func (a *Autostart) FirstStart() error {
+// Started applies the default, on, when the setting has never been chosen.
+// After that, while it is on, it points the entry at this program, which may
+// have moved since the entry was written: a copy run from Downloads and then
+// put in place, or one the window was installed beside since.
+func (a *Autostart) Started() error {
 	chosen, err := a.choices.Chosen()
-	if err != nil || chosen {
+	if err != nil {
 		return err
 	}
-	return a.Set(true)
+	if !chosen {
+		return a.Set(true)
+	}
+	on, err := a.On()
+	if err != nil || !on {
+		return err
+	}
+	if err := a.items.Add(a.cmd); err != nil {
+		return fmt.Errorf("pointing what starts at sign-in at this program: %w", err)
+	}
+	return nil
 }
 
 // ChoiceFile keeps the choice in autostart.json in the state directory.

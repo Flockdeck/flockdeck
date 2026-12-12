@@ -62,7 +62,7 @@ func TestTheFirstStartTurnsItOnOnce(t *testing.T) {
 	if on(t, a) {
 		t.Fatal("on before the first start")
 	}
-	if err := a.FirstStart(); err != nil {
+	if err := a.Started(); err != nil {
 		t.Fatal(err)
 	}
 	if got := key.m["Flockdeck"]; got != `"C:\Program Files\Flockdeck\flockdeck-app.exe" --background` {
@@ -72,7 +72,7 @@ func TestTheFirstStartTurnsItOnOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := New(RunKey{Key: key}, choices, appCommand)
-	if err := next.FirstStart(); err != nil {
+	if err := next.Started(); err != nil {
 		t.Fatal(err)
 	}
 	if on(t, next) {
@@ -80,16 +80,51 @@ func TestTheFirstStartTurnsItOnOnce(t *testing.T) {
 	}
 }
 
+// Once it is on, each start points the entry at the program now starting, so
+// that it follows a copy moved after its first start (run from Downloads,
+// then put in place) instead of starting nothing at every sign-in. A start
+// with the entry already right writes nothing, and one after it was turned
+// off leaves it off.
+func TestAStartPointsTheEntryAtAMovedProgram(t *testing.T) {
+	key := &fakeValues{}
+	choices := InStateDir(t.TempDir())
+	downloads := Command{Program: `C:\Users\Zoë\Downloads\flockdeck_v1.0.12_windows_amd64\flockdeck-app.exe`, Args: []string{"--background"}}
+	if err := New(RunKey{Key: key}, choices, downloads).Started(); err != nil {
+		t.Fatal(err)
+	}
+	moved := New(RunKey{Key: key}, choices, appCommand)
+	if err := moved.Started(); err != nil {
+		t.Fatal(err)
+	}
+	if got := key.m["Flockdeck"]; got != `"C:\Program Files\Flockdeck\flockdeck-app.exe" --background` {
+		t.Fatalf("after the move the Run key holds %q", got)
+	}
+	key.fail = errors.New("written again")
+	if err := moved.Started(); err != nil {
+		t.Fatal("a start with the entry already right wrote it again:", err)
+	}
+	key.fail = nil
+	if err := moved.Set(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := New(RunKey{Key: key}, choices, downloads).Started(); err != nil {
+		t.Fatal(err)
+	}
+	if on(t, moved) {
+		t.Error("a start from elsewhere turned it on again")
+	}
+}
+
 // A first start that could not add the entry tries again at the next start.
 func TestAFailedFirstStartIsTriedAgain(t *testing.T) {
 	key := &fakeValues{fail: errors.New("access denied")}
 	choices := InStateDir(t.TempDir())
-	if err := New(RunKey{Key: key}, choices, appCommand).FirstStart(); err == nil {
+	if err := New(RunKey{Key: key}, choices, appCommand).Started(); err == nil {
 		t.Fatal("no error from a failed add")
 	}
 	key.fail = nil
 	a := New(RunKey{Key: key}, choices, appCommand)
-	if err := a.FirstStart(); err != nil {
+	if err := a.Started(); err != nil {
 		t.Fatal(err)
 	}
 	if !on(t, a) {
@@ -139,8 +174,8 @@ func TestADamagedChoiceIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := &fakeValues{}
-	if err := New(RunKey{Key: key}, choices, appCommand).FirstStart(); err == nil || len(key.m) != 0 {
-		t.Errorf("FirstStart = %v with %v", err, key.m)
+	if err := New(RunKey{Key: key}, choices, appCommand).Started(); err == nil || len(key.m) != 0 {
+		t.Errorf("Started = %v with %v", err, key.m)
 	}
 	if filepath.Base(choices.Path) != "autostart.json" {
 		t.Error(choices.Path)
