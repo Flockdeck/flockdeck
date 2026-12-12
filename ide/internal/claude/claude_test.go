@@ -1042,3 +1042,44 @@ func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 		t.Errorf("after a restart, worktrees %v, want %v", got, want)
 	}
 }
+
+// The installer's folder never stands in for a claude on the PATH, and a
+// claude in the folder the host runs in, or on a relative PATH entry, is
+// never run: a repository could hold one.
+func TestClaudeOnThePathWinsAndNoneIsTakenFromTheCurrentFolder(t *testing.T) {
+	file := "claude"
+	if runtime.GOOS == "windows" {
+		file += ".exe"
+	}
+	plant := func(dir string) string {
+		t.Helper()
+		p := filepath.Join(dir, file)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	plant(filepath.Join(home, ".local", "bin"))
+	onPath := plant(t.TempDir())
+	t.Setenv("PATH", filepath.Dir(onPath))
+	if got, err := findProgram(""); err != nil || got != onPath {
+		t.Errorf("with claude on the PATH: %q, %v; want %q", got, err, onPath)
+	}
+
+	if err := os.RemoveAll(filepath.Join(home, ".local")); err != nil {
+		t.Fatal(err)
+	}
+	repo := t.TempDir()
+	plant(repo)
+	t.Chdir(repo)
+	t.Setenv("PATH", ".")
+	if got, err := findProgram(""); err == nil {
+		t.Errorf("ran %q from the current folder", got)
+	}
+}

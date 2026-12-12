@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -48,5 +49,22 @@ func TestExternalReadsOnlyFilesAServerPointedTo(t *testing.T) {
 	}
 	if _, err := m.External(proto.LSPExternalParams{Path: dir}); code(err) != proto.CodeForbidden {
 		t.Fatalf("a folder no server named: %v", err)
+	}
+}
+
+// Only Windows has shares and device paths. Elsewhere //host/share is a path
+// from the root like any other, and is read as one.
+func TestOnlyAWindowsShareOrDevicePathIsOffThisComputer(t *testing.T) {
+	cases := map[string]bool{"//host/share/x.go": true, "/usr/lib/go/src/fmt/print.go": true}
+	if runtime.GOOS == "windows" {
+		cases = map[string]bool{
+			`C:\Go\src\fmt\print.go`: true, `\\host\share\x.go`: false, "//host/share/x.go": false,
+			`\\?\C:\x.go`: false, `\\.\C:\x.go`: false,
+		}
+	}
+	for p, want := range cases {
+		if got := onThisComputer(p); got != want {
+			t.Errorf("onThisComputer(%q) = %v, want %v", p, got, want)
+		}
 	}
 }
