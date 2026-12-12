@@ -51,16 +51,11 @@ func SetMembers(root, dir string) []string {
 // the repository is not there any more, renamed or deleted since, and the
 // worktree still names where it was.
 func worktreeOf(tree, repo string) (of, moved bool) {
-	data, err := os.ReadFile(filepath.Join(tree, ".git"))
-	if err != nil {
+	gitdir, ok := WorktreeGitDir(tree)
+	if !ok {
 		return false, false
 	}
-	line, _, _ := strings.Cut(string(data), "\n")
-	gitdir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir: ")
-	if !ok || !filepath.IsAbs(gitdir) {
-		return false, false
-	}
-	kept := filepath.Dir(filepath.Clean(gitdir))
+	kept := filepath.Dir(gitdir)
 	if filepath.Base(kept) != "worktrees" {
 		return false, false
 	}
@@ -69,6 +64,25 @@ func worktreeOf(tree, repo string) (of, moved bool) {
 		return namesFolder(filepath.Dir(kept), filepath.Join(repo, ".git")), true
 	}
 	return err == nil && own.IsDir() && SameDir(filepath.Dir(kept), filepath.Join(repo, ".git")), false
+}
+
+// WorktreeGitDir is the folder the .git file of the linked worktree tree
+// names, where git keeps the worktree's record in its repository. git 2.48
+// and later, with worktree.useRelativePaths, write it as a path from tree.
+func WorktreeGitDir(tree string) (string, bool) {
+	data, err := os.ReadFile(filepath.Join(tree, ".git"))
+	if err != nil {
+		return "", false
+	}
+	line, _, _ := strings.Cut(string(data), "\n")
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir: ")
+	if !ok || gitdir == "" {
+		return "", false
+	}
+	if !filepath.IsAbs(gitdir) {
+		gitdir = filepath.Join(tree, filepath.FromSlash(gitdir))
+	}
+	return filepath.Clean(gitdir), true
 }
 
 // namesFolder says whether path names the folder want, which need not be

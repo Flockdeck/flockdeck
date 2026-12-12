@@ -123,20 +123,12 @@ func undoMember(ctx context.Context, dir, path, branch string) (left bool) {
 // the repository at dir: the folder its .git file names, when that is one of
 // the repository's own.
 func forgetWorktree(dir, path string) {
-	data, err := os.ReadFile(filepath.Join(path, ".git"))
-	if err != nil {
-		return
-	}
-	line, _, _ := strings.Cut(string(data), "\n")
-	gitdir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir: ")
+	gitdir, ok := files.WorktreeGitDir(path)
 	if !ok {
 		return
 	}
-	if !filepath.IsAbs(gitdir) {
-		gitdir = filepath.Join(path, gitdir)
-	}
 	common, err := gitx.CommonDir(dir)
-	if err != nil || !files.SameDir(filepath.Dir(filepath.Clean(gitdir)), filepath.Join(common, "worktrees")) {
+	if err != nil || !files.SameDir(filepath.Dir(gitdir), filepath.Join(common, "worktrees")) {
 		return
 	}
 	_ = os.RemoveAll(gitdir)
