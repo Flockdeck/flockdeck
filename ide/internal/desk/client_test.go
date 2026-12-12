@@ -24,7 +24,7 @@ type fakeHost struct {
 
 func newFakeHost(t *testing.T, sessions ...proto.Session) *fakeHost {
 	t.Helper()
-	h := &fakeHost{srv: api.New(api.Options{}), sessions: sessions}
+	h := &fakeHost{srv: api.New(api.Options{Version: "v1.0.14"}), sessions: sessions}
 	h.srv.Handle("sessions.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.SessionList, error) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -42,8 +42,9 @@ func (h *fakeHost) set(sessions ...proto.Session) {
 	h.mu.Unlock()
 }
 
-// The app's client hears the sessions as the page does: the list, then each
-// change, and the list again when one exits, which may have closed it.
+// The app's client hears the host's version, and the sessions as the page
+// does: the list, then each change, and the list again when one exits, which
+// may have closed it.
 func TestClientFollowsTheSessions(t *testing.T) {
 	a := proto.Session{ID: "a", Name: "fix the tests", State: proto.StateWorking}
 	host := newFakeHost(t, a)
@@ -54,6 +55,9 @@ func TestClientFollowsTheSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
+	if v := c.HostVersion(); v != "v1.0.14" {
+		t.Fatalf("host version %q", v)
+	}
 	got := make(chan []proto.Session, 8)
 	go func() { _ = c.Sessions(ctx, func(s []proto.Session) { got <- s }) }()
 	next := func() []proto.Session {

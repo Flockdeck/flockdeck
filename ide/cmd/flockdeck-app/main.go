@@ -21,8 +21,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/attention"
+	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/relaunch"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/state"
+	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
 // icon is the Flockdeck mark at 256 px. A build without ide/build/winres has no
@@ -49,12 +51,23 @@ type appShell struct {
 	win      *appWindow
 	link     *hostLink
 	desk     *attention.Desk
+	updater  *relaunch.Updater
 	notifier systemNotifier
 	prefs    prefsFile
 }
 
 func main() {
-	hidden := slices.Contains(os.Args[1:], background)
+	start := readArgs(os.Args[1:])
+	hidden := start.background
+	// The path it started from is where an update puts the new version: the
+	// running program may since have been renamed aside.
+	self, _ := os.Executable()
+	if start.after != 0 {
+		waitExit(start.after, replaceWait)
+	}
+	// What an update moved aside, the program this one replaced among it,
+	// can go once nothing runs it.
+	selfupdate.Sweep(self)
 	dir, err := state.Dir()
 	url := ""
 	if err == nil {
@@ -101,6 +114,8 @@ func main() {
 	tray := newTrayIcon(s.app, win.Open)
 	s.desk = attention.New(tray, badge, s.notifier, win, s)
 	s.link.desk = s.desk
+	s.updater = relaunch.New(version, start.updated, win, s.desk, selfRestart{self: self, quit: s.app.Quit})
+	s.link.updater = s.updater
 	s.desk.SetPrefs(s.prefs.load())
 	notes.OnNotificationResponse(func(r notifications.NotificationResult) {
 		// It may come on the GUI thread, which opening the window waits on.
@@ -129,6 +144,7 @@ func main() {
 		if dir != "" {
 			go s.link.run(context.Background())
 			go s.keepHost(dir)
+			go s.followUpdate()
 		}
 	})
 	if !hidden {
@@ -162,6 +178,13 @@ func (s *appShell) keepHost(dir string) {
 	}
 }
 
+// followUpdate restarts the app into an update's version at a quiet moment.
+func (s *appShell) followUpdate() {
+	for now := range time.Tick(5 * time.Second) {
+		s.updater.Tick(now)
+	}
+}
+
 // onMessage answers the page's messages that are not Wails' own. Only the
 // host's page the window shows may send them.
 func (s *appShell) onMessage(w application.Window, message string, from *application.OriginInfo) {
@@ -192,7 +215,8 @@ func (s *appShell) onMessage(w application.Window, message string, from *applica
 	}
 }
 
-// Open, OpenSession, Pair, SetStartAtSignIn and Quit are attention.Actions.
+// Open, OpenSession, Pair, SetStartAtSignIn, RestartToUpdate and Quit are
+// attention.Actions.
 
 func (s *appShell) Open()                 { s.win.Open() }
 func (s *appShell) OpenSession(id string) { s.win.Do(command{Kind: "session", ID: id}) }
@@ -200,6 +224,7 @@ func (s *appShell) Pair()                 { s.win.Do(command{Kind: "pair"}) }
 func (s *appShell) SetStartAtSignIn(on bool) {
 	s.link.setAutostart(on)
 }
+func (s *appShell) RestartToUpdate() { s.updater.RestartNow() }
 
 // Quit asks the page's Quit question, which says what quitting stops, when
 // the host is there to quit; without one, only the app is left to quit.
