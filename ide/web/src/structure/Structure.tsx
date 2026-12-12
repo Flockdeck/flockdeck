@@ -2,7 +2,8 @@
 // symbol at the caret, and picking one goes to it.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Announce, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
-import { Loading, ToolHeader } from "../app/bits.tsx";
+import { Loading } from "../app/bits.tsx";
+import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { plural } from "../app/text.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
@@ -67,7 +68,7 @@ function FileStructure(p: { file: FileRef }) {
   const app = useApp();
   const key = fileKey(p.file);
   const settled = useSettledText(key);
-  const loaded = useLoad(() => app.lsp.structure(p.file), [key, settled]);
+  const loaded = useLoad(() => app.desk.lsp.structure(p.file), [key, settled]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = useState("");
   const body = useRef<HTMLDivElement>(null);

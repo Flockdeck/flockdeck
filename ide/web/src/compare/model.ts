@@ -8,6 +8,7 @@ import { asText, type FileRef } from "../files/buffers.ts";
 import { baseOf, dirOf } from "../files/ops.ts";
 import { shortId } from "../gitlog/model.ts";
 import { visible } from "../app/text.ts";
+import { keepClipboard } from "./clipboards.ts";
 
 /** One side of a comparison. */
 export type Side = { kind: "text"; text: string } | { kind: "missing" } | { kind: "binary" };
@@ -86,20 +87,6 @@ export function compareTwo(left: Named, right: Named): Comparison {
   if (a === b) notes.push("No differences.");
   return { kind: "texts", left: a, right: b, notes };
 }
-
-// The clipboard's text of each comparison with it, by its tab's id. It is
-// read when the comparison is asked for, since a page may read the clipboard
-// only then, and is kept only while the window is open.
-const clipboards = new Map<string, string>();
-
-/** Keeps the clipboard's text for the comparison tab with id. */
-export const keepClipboard = (id: string, text: string): void => void clipboards.set(id, text);
-
-/** Lets go of the clipboard's text of the comparison tab with id, when it closes. */
-export const dropClipboard = (id: string): void => void clipboards.delete(id);
-
-/** The clipboard's text kept for the comparison tab with id. */
-export const clipboardOf = (id: string): string | undefined => clipboards.get(id);
 
 /** Opens a file beside the clipboard's text, read now. */
 export async function compareWithClipboard(open: (t: Tab) => void, checkout: string, path: string, read = () => navigator.clipboard.readText()): Promise<void> {

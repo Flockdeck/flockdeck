@@ -10,6 +10,8 @@ import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { Announcer } from "./announce.tsx";
+import { Desk } from "../desk/desk.ts";
+import { TestsSaid } from "../testing/said.tsx";
 import { WhatsNewNotice } from "../whatsnew/WhatsNew.tsx";
 import { actionFor, doubleShift, focusOf } from "./shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
@@ -136,7 +138,14 @@ function Toolbar() {
   );
 }
 
+/** The desktop window. Its models (src/desk) come with its code and are attached as it first draws. */
 export function Shell() {
+  const app = useApp();
+  useState(() => app.attachDesk((host) => new Desk(host)));
+  return <DeskWindow />;
+}
+
+function DeskWindow() {
   const app = useApp();
   const { conn, everConnected, projects, command, projectId, layout } = useAppPick("conn", "everConnected", "projects", "command", "projectId", "layout");
   useShortcuts();
@@ -215,6 +224,7 @@ export function Shell() {
       <Disconnected />
       <Toast />
       <Announcer />
+      <TestsSaid />
       <WhatsNewNotice />
       <DebugKeys />
     </div>
@@ -224,5 +234,5 @@ export function Shell() {
 /** What a bookmark key did, for a screen reader. It stays on the page so that each new text is read. */
 function NavSaid() {
   const app = useApp();
-  return <Announce text={useStore(app.nav.store).said} />;
+  return <Announce text={useStore(app.desk.nav.store).said} />;
 }

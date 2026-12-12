@@ -1,14 +1,11 @@
 // Small pieces the views share.
-import type { ComponentChildren } from "preact";
-import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
 import { isMac, useApp, useAppPick, useDelayed } from "./ctx.ts";
 import { menuKey } from "./arrows.ts";
 import { opener } from "../controls/opener.ts";
 import { fieldOf } from "./fields.ts";
-import { PaneContext, paneMenu } from "../dock/Options.tsx";
-import { paneNames } from "../dock/model.ts";
 
 export function Loading(p: { text: string }) {
   // A status, so a screen reader says what is loading when it takes a while.
@@ -18,32 +15,6 @@ export function Loading(p: { text: string }) {
 /** A state dot. Its shape differs by state, and it is named. */
 export function StateDot({ state }: { state: Dot }) {
   return <span class={"dot dot-" + state} role="img" aria-label={state} />;
-}
-
-export function ToolHeader(p: { title: string; children?: ComponentChildren }) {
-  return (
-    <div class="tool-head">
-      <h2>{p.title}</h2>
-      {p.children}
-      <PaneOptions />
-    </div>
-  );
-}
-
-/** A pane's Options button, in its head: Move to, Hide and Reset layout. Nothing outside a pane. */
-export function PaneOptions() {
-  const app = useApp();
-  const pane = useContext(PaneContext);
-  const menu = useMenu();
-  if (!pane || !app) return null;
-  return (
-    <>
-      <button type="button" class="icon-btn pane-options" aria-label={`Options for ${paneNames[pane]}`} aria-haspopup="menu" aria-expanded={menu.isOpen} title="Move to, hide or reset" onClick={(e) => menu.open(e, paneMenu(app, pane))}>
-        ⋮
-      </button>
-      {menu.node}
-    </>
-  );
 }
 
 export interface MenuItem {

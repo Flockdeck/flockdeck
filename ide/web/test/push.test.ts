@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { memoryStorage } from "../src/app/storage.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { watchPush } from "../src/notify/usePush.ts";
@@ -254,7 +254,7 @@ test("a remote window clears its machine's notifications once nothing there wait
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   host.push = { key: vapid, self: "d1", devices: [{ id: "d1", name: "phone", kinds: { waiting: true, finished: false, error: true } }] };
-  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage());
+  const app = deskController(createClient(host.connect, { backoff: [600] }), memoryStorage());
   app.notifier = { ...app.notifier, permission: () => "granted" };
   const { browser, registrations } = fakeBrowser();
   const page = Object.assign(new EventTarget(), { visibilityState: "hidden" as DocumentVisibilityState });
@@ -277,7 +277,7 @@ test("a window tells the host which sessions it has on screen, and none while th
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
-  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage());
+  const app = deskController(createClient(host.connect, { backoff: [600] }), memoryStorage());
   app.showing = () => [s.id];
   const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
   const stop = reportShowing(app, page as unknown as Document);

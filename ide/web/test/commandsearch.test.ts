@@ -4,7 +4,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
@@ -19,7 +19,7 @@ after(() => window.happyDOM.close());
 test("search in files by whole word and by pattern", { timeout: 30000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "run\nrunner\nf(x\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await settled(() => app.switchProject(p.id));
@@ -75,7 +75,7 @@ test("Go to symbol searches the checkout's symbols and opens the file at the one
   host.symbols.set("a.go", [
     { name: "Server", kind: "struct", range: at(0, 0, 20), selection: at(0, 5, 11), children: [{ name: "Stop", kind: "method", range: at(2, 1, 7), selection: at(2, 1, 5) }] },
   ]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await settled(() => app.switchProject(p.id));
@@ -101,7 +101,7 @@ test("Everything finds settings, and symbols once a server of the checkout runs"
   const p = host.addProject("orchard", "/o", { "a.go": "func Inlay() {}\n" });
   const at = { start: { line: 0, character: 5 }, end: { line: 0, character: 10 } };
   host.symbols.set("a.go", [{ name: "Inlay", kind: "function", range: at, selection: at }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await settled(() => app.switchProject(p.id));
@@ -114,7 +114,7 @@ test("Everything finds settings, and symbols once a server of the checkout runs"
   await settled(() => input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
   await until(() => rows().some((r) => r.includes("Inlay hints")));
   assert.ok(!rows().some((r) => r.includes("Symbol")), "symbols were asked for with no server running");
-  await settled(() => app.lsp.store.set({ servers: { go: { projectId: p.id, checkout: "", language: "go", state: "running", server: "fake" } } }));
+  await settled(() => app.desk.lsp.store.set({ servers: { go: { projectId: p.id, checkout: "", language: "go", state: "running", server: "fake" } } }));
   await until(() => rows().some((r) => r.includes("Symbol") && r.includes("a.go:1")));
   const setting = [...view.root.querySelectorAll<HTMLElement>(".command-row")].find((r) => r.textContent!.includes("Inlay hints"))!;
   await settled(() => setting.click());
@@ -136,7 +136,7 @@ test("Ctrl+Shift+F searches the files for the selected text, when it is on one l
 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "needle\nhay\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await settled(() => app.switchProject(p.id));

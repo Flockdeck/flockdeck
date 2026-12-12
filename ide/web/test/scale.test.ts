@@ -5,7 +5,7 @@ import { button, mount, settled, until, window } from "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -50,7 +50,7 @@ async function many(t: { after(f: () => unknown): void }) {
   host.addSession(q.id, "Tests", { state: "working" });
   host.addSession(q.id, "Bench", { state: "idle" });
   const storage = memoryStorage();
-  const app = new Controller(createClient(host.connect), storage, 1400);
+  const app = deskController(createClient(host.connect), storage, 1400);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 6 && (app.state.projects?.length ?? 0) === 2);
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
@@ -144,7 +144,7 @@ test("helpers finishing together are one notice, one entry in Notifications, and
   const p = host.addProject("orchard", "/o");
   const lead = host.addSession(p.id, "Lead", { state: "working" });
   const helpers = ["one", "two", "three"].map((n) => host.addSession(p.id, n, { state: "working", parentId: lead.id }));
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   let shown = 0;
   app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
@@ -167,7 +167,7 @@ test("the Team window folds ended helpers into a row that shows them, and folds 
   const live = host.addSession(p.id, "live", { state: "working", parentId: lead.id });
   const helper = (sessionId: string, patch: Partial<Helper> = {}): Helper => ({ sessionId, parentId: lead.id, name: sessionId, state: "working", finished: false, readByParent: true, ...patch });
   host.team = { helpers: [helper(live.id, { name: "live" }), ...["g1", "g2", "g3", "g4"].map((id) => helper(id, { state: "exited", finished: true }))], pending: [] };
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 2);
   await settled(() => app.switchProject(p.id));

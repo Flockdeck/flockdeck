@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorktreeList } from "../../proto/ts/proto.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -38,7 +38,7 @@ test("the window tells a new clash once, with Worktrees", { timeout: 20000 }, as
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   host.worktrees = trees;
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => typeof app.state.status === "object");
   await app.forecast.load(p.id);

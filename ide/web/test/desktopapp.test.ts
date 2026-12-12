@@ -2,7 +2,7 @@
 // notifications and macOS menu, and the commands the app sends back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { find, tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
@@ -16,7 +16,7 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 async function desktop(t: { after(f: () => unknown): void }, mac = false) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.txt": "one\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   const posted: string[] = [];
   app.notifier = appNotifier((m) => posted.push(m));
   const target = new EventTarget();

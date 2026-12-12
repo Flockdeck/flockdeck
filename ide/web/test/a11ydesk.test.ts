@@ -3,16 +3,17 @@
 // the caret that stops blinking when less motion is asked for.
 import { after, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { h } from "preact";
+import { Fragment, h } from "preact";
 import { render } from "preact-render-to-string";
 import { act } from "preact/test-utils";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { Toast } from "../src/app/Overlays.tsx";
 import { Splitter, useMenu } from "../src/app/bits.tsx";
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { announce, Announcer } from "../src/app/announce.tsx";
+import { TestsSaid } from "../src/testing/said.tsx";
 import { cycleRegion } from "../src/app/dockfocus.ts";
 import { caretBlinkRate } from "../src/app/motion.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -92,7 +93,7 @@ test("a button that opens a menu says whether the menu is open", async (t) => {
 });
 
 test("a notice is read from a region that is there before it, an action keeps it up, and F6 reaches it", { timeout: 20000 }, async (t) => {
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Toast, { onOpen: undefined })));
@@ -118,7 +119,7 @@ test("a notice is read from a region that is there before it, an action keeps it
 test("a tab whose view has no heading is headed by its title, for a screen reader", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.ts": "x\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ layout: { groups: [{ tabs: [{ kind: "diff", path: "a.ts", checkout: "" }, { kind: "log" }], active: 0 }], focused: 0, ratios: [1] } });
@@ -150,7 +151,7 @@ test("a screen over the live window is a modal alert: what is under it is inert,
 });
 
 test("the tool window bar is one Tab stop, and the arrow keys move between its buttons", { timeout: 20000 }, async (t) => {
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Stripe, { side: "left" })));
@@ -172,10 +173,10 @@ test("the tool window bar is one Tab stop, and the arrow keys move between its b
 });
 
 test("a run that ends and a test run's start and end are read, from regions there before them", { timeout: 20000 }, async (t) => {
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
-  const view = await mount(h(App.Provider, { value: app }, h(Announcer, {})));
+  const view = await mount(h(App.Provider, { value: app }, h(Fragment, null, h(Announcer, {}), h(TestsSaid, {}))));
   t.after(() => view.unmount());
   const regions = () => [...view.root.querySelectorAll("[role=status]")].map((r) => r.textContent);
   assert.deepEqual(regions(), ["", ""]);
@@ -184,8 +185,8 @@ test("a run that ends and a test run's start and end are read, from regions ther
   await settled();
   assert.deepEqual(regions(), ["npm test has ended", ""]);
   const counts = { passed: 2, failed: 0, skipped: 0, running: 1 };
-  await settled(() => app.tests.store.set({ summary: { state: "running", counts } as never }));
+  await settled(() => app.desk.tests.store.set({ summary: { state: "running", counts } as never }));
   assert.equal(regions()[1], "Tests running");
-  await settled(() => app.tests.store.set({ summary: { state: "passed", counts: { ...counts, passed: 3, running: 0 } } as never }));
+  await settled(() => app.desk.tests.store.set({ summary: { state: "passed", counts: { ...counts, passed: 3, running: 0 } } as never }));
   assert.equal(regions()[1], "3 passed");
 });

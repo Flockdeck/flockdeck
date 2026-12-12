@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { errorText } from "../src/app/errors.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -40,7 +40,7 @@ async function screen(t: { after(f: () => unknown): void }, role: "owner" | "wat
   host.role = role;
   const p = host.addProject("orchard", "/o", { "a.txt": "one\n" });
   host.changes.set(p.id, [{ path: "a.txt", index: ".", worktree: "M", conflict: false }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => typeof app.state.status === "object" && !!app.state.projects);
   const shown = await mount(h(App.Provider, { value: app }, view()));

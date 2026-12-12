@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Controller, signInCommand } from "../src/app/controller.ts";
+import { signInCommand } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { emptyLayout, openTab } from "../src/app/layout.ts";
 import { setupStep } from "../src/claude/setup.ts";
@@ -11,7 +12,7 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 
 test("signing in needs no project, and closing the tab ends its terminal", async () => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   await app.signIn();
   await settle();
@@ -46,7 +47,7 @@ test("h-signin: a remote window signing in is on the last step of setup", () => 
 
 test("a sign-in terminal the host no longer has is forgotten on reconnect, and is not a dock shell", async () => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   await app.signIn();
   await settle();
@@ -75,7 +76,7 @@ test("a sign-in terminal the host no longer has is forgotten on reconnect, and i
 // permission requests, the settings and the file tree were not read again.
 test("a sign-in check that fails does not stop a reload", async () => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   await app.signIn();
   await settle();

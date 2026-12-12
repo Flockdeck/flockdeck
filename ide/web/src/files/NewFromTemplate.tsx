@@ -19,7 +19,7 @@ export interface NewFromTemplateSpec {
 export function NewFromTemplateDialog({ spec, close }: { spec: NewFromTemplateSpec; close: () => void }) {
   const app = useApp();
   const { projectId } = useAppPick("projectId");
-  const { mine } = useStore(app.templates.store);
+  const { mine } = useStore(app.desk.templates.store);
   const list = starters(mine);
   const [id, setId] = useState(list[0]!.id);
   const [name, setName] = useState("");

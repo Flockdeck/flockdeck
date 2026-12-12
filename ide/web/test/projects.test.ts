@@ -3,7 +3,7 @@ import { button, mount, settled, until, window, isOff } from "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -21,7 +21,7 @@ after(() => window.happyDOM.close());
 async function screen(t: { after(f: () => unknown): void }, view: ComponentChildren, role: "owner" | "watch" = "owner", px = 1440) {
   const host = new FakeHost();
   host.role = role;
-  const app = new Controller(createClient(host.connect), memoryStorage(), px);
+  const app = deskController(createClient(host.connect), memoryStorage(), px);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.projects);
   const shown = await mount(h(App.Provider, { value: app }, view));
@@ -69,7 +69,7 @@ test("the first screen says what blocks sessions, Claude Code missing or signed 
     const host = new FakeHost();
     host.claudeInstalled = installed;
     host.signedIn = signedIn;
-    const app = new Controller(createClient(host.connect), memoryStorage(), 1440);
+    const app = deskController(createClient(host.connect), memoryStorage(), 1440);
     t.after(() => app.dispose());
     await until(() => app.state.conn.status === "connected" && !!app.state.projects);
     const first = await mount(h(App.Provider, { value: app }, h(FirstOpen, {})));

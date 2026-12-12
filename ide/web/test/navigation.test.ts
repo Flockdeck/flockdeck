@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
@@ -22,7 +23,7 @@ const main = Array.from({ length: 12 }, (_, i) => `func f${i}() {}`).join("\n");
 async function setUp(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "main.go": main });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(FileTab, { tab: { kind: "file", path: "main.go", checkout: "" } }), h(ResultsDock, {}))));
@@ -45,7 +46,7 @@ test("Ctrl+Alt+B lists the implementations, and Ctrl+Alt+Shift+B goes to the typ
   const realOpen = app.open.bind(app);
   app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
   await press("KeyB", 1);
-  await until(() => app.state.dockView === "usages" && app.lsp.store.get().usages?.kind === "implementations");
+  await until(() => app.state.dockView === "usages" && app.desk.lsp.store.get().usages?.kind === "implementations");
   await until(() => view.root.querySelector(".lsp-results")?.textContent?.includes("2 implementations in 1 file") ?? false);
   await press("KeyB", 1, true);
   await until(() => opened.length === 1);

@@ -23,7 +23,7 @@ const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "sk
 
 export function TestsDock() {
   const app = useApp();
-  const { summary, tree, chosen, passedShown, coverage, coverageShown, historyShown } = useStore(app.tests.store);
+  const { summary, tree, chosen, passedShown, coverage, coverageShown, historyShown } = useStore(app.desk.tests.store);
   useAppPick("projects", "projectId");
   const rerunOnSave = !!app.project?.rerunOnSave;
   const running = summary?.state === "running";
@@ -34,27 +34,27 @@ export function TestsDock() {
     <section class="dock" aria-label="Tests">
       <DockHead title={summary?.title ? `Tests: ${visible(summary.title)}` : "Tests"} hide="Hide tests">
         <div class="debug-steps" role="toolbar" aria-label="Tests">
-          <OwnerButton small label={node ? `Run ${nodeName(node)} again` : "Run again"} disabledReason={ran ? undefined : "No tests have run"} onClick={() => void app.tests.rerun(node && [pickOf(node)])}>
+          <OwnerButton small label={node ? `Run ${nodeName(node)} again` : "Run again"} disabledReason={ran ? undefined : "No tests have run"} onClick={() => void app.desk.tests.rerun(node && [pickOf(node)])}>
             {node ? "Rerun this" : "Rerun"}
           </OwnerButton>
-          <OwnerButton small disabledReason={failed ? undefined : "No test failed"} onClick={() => void app.tests.rerunFailed()}>
+          <OwnerButton small disabledReason={failed ? undefined : "No test failed"} onClick={() => void app.desk.tests.rerunFailed()}>
             Rerun failed
           </OwnerButton>
-          <OwnerButton small variant="danger" disabledReason={running ? undefined : "No tests are running"} onClick={() => void app.tests.stop()}>
+          <OwnerButton small variant="danger" disabledReason={running ? undefined : "No tests are running"} onClick={() => void app.desk.tests.stop()}>
             Stop
           </OwnerButton>
-          <OwnerButton small pressed={historyShown} onClick={() => void app.tests.showHistory(!historyShown)}>
+          <OwnerButton small pressed={historyShown} onClick={() => void app.desk.tests.showHistory(!historyShown)}>
             History
           </OwnerButton>
           <label class="tests-passed" title={app.whyReadOnly}>
-            <input type="checkbox" checked={rerunOnSave} disabled={!!app.whyReadOnly} onChange={(e) => void app.tests.setRerunOnSave(e.currentTarget.checked)} /> Rerun on save
+            <input type="checkbox" checked={rerunOnSave} disabled={!!app.whyReadOnly} onChange={(e) => void app.desk.tests.setRerunOnSave(e.currentTarget.checked)} /> Rerun on save
           </label>
           <label class="tests-passed">
-            <input type="checkbox" checked={passedShown} onChange={(e) => app.tests.showPassed(e.currentTarget.checked)} /> Show passed
+            <input type="checkbox" checked={passedShown} onChange={(e) => app.desk.tests.showPassed(e.currentTarget.checked)} /> Show passed
           </label>
           {coverage && (
             <label class="tests-passed">
-              <input type="checkbox" checked={coverageShown} onChange={(e) => app.tests.showCoverage(e.currentTarget.checked)} /> Show coverage in the editor
+              <input type="checkbox" checked={coverageShown} onChange={(e) => app.desk.tests.showCoverage(e.currentTarget.checked)} /> Show coverage in the editor
             </label>
           )}
         </div>
@@ -79,7 +79,7 @@ export function TestsDock() {
 
 function TestList({ tree }: { tree: TestTree }) {
   const app = useApp();
-  const { chosen, passedShown, coverage } = useStore(app.tests.store);
+  const { chosen, passedShown, coverage } = useStore(app.desk.tests.store);
   const total = coverage && coverageTotal(coverage.data.files);
   // One Tab stop; Up and Down move through the tests.
   const box = useRef<HTMLUListElement>(null);
@@ -92,7 +92,7 @@ function TestList({ tree }: { tree: TestTree }) {
     <div class="debug-frames tests-list">
       <ul aria-label="Tests" ref={box}>
         <li>
-          <button type="button" class={chosen === 0 ? "tests-node on" : "tests-node"} data-key="0" aria-current={chosen === 0 ? "true" : undefined} onKeyDown={keyDown} onClick={() => void app.tests.choose(0)}>
+          <button type="button" class={chosen === 0 ? "tests-node on" : "tests-node"} data-key="0" aria-current={chosen === 0 ? "true" : undefined} onKeyDown={keyDown} onClick={() => void app.desk.tests.choose(0)}>
             <span class="muted">All output</span>
           </button>
         </li>
@@ -104,7 +104,7 @@ function TestList({ tree }: { tree: TestTree }) {
               data-key={String(coverageNode)}
               aria-current={chosen === coverageNode ? "true" : undefined}
               onKeyDown={keyDown}
-              onClick={() => void app.tests.choose(coverageNode)}
+              onClick={() => void app.desk.tests.choose(coverageNode)}
             >
               <span class="muted">Coverage</span>
               <span class="muted">{coverage.data.unread ? "None" : percentText(total.covered, total.total)}</span>
@@ -132,7 +132,7 @@ const TestRow = memo(function TestRow(p: { id: number; state: string; name: stri
         onKeyDown={p.keyDown}
         aria-current={p.chosen ? "true" : undefined}
         style={{ paddingLeft: `calc(var(--s-8) + ${p.depth * 1.5}em)` }}
-        onClick={() => void app.tests.choose(p.id)}
+        onClick={() => void app.desk.tests.choose(p.id)}
       >
         <span>
           <span class={`tests-mark tests-${p.state}`} aria-hidden="true">
@@ -152,7 +152,7 @@ const TestRow = memo(function TestRow(p: { id: number; state: string; name: stri
  */
 function CoverageList() {
   const app = useApp();
-  const { coverage } = useStore(app.tests.store);
+  const { coverage } = useStore(app.desk.tests.store);
   if (!coverage) return <Placeholder>No run with coverage has finished yet.</Placeholder>;
   const { data, checkout } = coverage;
   if (data.unread) return <Placeholder>No coverage: {visible(data.unread)}</Placeholder>;
@@ -195,7 +195,7 @@ function CoverageList() {
 /** The chosen node's output, with the files and lines it names as links. */
 function Output({ tree }: { tree: TestTree }) {
   const app = useApp();
-  const { chosen, output } = useStore(app.tests.store);
+  const { chosen, output } = useStore(app.desk.tests.store);
   if (chosen === undefined) return <Placeholder>Choose a test to see its output.</Placeholder>;
   if (!output) return <div class="debug-vars" />;
   const node = chosen ? tree.nodes[chosen - 1] : undefined;
@@ -230,7 +230,7 @@ function testsText(refs: readonly TestRef[], more = false): string {
 /** The project's latest ended runs, newest first, each with what changed since the run before it. */
 function History() {
   const app = useApp();
-  const { history, historyFailed } = useStore(app.tests.store);
+  const { history, historyFailed } = useStore(app.desk.tests.store);
   if (!history && historyFailed) return <Placeholder>The earlier runs could not be read. Press History again to try again.</Placeholder>;
   if (!history) return <Placeholder>Reading earlier runs...</Placeholder>;
   if (history.length === 0) return <Placeholder>No test run has ended yet.</Placeholder>;

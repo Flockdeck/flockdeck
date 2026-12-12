@@ -41,7 +41,7 @@ export function ProjectSettings() {
         hint="The tests you ran last, in the Tests view."
         checked={!!project.rerunOnSave}
         disabledReason={app.whyReadOnly}
-        onChange={(on) => void app.tests.setRerunOnSave(on)}
+        onChange={(on) => void app.desk.tests.setRerunOnSave(on)}
       />
       {saving.error && <ErrorText>{saving.error}</ErrorText>}
     </div>

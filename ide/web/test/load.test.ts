@@ -3,7 +3,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { useLoad, type Loaded, type LoadOptions } from "../src/app/load.ts";
@@ -18,7 +18,7 @@ after(() => window.happyDOM.close());
 
 /** A connected window, and a view whose reads are whatever read returns. */
 async function view(read: () => Promise<string>, options?: LoadOptions) {
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   await settled();
   const seen: { now?: Loaded<string> } = {};
   function Probe() {

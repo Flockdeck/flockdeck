@@ -24,7 +24,7 @@ export function DebugDock() {
   const app = useApp();
   const { runs, settings } = useAppPick("runs", "settings");
   const runToKey = comboLabel(bindingOf("runToCursor", changedOn(settings)), isMac());
-  const { status, frame, stop } = useStore(app.debug.store);
+  const { status, frame, stop } = useStore(app.desk.debug.store);
   const name = runs.find((r) => r.id === status?.run)?.name;
   const stopped = status?.state === "stopped";
   const live = !!status && status.state !== "ended";
@@ -34,17 +34,17 @@ export function DebugDock() {
       <DockHead title={name ? `Debug: ${name}` : "Debug"} hide="Hide debug" terminal>
         <div class="debug-steps" role="toolbar" aria-label="Step">
           {debugSteps.map((s) => (
-            <Button key={s.how} small label={`${s.text} (${s.key})`} disabledReason={notStopped} onClick={() => void app.debug.step(s.how)}>
+            <Button key={s.how} small label={`${s.text} (${s.key})`} disabledReason={notStopped} onClick={() => void app.desk.debug.step(s.how)}>
               {s.text}
             </Button>
           ))}
-          <Button small label={`Run to cursor (${runToKey})`} disabledReason={notStopped} onClick={() => void app.debug.runToCursor()}>
+          <Button small label={`Run to cursor (${runToKey})`} disabledReason={notStopped} onClick={() => void app.desk.debug.runToCursor()}>
             Run to cursor
           </Button>
-          <Button small label="Pause" disabledReason={status?.state === "running" ? undefined : "The program is not running"} onClick={() => void app.debug.pause()}>
+          <Button small label="Pause" disabledReason={status?.state === "running" ? undefined : "The program is not running"} onClick={() => void app.desk.debug.pause()}>
             Pause
           </Button>
-          <Button small variant="danger" disabledReason={live ? undefined : "Nothing is being debugged"} onClick={() => void app.debug.stop()}>
+          <Button small variant="danger" disabledReason={live ? undefined : "Nothing is being debugged"} onClick={() => void app.desk.debug.stop()}>
             Stop
           </Button>
         </div>
@@ -75,7 +75,7 @@ export function DebugDock() {
 /** The shown thread's frames: one Tab stop, Up and Down moving through them. */
 function Frames() {
   const app = useApp();
-  const { frames, frame } = useStore(app.debug.store);
+  const { frames, frame } = useStore(app.desk.debug.store);
   const framesBox = useRef<HTMLUListElement>(null);
   useRoving(framesBox, ".debug-frame");
   return (
@@ -88,7 +88,7 @@ function Frames() {
             data-key={String(f.id)}
             aria-current={f.id === frame ? "true" : undefined}
             onKeyDown={(e) => listKeyDown(e, framesBox.current, ".debug-frame")}
-            onClick={() => app.debug.selectFrame(f.id)}
+            onClick={() => app.desk.debug.selectFrame(f.id)}
           >
             <span>{visible(f.name)}</span>
             <span class="muted">
@@ -104,16 +104,16 @@ function Frames() {
 /** The stopped program's threads, or goroutines, to choose the one shown. Read again at each stop. */
 function Threads() {
   const app = useApp();
-  const { thread } = useStore(app.debug.store);
+  const { thread } = useStore(app.desk.debug.store);
   const [threads, setThreads] = useState<DebugThread[]>();
   useEffect(() => {
-    app.debug.threads().then((t) => setThreads(t.threads), () => setThreads([]));
+    app.desk.debug.threads().then((t) => setThreads(t.threads), () => setThreads([]));
   }, []);
   if (!threads || threads.length < 2) return null;
   return (
     <label class="debug-thread">
       <span class="muted">Thread</span>
-      <select class="input" value={String(thread)} onChange={(e) => void app.debug.selectThread(Number(e.currentTarget.value))}>
+      <select class="input" value={String(thread)} onChange={(e) => void app.desk.debug.selectThread(Number(e.currentTarget.value))}>
         {threads.map((t) => (
           <option key={t.id} value={String(t.id)}>
             {visible(t.name)}
@@ -127,7 +127,7 @@ function Threads() {
 /** An expression read once in the frame shown, and read again at each stop; Alt+F8 fills and focuses it. */
 function Evaluate(p: { frame: number; stop: number }) {
   const app = useApp();
-  const { evaluating } = useStore(app.debug.store);
+  const { evaluating } = useStore(app.desk.debug.store);
   const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState("");
   const [got, setGot] = useState<{ v?: DebugVariable; error?: string; n: number }>({ n: 0 });
@@ -140,7 +140,7 @@ function Evaluate(p: { frame: number; stop: number }) {
   useEffect(() => {
     if (!asked) return;
     let gone = false;
-    app.debug.evaluate(p.frame, asked).then(
+    app.desk.debug.evaluate(p.frame, asked).then(
       (v) => !gone && setGot((g) => ({ v, n: g.n + 1 })),
       (e: Error) => !gone && setGot((g) => ({ error: e.message, n: g.n + 1 })),
     );
@@ -161,7 +161,7 @@ function Evaluate(p: { frame: number; stop: number }) {
             if (e.key === "Enter") setAsked(typed.trim());
           }}
         />
-        <Button small variant="link" disabledReason={asked ? undefined : "Evaluate an expression first"} onClick={() => app.debug.addWatch(asked)}>
+        <Button small variant="link" disabledReason={asked ? undefined : "Evaluate an expression first"} onClick={() => app.desk.debug.addWatch(asked)}>
           Watch
         </Button>
       </div>
@@ -184,7 +184,7 @@ const Variables = memo(function Variables(p: { frame: number }) {
   const [scopes, setScopes] = useState<{ name: string; ref: number }[]>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    app.debug.scopes(p.frame).then((s) => setScopes(s.scopes), (e: Error) => setError(e.message));
+    app.desk.debug.scopes(p.frame).then((s) => setScopes(s.scopes), (e: Error) => setError(e.message));
   }, []);
   if (error) return <Placeholder>{error}</Placeholder>;
   if (!scopes) return <Placeholder>Reading the variables...</Placeholder>;
@@ -203,7 +203,7 @@ const Variables = memo(function Variables(p: { frame: number }) {
 /** The watch expressions, read in the frame shown, and a field to add one. */
 function Watches(p: { frame: number }) {
   const app = useApp();
-  const { watches } = useStore(app.debug.store);
+  const { watches } = useStore(app.desk.debug.store);
   const [typed, setTyped] = useState("");
   return (
     <>
@@ -223,7 +223,7 @@ function Watches(p: { frame: number }) {
           onInput={(e) => setTyped(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
-            app.debug.addWatch(typed);
+            app.desk.debug.addWatch(typed);
             setTyped("");
           }}
         />
@@ -251,10 +251,10 @@ const Watch = memo(function Watch(p: { frame: number; expression: string }) {
   const [got, setGot] = useState<DebugVariable>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    app.debug.evaluate(p.frame, p.expression).then(setGot, (e: Error) => setError(e.message));
+    app.desk.debug.evaluate(p.frame, p.expression).then(setGot, (e: Error) => setError(e.message));
   }, []);
   const v = got ?? { name: p.expression, value: error ?? "Reading..." };
-  return <Node v={v} remove={() => app.debug.removeWatch(p.expression)} failed={!!error} />;
+  return <Node v={v} remove={() => app.desk.debug.removeWatch(p.expression)} failed={!!error} />;
 });
 
 /** One variable: its children read when it is opened, an array's a page at a time. */
@@ -275,7 +275,7 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
         value: v.value,
         label: "Value",
         action: "Set",
-        run: async (value) => setSet(await app.debug.setVariable(p.container!, p.v.name, value)),
+        run: async (value) => setSet(await app.desk.debug.setVariable(p.container!, p.v.name, value)),
       },
     });
   const [children, setChildren] = useState<DebugVariable[]>();
@@ -284,7 +284,7 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
   const more = async () => {
     try {
       const start = children?.length ?? 0;
-      const got = await app.debug.variables(p.v.ref!, indexed ? { start, count: page } : undefined);
+      const got = await app.desk.debug.variables(p.v.ref!, indexed ? { start, count: page } : undefined);
       setChildren([...(children ?? []), ...got.variables]);
     } catch (e) {
       setError((e as Error).message);

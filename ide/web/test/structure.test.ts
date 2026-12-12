@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { LSPDocumentSymbol } from "../../proto/ts/proto.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
@@ -56,7 +56,7 @@ async function setup(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.go": "type Server struct\n  Start\n  Stop\n}\n\nfunc main() {\n}\n" });
   host.symbols.set("a.go", tree);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.openFile("a.go");
@@ -116,7 +116,7 @@ test("the structure works from the keyboard: arrows fold and move, the filter na
 test("the structure says why it has nothing to show", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "notes.txt": "hi\n", "b.go": "package b\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(StructureTool, {})));

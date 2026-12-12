@@ -3,7 +3,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
@@ -37,7 +37,7 @@ async function diffTab(t: { after(f: () => unknown): void }, c: Change) {
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "x\n" });
   host.changes.set(p.id, [c]);
   host.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-y\n+z\n");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await app.refreshStatus();
@@ -138,7 +138,7 @@ test("a staged diff picks lines to unstage, and a Watch device is offered none",
   const p = watch.addProject("orchard", "/work/orchard", { "a.txt": "x\n" });
   watch.changes.set(p.id, [change(".", "M")]);
   watch.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n");
-  const app = new Controller(createClient(watch.connect), memoryStorage());
+  const app = deskController(createClient(watch.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await app.refreshStatus();

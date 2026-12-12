@@ -4,7 +4,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -44,7 +44,7 @@ const scratchRows = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement
 test("Scratches makes, opens, renames and deletes scratch files, apart from the project's own", { timeout: 30000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "a\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   await settled(() => app.switchProject(p.id));
@@ -95,7 +95,7 @@ test("a device that may only watch has no Scratches", { timeout: 20000 }, async 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "a\n" });
   host.role = "watch";
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   await settled(() => app.switchProject(p.id));

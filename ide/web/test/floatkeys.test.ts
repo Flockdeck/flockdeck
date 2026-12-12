@@ -3,7 +3,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -41,7 +41,7 @@ test("the place or size is said, with the keys when the mode starts", () => {
 async function floating(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "a\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   await settled(() => app.switchProject(p.id));

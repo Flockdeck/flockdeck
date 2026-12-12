@@ -11,7 +11,7 @@ import { Button, Dialog, Input } from "../controls/index.ts";
 
 export function BreakpointDialog({ d, close }: { d: Extract<DialogSpec, { kind: "breakpoint" }>; close: () => void }) {
   const app = useApp();
-  const view = useStore(app.debug.store);
+  const view = useStore(app.desk.debug.store);
   const was = view.breakpoints[d.path]?.find((b) => b.line === d.line);
   const off = view.unplaced[d.path]?.find((u) => u.line === d.line);
   const [condition, setCondition] = useState(was?.condition ?? "");
@@ -20,12 +20,12 @@ export function BreakpointDialog({ d, close }: { d: Extract<DialogSpec, { kind: 
   const action = useAction();
   const save = () =>
     action.run(async () => {
-      await app.debug.setBreakpoint(d.path, { line: d.line, ...(condition.trim() && { condition }), ...(hits.trim() && { hits }), ...(log.trim() && { log }) });
+      await app.desk.debug.setBreakpoint(d.path, { line: d.line, ...(condition.trim() && { condition }), ...(hits.trim() && { hits }), ...(log.trim() && { log }) });
       close();
     });
   const remove = () =>
     action.run(async () => {
-      await app.debug.removeBreakpoint(d.path, d.line);
+      await app.desk.debug.removeBreakpoint(d.path, d.line);
       close();
     });
   return (

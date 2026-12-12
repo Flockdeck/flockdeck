@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Empty, Placeholder } from "../controls/index.ts";
-import { Loading, StatusError, ToolHeader, useMenu, type MenuItem } from "../app/bits.tsx";
+import { Loading, StatusError, useMenu, type MenuItem } from "../app/bits.tsx";
+import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";

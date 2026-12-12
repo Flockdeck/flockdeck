@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import type { WorktreeList } from "../../proto/ts/proto.ts";
 import { App } from "../src/app/ctx.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { StatusBar } from "../src/app/StatusBar.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -128,7 +128,7 @@ test("a session's row, the status bar and the phone show the forecast, and the r
   host.overlaps = [{ a: "/work/login", b: "/work/orchard", files: ["a.txt"], conflicts: ["a.txt"] }];
   const mine = host.addSession(p.id, "Login", { checkout: "/work/login" });
   host.addSession(p.id, "Docs", { checkout: "/work/docs" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {}), h(StatusBar, {}), h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));

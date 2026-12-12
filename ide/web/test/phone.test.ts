@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import type { Session } from "../../proto/ts/proto.ts";
 import { roster } from "../src/phone/sessions/groups.ts";
 import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -722,7 +723,8 @@ test("Open the desktop layout on a phone has a way back: Phone layout in the sta
   const { More } = await import("../src/phone/more/More.tsx");
   const host = new FakeHost();
   host.addProject("orchard", "/o", { "a.ts": "a" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  // The desktop window's status bar stands in for the desktop window, which brings the desk.
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));

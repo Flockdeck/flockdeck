@@ -1,7 +1,8 @@
 // The editor tab of a file and its compare view.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
-import { copy, Loading } from "../app/bits.tsx";
+import { Loading } from "../app/bits.tsx";
+import { Changed } from "./Changed.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useSelect, useStore } from "../app/store.ts";
@@ -24,7 +25,7 @@ import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn } from "../testing/tests.ts";
 import { runActions, type RunWindow } from "../testing/marks.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
-import { plural, sentence, visible } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
@@ -41,63 +42,6 @@ export function useBuffer(tab: { path: string; checkout: string }) {
   }, [key, connected]);
   return { key, buffer };
 }
-
-/** onCompare and onClose replace how the compare view is opened and a deleted file's view closed. */
-export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void; onClose?: () => void }) {
-  const app = useApp();
-  useAppPick("conn");
-  const close = p.onClose ?? (() => app.pathMoved(p.tab.checkout, p.tab.path));
-  const why = p.buffer.disk!.why;
-  const gone = p.buffer.disk!.text === undefined && !why;
-  const disabledReason = app.whyReadOnly;
-  // Nothing of the user's would be lost by closing it.
-  if (gone && !isDirty(p.buffer)) {
-    return (
-      <Banner tone="error" title="Deleted on disk">
-        <span>The file was deleted. Your editor still has its last text.</span>
-        <Button small disabledReason={disabledReason} onClick={() => void app.buffers.keepMine(p.tabKey)}>
-          Restore it
-        </Button>
-        <Button small onClick={close}>
-          Close
-        </Button>
-      </Banner>
-    );
-  }
-  return (
-    <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
-      <span>
-        {p.comparing ? "Left: on disk. Right: your unsaved text." : gone ? "The file was deleted while you had unsaved edits." : "The file changed while you had unsaved edits."}
-        {why ? ` ${sentence(why)} Copy your text if you want to keep it.` : ""}
-      </span>
-      {!gone && !why && !p.comparing && (
-        <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
-          Compare
-        </Button>
-      )}
-      {why && (
-        <Button small onClick={() => void copy(p.buffer.text).then((ok) => app.say(ok ? "Your text was copied" : "Your text could not be copied. Select it in the editor and copy it before you discard it"))}>
-          Copy my text
-        </Button>
-      )}
-      <Button
-        small
-        disabledReason={disabledReason ?? (why && !p.buffer.disk!.version ? "The file cannot be saved over from here" : undefined)}
-        onClick={() => void app.buffers.keepMine(p.tabKey)}
-      >
-        Keep yours
-      </Button>
-      <Button
-        small
-        // A deleted file's text goes with its tab, or the tab would wait for a file that is not there.
-        onClick={() => (gone ? close() : app.buffers.takeTheirs(p.tabKey))}
-      >
-        {gone ? "Discard my text" : "Use disk version"}
-      </Button>
-    </Banner>
-  );
-}
-
 
 /** The file's place, then the functions and types the cursor is in; a click on one goes to its name. */
 function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
@@ -122,13 +66,13 @@ const sameCrumbs = (a: Crumb[], b: Crumb[]) => a.length === b.length && a.every(
 
 /** What a file's run marks need from the window: each runs in the file's checkout, which may not be the window's. */
 const runWindow = (app: Controller, checkout: string): RunWindow => ({
-  tests: { start: (run, only, coverage) => app.tests.start(run, only, coverage, checkout), startOne: (dir, test) => app.tests.startOne(dir, test, checkout) },
+  tests: { start: (run, only, coverage) => app.desk.tests.start(run, only, coverage, checkout), startOne: (dir, test) => app.desk.tests.startOne(dir, test, checkout) },
   debug: {
-    start: (run) => app.debug.start(run, checkout),
-    startTest: (dir, test) => app.debug.startTest(dir, test, checkout),
-    startJSTest: (run, file, name) => app.debug.startJSTest(run, file, name, checkout),
+    start: (run) => app.desk.debug.start(run, checkout),
+    startTest: (dir, test) => app.desk.debug.startTest(dir, test, checkout),
+    startJSTest: (run, file, name) => app.desk.debug.startJSTest(run, file, name, checkout),
   },
-  runs: { start: (run) => app.runs.start(run, checkout), save: (run) => app.runs.save(run) },
+  runs: { start: (run) => app.desk.runs.start(run, checkout), save: (run) => app.desk.runs.save(run) },
   configs: () => app.state.runs,
   attempt: (action) => app.attempt(action),
   say: (text) => app.say(text),
@@ -141,7 +85,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     async hover(at) {
       // A server that is absent or still starting has no hover, and says nothing.
       try {
-        const h = await app.lsp.hover(ref, at);
+        const h = await app.desk.lsp.hover(ref, at);
         return h.text ? { text: h.text } : undefined;
       } catch {
         return undefined;
@@ -150,7 +94,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     goTo(kind, at, word) {
       const what = { definitions: "definition", implementations: "implementation", typeDefinitions: "type definition" }[kind];
       void app.attempt(async () => {
-        const { to, listed } = await app.lsp.places(kind, ref, at, word);
+        const { to, listed } = await app.desk.lsp.places(kind, ref, at, word);
         if (listed) return app.showDock("usages");
         if (!to) return app.say(`No ${what} found`);
         if (to.external) return app.say(`The ${what} is outside the project: ${visible(to.path)}`);
@@ -159,26 +103,26 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     },
     hierarchy(at, kind) {
       void app.attempt(async () => {
-        if (!(await app.lsp.showHierarchy(ref, at, kind === "calls" ? "callers" : "supertypes"))) return app.say(kind === "calls" ? "No function here to show the calls of" : "No type here to show the hierarchy of");
+        if (!(await app.desk.lsp.showHierarchy(ref, at, kind === "calls" ? "callers" : "supertypes"))) return app.say(kind === "calls" ? "No function here to show the calls of" : "No type here to show the hierarchy of");
         app.showDock("hierarchy");
       });
     },
     usages(at, word) {
       void app.attempt(async () => {
-        await app.lsp.usages(ref, at, word);
+        await app.desk.lsp.usages(ref, at, word);
         app.showDock("usages");
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),
     async format(range, options) {
       let edits: LSPTextEdit[] | undefined;
-      await app.attempt(async () => void (edits = await app.lsp.format(ref, options, range)));
+      await app.attempt(async () => void (edits = await app.desk.lsp.format(ref, options, range)));
       return edits;
     },
     async selectionRanges(at) {
       // Like folds: without a server the syntax tree's pieces, and nothing is said.
       try {
-        const ranges = await app.lsp.selectionRanges(ref, at);
+        const ranges = await app.desk.lsp.selectionRanges(ref, at);
         return ranges.length ? ranges : undefined;
       } catch {
         return undefined;
@@ -187,7 +131,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     async folds() {
       // Like hover: without a server the syntax folds, and nothing is said.
       try {
-        return await app.lsp.folds(ref);
+        return await app.desk.lsp.folds(ref);
       } catch {
         return undefined;
       }
@@ -195,21 +139,21 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     async complete(at) {
       // Like hover: a server that cannot answer offers nothing, and says nothing.
       try {
-        return await app.lsp.completion(ref, at);
+        return await app.desk.lsp.completion(ref, at);
       } catch {
         return undefined;
       }
     },
     async completionDoc(list, item) {
       try {
-        return await app.lsp.completionDoc(ref, list, item);
+        return await app.desk.lsp.completionDoc(ref, list, item);
       } catch {
         return undefined;
       }
     },
     async actions(from, to) {
       let list: Awaited<ReturnType<Intelligence["actions"]>> = [];
-      await app.attempt(async () => void (list = await app.lsp.actions(ref, from, to)));
+      await app.attempt(async () => void (list = await app.desk.lsp.actions(ref, from, to)));
       return list;
     },
     apply(action) {
@@ -217,7 +161,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     },
     organizeImports(end) {
       void app.attempt(async () => {
-        const action = await app.lsp.organizeImports(ref, end);
+        const action = await app.desk.lsp.organizeImports(ref, end);
         if (!action) return app.say("Nothing to change in the imports.");
         await applyAction(app, ref, action);
       });
@@ -225,7 +169,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     async signature(at) {
       // Like hover: a server that cannot answer shows nothing, and says nothing.
       try {
-        const help = await app.lsp.signatureHelp(ref, at);
+        const help = await app.desk.lsp.signatureHelp(ref, at);
         return help.signatures.length ? help : undefined;
       } catch {
         return undefined;
@@ -234,7 +178,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     async hints(range) {
       if (!app.state.settings.editor.inlayHints) return undefined;
       try {
-        return await app.lsp.inlayHints(ref, range);
+        return await app.desk.lsp.inlayHints(ref, range);
       } catch {
         return undefined;
       }
@@ -242,7 +186,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     rename(at, word) {
       void app.attempt(async () => {
         // The server says first whether there is something here to rename.
-        const where = await app.lsp.prepareRename(ref, at);
+        const where = await app.desk.lsp.prepareRename(ref, at);
         const text = app.buffers.get(fileKey(ref))?.text ?? "";
         const named = where.placeholder || textIn(text, where.range) || word;
         app.store.set({
@@ -252,8 +196,8 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
             value: named,
             // A refusal is shown in the dialog, which stays open; otherwise the preview replaces it.
             run: async (name) => {
-              const action = await app.lsp.rename(ref, at, name);
-              const files = await app.lsp.preview(ref, action);
+              const action = await app.desk.lsp.rename(ref, at, name);
+              const files = await app.desk.lsp.preview(ref, action);
               app.store.set({ dialog: { kind: "edits", title: action.title, files, action: "Rename", run: () => applyRename(app, ref, action) } });
             },
           },
@@ -269,7 +213,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
  * rename unsaved with them, and are put on screen.
  */
 async function applyRename(app: Controller, ref: FileRef, action: LSPAction): Promise<void> {
-  const left = await app.lsp.applyAndSave(ref, action);
+  const left = await app.desk.lsp.applyAndSave(ref, action);
   for (const path of left) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
   if (left.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
   const n = action.files.length;
@@ -278,7 +222,7 @@ async function applyRename(app: Controller, ref: FileRef, action: LSPAction): Pr
 
 /** Makes a quick fix in the buffers, leaving them unsaved. */
 async function applyAction(app: Controller, ref: FileRef, action: LSPAction): Promise<void> {
-  const changed = await app.lsp.apply(ref, action);
+  const changed = await app.desk.lsp.apply(ref, action);
   // Every changed file is on screen, so no unsaved text is out of sight.
   for (const path of changed) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
   if (changed.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
@@ -362,14 +306,14 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
   useAppPick("projectId", "conn", "layout");
   const { key, buffer } = useBuffer(tab);
-  const problems = useStore(app.lsp.store).problems[key]?.list;
-  const marks = useStore(app.nav.store).bookmarks;
-  const debugging = useStore(app.debug.store);
-  const { mine: templates } = useStore(app.templates.store);
+  const problems = useStore(app.desk.lsp.store).problems[key]?.list;
+  const marks = useStore(app.desk.nav.store).bookmarks;
+  const debugging = useStore(app.desk.debug.store);
+  const { mine: templates } = useStore(app.desk.templates.store);
   const bookmarks = useMemo(() => bookmarksOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
-  const coverage = useSelect(app.tests.store, (s) => (app.watchOnly ? undefined : spansIn(s, tab.checkout, tab.path)));
+  const coverage = useSelect(app.desk.tests.store, (s) => (app.watchOnly ? undefined : spansIn(s, tab.checkout, tab.path)));
   const [annotating, setAnnotating] = useState(false);
   const annotate = useAnnotate(tab, annotating, () => setAnnotating(false), buffer);
   // A scratch file is in no repository and runs nothing: no history, blame,
@@ -425,9 +369,9 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           revision={buffer.revision}
           readOnly={app.readOnly}
           bookmarks={bookmarks}
-          onBookmarks={(lines) => app.nav.moveBookmarks(tab, lines)}
+          onBookmarks={(lines) => app.desk.nav.moveBookmarks(tab, lines)}
           breakpoints={app.watchOnly || scratch ? undefined : (debugging.breakpoints[tab.path] ?? []).map((b) => b.line)}
-          onBreakpoints={(lines) => void app.debug.setLines(tab.path, lines)}
+          onBreakpoints={(lines) => void app.desk.debug.setLines(tab.path, lines)}
           breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
           templates={templates}

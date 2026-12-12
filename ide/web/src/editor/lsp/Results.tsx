@@ -32,7 +32,7 @@ const placeNames = { definitions: ["definition", "Definitions"], implementations
 function useProblems() {
   const app = useApp();
   const { projectId = "", checkout } = useAppPick("projectId", "checkout");
-  const { problems, usages, hierarchy, servers } = useStore(app.lsp.store);
+  const { problems, usages, hierarchy, servers } = useStore(app.desk.lsp.store);
   const mine = Object.values(problems)
     .filter((f) => f.ref.projectId === projectId && f.ref.checkout === checkout)
     .sort((a, b) => a.ref.path.localeCompare(b.ref.path));
@@ -87,7 +87,7 @@ export function LanguageStatus() {
   return (
     <>
       {broken.map((s) => (
-        <button key={`${s.server}:${s.projectId}`} type="button" class="status-item is-bad" title={s.message} onClick={() => void app.attempt(() => app.lsp.restart(s))}>
+        <button key={`${s.server}:${s.projectId}`} type="button" class="status-item is-bad" title={s.message} onClick={() => void app.attempt(() => app.desk.lsp.restart(s))}>
           {s.server} stopped. Restart
         </button>
       ))}

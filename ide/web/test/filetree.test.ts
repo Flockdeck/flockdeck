@@ -5,7 +5,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { ContextMenus } from "../src/app/contextmenu.tsx";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
@@ -28,7 +28,7 @@ after(() => window.happyDOM.close());
 async function setup(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const project = host.addProject("orchard", "/work/orchard", { "a.txt": "a\n", "lib/b.ts": "import './a'\n", "main.ts": "import './lib/b'\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: project.id, checkout: "" });
   const view = await mount(h(App.Provider, { value: app }, [h(FileTree, {}), h(ContextMenus, null), h(Dialogs, {})]));
@@ -237,7 +237,7 @@ test("a burst of changes on disk reads each open folder at most twice and redraw
   const files: Record<string, string> = {};
   for (let d = 0; d < 3; d++) for (let f = 0; f < 20; f++) files[`d${d}/f${f}.ts`] = "x\n";
   const project = host.addProject("orchard", "/work/orchard", files);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: project.id, checkout: "" });
   const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));
@@ -286,7 +286,7 @@ test("a folder the host lists only part of ends in a note that is a treeitem at 
   const host = new FakeHost();
   host.treeLimit = 2;
   const project = host.addProject("orchard", "/work/orchard", { "a.ts": "", "b.ts": "", "c.ts": "" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: project.id, checkout: "" });
   const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));
@@ -308,7 +308,7 @@ test("a project whose folder was deleted says so in the tree, with what to do", 
   const host = new FakeHost();
   const project = host.addProject("orchard", "/work/orchard", { "a.ts": "" });
   host.gone.add(project.id);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: project.id, checkout: "" });
   const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));

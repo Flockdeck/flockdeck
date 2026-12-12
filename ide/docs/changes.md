@@ -537,6 +537,9 @@ Loading:
 - The window shows sooner. The debugger, Tests, Review, Structure, Team,
   Devices and the keyboard shortcuts list load the first time they open,
   and find in a terminal loads the first time it is used.
+- The phone opens sooner: it loads 15% less code before it shows, and
+  none of the language server, debugger, tests or run configuration code
+  that only the desktop layout uses.
 
 ## v1.0.13 (12 December 2026)
 

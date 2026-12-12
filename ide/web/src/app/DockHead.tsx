@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
 import { Button } from "../controls/index.ts";
 import { useApp } from "./ctx.ts";
-import { PaneOptions } from "./bits.tsx";
+import { PaneOptions } from "../dock/ToolHeader.tsx";
 import { PaneContext } from "../dock/Options.tsx";
 
 export function DockHead(p: { title: ComponentChildren; hide: string; terminal?: boolean; children?: ComponentChildren }) {

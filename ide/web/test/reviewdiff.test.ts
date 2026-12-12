@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { MergeState } from "../../proto/ts/proto.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -17,7 +17,7 @@ async function branchDiff(t: { after: (f: () => unknown) => void }, merge: Parti
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
   host.merge = { ...host.merge, ...merge };
-  const app = new Controller(createClient(host.connect), memoryStorage(), width);
+  const app = deskController(createClient(host.connect), memoryStorage(), width);
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id });

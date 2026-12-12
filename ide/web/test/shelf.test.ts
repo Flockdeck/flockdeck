@@ -4,7 +4,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
@@ -29,7 +29,7 @@ async function changes(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "a\n", "b.ts": "b\n" });
   host.changes.set(p.id, [modified("a.ts"), modified("b.ts", "M", "."), { path: "new.ts", index: "?", worktree: "?", conflict: false }]);
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });
@@ -86,7 +86,7 @@ test("a hunk of what is not staged can be shelved from its diff", { timeout: 200
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "x\n" });
   host.changes.set(p.id, [{ path: "a.txt", index: "M", worktree: "M", conflict: false }]);
   host.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-y\n+z\n");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await app.refreshStatus();
@@ -110,7 +110,7 @@ test("a device that may only watch is offered no shelf", { timeout: 20000 }, asy
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "a\n" });
   host.changes.set(p.id, [modified("a.ts")]);
   host.shelfList = [{ id: "sh1", name: "Kept", date: "2026-12-11T10:00:00Z", files: ["a.ts"], took: [] }];
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });

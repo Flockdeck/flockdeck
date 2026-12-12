@@ -27,12 +27,12 @@ export function perform(app: Controller, action: Exclude<Action, { type: "escape
   }
   else if (action.type === "settings") app.openSettings();
   else if (action.type === "splitRight") app.splitFocused();
-  else if (action.type === "rerun") void app.runs.rerun();
-  else if (action.type === "runToCursor") void app.debug.runToCursor();
-  else if (action.type === "evaluate") app.debug.askEvaluate(window.getSelection()?.toString() ?? "");
-  else if (action.type === "go") app.nav.go(action.step);
-  else if (action.type === "toggleBookmark") app.nav.toggleBookmark();
-  else if (action.type === "mnemonicBookmark") app.askBookmarkMnemonic();
+  else if (action.type === "rerun") void app.desk.runs.rerun();
+  else if (action.type === "runToCursor") void app.desk.debug.runToCursor();
+  else if (action.type === "evaluate") app.desk.debug.askEvaluate(window.getSelection()?.toString() ?? "");
+  else if (action.type === "go") app.desk.nav.go(action.step);
+  else if (action.type === "toggleBookmark") app.desk.nav.toggleBookmark();
+  else if (action.type === "mnemonicBookmark") app.desk.askBookmarkMnemonic();
   else if (action.type === "replace") {
     if (!app.readOnly) app.open({ kind: "replace" });
   }

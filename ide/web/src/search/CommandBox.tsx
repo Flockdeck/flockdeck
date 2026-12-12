@@ -4,7 +4,8 @@ import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { plural, visible } from "../app/text.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
-import { copyOrSay, ToolHeader } from "../app/bits.tsx";
+import { copyOrSay } from "../app/bits.tsx";
+import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { tabId } from "../app/layout.ts";
@@ -56,23 +57,23 @@ function actions(app: Controller): Row[] {
   add(label("findInFiles"), () => app.store.set({ command: { chip: "Text in files" } }), keys("findInFiles"));
   if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
   add("Needs you", () => app.showTool("needs", false));
-  add(label("back"), () => app.nav.go(-1), keys("back"));
-  add(label("forward"), () => app.nav.go(1), keys("forward"));
+  add(label("back"), () => app.desk.nav.go(-1), keys("back"));
+  add(label("forward"), () => app.desk.nav.go(1), keys("forward"));
   add(label("recentFiles"), () => app.store.set({ command: { chip: "Recent files" } }), keys("recentFiles"));
   add(label("recentLocations"), () => app.store.set({ command: { chip: "Recent locations" } }), keys("recentLocations"));
-  add(label("toggleBookmark"), () => app.nav.toggleBookmark(), keys("toggleBookmark"));
-  add(label("mnemonicBookmark"), () => app.askBookmarkMnemonic(), keys("mnemonicBookmark"));
+  add(label("toggleBookmark"), () => app.desk.nav.toggleBookmark(), keys("toggleBookmark"));
+  add(label("mnemonicBookmark"), () => app.desk.askBookmarkMnemonic(), keys("mnemonicBookmark"));
   add(label("bookmarks"), () => app.store.set({ command: { chip: "Bookmarks" } }), keys("bookmarks"));
-  if (app.nav.store.get().bookmarks.length) add("Delete all bookmarks", () => app.nav.clearBookmarks());
+  if (app.desk.nav.store.get().bookmarks.length) add("Delete all bookmarks", () => app.desk.nav.clearBookmarks());
   add("TODO", () => (app.showDock("todo"), focusResultsSoon()));
   add("Bookmarks view", () => (app.showDock("bookmarks"), focusResultsSoon()));
   add(label("problems"), () => (app.showDock("problems"), focusResultsSoon()), keys("problems"));
   add("Run configurations", () => app.open({ kind: "runs" }));
   if (!app.readOnly) {
-    add(label("rerun"), () => void app.runs.rerun(), keys("rerun"));
-    add(label("runToCursor"), () => void app.debug.runToCursor(), keys("runToCursor"));
-    add(label("evaluate"), () => app.debug.askEvaluate(""), keys("evaluate"));
-    for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.runs.start(r), r.command);
+    add(label("rerun"), () => void app.desk.runs.rerun(), keys("rerun"));
+    add(label("runToCursor"), () => void app.desk.debug.runToCursor(), keys("runToCursor"));
+    add(label("evaluate"), () => app.desk.debug.askEvaluate(""), keys("evaluate"));
+    for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.desk.runs.start(r), r.command);
   }
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
   add("Reset layout", () => app.resetLayout());
@@ -201,7 +202,7 @@ function Search({ docked }: { docked: boolean }) {
   const [symbols, setSymbols] = useState<LSPSymbol[]>([]);
   const [symbolNote, setSymbolNote] = useState<string>();
   const box = useRef<HTMLDivElement>(null);
-  const nav = useStore(app.nav.store);
+  const nav = useStore(app.desk.nav.store);
   const opener = useMemo(() => document.activeElement as HTMLElement | null, []);
   const close = () => !docked && app.store.set({ command: undefined });
 
@@ -241,7 +242,7 @@ function Search({ docked }: { docked: boolean }) {
 
   // Symbols are asked for under their own filter, which can start a server,
   // and under Everything once a server of the checkout runs.
-  const { servers } = useStore(app.lsp.store);
+  const { servers } = useStore(app.desk.lsp.store);
   const serving = Object.values(servers).some((s) => s.projectId === projectId && (s.checkout ?? "") === checkout && s.state === "running");
   const askSymbols = chip === "Symbols" || (chip === "Everything" && serving && query.trim().length >= 2);
   useEffect(() => {
@@ -251,7 +252,7 @@ function Search({ docked }: { docked: boolean }) {
     let stale = false;
     setSymbolNote("Searching...");
     const t = setTimeout(() => {
-      app.lsp.searchSymbols(projectId, checkout, query).then(
+      app.desk.lsp.searchSymbols(projectId, checkout, query).then(
         (r) => {
           if (stale) return;
           setSymbols(r.symbols);

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -16,7 +16,7 @@ async function card(t: { after(f: () => unknown): void }, fastForward: boolean) 
   const host = new FakeHost();
   host.addProject("orchard", "/o", { "a.txt": "a\n" });
   host.merge = { ...host.merge, ...(fastForward && { fastForward }) };
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => typeof app.state.status === "object");
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/o-side" }), h(Dialogs, {})]));

@@ -6,7 +6,7 @@ import { button, mount, settled, until, window } from "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -38,11 +38,11 @@ test("Go to file prefers letters that start words, and all in the file's name", 
 test("Go to file lists the files seen last first, with nothing typed and among matches", { timeout: 30000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a/util.ts": "", "b/util.ts": "", "c.ts": "" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await settled(() => app.switchProject(p.id));
-  app.nav.visited({ checkout: "", path: "b/util.ts" });
+  app.desk.nav.visited({ checkout: "", path: "b/util.ts" });
   app.store.set({ command: { chip: "Files" } });
   const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
   t.after(() => view.unmount());
@@ -59,7 +59,7 @@ test("Go to file lists the files seen last first, with nothing typed and among m
 test("Find in files opens with Match case, Whole word and Regex as last left", { timeout: 30000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "run\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   await settled(() => app.switchProject(p.id));
@@ -91,7 +91,7 @@ test("a match in Replace in files opens its file at its line", async () => {
 
 test("a tab strip too long for its group scrolls with the wheel and lists every tab behind a button", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const proto = window.HTMLElement.prototype as unknown as object;
   const was = { sw: Object.getOwnPropertyDescriptor(proto, "scrollWidth"), cw: Object.getOwnPropertyDescriptor(proto, "clientWidth") };
@@ -179,7 +179,7 @@ test("Ctrl+\\ (Cmd+\\ on a Mac) splits the tab on screen to the right, or says w
   assert.equal(comboLabel("Mod+Backslash", false), "Ctrl+\\");
   assert.equal(refused("splitRight", "Alt+Backslash", undefined, false), "A backslash goes with Ctrl alone.");
 
-  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   t.after(() => app.dispose());
   const f = (path: string): Tab => ({ kind: "file", path, checkout: "" });
   app.store.set({ width: "full" });

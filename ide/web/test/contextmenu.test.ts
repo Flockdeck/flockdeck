@@ -7,7 +7,7 @@ import { h } from "preact";
 import { useState } from "preact/hooks";
 import { pasteHint } from "../src/app/bits.tsx";
 import { ContextMenus, holdMs } from "../src/app/contextmenu.tsx";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTree } from "../src/files/Tree.tsx";
@@ -107,7 +107,7 @@ test("Shift+F10 opens the menu for the focused field, by the field, and Escape c
 test("the file tree has its own menu, by right click and by keyboard, and its rename field gets the text menu", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, [h(FileTree, {}), h(ContextMenus, null)]));

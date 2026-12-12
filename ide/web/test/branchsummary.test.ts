@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -26,7 +26,7 @@ function setup() {
 
 test("from a session's menu, its branch's commits, files and checks open in a tab, a step from its diff", { timeout: 20000 }, async (t) => {
   const { host, p, s } = setup();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.sessions);
   app.store.set({ projectId: p.id });
@@ -46,7 +46,7 @@ test("from a session's menu, its branch's commits, files and checks open in a ta
 test("on the phone, a session row's Branch shows the same summary, and Review goes to that folder's review", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const { host } = setup();
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
@@ -68,7 +68,7 @@ test("on the phone, Show diff beside a file it edited opens Review on that file'
   host.addSession(p.id, "Fixes", { filesTouched: ["b.txt"] });
   host.changes.set(p.id, []);
   host.changes.get(p.id)!.push({ path: "a.txt", index: " ", worktree: "M", conflict: false }, { path: "b.txt", index: " ", worktree: "M", conflict: false });
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
@@ -85,7 +85,7 @@ test("a summary of a session in another project reads again when that project's 
   const host = new FakeHost();
   const open = host.addProject("orchard", "/work/orchard");
   const other = host.addProject("grove", "/work/grove");
-  const app = new Controller(createClient(host.connect), memoryStorage());
+  const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => !!app.state.projects);
   app.store.set({ projectId: open.id });

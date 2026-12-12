@@ -5,7 +5,8 @@ import type { EarlierConversation, Project, Session } from "../../../proto/ts/pr
 import { searching, useSearch, type Search } from "./search.ts";
 import { Button, Empty, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
 import { visible } from "../app/text.ts";
-import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
+import { Loading, StateDot, useMenu } from "../app/bits.tsx";
+import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { endFinished, exportTranscript, resume, sessionMenu } from "./actions.ts";
 import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateLine, waiting, withHelpers, type StateFilter } from "./model.ts";

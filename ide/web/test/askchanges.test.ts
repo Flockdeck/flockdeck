@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { Session } from "../../proto/ts/proto.ts";
-import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -35,7 +35,7 @@ test("Ask for changes on a merge card queues the request for the helper", { time
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.txt": "a\n" });
   const helper = host.addSession(p.id, "fix-flag", { checkout: "/w/fix", parentId: "lead", state: "working" });
-  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => typeof app.state.status === "object" && (app.state.sessions?.length ?? 0) > 0);
   const view = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/w/fix" })));
