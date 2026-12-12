@@ -1,6 +1,6 @@
 // The cards of one session. An answer is "sent" until
 // Claude's own events say more.
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -9,9 +9,8 @@ import "./cards.css";
 import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
 import { clock } from "../../app/time.ts";
 import { ownerOnly } from "../../devices/model.ts";
+import { useMoved } from "../app/hold.ts";
 
-// How long the answer buttons are held after the cards move.
-const holdMs = 800;
 
 const now = () => clock(new Date(), true);
 
@@ -40,16 +39,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   const open = openCount(requests, p.session.id);
   const positions = cardPositions(list);
   // A tap meant for one card must not land on the Allow that moved under it.
-  const key = layoutKey(list);
-  const was = useRef(key);
-  const [moved, setMoved] = useState(false);
-  useLayoutEffect(() => {
-    if (was.current === key) return;
-    was.current = key;
-    setMoved(true);
-    const t = setTimeout(() => setMoved(false), holdMs);
-    return () => clearTimeout(t);
-  }, [key]);
+  const moved = useMoved(layoutKey(list));
   const asksQuestion = list.some((r) => r.kind === "question" && r.outcome === "open");
   return (
     <div class="phone-page cards">
@@ -69,14 +59,8 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
         />
       ))}
       {app.watchOnly && <p class="muted">{ownerOnly}.</p>}
-      <div class="phone-link-line">
-        <Button variant="link" onClick={p.onTerminal}>
-          Show the terminal
-        </Button>
-        {open > 0 && !app.watchOnly && <p class="muted">You can also answer it there.</p>}
-      </div>
-      {asksQuestion && !app.watchOnly && <p class="muted">To type your own answer, or answer several questions, use the terminal.</p>}
-      {/* With this session answered, the next one asking is a tap away. */}
+      {/* With this session answered, what comes next is first: the next one
+          asking, then the list. The terminal comes after. */}
       {open === 0 && p.next && !app.watchOnly && (
         <Button variant="primary" onClick={p.next.open}>
           {`Next: ${p.next.name} is asking`}
@@ -87,6 +71,13 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
           Back to sessions
         </Button>
       )}
+      <div class="phone-link-line">
+        <Button variant="link" onClick={p.onTerminal}>
+          Show the terminal
+        </Button>
+        {open > 0 && !app.watchOnly && <p class="muted">You can also answer it there.</p>}
+      </div>
+      {asksQuestion && !app.watchOnly && <p class="muted">To type your own answer, or answer several questions, use the terminal.</p>}
     </div>
   );
 }

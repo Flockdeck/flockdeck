@@ -525,6 +525,18 @@ Phone:
 - Send and Queue say why they are off: nothing typed, or no connection.
 - The check boxes in Review are a finger's size even when Start and More
   have not been opened yet.
+- Team and What's new have their Back button at the bottom, within reach
+  of the thumb.
+- A tap on a session row just after the list regrouped is ignored, so it
+  cannot open the session that moved under the finger.
+- A first connection that takes more than 10 seconds says what to check
+  and offers Retry.
+- Review reads a file's diff again only when its status changed or the
+  file was written to, so it answers sooner over a remote connection.
+- The status line says "this network" when the page reaches the machine
+  over the local network, and "this computer" only on the machine itself.
+- With a session's cards answered, Next and Back to sessions come before
+  Show the terminal.
 - With a session's cards answered, Next opens the session that has waited
   longest for an answer, with its cards.
 - What is typed to Claude, and a new session's first message, are kept on

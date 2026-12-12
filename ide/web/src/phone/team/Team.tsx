@@ -56,9 +56,6 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
   };
   return (
     <>
-      <div class="phone-page">
-        <Button onClick={p.onBack}>Back to sessions</Button>
-      </div>
       {team?.pending.map((a) => (
         <p class="muted phone-page" key={a.id}>
           "{a.parent}" wants to start a helper: {a.task}
@@ -72,6 +69,10 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
         </section>
       ))}
       <p class="muted phone-page">When a helper finishes, its final answer returns to the session that started it.</p>
+      {/* At the bottom, where the thumb is; the header's Back is at the top. */}
+      <div class="phone-page">
+        <Button onClick={p.onBack}>Back to sessions</Button>
+      </div>
     </>
   );
 }

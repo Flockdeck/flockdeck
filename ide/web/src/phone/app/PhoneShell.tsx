@@ -255,10 +255,11 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   else if (screen?.kind === "whatsNew")
     body = (
       <>
+        <WhatsNewView />
+        {/* At the bottom, where the thumb is; the header's Back is at the top. */}
         <div class="phone-page">
           <Button onClick={() => nav.set({ screen: undefined })}>Back to More</Button>
         </div>
-        <WhatsNewView />
       </>
     );
   else body = <More onWhatsNew={showWhatsNew} />;
@@ -322,7 +323,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
   return (
     <div ref={root} class={"phone" + (typing ? " is-typing" : "")} onClickCapture={(e) => (pressedKey.current = keyOf(e.target))}>
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
-        <span>{p.offline ? "offline" : remote ? "encrypted" : "this computer"}</span>
+        <span>{linkWord(!!p.offline, !!remote, globalThis.location?.hostname ?? "localhost")}</span>
       </div>
       <header class="phone-head">
         {!screen && <Logo />}
@@ -346,6 +347,16 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
       </nav>
     </div>
   );
+}
+
+/**
+ * How the page reaches its machine, for the status line: through the relay,
+ * encrypted; from the machine itself; or over the network the two share.
+ */
+export function linkWord(offline: boolean, remote: boolean, host: string): string {
+  if (offline) return "offline";
+  if (remote) return "encrypted";
+  return host === "localhost" || host === "[::1]" || host.startsWith("127.") ? "this computer" : "this network";
 }
 
 /** The data-focus-key of the control target is in, if any. */

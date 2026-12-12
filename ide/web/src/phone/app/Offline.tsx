@@ -1,4 +1,4 @@
-import { useContext, useRef } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { retryHelps, unreachableText } from "../../devices/model.ts";
@@ -17,12 +17,25 @@ function Elsewhere() {
   );
 }
 
-export function Connecting() {
+/** How long a first connection takes before the page says more, in milliseconds. */
+export const slowMs = 10_000;
+
+/** slow: how long before it says more, slowMs unless given. */
+export function Connecting({ slow: after = slowMs }: { slow?: number }) {
   const app = useApp();
   useAppPick("conn");
+  // A first connection over the relay can take a while; past slowMs the page
+  // says what to check and offers to try again now.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), after);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div class="phone-page" role="status">
       <b>Connecting to {app.machine}...</b>
+      {slow && <p class="muted">This is taking longer than usual. Check that Flockdeck is running on {app.machine} and that it is online.</p>}
+      {slow && <Button onClick={() => app.transport.retryNow()}>Retry</Button>}
       <Elsewhere />
     </div>
   );

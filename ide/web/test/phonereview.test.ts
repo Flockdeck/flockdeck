@@ -47,6 +47,9 @@ test("with one session's cards answered, the phone offers the next session that 
   assert.ok(!view.root.textContent?.includes("Next:"), "nothing is offered while this session still asks");
   await settled(() => button(view.root, "Allow").click());
   await until(() => view.root.textContent?.includes("Next: Docs is asking") ?? false);
+  // The likeliest next step comes first, the terminal after.
+  const order = [...view.root.querySelectorAll(".cards button")].map((b) => b.textContent);
+  assert.deepEqual(order.slice(-3), ["Next: Docs is asking", "Back to sessions", "Show the terminal"]);
   await settled(() => button(view.root, "Next: Docs is asking").click());
   await until(() => view.root.querySelector("h1")?.textContent === "Docs" && !!view.root.querySelector(".req-open button"));
   // With nothing else asking, the way back is all there is.
