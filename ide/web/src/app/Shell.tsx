@@ -16,7 +16,7 @@ import { changedOn } from "../settings/model.ts";
 import { EditorArea } from "./EditorArea.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import { Stripe } from "./ToolWindow.tsx";
-import { DebugKeys } from "../debug/DebugDock.tsx";
+import { DebugKeys } from "../debug/keys.tsx";
 import { DockArea, DropTargets, Floats, PaneLayer } from "../dock/Panes.tsx";
 import { FirstOpen } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";

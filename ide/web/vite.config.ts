@@ -1,4 +1,6 @@
 import { defineConfig } from "vite";
+import { gzipSync } from "node:zlib";
+import { checkBudgets } from "./src/bundle/budget.ts";
 import { channelPreloads } from "./src/net/remote/channelfiles.ts";
 
 // The host serves the result with a policy that allows only its own files, so
@@ -11,6 +13,20 @@ export default defineConfig({
       // only two scripts later.
       name: "flockdeck-channel-preload",
       transformIndexHtml: () => (process.env.VITE_RELAY ? channelPreloads.map((attrs) => ({ tag: "link", attrs, injectTo: "head" as const })) : []),
+    },
+    {
+      // The host's build fails when a first load grows past its budget
+      // (src/bundle/budget.ts). Sizes are gzip's, as the host sends them.
+      name: "flockdeck-size-budget",
+      apply: () => !process.env.VITE_RELAY,
+      generateBundle(_, bundle) {
+        const chunks = Object.values(bundle).flatMap((c) =>
+          c.type === "chunk" ? [{ file: c.fileName, imports: c.imports, packed: gzipSync(c.code, { level: 9 }).length }] : [],
+        );
+        const { sizes, over } = checkBudgets(chunks);
+        for (const s of sizes) this.info(`${s.label}: ${(s.size / 1024).toFixed(1)} KB gzip`);
+        if (over.length) this.error(over.join(" "));
+      },
     },
   ],
   oxc: { jsx: { runtime: "automatic", importSource: "preact" } },

@@ -50,8 +50,28 @@ func TestServesTheClient(t *testing.T) {
 			t.Errorf("%s %s: policy %q", c.method, c.path, got)
 		}
 	}
-	if got := get(h, "GET", "/assets/a-1.js").Header().Get("Cache-Control"); !strings.Contains(got, "immutable") {
-		t.Errorf("asset Cache-Control %q", got)
+}
+
+// A built file's name carries a hash of its content, so a browser keeps it for
+// good. The page and everything else are read fresh, so a new build shows on
+// the next load.
+func TestCachesOnlyHashedAssets(t *testing.T) {
+	h := handler(fstest.MapFS{
+		"index.html":           {Data: []byte("<p>client</p>")},
+		"assets/a-1.js":        {Data: []byte("1")},
+		"manifest.webmanifest": {Data: []byte("{}")},
+		"sw.js":                {Data: []byte("2")},
+	})
+	for path, want := range map[string]string{
+		"/assets/a-1.js":        "public, max-age=31536000, immutable",
+		"/":                     "no-store",
+		"/manifest.webmanifest": "no-store",
+		"/sw.js":                "no-store",
+		"/missing.js":           "no-store",
+	} {
+		if got := get(h, "GET", path).Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control %q, want %q", path, got, want)
+		}
 	}
 }
 

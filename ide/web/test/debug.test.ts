@@ -10,7 +10,8 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { General } from "../src/settings/General.tsx";
-import { DebugDock, DebugKeys } from "../src/debug/DebugDock.tsx";
+import { DebugDock } from "../src/debug/DebugDock.tsx";
+import { DebugKeys } from "../src/debug/keys.tsx";
 import { carried, stateText, whyNoDebug } from "../src/debug/debug.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
@@ -312,6 +313,8 @@ test("a right-click in the gutter edits the line's breakpoint: a condition and h
   await settled(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   assert.deepEqual(app.state.dialog, { kind: "breakpoint", path: "main.go", line: 1 });
   const field = (start: string) => [...dialogs.root.querySelectorAll<HTMLInputElement>("input")].find((i) => dialogs.root.querySelector(`label[for="${i.id}"]`)?.textContent?.startsWith(start))!;
+  // The dialog's code loads the first time it opens.
+  await until(() => !!field("Condition"));
   const type = (start: string, text: string) =>
     settled(() => {
       field(start).value = text;
@@ -443,6 +446,7 @@ test("the keyboard shortcuts list has the debugger's keys and F6", { timeout: 20
   app.store.set({ dialog: { kind: "help" } });
   const view = await mount(h(App.Provider, { value: app }, h(Dialogs, {})));
   t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("F6 / Shift+F6"));
   const text = view.root.textContent!;
   for (const s of ["F9Continue, while the debugger is paused", "Shift+F8Step out, while the debugger is paused", "F6 / Shift+F6Next or previous part of the window"]) assert.ok(text.includes(s), s);
 });

@@ -8,7 +8,7 @@ import { plural } from "./text.ts";
 import { Announce } from "../controls/index.ts";
 import { setupStep } from "../claude/setup.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
-import { DevicesButton } from "../devices/Devices.tsx";
+import { DevicesButton } from "../devices/DevicesButton.tsx";
 import { LanguageStatus } from "../editor/lsp/Results.tsx";
 import { NotificationsButton } from "../notify/Notifications.tsx";
 import { waiting } from "../sessions/model.ts";

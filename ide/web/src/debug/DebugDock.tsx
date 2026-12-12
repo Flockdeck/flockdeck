@@ -9,7 +9,6 @@ import type { DebugThread, DebugVariable } from "../../../proto/ts/proto.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
 import { useStore } from "../app/store.ts";
-import { focusOf } from "../app/shortcuts.ts";
 import { memo } from "../app/memo.ts";
 import { visible } from "../app/text.ts";
 import { useRoving } from "../app/roving.ts";
@@ -349,25 +348,3 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
     </li>
   );
 });
-
-/**
- * F9, F8, F7 and Shift+F8 step the stopped program from anywhere in the
- * window but a terminal, whose program reads those keys itself.
- */
-export function DebugKeys() {
-  const app = useApp();
-  useEffect(() => {
-    const keys = Object.fromEntries(debugSteps.map((s) => [s.key, s.how]));
-    const down = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || focusOf(e.target as Element) === "terminal") return;
-      const how = keys[(e.shiftKey ? "Shift+" : "") + e.key];
-      if (!how || app.debug.store.get().status?.state !== "stopped") return;
-      e.preventDefault();
-      e.stopPropagation();
-      void app.debug.step(how);
-    };
-    window.addEventListener("keydown", down, true);
-    return () => window.removeEventListener("keydown", down, true);
-  }, [app]);
-  return null;
-}

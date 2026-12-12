@@ -519,6 +519,12 @@ Editor and terminal:
 - A terminal's red, green, yellow and blue are the editor's colours for
   errors, success, warnings and links, and follow the accent colour.
 
+Loading:
+
+- The window shows sooner. The debugger, Tests, Review, Structure, Team,
+  Devices and the keyboard shortcuts list load the first time they open,
+  and find in a terminal loads the first time it is used.
+
 ## v1.0.13 (12 December 2026)
 
 Sessions:
