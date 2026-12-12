@@ -194,18 +194,23 @@ func (p *pairing) send(t *testing.T, msg string) {
 
 // reply is the next message's one key, or "" once the host has closed.
 func (p *pairing) reply() string {
+	for k := range p.message() {
+		return k
+	}
+	return ""
+}
+
+// message is the next message, or nil once the host has closed.
+func (p *pairing) message() map[string]json.RawMessage {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	b, err := p.c.Read(ctx)
 	if err != nil {
-		return ""
+		return nil
 	}
 	var m map[string]json.RawMessage
 	_ = json.Unmarshal(b, &m)
-	for k := range m {
-		return k
-	}
-	return ""
+	return m
 }
 
 func request(secret, name string) string {

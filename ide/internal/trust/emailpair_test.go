@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/secure"
@@ -119,6 +120,70 @@ func TestAStatementForAnotherKeyIsRefused(t *testing.T) {
 	<-p.done
 	if list, _ := f.s.List(); len(list) != 0 {
 		t.Errorf("listed %+v", list)
+	}
+}
+
+// A device with a pin for this machine asks whether the key it pinned is
+// still listed. While it is, the host says so and adds nothing; once the
+// device has been revoked, the host says it is not, and the device pairs
+// again.
+func TestAnEmailDeviceLearnsWhetherItsOldKeyIsStillListed(t *testing.T) {
+	f := setup(t)
+	old := identity(t)
+	p := f.dialEmailPair(old, old.Fingerprint())
+	p.send(t, emailRequest("phone"))
+	if p.reply() != "pending" || p.reply() != "verified" {
+		t.Fatal("the first pairing did not finish")
+	}
+	oldFP := old.Fingerprint()
+	asked := `{"listed":"` + b64.EncodeToString(oldFP[:]) + `"}`
+
+	again := identity(t)
+	p = f.dialEmailPair(again, again.Fingerprint())
+	p.send(t, asked)
+	if got := string(p.message()["listed"]); got != "true" {
+		t.Fatalf("while listed, answered %q, want true", got)
+	}
+	if got := p.reply(); got != "" {
+		t.Fatalf("then %q, want the connection closed", got)
+	}
+	if list, _ := f.s.List(); len(list) != 1 {
+		t.Fatalf("listed %d devices, want the first alone", len(list))
+	}
+
+	list, _ := f.s.List()
+	if _, err := f.s.Revoke(list[0].ID, Shell); err != nil {
+		t.Fatal(err)
+	}
+	p = f.dialEmailPair(again, again.Fingerprint())
+	p.send(t, asked)
+	if got := string(p.message()["listed"]); got != "false" {
+		t.Fatalf("once revoked, answered %q, want false", got)
+	}
+	p.send(t, emailRequest("phone"))
+	if p.reply() != "pending" || p.reply() != "verified" {
+		t.Fatal("pairing again after the revoke did not finish")
+	}
+	if list, _ := f.s.List(); len(list) != 1 || list[0].Fingerprint == b64.EncodeToString(oldFP[:]) {
+		t.Fatalf("listed %+v, want the new key alone", list)
+	}
+}
+
+// A machine with a full device list tells a device pairing by email why it
+// was not added, and adds nothing.
+func TestAFullMachineTellsAnEmailDeviceWhy(t *testing.T) {
+	f := setup(t)
+	for i := range maxDevices {
+		f.added(fmt.Sprint("id", i), proto.RoleWatch, Shell, Shell)
+	}
+	dev := identity(t)
+	p := f.dialEmailPair(dev, dev.Fingerprint())
+	p.send(t, emailRequest("phone"))
+	if got := string(p.message()["refused"]); got != `{"reason":"full"}` {
+		t.Fatalf("answered %q, want a refusal because the list is full", got)
+	}
+	if list, _ := f.s.List(); len(list) != maxDevices {
+		t.Errorf("listed %d devices", len(list))
 	}
 }
 

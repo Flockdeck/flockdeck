@@ -264,6 +264,10 @@ type pairRequest struct {
 		Passkey *Passkey `json:"passkey,omitempty"`
 	} `json:"pair,omitempty"`
 	Abort string `json:"abort,omitempty"`
+	// Listed is, in a pairing by email only, the fingerprint of the key a
+	// device with a pin for this machine pinned, asking whether it is still
+	// listed (section 5.7).
+	Listed string `json:"listed,omitempty"`
 }
 
 type pendingReply struct {
