@@ -29,6 +29,9 @@ const maxValues = 100_000
 // errTooLarge ends a session whose adapter sent more than maxMessage.
 var errTooLarge = errors.New("the debugger sent more than Flockdeck reads")
 
+// errNoAnswer is a request the adapter did not answer in the time it had.
+var errNoAnswer = errors.New("the debugger did not answer in time")
+
 // Message is one DAP message, as read or written.
 type Message struct {
 	Seq        int             `json:"seq"`
@@ -243,6 +246,9 @@ func (c *client) call(ctx context.Context, command string, args, body any) error
 		c.mu.Lock()
 		delete(c.waiting, seq)
 		c.mu.Unlock()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return errNoAnswer
+		}
 		return ctx.Err()
 	}
 }

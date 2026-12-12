@@ -32,6 +32,9 @@ type Terminals interface {
 	// terminal and the shell's process id.
 	Launch(project, dir, title, command string, env []string, cols, rows int) (proto.Terminal, int, error)
 	Close(project, id string)
+	// EndCommand ends what runs in a terminal of the project, leaving its
+	// shell and output.
+	EndCommand(project, id string)
 	// Print shows text in a terminal of the project, as its output: it is
 	// not typed into the shell.
 	Print(project, id, text string)

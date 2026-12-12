@@ -39,10 +39,17 @@ func InGit(dir, rel string) bool {
 	}
 }
 
-// MayRead refuses a device that can only watch a read inside .git.
+// MayRead refuses a device that can only watch a read inside .git or the
+// scratch folder.
 func MayRead(c *api.Conn, dir, rel string) error {
-	if c.Role() != proto.RoleOwner && InGit(dir, rel) {
+	if c.Role() == proto.RoleOwner {
+		return nil
+	}
+	if InGit(dir, rel) {
 		return api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+	}
+	if inScratch(filepath.Join(dir, filepath.FromSlash(rel))) {
+		return errScratchWatch
 	}
 	return nil
 }
@@ -52,7 +59,31 @@ func watchSkips(c *api.Conn, dir string) []func(string) bool {
 	if c.Role() == proto.RoleOwner {
 		return nil
 	}
-	return []func(string) bool{gitFilter(dir)}
+	return []func(string) bool{gitFilter(dir), scratchFilter(dir)}
+}
+
+// scratchFilter is inScratch for many paths of one checkout, each folder
+// resolved once: a file is in the scratch folder by its folder, or as a link.
+// Not safe for use by more than one goroutine.
+func scratchFilter(dir string) func(rel string) bool {
+	if _, ok := scratchFolderInfo(); !ok {
+		return func(string) bool { return false }
+	}
+	folders := map[string]bool{}
+	return func(rel string) bool {
+		up := path.Dir(rel)
+		in, ok := folders[up]
+		if !ok {
+			in = inScratch(filepath.Join(dir, filepath.FromSlash(up)))
+			folders[up] = in
+		}
+		if in {
+			return true
+		}
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		fi, err := os.Lstat(full)
+		return err == nil && fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 && inScratch(full)
+	}
 }
 
 // inGit is InGit, counted by a test.

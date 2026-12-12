@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -41,6 +42,28 @@ func TestTheClientRefusesReverseRequestsAndOversizedMessages(t *testing.T) {
 	}
 	if err := c.call(context.Background(), "threads", nil, nil); err == nil {
 		t.Error("a call after the end went")
+	}
+}
+
+// An adapter that takes a request and never answers it, as one that hangs
+// at its start does, is said so in words, not as a context's deadline.
+func TestAnAdapterThatDoesNotAnswerIsSaidSo(t *testing.T) {
+	host, adapter := net.Pipe()
+	c := newClient(host, nil)
+	defer c.close(nil)
+	go func() {
+		r := bufio.NewReader(adapter)
+		for {
+			if _, err := ReadMessage(r); err != nil {
+				return
+			}
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	err := c.call(ctx, "initialize", map[string]any{}, nil)
+	if err == nil || strings.Contains(err.Error(), "context") || !strings.Contains(err.Error(), "did not answer") {
+		t.Errorf("a request with no answer failed with %v", err)
 	}
 }
 

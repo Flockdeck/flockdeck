@@ -80,7 +80,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	}))
 
 	srv.Handle("files.tree", api.Func(func(_ context.Context, c *api.Conn, q proto.PathParams) (proto.TreeResult, error) {
-		dir, err := p.Folder(q.CheckoutParams)
+		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err == nil {
 			err = MayRead(c, dir, q.Path)
 		}
@@ -94,7 +94,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return res, err
 	}))
 	srv.Handle("files.names", api.Func(func(ctx context.Context, c *api.Conn, q proto.CheckoutParams) (proto.NamesResult, error) {
-		dir, err := p.Folder(q)
+		dir, err := p.folderFor(c, q)
 		if err == nil {
 			err = MayRead(c, dir, "")
 		}
@@ -110,7 +110,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	}))
 
 	read := api.Func(func(ctx context.Context, c *api.Conn, q proto.ReadParams) (proto.ReadResult, error) {
-		dir, err := p.Folder(q.CheckoutParams)
+		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err != nil {
 			return proto.ReadResult{}, err
 		}
@@ -164,7 +164,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("files.download", read)
 
 	write := api.Func(func(ctx context.Context, c *api.Conn, q proto.WriteParams) (proto.StreamResult, error) {
-		dir, err := p.Folder(q.CheckoutParams)
+		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err != nil {
 			return proto.StreamResult{}, err
 		}
@@ -200,7 +200,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("files.upload", write)
 
 	srv.Handle("files.search", api.Func(func(ctx context.Context, c *api.Conn, q proto.SearchParams) (proto.StreamResult, error) {
-		dir, err := p.Folder(q.CheckoutParams)
+		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err != nil {
 			return proto.StreamResult{}, err
 		}
@@ -232,7 +232,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	}))
 
 	srv.Handle("files.watch", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {
-		dir, err := p.Folder(q)
+		dir, err := p.folderFor(c, q)
 		if err == nil {
 			w.Watch(q, dir, c.Context())
 		}

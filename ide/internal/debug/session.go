@@ -390,6 +390,10 @@ func (s *session) end(err error) {
 		p.init()
 		p.c.close(nil)
 	}
+	// The adapter may outlive the session: js-debug's server takes the next
+	// session and never exits, and anything the program started that the
+	// adapter did not end is left too. Its shell stays, with the output.
+	s.g.d.Terminals.EndCommand(s.state.ProjectID, s.terminal)
 	s.g.forget(s)
 	s.g.publish(state)
 	if hadUnplaced {
@@ -460,7 +464,9 @@ func (s *session) stoppedIn() (*proc, error) {
 func (s *session) ask(ctx context.Context, p *proc, command string, args, body any) error {
 	ctx, cancel := context.WithTimeout(ctx, askWithin)
 	defer cancel()
-	if err := p.c.call(ctx, command, args, body); err != nil {
+	if err := p.c.call(ctx, command, args, body); errors.Is(err, errNoAnswer) {
+		return api.Errorf(proto.CodeUnavailable, "%s", err.Error())
+	} else if err != nil {
 		return api.Errorf(proto.CodeUnavailable, "the debugger: %s", err.Error())
 	}
 	return nil
