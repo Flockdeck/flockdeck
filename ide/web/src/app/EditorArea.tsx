@@ -7,7 +7,7 @@ import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
 import { useSelect } from "./store.ts";
 import { useUnsaved } from "../files/held.ts";
-import { GroupTab, MergedTab, TabHeading } from "./TabStrip.tsx";
+import { GroupTab, MergedTab, panelDomId, TabHeading, tabDomId } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
@@ -212,7 +212,16 @@ export function EditorArea() {
                 )}
               </div>
             )}
-            <div class="group-body">{body(g)}</div>
+            <div
+              class="group-body"
+              id={panelDomId(i)}
+              role={g.tabs.length > 0 ? "tabpanel" : undefined}
+              // A merged strip's tabs belong to other groups, so its panel is named by its title.
+              aria-labelledby={g.tabs.length > 0 && !isMerged(i) ? tabDomId(i, g.active) : undefined}
+              aria-label={g.tabs.length > 0 && isMerged(i) ? "Editor" : undefined}
+            >
+              {body(g)}
+            </div>
           </section>
         </Fragment>
       ))}

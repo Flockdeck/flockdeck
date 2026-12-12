@@ -530,6 +530,13 @@ p {
   min-width: 0;
   background: var(--ed);
 }
+/* The selected shell's panel, laid out as the dock's body. */
+.shell-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
 .dock-head .tabs {
   height: 28px;
   background: transparent;

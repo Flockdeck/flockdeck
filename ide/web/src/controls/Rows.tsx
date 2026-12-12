@@ -158,6 +158,9 @@ export function Tab(p: {
   unsaved?: boolean;
   /** A file with merge conflicts, which its colour shows. */
   conflict?: boolean;
+  /** The tab's id, which its panel is labelled by, and the panel's id. */
+  id?: string;
+  controls?: string;
   onSelect?: () => void;
   onClose?: () => void;
   onMenu?: (e: MouseEvent) => void;
@@ -168,6 +171,8 @@ export function Tab(p: {
       <button
         type="button"
         role="tab"
+        id={p.id}
+        aria-controls={p.selected ? p.controls : undefined}
         aria-selected={p.selected}
         // One Tab stop for the strip, its selected tab; arrow keys move along it.
         tabIndex={p.selected ? 0 : -1}

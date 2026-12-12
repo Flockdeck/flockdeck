@@ -9,6 +9,7 @@ import { Loading, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
+import { Announcer } from "./announce.tsx";
 import { actionFor, doubleShift, focusOf } from "./shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
 import { EditorArea } from "./EditorArea.tsx";
@@ -212,6 +213,7 @@ export function Shell() {
       <Dialogs />
       <Disconnected />
       <Toast />
+      <Announcer />
       <DebugKeys />
     </div>
   );

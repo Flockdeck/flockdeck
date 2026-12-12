@@ -11,6 +11,8 @@ import { App } from "../src/app/ctx.ts";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { Toast } from "../src/app/Overlays.tsx";
 import { Splitter, useMenu } from "../src/app/bits.tsx";
+import { Stripe } from "../src/app/ToolWindow.tsx";
+import { announce, Announcer } from "../src/app/announce.tsx";
 import { cycleRegion } from "../src/app/dockfocus.ts";
 import { caretBlinkRate } from "../src/app/motion.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -125,6 +127,12 @@ test("a tab whose view has no heading is headed by its title, for a screen reade
   await settled();
   assert.equal(view.root.querySelector(".group-body > h2.sr")?.textContent, "a.ts diff");
   assert.equal(view.root.querySelector("[role=tablist]")?.getAttribute("aria-label"), "Open tabs");
+  // The body is the selected tab's panel, named by that tab.
+  const panel = view.root.querySelector(".group-body")!;
+  const selected = view.root.querySelector("[role=tab][aria-selected=true]")!;
+  assert.equal(panel.getAttribute("role"), "tabpanel");
+  assert.equal(panel.getAttribute("aria-labelledby"), selected.id);
+  assert.equal(selected.getAttribute("aria-controls"), panel.id);
   // A view with its own heading gets no second one.
   await settled(() => app.store.set({ layout: { ...app.state.layout, groups: [{ ...app.state.layout.groups[0]!, active: 1 }] } }));
   assert.equal(view.root.querySelector(".group-body > h2.sr"), null);
@@ -139,4 +147,45 @@ test("a screen over the live window is a modal alert: what is under it is inert,
   assert.equal(over.getAttribute("aria-modal"), "true");
   assert.ok(view.root.querySelector(".under")!.hasAttribute("inert"));
   assert.equal(active()?.textContent, "Forget this machine");
+});
+
+test("the tool window bar is one Tab stop, and the arrow keys move between its buttons", { timeout: 20000 }, async (t) => {
+  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Stripe, { side: "left" })));
+  t.after(() => view.unmount());
+  await settled();
+  const stripes = () => [...view.root.querySelectorAll<HTMLElement>(".stripe")];
+  assert.equal(stripes().filter((b) => b.getAttribute("tabindex") === "0").length, 1, "one Tab stop");
+  const bar = view.root.querySelector(".stripe-bar")!;
+  stripes()[0]!.focus();
+  const key = (k: string) => act(() => void active()!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
+  await key("ArrowDown");
+  assert.equal(active(), stripes()[1]);
+  await key("ArrowUp");
+  await key("ArrowUp");
+  assert.equal(active(), stripes().at(-1), "round from the first to the last");
+  await key("Home");
+  assert.equal(active(), stripes()[0]);
+  assert.ok(bar.contains(active()));
+});
+
+test("a run that ends and a test run's start and end are read, from regions there before them", { timeout: 20000 }, async (t) => {
+  const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Announcer, {})));
+  t.after(() => view.unmount());
+  const regions = () => [...view.root.querySelectorAll("[role=status]")].map((r) => r.textContent);
+  assert.deepEqual(regions(), ["", ""]);
+  announce("npm test has ended");
+  await new Promise((r) => setTimeout(r, 150));
+  await settled();
+  assert.deepEqual(regions(), ["npm test has ended", ""]);
+  const counts = { passed: 2, failed: 0, skipped: 0, running: 1 };
+  await settled(() => app.tests.store.set({ summary: { state: "running", counts } as never }));
+  assert.equal(regions()[1], "Tests running");
+  await settled(() => app.tests.store.set({ summary: { state: "passed", counts: { ...counts, passed: 3, running: 0 } } as never }));
+  assert.equal(regions()[1], "3 passed");
 });

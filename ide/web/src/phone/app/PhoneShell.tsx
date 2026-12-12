@@ -10,6 +10,7 @@ import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
+import { Announcer } from "../../app/announce.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
@@ -236,6 +237,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
         <Dialogs />
       </Opener.Provider>
       <SpawnAsk />
+      <Announcer />
       <Toast
         onOpen={openSession}
         onReview={(id) => {

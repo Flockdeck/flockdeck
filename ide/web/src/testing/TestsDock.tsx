@@ -15,8 +15,8 @@ import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
-import { Announce, Placeholder } from "../controls/index.ts";
-import { announcedText, byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, historyDiff, listed, nodeName, percentText, pickOf, places, startedText } from "./tests.ts";
+import { Placeholder } from "../controls/index.ts";
+import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, historyDiff, listed, nodeName, percentText, pickOf, places, startedText } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
 const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "skipped", running: "running", stopped: "stopped" };
@@ -62,7 +62,6 @@ export function TestsDock() {
           {countsText(summary)}
           {coverageSaid(summary, coverage) && `. ${coverageSaid(summary, coverage)}`}
         </span>
-        <Announce text={announcedText(summary)} />
       </DockHead>
       {historyShown ? (
         <History />

@@ -49,6 +49,7 @@ export function StripeButton(p: {
     <button
       type="button"
       class="stripe"
+      data-key={p.name}
       title={label}
       aria-label={p.badge ? `${label}, ${p.badge}` : label}
       aria-pressed={p.active ?? false}

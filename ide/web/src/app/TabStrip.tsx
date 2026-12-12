@@ -154,6 +154,10 @@ export function tabLayoutItems(app: Controller, tab: Tab, strip: readonly Tab[])
   ];
 }
 
+/** The ids that tie an editor group's selected tab and its panel together. */
+export const tabDomId = (group: number, index: number) => `group-${group}-tab-${index}`;
+export const panelDomId = (group: number) => `group-${group}-panel`;
+
 /** A heading for a tab whose view has none of its own, for a screen reader's list of headings. */
 export function TabHeading(p: { tab: Tab }) {
   return <h2 class="sr">{useTabTitle(p.tab).title}</h2>;
@@ -185,6 +189,8 @@ export function GroupTab(p: { tab: Tab; group: number; index: number; selected: 
         waiting={t.waiting}
         unsaved={t.unsaved}
         conflict={t.conflict}
+        id={tabDomId(p.group, p.index)}
+        controls={panelDomId(p.group)}
         onSelect={() => app.focus(p.group, p.index)}
         onClose={() => app.close(id)}
       />

@@ -234,8 +234,13 @@ One product:
 Accessibility:
 
 - Each tab strip is one Tab stop, its selected tab, and the arrow keys move
-  along it. The strips are named (Open tabs, Terminals, Results), and each
-  editor group is a region.
+  along it. The strips are named (Open tabs, Terminals, Results), each
+  editor group is a region, and the view under a strip is its selected
+  tab's panel. The tool window bar is one Tab stop too, with Up, Down, Home
+  and End between its buttons.
+- A floating pane's menu has Move and Resize: the arrow keys move or size
+  the pane, 50 px at a time with Shift, Enter keeps it and Esc puts it back.
+  Its place or size is read at each step.
 - A tab and a file tree row read "unsaved" for edits not saved, where they
   show a dot, and a tab reads "conflict" for a file with merge conflicts.
 - Views with no heading of their own, such as a diff, a file's history or
@@ -243,7 +248,8 @@ Accessibility:
 - A notice is read as its title and text. A notice with an action, such as
   Undo, stays until it is dismissed, and F6 reaches it.
 - The status bar reads the number of sessions waiting as it changes. Tests
-  read as they start and when they end, not at each result. "Sent.",
+  read as they start and when they end, not at each result, and a shell or
+  run that ends is read, with the terminal's screen reader mode on or off. "Sent.",
   "Copied." and other confirmations are read as they appear.
 - The project and branch pickers, the session menu and other menu buttons
   say whether their menu is open. Enter on a splitter puts it back, as a

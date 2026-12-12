@@ -28,6 +28,8 @@ export function Dock() {
               key={t.id}
               title={t.title}
               selected={t.id === active?.id}
+              id={`shell-tab-${t.id}`}
+              controls="shell-panel"
               focusedGroup
               onSelect={() => app.store.set({ dockActive: t.id })}
               onClose={() => close(t.id)}
@@ -52,7 +54,13 @@ export function Dock() {
           ×
         </button>
       </div>
-      {active ? <TerminalView key={active.id} id={active.id} kind="shell" /> : <Placeholder>No shell is open.</Placeholder>}
+      {active ? (
+        <div class="shell-panel" id="shell-panel" role="tabpanel" aria-labelledby={`shell-tab-${active.id}`}>
+          <TerminalView key={active.id} id={active.id} kind="shell" />
+        </div>
+      ) : (
+        <Placeholder>No shell is open.</Placeholder>
+      )}
     </section>
   );
 }
