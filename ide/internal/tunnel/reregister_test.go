@@ -3,6 +3,7 @@ package tunnel
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,5 +111,51 @@ func TestARefusedRegistrationIsNotRepeated(t *testing.T) {
 	f.relay.mu.Unlock()
 	if calls != 2 || !r.Status().Refused {
 		t.Fatalf("asked to register %d times, refused %v; want 2, true", calls, r.Status().Refused)
+	}
+}
+
+// A relay that revokes each new credential as soon as it connects gets one
+// registration by itself, not one after another: the desktop then waits for
+// the person, as a refusal did before it registered again by itself.
+func TestARelayThatKeepsRevokingGetsOneRegistrationByItself(t *testing.T) {
+	quickReregistering(t)
+	f := newFixture(t, nil)
+	r := connectedRemote(t, f)
+	revoke(f, func(rel *relay) {
+		rel.acceptOnRegister = true
+		rel.revokeOnConnect = true
+	})
+	eventually(t, "registering again and being refused again", func() bool {
+		f.relay.mu.Lock()
+		defer f.relay.mu.Unlock()
+		return f.relay.registerCalls >= 2 && f.relay.controls >= 2 && r.Status().Refused
+	})
+	time.Sleep(100 * time.Millisecond)
+	f.relay.mu.Lock()
+	calls := f.relay.registerCalls
+	f.relay.mu.Unlock()
+	if calls != 2 || !r.Status().Refused {
+		t.Fatalf("asked to register %d times, refused %v; want 2, true", calls, r.Status().Refused)
+	}
+}
+
+// A refusal an hour or more after the desktop last registered by itself is
+// a new revocation, such as another restore, and is registered for again.
+func TestARefusalAnHourLaterRegistersAgainByItself(t *testing.T) {
+	quickReregistering(t)
+	f := newFixture(t, nil)
+	r := connectedRemote(t, f)
+	var later atomic.Int64
+	r.mu.Lock()
+	r.now = func() time.Time { return time.Now().Add(time.Duration(later.Load())) }
+	r.mu.Unlock()
+	for want := 2; want <= 3; want++ {
+		revoke(f, func(rel *relay) { rel.acceptOnRegister = true })
+		eventually(t, "registering again and reconnecting", func() bool {
+			f.relay.mu.Lock()
+			defer f.relay.mu.Unlock()
+			return f.relay.registered == want && f.relay.controls == want && r.Status().Connected
+		})
+		later.Add(int64(reregisterQuiet))
 	}
 }

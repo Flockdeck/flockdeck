@@ -63,13 +63,16 @@ type Remote struct {
 
 	pending   *pending // a registration waiting on an email, nil when none
 	verifyErr error    // why the last wait ended without a registration
+
+	now          func() time.Time
+	reregistered time.Time // when reregister last got a credential
 }
 
 // NewRemote reads the saved settings. cfg is as for New, without RelayURL and
 // Credential, and with StateDir the state directory. name is what this machine
 // registers with the relay as. Nothing is dialled until Start or Enable.
 func NewRemote(cfg Config, name string) *Remote {
-	r := &Remote{cfg: cfg, name: name, parent: context.Background()}
+	r := &Remote{cfg: cfg, name: name, parent: context.Background(), now: time.Now}
 	if _, err := statefile.Load(filepath.Join(cfg.StateDir, remoteFile), &r.set); err != nil {
 		r.set, r.loadErr = settings{}, err
 	}
@@ -360,8 +363,18 @@ func (r *Remote) run(set settings) error {
 // device list stay, so paired devices reach the machine again once it is
 // back. A relay that wants a verified email waits for the person, as Status
 // shows; one that cannot be reached is tried again after reregisterDelays; one
-// that refuses the registration is left for the person to retry.
+// that refuses the registration is left for the person to retry. So is a
+// refusal within reregisterQuiet of the last credential got here: a relay
+// that revokes each one it gives would otherwise have the desktop register
+// over and over, as fast as the network allows.
 func (r *Remote) reregister(host *Host) {
+	r.mu.Lock()
+	recent := !r.reregistered.IsZero() && r.now().Sub(r.reregistered) < reregisterQuiet
+	r.mu.Unlock()
+	if recent {
+		host.cfg.Log.Print("tunnel: the relay refused the credential this machine registered for by itself; turn remote access off and on to register again")
+		return
+	}
 	host.cfg.Log.Print("tunnel: the relay no longer accepts this machine's credential; registering again")
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 && !r.pauseBeforeRegistering(attempt-1) {
@@ -417,6 +430,9 @@ func (r *Remote) registerAgain(host *Host) (again bool) {
 		host.cfg.Log.Printf("tunnel: saving the new credential: %v", err)
 		return false
 	}
+	r.mu.Lock()
+	r.reregistered = r.now()
+	r.mu.Unlock()
 	r.halt()
 	if err := r.run(set); err != nil {
 		host.cfg.Log.Printf("tunnel: starting again: %v", err)
@@ -453,3 +469,7 @@ const accountTimeout = 5 * time.Second
 // the relay refused a working credential, when the one before could not reach
 // the relay. The last repeats.
 var reregisterDelays = []time.Duration{30 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute}
+
+// reregisterQuiet is how long after reregister got a credential a refusal of
+// it is left for the person instead of registering again.
+const reregisterQuiet = time.Hour
