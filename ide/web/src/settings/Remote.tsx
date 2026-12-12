@@ -14,7 +14,7 @@ import { DeleteAccount } from "./DeleteAccount.tsx";
 import { Desktops, JoinCodeRow } from "./Desktops.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
-import { accountRows, joinCode, openBilling } from "./model.ts";
+import { accountRows, billingTabs, joinCode, openBilling } from "./model.ts";
 
 /** The Plan row and its Billing button, with what went wrong under it. */
 function Plan({ state, plan }: { state: RemoteState; plan: string }) {
@@ -24,8 +24,7 @@ function Plan({ state, plan }: { state: RemoteState; plan: string }) {
   const [note, setNote] = useState<string>();
   const open = () => {
     setNote(undefined);
-    const browser = { tab: () => window.open("", "_blank") };
-    void opening.run(async () => setNote(await openBilling(app.transport, state.local, browser)));
+    void opening.run(async () => setNote(await openBilling(app.transport, state.local, billingTabs(window))));
   };
   return (
     <>
