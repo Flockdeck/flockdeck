@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -229,15 +230,30 @@ func TestADamagedChoiceIsAnError(t *testing.T) {
 	}
 }
 
-// Uninstalling on Windows removes the Run key value the host added, so
-// nothing tries to start a removed program at sign-in.
+// Uninstalling on Windows removes the Run key value the host added, and Task
+// Manager's state for it, so nothing tries to start a removed program at
+// sign-in. Where it was on, the uninstaller forgets the choice too, before
+// removing the value, so that a reinstall turns it on again as a first install
+// does; one the user turned off stays off.
 func TestTheUninstallerRemovesTheRunValue(t *testing.T) {
 	nsi, err := os.ReadFile(filepath.Join("..", "..", "build", "windows", "installer.nsi"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `DeleteRegValue HKCU "` + runPath + `" "` + runValue + `"`
-	if !strings.Contains(string(nsi), want) {
-		t.Errorf("the uninstaller lacks %s", want)
+	choice := `Delete "$APPDATA\` + state.DirName + `\` + filepath.Base(InStateDir("").Path) + `"`
+	steps := []string{
+		`ReadRegStr $0 HKCU "` + runPath + `" "` + runValue + `"`,
+		`StrCmp $0 "" +2`,
+		choice,
+		`DeleteRegValue HKCU "` + runPath + `" "` + runValue + `"`,
+		`DeleteRegValue HKCU "` + approvedPath + `" "` + runValue + `"`,
+	}
+	at := 0
+	for _, want := range steps {
+		i := strings.Index(string(nsi[at:]), want)
+		if i < 0 {
+			t.Fatalf("the uninstaller lacks, in this order: %q", steps)
+		}
+		at += i + len(want)
 	}
 }
