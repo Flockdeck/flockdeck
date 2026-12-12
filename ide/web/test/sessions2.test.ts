@@ -18,6 +18,9 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { SessionBranch, SessionTab } from "../src/sessions/SessionTab.tsx";
 import { QueueForm, QueuedLine } from "../src/sessions/Queue.tsx";
 import { button, mount, settled, until } from "./dom.ts";
+import { NeedsYou } from "../src/sessions/Sessions.tsx";
+import { NewSession } from "../src/sessions/new/NewSession.tsx";
+import { TeamTab } from "../src/team/TeamTab.tsx";
 
 test("a pinned session is listed first on the desk and the phone, and every device is told", async (t) => {
   const host = new FakeHost();
@@ -274,4 +277,90 @@ test("an empty Sessions list says what a session is and how to start one, as the
   assert.equal(view.root.querySelector(".empty b")?.textContent, "No sessions yet");
   assert.match(view.root.querySelector(".empty")!.textContent!, /A session is Claude Code working in a project\. Start one with New session/);
   assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "New session"));
+});
+
+const permission = (host: FakeHost, id: string, sessionId: string) => {
+  const r = { id, sessionId, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt: "2026-12-12T10:00:00Z", outcome: "open" } as const;
+  host.requests.push({ ...r });
+  host.emit("request.changed", { ...r });
+};
+
+test("Needs you answers a session's permission prompt in place; a Watch device only opens the session", { timeout: 20000 }, async (t) => {
+  for (const role of ["owner", "watch"] as const) {
+    const host = new FakeHost();
+    host.role = role;
+    const p = host.addProject("orchard", "/o");
+    const s = host.addSession(p.id, "Builder", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+    permission(host, "r1", s.id);
+    const app = deskController(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await until(() => app.state.requests.length === 1);
+    const view = await mount(h(App.Provider, { value: app }, h(NeedsYou, {})));
+    t.after(() => view.unmount());
+    await until(() => /Builder/.test(view.root.textContent!));
+    const allow = () => [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Allow");
+    assert.ok(button(view.root, "Open"), `${role}: Open is always there`);
+    if (role === "watch") {
+      assert.equal(view.root.querySelector(".needs-ask"), null, "a Watch device is not shown the prompt to answer");
+      continue;
+    }
+    // The card's code loads the first time a prompt is shown.
+    await until(() => /make/.test(view.root.querySelector(".needs-ask")?.textContent ?? "") && !!allow());
+    await settled(() => allow()!.click());
+    await until(() => host.calls.some((c) => c.method === "requests.answer"));
+    assert.equal(host.calls.find((c) => c.method === "requests.answer")!.params.id, "r1");
+  }
+});
+
+test("Next waiting in Sessions shows how many wait, and is dimmed with a reason when none does", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const s = host.addSession(p.id, "Builder", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  const next = () => [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent!.startsWith("Next waiting"))!;
+  await until(() => !!next());
+  assert.match(next().textContent!, /^Next waiting 0/);
+  assert.equal(next().getAttribute("aria-disabled"), "true");
+  assert.equal(next().title, "No session is waiting");
+  host.setSession(s.id, { state: "waiting", waitingFor: "question" });
+  await until(() => /^Next waiting 1/.test(next().textContent!));
+  assert.equal(next().getAttribute("aria-disabled"), null);
+});
+
+test("Start session says why it cannot start, to a screen reader too; Start a team instead keeps the first message", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions && !!app.project);
+  const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(NewSession, { checkout: undefined }), h(TeamTab, {}))));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("textarea"));
+  const start = () => [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Start session")!;
+  const branch = await (async () => {
+    await until(() => [...view.root.querySelectorAll("label")].some((l) => l.textContent === "Branch"));
+    const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Branch")!;
+    return view.root.querySelector<HTMLInputElement>(`[id="${label.getAttribute("for")}"]`)!;
+  })();
+  await settled(() => {
+    branch.value = "two words";
+    branch.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.equal(start().getAttribute("aria-disabled"), "true");
+  const described = start().getAttribute("aria-describedby");
+  assert.ok(described && view.root.querySelector(`[id="${described}"]`)?.textContent, "the reason describes the button");
+  const first = view.root.querySelector<HTMLTextAreaElement>(".new-session textarea, form textarea")!;
+  await settled(() => {
+    first.value = "Split the billing page into its parts";
+    first.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settled(() => button(view.root, "Start a team instead").click());
+  const team = [...view.root.querySelectorAll<HTMLTextAreaElement>("textarea")].find((x) => x !== first)!;
+  await until(() => team.value === "Split the billing page into its parts");
+  assert.equal(app.state.teamTask, undefined, "taken once");
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
 });

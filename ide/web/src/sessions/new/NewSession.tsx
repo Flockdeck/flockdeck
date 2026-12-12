@@ -231,10 +231,10 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </div>
       )}
       <div class="actions">
-        <Button submit variant="primary" disabled={why !== undefined} busyLabel={starting ? "Starting..." : undefined}>
+        <Button submit variant="primary" disabledReason={starting ? undefined : why} busyLabel={starting ? "Starting..." : undefined}>
           Start session
         </Button>
-        <Button variant="link" onClick={() => app.open({ kind: "team" })}>
+        <Button variant="link" onClick={() => app.startTeamWith(prompt)}>
           Start a team instead
         </Button>
         {why && <span class="muted">{why}</span>}

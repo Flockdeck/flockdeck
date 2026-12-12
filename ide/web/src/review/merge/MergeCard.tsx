@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { Card, ErrorText, Status } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
+import { useSelect } from "../../app/store.ts";
 import { refocus } from "../../controls/opener.ts";
 import { useOpen } from "../../app/open.ts";
 import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../model.ts";
@@ -17,7 +18,8 @@ import { plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { useTreesWith } from "../../trees/actions.ts";
-import { folderKey } from "../../repos/repos.ts";
+import { folderKey, sameCheckout } from "../../repos/repos.ts";
+import { endInFolder } from "../../sessions/actions.ts";
 import { isMac } from "../../app/ctx.ts";
 
 /** Where a project keeps whether a merge removes its worktree after. */
@@ -39,6 +41,18 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   const { value: merge, error, setError, again: read } = useMergeSummary(checkout, { paused: away });
   const checks = useChecks(checkout, { paused: away }).value;
   const [done, setDone] = useState<string>();
+  // Merged from this card: what is left is the worktree and its sessions.
+  const [merged, setMerged] = useState(false);
+  // Once merged, the sessions still running in the folder are the next thing
+  // to finish. Read as their ids, so other sessions' changes draw nothing.
+  const runningIds = useSelect(app.store, (st) =>
+    merged
+      ? (st.sessions ?? [])
+          .filter((s) => s.projectId === st.projectId && s.state !== "exited" && sameCheckout(s.checkout, checkout, app.project?.root ?? ""))
+          .map((s) => s.id)
+          .join("\n")
+      : "",
+  );
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
   const asked = useRef(false);
@@ -106,6 +120,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         open({ kind: "conflict", path: conflict.path, checkout: "" });
       } else {
         setDone(fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`);
+        setMerged(true);
         if (removeAfter && removable) await act!.removeAfterMerge(removable);
       }
     };
@@ -126,6 +141,8 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   };
 
   confirming.current = merge.blocked || app.whyReadOnly ? undefined : confirm;
+  const ids = runningIds ? runningIds.split("\n") : [];
+  const running = (app.state.sessions ?? []).filter((s) => ids.includes(s.id));
   return (
     <Card>
       <div class="merge-card" ref={card} tabIndex={-1}>
@@ -144,11 +161,16 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         <Status as="span" text={done} />
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">
-          <OwnerButton variant="primary" disabledReason={merge.blocked} onClick={confirm}>
+          <OwnerButton variant={merged ? undefined : "primary"} disabledReason={merge.blocked} onClick={confirm}>
             Merge...
           </OwnerButton>
           {!done && <AskForChanges checkout={checkout} />}
-          {act && tree?.merged && (
+          {running.length > 0 && (
+            <OwnerButton label={running.length === 1 ? `End session ${running[0]!.name}` : undefined} onClick={() => endInFolder(app, running)}>
+              {running.length === 1 ? "End session..." : `End ${plural(running.length, "session")}...`}
+            </OwnerButton>
+          )}
+          {act && tree && (tree.merged || merged) && (
             <OwnerButton disabledReason={act.removeBlocked(tree)} onClick={() => void act.remove(tree)}>
               Remove worktree...
             </OwnerButton>

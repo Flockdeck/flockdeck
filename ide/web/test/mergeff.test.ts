@@ -12,9 +12,10 @@ import { FakeHost } from "../src/net/fake.ts";
 import { MergeCard } from "../src/review/merge/MergeCard.tsx";
 import { button, mount, settled, until } from "./dom.ts";
 
-async function card(t: { after(f: () => unknown): void }, fastForward: boolean) {
+async function card(t: { after(f: () => unknown): void }, fastForward: boolean, setUp: (host: FakeHost, projectId: string) => void = () => {}) {
   const host = new FakeHost();
-  host.addProject("orchard", "/o", { "a.txt": "a\n" });
+  const p = host.addProject("orchard", "/o", { "a.txt": "a\n" });
+  setUp(host, p.id);
   host.merge = { ...host.merge, ...(fastForward && { fastForward }) };
   const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
@@ -42,4 +43,23 @@ test("a branch whose base moved offers only the merge commit", { timeout: 20000 
   await until(() => host.calls.some((c) => c.method === "vcs.merge"));
   assert.equal(host.calls.find((c) => c.method === "vcs.merge")!.params.fastForward, undefined);
   await until(() => view.root.textContent!.includes("Merged as 9b01e44"));
+});
+
+test("once merged, Merge is no longer the main action, and the sessions still in the folder can be ended from the card", { timeout: 20000 }, async (t) => {
+  const { host, view } = await card(t, false, (host, projectId) => {
+    host.addSession(projectId, "Side work", { checkout: "/o-side", state: "idle", termId: "t1" });
+    host.addSession(projectId, "Elsewhere", { checkout: "/o", state: "idle", termId: "t2" });
+  });
+  const merge = () => [...view.root.querySelectorAll<HTMLButtonElement>(".merge-card button")].find((b) => b.textContent === "Merge...")!;
+  assert.ok(merge().classList.contains("btn-primary"), "Merge leads before the merge");
+  assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "End session..."), false);
+  await settled(() => button(view.root, "Merge").click());
+  await until(() => view.root.textContent!.includes("Merged as 9b01e44"));
+  assert.ok(!merge().classList.contains("btn-primary"), "Merge no longer leads once merged");
+  const endButton = [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "End session...")!;
+  assert.equal(endButton.getAttribute("aria-label"), "End session Side work", "only the session in the merged folder");
+  await settled(() => endButton.click());
+  await until(() => view.root.textContent!.includes('End "Side work"?'));
+  await settled(() => button(view.root, "End session").click());
+  await until(() => host.calls.some((c) => c.method === "sessions.end"));
 });

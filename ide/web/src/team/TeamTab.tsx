@@ -1,6 +1,6 @@
 // The team of a project: who started whom, what a
 // finished helper answered, the roles, and starting a team.
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
@@ -173,6 +173,13 @@ export function TeamTab() {
   const [open, toggle] = useOpenFolds();
   const summary = teamSummary(nodes);
   const [task, setTask] = useState("");
+  // What was typed for a new session before Start a team instead, taken once.
+  const carried = useSelect(app.store, (s) => s.teamTask);
+  useEffect(() => {
+    if (carried === undefined) return;
+    setTask(carried);
+    app.store.set({ teamTask: undefined });
+  }, [carried]);
   const starting = useAction();
   const why = app.whyReadOnly;
 

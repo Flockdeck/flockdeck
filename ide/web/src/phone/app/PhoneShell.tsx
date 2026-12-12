@@ -25,7 +25,6 @@ import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
 import { useNewAddress } from "../../app/newAddress.tsx";
-import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { PhoneNav } from "./navContext.ts";
@@ -55,6 +54,8 @@ const File = lazy(() => import("../files/File.tsx").then((m) => m.File), "Openin
 const Review = lazy(() => import("../review/Review.tsx").then((m) => m.Review));
 const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
 const BranchSummaryView = lazy(() => import("../../review/BranchSummary.tsx").then((m) => m.BranchSummaryView));
+// A session's cards load the first time they show, as the roster comes first.
+const Cards = lazy(() => import("../cards/Cards.tsx").then((m) => m.Cards));
 const MergeCard = lazy(() => import("../../review/merge/MergeCard.tsx").then((m) => m.MergeCard));
 const Team = lazy(() => import("../team/Team.tsx").then((m) => m.Team));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");

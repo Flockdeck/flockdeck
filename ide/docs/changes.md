@@ -67,9 +67,28 @@ Sessions:
 - An empty Sessions list says what a session is and how to start one.
 - A session from a closed project that cannot be reopened from Sessions
   says to open its folder from Projects.
+- Next waiting in Sessions shows how many sessions wait, and is dimmed,
+  with the reason, when none does.
+- Needs you answers a session's permission prompt in place, with Allow,
+  Deny and a reason, as the phone does. A Watch device still has Open.
+- Start session's reason for being unavailable is read out with the button
+  by a screen reader.
+- Start a team instead takes the first message typed for the new session
+  into the team's task.
 
 Editor and changes:
 
+- Resolving a conflicting file opens the next one in its place, and says
+  when no conflicts are left.
+- A merge, rebase or cherry-pick that stopped says how many files still
+  conflict, and Resolve next conflict opens the first. Continue waits until
+  none is left, and says why.
+- In one file's diff, Ctrl+F7 and Ctrl+Shift+F7 (Cmd on a Mac) go from
+  change to change, and Alt+Down and Alt+Up open the next or previous
+  changed file in the same tab, as in a branch's diff.
+- The commit message box names the key that commits, and Amend last commit
+  says why it is off.
+- Compare branches has Swap, which turns the two branches round.
 - Changes and Worktrees show a project's state sooner after Flockdeck
   starts or a project opens: on Windows, a repository's status is ready in
   about half the time.
@@ -501,6 +520,9 @@ Phone:
 
 Review and merge:
 
+- Once a branch is merged from its card, Merge is no longer the main
+  action. The card offers End session... for the sessions still running
+  in that worktree, and Remove worktree... at once.
 - Lockfiles, minified files, source maps and generated protocol buffer code
   are listed in a branch's diff with their counts, folded, with Open it in
   Compare. Their lines no longer use up the diff, so the files after a large

@@ -148,3 +148,25 @@ test("a staged diff picks lines to unstage, and a Watch device is offered none",
   assert.ok(shown.root.querySelector(".diff-row"), "the diff is shown");
   assert.equal(shown.root.querySelectorAll(".diff-pick").length, 0);
 });
+
+test("in one file's diff, Ctrl+F7 goes from change to change and Alt+Down to the next changed file in the same tab", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await diffTab(t, change(".", "M"));
+  host.changes.set(app.state.projectId!, [change(".", "M"), change(".", "M", { path: "b.txt" })]);
+  await app.refreshStatus();
+  app.open({ kind: "diff", path: "a.txt", checkout: "" });
+  const press = (init: KeyboardEventInit) =>
+    settled(() => (document.activeElement && view.root.contains(document.activeElement) ? document.activeElement : view.root.querySelector(".diff")!).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
+  const hunks = [...view.root.querySelectorAll(".diff-hunk")];
+  await press({ key: "F7", ctrlKey: true });
+  assert.equal(document.activeElement, hunks[0]);
+  await press({ key: "F7", ctrlKey: true });
+  assert.equal(document.activeElement, hunks[1]);
+  await press({ key: "F7", ctrlKey: true });
+  assert.equal(app.state.toast?.text, "This is the last change.");
+  await press({ key: "F7", ctrlKey: true, shiftKey: true });
+  assert.equal(document.activeElement, hunks[0]);
+
+  await press({ key: "ArrowDown", altKey: true });
+  const diffs = app.state.layout.groups.flatMap((g) => g.tabs).filter((x) => x.kind === "diff").map((x) => x.kind === "diff" && x.path);
+  assert.deepEqual(diffs, ["b.txt"], "the next file's diff takes this tab's place");
+});

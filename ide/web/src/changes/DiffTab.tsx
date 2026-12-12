@@ -6,7 +6,9 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import type { Tab } from "../app/layout.ts";
+import { closeTab, tabId, type Tab } from "../app/layout.ts";
+import { isMac } from "../app/ctx.ts";
+import { diffMove, focusAgainst, stepFrom } from "../review/keys.ts";
 import { diffLine, hunkActions, lineKey, pickedByHunk, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
 import { CommentsBar, CommentsProvider, LineComments, useCommenting } from "../review/Comments.tsx";
 import type { DiffLineAt } from "../review/draftComments.ts";
@@ -86,6 +88,29 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     focusAfterHunk(box.current, a.n);
   });
 
+  // Ctrl+F7 (Cmd+F7) and Shift with it go between the changes, and Alt+Down
+  // and Alt+Up to the next or previous changed file, in this tab's place.
+  const keys = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest("textarea, input, select")) return;
+    const move = diffMove(e, isMac(), false);
+    if (!move || move.to === "line" || !box.current) return;
+    e.preventDefault();
+    if (move.to === "change") {
+      const to = stepFrom([...box.current.querySelectorAll<HTMLElement>(".diff-hunk")], focusAgainst, move.step);
+      if (!to) return app.say(move.step === 1 ? "This is the last change." : "This is the first change.");
+      to.focus();
+      to.scrollIntoView?.({ block: "start" });
+      return;
+    }
+    const files = status?.changes ?? [];
+    const next = files[files.findIndex((c) => c.path === tab.path) + move.step];
+    if (tab.commit || !next) return app.say(tab.commit ? "A commit's files are listed in Show commit." : move.step === 1 ? "This is the last changed file." : "This is the first changed file.");
+    const was = app.state.layout;
+    open(next.conflict ? { kind: "conflict", path: next.path, checkout: tab.checkout } : { kind: "diff", path: next.path, checkout: tab.checkout });
+    // In this tab's place, so going through the files does not pile up tabs.
+    if (app.state.layout !== was) app.setLayout(closeTab(app.state.layout, tabId(tab)));
+  };
+
   if (!diff) return <Loading text="Opening..." />;
   if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
   if (diff.binary) return <div class="centre">This file is not text</div>;
@@ -145,7 +170,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const hunkCount = rows.filter((r) => r.hunk !== undefined).length;
   return (
     <CommentsProvider value={commenting}>
-      <div class="diff" ref={box}>
+      <div class="diff" ref={box} onKeyDown={keys}>
         <div class="crumbs">
           <span title={visible(tab.path)}>{where}</span>
           <span class="grow" />
@@ -171,7 +196,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
             if (r.hunk !== undefined) {
               const n = hunks++;
               return (
-                <div class="diff-hunk" key={i}>
+                <div class="diff-hunk" key={i} tabIndex={-1}>
                   <span class="grow">{r.hunk}</span>
                   {actions.map((a) => {
                     const some = byHunk[n]?.length ?? 0;

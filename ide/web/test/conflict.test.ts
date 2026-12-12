@@ -225,3 +225,16 @@ test("a submodule both sides moved is resolved by keeping a side, not opened as 
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
 });
+
+test("resolving a file opens the next conflicting one, and says when none is left", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await conflictTab(t, "<<<<<<< HEAD\nmine\n=======\nyours\n>>>>>>> other\n");
+  host.changes.set(app.state.projectId!, [
+    { path: "a.txt", index: "U", worktree: "U", conflict: true },
+    { path: "b.txt", index: "U", worktree: "U", conflict: true },
+  ]);
+  await app.refreshStatus();
+  await settled(() => button(view.root, "Take theirs whole...").click());
+  await settled(() => button(view.root.querySelector("[role=dialog]")!, "Take theirs").click());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "b.txt")));
+  assert.equal(app.state.toast?.text, "Resolved a.txt. Next: b.txt.");
+});

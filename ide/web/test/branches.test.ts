@@ -124,6 +124,9 @@ test("a branch is compared with the current one: the commits each has alone, eac
   assert.deepEqual(sent(host, "vcs.compareBranches").map((p) => [p.a, p.b]), [["main", "old"]]);
   await settled(() => button(pane.root, "Older work").click());
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "commit" && x.commit === "c".repeat(40))));
+  // Swap turns the two sides round in the tab.
+  await settled(() => button(pane.root, "Swap").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "compareBranches" && x.a === "old" && x.b === "main")));
 });
 
 test("a branch is made from a commit in the git log, and a cherry-pick that stops opens its conflict", { timeout: 20000 }, async (t) => {
@@ -416,6 +419,21 @@ test("a rebase under way is continued from its card, and the commit box waits fo
   await settled(() => button(view.root, "Continue rebase").click());
   assert.equal(sent(host, "vcs.continue").length, 1);
   assert.ok(!view.root.textContent!.includes("Rebase in progress"));
+});
+
+test("a rebase stopped on conflicts opens the next conflicting file from its card, and continues only once none is left", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  host.operation = "rebase";
+  host.changes.set(projectId, [{ path: "a.txt", index: "U", worktree: "U", conflict: true }]);
+  await settled(() => app.refreshStatus());
+  assert.match(view.root.textContent!, /1 file still conflicts\./);
+  assert.equal(button(view.root, "Continue rebase").getAttribute("aria-disabled"), "true");
+  await settled(() => button(view.root, "Resolve next conflict").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
+  host.changes.set(projectId, [{ path: "a.txt", index: "M", worktree: ".", conflict: false }]);
+  await settled(() => app.refreshStatus());
+  assert.equal(view.root.textContent!.includes("Resolve next conflict"), false);
+  assert.notEqual(button(view.root, "Continue rebase").getAttribute("aria-disabled"), "true");
 });
 
 test("an operation that works through commits says where it stopped, and skips that commit after a question", { timeout: 20000 }, async (t) => {

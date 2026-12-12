@@ -172,3 +172,20 @@ test("typing a commit message with 2000 changed files draws none of their rows, 
   assert.ok(read.get("ChangesTool"), "the status was read and shown");
   assert.ok(!read.has("ChangeRow"), `a status read drew ${read.get("ChangeRow")} rows`);
 });
+
+test("the message box names the key that commits, and Amend says why it is off with nothing committed", { timeout: 20000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.head = "";
+  x.host.changes.set(x.p.id, [change]);
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const box = view.root.querySelector<HTMLTextAreaElement>('textarea[aria-label="Commit message"]')!;
+  assert.equal(box.placeholder, "Commit message (Ctrl+Enter commits)");
+  assert.equal(box.getAttribute("aria-keyshortcuts"), "Control+Enter");
+  const amend = [...view.root.querySelectorAll<HTMLLabelElement>("label.check")].find((l) => l.textContent === "Amend last commit")!;
+  assert.equal(amend.title, "Nothing is committed yet");
+  assert.ok(amend.querySelector("input")!.disabled);
+});

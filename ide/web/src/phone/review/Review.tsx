@@ -239,7 +239,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
       )}
       <CommentsBar />
       {/* The way out of a merge that stopped, and on with a rebase, as on the desk. */}
-      {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} progress={s.progress} />}
+      {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} progress={s.progress} conflicts={s.changes.filter((c) => c.conflict).map((c) => c.path)} />}
       {s.changes.length === 0 && !committing && <Placeholder>{noChangesText(visible(branch))}</Placeholder>}
       {s.changes.map((c) => {
         const diff = diffs[c.path];

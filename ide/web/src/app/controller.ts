@@ -164,6 +164,8 @@ export interface State {
   recording: boolean;
   /** The session whose Queue prompt form is open, from its header, menu or Search. */
   queueing?: string | undefined;
+  /** Work typed for a new session, carried to the team tab's task by Start a team instead, once. */
+  teamTask?: string | undefined;
   /** Rises when folders may have changed on disk. */
   treeTick: number;
   pushRejected: string | undefined;
@@ -1577,6 +1579,12 @@ export class Controller {
     if (this.state.dialog === dialog) this.store.set({ dialog: undefined });
   }
 
+  /** Opens the team tab with task in its field, as typed for a new session. */
+  startTeamWith(task: string): void {
+    if (task.trim()) this.store.set({ teamTask: task });
+    this.open({ kind: "team" });
+  }
+
   /** The team outline beside the team's graph and roles. */
   showTeam(): void {
     this.showTool("team", false);
@@ -1701,15 +1709,20 @@ export class Controller {
 
   nextWaiting(step: 1 | -1): void {
     const tab = this.activeTab();
-    // A session of a closed project cannot be opened here, and openSession
-    // only says so. Counted, it would be the next one every time and the
-    // others would never be reached.
-    const { projects } = this.state;
-    const reachable = (this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId));
-    const next = nextWaiting(reachable, tab?.kind === "session" ? tab.sessionId : undefined, step);
+    const next = nextWaiting(this.reachableWaiting(), tab?.kind === "session" ? tab.sessionId : undefined, step);
     // A key or button that seems to do nothing says why.
     if (next) this.openSession(next.id);
     else this.say("No session is waiting.");
+  }
+
+  /**
+   * The waiting sessions Next waiting goes through. A session of a closed
+   * project cannot be opened here, and openSession only says so. Counted, it
+   * would be the next one every time and the others would never be reached.
+   */
+  reachableWaiting(): Session[] {
+    const { projects } = this.state;
+    return waiting((this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId)));
   }
 
   /** Opens the next or previous session of the open projects, in the Sessions list's order. */

@@ -1,7 +1,7 @@
 // Two branches side by side: the commits each has that the other does not,
 // each opening the commit.
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
-import { Banner, Placeholder } from "../controls/index.ts";
+import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
@@ -67,6 +67,10 @@ export function CompareBranchesTab({ tab }: { tab: CompareBranches }) {
       <div class="compare-picks">
         <BranchPick label="Compare" value={tab.a ?? ""} first="Pick a branch" focus={!tab.a} onPick={(a) => pick(a || undefined, tab.b)} />
         <BranchPick label="with" value={tab.b ?? ""} first="Pick a branch" onPick={(b) => pick(tab.a, b || undefined)} />
+        {/* Which branch is on which side, turned round without picking both again. */}
+        <Button small variant="link" disabledReason={tab.a && tab.b ? undefined : "Pick two branches first"} onClick={() => pick(tab.b, tab.a)}>
+          Swap
+        </Button>
       </div>
       {body()}
     </div>

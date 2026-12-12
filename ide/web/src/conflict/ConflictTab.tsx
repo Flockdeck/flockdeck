@@ -67,7 +67,13 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
       app.setLayout(closeTab(app.state.layout, tabId(tab)));
       app.showPane("changes");
       await app.refreshStatus();
-      onResolved?.();
+      if (onResolved) return onResolved();
+      // The next conflicting file opens in its place, so resolving is not a hunt through Changes.
+      const next = app.statusOf(tab.checkout)?.changes.find((c) => c.conflict && c.path !== tab.path);
+      if (next) {
+        app.open({ kind: "conflict", path: next.path, checkout: tab.checkout });
+        app.say(`Resolved ${visible(tab.path)}. Next: ${visible(next.path)}.`);
+      } else app.say(`Resolved ${visible(tab.path)}. No conflicts are left.`);
     });
 
   // Taking one side whole drops the other's changes, those git merged without a
