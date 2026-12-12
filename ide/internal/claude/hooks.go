@@ -182,7 +182,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	}
 	s.begin()
 	m.settle(s.ID, e)
-	before := s.view()
+	before, prompted := s.view(), s.prompt != "" || len(s.images) > 0
 	// A subagent may run in a mode of its own.
 	if e.AgentID == "" && slices.Contains(permissionModes, e.PermissionMode) {
 		s.Mode = e.PermissionMode
@@ -206,7 +206,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	after := s.view()
 	// The mode too, which the next host starts the session again in.
 	if after.ConversationID != before.ConversationID || after.Name != before.Name || after.Mode != before.Mode ||
-		len(after.FilesTouched) != len(before.FilesTouched) {
+		len(after.FilesTouched) != len(before.FilesTouched) || prompted && s.prompt == "" && s.images == nil {
 		m.save()
 	}
 	m.tell(s)
@@ -246,6 +246,7 @@ func (s *session) follow(e Event) bool {
 	case "UserPromptSubmit":
 		s.working("")
 		s.final = ""
+		s.prompt, s.images = "", nil
 		if !s.named && shorten(e.Prompt) != "" {
 			s.Name, s.named = shorten(e.Prompt), true
 		}
