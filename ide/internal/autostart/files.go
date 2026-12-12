@@ -21,7 +21,8 @@ type File struct {
 	off func([]byte) bool
 }
 
-// Add writes the file, replacing one there.
+// Add writes the file, replacing one there. WriteAtomic leaves a file that
+// already holds the bytes alone.
 func (f File) Add(c Command) error {
 	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
 		return err

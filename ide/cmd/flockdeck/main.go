@@ -396,7 +396,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		logger.Printf("autostart: %v", err)
 	} else {
 		if addsItself(self, version) {
-			if err := starts.FirstStart(); err != nil {
+			if err := starts.Started(); err != nil {
 				logger.Printf("autostart: %v", err)
 			}
 		}
