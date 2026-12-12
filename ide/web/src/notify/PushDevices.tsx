@@ -6,7 +6,8 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, Status, Switch } from "../controls/index.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
-import { defaultKinds, noPushText, pushBrowser, pushPlace, subscribe, unsubscribe } from "./push.ts";
+import { noPushText, pushBrowser, pushHere, pushPlace, unsubscribe } from "./push.ts";
+import { pushOn } from "./usePush.ts";
 const columns = [
   ["waiting", "Waiting"],
   ["finished", "Finished"],
@@ -48,9 +49,7 @@ export function PushDevices() {
         return;
       }
       if (!browser || !machine) return;
-      if ((await app.notifier.ask()) !== "granted") throw new Error("Notifications are blocked. Allow them in your browser settings.");
-      const endpoint = await subscribe(browser, status.key, machine, app.storage);
-      await app.transport.call("push.subscribe", { endpoint, kinds: defaultKinds });
+      await pushHere(browser, pushOn(app), status.key, machine, app.storage);
     });
 
   return (

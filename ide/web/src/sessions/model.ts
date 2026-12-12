@@ -111,6 +111,9 @@ export function sessionGroups<P extends { id: string }>(sessions: readonly Sessi
 export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1) =>
   stepThrough(sessionGroups(sessions, projects).flatMap((g) => withHelpers(g.list).map((r) => r.s)), current, step);
 
+/** A queued prompt waits for Claude's prompt, so it helps while Claude is not at it: starting, working or asking. */
+export const queueHelps = (s: Pick<Session, "state">) => s.state !== "idle" && s.state !== "finished";
+
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   if (s < 60) return `${s} s`;

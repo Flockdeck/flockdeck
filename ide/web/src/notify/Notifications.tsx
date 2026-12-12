@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Button, Dialog, Status, Switch } from "../controls/index.ts";
 import { PushDevices } from "./PushDevices.tsx";
+import { blockedText } from "./push.ts";
 import { clock } from "../app/time.ts";
 
 const cannot = "This browser cannot show notifications from this page.";
@@ -34,7 +35,7 @@ export function NotificationSettings() {
       {inPage && (
         <>
           <Switch label={byApp ? "System notification" : "Browser notification"} checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />
-          {permission === "denied" && <p class="muted">Notifications are blocked. Allow them in your browser settings.</p>}
+          {permission === "denied" && <p class="muted">{blockedText}</p>}
           {permission === "unsupported" && <p class="muted">{cannot}</p>}
           {on && <Button onClick={() => setSaid(app.notifier.show() ? "Sent." : cannot)}>Send test</Button>}
           <Status text={said} />

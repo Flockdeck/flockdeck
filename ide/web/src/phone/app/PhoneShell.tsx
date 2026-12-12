@@ -43,7 +43,16 @@ import { WhatsNewNotice, WhatsNewView } from "../../whatsnew/WhatsNew.tsx";
 interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
   fromPush?: boolean;
+  /** How long a drop lasts before the band says so, in milliseconds; bandAfterMs unless given. */
+  bandAfter?: number;
 }
+
+/**
+ * A phone that wakes, comes back to the page or changes network has often
+ * connected again within this many milliseconds. Until then the status line
+ * says offline and the band, with its buttons, stays away.
+ */
+export const bandAfterMs = 4000;
 
 // A session's terminal loads its code, with xterm.js, the first time one opens.
 // The sessions tab is where the phone starts; the others load their code
@@ -60,7 +69,7 @@ const MergeCard = lazy(() => import("../../review/merge/MergeCard.tsx").then((m)
 const Team = lazy(() => import("../team/Team.tsx").then((m) => m.Team));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
-export function PhoneShell({ fromPush }: PhoneProps) {
+export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   const app = useApp();
   const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "sessions", "toast", "projectId", "requests", "status", "projects");
   const nav = useMemo(createNav, []);
@@ -161,6 +170,14 @@ export function PhoneShell({ fromPush }: PhoneProps) {
     else if (lost.current) setBack("");
     wasLost.current = lost.current;
   }, [lost.current, conn.status]);
+  // Once connected, a drop that lasts shows the band.
+  const [lasted, setLasted] = useState(false);
+  useEffect(() => {
+    setLasted(false);
+    if (!lost.current || !everConnected) return;
+    const t = setTimeout(() => setLasted(true), bandAfter);
+    return () => clearTimeout(t);
+  }, [lost.current, everConnected]);
 
   if (conn.status === "outdated") {
     return (
@@ -185,7 +202,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
 
   let body: ComponentChildren;
   // Once connected, a drop keeps the screen it was on, under a band that says so.
-  const over = lost.current && everConnected;
+  const over = lost.current && everConnected && lasted;
   if (lost.current && !everConnected) body = <Unreachable />;
   else if (!everConnected) body = <Connecting />;
   // A comparison opened from the Branches popup, over the screen it came from.

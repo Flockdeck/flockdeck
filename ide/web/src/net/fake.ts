@@ -1065,6 +1065,11 @@ export class FakeHost {
       case "push.showing":
         this.showing = p.sessions;
         return {};
+      case "push.subscribe": {
+        const self = this.push.self;
+        this.push = { ...this.push, devices: [...this.push.devices.filter((d) => d.id !== self), { id: self, name: "this device", kinds: p.kinds }] };
+        return {};
+      }
       case "push.unsubscribe":
         this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
         return {};

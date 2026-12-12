@@ -8,7 +8,7 @@ import { Button, Placeholder } from "../../controls/index.ts";
 import { end, pin, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
-import { sizedElsewhereText } from "../../term/fit.ts";
+import { SizedElsewhere } from "../../term/SizedElsewhere.tsx";
 import "../cards/cards.css";
 import { openCount } from "../cards/model.ts";
 import { Controls } from "./Controls.tsx";
@@ -82,7 +82,7 @@ export function PhoneTerminal(p: { session: Session; notice?: ComponentChildren 
             <div class="phone-term-box" data-terminal={id} ref={box} />
             {held && <Latest term={held.term} />}
           </div>
-          {elsewhere && <p class="term-sized muted">{sizedElsewhereText(!app.watchOnly)}</p>}
+          {elsewhere && <SizedElsewhere held={held} canType={!app.readOnly} />}
         </>
       ) : (
         // A session kept across a host restart has no process until resumed,

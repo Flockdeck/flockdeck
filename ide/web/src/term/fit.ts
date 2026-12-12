@@ -13,7 +13,3 @@ export function fitFont(base: number, fitted: number, cols: number): number {
   if (fitted >= cols) return base;
   return Math.max(Math.min(minFontSize, base), Math.floor(((base * fitted) / cols) * 2) / 2);
 }
-
-/** Said under a terminal another window sizes. */
-export const sizedElsewhereText = (canType: boolean) =>
-  canType ? "Sized by another window. Type here to fit it to this one." : "Sized by another window.";

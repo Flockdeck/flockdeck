@@ -2,7 +2,13 @@
 // current, and clearing this machine's notifications once nothing there waits.
 import { useEffect } from "preact/hooks";
 import type { Controller } from "../app/controller.ts";
-import { clearNotices, pushBrowser, syncPush, type PushBrowser } from "./push.ts";
+import { clearNotices, pushBrowser, syncPush, type PushBrowser, type PushOn } from "./push.ts";
+
+/** The window's half of turning push on: the browser's permission, and the host. */
+export const pushOn = (app: Controller): PushOn => ({
+  ask: () => app.notifier.ask(),
+  subscribe: (endpoint, kinds) => app.transport.call("push.subscribe", { endpoint, kinds }),
+});
 
 const renewed = "flockdeck-push-renewed";
 

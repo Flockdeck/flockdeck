@@ -360,7 +360,7 @@ test("a phone that cannot reach its machine can go back to its machines, and is 
   t.after(() => (app.dispose(), app.transport.close()));
   const did: string[] = [];
   const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
-  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { fromPush: false })));
+  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { fromPush: false, bandAfter: 0 })));
   const away = await mount(shell("unreachable"));
   await until(() => app.state.conn.status === "connected");
   host.down = true;
@@ -373,11 +373,13 @@ test("a phone that cannot reach its machine can go back to its machines, and is 
   const forgets = (root: HTMLElement) => [...root.querySelectorAll("button")].filter((b) => b.textContent!.startsWith("Forget"));
   const refused = await mount(shell("refused"));
   t.after(() => refused.unmount());
+  await until(() => !!refused.root.querySelector(".phone-lost"));
   assert.match(refused.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
   assert.deepEqual(forgets(refused.root), [], "not offered to forget in the first two minutes");
   await refused.unmount();
   const long = await mount(shell("refused_long"));
   t.after(() => long.unmount());
+  await until(() => !!long.root.querySelector(".phone-lost"));
   assert.match(long.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
   const [forget] = forgets(long.root);
   assert.equal(forget?.textContent, `Forget ${app.machine}`);

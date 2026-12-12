@@ -7,7 +7,7 @@ import { copyOrSay } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { attachToSession } from "../../sessions/actions.ts";
-import { imageTypes } from "../../sessions/model.ts";
+import { imageTypes, queueHelps } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
 import { queuePrompt } from "../../sessions/actions.ts";
 import { QueuedLine } from "../../sessions/Queue.tsx";
@@ -211,10 +211,10 @@ export function Controls(p: {
                 void send();
               }}
             />
-            {/* While Claude works, what is typed can wait for its prompt. */}
-            {p.session.state === "working" && (
+            {/* While Claude works or asks, what is typed can wait for its prompt. One is queued at a time. */}
+            {queueHelps(p.session) && (
               <Button disabledReason={!online ? "Not connected" : !text.trim() ? "Type what to queue" : undefined} onClick={() => void queuePrompt(app, p.session, text).then((ok) => ok && setText(""))}>
-                Queue
+                {p.session.queued ? "Replace queued" : "Queue"}
               </Button>
             )}
             <Button submit variant="primary" disabledReason={!online ? "Not connected" : !text ? "Type what to send" : undefined} busyLabel={sending ? "Sending..." : undefined}>

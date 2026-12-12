@@ -111,6 +111,22 @@ Remote:
 - A page open from before an update says to reload when a view it has
   not opened yet cannot load, instead of offering Try again.
 
+Phone:
+
+- The sessions list offers to notify the phone when a session needs an
+  answer, until you choose Turn on notifications or Not now. In Safari on
+  an iPhone it says to add Flockdeck to the Home Screen first.
+- Needs you says how long each session has waited, as "asked a question,
+  5 min ago".
+- Queue is offered while Claude asks as well as while it works, and reads
+  Replace queued when a prompt is already queued.
+- A terminal sized by another window has Fit to this window beside the
+  note, so a long answer can be read without typing into the session. The
+  desktop has it too.
+- A drop of a few seconds, as when the phone wakes or changes network,
+  shows only in the status line. The band with Retry shows if the drop
+  lasts.
+
 ## v1.0.14 (12 December 2026)
 
 Sessions:

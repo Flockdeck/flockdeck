@@ -6,7 +6,7 @@ import { useApp, useAppPick, useEpoch } from "../app/ctx.ts";
 import { Loading, useMenu } from "../app/bits.tsx";
 import { terminalItems } from "./menu.ts";
 import { terminal } from "./terminals.ts";
-import { sizedElsewhereText } from "./fit.ts";
+import { SizedElsewhere } from "./SizedElsewhere.tsx";
 import { Latest } from "./Latest.tsx";
 import type { Held } from "./held.ts";
 
@@ -44,7 +44,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
       {!ready && !error && <Loading text={p.kind === "claude" ? "Loading terminal..." : "Starting shell..."} />}
       <div class="term-box" ref={box} />
       {held && <Latest term={held.term} />}
-      {elsewhere && <p class="term-sized muted">{sizedElsewhereText(!app.readOnly)}</p>}
+      {elsewhere && <SizedElsewhere held={held} canType={!app.readOnly} />}
       {menu.node}
     </div>
   );

@@ -16,7 +16,8 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked } from "../src/phone/start/rules.ts";
-import { permissionModes } from "../src/sessions/model.ts";
+import { permissionModes, queueHelps } from "../src/sessions/model.ts";
+import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
 import { Controls } from "../src/phone/term/Controls.tsx";
 import { Latest } from "../src/term/Latest.tsx";
@@ -33,11 +34,11 @@ import { readWebFile, ruleOf } from "./webfiles.ts";
 after(() => window.happyDOM.close());
 
 /** A phone's controls under a fake terminal, on a host with one working session. */
-async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner", send?: (d: string) => Promise<unknown>) {
+async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner", send?: (d: string) => Promise<unknown>, extra: Partial<Session> = {}) {
   const host = new FakeHost();
   host.role = role;
   const p = host.addProject("orchard", "/work/orchard");
-  const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
+  const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1", ...extra });
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected" && !!app.state.sessions);
@@ -124,6 +125,30 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   await until(() => field.value === "");
   assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params), [{ id: session.id, text: "then run the tests" }]);
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
+});
+
+test("while Claude asks, Queue is offered too, and says it replaces the prompt already queued; at its prompt there is only Send", { timeout: 20000 }, async (t) => {
+  const asking = await phoneControls(t, "owner", undefined, { state: "waiting", waitingFor: "permission", tool: "Bash", queued: "then run the tests" });
+  const labels = (root: HTMLElement) => [...root.querySelectorAll(".phone-say button")].map((b) => b.textContent);
+  assert.deepEqual(labels(asking.root), ["Replace queued", "Send"]);
+  const idle = await phoneControls(t, "owner", undefined, { state: "idle" });
+  assert.deepEqual(labels(idle.root), ["Send"]);
+  assert.ok(queueHelps({ state: "starting" }) && !queueHelps({ state: "finished" }));
+});
+
+test("Needs you says how long each session has waited", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question", stateSince: new Date(Date.now() - 5 * 60_000).toISOString() });
+  host.addSession(p.id, "Works", { state: "working", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
+  t.after(() => view.unmount());
+  const line = (name: string) => [...view.root.querySelectorAll(".phone-row-text")].find((r) => r.querySelector("b")?.textContent === name)?.querySelector(".muted")?.textContent;
+  await until(() => !!line("Asks"));
+  assert.equal(line("Asks"), "asked a question, 5 min ago");
+  assert.equal(line("Works"), "Bash", "only those waiting for you say how long");
 });
 
 test("Send and Queue say why they are off: nothing typed, or no connection", { timeout: 20000 }, async (t) => {
