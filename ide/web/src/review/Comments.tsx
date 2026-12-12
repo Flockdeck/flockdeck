@@ -12,7 +12,7 @@ import { Button, ErrorText, Select } from "../controls/index.ts";
 import { opener } from "../controls/opener.ts";
 import { refocus, refocusWhenGone } from "../controls/opener.ts";
 import { plural, visible } from "../app/text.ts";
-import { say, whyNotSay } from "../sessions/say.ts";
+import { queueAfter } from "../sessions/actions.ts";
 import { commentPlace, isDraft, lineKey, placeComments, rangeOf, reviewPrompt, sentText, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
 import { sameCheckout } from "../repos/repos.ts";
 import "./review.css";
@@ -285,19 +285,21 @@ export function CommentsBar() {
   const at = { projectId: projectId!, checkout: c.checkout };
   const working = sessionsIn(sessions, at, app.project?.root ?? "");
   const target = working.find((s) => s.id === chosen) ?? working[0];
-  const why = c.why ?? (!target ? "No session works in this worktree" : whyNotSay(target));
+  // Sent comments wait in the session's queue until Claude is at its prompt.
+  const why = c.why ?? (!target ? "No session works in this worktree" : undefined);
   const drafts = c.comments.filter(isDraft);
   const sent = c.comments.filter((x) => !isDraft(x));
   const open = sent.filter((x) => !x.resolved).length;
   const send = async () => {
     if (!target) return;
     const batch = drafts;
+    let said = "";
     const ok = await sending.attempt(async () => {
-      await say(app, target, reviewPrompt(batch, new Set(c.outdated.map((x) => x.id))));
+      said = await queueAfter(app, target, reviewPrompt(batch, new Set(c.outdated.map((x) => x.id))));
       await app.transport.call("review.markSent", { ...at, ids: batch.map((x) => x.id), to: target.name });
     });
     if (!ok) return;
-    app.say(`Sent ${plural(batch.length, "comment")} to ${target.name}. Resolve each once it is dealt with.`);
+    app.say(`${plural(batch.length, "comment")}: ${said} Resolve each once it is dealt with.`);
     // Send goes with the last draft: the focus stays on the bar, not the page.
     if (sendRow.current) refocusWhenGone(sendRow.current, bar.current);
   };

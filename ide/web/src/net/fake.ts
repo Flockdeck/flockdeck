@@ -1370,6 +1370,8 @@ export class FakeHost {
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         this.head = "c" + this.#nextId++;
         this.headMessage = p.message;
+        // A commit finishes the merge under way, as git's does.
+        this.merging = undefined;
         // An amend replaces a commit: one that was pushed is now one ahead and one behind.
         if (p.amend && this.ahead === 0) this.behind++;
         if (!p.amend || this.ahead === 0) this.ahead++;

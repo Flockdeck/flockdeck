@@ -46,6 +46,20 @@ Editor and changes:
   started once more a moment later, so a listing or a status is not left
   incomplete.
 
+Review and merge:
+
+- Confirm merge lists the commits the merge takes in, newest first.
+- Review comments go to the session's queue, after any prompt queued
+  there, so they can be sent while Claude works or asks a question. The
+  host types them once Claude waits at its prompt.
+- With no conflicting file left, a merge under way has Commit merge, which
+  commits it with git's message, and resolving the last conflicting file
+  offers it too.
+- A merge that would conflict offers Rebase onto the branch first, so the
+  conflicts are resolved in the worktree, not the project folder.
+- In a review diff, a binary file and a rename with nothing else changed
+  say so in place of lines.
+
 Running and testing:
 
 - The Debug view lists the project's breakpoints, before and during a

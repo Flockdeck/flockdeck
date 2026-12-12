@@ -4,11 +4,27 @@ import type { Operation, OperationProgress } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { Card } from "../controls/index.ts";
-import { goesOn, operate, operationText, progressText } from "../gitlog/ops.ts";
+import { goesOn, operate, operationText, progressText, underWay } from "../gitlog/ops.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useOpen } from "../app/open.ts";
 import type { Tab } from "../app/layout.ts";
 import { plural } from "../app/text.ts";
+import type { Controller } from "../app/controller.ts";
+
+/**
+ * Commits the merge under way in checkout, with every file it holds and the
+ * message typed, or the one git prepared. False when it did not commit.
+ */
+export async function commitMerge(app: Controller, checkout: string): Promise<boolean> {
+  const s = app.statusOf(checkout);
+  if (!s || underWay(s) !== "merge") return false;
+  if (!app.state.commitMessage.trim()) app.store.set({ commitMessage: s.mergeMessage || "Merge" });
+  await app.commit(s.changes);
+  const now = app.statusOf(checkout);
+  const done = !now || underWay(now) !== "merge";
+  if (done) app.say("The merge is committed.");
+  return done;
+}
 
 /**
  * The merge, cherry-pick, revert or rebase under way, with its way out and,
@@ -76,6 +92,12 @@ export function OperationCard({ op, branch, base, progress, conflicts }: { op: O
       {goesOn(op) && (
         <OwnerButton small onClick={skip}>
           Skip commit
+        </OwnerButton>
+      )}
+      {/* A merge is finished by its commit, which Changes also offers. */}
+      {op === "merge" && conflicts.length === 0 && (
+        <OwnerButton small variant="primary" busyLabel={action.busy ? "Committing..." : undefined} onClick={() => void action.run(() => commitMerge(app, base.checkout))}>
+          Commit merge
         </OwnerButton>
       )}
       <OwnerButton small onClick={abort}>
