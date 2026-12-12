@@ -94,7 +94,6 @@ func BenchmarkManyReposRefWatcherMinute(b *testing.B) {
 	}
 	runtime.GC()
 	runtime.ReadMemStats(&after)
-	b.ReportMetric(float64(after.HeapAlloc)-float64(before.HeapAlloc), "B-held")
 	for b.Loop() {
 		for range time.Minute / refPollEvery {
 			at = at.Add(refPollEvery)
@@ -104,6 +103,8 @@ func BenchmarkManyReposRefWatcherMinute(b *testing.B) {
 	if reported != 0 {
 		b.Fatalf("%d reports at idle", reported)
 	}
+	// Reported after the loop, which clears what was reported before it.
+	b.ReportMetric(float64(after.HeapAlloc)-float64(before.HeapAlloc), "B-held")
 }
 
 // The forecast's read of every repository of the folder, as the client asks
