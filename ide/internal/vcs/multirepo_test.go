@@ -327,3 +327,36 @@ func TestARepositoryNamedInAnotherCaseIsAnsweredByItsOwnName(t *testing.T) {
 		}
 	}
 }
+
+// A branch switched outside the IDE, in a repository of a folder or in a
+// project that is one repository, has vcs.repos sent again, and the list
+// names the new branch without the folder being looked through again.
+func TestRefWatcherReportsABranchSwitch(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	for _, c := range []struct{ root, repo, dir string }{
+		{root, "web", filepath.Join(root, "web")},
+		{filepath.Join(root, "api"), "", filepath.Join(root, "api")},
+	} {
+		var regrouped []string
+		w := NewRefWatcher(func(proto.CheckoutParams) {}, func(id string) { regrouped = append(regrouped, id) })
+		looks := 0
+		w.find = func(root string) []proto.Repo {
+			looks++
+			return files.Repos(root)
+		}
+		w.Track("p", c.root)
+		git(t, c.dir, "switch", "-q", "-c", "other")
+		w.Poll()
+		if !slices.Equal(regrouped, []string{"p"}) {
+			t.Errorf("%s: after a switch, regrouped %v", c.dir, regrouped)
+		}
+		i := slices.IndexFunc(w.Track("p", c.root), func(r proto.Repo) bool { return r.Path == c.repo })
+		if got := w.Track("p", c.root); i < 0 || got[i].Branch != "other" || looks != 1 {
+			t.Errorf("%s: after a switch, %+v with %d looks", c.dir, got, looks)
+		}
+		w.Poll()
+		if len(regrouped) != 1 {
+			t.Errorf("%s: sent again with nothing switched: %v", c.dir, regrouped)
+		}
+	}
+}

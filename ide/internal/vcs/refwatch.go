@@ -72,7 +72,8 @@ func (x *refProject) stillOneRepo() bool {
 }
 
 // RefWatcher reports a repository whose branches or checked-out commits
-// changed, and a project whose set of repositories changed.
+// changed, and a project whose set of repositories, or the branch one of
+// them has checked out, changed.
 type RefWatcher struct {
 	notify      func(proto.CheckoutParams)
 	notifyRepos func(projectID string)
@@ -177,14 +178,23 @@ func (w *RefWatcher) Poll() {
 		}
 		// The repositories the project has now: one that went is reported
 		// by vcs.repos alone.
+		switched := false
 		for repo, t := range x.trees {
 			now := refFiles(t.common)
 			w.mu.Lock()
-			if !sameRefs(t.files, now) {
-				moved = append(moved, changedRepo(id, x.root, repo))
-			}
+			same := sameRefs(t.files, now)
 			t.files = now
 			w.mu.Unlock()
+			if same {
+				continue
+			}
+			moved = append(moved, changedRepo(id, x.root, repo))
+			if w.rebranch(x, repo) {
+				switched = true
+			}
+		}
+		if switched && !slices.Contains(regrouped, id) {
+			regrouped = append(regrouped, id)
 		}
 	}
 	for _, id := range regrouped {
@@ -193,6 +203,22 @@ func (w *RefWatcher) Poll() {
 	for _, r := range moved {
 		w.notify(r)
 	}
+}
+
+// rebranch reads again the branch of repository repo of project x, whose
+// refs moved, from its HEAD file, and says whether it is another one now.
+func (w *RefWatcher) rebranch(x *refProject, repo string) bool {
+	branch := files.HeadBranch(filepath.Join(x.root, filepath.FromSlash(repo)))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	i := slices.IndexFunc(x.repos, func(r proto.Repo) bool { return r.Path == repo })
+	if i < 0 || x.repos[i].Branch == branch {
+		return false
+	}
+	// Copied, as Track hands out clones of the list it replaces.
+	x.repos = slices.Clone(x.repos)
+	x.repos[i].Branch = branch
+	return true
 }
 
 // changedRepo is what vcs.changed says for repository repo of the project
