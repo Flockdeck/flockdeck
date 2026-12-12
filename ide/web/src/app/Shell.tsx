@@ -1,6 +1,6 @@
 // The window: toolbar, stripe, the dock areas around the editor groups, the
 // floating panes and status bar.
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
 import { escapesToEditor, focusEditor } from "./dockfocus.ts";
 import { perform } from "./perform.ts";
@@ -9,6 +9,7 @@ import { Loading, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
+import { Announcer } from "./announce.tsx";
 import { actionFor, doubleShift, focusOf } from "./shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
 import { EditorArea } from "./EditorArea.tsx";
@@ -72,6 +73,8 @@ function Toolbar() {
   const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
   const branch = useSelect(app.store, (s) => (typeof s.status === "object" ? s.status.checkout.branch : undefined));
   const menu = useMenu();
+  // Which chip's menu is open, for its aria-expanded.
+  const [picked, setPicked] = useState<"project" | "branch">();
   const project = app.project;
   const keys = useKeys();
   const projectMenu = (): MenuItem[] => [
@@ -100,16 +103,16 @@ function Toolbar() {
       <Logo />
       <h1 class="sr">Flockdeck</h1>
       {project && (
-        <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, projectMenu())}>
-          <Chip title={project.name} label={`Project ${project.name}`} menu>
+        <span class="toolbar-pick" onClickCapture={(e) => (setPicked("project"), menu.open(e, projectMenu()))}>
+          <Chip title={project.name} label={`Project ${project.name}`} menu expanded={menu.isOpen && picked === "project"}>
             <b class="ellipsis">{project.name}</b> ▾
           </Chip>
         </span>
       )}
       {!project && <Chip>No project</Chip>}
       {branch !== undefined && (
-        <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, branchMenu())}>
-          <Chip title={visible(branch)} label={`Branch ${visible(branch)}`} menu>
+        <span class="toolbar-pick" onClickCapture={(e) => (setPicked("branch"), menu.open(e, branchMenu()))}>
+          <Chip title={visible(branch)} label={`Branch ${visible(branch)}`} menu expanded={menu.isOpen && picked === "branch"}>
             <span class="ellipsis">{visible(branch)}</span> ▾
           </Chip>
         </span>
@@ -210,6 +213,7 @@ export function Shell() {
       <Dialogs />
       <Disconnected />
       <Toast />
+      <Announcer />
       <DebugKeys />
     </div>
   );

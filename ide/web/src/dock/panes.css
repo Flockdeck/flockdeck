@@ -115,3 +115,8 @@
   flex: 1;
   max-height: none;
 }
+/* Moved or sized from the keyboard: ringed until Enter or Esc. */
+.pane-float.is-keyed {
+  outline: 2px solid var(--bl);
+  outline-offset: 1px;
+}

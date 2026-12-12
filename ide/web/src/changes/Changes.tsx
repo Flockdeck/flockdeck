@@ -300,7 +300,7 @@ export function ChangesTool() {
           <button
             type="button"
             class="btn btn-link btn-small"
-            aria-haspopup="menu"
+            aria-haspopup="menu" aria-expanded={menu.isOpen}
             disabled={app.readOnly || recent.length === 0}
             title={recent.length === 0 ? "No message has been committed here yet" : undefined}
             onClick={(e) =>

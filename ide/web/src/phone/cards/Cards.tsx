@@ -48,6 +48,9 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   return (
     <div class="phone-page cards">
       {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
+      <p class="sr" role="status">
+        {open > 0 && (open === 1 ? "1 card waiting for an answer" : `${open} cards waiting for an answer`)}
+      </p>
       {list.map((r) => (
         <RequestCard
           key={r.id}
@@ -76,7 +79,19 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   );
 }
 
+/**
+ * A card in a live region that is on the page before its answer is, so a
+ * screen reader reads the outcome when it replaces the buttons.
+ */
 function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
+  return (
+    <div class="req-live" aria-live="polite">
+      <RequestBody {...p} />
+    </div>
+  );
+}
+
+function RequestBody(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
   const app = useApp();
   const { answers, conn } = useAppPick("answers", "conn");
   const r = p.request;
@@ -94,7 +109,7 @@ function RequestCard(p: { moved: boolean; first: boolean; request: PendingReques
   const end = settled(r, c.title, answers[r.id], confirmedAt);
   if (end) {
     return (
-      <section class={end.tone === "waiting" ? "req req-open" : "req"} aria-live="polite">
+      <section class={end.tone === "waiting" ? "req req-open" : "req"}>
         <span class="req-kicker">{end.heading}</span>
         {end.lines.map((l, i) => (
           <p key={l} class={i === 0 ? "req-title" : "muted"}>

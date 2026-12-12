@@ -48,7 +48,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           </span>
           <span class="grow" />
           {usage && <span class="muted session-usage">{usage}</span>}
-          <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" onClick={(e) => menu.open(e, sessionMenu(app, s))}>
+          <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" aria-expanded={menu.isOpen} onClick={(e) => menu.open(e, sessionMenu(app, s))}>
             Session menu
           </button>
         </div>

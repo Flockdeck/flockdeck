@@ -4,7 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
-import { Button, TreeNote, TreeRow, ErrorText } from "../controls/index.ts";
+import { Button, TreeNote, TreeRow, ErrorText, Unsaved } from "../controls/index.ts";
 import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { fileItems } from "./fileMenu.ts";
 import { ignore } from "./ignore.ts";
@@ -43,7 +43,8 @@ function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone
     setError(nameError(name, p.siblings) ?? (await p.onDone(name)));
   };
   return (
-    <div class="tree-edit" style={{ paddingLeft: `${10 + 12 * p.depth}px` }}>
+    // In the tree, the row being named is one of its items.
+    <div class="tree-edit" role="treeitem" aria-level={p.depth + 1} style={{ paddingLeft: `${10 + 12 * p.depth}px` }}>
       <input
         ref={input}
         class="input"
@@ -570,11 +571,12 @@ export function FileTree() {
         {projects
           .filter((p) => p.id !== project.id)
           .map((p) => (
-            <TreeRow key={p.id} depth={0} expanded={false} onClick={() => app.switchProject(p.id)}>
+            <TreeRow key={p.id} depth={0} onClick={() => app.switchProject(p.id)}>
               <span class="twist" aria-hidden="true">
                 ▸
               </span>
               <span class="tree-name">{p.name}</span>
+              <span class="sr">, opens this project</span>
             </TreeRow>
           ))}
       </div>
@@ -658,7 +660,7 @@ const FileLine = memo(function FileLine(p: {
         )}
         <span class={p.mark ? "tree-name changed" : "tree-name"}>
           {p.entry.name}
-          {p.unsaved ? " •" : ""}
+          <Unsaved unsaved={p.unsaved} />
         </span>
         {p.mark && <span class={p.conflict ? "tree-mark conflict" : "tree-mark"}>{p.mark}</span>}
       </TreeRow>

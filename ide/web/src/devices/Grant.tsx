@@ -6,7 +6,7 @@ import type { Device, GrantProof } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
+import { Button, Checkbox, Dialog, ErrorText, Status } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
 import { QRCode } from "./QRCode.tsx";
@@ -166,7 +166,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
           <Button busyLabel={busy === "passkey" ? "Waiting for the passkey..." : undefined} disabledReason={ready.passkey ? undefined : "Tick the box first"} onClick={() => void passkey()}>
             Use passkey on this device
           </Button>
-          {proof && <p role="status">Confirmed. Press {action} within two minutes.</p>}
+          <Status text={proof ? `Confirmed. Press ${action} within two minutes.` : undefined} />
         </>
       )}
       {error && (

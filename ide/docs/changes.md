@@ -273,6 +273,44 @@ Pairing:
 - A desktop with the most devices it can pair says so to a device pairing by
   email, and says to remove one in Settings, Devices.
 
+Accessibility:
+
+- Each tab strip is one Tab stop, its selected tab, and the arrow keys move
+  along it. The strips are named (Open tabs, Terminals, Results), each
+  editor group is a region, and the view under a strip is its selected
+  tab's panel. The tool window bar is one Tab stop too, with Up, Down, Home
+  and End between its buttons.
+- A floating pane's menu has Move and Resize: the arrow keys move or size
+  the pane, 50 px at a time with Shift, Enter keeps it and Esc puts it back.
+  Its place or size is read at each step.
+- A tab and a file tree row read "unsaved" for edits not saved, where they
+  show a dot, and a tab reads "conflict" for a file with merge conflicts.
+- Views with no heading of their own, such as a diff, a file's history or
+  a comparison, are headed by their tab's title for a screen reader.
+- A notice is read as its title and text. A notice with an action, such as
+  Undo, stays until it is dismissed, and F6 reaches it.
+- The status bar reads the number of sessions waiting as it changes. Tests
+  read as they start and when they end, not at each result, and a shell or
+  run that ends is read, with the terminal's screen reader mode on or off. "Sent.",
+  "Copied." and other confirmations are read as they appear.
+- The project and branch pickers, the session menu and other menu buttons
+  say whether their menu is open. Enter on a splitter puts it back, as a
+  double click does. Tab out of Usage closes it.
+- Resume, Fork and Open in Sessions name their conversation or session,
+  and Up, Down and To branch... start their names with the words shown.
+- The editor's caret stops blinking when the system asks for less motion,
+  as the terminal's does.
+- The comment colour, control edges and error red reach WCAG AA contrast on
+  every surface they are drawn on.
+- The screen shown over the window when a machine's identity changed is a
+  modal alert: the window under it is out of reach and the focus starts on
+  its buttons.
+- On the phone, a screen that opens moves the focus to its title, and Back
+  returns it to the row it was opened from. A card that arrives on the open
+  session, and each card's outcome, are read out. Every row, tab, key and
+  button is at least 44 px, and Branch on a session row starts its name
+  with Branch.
+
 ## v1.0.13 (12 December 2026)
 
 Sessions:

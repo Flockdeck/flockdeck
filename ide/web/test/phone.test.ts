@@ -445,10 +445,25 @@ test("the phone keeps clear of the notch and status bar when added to the home s
   for (const side of ["top", "left", "right"]) assert.match(phone, new RegExp(`safe-area-inset-${side}`));
 });
 
-test("on the phone a menu's items and the rows of the history screens are 44 px to the finger", () => {
-  const tall = (path: string, selector: string) => assert.match(ruleOf(path, selector), /min-height: var\(--target-phone\)/, selector);
+test("on the phone every row, tab, key and button is 44 px to the finger", () => {
+  // At least 44 px tall: the phone's target, or a length of 44 px or more.
+  const tall = (path: string, selector: string) => {
+    const m = ruleOf(path, selector).match(/min-height: (var\(--target-phone\)|var\(--phone-tab-height\)|(\d+)px)/);
+    assert.ok(m && (m[2] === undefined || Number(m[2]) >= 44), selector);
+  };
   tall("src/phone/app/phone.css", ".phone .menu-item");
+  tall("src/phone/app/phone.css", ".phone .btn");
+  tall("src/phone/app/phone.css", ".phone-tabs button");
   tall("src/phone/files/files.css", ".phone-histories .change-path");
+  tall("src/phone/files/files.css", ".phone-result");
+  tall("src/phone/sessions/sessions.css", ".phone-row");
+  tall("src/phone/sessions/sessions.css", ".phone-row-side");
+  tall("src/phone/sessions/sessions.css", ".phone-filter button");
+  tall("src/phone/term/term.css", ".phone-keys button");
+  tall("src/phone/start/start.css", ".phone .check");
+  tall("src/phone/review/review.css", ".phone-change > button");
+  tall("src/phone/review/review.css", "button.phone-change");
+  assert.match(readWebFile("src/phone/app/phone.css"), /--phone-tab-height: (4[4-9]|[5-9]\d)px/);
 });
 
 test("on a touch screen the full IDE's targets are 44 px, and the bars that hold them grow to fit", () => {

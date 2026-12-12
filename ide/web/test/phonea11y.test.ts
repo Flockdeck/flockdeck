@@ -1,0 +1,71 @@
+// What a screen reader meets on the phone: where the focus goes between
+// screens, and the live regions that read out what arrives.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { mount, settled, until, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+async function phone(t: { after(f: () => unknown): void }) {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Fixes", { state: "working", termId: "t1" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  return { host, app, view, s };
+}
+
+const active = (): Element | null => window.document.activeElement as unknown as Element | null;
+
+test("on the phone a screen that opens takes the focus to its heading, and Back gives it to the row it came from", { timeout: 20000 }, async (t) => {
+  const { view } = await phone(t);
+  const side = () => view.root.querySelector<HTMLButtonElement>('[aria-label="Branch: what Fixes did"]');
+  await until(() => !!side());
+  side()!.focus();
+  await settled(() => side()!.click());
+  await until(() => view.root.querySelector("h1")?.textContent === "Fixes on its branch");
+  await until(() => active() === view.root.querySelector("h1"));
+  assert.equal(view.root.querySelector("h1")!.getAttribute("tabindex"), "-1");
+  const back = view.root.querySelector<HTMLButtonElement>(".phone-back")!;
+  back.focus();
+  await settled(() => back.click());
+  await until(() => active() === side());
+});
+
+test("on the phone a tab that is pressed keeps the focus, so the tab bar can be walked", { timeout: 20000 }, async (t) => {
+  const { view } = await phone(t);
+  const tab = (name: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-tabs button")].find((b) => b.textContent?.startsWith(name))!;
+  await until(() => !!tab("Start"));
+  tab("Start").focus();
+  await settled(() => tab("Start").click());
+  await until(() => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent === "Start");
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(active(), tab("Start"));
+});
+
+test("on the phone a card that arrives on the open session is read out", { timeout: 20000 }, async (t) => {
+  const { host, view, s } = await phone(t);
+  const row = () => view.root.querySelector<HTMLButtonElement>(`[data-focus-key="${s.id}"]`);
+  await until(() => !!row());
+  await settled(() => row()!.click());
+  await until(() => !!view.root.querySelector(".phone-asking"));
+  const region = view.root.querySelector(".phone-asking")!;
+  assert.equal(region.getAttribute("role"), "status");
+  assert.equal(region.textContent, "");
+  const r = { id: "r1", sessionId: s.id, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" } as const;
+  host.requests.push({ ...r });
+  host.emit("request.changed", { ...r });
+  await until(() => /Claude is asking/.test(view.root.querySelector(".phone-asking")?.textContent ?? ""));
+  // The same region, there before the card, now says so.
+  assert.equal(view.root.querySelector(".phone-asking"), region);
+});

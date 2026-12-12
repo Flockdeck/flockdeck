@@ -31,7 +31,7 @@ export function TreeRow(p: {
       aria-setsize={p.of}
       aria-posinset={p.place}
       aria-expanded={p.expanded}
-      aria-current={p.selected ? "true" : undefined}
+      aria-selected={!!p.selected}
       data-path={p.path}
       onClick={p.onClick}
       onKeyDown={(e) => {
@@ -43,6 +43,17 @@ export function TreeRow(p: {
     >
       {p.children}
     </div>
+  );
+}
+
+/** The dot after the name of a file with edits not saved, read as "unsaved". */
+export function Unsaved(p: { unsaved?: boolean }) {
+  if (!p.unsaved) return null;
+  return (
+    <>
+      <span aria-hidden="true"> •</span>
+      <span class="sr">, unsaved</span>
+    </>
   );
 }
 
@@ -66,6 +77,20 @@ export function Announce(p: { text: string }) {
     <p class="sr" role="status">
       {p.text}
     </p>
+  );
+}
+
+/**
+ * Words shown and read out when they change, such as "Sent." after a test
+ * notification. The region stays on the page while empty, out of the layout,
+ * so the words are read when they arrive.
+ */
+export function Status(p: { text?: string; as?: "p" | "span" | "div"; class?: string }) {
+  const As = p.as ?? "p";
+  return (
+    <As class={p.text ? p.class : "sr"} role="status">
+      {p.text}
+    </As>
   );
 }
 
@@ -129,6 +154,13 @@ export function Tab(p: {
   /** Whether the tab's editor group has the focus. */
   focusedGroup?: boolean;
   waiting?: boolean;
+  /** Edits not yet saved: a dot, and the words for a screen reader. */
+  unsaved?: boolean;
+  /** A file with merge conflicts, which its colour shows. */
+  conflict?: boolean;
+  /** The tab's id, which its panel is labelled by, and the panel's id. */
+  id?: string;
+  controls?: string;
   onSelect?: () => void;
   onClose?: () => void;
   onMenu?: (e: MouseEvent) => void;
@@ -139,7 +171,11 @@ export function Tab(p: {
       <button
         type="button"
         role="tab"
+        id={p.id}
+        aria-controls={p.selected ? p.controls : undefined}
         aria-selected={p.selected}
+        // One Tab stop for the strip, its selected tab; arrow keys move along it.
+        tabIndex={p.selected ? 0 : -1}
         aria-keyshortcuts={p.onClose ? "Delete" : undefined}
         onClick={p.onSelect}
         onKeyDown={(e) => {
@@ -165,6 +201,8 @@ export function Tab(p: {
         <span class="tab-title" title={p.tooltip ?? p.title}>
           {p.title}
         </span>
+        <Unsaved unsaved={p.unsaved} />
+        {p.conflict && <span class="sr">, conflict</span>}
         {p.pinned && (
           <>
             <span class="sr">, pinned</span>

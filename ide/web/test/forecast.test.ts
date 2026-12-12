@@ -140,7 +140,9 @@ test("a session's row, the status bar and the phone show the forecast, and the r
   // Part of the row's text, so a screen reader hears it with the session.
   assert.match(marked[0]!.textContent!, /Login.*Predicted to conflict with main in 1 file\./);
   assert.match(view.root.querySelector(".statusbar")!.textContent!, /1 predicted conflict/);
-  assert.match(view.root.querySelector(".phone-row")!.parentElement!.textContent!, /Predicted to conflict with main in 1 file\./);
+  // The phone lists the sessions in its own order: Login's row, wherever it is.
+  const login = [...view.root.querySelectorAll(".phone-row")].find((r) => r.textContent!.includes("Login"))!;
+  assert.match(login.parentElement!.textContent!, /Predicted to conflict with main in 1 file\./);
   const item = sessionMenu(app, app.state.sessions!.find((s) => s.id === mine.id)!).find((m) => m.label === "Show the conflict forecast")!;
   await settled(() => item.run());
   assert.equal(app.activeTab()?.kind, "trees");

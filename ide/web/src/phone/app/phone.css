@@ -199,3 +199,7 @@
 .phone textarea[aria-label="Commit message"] {
   resize: none;
 }
+/* The status that holds the button to a card that arrived. */
+.phone-asking {
+  display: contents;
+}

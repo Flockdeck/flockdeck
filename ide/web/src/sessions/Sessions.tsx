@@ -42,7 +42,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
-        arrowFocus(e.key, document.querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
+        arrowFocus(e.key, (e.currentTarget.closest(".tool-body") ?? document).querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
       }}
     >
       <StateDot state={dot(s)} />
@@ -119,11 +119,11 @@ function Earlier() {
             <div class="list-title">{c.title}</div>
             <div class="list-line">{day(new Date(c.updatedAt))}</div>
           </div>
-          <OwnerButton small onClick={() => void open(c.conversationId, false)}>
+          <OwnerButton small label={`Resume ${visible(c.title)}`} onClick={() => void open(c.conversationId, false)}>
             Resume
           </OwnerButton>
           {/* A new session on a copy: the conversation itself is left as it was. */}
-          <OwnerButton small variant="link" onClick={() => void open(c.conversationId, true)}>
+          <OwnerButton small variant="link" label={`Fork ${visible(c.title)}`} onClick={() => void open(c.conversationId, true)}>
             Fork
           </OwnerButton>
           <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, projectId!, c.conversationId)}>
@@ -156,15 +156,15 @@ function Found(p: { projectId: string; found: Search; open: (conversationId: str
             ))}
           </div>
           {c.sessionId ? (
-            <Button small onClick={() => app.openSession(c.sessionId!)}>
+            <Button small label={`Open ${visible(c.title)}`} onClick={() => app.openSession(c.sessionId!)}>
               Open
             </Button>
           ) : (
             <>
-              <OwnerButton small onClick={() => void p.open(c.conversationId, false)}>
+              <OwnerButton small label={`Resume ${visible(c.title)}`} onClick={() => void p.open(c.conversationId, false)}>
                 Resume
               </OwnerButton>
-              <OwnerButton small variant="link" onClick={() => void p.open(c.conversationId, true)}>
+              <OwnerButton small variant="link" label={`Fork ${visible(c.title)}`} onClick={() => void p.open(c.conversationId, true)}>
                 Fork
               </OwnerButton>
             </>
@@ -325,7 +325,7 @@ export function NeedsYou() {
               <div class="needs-line">
                 {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
               </div>
-              <Button small onClick={() => app.openSession(s.id)}>
+              <Button small label={`Open ${s.name}`} onClick={() => app.openSession(s.id)}>
                 Open
               </Button>
             </div>

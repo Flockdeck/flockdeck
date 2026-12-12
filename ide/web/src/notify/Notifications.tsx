@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { Button, Dialog, Switch } from "../controls/index.ts";
+import { Button, Dialog, Status, Switch } from "../controls/index.ts";
 import { PushDevices } from "./PushDevices.tsx";
 import { clock } from "../app/time.ts";
 
@@ -37,7 +37,7 @@ export function NotificationSettings() {
           {permission === "denied" && <p class="muted">Notifications are blocked. Allow them in your browser settings.</p>}
           {permission === "unsupported" && <p class="muted">{cannot}</p>}
           {on && <Button onClick={() => setSaid(app.notifier.show() ? "Sent." : cannot)}>Send test</Button>}
-          {said && <p role="status">{said}</p>}
+          <Status text={said} />
           <p class="muted">
             {byApp
               ? "A notification says only that something needs you. Clicking it opens the session. It shows while the window is not in front, and with the window closed."

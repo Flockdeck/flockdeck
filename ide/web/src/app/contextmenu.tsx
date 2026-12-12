@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { copyOrSay, menuPlace, pasteOrSay, useMenu, type MenuItem } from "./bits.tsx";
 import { fieldOf, insertText, isField, type Field } from "./fields.ts";
+import { Status } from "../controls/index.ts";
 
 /** Whether a key opens the menu for the focused item. */
 const opensMenu = (e: KeyboardEvent) =>
@@ -193,11 +194,7 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
   return (
     <>
       {menu.node}
-      {note && (
-        <div class="menu-note" role="status">
-          {note}
-        </div>
-      )}
+      <Status as="div" class="menu-note" text={note} />
     </>
   );
 }

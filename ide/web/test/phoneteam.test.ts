@@ -99,7 +99,7 @@ test("on the phone a set's session row opens its first worktree's branch, with t
   t.after(() => view.unmount());
   const text = () => view.root.textContent ?? "";
   await until(() => text().includes("Team: 1 helper"));
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="What login did on its branch"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Branch: what login did"]')!.click());
   await until(() => text().includes("Branch of web"));
   assert.ok(host.calls.some((c) => (c.params as { checkout?: string })?.checkout === "/o-login/api"), "the first worktree is shown");
   await settled(() => button(view.root, "Branch of web").click());

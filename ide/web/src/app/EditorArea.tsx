@@ -7,7 +7,7 @@ import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
 import { useSelect } from "./store.ts";
 import { useUnsaved } from "../files/held.ts";
-import { GroupTab, MergedTab } from "./TabStrip.tsx";
+import { GroupTab, MergedTab, panelDomId, TabHeading, tabDomId } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
@@ -22,6 +22,10 @@ import { OwnerButton } from "./owner.tsx";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;
+
+// The views of files and of git that draw no heading of their own; the tab's
+// title heads them for a screen reader.
+const untitled = new Set<Tab["kind"]>(["file", "diff", "compare", "compareRef", "fileAt", "compareTree", "compareBranches", "compareFiles", "compareFolders", "lineHistory", "gitLog", "commit", "stashes", "history", "folderHistory", "conflict"]);
 
 function TabBody({ tab }: { tab: Tab }) {
   switch (tab.kind) {
@@ -154,7 +158,13 @@ export function EditorArea() {
 
   const body = (g: Group) => {
     const tab = activeTab(g);
-    return tab ? <TabBody tab={tab} /> : <NoSessions />;
+    if (!tab) return <NoSessions />;
+    return (
+      <>
+        {untitled.has(tab.kind) && <TabHeading tab={tab} />}
+        <TabBody tab={tab} />
+      </>
+    );
   };
 
   return (
@@ -174,13 +184,14 @@ export function EditorArea() {
           )}
           <section
             class={i === shown.focused ? "group is-focused" : "group"}
+            aria-label={layout.groups.length > 1 ? `Editor group ${i + 1}` : "Editor"}
             style={{ flexGrow: shown.ratios[i] ?? 1 }}
             onFocusCapture={() => !isMerged(i) && app.focus(i)}
             onPointerDownCapture={() => !isMerged(i) && app.focus(i)}
           >
             {g.tabs.length > 0 && (
               <div class="tabs-row">
-                <div class="tabs" role="tablist">
+                <div class="tabs" role="tablist" aria-label="Open tabs">
                   {g.tabs.map((tab, index) =>
                     isMerged(i) ? (
                       <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
@@ -201,7 +212,16 @@ export function EditorArea() {
                 )}
               </div>
             )}
-            <div class="group-body">{body(g)}</div>
+            <div
+              class="group-body"
+              id={panelDomId(i)}
+              role={g.tabs.length > 0 ? "tabpanel" : undefined}
+              // A merged strip's tabs belong to other groups, so its panel is named by its title.
+              aria-labelledby={g.tabs.length > 0 && !isMerged(i) ? tabDomId(i, g.active) : undefined}
+              aria-label={g.tabs.length > 0 && isMerged(i) ? "Editor" : undefined}
+            >
+              {body(g)}
+            </div>
           </section>
         </Fragment>
       ))}

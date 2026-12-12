@@ -58,7 +58,7 @@ export function TestsDock() {
             </label>
           )}
         </div>
-        <span class="debug-state muted" role="status">
+        <span class="debug-state muted">
           {countsText(summary)}
           {coverageSaid(summary, coverage) && `. ${coverageSaid(summary, coverage)}`}
         </span>

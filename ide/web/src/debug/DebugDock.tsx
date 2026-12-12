@@ -311,7 +311,7 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
             treeKeyDown(e, (e.currentTarget as HTMLElement).closest(".debug-tree"), ".debug-var", { parent, open, toggle: () => setOpen(!open) });
           }}
         >
-          <span class="debug-twisty">{parent ? (open ? "▾" : "▸") : ""}</span>
+          <span class="debug-twisty" aria-hidden="true">{parent ? (open ? "▾" : "▸") : ""}</span>
           <span>{visible(p.v.name)}</span>
           {v.value && <span class={p.failed ? "muted" : "debug-value"}> {visible(v.value)}</span>}
           {v.type && <span class="muted"> {visible(v.type)}</span>}

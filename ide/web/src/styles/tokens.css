@@ -12,7 +12,7 @@
   --mu-sel: #c9cacf; /* secondary text on --sel and --res */
   --bl: #5b83ff; /* focus, selection, progress */
   --y: #ffd21f; /* waiting and decisions only */
-  --bad: #ff7a6b;
+  --bad: #ff8a7c;
   --ok: #7fd1a3;
   --chg: #a9beff;
   --lk: #9fb6ff;
@@ -21,13 +21,13 @@
   --hov-stripe: #33363e;
   --res: #33405f;
   --itemon: #262a36;
-  --ctl: #666b76; /* input borders, switch off track */
+  --ctl: #686d78; /* input borders, switch off track */
   --btn: #8b8e97;
   --pop: #555a66;
   --code: #c9cacf;
   --term: #d6d6d2;
   --str: #b7d9a8;
-  --com: #83868e;
+  --com: #8e9198;
   --add: #16261d;
   --del: #33191a;
   --cur: #272a34;

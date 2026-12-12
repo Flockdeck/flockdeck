@@ -66,7 +66,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
             <Button small variant="link" label={`Apply ${visible(s.message)}`} disabledReason={why} onClick={() => void unstash(s, true)}>
               Apply
             </Button>
-            <Button small variant="link" label={`Apply ${visible(s.message)} to a new branch`} disabledReason={why} onClick={() => toBranch(s)}>
+            <Button small variant="link" label={`To branch: apply ${visible(s.message)} to a new branch`} disabledReason={why} onClick={() => toBranch(s)}>
               To branch...
             </Button>
             <Button small variant="link" label={`Drop ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>

@@ -1,6 +1,8 @@
 // The remote client's own screens: pair, choose a machine, and why a machine
 // cannot be reached. The window itself is the same Shell as on the desk.
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { focusable, usable } from "../controls/opener.ts";
 import "../devices/devices.css";
 import { Controller } from "../app/controller.ts";
 import { App } from "../app/ctx.ts";
@@ -518,9 +520,31 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <RemoteContext.Provider value={{ machineId: machine.id, leave, forget, trouble: is, granting: grant }}>
         <Adaptive />
         {/* Over the window, so unsaved text stays held beneath. */}
-        {stop && <div class="remote-over">{screen}</div>}
+        {stop && <Over label={title}>{screen}</Over>}
         {ask}
       </RemoteContext.Provider>
     </App.Provider>
+  );
+}
+
+/**
+ * A screen over the live window, as a modal alert: what is under it is inert,
+ * so neither Tab nor a screen reader reaches it, and the focus starts on the
+ * first of its buttons.
+ */
+export function Over(p: { label: string; children: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const under: Element[] = [];
+    for (let at = el.previousElementSibling; at; at = at.previousElementSibling) if (!at.hasAttribute("inert")) under.push(at);
+    for (const u of under) u.setAttribute("inert", "");
+    [...el.querySelectorAll<HTMLElement>(focusable)].find(usable)?.focus();
+    return () => under.forEach((u) => u.removeAttribute("inert"));
+  }, []);
+  return (
+    <div ref={ref} class="remote-over" role="alertdialog" aria-modal="true" aria-label={p.label}>
+      {p.children}
+    </div>
   );
 }

@@ -40,11 +40,14 @@ test("text pairs reach 4.5 to 1", () => {
     // Blame's lines not committed; the list rows of history and the git log,
     // selected or under the pointer; diff line numbers; menu items in focus.
     ["com", "ed"], ["mu", "itemon"], ["mu", "bg"], ["mu", "add"], ["mu", "del"], ["chg", "ed"], ["lk", "pn"], ["mu", "hov"], ["bad", "hov"], ["tx", "toast"],
+    // Comments on the current line and in a diff's added and removed lines;
+    // an error in a selected row.
+    ["com", "cur"], ["com", "add"], ["com", "del"], ["com", "pn"], ["bad", "sel"], ["bad", "res"],
   ]);
 });
 
 test("control edges and the focus ring reach 3 to 1", () => {
-  atLeast(3, [["ctl", "ed"], ["ctl", "bg"]]);
+  atLeast(3, [["ctl", "ed"], ["ctl", "bg"], ["ctl", "pn"]]);
   // The ring on each surface a focusable thing sits on: pages, bars, list rows
   // selected or under the pointer, and the added and removed lines of a diff.
   atLeast(3, [["bl", "bg"], ["bl", "ed"], ["bl", "pn"], ["bl", "itemon"], ["bl", "hov"], ["bl", "add"], ["bl", "del"]]);

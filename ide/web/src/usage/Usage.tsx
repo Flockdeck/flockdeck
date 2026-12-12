@@ -47,6 +47,11 @@ function Popover({ close, back }: { close: () => void; back: () => void }) {
         e.stopPropagation();
         close();
       }}
+      // Tab out of it closes it, as a click outside does.
+      onFocusOut={(e) => {
+        const to = e.relatedTarget as Element | null;
+        if (to && !to.closest(".usage")) close();
+      }}
     >
       <b>Usage</b>
       {usage?.windows.map((w) => (

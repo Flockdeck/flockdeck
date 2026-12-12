@@ -10,12 +10,14 @@ import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
+import { Announcer } from "../../app/announce.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
+import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
 import { branchTitle, checkoutName, editedPath, waiting } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
@@ -146,7 +148,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
     return (
       <Frame nav={nav} title={app.machine}>
         <div class="phone-page">
-          <h1>Update this page</h1>
+          <h2>Update this page</h2>
           <p>{versionText(app.machine)}</p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload
@@ -174,11 +176,14 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   else if (open)
     body = (
       <>
-        {asked > 0 && (
-          <Button variant="primary" onClick={() => setCards(true)}>
-            {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
-          </Button>
-        )}
+        {/* On the page before a card arrives, so a screen reader reads it. */}
+        <div class="phone-asking" role="status">
+          {asked > 0 && (
+            <Button variant="primary" onClick={() => setCards(true)}>
+              {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
+            </Button>
+          )}
+        </div>
         <PhoneTerminal key={open.id} session={open} />
       </>
     );
@@ -232,6 +237,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
         <Dialogs />
       </Opener.Provider>
       <SpawnAsk />
+      <Announcer />
       <Toast
         onOpen={openSession}
         onReview={(id) => {
@@ -249,7 +255,7 @@ function NewToken() {
   const { connect, field } = useNewAddress(app);
   return (
     <form class="phone-page" onSubmit={(e) => (e.preventDefault(), connect())}>
-      <h1>This page's access token no longer works</h1>
+      <h2>This page's access token no longer works</h2>
       <p>Paste the new address Flockdeck printed on the machine, or run flockdeck there with no command.</p>
       {field}
       <Button variant="primary" submit>
@@ -266,9 +272,11 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
   // From any tab, the sessions that need an answer are counted on Sessions.
   const asking = p.waiting ?? 0;
   const root = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const typing = useKeyboard(root);
+  const pressedKey = useScreenFocus(root, heading, tab, screen);
   return (
-    <div ref={root} class={"phone" + (typing ? " is-typing" : "")}>
+    <div ref={root} class={"phone" + (typing ? " is-typing" : "")} onClickCapture={(e) => (pressedKey.current = keyOf(e.target))}>
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
         <span>{p.offline ? "offline" : remote ? "encrypted" : "this computer"}</span>
       </div>
@@ -279,7 +287,9 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
             <span aria-hidden="true">‹</span> Back
           </button>
         )}
-        <h1>{p.title}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {p.title}
+        </h1>
       </header>
       <main class="phone-body">{p.children}</main>
       <nav class="phone-tabs" aria-label="Sections">
@@ -292,4 +302,29 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
       </nav>
     </div>
   );
+}
+
+/** The data-focus-key of the control target is in, if any. */
+const keyOf = (target: EventTarget | null) => (target as Element | null)?.closest?.("[data-focus-key]")?.getAttribute("data-focus-key") ?? undefined;
+
+/**
+ * A screen that opens or a tab that changes takes the focus to its heading,
+ * when the control that had it went with the old screen, so a screen reader
+ * starts at the top. Back gives it to the row the screen was opened from.
+ * Returns the ref the frame records the last pressed row's key in.
+ */
+function useScreenFocus(root: { current: HTMLElement | null }, heading: { current: HTMLElement | null }, tab: string, screen: object | undefined) {
+  const pressed = useRef<string | undefined>(undefined);
+  const openedFrom = useRef<string | undefined>(undefined);
+  const was = useRef<{ tab: string; screen: object | undefined } | undefined>(undefined);
+  useEffect(() => {
+    const before = was.current;
+    was.current = { tab, screen };
+    if (!before) return;
+    if (screen && !before.screen) openedFrom.current = pressed.current;
+    const back = !screen && before.screen && before.tab === tab ? openedFrom.current : undefined;
+    const row = () => (back ? [...(root.current?.querySelectorAll<HTMLElement>("[data-focus-key]") ?? [])].find((e) => e.getAttribute("data-focus-key") === back) : undefined);
+    refocus(row, heading.current);
+  }, [tab, screen]);
+  return pressed;
 }

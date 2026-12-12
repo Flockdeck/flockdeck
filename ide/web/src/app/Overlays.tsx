@@ -3,7 +3,7 @@ import { Fragment } from "preact";
 import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useNewAddress } from "./newAddress.tsx";
-import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
+import { Button, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
 import { useAction } from "./action.ts";
 import { BreakpointDialog } from "../debug/BreakpointDialog.tsx";
 import { debugSteps } from "../debug/debug.ts";
@@ -263,7 +263,7 @@ export function Disconnected() {
           </b>
         </div>
       )}
-      {copied !== undefined && <div role="status">{copied ? "Copied." : "The browser did not allow copying."}</div>}
+      <Status as="div" text={copied === undefined ? undefined : copied ? "Copied." : "The browser did not allow copying."} />
     </Dialog>
   );
 }
@@ -285,17 +285,25 @@ export function Toast({ onOpen, onReview }: { onOpen?: (sessionId: string) => vo
     setHeld(false);
     app.store.set({ toast: undefined });
   };
+  // A notice with an action, such as Undo, stays until it is dismissed, so
+  // there is time to reach it from the keyboard (F6) or a screen reader.
   useEffect(() => {
-    if (!toast || held) return;
+    if (!toast || held || toast.action) return;
     const t = setTimeout(close, toastTime);
     return () => clearTimeout(t);
   }, [toast, held]);
   return (
-    <div class="toast-area" aria-live="polite">
+    <div class="toast-area">
+      {/* Only the words are read out, from a region that is always there. */}
+      <p class="sr" aria-live="polite">
+        {toast ? `${toast.title}. ${toast.text}` : ""}
+      </p>
       {settings && <NotificationsDialog onClose={() => setSettings(false)} />}
       {toast && (
         <div
           class="toast"
+          role="group"
+          aria-label="Notice"
           onPointerEnter={() => setHeld(true)}
           onPointerLeave={() => setHeld(false)}
           onFocusCapture={() => setHeld(true)}

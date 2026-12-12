@@ -16,6 +16,8 @@ import { watchTouch } from "./touch.ts";
 import { cleanPastes } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
 import { fitFont } from "./fit.ts";
+import { reducedMotion } from "../app/motion.ts";
+import { announce } from "../app/announce.tsx";
 import { linkClicks, watchFileLinks, watchLinks } from "./links.ts";
 import { fileOpener } from "./files.ts";
 
@@ -32,12 +34,12 @@ function options({ terminal: t }: Settings) {
     fontSize: t.fontSize,
     scrollback: t.scrollback,
     cursorStyle: t.cursor as "block" | "bar" | "underline",
-    cursorBlink: t.cursorBlink && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    cursorBlink: t.cursorBlink && !reducedMotion(),
     screenReaderMode: t.screenReader,
   };
 }
 
-function make(app: Controller, id: string, background: "--tty" | "--ed", lineHeight: number): Inner {
+function make(app: Controller, id: string, background: "--tty" | "--ed", lineHeight: number, sayEnd: boolean): Inner {
   const css = getComputedStyle(document.documentElement);
   const token = (name: string) => css.getPropertyValue(name).trim();
   const element = document.createElement("div");
@@ -200,7 +202,12 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         );
         watchStreamEnd(s, () => disposed || stream !== s, {
           // The tab stays until it is closed, so it says why nothing answers.
-          ended: () => term.write("\r\n\x1b[2m[The process has ended]\x1b[0m\r\n"),
+          // A shell or run that ends is said, in screen reader mode or not;
+          // a session's end is said by its state.
+          ended: () => {
+            term.write("\r\n\x1b[2m[The process has ended]\x1b[0m\r\n");
+            if (sayEnd) announce(`${t.title || "The terminal"} has ended`);
+          },
           // Attaching again starts from the replay, so the screen is cleared
           // once what was already given to xterm has been written.
           reset: () => {
@@ -337,6 +344,6 @@ export function terminal(app: Controller, id: string, kind: "claude" | "shell"):
     });
   }
   let t = held.get(id);
-  if (!t) held.set(id, (t = make(app, id, kind === "claude" ? "--tty" : "--ed", kind === "claude" ? 1.2 : 1.27)));
+  if (!t) held.set(id, (t = make(app, id, kind === "claude" ? "--tty" : "--ed", kind === "claude" ? 1.2 : 1.27, kind === "shell")));
   return t;
 }
