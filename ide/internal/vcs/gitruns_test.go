@@ -1,9 +1,11 @@
 package vcs
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -25,29 +27,42 @@ func TestStatusStartsGitThreeTimes(t *testing.T) {
 }
 
 // Each git run costs about 40 ms on Windows, and a window opening a project
-// waits on its status. The configuration check and the remotes, which a
-// branch with no upstream is counted against, are read alongside the runs
-// that do not need them, so a status waits on two runs in a row, not four.
-func TestStatusWaitsOnTwoGitRunsInARow(t *testing.T) {
+// waits on its status. The configuration check goes with the prefix, and the
+// remotes, which a branch with no upstream is counted against, with the
+// status, so a status waits on two runs in a row, not four. Each run here
+// waits for its partner to start: run one after the other, they never meet.
+func TestStatusRunsTheChecksAlongsideTheReads(t *testing.T) {
 	work, _ := repos(t)
-	spans := gittest.Spans(t, func() { status(t, work) })
-	find := func(name string) gittest.Span {
-		for _, s := range spans {
-			for _, a := range s.Args {
-				if a == name {
-					return s
-				}
-			}
+	git(t, work, "switch", "-c", "fresh")
+	meet := func(started, partner chan struct{}, what string) {
+		close(started)
+		select {
+		case <-partner:
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s ran on its own", what)
 		}
-		t.Fatalf("no git %s among %+v", name, spans)
-		return gittest.Span{}
 	}
-	overlap := func(a, b gittest.Span) bool { return a.Start.Before(b.End) && b.Start.Before(a.End) }
-	if prefix, config := find("rev-parse"), find("config"); !overlap(prefix, config) {
-		t.Errorf("the configuration was read after the prefix: %+v, then %+v", prefix, config)
+	prefix, config, st, remotes := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	g := statusRuns
+	g.prefix = func(ctx context.Context, dir string) (string, []string, error) {
+		meet(prefix, config, "the prefix")
+		return statusRuns.prefix(ctx, dir)
 	}
-	if st, remote := find("status"), find("remote"); !overlap(st, remote) {
-		t.Errorf("the remotes were read after the status: %+v, then %+v", st, remote)
+	g.config = func(ctx context.Context, dir string) error {
+		meet(config, prefix, "the configuration check")
+		return statusRuns.config(ctx, dir)
+	}
+	g.status = func(ctx context.Context, dir string) (string, error) {
+		meet(st, remotes, "the status")
+		return statusRuns.status(ctx, dir)
+	}
+	g.remotes = func(dir string) []string {
+		meet(remotes, st, "the remotes")
+		return statusRuns.remotes(dir)
+	}
+	res, err := statusWith(context.Background(), "p", work, g)
+	if err != nil || res.Checkout.Branch != "fresh" || !res.Checkout.NewBranch {
+		t.Fatalf("status %+v, %v", res.Checkout, err)
 	}
 }
 

@@ -44,6 +44,9 @@ type Adapter struct {
 	// says it is in a breakpoint event at configurationDone, as js-debug
 	// does for a script that has not loaded yet.
 	BindLate bool
+	// ZeroFrames numbers the frames of a stack from 0, as js-debug does;
+	// otherwise they start at 1.
+	ZeroFrames bool
 	// NoLaunch answers initialize and never the launch, as an adapter
 	// that hangs at its start does.
 	NoLaunch bool
@@ -284,9 +287,13 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		a.reply(m, map[string]any{"threads": []any{map[string]any{"id": 1, "name": "main"}, map[string]any{"id": 2, "name": "worker"}}})
 	case "stackTrace":
 		var frames []any
+		first := 1
+		if a.ZeroFrames {
+			first = 0
+		}
 		for i := len(a.frames) - 1; i >= 0; i-- {
 			f := a.frames[i]
-			frames = append(frames, map[string]any{"id": len(a.frames) - i, "name": f.name, "line": f.line, "column": 1, "source": map[string]any{"name": "main.go", "path": a.Path}})
+			frames = append(frames, map[string]any{"id": len(a.frames) - 1 - i + first, "name": f.name, "line": f.line, "column": 1, "source": map[string]any{"name": "main.go", "path": a.Path}})
 		}
 		frames = append(frames, map[string]any{"id": 99, "name": "runtime.main", "line": 250, "column": 1, "source": map[string]any{"name": "proc.go", "path": "/usr/local/go/src/runtime/proc.go"}})
 		if levels := num(args["levels"]); levels > 0 && levels < len(frames) {
@@ -299,7 +306,7 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		a.reply(m, map[string]any{"variables": variables(num(args["variablesReference"]), num(args["start"]), num(args["count"]), a.valueOfN())})
 	case "setVariable":
 		ref, name, value := num(args["variablesReference"]), fmt.Sprint(args["name"]), fmt.Sprint(args["value"])
-		if _, err := strconv.Atoi(value); err != nil || name != "n" || ref <= 1000 || ref >= 2000 {
+		if _, err := strconv.Atoi(value); err != nil || name != "n" || ref < 1000 || ref >= 2000 {
 			a.send(message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "cannot set " + name + " to " + value})
 			break
 		}
@@ -332,7 +339,7 @@ func variables(ref, start, count int, n string) []any {
 		return out
 	case ref == 3000:
 		return []any{map[string]any{"name": "Port", "value": "8080", "type": "int"}}
-	case ref > 1000 && ref < 2000:
+	case ref >= 1000 && ref < 2000:
 		return []any{
 			map[string]any{"name": "n", "value": n, "type": "int"},
 			map[string]any{"name": "items", "value": "[]int len: 250, cap: 250, [...]", "type": "[]int", "variablesReference": 2000, "indexedVariables": 250},

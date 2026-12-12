@@ -112,6 +112,7 @@ func (a *adapterTerminals) serveJSDebug(command, title string) (proto.Terminal, 
 	}
 	a.parent = &fakedap.Adapter{Parent: true}
 	a.adapter.Exited = a.parent.End
+	a.adapter.ZeroFrames = true
 	go func() {
 		for i := 0; ; i++ {
 			conn, err := accept()

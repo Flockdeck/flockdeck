@@ -162,6 +162,8 @@ Projects with several repositories:
 
 Running and testing:
 
+- Debugging a Node.js program shows the variables of the frame it stopped
+  in, and a watch reads them there.
 - A run configuration can name an env file in the checkout and set its own
   environment variables, one NAME=value a line in its dialog. The env file
   is read each time the configuration runs, tests or debugs, and its own

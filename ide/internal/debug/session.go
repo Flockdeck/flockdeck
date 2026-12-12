@@ -74,10 +74,11 @@ type proc struct {
 
 const idBits = 32
 
-// thread is a thread id of this connection as the window knows it.
-func (p *proc) thread(id int) int { return p.n<<idBits | id }
+// id is a thread or frame id of this connection as the window knows it. 0 is
+// an id like any other here: js-debug numbers its frames from 0.
+func (p *proc) id(id int) int { return p.n<<idBits | id }
 
-// ref is a frame or variable id of this connection as the window knows it.
+// ref is a variables reference of this connection as the window knows it.
 // No reference, 0, stays 0.
 func (p *proc) ref(id int) int {
 	if id <= 0 {
@@ -355,7 +356,7 @@ func (s *session) stopped(p *proc, n int, reason string, thread int) {
 		return
 	}
 	s.active = p
-	s.state.State, s.state.Reason, s.state.Thread = proto.DebugStopped, reason, p.thread(thread)
+	s.state.State, s.state.Reason, s.state.Thread = proto.DebugStopped, reason, p.id(thread)
 	s.state.Path, s.state.Line = "", 0
 	if len(top.StackFrames) > 0 {
 		f := top.StackFrames[0]
@@ -568,7 +569,7 @@ func (s *session) stack(ctx context.Context, thread int) (proto.DebugStack, erro
 	}
 	out := proto.DebugStack{Frames: []proto.DebugFrame{}}
 	for _, f := range b.StackFrames[:min(len(b.StackFrames), proto.MaxDebugFrames)] {
-		frame := proto.DebugFrame{ID: p.ref(f.ID), Name: cut(f.Name, maxName), Path: relative(s.dir, f.Source.Path), Line: f.Line, Col: f.Column}
+		frame := proto.DebugFrame{ID: p.id(f.ID), Name: cut(f.Name, maxName), Path: relative(s.dir, f.Source.Path), Line: f.Line, Col: f.Column}
 		if frame.Path == "" {
 			frame.Source = cut(f.Source.Name, maxName)
 		}
@@ -856,7 +857,7 @@ func (s *session) threads(ctx context.Context) (proto.DebugThreads, error) {
 			continue
 		}
 		for _, t := range b.Threads[:min(len(b.Threads), proto.MaxDebugThreads-len(out.Threads))] {
-			out.Threads = append(out.Threads, proto.DebugThread{ID: p.thread(t.ID), Name: cut(t.Name, maxName)})
+			out.Threads = append(out.Threads, proto.DebugThread{ID: p.id(t.ID), Name: cut(t.Name, maxName)})
 		}
 	}
 	if len(out.Threads) == 0 && failed != nil {
@@ -876,7 +877,7 @@ func (s *session) pause(ctx context.Context, thread int) error {
 		if len(t.Threads) > 0 {
 			thread = t.Threads[0].ID
 		} else if p, err := s.stoppedIn(); err == nil {
-			thread = p.thread(1)
+			thread = p.id(1)
 		}
 	}
 	p, id, err := s.of(thread)
@@ -925,7 +926,7 @@ func (s *session) evaluate(ctx context.Context, p proto.DebugEvaluateParams) (pr
 		return proto.DebugVariable{}, err
 	}
 	args := map[string]any{"expression": expr, "context": s.adapter.WatchContext()}
-	if frame > 0 {
+	if p.Frame != 0 {
 		args["frameId"] = frame
 	}
 	if err := s.ask(ctx, in, "evaluate", args, &b); err != nil {
