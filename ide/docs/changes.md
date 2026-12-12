@@ -191,7 +191,8 @@ Checking the computer:
   its repositories and the language servers its languages need. It
   exits 1 when a check fails. `--json` prints the same report for
   support. The relay is the only computer it asks over the network, and
-  the report holds no token, credential or account email.
+  the report holds no token, credential or account email. It shows your
+  home folder as `~`.
 - Settings > General has Check this computer, which shows the same
   report for the host's computer. Only an Owner device sees it.
 
