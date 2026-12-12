@@ -158,10 +158,11 @@ func upstreamAsked(dir string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// PushRemote is where a push of branch, which has no upstream, goes, and
-// false when that is no remote or a choice the user has to make.
-func PushRemote(dir, branch string) (string, bool) {
-	r, err := pushRemote(dir, branch)
+// PushRemoteOf is where a push of branch, which has no upstream, goes in a
+// repository with remotes, as Remotes lists them, and false when that is no
+// remote or a choice the user has to make.
+func PushRemoteOf(remotes []string, branch string) (string, bool) {
+	r, err := pickPushRemote(remotes, branch)
 	return r, err == nil
 }
 
@@ -173,7 +174,10 @@ func PushRemote(dir, branch string) (string, bool) {
 // to add a remote or pick one, and "push manually" left the reader to work out
 // how.
 func pushRemote(dir, branch string) (string, error) {
-	remotes := Remotes(dir)
+	return pickPushRemote(Remotes(dir), branch)
+}
+
+func pickPushRemote(remotes []string, branch string) (string, error) {
 	switch {
 	case len(remotes) == 0:
 		return "", &gitError{"this repository has no remote to push to; add one from a terminal: git remote add origin <url>"}

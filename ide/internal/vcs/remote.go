@@ -117,9 +117,10 @@ func pushedBy(ctx context.Context, dir, remote, target string) (remoteAt, sent s
 
 // newBranchAhead is, for branch, which has no upstream, how many of its
 // commits a push would send, as the push plan counts them, and whether a push
-// would publish it: false when there is no remote to push it to.
-func newBranchAhead(ctx context.Context, dir, branch string) (int, bool) {
-	remote, ok := gitx.PushRemote(dir, branch)
+// would publish it: false when there is no remote to push it to. remotes are
+// the repository's, as gitx.Remotes lists them.
+func newBranchAhead(ctx context.Context, dir, branch string, remotes []string) (int, bool) {
+	remote, ok := gitx.PushRemoteOf(remotes, branch)
 	if !ok {
 		return 0, false
 	}

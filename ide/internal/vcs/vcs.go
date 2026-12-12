@@ -36,6 +36,18 @@ func gitFailed(err error) error {
 
 // repo returns dir's path inside its repository, "" at the top and otherwise
 // ending in a slash.
+// meanwhile runs f in a goroutine of its own and returns what waits for it,
+// any number of times. Each run of git costs about 40 ms on Windows, so runs
+// that do not need each other's answers go together.
+func meanwhile(f func()) (wait func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f()
+	}()
+	return func() { <-done }
+}
+
 func repo(ctx context.Context, dir string) (string, error) {
 	prefix, _, err := repoAsking(ctx, dir)
 	return prefix, err

@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,41 +17,111 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// TestStartupCost measures how long serve takes to answer a hello and list
-// the sessions, with a state directory of 0, 10 or 50 projects, 0 or 30 saved
-// sessions, a long local history and checkouts holding uploads old enough to
-// sweep. It is a measurement, not a check, so it runs only when STARTUP_COST
-// is set.
+// TestStartupCost measures how long serve takes to answer a hello and then
+// every read a window sends for its first screen, with state directories from
+// empty to 20 projects (5 of them folders of 4 repositories), 30 saved
+// sessions and a long local history. It is a measurement, not a check, so it
+// runs only when STARTUP_COST is set.
 func TestStartupCost(t *testing.T) {
 	if os.Getenv("STARTUP_COST") == "" {
 		t.Skip("set STARTUP_COST to measure how long the host takes to start")
 	}
 	cases := []startupState{
-		{}, {projects: 10}, {projects: 50},
-		{projects: 10, sessions: 30}, {projects: 50, sessions: 30},
-		{projects: 50, sessions: 30, history: 50000, uploads: true},
+		{}, {projects: 10, sessions: 30},
+		{projects: 20, multi: 5, sessions: 30, history: 50000, uploads: true},
 	}
 	for _, c := range cases {
-		t.Run(fmt.Sprintf("%dp-%ds-%dh-%v", c.projects, c.sessions, c.history, c.uploads), func(t *testing.T) {
-			c.seed(t)
+		t.Run(fmt.Sprintf("%dp-%dm-%ds-%dh-%v", c.projects, c.multi, c.sessions, c.history, c.uploads), func(t *testing.T) {
+			open, repos := c.seed(t)
 			start := time.Now()
-			c2 := serveHere(t).dial(t)
+			h := serveHere(t)
+			listening := time.Since(start)
+			c2 := h.dial(t)
 			hello := time.Since(start)
-			var list proto.SessionList
-			c2.call(t, "sessions.list", proto.Empty{}, &list)
-			t.Logf("hello after %v, %d sessions listed after %v", hello.Round(time.Millisecond), len(list.Sessions), time.Since(start).Round(time.Millisecond))
+			slowest := c2.firstScreen(t, open, repos)
+			t.Logf("listening after %v, hello after %v, first screen after %v; slowest reads: %s",
+				listening.Round(time.Millisecond), hello.Round(time.Millisecond), time.Since(start).Round(time.Millisecond), slowest)
+			// The same reads once the host has settled, to tell what start-up
+			// itself costs from what the reads always cost.
+			time.Sleep(5 * time.Second)
+			again := time.Now()
+			slowest = c2.firstScreen(t, open, repos)
+			t.Logf("settled: first screen in %v; slowest reads: %s", time.Since(again).Round(time.Millisecond), slowest)
 		})
 	}
+}
+
+// firstScreen sends the reads a window sends together once it has said hello
+// (Controller.reload and #watchProject in the web client), for the project
+// open, and returns the slowest of them. repos are the folders of the
+// project's repositories when it holds several, whose status the Changes view
+// reads one by one.
+func (c *testClient) firstScreen(t *testing.T, open proto.Project, repos []string) string {
+	t.Helper()
+	type read struct {
+		method string
+		params any
+	}
+	reads := []read{
+		{"projects.list", proto.Empty{}}, {"sessions.list", proto.Empty{}}, {"usage.get", proto.Empty{}},
+		{"settings.get", proto.Empty{}}, {"templates.list", proto.Empty{}}, {"requests.list", proto.Empty{}},
+		{"term.list", map[string]string{"projectId": ""}},
+	}
+	if open.ID != "" {
+		p := map[string]string{"projectId": open.ID}
+		at := map[string]string{"projectId": open.ID, "checkout": ""}
+		reads = append(reads,
+			read{"vcs.repos", p}, read{"vcs.worktrees.list", p}, read{"term.list", p}, read{"runs.list", p},
+			read{"debug.breakpoints", p}, read{"debug.status", p}, read{"tests.status", p},
+			read{"lsp.status", at}, read{"files.watch", at}, read{"vcs.status", at},
+			read{"files.tree", map[string]string{"projectId": open.ID, "checkout": "", "path": ""}},
+		)
+		for _, r := range repos {
+			reads = append(reads, read{"vcs.status", map[string]string{"projectId": open.ID, "checkout": r}})
+		}
+	}
+	took := make([]time.Duration, len(reads))
+	var wg sync.WaitGroup
+	for i, r := range reads {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			start := time.Now()
+			// A folder of repositories is no repository itself, which the
+			// window expects.
+			if _, err := c.send(r.method, r.params, ""); err != nil && !strings.Contains(err.Error(), "not a git repository") {
+				t.Errorf("%v", err)
+			}
+			took[i] = time.Since(start)
+		}()
+	}
+	wg.Wait()
+	order := make([]int, len(reads))
+	for i := range order {
+		order[i] = i
+	}
+	sort.Slice(order, func(a, b int) bool { return took[order[a]] > took[order[b]] })
+	var out []string
+	for _, i := range order[:min(4, len(order))] {
+		out = append(out, fmt.Sprintf("%s %v", reads[i].method, took[i].Round(time.Millisecond)))
+	}
+	return strings.Join(out, ", ")
 }
 
 // startupState is what the state directory holds as the host starts.
 type startupState struct {
 	projects, sessions, history int
+	multi                       int  // how many of the projects are folders of several repositories
 	uploads                     bool // each checkout holds an upload a month old
 }
 
-// seed fills a new state directory, which serve then uses.
-func (c startupState) seed(t *testing.T) {
+// reposPerFolder and filesPerRepo shape each project's checkouts.
+const reposPerFolder, filesPerRepo = 4, 300
+
+// seed fills a new state directory, which serve then uses, and returns the
+// project a window would open, the first one, with its repositories' folders
+// if it holds several.
+func (c startupState) seed(t *testing.T) (proto.Project, []string) {
 	freshState(t)
 	dir, err := state.Dir()
 	if err != nil {
@@ -61,10 +133,21 @@ func (c startupState) seed(t *testing.T) {
 	}
 	month := time.Now().Add(-31 * 24 * time.Hour)
 	var opened []proto.Project
+	var first []string
 	for i := range c.projects {
 		root := filepath.Join(t.TempDir(), fmt.Sprintf("p%02d", i))
-		if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
-			t.Fatal(err, string(out))
+		repos := []string{root}
+		if i < c.multi {
+			repos = nil
+			for r := range reposPerFolder {
+				repos = append(repos, filepath.Join(root, fmt.Sprintf("repo%d", r)))
+			}
+		}
+		for _, repo := range repos {
+			seedRepo(t, repo)
+		}
+		if i == 0 && c.multi > 0 {
+			first = repos
 		}
 		if c.uploads {
 			up := filepath.Join(root, ".flockdeck", "attachments", "0123456789abcdef")
@@ -100,6 +183,32 @@ func (c startupState) seed(t *testing.T) {
 			fmt.Fprintf(&log, `{"op":"add","id":"%d","dir":"C:/work/p%02d","path":"src/file%04d.ts","at":"%s","by":{"kind":"you"},"hash":"%064x","size":2000}`+"\n", i, i%10, i%3000, at, i)
 		}
 		mustWrite(t, filepath.Join(dir, "history", "log.jsonl"), log.String())
+	}
+	if len(opened) == 0 {
+		return proto.Project{}, nil
+	}
+	return opened[0], first
+}
+
+// seedRepo makes a repository of filesPerRepo committed files, a few of them
+// changed since.
+func seedRepo(t *testing.T, root string) {
+	t.Helper()
+	for i := range filesPerRepo {
+		mustWrite(t, filepath.Join(root, "src", fmt.Sprintf("d%02d", i%20), fmt.Sprintf("file%03d.ts", i)), fmt.Sprintf("export const n%d = %d;\n", i, i))
+	}
+	git := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	git("init", "-q")
+	git("add", ".")
+	git("commit", "-q", "-m", "seed")
+	for i := range 5 {
+		mustWrite(t, filepath.Join(root, "src", fmt.Sprintf("d%02d", i), fmt.Sprintf("file%03d.ts", i)), "changed\n")
 	}
 }
 
