@@ -1189,6 +1189,9 @@ export class FakeHost {
       case "sessions.rename":
         session().name = p.name;
         return session();
+      case "sessions.queue":
+        session().queued = p.text.trim() || undefined;
+        return session();
       case "sessions.pin":
         session().pinned = p.pinned || undefined;
         return session();

@@ -10,6 +10,7 @@ import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd } from "./actions.ts";
 import { branchTitle, checkoutName, editedFiles, imageTypes, processLine, stateLine } from "./model.ts";
 import { EditedFiles } from "./EditedFiles.tsx";
+import { QueueForm, QueuedLine } from "./Queue.tsx";
 import { plural, visible } from "../app/text.ts";
 import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
@@ -28,6 +29,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const menu = useMenu();
   const usage = headLine(useAppPick("usage", "conn", "projects", "projectId").usage?.sessions.find((x) => x.id === sessionId));
   const picker = useRef<HTMLInputElement>(null);
+  const [queueing, setQueueing] = useState(false);
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
@@ -62,6 +64,9 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             </Button>
           )}
           <span class="grow" />
+          <OwnerButton small variant="link" hint="Typed into the session once Claude waits at its prompt" onClick={() => setQueueing(!queueing)}>
+            Queue prompt
+          </OwnerButton>
           <OwnerButton small variant="link" hint="Sends Esc to Claude, which stops its turn" disabledReason={whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
             Interrupt
           </OwnerButton>
@@ -85,6 +90,8 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             }}
           />
         </div>
+        {queueing && <QueueForm session={s} onDone={() => setQueueing(false)} />}
+        <QueuedLine session={s} />
       </div>
       {s.termId ? (
         <TerminalView key={s.termId} id={s.termId} kind="claude" />

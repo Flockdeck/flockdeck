@@ -35,12 +35,18 @@ type fakeTerm struct {
 	done chan struct{}
 	code int
 	spec term.Spec
+	// typed is what was typed into it.
+	typed chan string
 }
 
 func (f *fakeTerm) ID() string            { return f.id }
 func (f *fakeTerm) PID() int              { return os.Getpid() }
 func (f *fakeTerm) Done() <-chan struct{} { return f.done }
 func (f *fakeTerm) ExitCode() int         { return f.code }
+func (f *fakeTerm) Input(p []byte) error {
+	f.typed <- string(p)
+	return nil
+}
 func (f *fakeTerm) Close() error {
 	select {
 	case <-f.done:
@@ -59,7 +65,7 @@ func (f *fakeTerms) Start(s term.Spec) (Terminal, error) {
 	if f.fail != nil {
 		return nil, f.fail
 	}
-	t := &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s}
+	t := &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s, typed: make(chan string, 16)}
 	f.started = append(f.started, t)
 	return t, nil
 }

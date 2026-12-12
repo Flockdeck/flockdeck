@@ -32,6 +32,7 @@ type Terminal interface {
 	Done() <-chan struct{}
 	ExitCode() int
 	Close() error
+	Input([]byte) error
 }
 
 // Terminals starts terminals.
@@ -121,6 +122,7 @@ type session struct {
 	stopped bool   // the last turn event was a stop
 	named   bool   // the name was chosen or taken from a prompt
 	busy    bool   // being restarted or ended
+	typing  bool   // the queued prompt is about to be typed
 	cards   bool   // this launch holds permission requests for devices
 	final   string // the answer the last stop reported
 	asking  int    // spawns of it the user is being asked about
@@ -161,6 +163,9 @@ type Manager struct {
 	goos  string
 	hold  time.Duration
 	quiet time.Duration
+	// typeAfter is how long a session is at its prompt before its queued
+	// prompt is typed.
+	typeAfter time.Duration
 	going time.Duration
 	again time.Duration // how long StartAgain waits for one session to start
 	clock func() time.Time
@@ -176,7 +181,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, again: startAgainWait, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, going: goingFor, again: startAgainWait, clock: time.Now}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -239,7 +244,12 @@ func (s *session) view() proto.Session {
 	return x
 }
 
-func (m *Manager) changed(s *session) { m.o.Broadcast("session.changed", s.view()) }
+// changed tells the devices of the session, and types its queued prompt once
+// it is at its prompt. The caller holds m.mu.
+func (m *Manager) changed(s *session) {
+	m.o.Broadcast("session.changed", s.view())
+	m.typeQueued(s)
+}
 
 func (s *session) setState(state proto.SessionState) {
 	if s.State != state {
@@ -469,6 +479,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 	srv.Handle("sessions.pin", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionPinParams) (proto.Session, error) {
 		return m.Pin(p.ID, p.Pinned)
+	}))
+	srv.Handle("sessions.queue", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionQueueParams) (proto.Session, error) {
+		return m.Queue(p.ID, p.Text)
 	}))
 	srv.Handle("sessions.end", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		return proto.Empty{}, m.End(p.ID)

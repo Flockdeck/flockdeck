@@ -27,6 +27,13 @@ type RenameParams struct {
 	Name string `json:"name"`
 }
 
+// SessionQueueParams queues the prompt typed into the session once Claude
+// waits at its prompt. Empty text takes the queued prompt away.
+type SessionQueueParams struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
 // SessionPinParams pins a session to the top of the lists, or unpins it.
 type SessionPinParams struct {
 	ID     string `json:"id"`

@@ -77,6 +77,12 @@ Sessions and starting:
   first, each with Show diff, which opens the file's diff in the session's
   folder. A session tab links to the list once it has edited more than one
   file, and the phone's Branch page shows the same list.
+- Queue prompt, in a session tab's header, writes the next instruction while
+  Claude works. The host types it into the session once Claude waits at its
+  prompt, so it is sent with no window open, and keeps it across restarts.
+  A question or permission prompt is never answered with it. The queued
+  prompt shows under the header with Clear, and on the phone, Queue next
+  to Send does the same while Claude works.
 
 Panes:
 

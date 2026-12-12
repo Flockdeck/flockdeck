@@ -312,6 +312,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `sessions.resume` | Owner | |
 | `sessions.listEarlier` | Owner | |
 | `sessions.rename` | Owner | |
+| `sessions.queue` | Owner | The host types the prompt, as a paste and Enter, once Claude waits at its prompt; empty text takes it away; kept across restarts |
 | `sessions.pin` | Owner | Pinned sessions are listed first, on every device; kept across restarts |
 | `sessions.restart` | Owner | |
 | `sessions.end` | Owner | |

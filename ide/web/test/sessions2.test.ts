@@ -15,7 +15,8 @@ import { sessionMenu } from "../src/sessions/actions.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { SessionBranch } from "../src/sessions/SessionTab.tsx";
-import { mount, settled, until } from "./dom.ts";
+import { QueueForm, QueuedLine } from "../src/sessions/Queue.tsx";
+import { button, mount, settled, until } from "./dom.ts";
 
 test("a pinned session is listed first on the desk and the phone, and every device is told", async (t) => {
   const host = new FakeHost();
@@ -92,4 +93,31 @@ test("what a session edited is listed newest first, each with its diff, in the s
   await settled(() => show.click());
   await until(() => app.activeTab()?.kind === "diff");
   assert.deepEqual(app.activeTab(), { kind: "diff", path: "src/b.ts", checkout: "/work/login" });
+});
+
+test("a prompt queued on the desk is shown with Clear, which takes it away", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Login", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  let done = 0;
+  const form = await mount(h(App.Provider, { value: app }, h(QueueForm, { session: s, onDone: () => done++ })));
+  t.after(() => form.unmount());
+  const field = form.root.querySelector("textarea")!;
+  await settled(() => {
+    field.value = "then the docs\nand the notes";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await settled(() => button(form.root, "Queue").click());
+  await until(() => done === 1);
+  const queued = app.state.sessions!.find((x) => x.id === s.id)!;
+  assert.equal(queued.queued, "then the docs\nand the notes");
+  const line = await mount(h(App.Provider, { value: app }, h(QueuedLine, { session: queued })));
+  t.after(() => line.unmount());
+  assert.match(line.root.textContent!, /Sent when Claude waits:then the docs\nand the notes/);
+  await settled(() => button(line.root, "Clear").click());
+  await until(() => !app.state.sessions!.find((x) => x.id === s.id)!.queued);
+  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params.text), ["then the docs\nand the notes", ""]);
 });

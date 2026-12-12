@@ -94,6 +94,9 @@ type Session struct {
 	Mode string `json:"mode,omitempty"`
 	// Pinned sessions are listed before the others.
 	Pinned bool `json:"pinned,omitempty"`
+	// Queued is the prompt the host types into the session once Claude
+	// waits at its prompt.
+	Queued string `json:"queued,omitempty"`
 }
 
 // Outcome is what became of a pending request.

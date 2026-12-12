@@ -75,6 +75,9 @@
   resize: none;
   field-sizing: content;
 }
+.phone-say + .queued {
+  padding: 0 var(--s-6);
+}
 .phone-find {
   display: flex;
   align-items: center;

@@ -58,6 +58,17 @@ export function rename(app: Controller, s: Session): void {
   });
 }
 
+/**
+ * Queues the prompt the host types into the session once Claude waits at its
+ * prompt, in place of one queued before. Empty text takes it away.
+ */
+export function queuePrompt(app: Controller, s: Session, text: string): Promise<boolean> {
+  return app.attempt(async () => {
+    await app.transport.call("sessions.queue", { id: s.id, text });
+    await app.loadSessions();
+  });
+}
+
 /** Pins the session to the top of the lists on every device, or unpins it. */
 export function pin(app: Controller, s: Session): void {
   void app.attempt(async () => {
