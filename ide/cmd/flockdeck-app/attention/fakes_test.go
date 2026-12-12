@@ -13,6 +13,7 @@ type fakes struct {
 	sessions []string
 	paired   int
 	signIn   []bool
+	restarts int
 	quit     int
 }
 
@@ -24,6 +25,7 @@ func (f *fakes) Open()                    { f.opened++ }
 func (f *fakes) OpenSession(id string)    { f.sessions = append(f.sessions, id) }
 func (f *fakes) Pair()                    { f.paired++ }
 func (f *fakes) SetStartAtSignIn(on bool) { f.signIn = append(f.signIn, on) }
+func (f *fakes) RestartToUpdate()         { f.restarts++ }
 func (f *fakes) Quit()                    { f.quit++ }
 
 func (f *fakes) menu() Menu { return f.menus[len(f.menus)-1] }

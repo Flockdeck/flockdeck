@@ -61,6 +61,24 @@ func TestTheTrayListsTheSessionsWaiting(t *testing.T) {
 	}
 }
 
+// After an update the menu offers Restart to update under Open, until the
+// app is no longer to restart.
+func TestTheTrayOffersRestartToUpdate(t *testing.T) {
+	d, f := newDesk()
+	d.SetRestartPending(true)
+	if got := labels(f.menu()); !slices.Equal(got, []string{"Open Flockdeck", "Restart to update", "--", "Pair a device", "--", "Quit Flockdeck"}) {
+		t.Errorf("menu: %v", got)
+	}
+	choose(t, f.menu(), "Restart to update")
+	if f.restarts != 1 {
+		t.Errorf("restarts %d", f.restarts)
+	}
+	d.SetRestartPending(false)
+	if slices.Contains(labels(f.menu()), "Restart to update") {
+		t.Errorf("still offered: %v", labels(f.menu()))
+	}
+}
+
 // Past nine, the rest are one item that opens the window.
 func TestALongListEndsInOneItemForTheRest(t *testing.T) {
 	d, f := newDesk()

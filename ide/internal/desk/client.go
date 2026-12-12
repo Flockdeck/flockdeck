@@ -29,6 +29,8 @@ type Client struct {
 	waiting map[uint64]chan proto.Response
 	err     error // why the connection ended, once it has
 	done    chan struct{}
+
+	hello proto.HelloResult
 }
 
 // eventBuffer is how many events wait for a slow reader before one is
@@ -60,7 +62,7 @@ func Dial(ctx context.Context, page, clientVersion string) (*Client, error) {
 	ws.SetReadLimit(proto.HeaderSize + proto.MaxControl)
 	c := &Client{ws: ws, events: make(chan proto.Notification, eventBuffer), stale: make(chan struct{}, 1), waiting: map[uint64]chan proto.Response{}, done: make(chan struct{})}
 	go c.read()
-	if err := c.Call(ctx, "hello", proto.HelloParams{Major: proto.Major, Minor: proto.Minor, ClientVersion: clientVersion}, nil); err != nil {
+	if err := c.Call(ctx, "hello", proto.HelloParams{Major: proto.Major, Minor: proto.Minor, ClientVersion: clientVersion}, &c.hello); err != nil {
 		c.Close()
 		return nil, err
 	}
@@ -81,6 +83,9 @@ func tokenIn(fragment string) (string, bool) {
 // channel is closed. A client that does not read them loses the ones that
 // do not fit, as a page that falls behind would.
 func (c *Client) Events() <-chan proto.Notification { return c.events }
+
+// HostVersion is the version of the host, as its hello gave it.
+func (c *Client) HostVersion() string { return c.hello.Version }
 
 // Done is closed when the connection has ended.
 func (c *Client) Done() <-chan struct{} { return c.done }

@@ -188,6 +188,11 @@ Desktop app:
   Notifications, and are on until turned off. Send test sends one.
 - The taskbar button on Windows and the dock icon on a Mac show how many
   sessions need you.
+- A desktop app left open through an update restarts into the new
+  version by itself: at once when its window is closed to the tray, or
+  once the window has been out of focus for two minutes. Until then its
+  tray menu has Restart to update. On Windows the previous version's
+  program is removed the next time the app starts.
 - Signing in on macOS and Linux starts the desktop app in the tray too,
   where it is installed, as on Windows. With only the host installed,
   the host starts by itself. The systemd user unit still starts the host
