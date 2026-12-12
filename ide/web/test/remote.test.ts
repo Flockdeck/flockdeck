@@ -432,6 +432,35 @@ test("a relay or version failure deletes nothing", async () => {
   }
 });
 
+// A relay that has just restarted answers 4001 until the host sends its routes
+// again, so a refusal is tried again for a while before the device gives up.
+test("a machine that keeps refusing this device is tried for two minutes, then only when asked", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  let answer = new RelayError(4001);
+  const rig = fakeRemote(async () => Promise.reject(answer), async () => fakeChannel().channel);
+  const m = await storedMachine(rig.remote);
+  await rig.db.put("machines", m.id, m);
+  const troubles: Trouble[] = [];
+  const connect = remoteConnect(rig.remote, m, (x) => troubles.push(x));
+  const stops = () => new Promise<boolean>((resolve) => void connect({ open() {}, message() {}, close: resolve }));
+  assert.equal(await stops(), false);
+  t.mock.timers.tick(119_000);
+  assert.equal(await stops(), false, "still within two minutes");
+  // Any other answer starts the two minutes again.
+  answer = new RelayError(4004);
+  assert.equal(await stops(), false);
+  answer = new RelayError(4001);
+  t.mock.timers.tick(1_000);
+  assert.equal(await stops(), false, "refused for a moment since the machine was last away");
+  t.mock.timers.tick(120_000);
+  assert.equal(await stops(), true, "refused for two minutes");
+  assert.deepEqual(troubles, ["refused", "refused", "unreachable", "refused", "turned_away"]);
+  // Retry tries once more, and stops again if it is still refused.
+  assert.equal(await stops(), true);
+  assert.equal(troubles.at(-1), "turned_away");
+  assert.ok(await rig.remote.vault.machine(m.id), "nothing is deleted");
+});
+
 test("the relay's ready comes before any bytes", async () => {
   const sent: unknown[] = [];
   const ws: any = { send: (v: unknown) => sent.push(v), close: () => ws.onclose({ code: 4004 }) };
@@ -546,8 +575,8 @@ test("revoking takes what the device added or verified", () => {
   assert.deepEqual(unseen(notices, storage).map((n) => n.id), ["n2"]);
 });
 
-test("an open window that is refused, or held back by a relay limit, says so and not that sessions are running", () => {
-  assert.equal(lostText("pc", "refused", 2), "pc refused this device. If it was revoked, forget pc here and pair it again. Reconnecting, attempt 2.");
+test("an open window that the machine turns away, or a relay limit holds back, says so and not that sessions are running", () => {
+  assert.equal(lostText("pc", "refused", 2), "pc isn't available right now. Reconnecting, attempt 2.");
   assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
   assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");
   assert.equal(

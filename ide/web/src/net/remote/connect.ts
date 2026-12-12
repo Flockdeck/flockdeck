@@ -5,8 +5,19 @@ import { RelayError, type AskRelay, type OpenTunnel, type Tunnel } from "./relay
 import { codeOf, type Channel, type Dialing, type Secure } from "./secure.ts";
 import type { Machine, Vault } from "./vault.ts";
 
-/** What the last attempt ran into (ide/docs/channel.md section 4.8). */
-export type Trouble = "unreachable" | "limit" | "lapsed" | "refused" | "pending" | "version" | "host_key" | undefined;
+/**
+ * What the last attempt ran into (ide/docs/channel.md section 4.8). refused:
+ * the relay or the machine turned this device away, and it is tried again.
+ * turned_away: that went on for refusedFor, and it is tried only when asked.
+ */
+export type Trouble = "unreachable" | "limit" | "lapsed" | "refused" | "turned_away" | "pending" | "version" | "host_key" | undefined;
+
+/**
+ * How long refusals in a row go on before the device stops trying. A relay
+ * that has just restarted refuses every route until its host sends it again,
+ * which takes seconds.
+ */
+export const refusedFor = 2 * 60_000;
 
 export interface Remote {
   secure: Secure;
@@ -76,6 +87,15 @@ export function troubleOf(error: unknown): Trouble {
 
 export function remoteConnect(r: Remote, machine: Machine, report: (t: Trouble) => void): Connect {
   let wrongHost = false;
+  // When the refusals in a row began.
+  let refusedSince: number | undefined;
+  // Whether this failure ends the retries: a changed host key at once, refusals after refusedFor.
+  const stops = (trouble: Trouble): boolean => {
+    wrongHost = trouble === "host_key";
+    if (trouble !== "refused") refusedSince = undefined;
+    else refusedSince ??= Date.now();
+    return wrongHost || (refusedSince !== undefined && Date.now() - refusedSince >= refusedFor);
+  };
   return (handlers: SocketHandlers) => {
     let dialing: Dialing | undefined;
     let channel: Channel | undefined;
@@ -98,6 +118,7 @@ export function remoteConnect(r: Remote, machine: Machine, report: (t: Trouble) 
         );
         if (shut) return c.close();
         channel = c;
+        refusedSince = undefined;
         report(undefined);
         void c.replace.then(() => !shut && handlers.replace?.());
         handlers.open();
@@ -109,9 +130,9 @@ export function remoteConnect(r: Remote, machine: Machine, report: (t: Trouble) 
           return handlers.close(false, restarting);
         }
         const trouble = troubleOf(e);
-        wrongHost = trouble === "host_key";
-        report(trouble);
-        handlers.close(wrongHost);
+        const stop = stops(trouble);
+        report(stop && trouble === "refused" ? "turned_away" : trouble);
+        handlers.close(stop);
       }
     };
     void run();

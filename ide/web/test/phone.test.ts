@@ -416,11 +416,10 @@ test("the card counter counts only the cards still open", () => {
   assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
 });
 
-test("a phone that the machine refused says to pair again if revoked, one on another version to reload, one at a relay limit that it is trying again, not that the machine is off", () => {
+test("a phone the machine turns away says it is trying, one on another version to reload, one at a relay limit that it is trying again, not that the machine is off", () => {
   const seen = new Date(2026, 11, 8, 19, 51);
-  const [title, text] = unreachableText("jim-pc", seen, "refused");
-  assert.equal(title, "jim-pc refused this device");
-  assert.equal(text, "jim-pc refused this device. If it was revoked, forget jim-pc here and pair it again. Still retrying.");
+  // A relay that has just restarted turns devices away too, so nothing is said of revoking while it tries.
+  assert.deepEqual(unreachableText("jim-pc", seen, "refused"), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
   const [versionTitle, versionLine] = unreachableText("jim-pc", seen, "version");
   assert.equal(versionTitle, "Update this page to continue");
   assert.match(versionLine, /Reload the page\. If that does not help, update Flockdeck on jim-pc\.$/);
@@ -666,7 +665,7 @@ test("the phone's status line says this computer when the page is not remote, an
   const { RemoteContext } = await import("../src/devices/Remote.tsx");
   const status = async (remote: boolean) => {
     const frame = h(Frame, { nav: createNav(), title: "desk", children: null });
-    const remoteInfo = { machineId: "m", leave: () => {}, forget: () => {}, trouble: undefined };
+    const remoteInfo = { machineId: "m", leave: () => {}, trouble: undefined };
     const view = await mount(remote ? h(RemoteContext.Provider, { value: remoteInfo }, frame) : frame);
     t.after(() => view.unmount());
     return view.root.querySelector(".phone-status")!.textContent;

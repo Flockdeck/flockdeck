@@ -8,16 +8,7 @@ import { RemoteContext } from "../../devices/Remote.tsx";
 function Elsewhere() {
   const remote = useContext(RemoteContext);
   if (!remote) return null;
-  return (
-    <>
-      {remote.trouble === "refused" && (
-        <Button variant="danger" onClick={() => remote.forget()}>
-          Forget this machine
-        </Button>
-      )}
-      <Button onClick={() => remote.leave()}>Choose another machine</Button>
-    </>
-  );
+  return <Button onClick={() => remote.leave()}>Choose another machine</Button>;
 }
 
 export function Connecting() {

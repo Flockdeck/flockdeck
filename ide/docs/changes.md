@@ -59,6 +59,8 @@ Sessions:
 - A session whose conversation was no longer stored says it started fresh.
 - Sessions starting again after a restart no longer wait on one that shows
   Claude's question about trusting a folder; the next one starts at once.
+- Under Other folders, a session from a project the host no longer keeps
+  says to open its folder from Projects.
 
 Editor and changes:
 
@@ -239,6 +241,8 @@ Desktop app:
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
   Window. Cmd+W closes the window.
+- Pair a device, in the tray menu and the Mac's Flockdeck menu, opens
+  Settings at Devices.
 
 Checking the computer:
 
@@ -322,6 +326,9 @@ Pairing:
   backup, registers again by itself, and its paired devices reconnect
   without pairing again. Where the relay needs a confirmed email, the
   desktop says Sign in again, with a button that opens the email step.
+- A phone or browser that a desktop turns away says the desktop isn't
+  available right now and keeps trying. After two minutes of that it
+  stops, and offers Retry and Forget this machine.
 
 First run:
 

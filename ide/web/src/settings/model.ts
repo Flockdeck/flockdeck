@@ -161,8 +161,9 @@ export function comboLabel(combo: string, mac: boolean): string {
 
 /**
  * The code editor's own keys. While an editor has the focus they are the
- * editor's, also where the app gives one of them to an action (Alt+J, Next
- * session that needs you).
+ * editor's, also where the app gives the same key to an action. The
+ * occurrence keys are Alt+G, Alt+Shift+G and Ctrl+Alt+Shift+G, so Alt+J and
+ * Alt+Shift+J stay Next session that needs you and Next session.
  */
 export type EditorKey =
   | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format" | "organizeImports"
@@ -176,9 +177,9 @@ export type EditorKey =
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
 // kin, as in JetBrains IDEs there.
 export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: string; also?: string[] }[] = [
-  // Alt+J, the JetBrains key, is Next session that needs you, which a file
-  // would otherwise take from the window. Alt+G is free in both browsers,
-  // and is G as on a Mac.
+  // Alt+J, the JetBrains key, is Next session that needs you and Alt+Shift+J
+  // Next session, which a file would otherwise take from the window. Alt+G
+  // is free in both browsers, and is G as on a Mac.
   { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyG", mac: "Ctrl+KeyG" },
   { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyG", mac: "Ctrl+Shift+KeyG" },
   { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyG", mac: "Ctrl+Mod+KeyG" },

@@ -14,7 +14,7 @@ import type { Pairing, PairState } from "./pairing.ts";
 export function previewRemote(app: Controller, into: HTMLElement): void {
   render(
     <App.Provider value={app}>
-      <RemoteContext.Provider value={{ machineId: "preview", leave: () => {}, forget: () => {}, trouble: undefined }}>
+      <RemoteContext.Provider value={{ machineId: "preview", leave: () => {}, trouble: undefined }}>
         <Adaptive />
       </RemoteContext.Provider>
       <ContextMenus say={(text) => app.say(text)} />

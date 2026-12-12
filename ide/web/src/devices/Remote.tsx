@@ -15,8 +15,6 @@ interface RemoteInfo {
   machineId: string;
   /** Back to the list of machines. */
   leave(): void;
-  /** Asks, then deletes this machine's keys here and goes back to the list. */
-  forget(): void;
   /** What the last attempt to reconnect ran into. */
   trouble: Trouble;
   /** Grants need this device's passkey and keys. */

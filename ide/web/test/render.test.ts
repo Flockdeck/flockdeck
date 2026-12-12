@@ -171,7 +171,7 @@ test("a device paired by email is made an Owner by comparing codes, and only at 
   const here = render(h(DeviceActions, { device, onAsk: () => {} }));
   assert.match(here, /Compare codes, then make Owner/);
   assert.doesNotMatch(here, /disabled/);
-  const remoteInfo = { machineId: "m", leave: () => {}, forget: () => {}, trouble: undefined };
+  const remoteInfo = { machineId: "m", leave: () => {}, trouble: undefined };
   const there = render(h(RemoteContext.Provider, { value: remoteInfo }, h(DeviceActions, { device, onAsk: () => {} })));
   assert.match(there, /disabled/);
   assert.ok(there.includes(ownerAtComputer));

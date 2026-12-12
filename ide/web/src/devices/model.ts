@@ -78,9 +78,16 @@ export const ownerOnly = "Only an Owner device can do this";
 export const raiseText = (machine: string) =>
   `To act from this device, make it an Owner: on ${machine} or an Owner device, open Settings > Devices and choose Make Owner.`;
 
-/** What a device the machine turned away can do about it. */
-export const refusedText = (machine: string) =>
-  `${machine} refused this device. If it was revoked, forget ${machine} here and pair it again.`;
+/**
+ * What a device the machine turns away is told while it tries again. A relay
+ * that has just restarted turns devices away too, until their hosts send their
+ * routes again, so nothing is said of revoking yet.
+ */
+export const refusedText = (machine: string) => `${machine} isn't available right now.`;
+
+/** What a device the machine kept turning away is told once it stops trying. */
+export const turnedAwayText = (machine: string) =>
+  `${machine} isn't accepting this device, so this page stopped trying. If this device was revoked there, forget ${machine} and pair it again.`;
 
 /** The relay turned the connection away at one of its limits (channel.md 8.6). */
 export const limitText = "Too many connections right now.";
@@ -92,6 +99,7 @@ export const lapsedText =
 
 export function lostText(machine: string, trouble: Trouble, attempt: number | undefined, quit = false, inWindow = false): string {
   if (trouble === "version") return versionText(machine);
+  if (trouble === "turned_away") return turnedAwayText(machine);
   const why = quit
     ? inWindow
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
@@ -150,11 +158,11 @@ const lastSeenLine = (seen: Date | undefined) =>
  */
 export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" && trouble !== "version";
 
-/** The title and line of the unreachable screen. A device the machine turned
- * away is most likely revoked, so saying the machine may be off would send its
- * user looking in the wrong place. */
+/** The title and line of the unreachable screen. A machine that turns this
+ * device away answers, so its line does not say to check that it is on. */
 export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
-  if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
+  if (trouble === "refused") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
+  if (trouble === "turned_away") return [`Cannot reach ${machine}`, turnedAwayText(machine)];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
   if (trouble === "lapsed") return [`Cannot reach ${machine}`, `${lapsedText} This page connects by itself once you have.`];
