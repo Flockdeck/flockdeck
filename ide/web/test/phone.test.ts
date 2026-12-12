@@ -18,6 +18,9 @@ import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked } from "../src/phone/start/rules.ts";
 import { permissionModes, queueHelps } from "../src/sessions/model.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
+import { Cards } from "../src/phone/cards/Cards.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
+import { toMergeText } from "../src/trees/model.ts";
 import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
 import { Controls } from "../src/phone/term/Controls.tsx";
 import { Latest } from "../src/term/Latest.tsx";
@@ -853,4 +856,61 @@ test("a first connection that takes a while says what to check, and offers Retry
   await until(() => view.root.textContent!.includes("longer than usual"));
   assert.match(view.root.textContent!, /This is taking longer than usual\. Check that Flockdeck is running on .+ and that it is online\./);
   assert.ok(button(view.root, "Retry"));
+});
+
+test("a question card takes an answer of one's own, sent as typed, beside its choices", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question", tool: "AskUserQuestion" });
+  const questions = [{ question: "Which colour?", multiSelect: false, options: [{ label: "Red", description: "" }, { label: "Blue", description: "" }] }];
+  host.requests.push({ id: "q1", sessionId: s.id, kind: "question", toolName: "AskUserQuestion", toolInput: { questions }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.requests.length === 1 && app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".req-own"));
+  assert.equal(button(view.root, "Send answer").getAttribute("title"), "Type an answer");
+  assert.doesNotMatch(view.root.textContent!, /use the terminal/, "nothing sends it to the terminal for this");
+  await typeInto(view.root.querySelector<HTMLTextAreaElement>(".req-own textarea")!, "  Teal, please ");
+  await settled(() => button(view.root, "Send answer").click());
+  await until(() => host.calls.some((c) => c.method === "requests.answer"));
+  assert.deepEqual(host.calls.find((c) => c.method === "requests.answer")!.params, { id: "q1", decision: "choice", choice: "Teal, please", typed: true });
+});
+
+test("Start session is kept at the bottom of the form, in reach with the keyboard up", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-start-go"));
+  assert.ok(button(view.root, "Start session").closest(".phone-start-go"));
+  assert.ok(view.root.querySelector("textarea")!.compareDocumentPosition(view.root.querySelector(".phone-start-go")!) & 4, "after the message");
+  assert.match(ruleOf("src/phone/start/start.css", ".phone-start-go"), /position: sticky;\s*bottom: 0;/);
+});
+
+test("Review says at the top how many branches wait to be merged, and the line goes to their merge cards", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push(
+    { path: "/o-wt/moves", branch: "moves", ahead: 2 },
+    { path: "/o-wt/fix", branch: "fix", ahead: 1 },
+    { path: "/o-wt/done", branch: "done", merged: true },
+    { path: "/o-wt/gone", branch: "gone", prunable: true },
+  );
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined })));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "2 branches to merge"));
+  const line = button(view.root, "2 branches to merge");
+  const heading = view.root.querySelector<HTMLElement>("#phone-merges")!;
+  assert.ok(line.compareDocumentPosition(heading) & 4, "the line is above the merge cards");
+  await settled(() => line.click());
+  assert.ok(document.activeElement === heading, "and takes the focus to them");
+  assert.equal(toMergeText(1), "1 branch to merge");
 });

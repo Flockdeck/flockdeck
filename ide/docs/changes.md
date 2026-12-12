@@ -126,6 +126,15 @@ Phone:
 - A drop of a few seconds, as when the phone wakes or changes network,
   shows only in the status line. The band with Retry shows if the drop
   lasts.
+- A question card takes an answer of your own beside its choices, as
+  Other does in the terminal, and sends it as typed. A question with no
+  choices takes one too.
+- Start session stays at the bottom of the screen while the form scrolls,
+  so it is in reach with the keyboard up.
+- Review says at the top how many branches wait to be merged, as "2
+  branches to merge", and the line goes to their merge cards.
+- In Team, a helper more than two levels down is indented no further and
+  says which session started it.
 
 ## v1.0.14 (12 December 2026)
 

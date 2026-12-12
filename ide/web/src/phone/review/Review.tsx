@@ -14,7 +14,8 @@ import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
 import { changeMark, counts, diffLines, diffsToRead, namesChange } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
-import { StaleBehind, behindText, landFirstText, orderOf, orderText, stateText } from "../../trees/model.ts";
+import { StaleBehind, behindText, landFirstText, orderOf, orderText, ownTrees, stateText, toMerge, toMergeText } from "../../trees/model.ts";
+import { useStore } from "../../app/store.ts";
 import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
 import { checkCounts } from "../../review/model.ts";
@@ -76,11 +77,37 @@ export function Review(p: { onOpen: (path: string) => void; show?: string | unde
       <div class="phone-review">
         <ProjectPick />
         <RepoPicker />
+        {typeof status === "object" && <ToMerge />}
         {typeof status === "object" && <StatusError />}
         {body}
         {typeof status === "object" && <Merges key={projectId} diffOf={diffOf} setDiffOf={setDiffOf} />}
       </div>
     </Opener.Provider>
+  );
+}
+
+/** Where the merge cards start, for the line at the top that goes to them. */
+const mergesId = "phone-merges";
+
+/** At the top, how many branches wait to be merged further down, and the way there. */
+function ToMerge() {
+  const app = useApp();
+  const { projectId } = useAppPick("projectId");
+  const forecast = useStore(app.forecast.store);
+  // A watching device has no merge cards to go to.
+  const n = !app.watchOnly && forecast.projectId === projectId && forecast.list ? toMerge(forecast.list).length : 0;
+  if (n === 0) return null;
+  const go = () => {
+    const heading = document.getElementById(mergesId);
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus();
+  };
+  return (
+    <div class="phone-summary">
+      <Button variant="link" onClick={go}>
+        {toMergeText(n)}
+      </Button>
+    </div>
   );
 }
 
@@ -97,14 +124,18 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
   // and dialogs, the same code.
   const read = useTrees(app, projectId, sessions, setError);
   const act = skip ? undefined : read.act;
-  const trees = act?.list.worktrees.filter((w) => !w.main && !w.prunable) ?? [];
+  const trees = act ? ownTrees(act.list) : [];
   // A merged branch has nothing left to merge, but its worktree can be removed.
-  const merging = trees.filter((w) => !w.merged);
+  const merging = act ? toMerge(act.list) : [];
   // The desk's count of the project's checks, quiet where it has none.
   const line = checks?.present && checks.checks.length > 0 ? checkCounts(checks) : undefined;
   return (
     <>
-      {(line || trees.length > 0) && <h2 class="phone-heading">Checks and merge</h2>}
+      {(line || trees.length > 0) && (
+        <h2 class="phone-heading" id={mergesId} tabIndex={-1}>
+          Checks and merge
+        </h2>
+      )}
       {line && (
         <div class="phone-summary">
           <b>Checks:</b> {line}

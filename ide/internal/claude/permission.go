@@ -456,7 +456,14 @@ func (r *request) decision(p proto.RequestAnswerParams) ([]byte, proto.Outcome, 
 		case proto.WaitPlan:
 			d.UpdatedInput = r.input
 		case proto.WaitQuestion:
-			input, ok := answered(r.input, p.Choice)
+			choice := p.Choice
+			if p.Typed {
+				choice = ownAnswer(p.Choice)
+				if choice == "" {
+					return invalid("type an answer")
+				}
+			}
+			input, ok := answered(r.input, choice, p.Typed)
 			if !ok {
 				return invalid("pick one of the choices, or answer in the terminal")
 			}
@@ -471,16 +478,33 @@ func (r *request) decision(p proto.RequestAnswerParams) ([]byte, proto.Outcome, 
 	return b, outcome, err
 }
 
-// answered is a question's input with the choice filled in. Several questions
-// and multi-select are answered in the terminal.
-func answered(input json.RawMessage, choice string) (json.RawMessage, bool) {
+// ownAnswer is an answer typed on a device as Claude is given it: trimmed, at
+// most maxString bytes, with no control character but new lines and tabs.
+func ownAnswer(text string) string {
+	text = strings.ToValidUTF8(text, "")
+	text = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' || (r >= 0x20 && r != 0x7f && (r < 0x80 || r > 0x9f)) {
+			return r
+		}
+		return -1
+	}, text)
+	return strings.TrimSpace(api.Clip(strings.TrimSpace(text), maxString))
+}
+
+// option is one of a question's choices, as far as answering it goes.
+type option struct {
+	Label string `json:"label"`
+}
+
+// answered is a question's input with the choice filled in: one of its
+// labels, or with typed the person's own answer. Several questions and
+// multi-select are answered in the terminal.
+func answered(input json.RawMessage, choice string, typed bool) (json.RawMessage, bool) {
 	var q struct {
 		Questions []struct {
-			Question    string `json:"question"`
-			MultiSelect bool   `json:"multiSelect"`
-			Options     []struct {
-				Label string `json:"label"`
-			} `json:"options"`
+			Question    string   `json:"question"`
+			MultiSelect bool     `json:"multiSelect"`
+			Options     []option `json:"options"`
 		} `json:"questions"`
 	}
 	var whole map[string]json.RawMessage
@@ -488,19 +512,16 @@ func answered(input json.RawMessage, choice string) (json.RawMessage, bool) {
 		len(q.Questions) != 1 || q.Questions[0].MultiSelect {
 		return nil, false
 	}
-	for _, o := range q.Questions[0].Options {
-		if o.Label != choice {
-			continue
-		}
-		answers, err := json.Marshal(map[string]string{q.Questions[0].Question: choice})
-		if err != nil {
-			return nil, false
-		}
-		whole["answers"] = answers
-		b, err := json.Marshal(whole)
-		return b, err == nil
+	if !typed && !slices.Contains(q.Questions[0].Options, option{Label: choice}) {
+		return nil, false
 	}
-	return nil, false
+	answers, err := json.Marshal(map[string]string{q.Questions[0].Question: choice})
+	if err != nil {
+		return nil, false
+	}
+	whole["answers"] = answers
+	b, err := json.Marshal(whole)
+	return b, err == nil
 }
 
 func registerRequests(srv *api.Server, m *Manager) {

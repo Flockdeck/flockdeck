@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { Button, ErrorText } from "../../controls/index.ts";
+import { Button, ErrorText, TextArea } from "../../controls/index.ts";
+import type { AnswerExtra } from "../../sessions/requests.ts";
 import "./cards.css";
 import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
 import { clock } from "../../app/time.ts";
@@ -40,7 +41,8 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   const positions = cardPositions(list);
   // A tap meant for one card must not land on the Allow that moved under it.
   const moved = useMoved(layoutKey(list));
-  const asksQuestion = list.some((r) => r.kind === "question" && r.outcome === "open");
+  // A question with no field for an answer of one's own is answered in the terminal.
+  const asksQuestion = list.some((r) => r.kind === "question" && r.outcome === "open" && !card(r).own);
   return (
     <div class="phone-page cards">
       {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
@@ -77,7 +79,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
         </Button>
         {open > 0 && !app.watchOnly && <p class="muted">You can also answer it there.</p>}
       </div>
-      {asksQuestion && !app.watchOnly && <p class="muted">To type your own answer, or answer several questions, use the terminal.</p>}
+      {asksQuestion && !app.watchOnly && <p class="muted">To answer several questions, or pick several choices, use the terminal.</p>}
     </div>
   );
 }
@@ -101,6 +103,7 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
   const r = p.request;
   const c = card(r, p.session.checkout);
   const [reason, setReason] = useState("");
+  const [own, setOwn] = useState("");
   const sending = useAction();
   const { busy, error } = sending;
   const [confirmedAt, setConfirmedAt] = useState<string>();
@@ -124,7 +127,7 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
     );
   }
 
-  const answer = (decision: Decision, extra: { reason?: string; choice?: string } = {}) =>
+  const answer = (decision: Decision, extra: AnswerExtra = {}) =>
     sending.run(() => app.answer(r.id, { decision, at: now() }, extra));
   const held = busy ? "Sending..." : undefined;
   const off = conn.status !== "connected" ? "Not connected" : p.moved ? "The cards moved" : undefined;
@@ -150,6 +153,14 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
                 </div>
               ))}
             </div>
+          )}
+          {c.own && (
+            <form class="req-own" onSubmit={(e) => (e.preventDefault(), own.trim() && !off && void answer("choice", { choice: own.trim(), typed: true }))}>
+              <TextArea label={c.question ? "Or your own answer" : "Your answer"} rows={2} value={own} onInput={setOwn} />
+              <Button submit variant={c.question ? "secondary" : "primary"} busyLabel={held} disabledReason={off ?? (own.trim() ? undefined : "Type an answer")}>
+                Send answer
+              </Button>
+            </form>
           )}
           <div class={r.kind === "question" || p.first ? "req-actions" : "req-actions req-actions-row"}>
             {r.kind !== "question" && c.canAllow && (

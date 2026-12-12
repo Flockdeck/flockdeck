@@ -328,7 +328,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `sessions.attachImage` | Owner | |
 | `sessions.stats` | Watch | |
 | `requests.list` | Watch | |
-| `requests.answer` | Owner | |
+| `requests.answer` | Owner | A question takes one of its labels as `choice`, or with `typed` the person's own answer, as its Other does in the terminal |
 | `vcs.repos` | Watch | The repositories of the project: the folder itself when it is in one, otherwise each folder up to three levels down that holds a `.git` folder, with its `path` and current `branch`. Hidden folders, package and build folders such as `node_modules` and `vendor`, linked worktrees, submodules and links are not looked in. At most 200, read again every 15 seconds; a folder with none is read again less often, up to every 4 minutes, until one is found |
 | `vcs.status` | Watch | `ahead` and `behind` against the branch's upstream. A branch with no upstream that a push would publish has `newBranch`, and `ahead` counts its commits the remote does not have, as `vcs.pushPlan` does |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |

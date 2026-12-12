@@ -109,3 +109,12 @@ export function ignoredText(i: IgnoredFiles): string {
   const some = i.more || i.paths.length === MaxIgnoredPaths ? ", among them" : "";
   return `It also deletes ${files}, that git does not keep${some}: ${i.paths.map(visible).join(", ")}.`;
 }
+
+/** The project's own worktrees, past the main one and any whose folder is gone. */
+export const ownTrees = (list: WorktreeList) => list.worktrees.filter((w) => !w.main && !w.prunable);
+
+/** The worktrees whose branch is not merged yet: those with work left to merge. */
+export const toMerge = (list: WorktreeList) => ownTrees(list).filter((w) => !w.merged);
+
+/** Said at the top of Review with branches to merge. */
+export const toMergeText = (n: number) => `${plural(n, "branch", "branches")} to merge`;
