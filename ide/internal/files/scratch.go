@@ -50,6 +50,15 @@ func (p *Projects) Folder(c proto.CheckoutParams) (string, error) {
 	return dir, nil
 }
 
+// folderFor is Folder for a request from c. Scratch files are an Owner's
+// notes, so a Watch device reads none of them.
+func (p *Projects) folderFor(c *api.Conn, q proto.CheckoutParams) (string, error) {
+	if q.Checkout == proto.ScratchCheckout && c.Role() != proto.RoleOwner {
+		return "", api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read scratch files")
+	}
+	return p.Folder(q)
+}
+
 // dropScratch removes the scratch files of a project that is no longer kept.
 func (p *Projects) dropScratch(id string) {
 	if dir, ok := p.scratchDir(id); ok {
