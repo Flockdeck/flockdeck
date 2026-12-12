@@ -13,7 +13,17 @@
   {{template "sidebar" .}}
   <article class="prose">
     <p class="eyebrow">{{.Section}}</p>
+{{.Opening}}
+    {{with .Contents}}<nav class="page-toc" aria-label="On this page">
+      <p class="eyebrow">On this page</p>
+      <ol>
+        {{range .}}<li><a href="#{{.ID}}">{{.Text}}</a></li>
+        {{end}}
+      </ol>
+    </nav>
+{{end}}
 {{.Body}}
+    <p class="page-version">Last updated with <a href="{{.ReleaseNotes}}">Flockdeck {{.Version}}</a>.</p>
     {{if or .Prev .Next}}<nav class="docs-pager" aria-label="Previous and next pages">
       {{with .Prev}}<a class="prev" href="/{{.Href}}"><span class="eyebrow">Previous</span> {{.Title}}</a>{{end}}
       {{with .Next}}<a class="next" href="/{{.Href}}"><span class="eyebrow">Next</span> {{.Title}}</a>{{end}}

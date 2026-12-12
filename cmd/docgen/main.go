@@ -30,12 +30,14 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-//go:embed assets/*.tmpl assets/docs.css assets/search.js
+//go:embed assets/*.tmpl assets/docs.css assets/*.js
 var assets embed.FS
 
 const (
 	defaultURL  = "https://docs.flockdeck.ai"
 	defaultRepo = "https://github.com/Flockdeck/flockdeck-docs"
+	// releasesPage lists every release's notes, each at an anchor of its own.
+	releasesPage = "https://flockdeck.ai/releases.html"
 )
 
 // selfHostOrder is the order of the self-hosting pages in the sidebar. The
@@ -87,6 +89,7 @@ func main() {
 	ideContent := flag.String("ide-content", "", "`directory` the \"Using Flockdeck\" Markdown lives in (default: <out>/content/ide)")
 	url := flag.String("url", defaultURL, "`address` the site is served from")
 	repo := flag.String("repo", defaultRepo, "`url` of this docs repository")
+	version := flag.String("version", "", "the Flockdeck `release` the pages say they were last updated with (default: the tag in <out>/"+stampFile+")")
 	flag.Parse()
 
 	if *out == "" {
@@ -99,7 +102,15 @@ func main() {
 	if *ideContent == "" {
 		*ideContent = filepath.Join(*out, "content", "ide")
 	}
-	if err := run(*out, *content, *ideContent, *url, *repo); err != nil {
+	if *version == "" {
+		v, err := stampedVersion(*out)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "docgen:", err)
+			os.Exit(1)
+		}
+		*version = v
+	}
+	if err := run(*out, *content, *ideContent, *url, *repo, *version); err != nil {
 		fmt.Fprintln(os.Stderr, "docgen:", err)
 		os.Exit(1)
 	}
@@ -116,9 +127,17 @@ type navSection struct {
 	Items []navItem
 }
 
-// site is what the pages need to know about where they are served.
+// site is what the pages need to know about where they are served, and the
+// Flockdeck release they were generated with.
 type site struct {
 	URL, Repo string
+	Version   string
+}
+
+// ReleaseNotes is where flockdeck.ai's Releases page has the notes of the
+// release the pages were generated with.
+func (s site) ReleaseNotes() string {
+	return releasesPage + "#" + strings.ReplaceAll(s.Version, ".", "-")
 }
 
 // page is what a page's template is given.
@@ -129,7 +148,11 @@ type page struct {
 	Section     string // the section's title, shown above the page's title
 	Title       string
 	Description string
-	Body        template.HTML
+	// Opening is the page's title and lede, Contents its sections if it is
+	// long enough to list them, and Body the rest of it.
+	Opening  template.HTML
+	Contents []heading
+	Body     template.HTML
 	// Prev and Next are the pages before and after this one in its section,
 	// linked at the foot of the page so a reader can go on without the
 	// sidebar. The first page has no Prev and the last no Next.
@@ -138,7 +161,10 @@ type page struct {
 
 func (p page) Canonical() string { return p.URL + "/" + p.Active }
 
-func run(out, contentDir, ideDir, url, repo string) error {
+func run(out, contentDir, ideDir, url, repo, version string) error {
+	if !releaseTag.MatchString(version) {
+		return fmt.Errorf("%q is not a Flockdeck release, such as v1.0.12", version)
+	}
 	idePages, err := loadSection(ideDir, "ideOrder", ideOrder)
 	if err != nil {
 		return fmt.Errorf("load the Using Flockdeck pages: %w", err)
@@ -156,7 +182,7 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	for _, sec := range sections {
 		nav = append(nav, navSection{Title: sec.title, Items: navItems(sec.dir, sec.pages)})
 	}
-	s := site{URL: strings.TrimRight(url, "/"), Repo: strings.TrimRight(repo, "/")}
+	s := site{URL: strings.TrimRight(url, "/"), Repo: strings.TrimRight(repo, "/"), Version: version}
 
 	index, err := searchIndex(sections)
 	if err != nil {
@@ -182,11 +208,14 @@ func run(out, contentDir, ideDir, url, repo string) error {
 		for i, p := range sec.pages {
 			href := items[i].Href
 			prev, next := neighbours(items, i)
+			opening, rest := splitOpening(p.html)
 			body, err := render(layout, "page.html.tmpl", page{
 				site: s, Nav: nav, Active: href, Section: sec.title,
 				Title:       p.title + " | Flockdeck docs",
 				Description: p.summary,
-				Body:        template.HTML(p.html),
+				Opening:     template.HTML(opening),
+				Contents:    p.contents,
+				Body:        template.HTML(rest),
 				Prev:        prev, Next: next,
 			})
 			if err != nil {
@@ -300,10 +329,11 @@ func render(layout *template.Template, name string, data page) ([]byte, error) {
 // docPage is one page, in the shape the templates need: a slug for its address, a title for the nav and
 // <title>, a one-line summary for its meta description, and its body already
 // rendered to HTML. parts are its words under each heading, for the search
-// index.
+// index, and contents the sections a long page lists at its top.
 type docPage struct {
 	slug, title, summary, html string
 	parts                      []part
+	contents                   []heading
 }
 
 // pageMD renders every page: plain Markdown, with tables and fenced code blocks.
@@ -364,7 +394,12 @@ func loadSection(dir, listName string, order []string) ([]docPage, error) {
 			return nil, fmt.Errorf("render %s.md: %w", slug, err)
 		}
 		html := links.ReplaceAllString(b.String(), `href="$1.html$2"`)
-		out = append(out, docPage{slug: slug, title: title, summary: summary, html: ledeParagraph(html), parts: pageParts(doc, src)})
+		parts := pageParts(doc, src)
+		out = append(out, docPage{
+			slug: slug, title: title, summary: summary,
+			html:  withCopyButtons(ledeParagraph(html)),
+			parts: parts, contents: pageContents(parts),
+		})
 	}
 	return out, nil
 }
