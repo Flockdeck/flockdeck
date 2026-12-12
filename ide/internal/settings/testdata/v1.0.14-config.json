@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "accent": "#56c2a8",
+    "debug": {
+      "jsDebug": ""
+    },
+    "editor": {
+      "foldGutter": true,
+      "inlayHints": false,
+      "stickyLines": true
+    },
+    "history": {
+      "keepDays": 30,
+      "maxMB": 256
+    },
+    "macShortcuts": {},
+    "shortcuts": {
+      "waitingNext": "Alt+KeyN"
+    },
+    "terminal": {
+      "fontSize": 14,
+      "scrollback": 5000,
+      "cursor": "bar",
+      "cursorBlink": false
+    },
+    "todo": [
+      "TODO",
+      "FIXME",
+      "HACK"
+    ],
+    "updateCheck": false
+  }
+}
