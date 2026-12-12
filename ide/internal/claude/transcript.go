@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -29,6 +28,10 @@ const (
 	snippetRunes = 160
 	maxQuery     = 200
 	maxExport    = 8 << 20
+	// maxSearchRead and maxExportRead bound the bytes one search or export
+	// reads: a transcript is mostly tool output, which is passed over.
+	maxSearchRead = 512 << 20
+	maxExportRead = 512 << 20
 )
 
 // said is one message: who said it, its text, and the tools it used.
@@ -165,13 +168,20 @@ func (m *Manager) Search(ctx context.Context, projectID, query string) (proto.Se
 			held[s.ConversationID] = s.ID
 		}
 	}
+	left := m.searchRead
 	for i, f := range all {
 		if i == maxSearched || ctx.Err() != nil {
 			break
 		}
+		if left <= 0 {
+			// The budget is spent: older conversations may say it too.
+			result.More = true
+			break
+		}
 		var snippets []string
-		if file, err := os.Open(f.path); err == nil {
-			_ = messages(io.LimitReader(file, maxScan), func(s said) bool {
+		if file, err := openRegular(f.path); err == nil {
+			r := &counted{r: io.LimitReader(file, min(maxScan, left))}
+			_ = messages(r, func(s said) bool {
 				for _, at := range find.FindAllStringIndex(s.text, maxSnippets-len(snippets)) {
 					who := "You: "
 					if s.claude {
@@ -182,6 +192,7 @@ func (m *Manager) Search(ctx context.Context, projectID, query string) (proto.Se
 				return len(snippets) < maxSnippets
 			})
 			file.Close()
+			left -= r.n
 		}
 		if len(snippets) == 0 {
 			continue
@@ -196,6 +207,18 @@ func (m *Manager) Search(ctx context.Context, projectID, query string) (proto.Se
 		})
 	}
 	return result, nil
+}
+
+// counted is a reader that counts what was read through it.
+type counted struct {
+	r io.Reader
+	n int64
+}
+
+func (c *counted) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 func titleOr(path string) string {
@@ -213,7 +236,7 @@ func (m *Manager) Transcript(projectID, conversationID string) (name string, tex
 	if err != nil {
 		return "", nil, err
 	}
-	file, err := os.Open(f.path)
+	file, err := openRegular(f.path)
 	if err != nil {
 		return "", nil, api.Errorf(proto.CodeNotFound, "that conversation is not stored")
 	}
@@ -222,7 +245,9 @@ func (m *Manager) Transcript(projectID, conversationID string) (name string, tex
 	var b bytes.Buffer
 	b.WriteString("# " + oneLine(heading) + "\n\n" + f.updated.UTC().Format("2 January 2006, 15:04 UTC") + "\n")
 	first, lastClaude := true, false
-	err = messages(file, func(s said) bool {
+	// One byte past the cap says the conversation is longer than it.
+	r := &counted{r: io.LimitReader(file, m.exportRead+1)}
+	err = messages(r, func(s said) bool {
 		// Claude's turn is several messages, under one heading.
 		if first || s.claude != lastClaude {
 			if s.claude {
@@ -245,6 +270,9 @@ func (m *Manager) Transcript(projectID, conversationID string) (name string, tex
 	}
 	if b.Len() > maxExport {
 		return "", nil, api.Errorf(proto.CodeTooLarge, "the conversation is over %d MB as text", maxExport>>20)
+	}
+	if r.n > m.exportRead {
+		return "", nil, api.Errorf(proto.CodeTooLarge, "the conversation's file is over %d MB", m.exportRead>>20)
 	}
 	name = strings.Trim(unsafeName.ReplaceAllString(heading, "-"), " -")
 	if r := []rune(name); len(r) > 60 {

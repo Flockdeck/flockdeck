@@ -472,7 +472,8 @@ type ConversationMatch struct {
 }
 
 // SessionSearchResult answers sessions.search, newest first. More says there
-// were more matches than it lists.
+// were more matches than it lists, or that it stopped before reading every
+// conversation.
 type SessionSearchResult struct {
 	Matches []ConversationMatch `json:"matches"`
 	More    bool                `json:"more,omitempty"`
