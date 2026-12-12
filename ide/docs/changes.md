@@ -17,6 +17,20 @@ Sessions:
   asks the same, on the desk, the phone and a remote device. Turn it off
   in Settings, General: Ask before starting a session when memory is low.
 
+Team and helpers:
+
+- Team lists each helper waiting for an answer with Start helper and
+  Refuse beside it, on the desktop and on the phone, so several can be
+  answered in any order.
+- A helper that ended without an answer reads "stopped without an answer"
+  in Team, and the summary counts it as stopped, not finished.
+- Each answer a helper returned has Open session and Review branch beside
+  it, under the session that started it.
+- In the Team window, a helper that has ended opens in the team tab,
+  picked, with what it returned.
+- A node in Team has its session's menu on right-click: Rename, Session
+  info, Review its branch, Merge its branch and the rest.
+
 Editor and changes:
 
 - On a computer short of memory, a git command that could not start is

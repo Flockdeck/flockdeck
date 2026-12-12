@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -151,6 +151,8 @@ export class FakeHost {
   };
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
   team: TeamState = { helpers: [], pending: [] };
+  /** What helpers returned, by the session that started them, as team.results gives it. */
+  results = new Map<string, Result[]>();
   devices: Device[] = [];
   /** A stand-in for the host's QR code of text: a row of squares for each character. */
   qrOf(text: string): string[] {
@@ -1186,7 +1188,7 @@ export class FakeHost {
         this.roles = this.roles.filter((r) => r.id !== p.id);
         return { roles: this.roles };
       case "team.results":
-        return { results: [] };
+        return { results: this.results.get(p.id) ?? [] };
       case "team.tree":
         return this.team;
       case "team.approveSpawn":

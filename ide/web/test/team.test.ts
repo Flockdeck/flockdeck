@@ -63,6 +63,42 @@ test("the team tree follows who started whom", () => {
   assert.equal(nodes[2]!.checkout, "/w/b");
   assert.equal(nodes[3]!.open, false);
   assert.deepEqual(tree(sessions, helpers, "other"), []);
+  // A helper that ended with no answer stopped, or failed: it does not read as finished.
+  const quit = tree([session("lead")], [helper("quit", "lead", { state: "exited" })], "p");
+  assert.equal(nodeLine(quit[1]!, "worker"), "worker, stopped without an answer");
+});
+
+test("several helpers waiting are each answered in Team, in any order; each answer has the way to its helper's branch", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "idle" });
+  const ask = (id: string, task: string) => ({ id, parentId: lead.id, parent: "Lead", projectId: p.id, task, role: "worker" });
+  host.team = { helpers: [helper(login.id, lead.id, { name: "login", finished: true })], pending: [ask("q1", "write docs"), ask("q2", "fix tests")] };
+  host.results.set(lead.id, [{ sessionId: login.id, finalMessage: "Done", branch: "login", commits: ["c1"], files: ["a.go"], finishedAt: "2026-12-12T10:00:00Z", readByParent: false }]);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".team-ask").length === 2);
+  const second = view.root.querySelectorAll(".team-ask")[1]!;
+  assert.match(second.textContent!, /fix tests/);
+  await settled(() => second.querySelector<HTMLButtonElement>("button[aria-label='Refuse helper for Lead']")!.click());
+  const asked = host.calls.filter((c) => c.method === "team.approveSpawn").map((c) => c.params);
+  assert.deepEqual(asked, [{ id: "q2", allow: false }]);
+  await until(() => view.root.querySelectorAll(".team-ask").length === 1);
+
+  // The answer under the manager reviews the helper's branch.
+  await until(() => !!view.root.querySelector(".team-result button[aria-label='Review branch of login']"));
+  await settled(() => view.root.querySelector<HTMLButtonElement>(".team-result button[aria-label='Review branch of login']")!.click());
+  assert.equal(app.state.reviewCheckout, "/o-login");
+
+  // A node's menu is its session's.
+  const node = [...view.root.querySelectorAll(".team-node")].find((b) => b.textContent!.startsWith("login"))!;
+  await settled(() => node.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }) as unknown as Event));
+  assert.ok([...view.root.querySelectorAll("[role=menuitem]")].some((m) => m.textContent?.startsWith("Review its branch")));
 });
 
 test("a team change that comes before the first read is answered is kept", async () => {
