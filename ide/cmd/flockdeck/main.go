@@ -4,7 +4,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -58,16 +57,33 @@ var version = "dev"
 
 const usage = `usage: flockdeck [<command>]
 
-  (no command)                 open Flockdeck, starting the host if needed
-  start                        start the host in the background if needed, and open nothing
-  serve [--addr 127.0.0.1:0]   serve the IDE on this computer
-  autostart on|off|status      start the host in the background when you sign in
-  doctor [--json]              check this computer and say what to fix
-  hook                         receive a Claude Code hook event
-  mcp                          give a Claude session the tools to start helpers
-  remote <command>             remote access; flockdeck remote lists the commands
-  update [-check] [-version <tag>]
-  version
+Open and run:
+  (no command)               open Flockdeck: the desktop app, or the browser
+                             without it, starting the host if needed
+  start                      start the host in the background, and open nothing
+  serve [--addr <address>]   run the host in this shell; it prints the address
+                             to open
+  autostart on|off|status    start the host in the background when you sign in
+
+Check and update:
+  doctor [--json]            check this computer and say what to fix
+  update [--check] [--version <tag>]
+                             install the latest release, or say if there is one
+  version                    print the version
+
+Remote access:
+  remote <command>           turn remote access on and off, and pair, verify
+                             and revoke devices; flockdeck remote -h lists them
+
+Used by Claude Code:
+  hook                       receive a Claude Code hook event
+  mcp                        give a Claude session the tools to start helpers
+
+Run flockdeck <command> -h for a command's flags.
+
+` + exitCodesText + `
+doctor exits 1 when a check fails. serve exits 3 when a host is already
+running for this user.
 `
 
 // stopSignals end the host in order, so that its terminals are closed. SIGHUP
@@ -123,13 +139,21 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "version", "--version", "-version":
 		fmt.Fprintln(stdout, version)
 		return 0
-	case "help", "-h", "--help":
+	case "help", "-h", "-help", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
 	}
-	fmt.Fprintf(stderr, "flockdeck: unknown command %q\n%s", args[0], usage)
-	return 2
+	fmt.Fprintf(stderr, "flockdeck: there is no command %q. Run flockdeck -h for the list.\n", args[0])
+	return exitUsage
 }
+
+const serveUsage = `usage: flockdeck serve [--addr <address>]
+
+Runs the host in this shell until Ctrl+C, and prints the address to open
+with its token. Use it on a computer with no screen, or to see the host's log.
+It exits 3, and prints the address without the token, when a host is
+already running for this user.
+`
 
 // exitHostRunning is serve's exit code when a host already runs for this
 // user. ide/build/linux/flockdeck.service counts it as a clean stop, so that
@@ -140,14 +164,19 @@ const exitHostRunning = 3
 // serve runs the host. again, when it is not nil, is to be called after
 // serve has returned: it applies a staged update and starts the host anew.
 func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code int, again func() error) {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	addr := fs.String("addr", "127.0.0.1:0", "loopback address and port to listen on")
+	fs := flags("serve", serveUsage, stderr)
+	addr := fs.String("addr", "127.0.0.1:0", "the `address` and port to listen on, on this computer only; port 0 picks a free one")
+	if help(args, stdout, fs, serveUsage) {
+		return exitOK, nil
+	}
 	if err := fs.Parse(args); err != nil {
-		return 2, nil
+		return exitUsage, nil
+	}
+	if fs.NArg() > 0 {
+		return usageError(stderr, "serve", fmt.Sprintf("serve takes no argument %q", fs.Arg(0))), nil
 	}
 	fail := func(err error) (int, func() error) {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1, nil
 	}
 	dir, err := state.Dir()
@@ -158,7 +187,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// everything else has stopped.
 	release, err := state.LockHost(dir)
 	if errors.Is(err, state.ErrHostRunning) {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		if info, err := state.ReadHost(dir); err == nil {
 			// Without the token: this output may be a log others can read.
 			fmt.Fprintf(stderr, "flockdeck: it is listening at http://%s/. To open it, run flockdeck with no command.\n", info.Addr)
@@ -184,7 +213,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	ctx, endSession := context.WithCancel(ctx)
 	defer endSession()
 	if err := endsession.Watch(endSession, stopped); err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 	}
 	// Run after the host has stopped: a window leaves a signalled host
 	// stopped, as it does one quit from Settings.
@@ -194,7 +223,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	ln, err := listenLoopback(*addr)
 	if err != nil {
 		if taken(err, *addr) {
-			fmt.Fprintln(stderr, "flockdeck:", err)
+			sayError(stderr, err)
 			fmt.Fprintln(stderr, "flockdeck: pick another port with --addr, or leave --addr out to use a free one.")
 			return 1, nil
 		}

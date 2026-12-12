@@ -15,11 +15,11 @@ import (
 
 // ErrLinkInTerminal refuses to print a pairing link where a session could read
 // it.
-var ErrLinkInTerminal = errors.New("pairing links are not shown in IDE terminals; run this over SSH or in a console outside the IDE")
+var ErrLinkInTerminal = errors.New("pairing links are not shown in Flockdeck's terminals. Run this in a terminal outside Flockdeck or over SSH, or pair from Settings")
 
 // ErrCodeInTerminal refuses a join code there for the same reason: it puts a
 // desktop on the account.
-var ErrCodeInTerminal = errors.New("join codes are not shown in IDE terminals; run this over SSH or in a console outside the IDE")
+var ErrCodeInTerminal = errors.New("join codes are not shown in Flockdeck's terminals. Run this in a terminal outside Flockdeck or over SSH, or make one in Settings")
 
 // ControlPath is where the running host serves the remote commands.
 const ControlPath = "/api/remote/"

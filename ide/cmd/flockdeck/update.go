@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -13,24 +12,29 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/update"
 )
 
+const updateUsage = `usage: flockdeck update [--check] [--version <tag>]
+
+Installs the latest release of Flockdeck in place of this one. While
+Flockdeck is running, update it in Settings instead: it waits for your
+sessions.
+`
+
 // updateCommand is "flockdeck update", which the install scripts end with.
 func updateCommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("update", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	check := fs.Bool("check", false, "only say whether a later release exists")
-	tag := fs.String("version", "", "install this release instead of the latest")
+	fs := flags("update", updateUsage, stderr)
+	check := fs.Bool("check", false, "say whether there is a later release, and install nothing")
+	tag := fs.String("version", "", "install the release with this `tag`, such as v1.0.14, instead of the latest")
+	if help(args, stdout, fs, updateUsage) {
+		return exitOK
+	}
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(stderr, "flockdeck: update takes no argument %q\n", fs.Arg(0))
-		return 2
+		return usageError(stderr, "update", fmt.Sprintf("update takes no argument %q; to pick a release, use --version <tag>", fs.Arg(0)))
 	}
 	fail := func(err error) int {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	if !update.New(update.Options{Current: version}).Released() {
@@ -50,7 +54,7 @@ func updateCommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 		// updater, which waits for its sessions; this one would not.
 		release, err := state.LockHost(dir)
 		if errors.Is(err, state.ErrHostRunning) {
-			return fail(errors.New("Flockdeck is running. Update it in Settings, or quit it and run this again"))
+			return fail(errors.New("Flockdeck is running, so it cannot be replaced from here. Update it in Settings, or quit it and run this again"))
 		}
 		if err != nil {
 			return fail(err)
