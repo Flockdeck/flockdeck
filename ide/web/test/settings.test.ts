@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { General } from "../src/settings/General.tsx";
+import { Help } from "../src/settings/Help.tsx";
+import { ProjectSettings } from "../src/settings/ProjectSettings.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { turnOnAtComputer } from "../src/devices/model.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -213,12 +215,12 @@ test("a stored shortcut the browser or a terminal keeps is passed over for the d
   assert.equal(actionFor(minus, "other", false, { dock: "Mod+Minus" }), undefined);
 });
 
-test("Check this computer lists each check with what to do, and a watching device does not see it", async (t) => {
+test("Check this computer, in Help and logs, lists each check with what to do, and a watching device does not see it", async (t) => {
   const { host, app, done } = await fakeDesk();
   t.after(done);
-  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  const view = await mount(h(App.Provider, { value: app }, h(Help, null)));
   t.after(() => view.unmount());
-  const check = () => [...view.root.querySelectorAll("button")].find((b) => /^Check (this computer|again)$/.test(b.textContent!));
+  const check = () => [...view.root.querySelectorAll("button")].find((b) => /^Check( again)?$/.test(b.textContent!));
   await until(() => check() !== undefined);
   assert.equal(view.root.querySelector(".doctor"), null, "nothing is checked until asked");
 
@@ -237,10 +239,10 @@ test("Check this computer lists each check with what to do, and a watching devic
   const watcher = new Controller(createClient(host.connect));
   t.after(() => watcher.dispose());
   await settled();
-  const watched = await mount(h(App.Provider, { value: watcher }, h(General, null)));
+  const watched = await mount(h(App.Provider, { value: watcher }, h(Help, null)));
   t.after(() => watched.unmount());
   await settled();
-  assert.ok(!/This computer|Check this computer/.test(watched.root.textContent!));
+  assert.ok(!/Check this computer/.test(watched.root.textContent!));
 });
 
 test("Start Flockdeck when you sign in is on by default, and only the host's computer turns it on", async (t) => {
@@ -270,3 +272,25 @@ test("Start Flockdeck when you sign in is on by default, and only the host's com
   await until(() => host.autostart);
 });
 
+
+test("This project keeps the open project's model, helper question, format on save and Rerun on save on the host", async (t) => {
+  const { host, app, p, done } = await fakeDesk();
+  t.after(done);
+  app.store.set({ projects: host.projects, projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(ProjectSettings, null)));
+  t.after(() => view.unmount());
+  const toggle = (label: string) => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent?.includes(label))!;
+    l.querySelector("input")!.click();
+  };
+  await settled(() => toggle("Reformat files"));
+  await until(() => !!host.projects[0]!.formatOnSave);
+  await settled(() => toggle("Run the latest tests again"));
+  await until(() => !!host.projects[0]!.rerunOnSave);
+  assert.equal(app.project?.rerunOnSave, true);
+  await settled(() => toggle("Ask before a session starts a helper"));
+  await until(() => host.calls.some((c) => c.method === "team.setSpawnAsk" && c.params.ask === false));
+  app.store.set({ projectId: undefined });
+  await settled();
+  assert.match(view.root.textContent!, /Open a project to change its settings/);
+});

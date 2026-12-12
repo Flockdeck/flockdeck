@@ -6,6 +6,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { readAll } from "../net/transport.ts";
 import { Row } from "./Row.tsx";
 import { saveFile } from "./download.ts";
+import { CheckComputer } from "./Doctor.tsx";
 
 export const docs = "https://docs.flockdeck.ai";
 
@@ -74,6 +75,7 @@ export function Help() {
       ) : (
         <p class="muted">{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "The log is empty"}</p>
       )}
+      <CheckComputer />
       <p>
         <a href={docs + "/install"} target="_blank" rel="noreferrer">
           Install Flockdeck on another machine

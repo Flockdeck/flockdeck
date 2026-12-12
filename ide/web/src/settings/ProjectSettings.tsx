@@ -1,0 +1,42 @@
+// This project: what the host keeps for the open project, apart from the
+// settings of the window and the computer.
+import { Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import { modelOptions } from "../sessions/model.ts";
+
+export function ProjectSettings() {
+  const app = useApp();
+  useAppPick("projects", "projectId", "conn");
+  const project = app.project;
+  const saving = useAction();
+  if (!project) return <Placeholder>Open a project to change its settings.</Placeholder>;
+  const save = (call: () => Promise<unknown>) => void saving.run(call);
+  return (
+    <div class="settings-stack">
+      {app.whyReadOnly && <p class="muted">{app.whyReadOnly}.</p>}
+      <p class="muted">Kept for {project.name} on {app.machine}, for every device.</p>
+      <Select
+        label="Model for new sessions"
+        value={project.model ?? ""}
+        options={modelOptions(project.model)}
+        onInput={(model) => save(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: project.id, model })))}
+        disabled={app.readOnly}
+      />
+      <Switch
+        label="Ask before a session starts a helper"
+        checked={!project.spawnUnasked}
+        disabledReason={app.whyReadOnly}
+        onChange={(ask) => save(async () => app.replaceProject(await app.transport.call("team.setSpawnAsk", { projectId: project.id, ask })))}
+      />
+      <Switch
+        label="Reformat files with the language server when they are saved"
+        checked={!!project.formatOnSave}
+        disabledReason={app.whyReadOnly}
+        onChange={(on) => save(async () => app.replaceProject(await app.transport.call("projects.setFormatOnSave", { projectId: project.id, on })))}
+      />
+      <Switch label="Run the latest tests again when a file is saved" checked={!!project.rerunOnSave} disabledReason={app.whyReadOnly} onChange={(on) => void app.tests.setRerunOnSave(on)} />
+      {saving.error && <ErrorText>{saving.error}</ErrorText>}
+    </div>
+  );
+}
