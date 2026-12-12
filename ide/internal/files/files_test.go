@@ -949,3 +949,21 @@ func TestAPollDoesNotReportAProjectClosedMeanwhile(t *testing.T) {
 		t.Errorf("reported %v", got)
 	}
 }
+
+// What the watcher reports reaches those it was asked to tell too, such as
+// the language servers, after the clients.
+func TestTheWatcherTellsItsOtherListeners(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.go", "a")
+	var order []string
+	w := NewWatcher(func(e proto.FilesChanged) { order = append(order, "clients "+strings.Join(e.Paths, ",")) })
+	w.Also(func(e proto.FilesChanged) { order = append(order, "servers "+strings.Join(e.Paths, ",")) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Poll()
+	put(t, dir, "a.go", "changed")
+	w.Poll()
+	if want := []string{"clients a.go", "servers a.go"}; !slices.Equal(order, want) {
+		t.Fatalf("told %v, want %v", order, want)
+	}
+}
