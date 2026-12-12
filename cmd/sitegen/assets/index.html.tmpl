@@ -155,7 +155,9 @@
       <span class="g">files · editor · terminal</span>
       <h3>An editor beside the sessions</h3>
       <p>A file tree, an editor with syntax colours and marks on changed lines,
-         and a terminal at the bottom. Open files and sessions side by side.</p>
+         and a terminal at the bottom. Open files and sessions side by side,
+         and keep notes and snippets in scratch files that stay out of the
+         project and git.</p>
     </div>
     <div class="card">
       <span class="g">language servers</span>
@@ -169,15 +171,18 @@
       <span class="g"><span aria-hidden="true">▲</span> waiting</span>
       <h3>Know who needs you</h3>
       <p>Each session shows whether it is working, waiting or finished, and what
-         it is waiting for. One keystroke jumps to the next one that needs you,
-         and you can turn on browser notifications.</p>
+         it is waiting for. One keystroke jumps to the next one that needs you.
+         The desktop app keeps to the tray when you close its window, shows a
+         system notification when a session waits, and counts the sessions
+         that need you on the taskbar or the dock.</p>
     </div>
     <div class="card">
       <span class="g">review · commit · push</span>
       <h3>Review and ship</h3>
       <p>See each changed file side by side with the last commit, tick the ones
-         you want, commit, and fetch, pull or push. Branches, stash, rebase, the
-         git log, blame and local history are in the same window.</p>
+         you want, commit, and fetch, pull or push. Shelve changes, or single
+         hunks, to bring back later. Branches, stash, rebase, the git log, blame
+         and local history are in the same window.</p>
     </div>
     <div class="card">
       <span class="g">review · merge</span>
@@ -191,15 +196,18 @@
       <span class="g">run · test · debug</span>
       <h3>Tests and a debugger</h3>
       <p>Run configurations for each project, a test runner for
-         <code>go test</code>, <code>node --test</code> and vitest with
-         coverage, and a debugger for Go through Delve.</p>
+         <code>go test</code>, <code>node --test</code>, vitest and pytest,
+         with coverage for Go and vitest, and a debugger for Go through Delve
+         and for Node.js and TypeScript through js-debug.</p>
     </div>
     <div class="card">
       <span class="g">roles · helpers</span>
       <h3>Sessions that start helpers</h3>
       <p>A session whose role allows it can hand work to helper sessions, in
-         worktrees of their own if it asks, and get their answers back. The Team
-         view shows who started whom.</p>
+         worktrees of their own if it asks, and get their answers back. In a
+         folder of several repositories, a helper can work on one branch in
+         each, and you review and merge each branch on its own. The Team view
+         shows who started whom and what each is doing.</p>
     </div>
     <div class="card">
       <span class="g">usage · limits</span>
@@ -215,6 +223,14 @@
          restart, the sessions and helpers that were running start again in
          their conversations, and you can resume earlier Claude Code
          conversations for the project.</p>
+    </div>
+    <div class="card">
+      <span class="g">doctor</span>
+      <h3>Check the computer</h3>
+      <p><code>flockdeck doctor</code>, or Check this computer in Settings,
+         checks Claude Code, git, the host, the data folder, start at sign-in
+         and each project's repositories and language servers, and says what
+         to do about anything that needs fixing.</p>
     </div>
     <div class="card">
       <span class="g">self-hosted · remote</span>
@@ -374,7 +390,7 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
   </div>
   <p class="aside">Each archive holds two programs: <code>flockdeck</code>,
      which runs Flockdeck and serves its page, and <code>flockdeck-app</code>,
-     a desktop window onto it. On macOS both are inside
+     the desktop app, a window onto it. On macOS both are inside
      <code>Flockdeck.app</code>: move it to Applications and open it. Elsewhere,
      unpack them and run <code>flockdeck</code>. The first time you open a copy
      downloaded in a browser, macOS or Windows stops it. On macOS, open System
@@ -389,7 +405,7 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      prompt, and adds a Start menu entry. On Linux, the <code>.deb</code>
      (Debian, Ubuntu) and <code>.rpm</code> (Fedora, RHEL) install
      <code>flockdeck-ide</code>: both programs, a systemd user unit and an
-     app-menu entry. The window needs the GTK 4 and WebKitGTK 6.0 libraries,
+     app-menu entry. The desktop app needs the GTK 4 and WebKitGTK 6.0 libraries,
      which the packages recommend; the host does not. For example,
      <code>sudo apt install ./flockdeck_linux_amd64.deb</code>
      or <code>sudo dnf install ./flockdeck_linux_amd64.rpm</code>
@@ -407,9 +423,10 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
   {{- end}}
   <p>The install script checks its download against a checksum written into
      the script. It installs both programs to <code>~/.local/bin</code> on
-     macOS and Linux, and to
-     <code>%LOCALAPPDATA%\Programs\flockdeck</code> on Windows, where it also
-     adds a Start menu shortcut. If a newer release is out, the installed copy
+     Linux, and to <code>%LOCALAPPDATA%\Programs\flockdeck</code> on Windows,
+     where it also adds a Start menu shortcut. On macOS it puts
+     <code>Flockdeck.app</code> in <code>~/Applications</code> and links
+     <code>~/.local/bin/flockdeck</code> to the host inside it. If a newer release is out, the installed copy
      then updates itself to it, checked against the release signature. It
      needs no admin rights. To pick a release or a directory, set
      <code>FLOCKDECK_VERSION</code> or <code>FLOCKDECK_INSTALL_DIR</code>
@@ -420,8 +437,8 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      <a href="install.ps1">install.ps1</a></p>
   <p>Or build from source, with Go and Node 24:</p>
   <pre><code>make build      <span class="c"># the host, with the page built into it</span>
-make app        <span class="c"># the desktop window</span></code></pre>
-  <p>Start it with <code>flockdeck</code>, which opens the window or your
+make app        <span class="c"># the desktop app</span></code></pre>
+  <p>Start it with <code>flockdeck</code>, which opens the desktop app or your
      browser. Claude Code uses the sign-in it already has.</p>
   <p class="aside">Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
      before you start, and

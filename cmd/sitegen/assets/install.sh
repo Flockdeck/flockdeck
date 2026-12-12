@@ -314,7 +314,7 @@ main() {
 	got=$(sha256 "$tmp/$archive")
 	[ "$got" = "$want" ] || die "$archive does not match its published checksum; nothing was installed"
 
-	# A macOS release from v1.0.13 holds Flockdeck.app; one before it, and
+	# A macOS release from v1.0.14 holds Flockdeck.app; one before it, and
 	# every other system's, holds the programs at the top.
 	bundle=
 	if [ "$os" = darwin ] && tar -xzf "$tmp/$archive" -C "$tmp" Flockdeck.app 2>/dev/null &&
