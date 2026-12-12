@@ -97,3 +97,19 @@ test("a summary of a session in another project reads again when that project's 
   host.emit("vcs.changed", { projectId: other.id, checkout: "/work/grove" });
   await until(() => reads() === 2);
 });
+
+test("a session on its own worktree has Review its branch and Merge its branch in its menu; one in the project folder has neither", { timeout: 20000 }, async (t) => {
+  const { host, p, s } = setup();
+  const shared = host.addSession(p.id, "Docs", { checkout: "/work/orchard" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects && (app.state.sessions?.length ?? 0) === 2);
+  const menuOf = (id: string) => sessionMenu(app, app.state.sessions!.find((x) => x.id === id)!);
+  const labels = (id: string) => menuOf(id).map((m) => m.label);
+  assert.ok(!labels(shared.id).includes("Review its branch") && !labels(shared.id).includes("Merge its branch..."));
+  await settled(() => menuOf(s.id).find((m) => m.label === "Merge its branch...")!.run());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "merge" && x.checkout === checkout)));
+  await settled(() => menuOf(s.id).find((m) => m.label === "Review its branch")!.run());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "review" && x.checkout === checkout)));
+  assert.equal(app.state.checkout, checkout);
+});

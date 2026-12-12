@@ -261,3 +261,17 @@ test("Queue prompt... in the session menu, and so in Search, opens the form in t
   assert.equal(view.root.querySelector(".queue-form"), null);
   assert.equal(app.state.queueing, undefined);
 });
+
+test("an empty Sessions list says what a session is and how to start one, as the phone's does", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".empty"));
+  assert.equal(view.root.querySelector(".empty b")?.textContent, "No sessions yet");
+  assert.match(view.root.querySelector(".empty")!.textContent!, /A session is Claude Code working in a project\. Start one with New session/);
+  assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "New session"));
+});

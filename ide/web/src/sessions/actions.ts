@@ -7,6 +7,8 @@ import { readAll, writeAll } from "../net/transport.ts";
 import { saveToBrowser } from "../files/download.ts";
 import { endable, imageError, imageTypes, termSize } from "./model.ts";
 import { nameList, plural } from "../app/text.ts";
+import { sameCheckout } from "../repos/repos.ts";
+import { isScratch } from "../scratch/model.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -171,6 +173,12 @@ function pickImage(app: Controller, s: Session): void {
   input.click();
 }
 
+/** Whether s works in a worktree of its own, whose branch can be reviewed and merged. */
+export function onOwnBranch(app: Pick<Controller, "state">, s: Pick<Session, "projectId" | "checkout">): boolean {
+  const root = app.state.projects?.find((p) => p.id === s.projectId)?.root ?? "";
+  return !!s.checkout && !isScratch(s.checkout) && !sameCheckout(s.checkout, "", root);
+}
+
 export function sessionMenu(app: Controller, s: Session): MenuItem[] {
   const disabled = app.readOnly;
   const exited = s.state === "exited";
@@ -181,6 +189,13 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled, owner: true },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "What it did on its branch", run: () => app.open({ kind: "branchSummary", sessionId: s.id }) },
+    // The last steps for work on its own branch, without the summary in between.
+    ...(onOwnBranch(app, s)
+      ? [
+          { label: "Review its branch", run: () => app.toSessionFolder(s, () => app.showReview(s.checkout)), owner: true },
+          { label: "Merge its branch...", run: () => app.toSessionFolder(s, () => app.open({ kind: "merge", checkout: s.checkout })), owner: true },
+        ]
+      : []),
     // Opens the form in the session's header, which a queued prompt is typed in.
     { label: "Queue prompt...", run: () => (app.openSession(s.id), app.store.set({ queueing: s.id })), disabled, owner: true },
     { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
