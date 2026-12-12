@@ -15,10 +15,12 @@ import { OwnerButton } from "../../app/owner.tsx";
 // The views the file's head opens, in the order of its buttons.
 const looks: HistoryView["kind"][] = ["history", "gitLog", "compareRef"];
 
-export function File(p: { path: string; line?: number | undefined; onOpenFile: (path: string) => void }) {
+export function File(p: { path: string; checkout?: string | undefined; line?: number | undefined; onOpenFile: (path: string) => void }) {
   const app = useApp();
   const { conn, projectId } = useAppPick("conn", "projectId");
-  const ref = app.fileRef({ path: p.path, checkout: "" });
+  // The project folder's, unless opened from a session's terminal in its worktree.
+  const checkout = p.checkout ?? "";
+  const ref = app.fileRef({ path: p.path, checkout });
   const key = fileKey(ref);
   const buffer = useHeld(key);
   const [comparing, setComparing] = useState(false);
@@ -52,13 +54,13 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   }
   const heads = (
     <div class="phone-file-head" ref={head}>
-      <Button small onClick={() => look({ kind: "history", path: p.path, checkout: "" })}>
+      <Button small onClick={() => look({ kind: "history", path: p.path, checkout })}>
         Local history
       </Button>
-      <Button small onClick={() => look({ kind: "gitLog", path: p.path, checkout: "" })}>
+      <Button small onClick={() => look({ kind: "gitLog", path: p.path, checkout })}>
         Git history
       </Button>
-      <Button small onClick={() => look({ kind: "compareRef", path: p.path, checkout: "" })}>
+      <Button small onClick={() => look({ kind: "compareRef", path: p.path, checkout })}>
         Compare with branch...
       </Button>
     </div>
@@ -68,7 +70,7 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is {MaxFileSize >> 20} MB.</Placeholder>;
   if (buffer.status === "error") return <Banner tone="error" title="Cannot open file">{buffer.error}</Banner>;
 
-  const tab = { path: p.path, checkout: "" };
+  const tab = { path: p.path, checkout };
   const compare = comparing && buffer.disk !== undefined;
   return (
     <div class="phone-file">

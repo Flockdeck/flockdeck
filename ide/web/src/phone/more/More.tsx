@@ -7,7 +7,7 @@ import "../../devices/devices.css";
 import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
 import { deviceName } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
-import { NotificationSettings } from "../../notify/Notifications.tsx";
+import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
 import { StateDot } from "../../app/bits.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
 import "./more.css";
@@ -64,6 +64,11 @@ export function More() {
           <Button onClick={() => setAsked({ kind: "link" })}>Pair a device</Button>
         </div>
       )}
+
+      <h2 class="phone-section">Notices</h2>
+      <div class="more-settings">
+        <RecentNotices />
+      </div>
 
       <h2 class="phone-section">Settings</h2>
       <div class="more-settings">

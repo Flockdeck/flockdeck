@@ -84,9 +84,12 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   useEffect(() => {
     app.onNotificationClick = openSession;
     app.showing = () => (shownId.current ? [shownId.current] : []);
+    // A file a terminal's link names opens on the Files tab, in its checkout.
+    app.onOpenFile = (f) => nav.set({ tab: "files", screen: { kind: "file", path: f.path, line: f.line, checkout: f.checkout } });
     return () => {
       app.onNotificationClick = undefined;
       app.showing = undefined;
+      app.onOpenFile = undefined;
     };
   }, []);
   // A push notification tapped: acted on once the sessions are known.
@@ -166,7 +169,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
         query={query}
         onQuery={(q) => (setQuery(q), file && nav.set({ screen: undefined }))}
         onOpen={openFile}
-        file={file && <File key={file.path} path={file.path} line={file.line} onOpenFile={openFile} />}
+        file={file && <File key={`${file.checkout ?? ""}\n${file.path}`} path={file.path} checkout={file.checkout} line={file.line} onOpenFile={openFile} />}
       />
     );
   else if (branchOf)

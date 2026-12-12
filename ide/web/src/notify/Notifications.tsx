@@ -45,7 +45,7 @@ export function NotificationSettings() {
 }
 
 /** The notices this window has shown, newest first. One about a session opens it. */
-export function RecentNotices({ onOpen }: { onOpen: () => void }) {
+export function RecentNotices({ onOpen = () => {} }: { onOpen?: () => void }) {
   const app = useApp();
   const { notices, sessions = [] } = useAppPick("notices", "sessions");
   return (
@@ -61,7 +61,7 @@ export function RecentNotices({ onOpen }: { onOpen: () => void }) {
               <li key={i}>
                 <span class="muted">{clock(n.at)}</span>{" "}
                 {there ? (
-                  <Button small variant="link" onClick={() => (onOpen(), app.openSession(n.sessionId!))}>
+                  <Button small variant="link" onClick={() => (onOpen(), app.showSession(n.sessionId!))}>
                     {n.text}
                   </Button>
                 ) : (
