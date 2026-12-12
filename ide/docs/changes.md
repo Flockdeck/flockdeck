@@ -30,6 +30,15 @@ Team and helpers:
   picked, with what it returned.
 - A node in Team has its session's menu on right-click: Rename, Session
   info, Review its branch, Merge its branch and the rest.
+- In the dialog that asks to start a helper, Esc and the new Later button
+  leave it waiting in Team. A helper is only refused with Refuse.
+- With two or more helpers waiting, the dialog and Team have Start all and
+  Refuse all, which list the helpers and ask once before answering them.
+- Send to the manager now, beside answers waiting to be read, gives the
+  session its helpers' answers as soon as it waits at its prompt, rather
+  than at its next turn.
+- Team has Next finished, which opens the review of each finished
+  helper's branch in turn and says which of them is under review.
 
 Editor and changes:
 

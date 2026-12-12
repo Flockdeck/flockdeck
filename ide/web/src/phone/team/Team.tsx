@@ -8,7 +8,7 @@ import { dot } from "../../sessions/model.ts";
 import { nodeLine, tree, worktreeName, type Node } from "../../team/model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { Results } from "../../team/TeamTab.tsx";
-import { AskRow } from "../../team/SpawnAsk.tsx";
+import { AnswerAll, AskRow } from "../../team/SpawnAsk.tsx";
 
 export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void; onBack: () => void }) {
   const app = useApp();
@@ -68,6 +68,11 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
   };
   return (
     <>
+      {(team?.pending.length ?? 0) > 1 && (
+        <div class="phone-page phone-actions">
+          <AnswerAll asks={team!.pending} />
+        </div>
+      )}
       {team?.pending.map((a) => <AskRow key={a.id} ask={a} class="phone-page" />)}
       {groups.length === 0 && <p class="muted phone-page">No helpers yet</p>}
       {groups.map((g) => (

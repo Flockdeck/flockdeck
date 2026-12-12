@@ -7,13 +7,13 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { StateDot, useMenu } from "../app/bits.tsx";
-import { sessionMenu } from "../sessions/actions.ts";
+import { queuePrompt, sessionMenu } from "../sessions/actions.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
-import { AskRow } from "./SpawnAsk.tsx";
-import { nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
+import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
+import { finishedBranches, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
@@ -40,9 +40,11 @@ export function Results({ node, actions }: { node: Node; actions?: (sessionId: s
     { skip: app.watchOnly },
   ).value;
   if (app.watchOnly || !results?.length) return null;
+  const unread = results.filter((r) => !r.readByParent).length;
   return (
     <>
       <b>Returned to {node.name}</b>
+      {unread > 0 && <SendNow node={node} unread={unread} />}
       {results.map((r) => (
         <div class="team-result" key={r.sessionId}>
           <div class="muted">
@@ -53,6 +55,68 @@ export function Results({ node, actions }: { node: Node; actions?: (sessionId: s
         </div>
       ))}
     </>
+  );
+}
+
+/**
+ * The finished helpers' branches, reviewed one after another: Next finished
+ * opens the review of the next, and says which of them it is.
+ */
+function NextFinished({ nodes, onPick }: { nodes: readonly Node[]; onPick: (id: string) => void }) {
+  const app = useApp();
+  const { reviewCheckout } = useAppPick("reviewCheckout");
+  const list = finishedBranches(nodes);
+  if (list.length === 0) return null;
+  const at = list.findIndex((b) => b.checkout === reviewCheckout);
+  const next = nextFinished(list, reviewCheckout)!;
+  return (
+    <div class="actions team-next">
+      <span class="muted grow" aria-live="polite">
+        {at >= 0 ? `Reviewing ${at + 1} of ${list.length} finished: ${list[at]!.label}` : plural(list.length, "finished branch", "finished branches") + " to review"}
+      </span>
+      <Button
+        small
+        hint={`Review ${next.label}`}
+        disabledReason={at >= 0 && list.length === 1 ? "It is the only finished branch" : undefined}
+        onClick={() => {
+          onPick(next.id);
+          app.showReview(next.checkout);
+        }}
+      >
+        {at >= 0 ? "Next finished" : "Review finished"}
+      </Button>
+    </div>
+  );
+}
+
+/** What a session is asked to send it the answers its helpers left: the host adds them to the turn. */
+export const readAnswersPrompt = "Read what your helpers returned, then carry on.";
+
+/**
+ * Sends a session the answers waiting for it now, rather than at its next
+ * turn: the host types a prompt once it waits at its prompt, and adds the
+ * answers to that turn, as it does to every turn.
+ */
+function SendNow({ node, unread }: { node: Node; unread: number }) {
+  const app = useApp();
+  const s = useSelect(app.store, (st) => st.sessions?.find((x) => x.id === node.id));
+  const action = useAction();
+  const why =
+    action.busy ? "Sending..."
+    : !s || s.state === "exited" ? `${node.name} is not running`
+    : s.queued ? `${node.name} has a prompt queued, and gets the answers with it`
+    : undefined;
+  const send = () =>
+    void action.run(async () => {
+      if (!s || !(await queuePrompt(app, s, readAnswersPrompt))) return;
+      app.say(`${s.name} gets ${unread === 1 ? "the answer" : `the ${unread} answers`} as soon as it waits at its prompt.`);
+    });
+  return (
+    <div class="actions">
+      <OwnerButton small disabledReason={why} hint={`Ask ${node.name} to read ${unread === 1 ? "it" : "them"} now, not at its next turn`} onClick={send}>
+        Send to {node.name} now
+      </OwnerButton>
+    </div>
   );
 }
 
@@ -276,9 +340,15 @@ export function TeamTab() {
     <div class="team">
       {nodeMenu.node}
       <div class="page team-graph">
+        {(team?.pending.length ?? 0) > 1 && (
+          <div class="actions">
+            <AnswerAll asks={team!.pending} />
+          </div>
+        )}
         {team?.pending.map((a) => <AskRow key={a.id} ask={a} />)}
         {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
         {summary && <p class="muted team-summary">{summary}</p>}
+        <NextFinished nodes={nodes} onPick={setPicked} />
         <div ref={graph} onKeyDown={arrows}>
           {teamRows(nodes, open).map((r) => {
             const depth = "fold" in r ? r.fold.depth : r.node.depth;
