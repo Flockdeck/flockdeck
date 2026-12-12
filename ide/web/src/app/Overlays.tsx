@@ -1,15 +1,10 @@
 // Dialogs, the notification and the disconnected dialog.
-import { Fragment } from "preact";
-import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useNewAddress } from "./newAddress.tsx";
 import { Button, Checkbox, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
 import { useAction } from "./action.ts";
-import { BreakpointDialog } from "../debug/BreakpointDialog.tsx";
-import { diffKeys } from "../review/keys.ts";
-import { debugSteps } from "../debug/debug.ts";
 import { copy } from "./bits.tsx";
-import { isMac, useApp, useAppPick } from "./ctx.ts";
+import { useApp, useAppPick } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
@@ -18,8 +13,7 @@ import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural, visible } from "./text.ts";
-import { BranchesDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
-import { EditsPreview } from "../editor/lsp/Preview.tsx";
+import { BranchesDialog, BreakpointDialog, EditsPreview, HelpDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
 import { OwnerButton } from "./owner.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
@@ -163,23 +157,9 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
   );
 }
 
-const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
-  ["Shift twice", "Files, sessions and actions"],
-  ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed, mac), mac), x.label]),
-  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, start from New session, or merge from Confirm merge"],
-  ["Alt+click", "Add a caret, in the editor"],
-  ["Alt+Shift+drag", "Select a column, in the editor"],
-  ...editorKeyList.map((k): [string, string] => [comboLabel(editorKeyOf(k, mac), mac), `${k.label}, in the editor`]),
-  ["F6 / Shift+F6", "Next or previous part of the window"],
-  ...(mac ? [] : ([["Ctrl+Shift+C / Ctrl+Shift+V", "Copy or paste, in a terminal"]] as [string, string][])),
-  [mac ? "Cmd+wheel" : "Ctrl+wheel", "Bigger or smaller text, in a terminal"],
-  ...diffKeys(mac),
-  ...debugSteps.map((s): [string, string] => [s.key, `${s.text}, while the debugger is paused`]),
-];
-
 export function Dialogs() {
   const app = useApp();
-  const { dialog: d, settings } = useAppPick("dialog", "settings");
+  const { dialog: d } = useAppPick("dialog");
   if (!d) return null;
   const close = () => app.closeDialog(d);
   if (d.kind === "confirm") return <Confirm d={d} close={close} />;
@@ -195,24 +175,7 @@ export function Dialogs() {
   if (d.kind === "edits") return <EditsPreview d={d} close={close} />;
   if (d.kind === "breakpoint") return <BreakpointDialog d={d} close={close} />;
   if (d.kind === "newScratch") return <NewScratchDialog close={close} />;
-  return (
-    <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
-      <Button variant="link" onClick={() => (close(), void app.signIn())}>
-        Sign in to Claude
-      </Button>
-      <Button variant="link" onClick={() => (close(), app.openSettings("help"))}>
-        Help and logs
-      </Button>
-      <dl class="facts">
-        {shortcuts(changedOn(settings), isMac()).map(([k, v]) => (
-          <Fragment key={k + v}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </Fragment>
-        ))}
-      </dl>
-    </Dialog>
-  );
+  return <HelpDialog close={close} />;
 }
 
 export function Disconnected() {

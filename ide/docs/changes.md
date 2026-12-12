@@ -529,6 +529,12 @@ Look and feel:
 - On a touch screen, the links under a code hint are 44 px tall, as other
   links are.
 
+Loading:
+
+- The window shows sooner. The debugger, Tests, Review, Structure, Team,
+  Devices and the keyboard shortcuts list load the first time they open,
+  and find in a terminal loads the first time it is used.
+
 ## v1.0.13 (12 December 2026)
 
 Sessions:

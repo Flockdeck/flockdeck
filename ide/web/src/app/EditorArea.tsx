@@ -17,10 +17,8 @@ import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
-import { TeamTab } from "../team/TeamTab.tsx";
 // Review is also a tool window, so its code is there from the start.
-import { BranchDiff, MergeTab } from "../review/Review.tsx";
-import { CommitTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, StashesTab } from "./views.ts";
+import { BranchDiff, CommitTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
 import { WhatsNewView } from "../whatsnew/WhatsNew.tsx";

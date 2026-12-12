@@ -1,9 +1,8 @@
 // The sections of the settings tab. A section is one entry here, and its page
-// loads the first time it opens. Notifications and Devices are also in the
-// status bar, so their code is there from the start.
+// loads the first time it opens. Notifications is also in the status bar, so
+// its code is there from the start.
 import type { ComponentType } from "preact";
 import { lazy } from "../app/lazy.tsx";
-import { DevicesPage } from "../devices/Devices.tsx";
 import { NotificationSettings } from "../notify/Notifications.tsx";
 
 /**
@@ -52,7 +51,7 @@ export const pages: { id: string; label: string; page: ComponentType; keptBy: "h
     keptBy: "host",
     settings: ["Remote access", "Join code from another desktop", "Invite", "Account", "Plan", "Billing", "Desktops", "Join code for another desktop", "Delete account", "Relay"],
   },
-  { id: "devices", label: "Devices", page: DevicesPage, keptBy: "host", settings: ["Devices", "Pair a device", "Make Owner", "Make Watch", "Revoke", "Allow pairing by email"] },
+  { id: "devices", label: "Devices", page: lazy(() => import("../devices/Devices.tsx").then((m) => m.DevicesPage)), keptBy: "host", settings: ["Devices", "Pair a device", "Make Owner", "Make Watch", "Revoke", "Allow pairing by email"] },
   { id: "audit", label: "Audit log", page: lazy(() => import("./AuditLog.tsx").then((m) => m.AuditLog)), keptBy: "host", settings: ["Audit log"] },
   {
     id: "updates",

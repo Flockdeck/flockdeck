@@ -4,7 +4,7 @@
 import { Terminal as Xterm } from "@xterm/xterm";
 import { terminalTheme } from "./theme.ts";
 import { FitAddon } from "@xterm/addon-fit";
-import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
+import type { ISearchOptions, SearchAddon } from "@xterm/addon-search";
 import { actionFor } from "../app/shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
 import { isMac, onConnection } from "../app/ctx.ts";
@@ -60,9 +60,17 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   const touch = watchTouch(element, term);
   cleanPastes(element, term);
   const fit = new FitAddon();
-  const search = new SearchAddon();
   term.loadAddon(fit);
-  term.loadAddon(search);
+  // Find in a terminal loads its addon the first time it is used.
+  const matchListeners = new Set<(index: number, count: number) => void>();
+  let searching: Promise<SearchAddon> | undefined;
+  const searchAddon = () =>
+    (searching ??= import("@xterm/addon-search").then(({ SearchAddon }) => {
+      const search = new SearchAddon();
+      term.loadAddon(search);
+      search.onDidChangeResults((r) => matchListeners.forEach((l) => l(r.resultIndex, r.resultCount)));
+      return search;
+    }));
   // Disposed with the terminal.
   const clicks = linkClicks(isMac());
   term.options.linkHandler = watchLinks(term, clicks).handler;
@@ -320,13 +328,16 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     },
     find(query, back) {
       const found = { decorations: decorations(token) };
-      if (back) search.findPrevious(query, found);
-      else search.findNext(query, found);
+      void searchAddon().then((search) => {
+        if (disposed) return;
+        if (back) search.findPrevious(query, found);
+        else search.findNext(query, found);
+      });
     },
     selectByTouch: (on) => touch.select(on),
     onMatches(listener) {
-      const d = search.onDidChangeResults((r) => listener(r.resultIndex, r.resultCount));
-      return () => d.dispose();
+      matchListeners.add(listener);
+      return () => void matchListeners.delete(listener);
     },
     onError(listener) {
       errors.add(listener);

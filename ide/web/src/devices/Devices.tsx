@@ -10,7 +10,7 @@ import { Banner, Button, Dialog, Input, Placeholder, ErrorText, Switch } from ".
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { cascade, compareThenOwner, deviceName, dismiss, emailPairingText, noticeText, ownerAtComputer, ownerOnly, turnOnAtComputer, unseen, who } from "./model.ts";
+import { cascade, compareThenOwner, deviceName, emailPairingText, ownerAtComputer, ownerOnly, turnOnAtComputer, who } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 
 export type Asked =
@@ -335,41 +335,5 @@ function EmailPairing({ on, owner, onChanged }: { on: boolean; owner: boolean; o
       <span class="muted">{emailPairingText(on, app.machine)}</span>
       {saving.error && <ErrorText>{saving.error}</ErrorText>}
     </div>
-  );
-}
-
-/** The notices of ide/docs/channel.md section 6.5, and the way to the list. */
-export function DevicesButton() {
-  const app = useApp();
-  const [open, setOpen] = useState(false);
-  // A host without remote has no list, so a failed read shows nothing.
-  const read = useLoad(
-    () => app.transport.call("devices.list", {}).then((r) => ({ all: unseen(r.notices ?? [], app.storage), devices: r.devices ?? [] })),
-    [],
-    { follow: (again) => [app.transport.on("device.changed", again)] },
-  );
-  const notices = read.value ?? { all: [], devices: [] };
-  const first = notices.all[0];
-  return (
-    <>
-      {first && (
-        <span class="status-item is-waiting" role="status">
-          {noticeText(first, notices.devices)}{" "}
-          <Button
-            variant="link"
-            onClick={() => {
-              dismiss(first.id, app.storage);
-              read.set({ ...notices, all: notices.all.slice(1) });
-            }}
-          >
-            Dismiss
-          </Button>
-        </span>
-      )}
-      <button type="button" class="status-item" onClick={() => setOpen(true)}>
-        Devices
-      </button>
-      {open && <Devices onClose={() => setOpen(false)} />}
-    </>
   );
 }

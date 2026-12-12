@@ -28,3 +28,16 @@ export const RunsTab = lazy(() => import("../runs/RunsTab.tsx").then((m) => m.Ru
 export const ReplaceTab = lazy(() => import("../search/Replace.tsx").then((m) => m.ReplaceTab));
 export const SettingsTab = lazy(() => import("../settings/Settings.tsx").then((m) => m.SettingsTab));
 export const LogTab = lazy(() => import("../settings/Help.tsx").then((m) => m.LogTab));
+// Tool windows and tabs that most windows never open, or not at first.
+export const DebugDock = lazy(() => import("../debug/DebugDock.tsx").then((m) => m.DebugDock));
+export const TestsDock = lazy(() => import("../testing/TestsDock.tsx").then((m) => m.TestsDock));
+export const ReviewTool = lazy(() => import("../review/Review.tsx").then((m) => m.ReviewTool));
+export const BranchDiff = lazy(() => import("../review/Review.tsx").then((m) => m.BranchDiff));
+export const MergeTab = lazy(() => import("../review/Review.tsx").then((m) => m.MergeTab));
+export const StructureTool = lazy(() => import("../structure/Structure.tsx").then((m) => m.StructureTool));
+export const TeamTool = lazy(() => import("../team/TeamTab.tsx").then((m) => m.TeamTool));
+export const TeamTab = lazy(() => import("../team/TeamTab.tsx").then((m) => m.TeamTab));
+// Dialogs only the desktop opens.
+export const BreakpointDialog = lazy(() => import("../debug/BreakpointDialog.tsx").then((m) => m.BreakpointDialog));
+export const EditsPreview = lazy(() => import("../editor/lsp/Preview.tsx").then((m) => m.EditsPreview));
+export const HelpDialog = lazy(() => import("./HelpDialog.tsx").then((m) => m.HelpDialog));
