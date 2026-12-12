@@ -2,7 +2,7 @@
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { EditorState, type Extension } from "@codemirror/state";
+import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
 import { codeFolding, foldable, foldedRanges } from "@codemirror/language";
 import { javascript } from "@codemirror/lang-javascript";
 import { indentUnit } from "@codemirror/language";
@@ -11,7 +11,8 @@ import { serverFolding } from "../src/editor/lsp/folds.ts";
 import { intelligence, type Intelligence } from "../src/editor/lsp/extension.ts";
 import type { LSPFold, LSPPosition, LSPRange, LSPTextEdit } from "../../proto/ts/proto.ts";
 import { EditorView } from "@codemirror/view";
-import { addsCaret, carets, selectsColumn } from "../src/editor/carets.ts";
+import { addsCaret, carets, selectedOf, selectsColumn } from "../src/editor/carets.ts";
+import { selectedText } from "../src/app/StatusBar.tsx";
 import { editorCommands } from "../src/editor/CodeEditor.tsx";
 import { editorKeys } from "../src/editor/keys.ts";
 import { growing } from "../src/editor/grow.ts";
@@ -74,6 +75,18 @@ test("Alt+click adds a caret and Ctrl+click does not; Alt+Shift+drag and a middl
   assert.equal(selectsColumn(mouse({ altKey: true, shiftKey: true })), true);
   assert.equal(selectsColumn(mouse({ button: 1 })), true);
   assert.equal(selectsColumn(mouse({ altKey: true })), false, "an Alt drag selects a column instead of adding carets");
+});
+
+test("the status bar gives a selection's size: its characters, its lines, and its carets when there are more than one", () => {
+  const doc = "one\ntwo\nthree";
+  const at = (...ranges: [number, number][]) =>
+    selectedOf(EditorState.create({ doc, extensions: carets, selection: EditorSelection.create(ranges.map(([a, h]) => EditorSelection.range(a, h))) }));
+  assert.equal(at([2, 2]), undefined, "a single caret shows nothing more");
+  assert.deepEqual(at([0, 6]), { chars: 6, lines: 2, carets: 1 });
+  assert.equal(selectedText(at([0, 6])!), "6 chars, 2 lines");
+  assert.equal(selectedText(at([0, 2])!), "2 chars");
+  assert.equal(selectedText(at([0, 0], [4, 4], [8, 8])!), "3 carets");
+  assert.equal(selectedText(at([0, 3], [4, 7])!), "2 carets, 6 chars");
 });
 
 const folded = (view: EditorView) => {

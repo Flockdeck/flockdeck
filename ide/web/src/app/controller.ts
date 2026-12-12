@@ -89,6 +89,15 @@ export type DialogSpec =
 export interface Cursor {
   line: number;
   col: number;
+  /** What is selected, when more than a caret is. */
+  selected?: Selected;
+}
+
+/** The size of a selection: its characters, the lines it touches, and its carets. */
+export interface Selected {
+  chars: number;
+  lines: number;
+  carets: number;
 }
 
 export interface State {

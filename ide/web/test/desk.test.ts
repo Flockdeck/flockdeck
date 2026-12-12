@@ -121,6 +121,8 @@ test("Go to line, from Search or the caret in the status bar, opens Search ready
   assert.ok(caret, "a 1280 px window shows where the caret is");
   await settled(() => caret.click());
   assert.equal(app.state.command?.query, ":");
+  await settled(() => app.store.set({ cursor: { line: 2, col: 1, selected: { chars: 12, lines: 2, carets: 1 } } }));
+  assert.ok([...bar.root.querySelectorAll("button")].some((b) => b.textContent === "Ln 2, Col 1 (12 chars, 2 lines)"), "a selection's size shows beside the caret");
 
   // From an action, Search opens again with the line query in place of what was typed.
   app.store.set({ command: { chip: "Actions" } });

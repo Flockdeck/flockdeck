@@ -8,13 +8,24 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
-import { findQuery } from "../src/search/search.ts";
+import { findQuery, hitMatch } from "../src/search/search.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
+
+test("a hit marks the match the host found: at its column, or the first when the line was cut", () => {
+  const q = { query: "ab", caseSensitive: false, regex: false, wholeWord: false };
+  assert.deepEqual(hitMatch("ab xab AB", 5, q), [4, 6]);
+  assert.deepEqual(hitMatch("ab xab AB", 99, q), [0, 2], "an excerpt of a long line starts elsewhere");
+  assert.deepEqual(hitMatch("ab xab AB", 1, { ...q, caseSensitive: true, query: "AB" }), [7, 9]);
+  assert.deepEqual(hitMatch("xab ab", 1, { ...q, wholeWord: true }), [4, 6]);
+  assert.deepEqual(hitMatch("a.b axb", 1, { ...q, query: "a.b" }), [0, 3], "text is not a pattern");
+  assert.deepEqual(hitMatch("f(x) f(y)", 6, { ...q, regex: true, query: "f\\(\\w\\)" }), [5, 9]);
+  assert.equal(hitMatch("ab", 1, { ...q, regex: true, query: "(?P<n>ab)" }), undefined, "a pattern this browser cannot read marks nothing");
+});
 
 test("search in files by whole word and by pattern", { timeout: 30000 }, async (t) => {
   const host = new FakeHost();
@@ -42,6 +53,7 @@ test("search in files by whole word and by pattern", { timeout: 30000 }, async (
 
   await type("run");
   await until(() => rows().length === 2);
+  assert.deepEqual([...root.querySelectorAll(".command-match")].map((m) => m.textContent), ["run", "run"], "each row marks what matched");
   await toggle("Whole word");
   await until(() => rows().length === 1 && rows()[0]!.includes("a.ts:1"));
 

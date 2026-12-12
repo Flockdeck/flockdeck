@@ -14,6 +14,7 @@ import { NotificationsButton } from "../notify/Notifications.tsx";
 import { waiting } from "../sessions/model.ts";
 import { shared } from "../trees/model.ts";
 import { goToLine } from "../search/CommandBox.tsx";
+import type { Selected } from "./controller.ts";
 
 export function StatusBar() {
   const app = useApp();
@@ -98,6 +99,16 @@ export function StatusBar() {
   );
 }
 
+/** "3 carets, 12 chars" or "12 chars, 2 lines": the size of a selection, for the status bar. */
+export function selectedText(s: Selected): string {
+  const parts = [
+    ...(s.carets > 1 ? [plural(s.carets, "caret")] : []),
+    ...(s.chars > 0 ? [plural(s.chars, "char")] : []),
+    ...(s.carets === 1 && s.lines > 1 ? [plural(s.lines, "line")] : []),
+  ];
+  return parts.join(", ");
+}
+
 /** Where the caret is: apart, so that a caret move draws only this. */
 function Caret() {
   const app = useApp();
@@ -106,6 +117,7 @@ function Caret() {
   return (
     <button type="button" class="status-item" title="Go to line" onClick={() => goToLine(app)}>
       Ln {cursor.line}, Col {cursor.col}
+      {cursor.selected && ` (${selectedText(cursor.selected)})`}
     </button>
   );
 }

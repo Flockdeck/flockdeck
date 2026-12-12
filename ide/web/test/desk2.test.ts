@@ -125,6 +125,14 @@ test("a terminal finds file paths with their line and column, and not inside a w
   assert.equal(line.slice(first!.start, first!.end), "src/a.ts:12:5");
 });
 
+test("a terminal reads the line and column as other tools print them, and Windows paths", () => {
+  const found = (line: string) => pathsIn(line).map((f) => [f.path, f.line, f.col, line.slice(f.start, f.end)]);
+  assert.deepEqual(found("src/app.ts(12,5): error TS2322"), [["src/app.ts", 12, 5, "src/app.ts(12,5)"]], "tsc and MSBuild");
+  assert.deepEqual(found('  File "/o/tool.py", line 40, in main'), [["/o/tool.py", 40, undefined, "/o/tool.py"]], "a Python traceback links the path alone");
+  assert.deepEqual(found(".\\cmd\\main.go:5:2: undefined: x"), [["./cmd/main.go", 5, 2, ".\\cmd\\main.go:5:2"]], "go on Windows");
+  assert.deepEqual(found("at C:\\o\\api\\main.go:9"), [["C:/o/api/main.go", 9, undefined, "C:\\o\\api\\main.go:9"]]);
+});
+
 test("a path is a file of the first checkout that lists it: the session's, then the one on screen, then the project", async () => {
   const lists: Record<string, string[]> = { "/o/api": ["main.go"], "": ["api/main.go", "README.md"] };
   const names = async (c: string) => new Set(lists[c] ?? []);
@@ -134,6 +142,9 @@ test("a path is a file of the first checkout that lists it: the session's, then 
   assert.deepEqual(await findFile("./README.md", [""], "/o", names), { checkout: "", path: "README.md" });
   assert.equal(await findFile("v1.2", ["/o/api", ""], "/o", names), undefined, "text that only looks like a path is not linked");
   assert.equal(await findFile("/etc/hosts.txt", [""], "/o", names), undefined);
+  // A Windows host gives its folders with backslashes, and a tool may print the drive in either case.
+  assert.deepEqual(await findFile("c:/o/api/main.go", ["", "C:\\o\\api"], "C:\\o", names), { checkout: "", path: "api/main.go" });
+  assert.equal(await findFile("D:/o/api/main.go", [""], "C:\\o", names), undefined);
 });
 
 test("Ctrl+click on a project file's path in a terminal opens it at its line", { timeout: 20000 }, async (t) => {

@@ -59,3 +59,18 @@ export class Shells {
     this.#w.dropTerminal(id);
   }
 }
+
+/**
+ * The names the dock's tabs show: a shell's own, and from the second shell
+ * of the same name on, its place among them, as "bash (2)".
+ */
+export function shellTitles(terms: readonly { id: string; title: string }[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  return new Map(
+    terms.map((t) => {
+      const n = (seen.get(t.title) ?? 0) + 1;
+      seen.set(t.title, n);
+      return [t.id, n > 1 ? `${t.title} (${n})` : t.title];
+    }),
+  );
+}

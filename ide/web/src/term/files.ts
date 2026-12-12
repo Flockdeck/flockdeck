@@ -34,16 +34,19 @@ export interface FileAt {
   path: string;
 }
 
+/** A folder with forward slashes, and on Windows its drive letter in capitals, as paths are compared. */
+const folder = (path: string) => path.replace(/\\/g, "/").replace(/^[a-z]:/, (d) => d.toUpperCase());
+
 /**
  * The file a path names, in the first of the checkouts that has it. root is
- * the project folder, the checkout "" names; an absolute path is read
- * relative to the checkout it is in.
+ * the project folder, the checkout "" names; an absolute path, Windows ones
+ * too, is read relative to the checkout it is in.
  */
 export async function findFile(path: string, checkouts: string[], root: string, names: (checkout: string) => Promise<Set<string>>): Promise<FileAt | undefined> {
   for (const checkout of checkouts) {
-    const base = (checkout || root).replace(/\/+$/, "");
-    let rel = path.replace(/^\.\//, "");
-    if (rel.startsWith("/")) {
+    const base = folder(checkout || root).replace(/\/+$/, "");
+    let rel = folder(path).replace(/^\.\//, "");
+    if (rel.startsWith("/") || /^[A-Z]:\//.test(rel)) {
       if (!rel.startsWith(base + "/")) continue;
       rel = rel.slice(base.length + 1);
     }

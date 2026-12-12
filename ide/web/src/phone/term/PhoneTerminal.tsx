@@ -11,7 +11,8 @@ import { terminal } from "../../term/terminals.ts";
 import { sizedElsewhereText } from "../../term/fit.ts";
 import "../cards/cards.css";
 import { openCount } from "../cards/model.ts";
-import { Controls, Latest } from "./Controls.tsx";
+import { Controls } from "./Controls.tsx";
+import { Latest } from "../../term/Latest.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 
 /** notice: what goes between the terminal and its keys, such as the way to a card that arrived. */

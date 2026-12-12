@@ -391,8 +391,8 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           annotate={annotate}
           onSymbol={(next) => setSymbols((was) => (sameCrumbs(was, next) ? was : next))}
           onChange={(text) => app.buffers.edit(key, text)}
-          onCursor={(line, col) => {
-            if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col } });
+          onCursor={(line, col, selected) => {
+            if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col, ...(selected && { selected }) } });
           }}
         />
       </>

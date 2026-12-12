@@ -631,6 +631,17 @@ Editor and terminal:
   Ctrl+Shift+V copy and paste, leaving Ctrl+C and Ctrl+V to the program.
 - A terminal's red, green, yellow and blue are the editor's colours for
   errors, success, warnings and links, and follow the accent colour.
+- A terminal scrolled up from its newest output shows Latest, which goes
+  back to it, on the desktop as on the phone.
+- Paths in a terminal open at their line in the forms tools print them:
+  src/app.ts(12,5) from tsc and MSBuild, File "tool.py", line 40 from
+  Python, and Windows paths with backslashes or a drive letter.
+- Shells of the same name are told apart in the terminal's tabs, as
+  "bash (2)", and a shell tab's menu has Close other shells.
+- With text selected, the status bar shows how many characters and lines,
+  as "Ln 4, Col 7 (12 chars, 2 lines)", and with more than one caret, how
+  many carets.
+- Find in files marks the text that matched in each line it lists.
 
 Look and feel:
 

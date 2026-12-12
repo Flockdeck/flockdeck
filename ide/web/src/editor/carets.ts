@@ -3,8 +3,25 @@
 import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, rectangularSelection, type Command } from "@codemirror/view";
 import { selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
+import type { Selected } from "../app/controller.ts";
 
 type Mouse = Pick<MouseEvent, "altKey" | "shiftKey" | "ctrlKey" | "metaKey" | "button">;
+
+/**
+ * The size of the selection, or nothing for a single caret with nothing
+ * selected. Lines are counted for each range, so two carets on one line
+ * count it twice, as the lines an edit there would touch.
+ */
+export function selectedOf(state: EditorState): Selected | undefined {
+  const { ranges } = state.selection;
+  let chars = 0;
+  let lines = 0;
+  for (const r of ranges) {
+    chars += r.to - r.from;
+    if (!r.empty) lines += state.doc.lineAt(r.to).number - state.doc.lineAt(r.from).number + 1;
+  }
+  return ranges.length > 1 || chars > 0 ? { chars, lines, carets: ranges.length } : undefined;
+}
 
 /** A click that adds a caret. Ctrl+click is go to definition. */
 export const addsCaret = (e: Mouse) => e.button === 0 && e.altKey && !e.shiftKey;

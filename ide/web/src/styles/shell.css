@@ -493,6 +493,7 @@ p {
   min-width: 60px;
 }
 .term {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1121,6 +1122,14 @@ button.status-item.is-bad {
 }
 .command-row.is-selected .muted {
   color: var(--mu-sel);
+}
+.command-match {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--bl);
+  text-underline-offset: 2px;
 }
 .toast-area {
   position: fixed;

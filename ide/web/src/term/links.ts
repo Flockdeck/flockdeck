@@ -109,20 +109,26 @@ export interface PathFound extends Found {
   col?: number;
 }
 
-// A path with a file name that has an extension, such as src/a.ts, ./a.go or
-// /home/me/p/a.py, then :line and :col if given. Not part of a web address.
-const pathish = /(?<![\w/.:-])(?:\.{1,2}\/|\/)?(?:[\w@+-][\w@+.-]*\/)*[\w@+-][\w@+.-]*\.[A-Za-z0-9]+(?::(\d+)(?::(\d+))?)?/g;
+// A path with a file name that has an extension, such as src/a.ts, ./a.go,
+// /home/me/p/a.py or C:\p\a.cs, then the line and column in the forms
+// compilers print them: a.ts:12:5, a.ts(12,5), and Python's
+// File "a.py", line 12. Not part of a web address. The suffix is an
+// alternative with an empty one, not an optional group: JavaScript skips an
+// optional group that matches empty text, and the lookahead's line with it.
+const pathish =
+  /(?<![\w/\\.:-])((?:[A-Za-z]:[\\/]|\.{1,2}[\\/]|[\\/])?(?:[\w@+-][\w@+.-]*[\\/])*[\w@+-][\w@+.-]*\.[A-Za-z0-9]+)(?::(\d+)(?::(\d+))?|\((\d+)(?:,\s*(\d+))?\)|(?=",\s*line (\d+))|)/g;
 
-/** The file paths in a line of text, with the line and column after them. */
+const num = (s: string | undefined) => (s ? Number(s) : undefined);
+
+/** The file paths in a line of text, with the line and column after them. A path is given with forward slashes. */
 export function pathsIn(line: string): PathFound[] {
   const urls = urlsIn(line);
   const found: PathFound[] = [];
   for (const m of line.matchAll(pathish)) {
     const start = m.index;
     if (urls.some((u) => start < u.end && start + m[0].length > u.start)) continue;
-    const text = m[0];
-    const path = text.replace(/(?::\d+){1,2}$/, "");
-    found.push({ start, end: start + text.length, url: text, path, line: m[1] ? Number(m[1]) : undefined, col: m[2] ? Number(m[2]) : undefined });
+    const [text, path, line1, col1, line2, col2, line3] = m;
+    found.push({ start, end: start + text.length, url: text, path: path!.replace(/\\/g, "/"), line: num(line1 ?? line2 ?? line3), col: num(col1 ?? col2) });
   }
   return found;
 }

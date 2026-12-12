@@ -108,6 +108,30 @@ export function sections<R>(query: string, list: Section<any, R>[]): R[] {
 /** What Find in files starts with: the selected text, if it is on one line. */
 export const findQuery = (selected: string): string | undefined => (selected && !/[\r\n]/.test(selected) ? selected : undefined);
 
+/**
+ * Where a text search matched in a hit's line, from and to, to mark it. The
+ * column is the host's, from 1; a long line is cut around its match, so when
+ * no match starts there the first one is taken. Undefined for a pattern this
+ * browser reads differently from the host.
+ */
+export function hitMatch(text: string, col: number, q: Pick<SearchParams, "query" | "caseSensitive" | "regex" | "wholeWord">): [number, number] | undefined {
+  let re: RegExp;
+  try {
+    const source = q.regex ? q.query : q.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    re = new RegExp(q.wholeWord ? `\\b(?:${source})\\b` : source, q.caseSensitive ? "g" : "gi");
+  } catch {
+    return undefined;
+  }
+  let first: [number, number] | undefined;
+  for (const m of text.matchAll(re)) {
+    if (!m[0]) continue;
+    const span: [number, number] = [m.index, m.index + m[0].length];
+    if (m.index === col - 1) return span;
+    first ??= span;
+  }
+  return first;
+}
+
 /** ":42" goes to a line of the open file. */
 export const lineQuery = (q: string) => (/^:\d+$/.test(q) ? Number(q.slice(1)) : undefined);
 

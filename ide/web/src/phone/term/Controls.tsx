@@ -1,5 +1,5 @@
 // What goes with a session's terminal on the phone: Claude's choices, the key
-// row, the field to type in, the tools, and a way back to the latest output.
+// row, the field to type in and the tools.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
@@ -275,24 +275,5 @@ export function Controls(p: {
         {p.tools}
       </div>
     </>
-  );
-}
-
-/** Shown while the terminal is scrolled up from its newest output, and goes back to it. */
-export function Latest(p: { term: Pick<PhoneTerm["term"], "buffer" | "onScroll" | "scrollToBottom"> }) {
-  const up = () => p.term.buffer.active.viewportY < p.term.buffer.active.baseY;
-  const [away, setAway] = useState(up);
-  useEffect(() => {
-    setAway(up());
-    const off = p.term.onScroll(() => setAway(up()));
-    return () => off.dispose();
-  }, [p.term]);
-  if (!away) return null;
-  return (
-    <div class="phone-latest">
-      <Button small onClick={() => p.term.scrollToBottom()}>
-        Latest
-      </Button>
-    </div>
   );
 }

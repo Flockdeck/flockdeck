@@ -18,7 +18,7 @@ import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
-import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+import { chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useMask, useModes } from "./mask.ts";
 import { MaskField } from "./MaskField.tsx";
 import { useStore } from "../app/store.ts";
@@ -36,6 +36,30 @@ interface Row {
   label: string;
   detail: string;
   run: () => void;
+  /** The part of the label a text search matched, from and to. */
+  mark?: [number, number] | undefined;
+}
+
+/** A row's label, with what a text search matched in it marked. */
+function RowLabel({ row }: { row: Row }) {
+  if (!row.mark) return <span class="ellipsis">{row.label}</span>;
+  const [from, to] = row.mark;
+  return (
+    <span class="ellipsis">
+      {row.label.slice(0, from)}
+      <mark class="command-match">{row.label.slice(from, to)}</mark>
+      {row.label.slice(to)}
+    </span>
+  );
+}
+
+/** A text search's hit as a row: its line without the indent, the match marked. */
+function hitRow(app: Controller, h: SearchHit, q: Parameters<typeof hitMatch>[2]): Row {
+  const label = h.text.trim();
+  const indent = h.text.length - h.text.trimStart().length;
+  const m = hitMatch(h.text, h.col, q);
+  const mark: [number, number] | undefined = m && [Math.max(0, m[0] - indent), Math.min(label.length, m[1] - indent)];
+  return { kind: "Text", label, detail: `${visible(h.path)}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col), mark: mark && mark[0] < mark[1] ? mark : undefined };
 }
 
 /** Search, opened to take a line number of the file on screen. */
@@ -106,12 +130,12 @@ function actions(app: Controller): Row[] {
   return out;
 }
 
-/** The terminal on screen that "Find in terminal" searches. */
 /** Each setting, as Search finds it: its name, and the page it is on. */
 function settingRows(app: Controller): Row[] {
   return pages.flatMap((p) => p.settings.map((s): Row => ({ kind: "Setting", label: s, detail: p.label, run: () => app.openSettings(p.id) })));
 }
 
+/** The terminal on screen that "Find in terminal" searches. */
 function findTarget(app: Controller): { id: string; kind: "claude" | "shell" } | undefined {
   const tab = app.activeTab();
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
@@ -163,10 +187,10 @@ function FindInTerminal({ focus }: { focus: boolean }) {
 // A search waits this long after the last key.
 const typingPause = 200;
 
-/** Search, as the popup. */
 /** "12 matches in 3 files". */
 export const matchCount = (hits: readonly { path: string }[]) => `${plural(hits.length, "match", "matches")} in ${plural(new Set(hits.map((h) => h.path)).size, "file")}`;
 
+/** Search, as the popup. */
 export function CommandBox() {
   return <Search docked={false} />;
 }
@@ -288,7 +312,7 @@ function Search({ docked }: { docked: boolean }) {
     if (query === ":" && tab?.kind === "file") return [];
     if (chip === "Symbols") return symbolRows(symbols);
     if (text) {
-      return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${visible(h.path)}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col) }));
+      return hits.map((h) => hitRow(app, h, { query, caseSensitive, regex, wholeWord }));
     }
     if (chip === "Recent files" || chip === "Recent locations" || chip === "Bookmarks") return listRows(chip);
     const sessionRows = (list: typeof sessions): Row[] =>
@@ -439,7 +463,7 @@ function Search({ docked }: { docked: boolean }) {
             onClick={() => choose(row)}
           >
             <span class="muted">{row.kind}</span>
-            <span class="ellipsis">{row.label}</span>
+            <RowLabel row={row} />
             <span class="muted ellipsis">{row.detail}</span>
           </button>
         ))}
