@@ -73,6 +73,10 @@ Helpers and worktrees:
   helper with a worktree of its own gets Review on the notice, which opens
   its branch's diff and merge card. "When a helper finishes" in
   Notifications turns this off.
+- Two worktrees newly predicted to conflict are told as soon as the
+  forecast finds it, while the sessions in them can still change course:
+  which branches, in which files, with Worktrees to see the merge order.
+  Each pair is told once.
 
 Desktop app:
 
