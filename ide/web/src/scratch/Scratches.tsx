@@ -78,7 +78,7 @@ export function Scratches(p: { up: () => void }) {
   const fileItems = (name: string): MenuItem[] => [
     { label: "Open", run: () => openFile(name) },
     { label: "Rename...", hint: "F2", owner: true, run: () => rename(name) },
-    { label: "Delete", hint: "Delete", owner: true, danger: true, run: () => remove(name) },
+    { label: "Delete...", hint: "Delete", owner: true, danger: true, run: () => remove(name) },
   ];
   const keyDown = (e: KeyboardEvent, name?: string) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;

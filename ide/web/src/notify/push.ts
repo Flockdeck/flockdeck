@@ -110,7 +110,7 @@ export async function syncPush(browser: PushBrowser, host: PushHost, machine: st
   if (!status.self || !status.key || !(mine || readStrings(storage, key).includes(machine))) return;
   if (permission !== "granted") {
     await unsubscribe(browser, machine, storage);
-    return "Push to this device stopped because the browser blocks notifications from this page. Allow them, then turn push on again in Settings.";
+    return "Push to this device stopped because the browser blocks notifications from this page. Allow them, then turn push on again in Settings > Notifications.";
   }
   await host.subscribe(await subscribe(browser, status.key, machine, storage), mine?.kinds ?? defaultKinds);
 }

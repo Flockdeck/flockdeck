@@ -76,12 +76,12 @@ test("a watch-only device is told so, and how to become an owner, and is not sen
   app.store.set({ projects: host.projects, projectId: project.id });
   assert.ok(app.watchOnly);
   const draw = (node: any) => render(h(App.Provider, { value: app }, node));
-  assert.match(draw(h(NewSession, { checkout: undefined })), /Only an owner device can do this\./);
-  assert.match(draw(h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "a.txt" } as any })), /Only an owner device can do this\./);
+  assert.match(draw(h(NewSession, { checkout: undefined })), /Only an Owner device can do this\./);
+  assert.match(draw(h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "a.txt" } as any })), /Only an Owner device can do this\./);
   assert.equal(draw(h(UpdateRow, {})), "");
-  assert.match(draw(h(Start, { onStarted: () => {} })), /make it an owner: on .+, open Settings, then Devices, and choose Make owner\./);
+  assert.match(draw(h(Start, { onStarted: () => {} })), /make it an Owner: on .+, open Settings > Devices and choose Make Owner\./);
   const cards = draw(h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} }));
-  assert.match(cards, /Only an owner device can do this\./);
+  assert.match(cards, /Only an Owner device can do this\./);
   assert.doesNotMatch(cards, /answer it there|use the terminal/);
   app.dispose();
 });
@@ -176,5 +176,5 @@ test("a device paired by email is made an Owner by comparing codes, and only at 
   assert.match(there, /disabled/);
   assert.ok(there.includes(ownerAtComputer));
   const linked = render(h(DeviceActions, { device: { ...device, addedBy: "shell", needsCode: false }, onAsk: () => {} }));
-  assert.match(linked, /Make owner/);
+  assert.match(linked, /Make Owner/);
 });

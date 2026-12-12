@@ -27,7 +27,7 @@ export function restart(app: Controller, s: Session): void {
 }
 
 /** Why the session cannot be ended, or undefined. */
-export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "The session has exited" : undefined);
+export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "Claude has exited" : undefined);
 
 export function end(app: Controller, s: Session): void {
   app.store.set({

@@ -25,7 +25,7 @@ export function whatText(e: AuditEntry): string {
     pair_link: "Made a pairing link",
     pair: `Paired ${t}`,
     verify: `Verified ${t}`,
-    role: `Set ${t} to ${e.outcome === "owner" ? "owner" : "watch"}`,
+    role: `Set ${t} to ${e.outcome === "owner" ? "Owner" : "Watch"}`,
     revoke: `Revoked ${t}`,
     connect: `${t} connected`,
     refused: `Refused: ${t}`,

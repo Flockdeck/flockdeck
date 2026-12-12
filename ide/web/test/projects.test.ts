@@ -142,7 +142,7 @@ test("in the desktop window, Choose folder puts the dialog's folder in the field
 test("a watching device's first screen says no project is open and offers no folder field", { timeout: 20000 }, async (t) => {
   const { root } = await screen(t, h(FirstOpen, {}), "watch");
   assert.match(root.textContent!, /No project is open on/);
-  assert.match(root.textContent!, /make it an owner/);
+  assert.match(root.textContent!, /make it an Owner/);
   assert.equal(root.querySelector("input"), null);
 });
 

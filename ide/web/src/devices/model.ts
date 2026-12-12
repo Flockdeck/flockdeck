@@ -72,11 +72,11 @@ export const versionText = (machine: string) =>
  * a refusal from the host. Actions are hidden instead where hiding loses
  * nothing; a control that also shows state is disabled with this reason.
  */
-export const ownerOnly = "Only an owner device can do this";
+export const ownerOnly = "Only an Owner device can do this";
 
 /** How a device that can only watch comes to act. */
 export const raiseText = (machine: string) =>
-  `To act from this device, make it an owner: on ${machine} or an owner device, open Settings, then Devices, and choose Make owner.`;
+  `To act from this device, make it an Owner: on ${machine} or an Owner device, open Settings > Devices and choose Make Owner.`;
 
 /** What a device the machine turned away can do about it. */
 export const refusedText = (machine: string) =>
