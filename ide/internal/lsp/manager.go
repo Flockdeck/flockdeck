@@ -122,8 +122,8 @@ type Manager struct {
 	closed     bool
 	// pointed is the files outside the project that servers named, which External reads.
 	pointed pointed
-	stop       chan struct{}
-	ending     sync.WaitGroup
+	stop    chan struct{}
+	ending  sync.WaitGroup
 }
 
 // New returns a manager. Close it to stop what it started.

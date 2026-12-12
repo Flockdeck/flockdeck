@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -70,5 +71,31 @@ func TestAStartIsAskedAboutWhenMemoryIsLow(t *testing.T) {
 	// Opening a conversation that is running starts nothing, so asks nothing.
 	if _, err := f.Resume(ctx, proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"}); err != nil {
 		t.Errorf("asked about a session already running: %v", err)
+	}
+}
+
+// The sessions running when the host stopped, for an update say, start again
+// with the next host however little memory is free: nobody is there to ask,
+// and each was running a moment before.
+func TestSessionsStartAgainAfterARestartWhenMemoryIsLow(t *testing.T) {
+	f := newFixture(t)
+	lead := f.start(t, proto.SessionStartParams{Name: "lead"})
+	helper, err := f.StartHelper(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Name: "helper"}, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Stop()
+	for _, term := range f.terms.started {
+		term.Close()
+	}
+	low := &lowMemory{}
+	f.o.Memory = low
+	again, terms := f.reopen(t)
+	again.StartAgain(context.Background())
+	if got := startedIDs(terms); !slices.Equal(got, []string{lead.ID, helper.ID}) {
+		t.Fatalf("started %v again, want %v", got, []string{lead.ID, helper.ID})
+	}
+	if len(low.running) != 0 {
+		t.Errorf("asked about memory %d times", len(low.running))
 	}
 }

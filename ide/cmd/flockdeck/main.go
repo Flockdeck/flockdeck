@@ -88,12 +88,12 @@ doctor exits 1 when a check fails. serve exits 3 when a host is already
 running for this user.
 `
 
-// stopSignals end the host in order, so that its terminals are closed. SIGHUP
-// is what a closed console or a dropped ssh connection sends.
 // served is given the host's API as serve makes it. A test serves remote
 // devices' connections on it, as the tunnel does.
 var served = func(*api.Server) {}
 
+// stopSignals end the host in order, so that its terminals are closed. SIGHUP
+// is what a closed console or a dropped ssh connection sends.
 var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 
 func main() {
