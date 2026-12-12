@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -392,15 +393,17 @@ func TestAnAnswerThatDoesNotFitIsRefused(t *testing.T) {
 		r *request
 		p proto.RequestAnswerParams
 	}{
-		"allow a question":     {req(proto.WaitQuestion, question), proto.RequestAnswerParams{Decision: proto.DecisionAllow}},
-		"allow a plan":         {req(proto.WaitPlan, nil), proto.RequestAnswerParams{Decision: proto.DecisionAllow}},
-		"choose on a permit":   {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "red"}},
-		"approve a permit":     {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionApprovePlan}},
-		"dismiss a permit":     {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionDismiss}},
-		"dismiss a plan":       {req(proto.WaitPlan, nil), proto.RequestAnswerParams{Decision: proto.DecisionDismiss}},
-		"a choice not offered": {req(proto.WaitQuestion, question), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "green"}},
-		"multi-select":         {req(proto.WaitQuestion, multi), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "red"}},
-		"unknown decision":     {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: "maybe"}},
+		"allow a question":      {req(proto.WaitQuestion, question), proto.RequestAnswerParams{Decision: proto.DecisionAllow}},
+		"allow a plan":          {req(proto.WaitPlan, nil), proto.RequestAnswerParams{Decision: proto.DecisionAllow}},
+		"choose on a permit":    {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "red"}},
+		"approve a permit":      {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionApprovePlan}},
+		"dismiss a permit":      {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: proto.DecisionDismiss}},
+		"dismiss a plan":        {req(proto.WaitPlan, nil), proto.RequestAnswerParams{Decision: proto.DecisionDismiss}},
+		"a choice not offered":  {req(proto.WaitQuestion, question), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "green"}},
+		"multi-select":          {req(proto.WaitQuestion, multi), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "red"}},
+		"typed on multi-select": {req(proto.WaitQuestion, multi), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "teal", Typed: true}},
+		"typed nothing":         {req(proto.WaitQuestion, question), proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: " \x07\n", Typed: true}},
+		"unknown decision":      {req(proto.WaitPermission, nil), proto.RequestAnswerParams{Decision: "maybe"}},
 	} {
 		if b, _, err := c.r.decision(c.p); apitest.CodeOf(err) != proto.CodeInvalid || b != nil {
 			t.Errorf("%s: %s, %v", name, b, err)
@@ -414,5 +417,24 @@ func TestAnAnswerThatDoesNotFitIsRefused(t *testing.T) {
 	b, outcome, err = req(proto.WaitQuestion, question).decision(proto.RequestAnswerParams{Decision: proto.DecisionDismiss})
 	if err != nil || outcome != proto.OutcomeDeniedSent || !strings.Contains(string(b), `"behavior":"deny"`) {
 		t.Errorf("dismiss: %s, %s, %v", b, outcome, err)
+	}
+}
+
+// An answer typed on a device reaches Claude as the question's Other does in
+// the terminal: as the answer, whatever the choices, with no control
+// character that could reach the terminal, and no longer than other text.
+func TestATypedAnswerIsTheAnswer(t *testing.T) {
+	question := json.RawMessage(`{"questions":[{"question":"Which?","options":[{"label":"red"},{"label":"blue"}]}]}`)
+	r := &request{input: question}
+	r.Kind = proto.WaitQuestion
+	b, outcome, err := r.decision(proto.RequestAnswerParams{Decision: proto.DecisionChoice, Choice: "  teal,\x1b[2J please\n ", Typed: true})
+	if err != nil || outcome != proto.OutcomeSent || !strings.Contains(string(b), `"answers":{"Which?":"teal,[2J please"}`) {
+		t.Errorf("typed: %s, %s, %v", b, outcome, err)
+	}
+	if got := ownAnswer(strings.Repeat("é", maxString)); len(got) > maxString || !utf8.ValidString(got) {
+		t.Errorf("a long answer is clipped whole: %d bytes", len(got))
+	}
+	if got := ownAnswer("one\ntwo\tthree\u0085"); got != "one\ntwo\tthree" {
+		t.Errorf("kept %q", got)
 	}
 }

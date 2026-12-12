@@ -71,6 +71,8 @@ export interface Card {
   /** Why there is no Allow. */
   note?: string;
   question?: { text: string; choices: Choice[] };
+  /** One question, with one answer: the person may type their own, as its Other takes in the terminal. */
+  own?: boolean;
 }
 
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
@@ -103,6 +105,7 @@ export function card(r: PendingRequest, checkout = ""): Card {
     const q = questions[0];
     const options = Array.isArray(q?.["options"]) ? (q["options"] as Record<string, unknown>[]) : [];
     const text = str(q?.["question"]);
+    const own = !r.truncated && questions.length === 1 && q?.["multiSelect"] !== true && !!text;
     // Only one single-select question can be answered from here.
     if (r.truncated || questions.length !== 1 || q?.["multiSelect"] === true || !text || options.length === 0 || options.some((o) => !str(o["label"]))) {
       return {
@@ -110,12 +113,14 @@ export function card(r: PendingRequest, checkout = ""): Card {
         parts: questions.map((x) => ({ text: visible(str(x["question"]) ?? "") })),
         canAllow: false,
         note: r.truncated ? tooLarge : undefined,
+        own,
       };
     }
     return {
       title,
       parts: [],
       canAllow: true,
+      own,
       question: {
         text: visible(text),
         choices: options.map((o) => ({ value: str(o["label"])!, label: visible(str(o["label"])!), description: visible(str(o["description"]) ?? "") })),
@@ -221,9 +226,6 @@ export const shown = (requests: readonly PendingRequest[], sessionId: string, se
 
 /** Changes when a card comes, goes or changes height, which moves the buttons below. */
 export const layoutKey = (list: readonly PendingRequest[]): string => list.map((r) => `${r.id}:${r.outcome}`).join(" ");
-
-export const openCount = (requests: readonly PendingRequest[], sessionId: string): number =>
-  requests.filter((r) => r.sessionId === sessionId && r.outcome === "open").length;
 
 /** The counter of each open card, by id, when more than one is open. Answered cards are not counted. */
 export function cardPositions(list: readonly PendingRequest[]): Map<string, string> {

@@ -1,30 +1,10 @@
-// What's new: the quiet notice after an update, and the notes it opens.
+// What's new: the notes the notice after an update opens (Notice.tsx).
 import { Loading } from "../app/bits.tsx";
 import { useEffect } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { Button, Placeholder } from "../controls/index.ts";
+import { Placeholder } from "../controls/index.ts";
 import { parse, type Block, type Inline } from "./markdown.ts";
 import "./whatsnew.css";
-
-/** Offered once after an update; Read opens the notes, Dismiss puts it away. */
-export function WhatsNewNotice(p: { onRead?: () => void }) {
-  const app = useApp();
-  const { whatsNew } = useAppPick("whatsNew");
-  if (!whatsNew?.offered) return null;
-  return (
-    <div class="toast whatsnew-notice" role="status">
-      <b>Flockdeck is updated to {whatsNew.version}</b>
-      <div class="actions">
-        <Button small variant="primary" onClick={() => (p.onRead ? (app.dismissWhatsNew(), p.onRead()) : app.showWhatsNew())}>
-          Read
-        </Button>
-        <Button small onClick={() => app.dismissWhatsNew()}>
-          Dismiss
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 /** The notes of the release the host runs, as a tab on the desk and a screen on the phone. */
 export function WhatsNewView() {

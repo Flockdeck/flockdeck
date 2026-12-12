@@ -42,3 +42,4 @@ export const TeamTab = lazy(() => import("../team/TeamTab.tsx").then((m) => m.Te
 export const BreakpointDialog = lazy(() => import("../debug/BreakpointDialog.tsx").then((m) => m.BreakpointDialog));
 export const EditsPreview = lazy(() => import("../editor/lsp/Preview.tsx").then((m) => m.EditsPreview));
 export const HelpDialog = lazy(() => import("./HelpDialog.tsx").then((m) => m.HelpDialog));
+export const NotificationsDialog = lazy(() => import("../notify/Notifications.tsx").then((m) => m.NotificationsDialog));

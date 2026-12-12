@@ -17,7 +17,7 @@ import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
-import { Requests } from "../sessions/requests.ts";
+import { Requests, type AnswerExtra } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
 import type { LastRun } from "../runs/runs.ts";
@@ -681,7 +681,7 @@ export class Controller {
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
-  answer(id: string, mine: Answered, extra?: { reason?: string; choice?: string }): Promise<void> {
+  answer(id: string, mine: Answered, extra?: AnswerExtra): Promise<void> {
     return this.#requests.answer(id, mine, extra);
   }
 

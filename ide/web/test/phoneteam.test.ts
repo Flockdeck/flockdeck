@@ -11,7 +11,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
-import { teamText } from "../src/phone/team/model.ts";
+import { indentOf, maxIndent, startedBy, teamText } from "../src/phone/team/model.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -32,6 +32,39 @@ function team() {
 test("the Team entry counts the helpers and those finished", () => {
   assert.equal(teamText([{ finished: true }, { finished: false }]), "Team: 2 helpers, 1 finished");
   assert.equal(teamText([{ finished: false }]), "Team: 1 helper");
+});
+
+test("past two levels a team row is indented no further, and says who started it", () => {
+  assert.equal(indentOf(maxIndent + 3), indentOf(maxIndent));
+  assert.ok(indentOf(1) > indentOf(0) && indentOf(2) > indentOf(1));
+  assert.equal(startedBy(maxIndent, "Lead"), undefined, "the indent still says it");
+  assert.equal(startedBy(maxIndent + 1, "deep-fix"), "started by deep-fix");
+});
+
+test("on the phone a helper four levels down says who started it", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  let parent = host.addSession(p.id, "Lead", { state: "working" });
+  const helpers: Helper[] = [];
+  for (const name of ["one", "two", "three", "four"]) {
+    const s = host.addSession(p.id, name, { parentId: parent.id, state: "working" });
+    helpers.push(helper(s.id, parent.id, { name }));
+    parent = s;
+  }
+  host.team = { helpers, pending: [] };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  const entry = () => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.textContent!.startsWith("Team: 4 helpers"));
+  await until(() => !!entry());
+  await settled(() => entry()!.click());
+  const row = (name: string) => [...view.root.querySelectorAll<HTMLElement>(".phone-row")].find((r) => r.querySelector("b")?.textContent === name);
+  await until(() => !!row("four"));
+  assert.equal(row("four")!.style.paddingLeft, row("two")!.style.paddingLeft);
+  assert.match(row("four")!.textContent!, /started by three/);
+  assert.doesNotMatch(row("two")!.textContent!, /started by/);
 });
 
 test("on the phone the team lists helpers under their parent, and a helper's branch has its merge card", { timeout: 20000 }, async (t) => {

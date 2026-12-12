@@ -164,6 +164,9 @@ type RequestAnswerParams struct {
 	Decision Decision `json:"decision"`
 	Reason   string   `json:"reason,omitempty"` // with deny and dismiss
 	Choice   string   `json:"choice,omitempty"` // the label picked, with choice
+	// Typed: Choice is the person's own answer, as the question's Other
+	// takes in the terminal, rather than one of the labels.
+	Typed bool `json:"typed,omitempty"`
 }
 
 // Result is what a finished helper session returns to the one that started it.

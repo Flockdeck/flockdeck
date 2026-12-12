@@ -1552,6 +1552,7 @@ export interface RequestAnswerParams {
   decision: Decision;
   reason?: string;
   choice?: string;
+  typed?: boolean;
 }
 
 export interface RequestList {

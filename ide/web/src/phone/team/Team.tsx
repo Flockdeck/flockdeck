@@ -5,7 +5,8 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { nodeLine, tree, worktreeName, type Node } from "../../team/model.ts";
+import { nodeLine, parentOf, tree, worktreeName, type Node } from "../../team/model.ts";
+import { indentOf, startedBy } from "./model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { Results } from "../../team/TeamTab.tsx";
 import { AnswerAll, AskRow } from "../../team/SpawnAsk.tsx";
@@ -42,13 +43,15 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
   );
   const row = (n: Node) => {
     const s = sessions.find((x) => x.id === n.id);
+    const by = startedBy(n.depth, nodes.find((x) => x.id === parentOf(nodes, n.id))?.name);
     return (
       <div key={n.id}>
-        <button type="button" class="phone-row" style={{ paddingLeft: `${12 + 16 * n.depth}px` }} aria-expanded={picked === n.id} onClick={() => setPicked(picked === n.id ? undefined : n.id)}>
+        <button type="button" class="phone-row" style={{ paddingLeft: `${indentOf(n.depth)}px` }} aria-expanded={picked === n.id} onClick={() => setPicked(picked === n.id ? undefined : n.id)}>
           <StateDot state={n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed"} />
           <span class="phone-row-text">
             <b>{n.name}</b>
             <span class="muted">{nodeLine(n, roleName(n.roleId))}</span>
+            {by && <span class="muted">{by}</span>}
           </span>
         </button>
         {picked === n.id && (

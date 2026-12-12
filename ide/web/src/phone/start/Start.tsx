@@ -188,11 +188,14 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <RepoSelect choice={choice} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
-      <Button variant="primary" busyLabel={starting.busy ? "Starting..." : undefined} disabledReason={blocked} onClick={start}>
-        Start session
-      </Button>
-      {/* A tooltip is not seen on a touch screen. */}
-      {blocked && <p class="muted">{blocked}</p>}
+      {/* Kept at the bottom of the screen, where the thumb is, also with the keyboard up. */}
+      <div class="phone-start-go">
+        <Button variant="primary" busyLabel={starting.busy ? "Starting..." : undefined} disabledReason={blocked} onClick={start}>
+          Start session
+        </Button>
+        {/* A tooltip is not seen on a touch screen. */}
+        {blocked && <p class="muted">{blocked}</p>}
+      </div>
       {starting.error && (
         <pre class="output is-bad" role="alert">
           {starting.error}
