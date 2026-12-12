@@ -7,12 +7,12 @@ import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { TeamTab } from "../src/team/TeamTab.tsx";
+import { TeamTab, TeamTool, readAnswersPrompt } from "../src/team/TeamTab.tsx";
 import { SpawnAsk } from "../src/team/SpawnAsk.tsx";
 import assert from "node:assert/strict";
 import type { Helper, Session, TeamState } from "../../proto/ts/proto.ts";
 import type { Transport } from "../src/net/transport.ts";
-import { nodeLine, tree, worktreeName } from "../src/team/model.ts";
+import { finishedBranches, nextFinished, nodeLine, tree, worktreeName, type Node } from "../src/team/model.ts";
 import { followTeam } from "../src/team/state.ts";
 
 after(() => window.happyDOM.close());
@@ -186,4 +186,99 @@ test("a helper's ask says how many more wait, and where asking is turned off", {
   await until(() => /task q1/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /2 more helpers wait for an answer after this one\./);
   assert.match(view.root.textContent!, /turn off Ask before a session starts a helper in Settings, This project/);
+});
+
+/** A project with Lead and two helper sessions, and what the window shows of it. */
+async function teamDesk(t: { after(f: () => unknown): void }, team: (lead: string, a: string, b: string) => TeamState) {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const a = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "idle" });
+  const b = host.addSession(p.id, "docs", { parentId: lead.id, checkout: "/o-docs", state: "idle" });
+  host.team = team(lead.id, a.id, b.id);
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 3);
+  await settled(() => app.switchProject(p.id));
+  return { host, app, lead: lead.id, a: a.id, b: b.id, p };
+}
+
+const ask = (id: string, parentId: string, task: string) => ({ id, parentId, parent: "Lead", projectId: "p", task, role: "worker" });
+
+test("Esc and Later leave a helper waiting in Team; only Start and Refuse answer it", { timeout: 20000 }, async (t) => {
+  const { host, app, lead } = await teamDesk(t, (lead) => ({ helpers: [], pending: [ask("q1", lead, "write docs"), ask("q2", lead, "fix tests")] }));
+  const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(TeamTab, {}), h(SpawnAsk, {}))));
+  t.after(() => view.unmount());
+  const dialog = () => view.root.querySelector<HTMLElement>("[role=dialog]");
+  await until(() => !!dialog());
+  assert.match(dialog()!.textContent!, /write docs/);
+  assert.equal(document.activeElement?.textContent, "Later", "typing meant for a terminal answers nothing");
+  await settled(() => dialog()!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as Event));
+  await until(() => dialog()?.textContent?.includes("fix tests") ?? false);
+  const later = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Later")!;
+  await settled(() => later.click());
+  await until(() => !dialog());
+  assert.deepEqual(host.calls.filter((c) => c.method === "team.approveSpawn"), [], "nothing was refused");
+  assert.equal(view.root.querySelectorAll(".team-ask").length, 2, "both still wait in Team");
+  assert.ok(lead);
+});
+
+test("Start all and Refuse all answer every helper waiting, after one confirmation", { timeout: 20000 }, async (t) => {
+  const { host, app } = await teamDesk(t, (lead) => ({ helpers: [], pending: [ask("q1", lead, "write docs"), ask("q2", lead, "fix tests")] }));
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".team-ask").length === 2);
+  const all = [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Start all 2...")!;
+  await settled(() => all.click());
+  const d = app.state.dialog;
+  assert.ok(d?.kind === "confirm" && d.action === "Start all");
+  assert.deepEqual(d.facts, [["Lead", "write docs"], ["Lead", "fix tests"]]);
+  assert.deepEqual(host.calls.filter((c) => c.method === "team.approveSpawn"), [], "asked first");
+  await d.run();
+  assert.deepEqual(host.calls.filter((c) => c.method === "team.approveSpawn").map((c) => c.params), [{ id: "q1", allow: true }, { id: "q2", allow: true }]);
+});
+
+test("every view of the team shares one read of it", { timeout: 20000 }, async (t) => {
+  const { host, app, lead, a } = await teamDesk(t, (lead, a) => ({ helpers: [helper(a, lead, { finished: true })], pending: [] }));
+  host.results.set(lead, [{ sessionId: a, finalMessage: "Done", branch: "login", commits: [], files: [], finishedAt: "2026-12-12T10:00:00Z", readByParent: true }]);
+  const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(TeamTab, {}), h(TeamTool, {}), h(SpawnAsk, {}))));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".team-result"));
+  assert.equal(host.calls.filter((c) => c.method === "team.tree").length, 1);
+});
+
+test("Send to the manager now queues the prompt that hands it its helpers' answers", { timeout: 20000 }, async (t) => {
+  const { host, app, lead, a } = await teamDesk(t, (lead, a) => ({ helpers: [helper(a, lead, { finished: true })], pending: [] }));
+  host.results.set(lead, [{ sessionId: a, finalMessage: "Done", branch: "login", commits: [], files: [], finishedAt: "2026-12-12T10:00:00Z", readByParent: false }]);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  const send = () => [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Send to Lead now");
+  await until(() => !!send());
+  await settled(() => send()!.click());
+  await until(() => host.calls.some((c) => c.method === "sessions.queue"));
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: lead, text: readAnswersPrompt });
+  // Queued, the next prompt brings the answers already.
+  await until(() => send()?.getAttribute("aria-disabled") === "true");
+  assert.equal(send()!.title, "Lead has a prompt queued, and gets the answers with it");
+});
+
+test("Next finished reviews the finished helpers' branches one after another", { timeout: 20000 }, async (t) => {
+  const node = (id: string, patch: Partial<Node>): Node => ({ id, name: id, state: "idle", depth: 1, unread: 0, finished: true, open: true, files: 0, checkout: `/w/${id}`, worktrees: [], ...patch });
+  const list = finishedBranches([node("lead", { depth: 0 }), node("a", {}), node("busy", { finished: false }), node("set", { checkout: "/w/set", worktrees: ["/w/set/api", "/w/set/web"] }), node("shared", { checkout: "" })]);
+  assert.deepEqual(list.map((b) => b.label), ["a", "set, api", "set, web"]);
+  assert.equal(nextFinished(list, "")!.checkout, "/w/a");
+  assert.equal(nextFinished(list, "/w/set/web")!.checkout, "/w/a", "around from the last");
+
+  const { app, lead, a, b } = await teamDesk(t, (lead, a, b) => ({ helpers: [helper(a, lead, { finished: true }), helper(b, lead, { finished: true })], pending: [] }));
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  const next = () => [...view.root.querySelectorAll<HTMLButtonElement>(".team-next button")][0]!;
+  await until(() => !!view.root.querySelector(".team-next"));
+  assert.match(view.root.querySelector(".team-next")!.textContent!, /2 finished branches to review/);
+  await settled(() => next().click());
+  assert.equal(app.state.reviewCheckout, "/o-login");
+  assert.match(view.root.querySelector(".team-next")!.textContent!, /Reviewing 1 of 2 finished: login/);
+  await settled(() => next().click());
+  assert.equal(app.state.reviewCheckout, "/o-docs");
+  assert.ok(lead && a && b);
 });

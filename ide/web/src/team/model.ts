@@ -79,6 +79,26 @@ export function nodeLine(n: Node, role: string | undefined): string {
   return [role, waiting || state, n.files ? `${plural(n.files, "file")} edited` : ""].filter(Boolean).join(", ");
 }
 
+/** A finished helper's branch to review: its worktree, or one worktree of its set. */
+export interface FinishedBranch {
+  id: string;
+  checkout: string;
+  label: string;
+}
+
+/** The branches of the finished helpers, in the team's order, each worktree of a set on its own. */
+export function finishedBranches(nodes: readonly Node[]): FinishedBranch[] {
+  return nodes
+    .filter((n) => n.depth > 0 && n.finished && n.checkout !== "")
+    .flatMap((n) => (n.worktrees.length ? n.worktrees.map((w) => ({ id: n.id, checkout: w, label: `${n.name}, ${worktreeName(n.checkout, w)}` })) : [{ id: n.id, checkout: n.checkout, label: n.name }]));
+}
+
+/** The branch after the one under review, from the first when none of them is, and around from the last. */
+export function nextFinished(list: readonly FinishedBranch[], reviewing: string): FinishedBranch | undefined {
+  const at = list.findIndex((b) => b.checkout === reviewing);
+  return list[(at + 1) % list.length];
+}
+
 /** The session that started the node id, from the depths of the walk, if any. */
 export function parentOf(nodes: readonly Node[], id: string): string | undefined {
   const i = nodes.findIndex((n) => n.id === id);
