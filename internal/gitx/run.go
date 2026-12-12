@@ -294,6 +294,9 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 	if strings.TrimSpace(dir) == "" {
 		return "", fmt.Errorf("git %s: no working tree was named", strings.Join(args, " "))
 	}
+	if err := farGitDir(dir); err != nil {
+		return "", fmt.Errorf("%s: %w", gitLabel(args), err)
+	}
 
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()

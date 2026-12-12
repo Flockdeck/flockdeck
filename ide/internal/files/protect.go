@@ -121,6 +121,75 @@ func under(at string, dir os.FileInfo) bool {
 	}
 }
 
+// A hard link gives a file of the state directory a second name, inside a
+// checkout, that no check of paths sees: it is a plain file there. So what is
+// opened to be read is refused when it is one of the state directory's files.
+// Only a file with more than one name is compared.
+
+// isStateFile reports whether f, opened to be read, is a file of the state
+// directory.
+func isStateFile(f *os.File) bool {
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	if n, err := Links(f); err == nil && n < 2 {
+		return false
+	}
+	return amongStateFiles(fi)
+}
+
+// LinksToState reports whether the file at path is a file of the state
+// directory under another name. Anything that is not a plain file is not.
+func LinksToState(path string) bool {
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	return isStateFile(f)
+}
+
+// amongStateFiles reports whether fi is a file at the top of the state
+// directory or in a folder of it, which is where its keys, token, device list
+// and identity are. The scratch folder holds the user's own files.
+func amongStateFiles(fi os.FileInfo) bool {
+	dir := protected.Load()
+	if dir == nil {
+		return false
+	}
+	scratch, _ := scratchFolderInfo()
+	top, _ := os.ReadDir(*dir)
+	for _, e := range top {
+		at := filepath.Join(*dir, e.Name())
+		if e.Type().IsRegular() {
+			if other, err := os.Stat(at); err == nil && os.SameFile(fi, other) {
+				return true
+			}
+			continue
+		}
+		if !e.IsDir() {
+			continue
+		}
+		if here, err := os.Stat(at); err != nil || (scratch != nil && os.SameFile(here, scratch)) {
+			continue
+		}
+		inner, _ := os.ReadDir(at)
+		for _, f := range inner {
+			if !f.Type().IsRegular() {
+				continue
+			}
+			if other, err := os.Stat(filepath.Join(at, f.Name())); err == nil && os.SameFile(fi, other) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // shield is Protected for many paths of one checkout, looking at each folder
 // once. A listing asks about thousands of files, and an Lstat of each took
 // 2.5 s for 20,000 on Windows, so a folder asked about twice is read whole,

@@ -348,6 +348,9 @@ func readRegular(root *os.Root, c string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	if isStateFile(f) {
+		return nil, errProtected
+	}
 	b, err := io.ReadAll(io.LimitReader(f, proto.MaxFileSize+1))
 	if err == nil && len(b) > proto.MaxFileSize {
 		err = api.Errorf(proto.CodeTooLarge, "the file is over %d MB", proto.MaxFileSize>>20)

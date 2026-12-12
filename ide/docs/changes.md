@@ -119,6 +119,14 @@ Editor and changes:
   files, and are kept across restarts.
 - Completion fetches an item's documentation when you choose it, from
   language servers that send it on request.
+- Flockdeck's own keys and sign-in files stay private when a file in a
+  project is a hard link to one of them: the editor, search, copy, diffs
+  and annotations refuse it.
+- Revert, a hard reset and taking one side of a conflict leave alone a
+  file reached through a junction or a link to a folder, and say which
+  file it was.
+- Flockdeck runs no git command in a folder whose .git file points to a
+  network location, and says why.
 
 Helpers and worktrees:
 

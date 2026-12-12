@@ -175,7 +175,7 @@ func noLinkOnTheWay(dir, rel string) error {
 			return gitFailed(err)
 		}
 		if !fi.Mode().IsRegular() && !fi.IsDir() {
-			return coded(proto.CodeInvalid, "the patch changes "+rel+", which is reached through a link or is not a plain file")
+			return coded(proto.CodeInvalid, rel+" is reached through a link, or is not a plain file, so git does not change it")
 		}
 	}
 	return nil
