@@ -7,9 +7,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
+
+// renamesOverRunning says whether a rename can put a file in place of a
+// program that is running, as every system but Windows allows. A variable so
+// that a test can take that path on Windows too.
+var renamesOverRunning = runtime.GOOS != "windows"
 
 // Apply replaces the running program's file with the staged binary, and the
 // Companion beside it, where one is installed, with the staged one.
@@ -81,11 +87,12 @@ func Fits(p *Pending, exePath string) error {
 
 // replace puts the staged file src at target, which may be running.
 //
-// A file there is moved aside rather than written over. Windows will not let
-// an executable that is running be replaced, but it will let it be renamed, so
-// moving it out of the way and putting the new one at the old name works while
-// the program is still running from it. The moved-aside file is swept up by
-// the next start, once nothing holds it open.
+// On Windows a file there is moved aside rather than written over. Windows
+// will not let an executable that is running be replaced, but it will let it
+// be renamed, so moving it out of the way and putting the new one at the old
+// name works while the program is still running from it. Elsewhere the new
+// one is renamed over it, with the old one kept by a link. Either way the
+// old one is swept up by the next start, once nothing holds it open.
 //
 // The staged file is copied rather than renamed into place because the state
 // directory and the installation are frequently on different volumes, and a
@@ -124,6 +131,19 @@ func replace(src, target string) (undo func() error, err error) {
 	old := target + ".old"
 	if err := os.Remove(old); err != nil && !errors.Is(err, os.ErrNotExist) {
 		old = fmt.Sprintf("%s.old-%d", target, time.Now().UnixNano())
+	}
+	// Where a rename can replace a running program, the old one is kept by a
+	// second name and the new one renamed straight over it, so the name
+	// always holds one or the other. Moved aside first, a crash or power cut
+	// between the two renames left nothing there to start. A file system
+	// with no links takes the way Windows has to.
+	if renamesOverRunning && os.Link(target, old) == nil {
+		if err := rename(next, target); err != nil {
+			os.Remove(next)
+			os.Remove(old)
+			return nil, fmt.Errorf("put the new version in place: %w", err)
+		}
+		return func() error { return rename(old, target) }, nil
 	}
 	if err := rename(target, old); err != nil {
 		os.Remove(next)
