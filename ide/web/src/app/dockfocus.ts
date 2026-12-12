@@ -21,13 +21,18 @@ export function restoreTarget<T extends Target>(before: T | null | undefined, fa
 /**
  * Moves the focus to the results dock's chosen tab once it is drawn, for an
  * action that shows the dock from somewhere the focus would otherwise go back
- * to, as the search box does when it closes. Two frames: the search box puts
- * the focus back in the first.
+ * to, as the search box does when it closes. From the second frame, as the
+ * search box puts the focus back in the first, for up to a second, as the
+ * dock's code loads on first use.
  */
 export function focusResultsSoon(): void {
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`${paneSel("results")} [role="tablist"] [role="tab"][aria-selected="true"]`)?.focus()),
-  );
+  const stop = performance.now() + 1000;
+  const look = () => {
+    const tab = document.querySelector<HTMLElement>(`${paneSel("results")} [role="tablist"] [role="tab"][aria-selected="true"]`);
+    if (tab) return tab.focus();
+    if (performance.now() < stop) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(() => requestAnimationFrame(look));
 }
 
 let before: HTMLElement | null = null;

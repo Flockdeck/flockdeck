@@ -18,6 +18,7 @@ import { plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { useTreesWith } from "../../trees/actions.ts";
+import { setOthers, setText } from "../../trees/model.ts";
 import { folderKey, sameCheckout } from "../../repos/repos.ts";
 import { endInFolder } from "../../sessions/actions.ts";
 import { isMac } from "../../app/ctx.ts";
@@ -53,6 +54,8 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
           .join("\n")
       : "",
   );
+  // The rest of the worktree set this worktree is in, merged on their own.
+  const others = useSelect(app.store, (st) => setOthers(st.sessions ?? [], checkout).join("\n"));
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
   const asked = useRef(false);
@@ -154,6 +157,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
             Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
           </span>
         )}
+        {others && <span class="muted">{setText(others.split("\n"))}</span>}
         {checks && <span class="muted">Checks: {mergeChecksText(checks, merge.commit)}</span>}
         {/* After a merge there is nothing left to merge, which is no news. */}
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}

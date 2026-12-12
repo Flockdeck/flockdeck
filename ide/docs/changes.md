@@ -63,6 +63,17 @@ Review and merge:
   conflicts are resolved in the worktree, not the project folder.
 - In a review diff, a binary file and a rename with nothing else changed
   say so in place of lines.
+- The merge card of a worktree in a worktree set names the set's other
+  repositories, each merged on its own card.
+- A session in the project folder has Review its changes in its menu, as
+  one in its own worktree has Review its branch, when the folder is a
+  repository. Opening a review puts the focus on its first change.
+- A file too large to show that is outside the checkout, in a project
+  folder inside a larger repository, opens in Compare at the two commits.
+- A file marked viewed that has changed since reads "Changed since viewed",
+  and the count of files viewed says how many have.
+- The desktop window's first load is 133 KB, down from 150 KB: tool
+  windows and tabs that are not open at first load their code when opened.
 
 Running and testing:
 

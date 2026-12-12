@@ -37,6 +37,8 @@ test("how a file at a branch and the working copy compare", () => {
   assert.deepEqual(compare("src/a.ts", "main", at(text("x")), binary), { kind: "note", note: "a.ts is binary in the working copy, so it cannot be compared as text." });
   assert.deepEqual(compare("src/a.ts", "main", at(binary), binary), { kind: "note", note: "a.ts is binary on both sides, so it cannot be compared as text." });
   assert.equal(refLabel("feature/x"), "feature/x");
+  assert.deepEqual(compare("src/a.ts", "main", at(text("1")), missing, "side"), { kind: "texts", left: "1", right: "", notes: ["Side has no a.ts."] });
+  assert.deepEqual(compare("src/a.ts", "main", at(text("x")), binary, "side"), { kind: "note", note: "a.ts is binary on side, so it cannot be compared as text." });
 });
 
 test("a branch name with a hidden character is shown spelled out, and kept as it is to send", () => {
@@ -71,6 +73,18 @@ async function setup(t: { after(f: () => unknown): void }, files: Record<string,
   t.after(() => view.unmount());
   return { host, app, view, projectId: project.id, text: () => view.root.textContent ?? "" };
 }
+
+test("a file outside the checkout is compared at two commits by its path from the top, with no working copy read", { timeout: 20000 }, async (t) => {
+  const { host, app, text } = await setup(t);
+  const into = "a".repeat(40), branch = "b".repeat(40);
+  host.atRef.set(into, new Map([["tools/gen.ts", { text: "old\n" }]]));
+  host.atRef.set(branch, new Map([["tools/gen.ts", { text: "new\n" }]]));
+  await settled(() => app.open({ kind: "compareRef", checkout: "", path: "tools/gen.ts", ref: into, topAt: branch }));
+  await until(() => /Right: gen\.ts on commit bbbbbbbb\./.test(text()));
+  const reads = host.calls.filter((c) => c.method === "vcs.fileAt").map((c) => c.params as { ref: string; top?: boolean });
+  assert.deepEqual(reads.map((r) => [r.ref, r.top]).sort(), [[into, true], [branch, true]]);
+  assert.ok(!host.calls.some((c) => c.method === "files.read"));
+});
 
 test("Compare with branch asks for a branch, then shows the file there beside the working copy", { timeout: 20000 }, async (t) => {
   const { app, view, text } = await setup(t);

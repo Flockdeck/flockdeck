@@ -16,12 +16,10 @@ import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
-import { NewSession } from "../sessions/new/NewSession.tsx";
 // Review is also a tool window, so its code is there from the start.
-import { BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
+import { NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
-import { WhatsNewView } from "../whatsnew/WhatsNew.tsx";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;

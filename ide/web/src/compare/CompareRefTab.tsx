@@ -22,17 +22,21 @@ export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" 
   const { projectId, width } = useAppPick("projectId", "width");
   const unified = width === "phone";
   const file = app.fileRef(tab);
-  const buffer = useHeld(fileKey(file));
+  // A file outside the checkout is compared at two commits: there is no working copy to read.
+  const top = tab.topAt;
+  const buffer = useHeld(top ? "" : fileKey(file));
   // Unsaved text is the working copy as the editor has it.
   const unsaved: Side | undefined = buffer?.status === "ready" ? { kind: "text", text: buffer.text } : undefined;
   const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);
   // A branch moves with a commit in any of the project's checkouts; a commit does not.
-  const at = useLoad(async () => (tab.ref ? readAtRef(app.transport, file, tab.ref) : undefined), [tab.path, tab.checkout, tab.ref], {
+  const at = useLoad(async () => (tab.ref ? readAtRef(app.transport, file, tab.ref, !!top) : undefined), [tab.path, tab.checkout, tab.ref, top], {
     follow: (again) => (isBranch ? [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] : []),
   });
-  const disk = useLoad(() => (unsaved ? Promise.resolve(undefined) : readWorking(app.transport, file)), [tab.path, tab.checkout, !!unsaved], {
-    follow: (again) => [onFilesChanged(app.transport, projectId, tab.checkout, again, [tab.path])],
-  });
+  const disk = useLoad(
+    async () => (top ? (await readAtRef(app.transport, file, top, true)).side : unsaved ? undefined : readWorking(app.transport, file)),
+    [tab.path, tab.checkout, !!unsaved, top],
+    { follow: (again) => (top ? [] : [onFilesChanged(app.transport, projectId, tab.checkout, again, [tab.path])]) },
+  );
   const working = unsaved ?? disk.value;
 
   const name = visible(baseOf(tab.path));
@@ -43,7 +47,7 @@ export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" 
       first="Pick a branch"
       extra={tab.ref && !isBranch ? [{ value: tab.ref, label: refLabel(tab.ref) }] : []}
       focus={!tab.ref}
-      onPick={(ref) => ref && open({ kind: "compareRef", path: tab.path, checkout: tab.checkout, ref })}
+      onPick={(ref) => ref && open({ kind: "compareRef", path: tab.path, checkout: tab.checkout, ref, ...(top && { topAt: top }) })}
     />
   );
   // What the tab shows, and what a screen reader is told of it: the focus
@@ -53,12 +57,12 @@ export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" 
     const error = at.error ?? disk.error;
     if (error) return { said: "", node: <Banner tone="error" title={`Cannot compare ${name}`}>{error}</Banner> };
     if (!at.value || !working) return { said: "", node: <Loading text="Opening..." /> };
-    const c = compare(tab.path, tab.ref, at.value, working);
+    const c = compare(tab.path, tab.ref, at.value, working, top);
     if (c.kind === "note") return { said: c.note, node: <Placeholder>{c.note}</Placeholder> };
-    const right = buffer && isDirty(buffer) ? "The working copy, with unsaved changes" : "The working copy";
+    const right = top ? `${name} on ${refLabel(top)}` : buffer && isDirty(buffer) ? "The working copy, with unsaved changes" : "The working copy";
     const sides = unified
-      ? `Struck-through lines are ${name} on ${refLabel(tab.ref)}; the rest is ${right.toLowerCase()}.`
-      : `Left: ${name} on ${refLabel(tab.ref)}. Right: ${right.toLowerCase()}.`;
+      ? `Struck-through lines are ${name} on ${refLabel(tab.ref)}; the rest is ${top ? right : right.toLowerCase()}.`
+      : `Left: ${name} on ${refLabel(tab.ref)}. Right: ${top ? right : right.toLowerCase()}.`;
     const notes = `${sides} ${c.notes.join(" ")}`.trim();
     return {
       said: notes,

@@ -358,6 +358,8 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if parent, ok := m.checkoutOf(parentID); ok {
 		from = append(from, parent)
 	}
+	// A worktree set's worktree of each repository.
+	var members []string
 	switch {
 	case len(p.Repos) > 0:
 		if p.NewBranch == "" || p.Repo != "" || p.Checkout != "" {
@@ -365,6 +367,9 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 		}
 		if dir, err = vcs.NewWorktreeSet(ctx, dir, p.Repos, p.NewBranch); err != nil {
 			return none, err
+		}
+		for _, r := range p.Repos {
+			members = append(members, vcs.SetMember(dir, r))
 		}
 	case p.NewBranch != "":
 		if dir, err = vcs.NewWorktree(ctx, dir, p.NewBranch); err != nil {
@@ -379,7 +384,7 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	s := &session{Session: proto.Session{
 		ID: id, ConversationID: id, ProjectID: p.ProjectID, Checkout: dir,
 		Model: p.Model, PermissionMode: p.PermissionMode, Effort: p.Effort, StartedBy: "user", FilesTouched: []string{},
-		RoleID: p.RoleID, ParentID: parentID,
+		RoleID: p.RoleID, ParentID: parentID, Worktrees: members,
 	}, prompt: p.Prompt, images: p.Images}
 	if parentID != "" {
 		s.StartedBy = "session"

@@ -35,6 +35,12 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 	return path, nil
 }
 
+// SetMember is the worktree of repository repo, a path from the project
+// folder, in the worktree set at set.
+func SetMember(set, repo string) string {
+	return filepath.Join(set, filepath.FromSlash(repo))
+}
+
 // MaxSetRepos is the most repositories a worktree set is made in.
 const MaxSetRepos = 8
 
@@ -72,7 +78,7 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 		dirs[i] = dir
 	}
 	set := gitx.DefaultWorktreePath(root, branch)
-	member := func(i int) string { return filepath.Join(set, filepath.FromSlash(repos[i])) }
+	member := func(i int) string { return SetMember(set, repos[i]) }
 	for i, dir := range dirs {
 		if err := gitx.AddNewBranch(dir, member(i), branch); err != nil {
 			// Undone whatever happens to the call: a client that hangs up

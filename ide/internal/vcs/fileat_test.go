@@ -35,6 +35,30 @@ func TestFileAtIsTheFileAsABranchOrCommitHasIt(t *testing.T) {
 	}
 }
 
+// A review of a checkout in a subfolder lists files outside it by their
+// path from the top, and reads them so.
+func TestFileAtTopReadsAFileOutsideASubfolderCheckout(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/in.txt", "inside\n")
+	commitAll(t, work, "a subfolder")
+	sub := filepath.Join(work, "sub")
+	res, data, err := FileAtTop(ctx, sub, "a.txt", "main")
+	if err != nil || string(data) != "one\n" || res.Path != "a.txt" || res.Missing {
+		t.Errorf("outside: %+v %q %v", res, data, err)
+	}
+	if res, _, err := FileAtTop(ctx, sub, "sub/in.txt", "main"); err != nil || res.Missing {
+		t.Errorf("inside, from the top: %+v %v", res, err)
+	}
+	if res, _, err := FileAt(ctx, sub, "a.txt", "main"); err != nil || !res.Missing {
+		t.Errorf("a path from the checkout is not from the top: %+v %v", res, err)
+	}
+	for _, path := range []string{"../a.txt", ".git/config"} {
+		if _, _, err := FileAtTop(ctx, sub, path, "main"); apitest.CodeOf(err) != proto.CodeInvalid {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
 func TestFileAtSaysWhenTheCommitHasNoSuchFile(t *testing.T) {
 	work, _ := repos(t)
 	write(t, work, "new.txt", "fresh\n")

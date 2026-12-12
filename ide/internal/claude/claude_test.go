@@ -967,7 +967,8 @@ func TestAMissingClaudeSaysToInstallAndRestart(t *testing.T) {
 // Repos with a new branch starts the session in a worktree set of the project
 // folder, and the session counts as running in each of the set's worktrees,
 // which keeps them from removal; a session in the project folder does not
-// keep a worktree made inside it.
+// keep a worktree made inside it. The session names the set's worktrees, in
+// the order the repositories were named, and still does after a restart.
 func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 	f := newFixture(t)
 	root := gittest.MultiRepo(t)
@@ -976,7 +977,7 @@ func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.start(t, proto.SessionStartParams{Name: "in the folder"})
+	plain := f.start(t, proto.SessionStartParams{Name: "in the folder"})
 	if f.RunningIn(beside) {
 		t.Error("a session in the project folder keeps a worktree inside it")
 	}
@@ -990,6 +991,13 @@ func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 			t.Errorf("not running in its worktree of %s", r)
 		}
 	}
+	want := []string{filepath.Join(s.Checkout, "api"), filepath.Join(s.Checkout, "web")}
+	if !slices.Equal(s.Worktrees, want) {
+		t.Errorf("worktrees %v, want %v", s.Worktrees, want)
+	}
+	if plain.Worktrees != nil {
+		t.Errorf("a session in the project folder names worktrees %v", plain.Worktrees)
+	}
 	for _, p := range []proto.SessionStartParams{
 		{Repos: []string{"api", "web"}},
 		{NewBranch: "other", Repos: []string{"api", "web"}, CheckoutParams: proto.CheckoutParams{Repo: "api"}},
@@ -997,5 +1005,10 @@ func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 		if _, err := f.Start(context.Background(), p); apitest.CodeOf(err) != proto.CodeInvalid {
 			t.Errorf("%+v: %v", p, err)
 		}
+	}
+	f.Stop()
+	again, _ := f.reopen(t)
+	if got := sessionOf(t, again, s.ID).Worktrees; !slices.Equal(got, want) {
+		t.Errorf("after a restart, worktrees %v, want %v", got, want)
 	}
 }

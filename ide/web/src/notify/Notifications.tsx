@@ -92,15 +92,3 @@ export function NotificationsDialog({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
-
-export function NotificationsButton() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" class="status-item" onClick={() => setOpen(true)}>
-        Notifications
-      </button>
-      {open && <NotificationsDialog onClose={() => setOpen(false)} />}
-    </>
-  );
-}
