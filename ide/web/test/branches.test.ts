@@ -11,6 +11,8 @@ import { Dialogs } from "../src/app/Overlays.tsx";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { StashesTab } from "../src/gitlog/Stashes.tsx";
+import { CompareBranchesTab } from "../src/compare/CompareBranchesTab.tsx";
+import type { Tab } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { rebaseRange } from "../src/gitlog/rebaseplan.ts";
@@ -101,9 +103,27 @@ test("the checked-out branch offers only a new branch and a rename; another offe
   await settled(() => button(dialog(view.root), "main").click());
   assert.deepEqual(offered(), ["New branch from here...", "Rename..."]);
   await settled(() => button(dialog(view.root), "old").click());
-  assert.deepEqual(offered(), ["Check out", "New branch from here...", "Merge into main", "Rebase main onto old", "Rename...", "Delete..."]);
+  assert.deepEqual(offered(), ["Check out", "New branch from here...", "Compare with main", "Merge into main", "Rebase main onto old", "Rename...", "Delete..."]);
   await settled(() => button(dialog(view.root), "Rebase main onto old").click());
   assert.deepEqual(sent(host, "vcs.integrate").map((p) => [p.branch, p.rebase]), [["old", true]]);
+});
+
+test("a branch is compared with the current one: the commits each has alone, each opening the commit", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  const commit = (id: string, subject: string) => ({ id, parents: [], author: "Ann", email: "ann@example.com", date: "2026-12-01T10:00:00Z", subject });
+  host.compared = { onlyA: [commit("a".repeat(40), "Main fix")], onlyB: [commit("b".repeat(40), "Old work"), commit("c".repeat(40), "Older work")] };
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "old").click());
+  await settled(() => button(dialog(view.root), "Compare with main").click());
+  const tab = app.state.layout.groups.flatMap((g) => g.tabs).find((x) => x.kind === "compareBranches");
+  assert.deepEqual(tab, { kind: "compareBranches", checkout: "", a: "main", b: "old" });
+  const pane = await mount(h(App.Provider, { value: app }, h(CompareBranchesTab, { tab: tab as Extract<Tab, { kind: "compareBranches" }> })));
+  t.after(() => pane.unmount());
+  await until(() => pane.root.textContent!.includes("In old, not in main (2)"));
+  assert.ok(pane.root.textContent!.includes("In main, not in old (1)"));
+  assert.deepEqual(sent(host, "vcs.compareBranches").map((p) => [p.a, p.b]), [["main", "old"]]);
+  await settled(() => button(pane.root, "Older work").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "commit" && x.commit === "c".repeat(40))));
 });
 
 test("a branch is made from a commit in the git log, and a cherry-pick that stops opens its conflict", { timeout: 20000 }, async (t) => {
@@ -444,6 +464,9 @@ test("a Watch device is offered no branch, stash or cherry-pick actions", { time
   await settled(() => log.root.querySelector(".change")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const labels = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
   assert.ok(labels.length > 0 && !labels.some((l) => /Cherry-pick|New branch|Revert|Reset/.test(l!)), String(labels));
+  // Comparing branches only reads.
+  await settled(() => button(view.root, "Compare branches...").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "compareBranches" && x.a === "main")));
 });
 
 test("a branch name that would reorder itself is shown with the character spelled out, and sent as it is", { timeout: 20000 }, async (t) => {

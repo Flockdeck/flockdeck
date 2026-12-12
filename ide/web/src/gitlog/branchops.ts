@@ -26,6 +26,8 @@ export interface BranchAction {
   label: string;
   run: () => Promise<void>;
   danger?: boolean;
+  /** It only reads, so a Watch device has it too. */
+  read?: boolean;
 }
 
 type Base = { projectId: string; checkout: string };
@@ -81,10 +83,16 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
     close();
   };
   const fromHere: BranchAction = { label: "New branch from here...", run: async () => newBranch(w, base, b.remote ? b.name : `refs/heads/${b.name}`, b.name) };
+  // The current branch's commits beside this one's, in a tab.
+  const compare: BranchAction[] =
+    current && b.name !== current
+      ? [{ label: `Compare with ${visible(current)}`, read: true, run: async () => (w.open({ kind: "compareBranches", checkout: base.checkout, a: current, b: b.name }), close()) }]
+      : [];
   if (b.remote) {
     return [
       { label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name, remote: true }), `Checked out ${visible(b.name)}.`)) },
       fromHere,
+      ...compare,
     ];
   }
   const local = refs.local.find((x) => x.name === b.name);
@@ -106,7 +114,7 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
   if (b.name === current) return [fromHere, rename];
   const actions: BranchAction[] = [];
   if (!local?.worktree) actions.push({ label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name }), `Checked out ${visible(b.name)}.`)) });
-  actions.push(fromHere);
+  actions.push(fromHere, ...compare);
   if (current) {
     actions.push(
       { label: `Merge into ${visible(current)}`, run: andClose(() => operate(w, base.checkout, () => call("vcs.integrate", { ...base, branch: b.name }), `Merged ${visible(b.name)} into ${visible(current)}.`)) },

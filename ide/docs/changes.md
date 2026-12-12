@@ -252,6 +252,11 @@ Git:
   the branch and how many of those are on no other branch or tag, and for
   Hard, the files whose uncommitted changes are dropped. Local history keeps
   a copy of each file a hard reset changes.
+- Compare branches lists the commits each of two branches has that the other
+  does not, newest first, and a click opens the commit. Open it from
+  Compare branches... on Changes, where the current branch comes picked, or
+  from Compare with in the Branches popup. Watch devices can compare
+  branches too.
 
 Running and testing:
 

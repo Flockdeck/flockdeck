@@ -321,6 +321,18 @@ export interface CommitsParams extends CheckoutParams {
   commits: string[];
 }
 
+export interface CompareBranchesParams extends CheckoutParams {
+  a: string;
+  b: string;
+}
+
+export interface CompareBranchesResult {
+  onlyA: CommitInfo[];
+  onlyB: CommitInfo[];
+  moreA?: boolean;
+  moreB?: boolean;
+}
+
 export interface ConflictFile {
   path: string;
   ours: boolean;
@@ -2117,6 +2129,7 @@ export interface Methods {
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
+  "vcs.compareBranches": { params: CompareBranchesParams; result: CompareBranchesResult };
   "vcs.worktreeDiff": { params: WorktreeDiffParams; result: WorktreeDiff };
   "vcs.branchSummary": { params: CheckoutParams; result: BranchSummary };
   "vcs.patch": { params: PathsParams; result: DiffResult };
@@ -2366,6 +2379,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.diff": "watch",
   "vcs.log": "watch",
   "vcs.show": "watch",
+  "vcs.compareBranches": "watch",
   "vcs.worktreeDiff": "watch",
   "vcs.branchSummary": "watch",
   "vcs.patch": "watch",

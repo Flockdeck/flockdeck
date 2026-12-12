@@ -308,6 +308,10 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 		func(ctx context.Context, dir string, p proto.LineLogParams) (proto.LineLogResult, error) {
 			return LineLog(ctx, dir, p)
 		})
+	handle(srv, resolve, h, "vcs.compareBranches", nil, target[proto.CompareBranchesParams],
+		func(ctx context.Context, dir string, p proto.CompareBranchesParams) (proto.CompareBranchesResult, error) {
+			return CompareBranches(ctx, dir, p.A, p.B)
+		})
 	handle(srv, resolve, h, "vcs.show", nil, target[proto.ShowParams],
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {
 			res, err := Show(ctx, dir, p.Commit)

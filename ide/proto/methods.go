@@ -103,6 +103,7 @@ var Methods = []Method{
 	watch("vcs.diff", DiffParams{}, DiffResult{}),
 	watch("vcs.log", LogParams{}, LogResult{}),
 	watch("vcs.show", ShowParams{}, CommitDetail{}),
+	watch("vcs.compareBranches", CompareBranchesParams{}, CompareBranchesResult{}),
 	watch("vcs.worktreeDiff", WorktreeDiffParams{}, WorktreeDiff{}),
 	watch("vcs.branchSummary", CheckoutParams{}, BranchSummary{}),
 	watch("vcs.patch", PathsParams{}, DiffResult{}),

@@ -318,6 +318,9 @@ export function ChangesTool() {
           <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareTree", checkout })}>
             Compare with branch...
           </Button>
+          <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareBranches", checkout, ...(status.checkout.branch && { a: status.checkout.branch }) })}>
+            Compare branches...
+          </Button>
           <OwnerButton small variant="link" disabledReason={op ? "Finish or abort the operation in progress first" : undefined} onClick={() => void app.attempt(() => applyClipboardPatch(app, base))}>
             Apply patch from clipboard...
           </OwnerButton>

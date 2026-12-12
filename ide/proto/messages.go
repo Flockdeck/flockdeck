@@ -640,6 +640,27 @@ type LogResult struct {
 	Next    string       `json:"next,omitempty"`
 }
 
+// MaxCompareCommits is the most commits a comparison of two branches lists
+// of each side.
+const MaxCompareCommits = 500
+
+// CompareBranchesParams names two branches, or other refs, to compare.
+type CompareBranchesParams struct {
+	CheckoutParams
+	A string `json:"a"`
+	B string `json:"b"`
+}
+
+// CompareBranchesResult is the commits in A that B does not have, and those
+// in B that A does not have, newest first. MoreA and MoreB say a side holds
+// more than MaxCompareCommits.
+type CompareBranchesResult struct {
+	OnlyA []CommitInfo `json:"onlyA"`
+	OnlyB []CommitInfo `json:"onlyB"`
+	MoreA bool         `json:"moreA,omitempty"`
+	MoreB bool         `json:"moreB,omitempty"`
+}
+
 // ShowParams names one commit.
 type ShowParams struct {
 	CheckoutParams

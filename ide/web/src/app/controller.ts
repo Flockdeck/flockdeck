@@ -981,6 +981,7 @@ export class Controller {
       case "commit":
       case "stashes":
       case "compareTree":
+      case "compareBranches":
       case "review":
       case "merge":
         return { ...tab, checkout: this.gitCheckout() };

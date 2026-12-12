@@ -39,11 +39,14 @@ export function BranchesDialog({ close }: { close: () => void }) {
           <BranchRows list={list} filter={filter} picked={picked} onPick={setPicked} />
           {picked && (
             <div class="branch-actions" role="group" aria-label={`Actions for ${visible(picked.name)}`}>
-              {actions.map((a) => (
-                <OwnerButton key={a.label} small variant={a.danger ? "danger" : undefined} disabledReason={action.busy ? "Working..." : undefined} onClick={() => void action.run(a.run)}>
-                  {a.label}
-                </OwnerButton>
-              ))}
+              {actions.map((a) => {
+                const Do = a.read ? Button : OwnerButton;
+                return (
+                  <Do key={a.label} small variant={a.danger ? "danger" : undefined} disabledReason={action.busy ? "Working..." : undefined} onClick={() => void action.run(a.run)}>
+                    {a.label}
+                  </Do>
+                );
+              })}
             </div>
           )}
           {action.error && <ErrorText>{action.error}</ErrorText>}
