@@ -30,6 +30,7 @@ export function NotificationSettings() {
     <>
       <Switch label="Notice in this window when a session is waiting" checked={notify.inApp} onChange={(inApp) => app.setNotify({ inApp })} />
       <Switch label="Also when a session finishes its turn" checked={notify.finished} onChange={(finished) => app.setNotify({ finished })} />
+      <Switch label="When a helper finishes, with Review for its branch" checked={notify.helpers} onChange={(helpers) => app.setNotify({ helpers })} />
       {inPage && (
         <>
           <Switch label={byApp ? "System notification" : "Browser notification"} checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />

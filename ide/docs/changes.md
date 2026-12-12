@@ -68,6 +68,11 @@ Helpers and worktrees:
   first. It is queued like Queue prompt: Claude gets it at once if it waits
   at its prompt, or when its turn ends, and a prompt already queued is kept
   ahead of it.
+- A helper that finishes is told in the window, and by the browser's
+  notification where that is on, even with finished turns left untold. A
+  helper with a worktree of its own gets Review on the notice, which opens
+  its branch's diff and merge card. "When a helper finishes" in
+  Notifications turns this off.
 
 Desktop app:
 

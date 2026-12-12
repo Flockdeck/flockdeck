@@ -58,6 +58,8 @@ export interface Toast {
   waiting?: boolean;
   /** A button on the notice, such as Undo. Pressing it closes the notice. */
   action?: { label: string; run: () => void };
+  /** The session is a helper whose branch is there to review. */
+  review?: boolean;
 }
 
 export type DialogSpec =
@@ -549,16 +551,32 @@ export class Controller {
     if (s.state !== "waiting" && this.state.toast?.sessionId === s.id && this.state.toast.waiting) this.#noticeStillWaiting();
     const { notify } = this.state;
     const waiting = s.state === "waiting" && old?.state !== "waiting";
-    // A turn that ended by itself, only if asked for: most turns end so.
-    const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    // A turn that ended by itself, only if asked for: most turns end so. A
+    // helper's is its work done, which is told unless turned off.
+    const ended = old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    const finished = ended && (s.parentId ? notify.helpers : notify.finished);
     if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const text = waiting ? waitingText(s) : `${s.name} has finished`;
-      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
+      const review = !waiting && this.#ownBranch(s);
+      const text = waiting ? waitingText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
+      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting, ...(review && { review }) } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away && !this.notifier.byApp) this.notifier.show(() => this.showSession(s.id));
     }
     if (mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
+  }
+
+  /** Whether helper s works in a folder of its own, not its parent's, so its branch is there to review. */
+  #ownBranch(s: Session): boolean {
+    if (!s.parentId) return false;
+    const parent = this.state.sessions?.find((x) => x.id === s.parentId);
+    return !sameCheckout(s.checkout, parent?.checkout ?? "", this.project?.root ?? "");
+  }
+
+  /** Review of the branch session id works on, in the session's project and folder. */
+  reviewSession(id: string): void {
+    const s = this.state.sessions?.find((x) => x.id === id);
+    if (s) this.toSessionFolder(s, () => this.showReview(s.checkout));
   }
 
   /**

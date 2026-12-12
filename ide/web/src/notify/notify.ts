@@ -10,6 +10,8 @@ export interface NotifySettings {
   browser: boolean;
   /** Also when a session finishes its turn, not only when it waits. */
   finished: boolean;
+  /** When a helper finishes, whatever finished says: its branch is there to review. */
+  helpers: boolean;
 }
 
 const key = "flockdeck.notify";
@@ -17,7 +19,7 @@ const key = "flockdeck.notify";
 /** The settings kept. The desktop app's notifications are on until turned off; a browser's wait to be asked for. */
 export function readSettings(storage: Storage, desktop = desktopPost() !== undefined): NotifySettings {
   const v = (parseJSON(storage.getItem(key)) ?? {}) as Partial<NotifySettings>;
-  return { inApp: v.inApp !== false, browser: v.browser ?? desktop, finished: v.finished === true };
+  return { inApp: v.inApp !== false, browser: v.browser ?? desktop, finished: v.finished === true, helpers: v.helpers !== false };
 }
 
 export const writeSettings = (storage: Storage, s: NotifySettings): void => storage.setItem(key, JSON.stringify(s));

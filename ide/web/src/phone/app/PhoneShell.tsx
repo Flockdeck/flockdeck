@@ -198,7 +198,13 @@ export function PhoneShell({ fromPush }: PhoneProps) {
       {body}
       <Dialogs />
       <SpawnAsk />
-      <Toast onOpen={openSession} />
+      <Toast
+        onOpen={openSession}
+        onReview={(id) => {
+          const s = sessions?.find((x) => x.id === id);
+          if (s) review(s);
+        }}
+      />
     </Frame>
   );
 }
