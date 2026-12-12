@@ -159,8 +159,12 @@ test("sessions of a closed project are listed under Other folders, named by the 
   const host = new FakeHost();
   const keep = host.addProject("orchard", "/work/orchard");
   const gone = host.addProject("quince", "/work/quince");
+  const forgotten = host.addProject("pear", "/work/pear");
   host.addSession(keep.id, "Moves");
   host.addSession(gone.id, "Left running", { checkout: "/work/quince-fix" });
+  host.addSession(forgotten.id, "Still pruning");
+  // A project the host no longer keeps, open or closed.
+  host.projects = host.projects.filter((p) => p !== forgotten);
   // Closed on another device, before this window ever listed it.
   const other = createClient(host.connect);
   await settled();
@@ -177,10 +181,13 @@ test("sessions of a closed project are listed under Other folders, named by the 
   assert.match(text, /Left running/);
   // The project's own name, not the session's worktree.
   assert.equal(view.root.querySelector(".session-other-head .list-line")?.textContent, "quince");
+  // One the host no longer knows is opened again from Projects, as the rest of the window names it.
+  const pear = [...view.root.querySelectorAll(".session-other-head")].find((r) => r.textContent!.startsWith("pear"))!;
+  assert.equal(pear.querySelector("button")!.title, "Open its folder from Projects");
   await settled(() => button(view.root, "Reopen folder").click());
   await until(() => !!app.state.projects?.some((p) => p.id === gone.id));
   await settled();
-  assert.doesNotMatch(view.root.textContent!, /Other folders/);
+  assert.deepEqual([...view.root.querySelectorAll(".session-other-head .list-line")].map((l) => l.textContent), ["pear"]);
 });
 
 test("a group that holds others' tabs at medium width says how many groups it merges", { timeout: 20000 }, async (t) => {

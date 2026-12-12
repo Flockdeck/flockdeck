@@ -59,6 +59,8 @@ Sessions:
 - A session whose conversation was no longer stored says it started fresh.
 - Sessions starting again after a restart no longer wait on one that shows
   Claude's question about trusting a folder; the next one starts at once.
+- Under Other folders, a session from a project the host no longer keeps
+  says to open its folder from Projects.
 
 Editor and changes:
 
