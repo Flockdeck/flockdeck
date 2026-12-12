@@ -211,7 +211,7 @@ test("with Select on, a drag selects on the phone, and Copy copies the selection
   assert.equal(term.touchSelects, false);
 });
 
-test("the phone renames and ends a session with the desktop's dialogs, and a watching phone is offered neither", { timeout: 20000 }, async (t) => {
+test("the phone renames, pins and ends a session as the desktop does, and a watching phone is offered none of them", { timeout: 20000 }, async (t) => {
   const screen = async (role: "owner" | "watch", state: Session["state"] = "idle") => {
     const host = new FakeHost();
     host.role = role;
@@ -232,6 +232,8 @@ test("the phone renames and ends a session with the desktop's dialogs, and a wat
   assert.equal(named?.kind, "rename");
   await (named?.kind === "rename" && named.run("Planting"));
   assert.equal(host.sessions[0]!.name, "Planting");
+  await settled(() => button(root, "Pin to top").click());
+  await until(() => !!host.sessions[0]!.pinned);
   await settled(() => button(root, "End session").click());
   const ending = app.state.dialog;
   assert.ok(ending?.kind === "confirm" && /^End "/.test(ending.title), "End asks first");
@@ -241,7 +243,7 @@ test("the phone renames and ends a session with the desktop's dialogs, and a wat
 
   assert.ok(!(await screen("owner", "exited")).labels().includes("End session"), "an exited session has nothing to end");
   const watching = (await screen("watch")).labels();
-  assert.ok(!watching.includes("Rename") && !watching.includes("End session"), `a watching phone offers ${watching.join(", ")}`);
+  assert.ok(!watching.includes("Rename") && !watching.includes("Pin to top") && !watching.includes("End session"), `a watching phone offers ${watching.join(", ")}`);
 });
 
 test("said text is followed by Enter, and cannot end its own paste", () => {

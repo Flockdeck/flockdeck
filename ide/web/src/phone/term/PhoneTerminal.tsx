@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
-import { end, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
+import { end, pin, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import { sizedElsewhereText } from "../../term/fit.ts";
@@ -51,6 +51,9 @@ export function PhoneTerminal(p: { session: Session }) {
       )}
       <OwnerButton variant="link" onClick={() => rename(app, p.session)}>
         Rename
+      </OwnerButton>
+      <OwnerButton variant="link" onClick={() => pin(app, p.session)}>
+        {p.session.pinned ? "Unpin" : "Pin to top"}
       </OwnerButton>
       {!whyNoEnd(p.session) && (
         <OwnerButton variant="link" onClick={() => end(app, p.session)}>

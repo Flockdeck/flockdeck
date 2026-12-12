@@ -57,6 +57,18 @@ export function crumbPath(project: { name: string; root: string } | undefined, c
  * The files the session edited, newest first, relative to its folder, and how
  * many it edited outside the folder, which the host keeps as absolute paths.
  */
+/**
+ * An edited file's path in the folder on screen, shown: the session's own
+ * folder, or a project folder that holds it, where the path gains the
+ * folders between them.
+ */
+export function editedPath(shown: string, folder: string, path: string): string {
+  const slashed = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = slashed(shown);
+  const at = slashed(folder);
+  return (at !== root && at.startsWith(root + "/") ? at.slice(root.length + 1) + "/" : "") + path;
+}
+
 export function editedFiles(s: Pick<Session, "filesTouched">): { inside: string[]; outside: number } {
   const all = [...(s.filesTouched ?? [])].reverse();
   const inside = all.filter((f) => !/^([\/]|[A-Za-z]:)/.test(f));

@@ -17,7 +17,7 @@ import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { Logo } from "../../controls/Icon.tsx";
-import { branchTitle, checkoutName, waiting } from "../../sessions/model.ts";
+import { branchTitle, checkoutName, editedPath, waiting } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
@@ -56,7 +56,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   const app = useApp();
   const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "sessions", "toast", "projectId", "requests", "status", "projects");
   const nav = useMemo(createNav, []);
-  const { tab, screen } = useStore(nav);
+  const { tab, screen, reviewFile } = useStore(nav);
 
   useWindow(app);
 
@@ -80,7 +80,9 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   };
   const showTeam = () => nav.set({ tab: "sessions", screen: { kind: "team" } });
   // Its Review is of the session's project and folder.
-  const review = (s: Session) => app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined }));
+  // With file, Review opens on that file's diff, as the folder it shows names it.
+  const review = (s: Session, file?: string) =>
+    app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined, reviewFile: file && editedPath(app.state.checkout || app.project?.root || "", s.checkout, file) }));
   // One that ended leaves the list, and its screen goes with it.
   useEffect(() => {
     if (screen?.kind === "session" && sessions && !open) nav.set({ screen: undefined });
@@ -194,7 +196,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
     body = (
       <div class="phone-page">
         <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
-        <EditedFiles session={branchOf} level={2} />
+        <EditedFiles session={branchOf} level={2} show={(f) => review(branchOf, f)} />
         {/* A session in a worktree of its own merges from here, as from Review. */}
         {branchOf.checkout !== "" && branchOf.projectId === projectId && <MergeCard checkout={branchOf.checkout} />}
       </div>
@@ -202,7 +204,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
-  else if (tab === "review") body = <Review onOpen={openFile} />;
+  else if (tab === "review") body = <Review onOpen={openFile} show={reviewFile} />;
   else body = <More />;
 
   // Sessions is headed by the machine, Review by the folder it shows.
@@ -272,7 +274,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
       <main class="phone-body">{p.children}</main>
       <nav class="phone-tabs" aria-label="Sections">
         {tabs.map((t) => (
-          <button key={t} type="button" aria-current={t === tab ? "page" : undefined} onClick={() => p.nav.set({ tab: t, screen: undefined })}>
+          <button key={t} type="button" aria-current={t === tab ? "page" : undefined} onClick={() => p.nav.set({ tab: t, screen: undefined, reviewFile: undefined })}>
             {tabNames[t]}
             {t === "sessions" && asking > 0 && <span class="phone-tab-count"> {asking === 1 ? "1 waiting" : `${asking} waiting`}</span>}
           </button>
