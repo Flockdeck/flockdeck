@@ -49,6 +49,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/webui"
 	"github.com/jmwri/flockdeck/ide/internal/whatsnew"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
@@ -492,7 +493,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	go sessions.StartAgain(ctx)
 	// Old uploads go once a window has had time to read its first screen,
 	// whose git runs the sweep's would slow, and stop with the host.
-	sweepCtx, stopSweep := context.WithCancel(ctx)
+	sweepCtx, stopSweep := context.WithCancel(gitx.Background(ctx))
 	swept := make(chan struct{})
 	go func() {
 		defer close(swept)

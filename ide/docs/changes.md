@@ -50,6 +50,9 @@ Editor and changes:
 - Changes and Worktrees show a project's state sooner after Flockdeck
   starts or a project opens: on Windows, a repository's status is ready in
   about half the time.
+- Opening a folder of many repositories keeps the computer responsive:
+  Flockdeck runs only as many git commands at a time as the processor
+  has cores, and what is on screen goes before background work.
 - Shelve and Unshelve put checked files, untracked ones included, or
   single hunks of a diff on a named shelf that Flockdeck keeps for the
   repository, outside it. The Shelf list in Changes brings a shelf back

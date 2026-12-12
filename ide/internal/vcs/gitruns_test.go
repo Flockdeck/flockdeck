@@ -51,6 +51,41 @@ func TestStatusWaitsOnTwoGitRunsInARow(t *testing.T) {
 	}
 }
 
+// A branch with no upstream is counted against the remote's branch of its
+// name, or every branch of the remote. Whether the remote has one was asked
+// of git, a run of its own before the count; it is read from the refs.
+func TestANewBranchIsCountedWithOneGitRun(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "switch", "-c", "fresh")
+	write(t, work, "a.txt", "two\n")
+	git(t, work, "commit", "-am", "second")
+	status(t, work) // the configuration is checked at most every two seconds
+	for _, pushed := range []bool{false, true} {
+		if pushed {
+			// Pushed without -u: the remote has the branch, which is not its upstream.
+			write(t, work, "a.txt", "three\n")
+			git(t, work, "commit", "-am", "third")
+			git(t, work, "push", "origin", "HEAD~1:refs/heads/fresh")
+			git(t, work, "fetch", "origin")
+		}
+		var st proto.StatusResult
+		runs := gittest.Runs(t, func() { st = status(t, work) })
+		var counts int
+		for _, r := range runs {
+			if strings.Contains(r, "rev-list") {
+				counts++
+			}
+			if strings.Contains(r, "--verify") {
+				t.Errorf("pushed %v: asked git for the remote's branch: %s", pushed, r)
+			}
+		}
+		if counts != 1 || !st.Checkout.NewBranch || st.Checkout.Ahead != 1 {
+			t.Errorf("pushed %v: %d counts, new branch %v, %d ahead; want 1, true, 1:\n%s",
+				pushed, counts, st.Checkout.NewBranch, st.Checkout.Ahead, strings.Join(runs, "\n"))
+		}
+	}
+}
+
 // Opening a folder of repositories tracks the branches of each. Where each
 // keeps them was asked of git, once a repository, one after another; it is
 // read from the .git folder each has, and is where git says it is.

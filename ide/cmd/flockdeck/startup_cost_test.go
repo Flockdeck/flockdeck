@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -33,14 +34,20 @@ func TestStartupCost(t *testing.T) {
 	for _, c := range cases {
 		t.Run(fmt.Sprintf("%dp-%dm-%ds-%dh-%v", c.projects, c.multi, c.sessions, c.history, c.uploads), func(t *testing.T) {
 			open, repos := c.seed(t)
-			start := time.Now()
-			h := serveHere(t)
-			listening := time.Since(start)
-			c2 := h.dial(t)
-			hello := time.Since(start)
-			slowest := c2.firstScreen(t, open, repos)
-			t.Logf("listening after %v, hello after %v, first screen after %v; slowest reads: %s",
-				listening.Round(time.Millisecond), hello.Round(time.Millisecond), time.Since(start).Round(time.Millisecond), slowest)
+			var c2 *testClient
+			var slowest string
+			var listening, hello, first time.Duration
+			spans := gittest.Spans(t, func() {
+				start := time.Now()
+				h := serveHere(t)
+				listening = time.Since(start)
+				c2 = h.dial(t)
+				hello = time.Since(start)
+				slowest = c2.firstScreen(t, open, repos)
+				first = time.Since(start)
+			})
+			t.Logf("listening after %v, hello after %v, first screen after %v with %d git runs, at most %d at once; slowest reads: %s",
+				listening.Round(time.Millisecond), hello.Round(time.Millisecond), first.Round(time.Millisecond), len(spans), mostAtOnce(spans), slowest)
 			// The same reads once the host has settled, to tell what start-up
 			// itself costs from what the reads always cost.
 			time.Sleep(5 * time.Second)
@@ -49,6 +56,21 @@ func TestStartupCost(t *testing.T) {
 			t.Logf("settled: first screen in %v; slowest reads: %s", time.Since(again).Round(time.Millisecond), slowest)
 		})
 	}
+}
+
+// mostAtOnce is the most of spans that ran at the same time.
+func mostAtOnce(spans []gittest.Span) int {
+	most := 0
+	for _, s := range spans {
+		n := 0
+		for _, o := range spans {
+			if !o.Start.After(s.Start) && (o.End.IsZero() || o.End.After(s.Start)) {
+				n++
+			}
+		}
+		most = max(most, n)
+	}
+	return most
 }
 
 // firstScreen sends the reads a window sends together once it has said hello

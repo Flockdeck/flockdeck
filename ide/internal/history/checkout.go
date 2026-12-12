@@ -99,14 +99,14 @@ func folderRepos(dir string) ([]string, error) {
 	if paths = files.LinkedWorktrees(dir); len(paths) > 0 {
 		return paths, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 10*time.Second)
 	defer cancel()
 	_, err := prefixOf(ctx, dir)
 	return nil, err
 }
 
 func ignoredIn(dir string, rels []string) map[string]bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 10*time.Second)
 	defer cancel()
 	ignored := map[string]bool{}
 	for len(rels) > 0 {
@@ -214,7 +214,7 @@ func modifiedRepo(dir, repo string) (map[string]string, error) {
 }
 
 func modifiedIn(dir string) (map[string]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 10*time.Second)
 	defer cancel()
 	// Comparing the folder with the index runs the clean filter the
 	// repository's own configuration names, as other status reads say.
@@ -257,7 +257,7 @@ func (Checkouts) Committed(dir string, rels []string) map[string][]byte {
 }
 
 func committedIn(dir string, rels []string) map[string][]byte {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 30*time.Second)
 	defer cancel()
 	out := map[string][]byte{}
 	for len(rels) > 0 {
@@ -331,7 +331,7 @@ func (Checkouts) Moves(dir string, since time.Time) ([]RefMove, error) {
 }
 
 func movesIn(dir string, since time.Time) ([]RefMove, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(behind(), 10*time.Second)
 	defer cancel()
 	out, err := gitx.ReadOnly(ctx, dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%H%x09%gd%x09%ct", "-n", strconv.Itoa(maxMoves), "HEAD", "--")
 	if err != nil {
@@ -362,6 +362,11 @@ func movesIn(dir string, since time.Time) ([]RefMove, error) {
 // prefixes keeps each folder's place in its repository, which git status
 // paths start with. It is asked again after git fails there.
 var prefixes sync.Map
+
+// behind is where the git this file runs starts from. Local history reads
+// git for its sweeps and to keep a version, which no window waits on, so it
+// gives way to the reads that one does.
+func behind() context.Context { return gitx.Background(context.Background()) }
 
 func prefixOf(ctx context.Context, dir string) (string, error) {
 	if p, ok := prefixes.Load(dir); ok {
