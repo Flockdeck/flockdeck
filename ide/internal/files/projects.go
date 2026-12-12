@@ -93,6 +93,32 @@ func OpenProjects(dir string) (*Projects, error) {
 	return p, nil
 }
 
+// SavedConfig is config.json as it is on disk, read without changing it. A
+// damaged file is an error, and stays where it is.
+type SavedConfig struct{ all map[string]json.RawMessage }
+
+// ReadConfig reads config.json in dir. A missing file reads as empty.
+func ReadConfig(dir string) (SavedConfig, error) {
+	c := SavedConfig{all: map[string]json.RawMessage{}}
+	_, err := statefile.Load(filepath.Join(dir, "config.json"), &c.all)
+	return c, err
+}
+
+// Value reads the key into v, and leaves v as it is when the key is not there.
+func (c SavedConfig) Value(key string, v any) error {
+	raw, ok := c.all[key]
+	if !ok {
+		return nil
+	}
+	return json.Unmarshal(raw, v)
+}
+
+// Projects is the project list.
+func (c SavedConfig) Projects() ([]proto.Project, error) {
+	list := []proto.Project{}
+	return list, c.Value("projects", &list)
+}
+
 // write saves config.json with the keys in set changed, and keeps the change
 // only if that worked. Changing p.all first and saving after left a change
 // that failed to save in p.all, where the next save of any key wrote it.
@@ -134,11 +160,7 @@ func (p *Projects) save(list, closed []proto.Project) error {
 func (p *Projects) Value(key string, v any) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	raw, ok := p.all[key]
-	if !ok {
-		return nil
-	}
-	return json.Unmarshal(raw, v)
+	return SavedConfig{p.all}.Value(key, v)
 }
 
 // SetValue writes another key of config.json. The projects' own keys are not

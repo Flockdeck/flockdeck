@@ -23,6 +23,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/debug"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
+	"github.com/jmwri/flockdeck/ide/internal/doctor"
 	"github.com/jmwri/flockdeck/ide/internal/endsession"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/history"
@@ -58,6 +59,7 @@ const usage = `usage: flockdeck [<command>]
   start                        start the host in the background if needed, and open nothing
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   autostart on|off|status      start the host in the background when you sign in
+  doctor [--json]              check this computer and say what to fix
   hook                         receive a Claude Code hook event
   mcp                          give a Claude session the tools to start helpers
   remote <command>             remote access; flockdeck remote lists the commands
@@ -88,6 +90,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return realLauncher().background(ctx, stderr)
 	case "autostart":
 		return autostartCommand(args[1:], stdout, stderr)
+	case "doctor":
+		return doctorCommand(ctx, args[1:], stdout, stderr)
 	case "serve":
 		code, again := serve(ctx, args[1:], stdout, stderr)
 		if again != nil {
@@ -402,6 +406,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		autostart.Register(host, starts, trust.IsLocal, devices.Record)
 	}
+	checked := sharedSources(dir, self)
+	checked.Claude = claudeOnPath(sessions.Account)
+	checked.Host = runningHost(ln.Addr().(*net.TCPAddr).Port)
+	checked.Updater = hostUpdates{updater: updater, settings: prefs.Get}
+	checked.Workspace = workspace{list: func() ([]proto.Project, error) { return projects.List(), nil }}
+	doctor.Register(host, version, checked)
 	go hostctl.Daily(ctx, updater,
 		func() bool { s, _ := prefs.Get(); return s.UpdateCheck },
 		func(v string) {

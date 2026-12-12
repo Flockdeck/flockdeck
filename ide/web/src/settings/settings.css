@@ -134,3 +134,28 @@
 .settings-qr p {
   margin: 0;
 }
+/* Check this computer: one line a check, its status first. */
+.doctor {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.doctor li {
+  display: flex;
+  gap: var(--s-8);
+  overflow-wrap: anywhere;
+}
+.doctor-status {
+  flex: 0 0 5.5em;
+  font-weight: 600;
+}
+.doctor-ok .doctor-status { color: var(--ok); }
+.doctor-warn .doctor-status { color: var(--y); }
+.doctor-fail .doctor-status { color: var(--bad); }
+.doctor-fix {
+  display: block;
+  color: var(--mu);
+}

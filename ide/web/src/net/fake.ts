@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type DoctorCheck
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -91,6 +91,11 @@ export class FakeHost {
   autostart = true;
   /** Whether the host takes devices paired by email. */
   emailPairing = true;
+  /** What host.doctor finds. */
+  doctor: DoctorCheck[] = [
+    { name: "Claude Code", status: "ok", detail: "2.1.300" },
+    { name: "Disk space", status: "warn", detail: "3.0 GB free", fix: "Free some space on the drive that holds /home/me/.config/flockdeck-ide." },
+  ];
   role: Role = "owner";
   machine = "build-01";
   /** Refuse every connection, as a stopped host does. */
@@ -1040,6 +1045,8 @@ export class FakeHost {
         return { on: this.autostart, local: this.local };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
+      case "host.doctor":
+        return { version: "fake", os: "linux", arch: "amd64", checks: this.doctor };
       case "host.logs":
         return { lines: this.log };
       case "history.list":

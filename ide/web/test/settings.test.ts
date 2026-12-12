@@ -213,6 +213,36 @@ test("a stored shortcut the browser or a terminal keeps is passed over for the d
   assert.equal(actionFor(minus, "other", false, { dock: "Mod+Minus" }), undefined);
 });
 
+test("Check this computer lists each check with what to do, and a watching device does not see it", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  t.after(() => view.unmount());
+  const check = () => [...view.root.querySelectorAll("button")].find((b) => /^Check (this computer|again)$/.test(b.textContent!));
+  await until(() => check() !== undefined);
+  assert.equal(view.root.querySelector(".doctor"), null, "nothing is checked until asked");
+
+  await settled(() => check()!.click());
+  await until(() => view.root.querySelectorAll(".doctor li").length === 2);
+  const lines = [...view.root.querySelectorAll(".doctor li")].map((li) => li.textContent);
+  assert.deepEqual(lines, ["OKClaude Code: 2.1.300", "WarningDisk space: 3.0 GB freeFree some space on the drive that holds /home/me/.config/flockdeck-ide."]);
+  assert.equal(check()!.textContent, "Check again");
+
+  // A failed check says why, in place.
+  host.failing.add("host.doctor");
+  await settled(() => check()!.click());
+  await until(() => /busy/.test(view.root.textContent!));
+
+  host.role = "watch";
+  const watcher = new Controller(createClient(host.connect));
+  t.after(() => watcher.dispose());
+  await settled();
+  const watched = await mount(h(App.Provider, { value: watcher }, h(General, null)));
+  t.after(() => watched.unmount());
+  await settled();
+  assert.ok(!/This computer|Check this computer/.test(watched.root.textContent!));
+});
+
 test("Start Flockdeck when you sign in is on by default, and only the host's computer turns it on", async (t) => {
   const { host, app, done } = await fakeDesk();
   t.after(done);

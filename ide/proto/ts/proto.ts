@@ -44,6 +44,7 @@ export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
 export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
+export type DoctorStatus = "ok" | "warn" | "fail";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
 export type FolderState = "added" | "removed" | "changed" | "unchecked";
@@ -566,6 +567,20 @@ export interface DiffResult {
   binary: boolean;
   truncated: boolean;
   version?: string;
+}
+
+export interface DoctorCheck {
+  name: string;
+  status: DoctorStatus;
+  detail: string;
+  fix?: string;
+}
+
+export interface DoctorReport {
+  version: string;
+  os: string;
+  arch: string;
+  checks: DoctorCheck[];
 }
 
 export interface EarlierConversation {
@@ -2228,6 +2243,7 @@ export interface Methods {
   "host.setAutostart": { params: AutostartParams; result: Autostart };
   "host.logs": { params: Empty; result: LogTail };
   "host.logsDownload": { params: Empty; result: StreamResult };
+  "host.doctor": { params: Empty; result: DoctorReport };
 }
 
 export interface Events {
@@ -2475,4 +2491,5 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "host.setAutostart": "owner",
   "host.logs": "owner",
   "host.logsDownload": "owner",
+  "host.doctor": "owner",
 };

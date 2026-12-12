@@ -250,6 +250,7 @@ var Methods = []Method{
 	owner("host.setAutostart", AutostartParams{}, Autostart{}),
 	owner("host.logs", Empty{}, LogTail{}),
 	owner("host.logsDownload", Empty{}, StreamResult{}),
+	owner("host.doctor", Empty{}, DoctorReport{}),
 }
 
 // Event describes one notification.
@@ -300,6 +301,7 @@ var Enums = []any{
 	[]EntryKind{KindFile, KindDir, KindSymlink},
 	[]DiffSide{SideNew, SideOld},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
+	[]DoctorStatus{DoctorOK, DoctorWarn, DoctorFail},
 	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
 	[]HunkAction{HunkStage, HunkUnstage, HunkRevert},
 	[]FolderState{FolderAdded, FolderRemoved, FolderChanged, FolderUnchecked},
