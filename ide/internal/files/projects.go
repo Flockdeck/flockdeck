@@ -228,11 +228,11 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, x := range p.list {
-		if sameDir(x.Root, root) {
+		if SameDir(x.Root, root) {
 			return x, nil
 		}
 	}
-	if i := slices.IndexFunc(p.closed, func(x proto.Project) bool { return sameDir(x.Root, root) }); i >= 0 {
+	if i := slices.IndexFunc(p.closed, func(x proto.Project) bool { return SameDir(x.Root, root) }); i >= 0 {
 		x := p.closed[i]
 		if err := p.save(append(slices.Clone(p.list), x), slices.Delete(slices.Clone(p.closed), i, i+1)); err != nil {
 			return proto.Project{}, err
@@ -347,8 +347,8 @@ func (p *Projects) close(id string) ([]proto.Project, []func(string), error) {
 }
 
 // Checkout returns the directory a client's CheckoutParams name: the project's
-// root or a repository in it, or one of that repository's git worktrees, and
-// no other directory.
+// root or a repository in it, one of that repository's git worktrees, or a
+// worktree set of the project folder, and no other directory.
 func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
 	if c.Checkout == proto.ScratchCheckout {
 		return "", api.Errorf(proto.CodeInvalid, "scratch files are not in a working tree")
@@ -362,20 +362,24 @@ func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
 		return "", err
 	}
 	checkout := userPath(c.Checkout)
-	if checkout == "" || checkout == root || filepath.IsAbs(checkout) && sameDir(checkout, root) {
+	if checkout == "" || checkout == root || filepath.IsAbs(checkout) && SameDir(checkout, root) {
 		return root, nil
 	}
 	trees, err := gitx.List(root)
 	if err == nil {
 		for _, t := range trees {
-			if filepath.IsAbs(checkout) && sameDir(t.Path, checkout) {
+			if filepath.IsAbs(checkout) && SameDir(t.Path, checkout) {
 				return filepath.Clean(t.Path), nil
 			}
 		}
 	}
 	// A session's or a terminal's folder is named by its path alone, and may
-	// be a worktree of a repository inside the project folder.
+	// be a worktree set of the project folder or a worktree of a repository
+	// inside it.
 	if c.Repo == "" && filepath.IsAbs(checkout) {
+		if SetMembers(x.Root, checkout) != nil {
+			return filepath.Clean(checkout), nil
+		}
 		if repo, ok := RepoOf(x.Root, checkout); ok {
 			c.Repo = repo
 			return p.Checkout(c)
@@ -470,7 +474,9 @@ func findRepo(root, repo string) (dir, name string, err error) {
 	return dir, strings.Join(names, "/"), nil
 }
 
-func sameDir(a, b string) bool {
+// SameDir says whether a and b are one folder, compared as files: a path
+// through a link or in another case is the folder it leads to.
+func SameDir(a, b string) bool {
 	x, err := os.Stat(a)
 	if err != nil {
 		return false

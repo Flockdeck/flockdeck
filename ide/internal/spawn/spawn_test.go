@@ -924,17 +924,17 @@ func TestAHelpersWorktreeIsOfARepositoryOfTheFolder(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(root, "API")); err == nil {
 		name = "API"
 	}
-	if got, err := spawn(parent, SpawnArgs{Worktree: "named", Repo: name}); err != nil || got.Repo != "api" {
+	if got, err := spawn(parent, SpawnArgs{Worktree: "named", Repos: []string{name}}); err != nil || got.Repo != "api" {
 		t.Fatalf("with a repository named: %+v, %v", got.CheckoutParams, err)
 	}
-	if got, err := spawn(parent, SpawnArgs{Repo: "api"}); err != nil || got.Repo != "" || got.Checkout != root {
+	if got, err := spawn(parent, SpawnArgs{Repos: []string{"api"}}); err != nil || got.Repo != "" || got.Checkout != root {
 		t.Fatalf("sharing the folder: %+v, %v", got.CheckoutParams, err)
 	}
 	// A name that is not a repository of the folder is refused before the
 	// user is asked or git runs in it.
 	started := len(f.started)
 	for _, repo := range []string{"../" + filepath.Base(root), "libs", "missing", "api/.git", filepath.Join(root, "api")} {
-		if _, err := spawn(parent, SpawnArgs{Worktree: "bad", Repo: repo}); err == nil {
+		if _, err := spawn(parent, SpawnArgs{Worktree: "bad", Repos: []string{repo}}); err == nil {
 			t.Errorf("repo %q was taken", repo)
 		}
 	}
@@ -946,5 +946,85 @@ func TestAHelpersWorktreeIsOfARepositoryOfTheFolder(t *testing.T) {
 	inRepo.Checkout = filepath.Join(root, "web")
 	if got, err := spawn(inRepo, SpawnArgs{Worktree: "own"}); err != nil || got.Repo != "" || got.Checkout != inRepo.Checkout {
 		t.Fatalf("from a repository's checkout: %+v, %v", got.CheckoutParams, err)
+	}
+}
+
+// byDir is a checkout whose commits, files and head are set per folder.
+type byDir struct {
+	head  map[string]string
+	files map[string][]string
+	log   map[string][]string
+}
+
+func (c byDir) Head(_ context.Context, dir string) string { return c.head[filepath.Base(dir)] }
+func (c byDir) Changes(dir, base string) (string, []string, []string) {
+	if base != c.head[filepath.Base(dir)] {
+		return "", nil, nil
+	}
+	return "login", c.log[filepath.Base(dir)], c.files[filepath.Base(dir)]
+}
+func (byDir) Hash(string, string) string { return "" }
+func (c byDir) Made(dir, _ string) []string {
+	return []string{"made-" + filepath.Base(dir)}
+}
+
+// A helper given several repositories gets one branch in each, in a worktree
+// set, and reports what it did in each, named by repository.
+func TestAHelperInSeveralRepositoriesGetsAWorktreeSet(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	dir := t.TempDir()
+	roles, err := OpenRoles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout := byDir{
+		head:  map[string]string{"api": "a1", "web": "w1"},
+		files: map[string][]string{"api": {"login.go"}, "web": {"login.ts", "form.ts"}},
+		log:   map[string][]string{"api": {"a2 Check the cookie"}, "web": {}},
+	}
+	var made []string
+	team, err := Open(Options{StateDir: dir, Roles: roles, Checkout: checkout, Made: func(ids []string, _ string) { made = ids },
+		Project: func(string) (proto.Project, error) {
+			return proto.Project{ID: "p", Root: root, SpawnUnasked: true}, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeSessions{list: []proto.Session{lead}}
+	team.Bind(f)
+	set := root + "-login"
+	id, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "log in", Worktree: "login", Repos: []string{"web", "api", "web"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.started[0]
+	if !slices.Equal(got.Repos, []string{"web", "api"}) || got.Repo != "" || got.Checkout != "" || got.NewBranch != "login" {
+		t.Fatalf("started with %+v", got)
+	}
+	// The host starts it in the set's folder.
+	team.mu.Lock()
+	team.children[id].Checkout = set
+	team.mu.Unlock()
+	if h := team.Tree().Helpers[0]; !slices.Equal(h.Worktrees, []string{filepath.Join(set, "api"), filepath.Join(set, "web")}) {
+		t.Fatalf("the helper's worktrees: %q", h.Worktrees)
+	}
+
+	finish(team, id, "done")
+	res, err := team.Result(lead.ID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"branch: login", "api: a2 Check the cookie", "api/login.go", "web/form.ts", "web/login.ts"} {
+		if !strings.Contains(res, want) {
+			t.Errorf("the result lacks %q:\n%s", want, res)
+		}
+	}
+	if !slices.Equal(made, []string{"made-api", "made-web"}) {
+		t.Errorf("the commits made: %q", made)
+	}
+
+	nine := slices.Repeat([]string{"api", "web", "libs/shared"}, 3)
+	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x", Worktree: "many", Repos: nine}); err == nil || !strings.Contains(err.Error(), "at most 8") {
+		t.Errorf("nine repositories named: %v", err)
 	}
 }

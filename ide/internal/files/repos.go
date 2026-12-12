@@ -103,11 +103,34 @@ func Repos(root string) []proto.Repo {
 	if gitAbove(root) && gitx.IsRepo(root) {
 		return []proto.Repo{{Path: "", Branch: HeadBranch(root)}}
 	}
-	var found []proto.Repo
+	own, _ := checkoutsIn(root)
+	found := make([]proto.Repo, len(own))
+	for i, rel := range own {
+		found[i] = proto.Repo{Path: rel, Branch: HeadBranch(filepath.Join(root, filepath.FromSlash(rel)))}
+	}
+	return found
+}
+
+// LinkedWorktrees is the linked worktrees in the folder dir, found as Repos
+// finds repositories, as paths in dir, when dir holds no repository: a
+// worktree set's.
+func LinkedWorktrees(dir string) []string {
+	own, linked := checkoutsIn(dir)
+	if len(own) > 0 {
+		return nil
+	}
+	return linked
+}
+
+// checkoutsIn finds the checkouts in the folder root, as Repos describes,
+// each a path in root, sorted: own are those whose .git is a folder,
+// repositories, and linked those whose .git is a file, linked worktrees and
+// submodules. Neither is looked inside.
+func checkoutsIn(root string) (own, linked []string) {
 	read := 0
 	var walk func(dir, rel string, depth int)
 	walk = func(dir, rel string, depth int) {
-		if depth > repoDepth || len(found) >= maxRepos || read >= maxRepoDirs {
+		if depth > repoDepth || len(own) >= maxRepos || read >= maxRepoDirs {
 			return
 		}
 		read++
@@ -126,8 +149,11 @@ func Repos(root string) []proto.Repo {
 				subRel = rel + "/" + name
 			}
 			if fi, err := os.Lstat(filepath.Join(sub, ".git")); err == nil {
-				if fi.IsDir() && len(found) < maxRepos {
-					found = append(found, proto.Repo{Path: subRel, Branch: HeadBranch(sub)})
+				switch {
+				case !fi.IsDir():
+					linked = append(linked, subRel)
+				case len(own) < maxRepos:
+					own = append(own, subRel)
 				}
 				continue
 			}
@@ -135,8 +161,9 @@ func Repos(root string) []proto.Repo {
 		}
 	}
 	walk(root, "", 1)
-	slices.SortFunc(found, func(a, b proto.Repo) int { return strings.Compare(a.Path, b.Path) })
-	return found
+	slices.Sort(own)
+	slices.Sort(linked)
+	return own, linked
 }
 
 // HeadBranch is the branch checked out in the working tree that holds dir,

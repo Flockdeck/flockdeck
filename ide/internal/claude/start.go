@@ -317,7 +317,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 }
 
 // Start starts a new session. With NewBranch it first makes a worktree for it,
-// which is kept if claude then fails to start.
+// or with Repos a worktree set, which is kept if claude then fails to start.
 func (m *Manager) Start(ctx context.Context, p proto.SessionStartParams) (proto.Session, error) {
 	return m.start(ctx, p, "")
 }
@@ -351,7 +351,15 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if parent, ok := m.checkoutOf(parentID); ok {
 		from = append(from, parent)
 	}
-	if p.NewBranch != "" {
+	switch {
+	case len(p.Repos) > 0:
+		if p.NewBranch == "" || p.Repo != "" || p.Checkout != "" {
+			return none, api.Errorf(proto.CodeInvalid, "repos names the repositories of a new branch's worktree set, made from the project folder")
+		}
+		if dir, err = vcs.NewWorktreeSet(ctx, dir, p.Repos, p.NewBranch); err != nil {
+			return none, err
+		}
+	case p.NewBranch != "":
 		if dir, err = vcs.NewWorktree(ctx, dir, p.NewBranch); err != nil {
 			return none, err
 		}

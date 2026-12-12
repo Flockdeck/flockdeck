@@ -400,16 +400,20 @@ type SessionList struct {
 // worktree on that branch for it.
 type SessionStartParams struct {
 	CheckoutParams
-	Name           string   `json:"name,omitempty"`
-	Prompt         string   `json:"prompt,omitempty"`
-	Model          string   `json:"model,omitempty"`
-	PermissionMode string   `json:"permissionMode,omitempty"`
-	Effort         string   `json:"effort,omitempty"` // low, medium, high, xhigh or max
-	NewBranch      string   `json:"newBranch,omitempty"`
-	RoleID         string   `json:"roleId,omitempty"`
-	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
-	Cols           int      `json:"cols"`
-	Rows           int      `json:"rows"`
+	Name           string `json:"name,omitempty"`
+	Prompt         string `json:"prompt,omitempty"`
+	Model          string `json:"model,omitempty"`
+	PermissionMode string `json:"permissionMode,omitempty"`
+	Effort         string `json:"effort,omitempty"` // low, medium, high, xhigh or max
+	NewBranch      string `json:"newBranch,omitempty"`
+	// Repos, with NewBranch, makes the branch in each of these repositories of
+	// the project folder, two or more, as a worktree set, and starts the
+	// session in the set's folder.
+	Repos  []string `json:"repos,omitempty"`
+	RoleID string   `json:"roleId,omitempty"`
+	Images []string `json:"images,omitempty"` // paths returned by sessions.attachImage
+	Cols   int      `json:"cols"`
+	Rows   int      `json:"rows"`
 }
 
 // SessionPreview is the command line sessions.start would run for the same
@@ -1385,6 +1389,9 @@ type Helper struct {
 	State        SessionState `json:"state"`
 	Finished     bool         `json:"finished"`
 	ReadByParent bool         `json:"readByParent"`
+	// Worktrees are the worktrees of a helper in a worktree set, one per
+	// repository, each reviewed and merged on its own.
+	Worktrees []string `json:"worktrees,omitempty"`
 }
 
 // SpawnRequest is a helper a session wants to start and the user has not
@@ -1396,11 +1403,12 @@ type SpawnRequest struct {
 	ProjectID string `json:"projectId"`
 	Task      string `json:"task"`
 	Worktree  string `json:"worktree,omitempty"` // new branch
-	// Repo is the repository the worktree is of, in a project folder of several.
-	Repo  string `json:"repo,omitempty"`
-	Model string `json:"model,omitempty"`
-	Role  string `json:"role"`
-	Mode  string `json:"mode,omitempty"` // permission mode; empty is the user's setting
+	// Repos is the repositories the worktree is of, in a project folder of
+	// several: one, or for a worktree set, each of them.
+	Repos []string `json:"repos,omitempty"`
+	Model string   `json:"model,omitempty"`
+	Role  string   `json:"role"`
+	Mode  string   `json:"mode,omitempty"` // permission mode; empty is the user's setting
 }
 
 // TeamState answers team.tree and travels with team.changed.

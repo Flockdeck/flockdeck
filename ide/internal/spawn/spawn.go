@@ -21,6 +21,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
 )
@@ -64,6 +65,9 @@ type record struct {
 	Name     string `json:"name"`
 	Checkout string `json:"checkout"`
 	Base     string `json:"base"` // the commit it started from
+	// Bases is, for a helper in a worktree set, the commit each repository's
+	// worktree started from, by the repository's path; Base is then "".
+	Bases map[string]string `json:"bases,omitempty"`
 	// Own says the helper has a worktree of its own, so every commit made
 	// there since Base is its.
 	Own bool `json:"own,omitempty"`
@@ -229,7 +233,7 @@ func (t *Team) state() proto.TeamState {
 	for _, c := range t.children {
 		s.Helpers = append(s.Helpers, proto.Helper{
 			SessionID: c.SessionID, ParentID: c.ParentID, Name: c.Name, State: t.stateOf(c),
-			Finished: c.FinishedAt != "", ReadByParent: c.ReadByParent,
+			Finished: c.FinishedAt != "", ReadByParent: c.ReadByParent, Worktrees: c.worktrees(),
 		})
 	}
 	slices.SortFunc(s.Helpers, func(a, b proto.Helper) int { return strings.Compare(a.SessionID, b.SessionID) })
@@ -285,7 +289,7 @@ func (t *Team) Event(s proto.Session, final string) {
 		c.finish++
 		c.FinishedAt = ""
 		t.bg.Add(1)
-		go t.finished(c, c.finish, final, c.Checkout, c.Base, c.Dirty)
+		go t.finished(c, c.finish, final, c.Checkout, c.Base, c.Bases, c.Dirty)
 	case was == s.State && waiting == s.WaitingFor && name == s.Name:
 		return
 	}
@@ -293,16 +297,24 @@ func (t *Team) Event(s proto.Session, final string) {
 }
 
 // finished stores a helper's answer with what it changed.
-func (t *Team) finished(c *child, finish int, final, checkout, base string, dirty map[string]string) {
+func (t *Team) finished(c *child, finish int, final, checkout, base string, bases, dirty map[string]string) {
 	defer t.bg.Done()
-	branch, commits, files := t.checkout.Changes(checkout, base)
-	files = slices.DeleteFunc(files, func(name string) bool {
-		before, ok := dirty[name]
-		return ok && t.checkout.Hash(checkout, name) == before
-	})
-	var made []string
-	if c.Own && base != "" && t.made != nil {
-		made = t.checkout.Made(checkout, base)
+	var branch string
+	var commits, files, made []string
+	if len(bases) > 0 {
+		branch, commits, files, made = t.setChanges(checkout, bases)
+	} else {
+		branch, commits, files = t.checkout.Changes(checkout, base)
+		files = slices.DeleteFunc(files, func(name string) bool {
+			before, ok := dirty[name]
+			return ok && t.checkout.Hash(checkout, name) == before
+		})
+		if c.Own && base != "" {
+			made = t.checkout.Made(checkout, base)
+		}
+	}
+	if t.made == nil {
+		made = nil
 	}
 	t.mu.Lock()
 	if c.finish != finish {
@@ -325,11 +337,12 @@ func (t *Team) finished(c *child, finish int, final, checkout, base string, dirt
 type SpawnArgs struct {
 	Task     string `json:"task"`
 	Worktree string `json:"worktree"` // a new branch; empty shares the caller's folder
-	// Repo is the repository the new branch's worktree is of, as a path in
-	// the project folder, when that folder holds several.
-	Repo  string `json:"repo"`
-	Model string `json:"model"`
-	Role  string `json:"role"`
+	// Repos is the repositories the new branch's worktree is of, as paths in
+	// the project folder, when that folder holds several: one, or two or more
+	// for a worktree set.
+	Repos []string `json:"repos"`
+	Model string   `json:"model"`
+	Role  string   `json:"role"`
 }
 
 // Spawn starts a helper of the calling session and returns its id.
@@ -356,7 +369,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		a.Model = parent.Model
 	}
 	// What the user is shown must be what runs.
-	if api.Hidden(a.Task, "\n\r\t") || api.Hidden(a.Worktree, "") || len(a.Worktree) > 200 || api.Hidden(a.Repo, "") || len(a.Repo) > 400 {
+	if api.Hidden(a.Task, "\n\r\t") || api.Hidden(a.Worktree, "") || len(a.Worktree) > 200 || slices.ContainsFunc(a.Repos, func(r string) bool { return api.Hidden(r, "") || len(r) > 400 }) {
 		return "", errors.New("the task, branch or repository name contains invisible characters")
 	}
 	if !ValidModel(a.Model) {
@@ -367,8 +380,8 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		return "", err
 	}
 	if a.Worktree == "" {
-		a.Repo = ""
-	} else if a.Repo, err = helperRepo(project, parent, a.Repo); err != nil {
+		a.Repos = nil
+	} else if a.Repos, err = helperRepos(project, parent, a.Repos); err != nil {
 		return "", err
 	}
 	if err := t.reserve(parent.ID); err != nil {
@@ -386,20 +399,35 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	}
 	at := proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout}
 	from := parent.Checkout
-	if a.Repo != "" {
+	var set []string
+	var bases map[string]string
+	switch len(a.Repos) {
+	case 0:
+	case 1:
 		// The worktree is made beside the repository named, which the
 		// helper's commits are counted from.
-		at = proto.CheckoutParams{ProjectID: parent.ProjectID, Repo: a.Repo}
-		from = filepath.Join(project.Root, filepath.FromSlash(a.Repo))
+		at = proto.CheckoutParams{ProjectID: parent.ProjectID, Repo: a.Repos[0]}
+		from = filepath.Join(project.Root, filepath.FromSlash(a.Repos[0]))
+	default:
+		// A worktree set is made from the project folder, and each of its
+		// worktrees counts commits from its own repository.
+		at, set = proto.CheckoutParams{ProjectID: parent.ProjectID}, a.Repos
+		bases = make(map[string]string, len(set))
+		for _, r := range set {
+			bases[r] = t.checkout.Head(ctx, filepath.Join(project.Root, filepath.FromSlash(r)))
+		}
 	}
-	base := t.checkout.Head(ctx, from)
+	var base string
+	if bases == nil {
+		base = t.checkout.Head(ctx, from)
+	}
 	var dirty map[string]string
 	if a.Worktree == "" {
 		dirty = t.dirtyAt(parent.Checkout, base)
 	}
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: at,
-		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, RoleID: role.ID, Cols: helperCols, Rows: helperRows,
+		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, Repos: set, RoleID: role.ID, Cols: helperCols, Rows: helperRows,
 		// A helper may do no more unasked than the session that started it,
 		// and thinks as hard as it does.
 		PermissionMode: modeNow(parent), Effort: parent.Effort,
@@ -412,7 +440,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	c := &child{
 		record: record{
 			Result:   proto.Result{SessionID: s.ID, Commits: []string{}, Files: []string{}},
-			ParentID: parent.ID, Name: s.Name, Checkout: s.Checkout, Base: base, Dirty: dirty, Own: a.Worktree != "",
+			ParentID: parent.ID, Name: s.Name, Checkout: s.Checkout, Base: base, Bases: bases, Dirty: dirty, Own: a.Worktree != "",
 		},
 		state: s.State, lastEvent: t.now(),
 	}
@@ -481,7 +509,7 @@ func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs) e
 	q := &ask{
 		SpawnRequest: proto.SpawnRequest{
 			ID: id.New(8), ParentID: parent.ID, Parent: parent.Name, ProjectID: parent.ProjectID,
-			Task: a.Task, Worktree: a.Worktree, Repo: a.Repo, Model: a.Model, Role: a.Role, Mode: modeNow(parent),
+			Task: a.Task, Worktree: a.Worktree, Repos: a.Repos, Model: a.Model, Role: a.Role, Mode: modeNow(parent),
 		},
 		answer: make(chan bool, 1),
 	}
@@ -607,26 +635,40 @@ func Register(srv *api.Server, t *Team, record func(ctx context.Context, action,
 	}))
 }
 
-// helperRepo is the repository, as a path in the project folder, that a
-// helper's new worktree is of. named, when given, is it. A parent working in
-// the project folder, when that holds several repositories rather than being
-// one, gets the one holding the file it touched last; with none touched it is
-// asked to name one. Otherwise the worktree is of the parent's own checkout,
-// and this is "".
-func helperRepo(project proto.Project, parent proto.Session, named string) (string, error) {
-	if named != "" {
-		repo, err := files.CanonicalRepo(project.Root, named)
-		if err != nil {
-			return "", fmt.Errorf("%q is not a repository of this project folder", named)
-		}
-		return repo, nil
+// helperRepos is the repositories, as paths in the project folder, that a
+// helper's new worktree is of: one, or for a worktree set two or more. named,
+// when given, is them. A parent working in the project folder, when that
+// holds several repositories rather than being one, gets the one holding the
+// file it touched last; with none touched it is asked to name them.
+// Otherwise the worktree is of the parent's own checkout, and this is nil.
+func helperRepos(project proto.Project, parent proto.Session, named []string) ([]string, error) {
+	if len(named) == 0 {
+		return touchedRepo(project, parent)
 	}
-	if !sameFolder(parent.Checkout, project.Root) {
-		return "", nil
+	if len(named) > vcs.MaxSetRepos {
+		return nil, fmt.Errorf("a worktree is made in at most %d repositories", vcs.MaxSetRepos)
+	}
+	var repos []string
+	for _, n := range named {
+		repo, err := files.CanonicalRepo(project.Root, n)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a repository of this project folder", n)
+		}
+		if !slices.Contains(repos, repo) {
+			repos = append(repos, repo)
+		}
+	}
+	return repos, nil
+}
+
+// touchedRepo is helperRepos when the parent names none.
+func touchedRepo(project proto.Project, parent proto.Session) ([]string, error) {
+	if !files.SameDir(parent.Checkout, project.Root) {
+		return nil, nil
 	}
 	repos := files.Repos(project.Root)
 	if len(repos) == 0 || repos[0].Path == "" {
-		return "", nil
+		return nil, nil
 	}
 	// Newest first, and only those inside the folder: a part's place is
 	// where its first path came.
@@ -644,18 +686,8 @@ func helperRepo(project proto.Project, parent proto.Session, named string) (stri
 	// node_modules, is not one.
 	for _, p := range files.SplitByRepo(project.Root, touched) {
 		if slices.Contains(names, p.Repo) {
-			return p.Repo, nil
+			return []string{p.Repo}, nil
 		}
 	}
-	return "", fmt.Errorf("this project folder holds several repositories: name the one for the worktree with repo, one of %s", strings.Join(names, ", "))
-}
-
-// sameFolder says whether a and b are one folder.
-func sameFolder(a, b string) bool {
-	x, err := os.Stat(a)
-	if err != nil {
-		return false
-	}
-	y, err := os.Stat(b)
-	return err == nil && os.SameFile(x, y)
+	return nil, fmt.Errorf("this project folder holds several repositories: name the ones for the worktree with repos, from %s", strings.Join(names, ", "))
 }

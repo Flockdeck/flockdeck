@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
@@ -319,12 +320,29 @@ func (m *Manager) List() []proto.Session {
 	return out
 }
 
-// RunningIn says whether a session's process is running in a folder or under it.
+// RunningIn says whether a session's process is running in a folder or under
+// it, or in a worktree set that holds it.
 func (m *Manager) RunningIn(dir string) bool {
 	return slices.ContainsFunc(m.List(), func(s proto.Session) bool {
-		rel, err := filepath.Rel(dir, s.Checkout)
-		return s.PID != 0 && s.State != proto.StateExited && err == nil && filepath.IsLocal(rel)
+		if s.PID == 0 || s.State == proto.StateExited {
+			return false
+		}
+		if within(dir, s.Checkout) {
+			return true
+		}
+		// A session in a worktree set runs in each of its worktrees.
+		if !within(s.Checkout, dir) {
+			return false
+		}
+		root, err := m.home(s.ProjectID)
+		return err == nil && files.SetMembers(root, s.Checkout) != nil
 	})
+}
+
+// within says whether path is dir or inside it.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 const maxName = 60

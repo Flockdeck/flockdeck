@@ -765,6 +765,7 @@ export interface Helper {
   state: SessionState;
   finished: boolean;
   readByParent: boolean;
+  worktrees?: string[];
 }
 
 export interface HistoryAuthor {
@@ -1764,6 +1765,7 @@ export interface SessionStartParams extends CheckoutParams {
   permissionMode?: string;
   effort?: string;
   newBranch?: string;
+  repos?: string[];
   roleId?: string;
   images?: string[];
   cols: number;
@@ -1862,7 +1864,7 @@ export interface SpawnRequest {
   projectId: string;
   task: string;
   worktree?: string;
-  repo?: string;
+  repos?: string[];
   model?: string;
   role: string;
   mode?: string;

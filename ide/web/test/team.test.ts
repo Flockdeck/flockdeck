@@ -8,16 +8,48 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { TeamTab } from "../src/team/TeamTab.tsx";
+import { SpawnAsk } from "../src/team/SpawnAsk.tsx";
 import assert from "node:assert/strict";
 import type { Helper, Session, TeamState } from "../../proto/ts/proto.ts";
 import type { Transport } from "../src/net/transport.ts";
-import { nodeLine, tree } from "../src/team/model.ts";
+import { nodeLine, tree, worktreeName } from "../src/team/model.ts";
 import { followTeam } from "../src/team/state.ts";
 
 after(() => window.happyDOM.close());
 
 const session = (id: string, patch: Partial<Session> = {}) => ({ id, projectId: "p", name: id, state: "idle", ...patch }) as Session;
 const helper = (sessionId: string, parentId: string, patch: Partial<Helper> = {}): Helper => ({ sessionId, parentId, name: sessionId, state: "working", finished: false, readByParent: false, ...patch });
+
+test("a helper in a worktree set has a Review for each repository's worktree, and the ask names them", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "working" });
+  host.team = {
+    helpers: [helper(login.id, lead.id, { name: "login", worktrees: ["/o-login/api", "/o-login/libs/shared"] })],
+    pending: [{ id: "q", parentId: lead.id, parent: "Lead", projectId: p.id, task: "log in", worktree: "login", repos: ["api", "web"], role: "worker" }],
+  };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(TeamTab, {}), h(SpawnAsk, {}))));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".team-node").length === 2);
+  assert.match(view.root.textContent!, /new, login of api, web/);
+  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.textContent!.includes("login"))!;
+  await settled(() => node.click());
+  const buttons = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
+  assert.ok(!buttons.includes("Review branch"), "the set's folder is no branch to review");
+  assert.ok(buttons.includes("Review api") && buttons.includes("Review libs/shared"), buttons.join(" | "));
+  const shared = [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Review libs/shared")!;
+  await settled(() => shared.click());
+  assert.equal(app.state.reviewCheckout, "/o-login/libs/shared");
+});
+
+test("a set's worktree is named by its repository's path, with either separator", () => {
+  assert.equal(worktreeName("/o-login", "/o-login/libs/shared"), "libs/shared");
+  assert.equal(worktreeName("C:\\o-login", "C:\\o-login\\libs\\shared"), "libs/shared");
+});
 
 test("the team tree follows who started whom", () => {
   const sessions = [session("lead"), session("a", { parentId: "lead" }), session("alone"), session("b", { parentId: "a", state: "working", tool: "Edit", filesTouched: ["x.go", "y.go", "z.go"], checkout: "/w/b" })];

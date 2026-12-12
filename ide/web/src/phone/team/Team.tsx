@@ -5,11 +5,11 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { nodeLine, tree, type Node } from "../../team/model.ts";
+import { nodeLine, tree, worktreeName, type Node } from "../../team/model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { Results } from "../../team/TeamTab.tsx";
 
-export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string) => void; onBack: () => void }) {
+export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void; onBack: () => void }) {
   const app = useApp();
   const { sessions = [], projects = [] } = useAppPick("sessions", "projects", "conn");
   const team = useTeam();
@@ -34,11 +34,19 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
               <Button disabledReason={n.open ? undefined : "The session has ended"} onClick={() => p.onOpen(n.id)}>
                 Open session
               </Button>
-              {n.open && n.checkout !== "" && (
+              {n.open && n.checkout !== "" && n.worktrees.length === 0 && (
                 <Button variant="primary" onClick={() => p.onBranch(n.id)}>
                   Branch and merge
                 </Button>
               )}
+              {/* In a worktree set each repository's branch merges on its own. */}
+              {n.open &&
+                n.checkout !== "" &&
+                n.worktrees.map((w) => (
+                  <Button key={w} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
+                    Branch and merge {worktreeName(n.checkout, w)}
+                  </Button>
+                ))}
             </div>
             <Results node={n} />
           </div>

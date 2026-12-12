@@ -33,6 +33,7 @@ import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 import { visible } from "../../app/text.ts";
 import { EditedFiles } from "../../sessions/EditedFiles.tsx";
+import { worktreeName } from "../../team/model.ts";
 
 interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
@@ -72,16 +73,16 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   };
   const branchOf = screen?.kind === "branch" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // In the session's project, whose branch its merge card merges into.
-  const showBranch = (sessionId: string) => {
+  const showBranch = (sessionId: string, worktrees: string[] = [], worktree = worktrees[0]) => {
     const s = app.state.sessions?.find((x) => x.id === sessionId);
-    const show = () => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId } });
+    const show = () => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId, ...(worktree && { worktree, worktrees }) } });
     if (s && app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
     else show();
   };
   const showTeam = () => nav.set({ tab: "sessions", screen: { kind: "team" } });
   // Its Review is of the session's project and folder.
   // With file, Review opens on that file's diff, as the folder it shows names it.
-  const review = (s: Session, file?: string) =>
+  const review = (s: Pick<Session, "projectId" | "checkout">, file?: string) =>
     app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined, reviewFile: file && editedPath(app.state.checkout || app.project?.root || "", s.checkout, file) }));
   // One that ended leaves the list, and its screen goes with it.
   useEffect(() => {
@@ -192,16 +193,25 @@ export function PhoneShell({ fromPush }: PhoneProps) {
         file={file && <File key={`${file.checkout ?? ""}\n${file.path}`} path={file.path} checkout={file.checkout} line={file.line} onOpenFile={openFile} />}
       />
     );
-  else if (branchOf)
+  else if (branchOf) {
+    // A session in a worktree set shows one repository's worktree at a time, with the way to the others.
+    const at = (screen?.kind === "branch" && screen.worktree) || branchOf.checkout;
+    const set = screen?.kind === "branch" ? (screen.worktrees ?? []) : [];
+    const others = set.filter((w) => w !== at).map((w) => ({ label: `Branch of ${worktreeName(branchOf.checkout, w)}`, run: () => showBranch(branchOf.id, set, w) }));
     body = (
       <div class="phone-page">
-        <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
-        <EditedFiles session={branchOf} level={2} show={(f) => review(branchOf, f)} />
+        <BranchSummaryView
+          projectId={branchOf.projectId}
+          checkout={at}
+          level={2}
+          links={[{ label: "Review", run: () => review({ ...branchOf, checkout: at }) }, ...others, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]}
+        />
+        <EditedFiles session={branchOf} level={2} show={(f) => review({ ...branchOf, checkout: at }, f)} />
         {/* A session in a worktree of its own merges from here, as from Review. */}
-        {branchOf.checkout !== "" && branchOf.projectId === projectId && <MergeCard checkout={branchOf.checkout} />}
+        {at !== "" && branchOf.projectId === projectId && <MergeCard checkout={at} />}
       </div>
     );
-  else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
+  } else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} show={reviewFile} />;

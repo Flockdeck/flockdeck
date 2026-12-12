@@ -9,7 +9,8 @@ export const tabNames: Record<PhoneTab, string> = { sessions: "Sessions", start:
 
 export type Screen =
   | { kind: "session"; sessionId: string; cards?: boolean }
-  | { kind: "branch"; sessionId: string }
+  /** For a session in a worktree set: worktree is the one shown, of its worktrees. */
+  | { kind: "branch"; sessionId: string; worktree?: string; worktrees?: string[] }
   | { kind: "team" }
   | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
 
