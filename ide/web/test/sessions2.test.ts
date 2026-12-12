@@ -170,7 +170,7 @@ test("the phone's Earlier searches the conversations too, and opens the session 
   let started = "";
   const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: (id: string) => (started = id) })));
   t.after(() => view.unmount());
-  await settled(() => button(view.root.querySelector(".seg")!, "Resume").click());
+  await settled(() => button(view.root.querySelector(".seg")!, "Earlier").click());
   await until(() => !!view.root.querySelector(".phone-earlier"));
   const field = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Search conversations")!;
   const input = document.getElementById(field.htmlFor) as HTMLInputElement;
