@@ -12,7 +12,7 @@ import { OwnerButton } from "../app/owner.tsx";
 export function SignInTerminal() {
   const app = useApp();
   const { signinTerm } = useAppPick("signinTerm", "conn");
-  if (signinTerm) return <TerminalView key={signinTerm} id={signinTerm} kind="shell" />;
+  if (signinTerm) return <TerminalView key={signinTerm} id={signinTerm} kind="shell" name="Sign-in" />;
   return (
     <div class="centre">
       <OwnerButton variant="primary" onClick={() => void app.signIn()}>

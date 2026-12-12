@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
 import { searching, useSearch, type Search } from "./search.ts";
-import { Button, Empty, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
+import { Announce, Button, Empty, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
 import { visible } from "../app/text.ts";
 import { Loading, StateDot, useMenu } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
@@ -111,6 +111,8 @@ function Earlier() {
   const field = (
     <div class="earlier-search">
       <Input label="Search conversations" query value={query} onInput={setQuery} />
+      {/* Here before the results, so what a search found is read out. */}
+      <Announce text={searching(query) ? foundText(found) : ""} />
     </div>
   );
   if (searching(query)) return <>{field}<Found projectId={projectId!} found={found} open={open} /></>;
@@ -140,6 +142,13 @@ function Earlier() {
     </>
   );
 }
+
+/** What a conversation search found, as read out; "" while it searches. */
+export const foundText = ({ result, error }: Search): string =>
+  error ? error : !result ? "" : result.matches.length === 0 ? "No conversation says that." : `${plural(result.matches.length, "conversation")} found.`;
+
+/** How many sessions a filter leaves, as read out. */
+export const shownText = (n: number): string => (n === 0 ? "No sessions match." : `${plural(n, "session")} shown.`);
 
 /** The conversations a search found, each with what matched; one a session holds opens it. */
 function Found(p: { projectId: string; found: Search; open: (conversationId: string, fork: boolean) => Promise<void> }) {
@@ -310,6 +319,7 @@ export function SessionsTool() {
           />
           <div class="session-filter-row">
             <Input label="Filter sessions" query value={query} onInput={setQuery} />
+            <Announce text={narrowing && sessions ? shownText(groups.reduce((n, g) => n + g.list.length, 0) + others.reduce((n, g) => n + g.list.length, 0)) : ""} />
             {finished.length > 0 && (
               <OwnerButton small variant="link" label={`End ${plural(finished.length, "finished session")}...`} onClick={() => endFinished(app, finished)}>
                 End finished...

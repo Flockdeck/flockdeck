@@ -66,7 +66,7 @@ export function Dock() {
       </div>
       {active ? (
         <div class="shell-panel" id="shell-panel" role="tabpanel" aria-labelledby={`shell-tab-${active.id}`}>
-          <TerminalView key={active.id} id={active.id} kind="shell" />
+          <TerminalView key={active.id} id={active.id} kind="shell" name={titles.get(active.id) ?? active.title} />
         </div>
       ) : (
         <Placeholder>No shell is open.</Placeholder>

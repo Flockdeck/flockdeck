@@ -18,6 +18,13 @@ Sessions:
   session is pressed.
 - A project with no sessions offers Resume only when it has an earlier
   conversation to resume.
+- The notice that a session is waiting for you stays until it is dismissed
+  or the session no longer waits, so there is time to reach it with F6 or
+  a screen reader.
+- Filtering the session list says how many sessions are shown, and a search
+  of earlier conversations says how many it found, to a screen reader.
+- A session's terminal input is named by its session, and a dock shell's by
+  its tab, so a screen reader tells them apart.
 - On the first screen, Connect to another machine says it opens
   app.flockdeck.ai in your browser.
 - When starting a session would leave less than 1.5 GB of memory free,
@@ -120,6 +127,8 @@ Settings:
   to symbol, and opens Keys on its row. Each setting found is its own link
   under its page, up to four, with how many more.
 - This project, with no project open, has Open a project.
+- A search in Settings says how many pages and settings it found, and
+  that Enter opens the first, to a screen reader.
 - Updates says why when the version cannot be read, with Try again, in
   place of loading until the page is closed.
 - Model for new sessions says what Claude's own default is, and that

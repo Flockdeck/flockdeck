@@ -100,7 +100,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
         <QueuedLine session={s} />
       </div>
       {s.termId ? (
-        <TerminalView key={s.termId} id={s.termId} kind="claude" />
+        <TerminalView key={s.termId} id={s.termId} kind="claude" name={visible(s.name)} />
       ) : (
         // A session kept across a host restart has no process until restarted.
         <div class="centre">

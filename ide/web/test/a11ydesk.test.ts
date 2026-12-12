@@ -108,6 +108,9 @@ test("a notice is read from a region that is there before it, an action keeps it
     assert.equal(live.textContent, "Flockdeck. Deleted the file.");
     mock.timers.tick(60000);
     assert.ok(app.state.toast, "a notice with an action waits to be dismissed");
+    act(() => app.store.set({ toast: { title: "Flockdeck", text: "Fixes is waiting for you.", sessionId: "s1", waiting: true } }));
+    mock.timers.tick(60000);
+    assert.ok(app.state.toast?.waiting, "a session waiting for you stays up until it is dealt with");
   } finally {
     mock.timers.reset();
   }

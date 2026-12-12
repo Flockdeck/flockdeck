@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { pages } from "./pages.tsx";
-import { Banner } from "../controls/index.ts";
+import { Announce, Banner } from "../controls/index.ts";
+import { plural } from "../app/text.ts";
 import "./settings.css";
 
 /** The pages that have what query names, in their name or a setting's or its aliases, with the settings it names. */
@@ -87,6 +88,13 @@ function useSeek(body: { current: HTMLElement | null }, seek: { name: string; n:
   }, [seek?.n]);
 }
 
+/** What a settings search found, as read out. */
+export function searchText(query: string, found: readonly { matched: readonly string[] }[]): string {
+  if (found.length === 0) return `No settings match "${query.trim()}".`;
+  const settings = found.reduce((n, f) => n + f.matched.length, 0);
+  return `${plural(found.length, "page")}${settings ? `, ${plural(settings, "setting")}` : ""}. Enter opens the first.`;
+}
+
 /** The most settings a page lists under it as found; the rest are counted. */
 export const shownMatches = 4;
 
@@ -153,6 +161,7 @@ export function SettingsTab() {
             })}
             {found.length === 0 && <p class="muted settings-none">No settings match "{query.trim()}".</p>}
           </nav>
+          <Announce text={query.trim() ? searchText(query, found) : ""} />
         </div>
         <div class="settings-body" ref={body}>
           <h2 class="sr">{current.label}</h2>
