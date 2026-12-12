@@ -20,6 +20,8 @@ var exempt = map[string]string{
 	"ide/build/pack/main.go:winres":                   "a release tool run from a terminal, never shipped",
 	"ide/build/pack/main.go:checkTags":                "a release tool run from a terminal, never shipped",
 	"ide/build/pack/bundle.go:adhocSign":              "a release tool that signs the Mac bundle on a Mac builder, never shipped",
+	"ide/build/appsmoke/launch.go:Run":                "a CI harness that runs the built host and desktop app, never shipped",
+	"ide/build/appsmoke/launch.go:Start":              "a CI harness that runs the built host and desktop app, never shipped",
 	"ide/build/winres/main.go:main":                   "a build tool run from a terminal, never shipped",
 	"ide/cmd/flockdeck/restart_windows.go:startAgain": "the restarted host keeps the console it has, so that Ctrl+C still reaches it",
 }
