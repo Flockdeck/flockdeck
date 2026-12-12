@@ -489,6 +489,25 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("sessions.search", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionSearchParams) (proto.SessionSearchResult, error) {
 		return m.Search(ctx, p.ProjectID, p.Query)
 	}))
+	srv.Handle("sessions.transcript", api.Func(func(ctx context.Context, c *api.Conn, p proto.TranscriptParams) (proto.TranscriptResult, error) {
+		name, text, err := m.Transcript(p.ProjectID, p.ConversationID)
+		if err != nil {
+			return proto.TranscriptResult{}, err
+		}
+		release, err := c.Reserve(int64(len(text)))
+		if err != nil {
+			return proto.TranscriptResult{}, err
+		}
+		id, err := c.Stream(ctx, func(s *api.Stream) error {
+			// A client that resets the stream has stopped wanting it.
+			_, _ = s.Write(text)
+			return nil
+		}, release)
+		if err != nil {
+			release()
+		}
+		return proto.TranscriptResult{Stream: id, Size: int64(len(text)), Name: name}, err
+	}))
 	srv.Handle("sessions.listEarlier", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.EarlierList, error) {
 		return m.Earlier(p.ProjectID)
 	}))

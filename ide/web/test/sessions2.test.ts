@@ -184,3 +184,38 @@ test("the phone's Earlier searches the conversations too, and opens the session 
   assert.equal(started, open.id);
   assert.ok(button(rows[0]!, "Resume"));
 });
+
+test("Export transcript saves the conversation as a Markdown file, from the session's menu and the Earlier list", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Login");
+  host.transcripts.set(s.conversationId, "# Login\n\n## You\n\nFix the login\n");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  host.transcripts.set("c-old", "# Upload form\n");
+  const saved: { name: string; text: string }[] = [];
+  const create = URL.createObjectURL;
+  const click = window.HTMLAnchorElement.prototype.click;
+  let blob: Blob | undefined;
+  URL.createObjectURL = (b: Blob) => ((blob = b), "blob:test");
+  window.HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+    void blob!.text().then((text) => saved.push({ name: this.download, text }));
+  };
+  t.after(() => {
+    URL.createObjectURL = create;
+    window.HTMLAnchorElement.prototype.click = click;
+  });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  const item = sessionMenu(app, app.state.sessions![0]!).find((m) => m.label === "Export transcript")!;
+  await settled(() => item.run());
+  await until(() => saved.length === 1);
+  assert.deepEqual(saved[0], { name: `${s.conversationId}.md`, text: "# Login\n\n## You\n\nFix the login\n" });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  await until(() => !!view.root.querySelector(".earlier"));
+  await settled(() => button(view.root.querySelector(".earlier")!, "Export").click());
+  await until(() => saved.length === 2);
+  assert.deepEqual(saved[1], { name: "c-old.md", text: "# Upload form\n" });
+});

@@ -1947,6 +1947,17 @@ export interface TestTree {
   coverage?: boolean;
 }
 
+export interface TranscriptParams {
+  projectId: string;
+  conversationId: string;
+}
+
+export interface TranscriptResult {
+  stream: number;
+  size: number;
+  name: string;
+}
+
 export interface TreeResult {
   entries: Entry[];
   truncated: boolean;
@@ -2110,6 +2121,7 @@ export interface Methods {
   "sessions.resume": { params: SessionResumeParams; result: Session };
   "sessions.listEarlier": { params: ProjectParams; result: EarlierList };
   "sessions.search": { params: SessionSearchParams; result: SessionSearchResult };
+  "sessions.transcript": { params: TranscriptParams; result: TranscriptResult };
   "sessions.rename": { params: RenameParams; result: Session };
   "sessions.pin": { params: SessionPinParams; result: Session };
   "sessions.queue": { params: SessionQueueParams; result: Session };
@@ -2360,6 +2372,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "sessions.resume": "owner",
   "sessions.listEarlier": "owner",
   "sessions.search": "owner",
+  "sessions.transcript": "owner",
   "sessions.rename": "owner",
   "sessions.pin": "owner",
   "sessions.queue": "owner",

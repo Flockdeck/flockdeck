@@ -5,7 +5,7 @@ import { useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
-import { upload } from "../../sessions/actions.ts";
+import { exportTranscript, upload } from "../../sessions/actions.ts";
 import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, termSize } from "../../sessions/model.ts";
 import { optionsLine, startBlocked } from "./rules.ts";
 import { visible, withDetail } from "../../app/text.ts";
@@ -265,6 +265,9 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
               onClick={() => resume(c.conversationId, true)}
             >
               Fork
+            </Button>
+            <Button variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, projectId, c.conversationId)}>
+              Export
             </Button>
           </span>
           )}

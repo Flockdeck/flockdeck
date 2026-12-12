@@ -7,7 +7,7 @@ import { Button, Input, Placeholder, Segmented } from "../controls/index.ts";
 import { visible } from "../app/text.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
-import { resume, sessionMenu } from "./actions.ts";
+import { exportTranscript, resume, sessionMenu } from "./actions.ts";
 import { ago, checkoutName, dot, needsLine, otherFolders, sessionGroups, stateLine, waiting } from "./model.ts";
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
@@ -106,7 +106,7 @@ function Earlier() {
       <Input label="Search conversations" query value={query} onInput={setQuery} />
     </div>
   );
-  if (searching(query)) return <>{field}<Found result={found} open={open} /></>;
+  if (searching(query)) return <>{field}<Found projectId={projectId!} result={found} open={open} /></>;
   if (!list) return <Loading text="Loading sessions..." />;
   if (list.length === 0) return <>{field}<Placeholder>No earlier conversations.</Placeholder></>;
   return (
@@ -125,6 +125,9 @@ function Earlier() {
           <OwnerButton small variant="link" onClick={() => void open(c.conversationId, true)}>
             Fork
           </OwnerButton>
+          <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, projectId!, c.conversationId)}>
+            Export
+          </OwnerButton>
         </div>
       ))}
     </>
@@ -132,7 +135,7 @@ function Earlier() {
 }
 
 /** The conversations a search found, each with what matched; one a session holds opens it. */
-function Found(p: { result: SessionSearchResult | undefined; open: (conversationId: string, fork: boolean) => Promise<void> }) {
+function Found(p: { projectId: string; result: SessionSearchResult | undefined; open: (conversationId: string, fork: boolean) => Promise<void> }) {
   const app = useApp();
   if (!p.result) return <Loading text="Searching conversations..." />;
   if (p.result.matches.length === 0) return <Placeholder>No conversation says that.</Placeholder>;
@@ -163,6 +166,9 @@ function Found(p: { result: SessionSearchResult | undefined; open: (conversation
               </OwnerButton>
             </>
           )}
+          <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, p.projectId, c.conversationId)}>
+            Export
+          </OwnerButton>
         </div>
       ))}
       {p.result.more && <p class="muted earlier-more">The 50 newest matches are shown. Add words to narrow the search.</p>}

@@ -92,3 +92,27 @@ func TestSnippetsAreCutAroundTheMatch(t *testing.T) {
 		t.Errorf("snippet %q", got)
 	}
 }
+
+// An export is what you and Claude said, in turns, with the tools Claude used,
+// named after the conversation.
+func TestATranscriptIsMarkdownOfTheTurns(t *testing.T) {
+	f := newFixture(t)
+	f.conversations(t, [2]string{"aaaa", retryTalk})
+	name, text, err := f.Transcript("p", "aaaa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "Add a Retry button to the upload form.md" {
+		t.Errorf("name %q", name)
+	}
+	body := string(text)
+	_, body, _ = strings.Cut(body, "\n\n") // the title
+	_, body, _ = strings.Cut(body, "\n")   // the date
+	want := "\n## You\n\nAdd a Retry button to the upload form\n\n## Claude\n\nI'll add the RETRY button.\nFirst I read the form.\n\n_Used Read._\n\n_Used Edit._\n\nDone.\n"
+	if !strings.HasPrefix(string(text), "# Add a Retry button to the upload form\n\n") || body != want {
+		t.Errorf("transcript\n%s", text)
+	}
+	if _, _, err := f.Transcript("p", "none"); err == nil {
+		t.Error("exported a conversation that is not stored")
+	}
+}

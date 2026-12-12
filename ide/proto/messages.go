@@ -472,6 +472,19 @@ type SessionSearchResult struct {
 	More    bool                `json:"more,omitempty"`
 }
 
+// TranscriptParams names a conversation of a project.
+type TranscriptParams struct {
+	ProjectID      string `json:"projectId"`
+	ConversationID string `json:"conversationId"`
+}
+
+// TranscriptResult streams a conversation as Markdown, with a file name for it.
+type TranscriptResult struct {
+	Stream uint32 `json:"stream"`
+	Size   int64  `json:"size"`
+	Name   string `json:"name"`
+}
+
 // EarlierList answers sessions.listEarlier.
 type EarlierList struct {
 	Conversations []EarlierConversation `json:"conversations"`

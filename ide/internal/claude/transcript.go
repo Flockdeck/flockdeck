@@ -204,3 +204,54 @@ func titleOr(path string) string {
 	}
 	return "Conversation"
 }
+
+var unsafeName = regexp.MustCompile(`[^\p{L}\p{N} _-]+`)
+
+// Transcript is a conversation as Markdown, and a file name for it.
+func (m *Manager) Transcript(projectID, conversationID string) (name string, text []byte, err error) {
+	f, err := m.conversation(projectID, conversationID)
+	if err != nil {
+		return "", nil, err
+	}
+	file, err := os.Open(f.path)
+	if err != nil {
+		return "", nil, api.Errorf(proto.CodeNotFound, "that conversation is not stored")
+	}
+	defer file.Close()
+	heading := titleOr(f.path)
+	var b bytes.Buffer
+	b.WriteString("# " + oneLine(heading) + "\n\n" + f.updated.UTC().Format("2 January 2006, 15:04 UTC") + "\n")
+	first, lastClaude := true, false
+	err = messages(file, func(s said) bool {
+		// Claude's turn is several messages, under one heading.
+		if first || s.claude != lastClaude {
+			if s.claude {
+				b.WriteString("\n## Claude\n")
+			} else {
+				b.WriteString("\n## You\n")
+			}
+			first, lastClaude = false, s.claude
+		}
+		if s.text != "" {
+			b.WriteString("\n" + s.text + "\n")
+		}
+		if len(s.tools) > 0 {
+			b.WriteString("\n_Used " + strings.Join(s.tools, ", ") + "._\n")
+		}
+		return b.Len() <= maxExport
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	if b.Len() > maxExport {
+		return "", nil, api.Errorf(proto.CodeTooLarge, "the conversation is over %d MB as text", maxExport>>20)
+	}
+	name = strings.Trim(unsafeName.ReplaceAllString(heading, "-"), " -")
+	if r := []rune(name); len(r) > 60 {
+		name = strings.TrimRight(string(r[:60]), " -")
+	}
+	if name == "" {
+		name = "conversation"
+	}
+	return name + ".md", b.Bytes(), nil
+}

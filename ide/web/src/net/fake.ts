@@ -1188,6 +1188,11 @@ export class FakeHost {
         return { stats: this.sessions.filter((s) => s.state !== "exited").map((s) => ({ id: s.id, processes: 3, memory: 412 << 20, cpuPercent: 14 })) };
       case "sessions.listEarlier":
         return { conversations: this.earlier };
+      case "sessions.transcript": {
+        const text = this.transcripts.get(p.conversationId);
+        if (text === undefined) throw new HostError("not_found", "that conversation is not stored");
+        return { stream: this.#download(link, text, after), size: utf8(text).length, name: `${p.conversationId}.md` };
+      }
       case "sessions.search": {
         const q = String(p.query).trim().toLowerCase();
         if (q.length < 2) throw new HostError("invalid", "search for 2 to 200 characters on one line");

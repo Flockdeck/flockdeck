@@ -3,7 +3,8 @@ import { sessionClashes } from "../trees/forecast.ts";
 import { MaxImageSize, type Session } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
-import { writeAll } from "../net/transport.ts";
+import { readAll, writeAll } from "../net/transport.ts";
+import { saveToBrowser } from "../files/download.ts";
 import { imageError, imageTypes, termSize } from "./model.ts";
 
 export function restart(app: Controller, s: Session): void {
@@ -77,6 +78,14 @@ export function pin(app: Controller, s: Session): void {
   });
 }
 
+/** Saves a conversation as a Markdown file: what you and Claude said, and the tools Claude used. */
+export function exportTranscript(app: Controller, projectId: string, conversationId: string): Promise<boolean> {
+  return app.attempt(async () => {
+    const r = await app.transport.call("sessions.transcript", { projectId, conversationId });
+    saveToBrowser(r.name, await readAll(app.transport.stream(r.stream), r.size));
+  });
+}
+
 /** Opens an earlier conversation, or with fork a new session on a copy of it. */
 export async function resume(app: Controller, projectId: string, conversationId: string, fork = false): Promise<void> {
   await app.attempt(async () => {
@@ -147,6 +156,7 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "What it did on its branch", run: () => app.open({ kind: "branchSummary", sessionId: s.id }) },
     { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s) },
+    { label: "Export transcript", run: () => void exportTranscript(app, s.projectId, s.conversationId), disabled },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
     // The keyboard's way to the Worktrees page the row's mark opens.
     ...(sessionClashes(app.forecast.store.get(), s).length ? [{ label: "Show the conflict forecast", run: () => app.open({ kind: "trees" }) }] : []),

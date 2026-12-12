@@ -88,6 +88,10 @@ Sessions and starting:
   Each match shows a few lines around the words, marked with who said them.
   A conversation a session holds opens that session; the others offer
   Resume and Fork.
+- Export transcript, in a session's menu, and Export on each conversation in
+  Earlier and the phone's Resume, save the conversation as a Markdown file
+  named after it: what you and Claude said, turn by turn, and the tools
+  Claude used.
 
 Panes:
 
