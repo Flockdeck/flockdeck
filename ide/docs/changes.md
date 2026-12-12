@@ -272,6 +272,13 @@ Phone and Watch devices:
   an answer, from whichever tab is open.
 - The phone's Open the full IDE has a way back: Phone layout, in the
   status bar.
+- On a touch screen, a tap opens a web address or a file path in a
+  terminal, as Ctrl+click does with a mouse. On the phone a file opens on
+  the Files tab, in the checkout the terminal found it in.
+- The phone's More lists the recent notices, as the desk's Notifications
+  dialog does, and one about a session opens it.
+- The phone terminal's tools have Interrupt, as the desk's session header
+  does.
 - A phone turned on its side keeps the phone layout and the open screen.
   A touch screen whose short side is under 600 px is a phone either way
   up; a desktop browser of any size still gets the desktop window.

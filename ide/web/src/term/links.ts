@@ -54,14 +54,28 @@ function rangeOn(f: Found, top: number, cols: number, y: number): IBufferRange |
   return range.start.y <= y && y <= range.end.y ? range : undefined;
 }
 
-/** Whether a click is the one that opens a link: with Ctrl, or Cmd on a Mac. */
-export const opens = (e: MouseEvent, mac: boolean) => (mac ? e.metaKey : e.ctrlKey);
+/**
+ * How a click opens a link: with Ctrl, or Cmd on a Mac, or a plain tap on a
+ * touch screen, which has neither key and nothing to select by dragging.
+ */
+export interface LinkClicks {
+  mac: boolean;
+  touch: boolean;
+}
+
+/** This device's way of opening a link. */
+export const linkClicks = (mac: boolean): LinkClicks => ({ mac, touch: typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches });
+
+/** Whether a click is the one that opens a link. */
+export const opens = (e: MouseEvent, c: LinkClicks) => c.touch || (c.mac ? e.metaKey : e.ctrlKey);
+
+const hintFor = (c: LinkClicks, what: string) => (c.touch ? "Tap" : c.mac ? "Cmd+click" : "Ctrl+click") + " to open" + what;
 
 const openTab = (url: string) => void window.open(url, "_blank", "noopener,noreferrer");
 
 /** Links the web addresses written as text, and handles those the program marks as links. */
-export function watchLinks(term: Terminal, mac: boolean, open = openTab): { dispose(): void; handler: ILinkHandler } {
-  const hint = mac ? "Cmd+click to open" : "Ctrl+click to open";
+export function watchLinks(term: Terminal, clicks: LinkClicks, open = openTab): { dispose(): void; handler: ILinkHandler } {
+  const hint = hintFor(clicks, "");
   const provider = term.registerLinkProvider({
     provideLinks(y, done) {
       const { text, top } = wrappedLine(term, y);
@@ -72,7 +86,7 @@ export function watchLinks(term: Terminal, mac: boolean, open = openTab): { disp
       const links = found.map((f) => ({
         range: f.range,
         text: f.url,
-        activate: (e: MouseEvent) => opens(e, mac) && open(f.url),
+        activate: (e: MouseEvent) => opens(e, clicks) && open(f.url),
         hover: (e: MouseEvent) => ((e.target as HTMLElement).title = hint),
         leave: (e: MouseEvent) => ((e.target as HTMLElement).title = ""),
       }));
@@ -81,7 +95,7 @@ export function watchLinks(term: Terminal, mac: boolean, open = openTab): { disp
   });
   const handler: ILinkHandler = {
     activate: (e, uri) => {
-      if (opens(e, mac) && /^https?:\/\//.test(uri)) open(uri);
+      if (opens(e, clicks) && /^https?:\/\//.test(uri)) open(uri);
     },
     hover: (e) => ((e.target as HTMLElement).title = hint),
     leave: (e) => ((e.target as HTMLElement).title = ""),
@@ -117,8 +131,8 @@ export function pathsIn(line: string): PathFound[] {
  * Links the paths that resolve says are files, which give what opens them.
  * resolve is asked once per path a line has, as the pointer passes over it.
  */
-export function watchFileLinks(term: Terminal, mac: boolean, resolve: (p: PathFound) => Promise<(() => void) | undefined>): { dispose(): void } {
-  const hint = mac ? "Cmd+click to open in the editor" : "Ctrl+click to open in the editor";
+export function watchFileLinks(term: Terminal, clicks: LinkClicks, resolve: (p: PathFound) => Promise<(() => void) | undefined>): { dispose(): void } {
+  const hint = hintFor(clicks, clicks.touch ? "" : " in the editor");
   return term.registerLinkProvider({
     provideLinks(y, done) {
       const { text, top } = wrappedLine(term, y);
@@ -133,7 +147,7 @@ export function watchFileLinks(term: Terminal, mac: boolean, resolve: (p: PathFo
                 {
                   range,
                   text: f.url,
-                  activate: (e: MouseEvent) => opens(e, mac) && open(),
+                  activate: (e: MouseEvent) => opens(e, clicks) && open(),
                   hover: (e: MouseEvent) => ((e.target as HTMLElement).title = hint),
                   leave: (e: MouseEvent) => ((e.target as HTMLElement).title = ""),
                 },

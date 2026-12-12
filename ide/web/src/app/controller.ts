@@ -196,6 +196,11 @@ export class Controller {
   notifier: Notifier = browserNotifier();
   /** Set by the phone companion, which shows a session its own way. */
   onNotificationClick: ((sessionId: string) => void) | undefined;
+  /**
+   * Where a file opened from outside the editor, such as a terminal's link,
+   * shows when the desk's editor is not on screen: the phone's file screen.
+   */
+  onOpenFile: ((file: { checkout: string; path: string; line?: number; col?: number }) => void) | undefined;
   /** Set by the phone companion: the sessions its screen shows, in place of
    * the desk's tabs, which it does not draw. */
   showing: (() => string[]) | undefined;
@@ -546,7 +551,7 @@ export class Controller {
       const text = waiting ? waitingText(s) : `${s.name} has finished`;
       if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
-      if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
+      if (notify.browser && away) this.notifier.show(() => this.showSession(s.id));
     }
     if (mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
   }
@@ -1063,6 +1068,12 @@ export class Controller {
   landed(tab: Tab): void {
     const layout = landTab(this.state.layout, tabId(tab));
     if (layout !== this.state.layout) this.setLayout(layout);
+  }
+
+  /** Opens a session from a notice: the phone's way when it is on screen, else the desk's. */
+  showSession(sessionId: string): void {
+    if (this.onNotificationClick) this.onNotificationClick(sessionId);
+    else this.openSession(sessionId);
   }
 
   openSession(sessionId: string): void {
