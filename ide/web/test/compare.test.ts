@@ -125,7 +125,7 @@ test("a file the branch lacks, a binary file and an unknown ref are said", { tim
   await until(() => text().includes("pic.png is binary on both sides"));
   await settled(() => app.open({ kind: "compareRef", checkout: "", path: "a.ts", ref: "gone" }));
   await until(() => text().includes("Cannot compare a.ts"));
-  assert.match(text(), /no commit called gone/);
+  assert.match(text(), /No commit called gone/);
 });
 
 test("a commit's file opens at the commit beside the working copy", { timeout: 20000 }, async (t) => {
