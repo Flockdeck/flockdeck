@@ -7,9 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -26,7 +28,9 @@ const jsDebugEnv = "FLOCKDECK_JSDEBUG"
 // processTerminals starts the typed command as a process of its own, in
 // place of a shell, and ends it as the terminal's Ctrl+C would.
 type processTerminals struct {
-	procs []*exec.Cmd
+	procs   []*exec.Cmd
+	mu      sync.Mutex
+	printed strings.Builder // what the session printed: the program's output
 }
 
 func (p *processTerminals) Launch(_, dir, title, command string, _ []string, _, _ int) (proto.Terminal, int, error) {
@@ -50,8 +54,19 @@ func (p *processTerminals) EndCommand(string, string) {
 	}
 }
 
-func (p *processTerminals) Close(string, string)    {}
-func (p *processTerminals) Print(_, _, text string) { os.Stderr.WriteString(text) }
+func (p *processTerminals) Close(string, string) {}
+func (p *processTerminals) Print(_, _, text string) {
+	os.Stderr.WriteString(text)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.printed.WriteString(text)
+}
+
+func (p *processTerminals) output() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.printed.String()
+}
 
 func (p *processTerminals) kill() {
 	for _, c := range p.procs {
@@ -229,6 +244,10 @@ func TestWithJSDebug(t *testing.T) {
 		}
 	}
 
+	// The breakpoints above stay set for the project; calc.ts's would stop
+	// the test first.
+	set("main.js")
+	set("src/calc.ts")
 	set("calc.test.js", 6)
 	if _, err := g.StartTest(ctx, proto.DebugStartTestParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "unit", File: "calc.test.js", Name: []string{"doubles"}, Cols: 80, Rows: 24}); err != nil {
 		t.Fatal(err)
@@ -247,9 +266,13 @@ func TestWithJSDebug(t *testing.T) {
 	if err := ts.step(ctx, "continue", inTest.Thread); err != nil {
 		t.Fatal(err)
 	}
+	// js-debug says no exit code; node:test's own summary says what ran, in
+	// its spec or its TAP reporter's words.
 	end := until(proto.DebugEnded)
-	if end.Error != "" || end.ExitCode == nil || *end.ExitCode != 0 {
-		t.Fatalf("the test run ended %+v; only the named test runs, and it passes", end)
+	out := terms.output()
+	ran := regexp.MustCompile(`(?m)^(#|ℹ) pass 1\r?$`).MatchString(out) && regexp.MustCompile(`(?m)^(#|ℹ) fail 0\r?$`).MatchString(out)
+	if end.Error != "" || end.ExitCode != nil && *end.ExitCode != 0 || !ran {
+		t.Fatalf("the test run ended %+v, printing:\n%s\nonly the named test runs, and it passes", end, out)
 	}
 }
 

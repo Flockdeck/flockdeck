@@ -145,7 +145,9 @@ func TestANodeProgramIsDebuggedInJSDebugsChildSession(t *testing.T) {
 	if v, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: stack.Frames[0].ID, Expression: "n"}); err != nil || v.Value != "7" {
 		t.Errorf("watch n: %+v, %v", v, err)
 	}
-	if got := requestsOf(f.terms.adapter, "evaluate"); len(got) != 1 || got[0]["context"] != "hover" || got[0]["frameId"] != 1.0 {
+	// js-debug numbers frames from 0: the top frame's id is 0 there, and
+	// a frame still, not "none".
+	if got := requestsOf(f.terms.adapter, "evaluate"); len(got) != 1 || got[0]["context"] != "hover" || got[0]["frameId"] != 0.0 {
 		t.Errorf("evaluated with %v", got)
 	}
 	if _, err := s.stack(ctx, 2<<idBits|1); err == nil {
