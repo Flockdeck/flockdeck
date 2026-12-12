@@ -4,6 +4,7 @@ import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage, WhatsNew } from "../../../proto/ts/proto.ts";
 import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
+import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
 import type { TodoScope } from "../todo/model.ts";
 import { offer, storedSeen } from "../whatsnew/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
@@ -65,6 +66,8 @@ export interface Toast {
   action?: { label: string; run: () => void };
   /** The session is a helper whose branch is there to review. */
   review?: boolean;
+  /** The sessions a notice of several names, which later ones of the same kind join. */
+  burst?: string[];
 }
 
 export type DialogSpec =
@@ -224,6 +227,9 @@ export class Controller {
   /** Where this window keeps what it remembers between visits. */
   readonly storage: Storage;
   #offs: (() => void)[] = [];
+  /** The sessions the session notice on screen names, and when a system notification last showed. */
+  #burst: Burst | undefined;
+  #lastAlert: number | undefined;
   #termGone = new Set<(id?: string) => void>();
   readonly #git: Git;
   readonly #requests: Requests;
@@ -269,7 +275,11 @@ export class Controller {
         const { toast, notices } = store.get();
         if (toast === shown) return;
         shown = toast;
-        if (toast) store.set({ notices: addNotice(notices, { text: toast.text, at: new Date(), sessionId: toast.sessionId }) });
+        if (!toast) return;
+        const notice = { text: toast.text, at: new Date(), sessionId: toast.sessionId };
+        // A notice that grew to name another session takes the place of the one it grew from.
+        const grew = (toast.burst?.length ?? 0) > 1 && !!notices[0]?.sessionId && toast.burst!.includes(notices[0].sessionId);
+        store.set({ notices: grew ? [notice, ...notices.slice(1)] : addNotice(notices, notice) });
       }),
     );
     const readOnly = () => this.readOnly;
@@ -599,7 +609,8 @@ export class Controller {
     // A restarted session has a new terminal.
     if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
     // A notice that it is waiting is wrong once it has been answered.
-    if (s.state !== "waiting" && this.state.toast?.sessionId === s.id && this.state.toast.waiting) this.#noticeStillWaiting();
+    const toast = this.state.toast;
+    if (s.state !== "waiting" && toast?.waiting && (toast.sessionId === s.id || toast.burst?.includes(s.id))) this.#noticeStillWaiting();
     const { notify } = this.state;
     const waiting = s.state === "waiting" && old?.state !== "waiting";
     // A turn that ended by itself, only if asked for: most turns end so. A
@@ -611,9 +622,19 @@ export class Controller {
       // Reviewing a branch reads its merge, which needs an Owner.
       const review = !waiting && !this.watchOnly && this.#ownBranch(s);
       const text = waiting ? waitingText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
-      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting, ...(review && { review }) } });
+      const now = Date.now();
+      if (notify.inApp && !visible) {
+        // Joins the notice on screen if it is one of the same kind from moments ago.
+        const last = this.#burst && this.state.toast?.burst === this.#burst.ids ? this.#burst : undefined;
+        const b = (this.#burst = joinBurst(last, waiting ? "waiting" : "finished", s, now));
+        const many = b.ids.length > 1;
+        this.store.set({
+          toast: { title: "Flockdeck", text: many ? burstText(b) : text, sessionId: many ? b.ids[0] : s.id, waiting, burst: b.ids, ...(review && !many && { review }) },
+        });
+      }
       const away = !visible || globalThis.document?.visibilityState === "hidden";
-      if (notify.browser && away && !this.notifier.byApp) this.notifier.show(() => this.showSession(s.id));
+      // One system notification for a burst: the text is the same each time.
+      if (notify.browser && away && !this.notifier.byApp && mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) this.#lastAlert = now;
     }
     if (mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
   }

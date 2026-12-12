@@ -45,7 +45,9 @@ test("with several waiting, answering the one the notice names brings back the n
   await settle();
   host.setSession(b.id, { state: "waiting", waitingFor: "permission", tool: "Edit" });
   await settle();
-  assert.equal(app.state.toast?.sessionId, b.id);
+  // Moments apart, the two are one notice, which opens the one that waited first.
+  assert.equal(app.state.toast?.text, "2 sessions are waiting: Moves and Docs");
+  assert.equal(app.state.toast?.sessionId, a.id);
   host.setSession(b.id, { state: "working", waitingFor: undefined });
   await settle();
   assert.equal(app.state.toast?.sessionId, a.id);

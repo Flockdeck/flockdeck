@@ -9,7 +9,7 @@ import { StateDot, ToolHeader } from "../app/bits.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
-import { nodeLine, tree, worktreeName, type Node } from "./model.ts";
+import { nodeLine, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
@@ -79,6 +79,29 @@ function useNodes() {
   return { team, roles, rolesRead: read !== undefined, nodes, roleName, projectId };
 }
 
+/** The sessions whose ended helpers are shown, not folded, and what opens or folds them. */
+function useOpenFolds(): [ReadonlySet<string>, (parent: string) => void] {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  return [
+    open,
+    (parent) => {
+      const next = new Set(open);
+      if (!next.delete(parent)) next.add(parent);
+      setOpen(next);
+    },
+  ];
+}
+
+/** The row that folds a session's ended helpers, or shows them. */
+function FoldRow(p: { fold: Extract<TeamRow, { fold: unknown }>["fold"]; class: string; style: Record<string, string>; onToggle: (parent: string) => void }) {
+  const { count, open } = p.fold;
+  return (
+    <button type="button" class={p.class} data-key={`fold-${p.fold.parent}`} aria-expanded={open} style={p.style} onClick={() => p.onToggle(p.fold.parent)}>
+      <span class="muted">{open ? `Fold ${count} ended helpers` : `${count} ended helpers`}</span>
+    </button>
+  );
+}
+
 const noManagerText = 'No role can start helpers. Edit a role under Roles and tick "Can start helpers".';
 
 /** The Team tool window. Arrows move in it. */
@@ -86,6 +109,8 @@ export function TeamTool() {
   const app = useApp();
   useAppPick("conn");
   const { nodes, roleName } = useNodes();
+  const [open, toggle] = useOpenFolds();
+  const summary = teamSummary(nodes);
   const lines = useRef<HTMLDivElement>(null);
   useRoving(lines, ".team-line");
   const arrows = (e: KeyboardEvent) => {
@@ -97,20 +122,25 @@ export function TeamTool() {
       <ToolHeader title="Team" />
       <div class="tool-body" ref={lines} onKeyDown={arrows}>
         {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
-        {nodes.map((n) => (
-          <button
-            key={n.id}
-            type="button"
-            class="row team-line"
-            data-key={n.id}
-            style={{ paddingLeft: `${10 + 16 * n.depth}px` }}
-            disabled={!n.open}
-            onClick={() => app.openSession(n.id)}
-          >
-            <StateDot state={n.dot} />
-            <span class="ellipsis">{[n.name, roleName(n.roleId)].filter(Boolean).join(" · ")}</span>
-          </button>
-        ))}
+        {summary && <p class="muted team-summary">{summary}</p>}
+        {teamRows(nodes, open).map((r) =>
+          "fold" in r ? (
+            <FoldRow key={`fold-${r.fold.parent}`} fold={r.fold} class="row team-line" style={{ paddingLeft: `${10 + 16 * r.fold.depth}px` }} onToggle={toggle} />
+          ) : (
+            <button
+              key={r.node.id}
+              type="button"
+              class="row team-line"
+              data-key={r.node.id}
+              style={{ paddingLeft: `${10 + 16 * r.node.depth}px` }}
+              disabled={!r.node.open}
+              onClick={() => app.openSession(r.node.id)}
+            >
+              <StateDot state={r.node.dot} />
+              <span class="ellipsis">{[r.node.name, roleName(r.node.roleId)].filter(Boolean).join(" · ")}</span>
+            </button>
+          ),
+        )}
       </div>
       <div class="tool-foot tool-foot-ruled">
         <OwnerButton variant="primary" onClick={() => app.open({ kind: "newSession" })}>
@@ -139,6 +169,8 @@ export function TeamTab() {
   useAppPick("conn");
   const { team, roles, rolesRead, nodes, roleName, projectId } = useNodes();
   const [picked, setPicked] = useState<string>();
+  const [open, toggle] = useOpenFolds();
+  const summary = teamSummary(nodes);
   const [task, setTask] = useState("");
   const starting = useAction();
   const why = app.whyReadOnly;
@@ -171,18 +203,30 @@ export function TeamTab() {
           </div>
         ))}
         {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
+        {summary && <p class="muted team-summary">{summary}</p>}
         <div ref={graph} onKeyDown={arrows}>
-          {nodes.map((n) => (
-            <div key={n.id} class={n.depth ? "team-branch" : undefined} style={n.depth > 1 ? { marginLeft: `${(n.depth - 1) * 44}px` } : undefined}>
-              <button type="button" class="team-node" data-key={n.id} aria-pressed={n.id === withResults?.id} onClick={() => setPicked(n.id)} onDblClick={() => n.open && app.openSession(n.id)}>
-                <StateDot state={n.dot} />
-                <span>
-                  <b>{n.name}</b>
-                  <span class="list-line">{nodeLine(n, roleName(n.roleId))}</span>
-                </span>
-              </button>
-            </div>
-          ))}
+          {teamRows(nodes, open).map((r) => {
+            const depth = "fold" in r ? r.fold.depth : r.node.depth;
+            const place = { class: depth ? "team-branch" : undefined, style: depth > 1 ? { marginLeft: `${(depth - 1) * 44}px` } : undefined };
+            if ("fold" in r)
+              return (
+                <div key={`fold-${r.fold.parent}`} {...place}>
+                  <FoldRow fold={r.fold} class="team-node team-fold" style={{}} onToggle={toggle} />
+                </div>
+              );
+            const n = r.node;
+            return (
+              <div key={n.id} {...place}>
+                <button type="button" class="team-node" data-key={n.id} aria-pressed={n.id === withResults?.id} onClick={() => setPicked(n.id)} onDblClick={() => n.open && app.openSession(n.id)}>
+                  <StateDot state={n.dot} />
+                  <span>
+                    <b>{n.name}</b>
+                    <span class="list-line">{nodeLine(n, roleName(n.roleId))}</span>
+                  </span>
+                </button>
+              </div>
+            );
+          })}
         </div>
         {withResults && (
           <>

@@ -10,6 +10,21 @@ Flockdeck/flockdeck.
 
 Sessions:
 
+- With five or more open sessions, Sessions has All, Waiting, Working and
+  Finished, each with its count, and a field that filters by name, folder
+  or state. Finished lists sessions whose turn ended and those that exited.
+- End finished... ends every finished session the list shows, after one
+  confirmation that names them, and names any it could not end.
+- A project's heading in Sessions folds its sessions, and says how many it
+  has and how many wait. The window keeps which projects are folded.
+- A helper is listed under the session that started it, a step in, and
+  Next session and Previous session go in that order.
+- Sessions that wait or finish within a few seconds of each other share one
+  notice, which names them and opens the first, and one entry in
+  Notifications. The system notification shows once for them.
+- Team says how many helpers wait, work and have finished. Under each
+  session, three or more ended helpers fold into one row, which shows them
+  and folds them again.
 - Pin a session from its menu (Pin session to top), or on the phone from
   its screen, to list it first in Sessions and on the phone's list. Pins
   are shown on every device and kept across restarts.
