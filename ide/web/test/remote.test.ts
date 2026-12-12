@@ -9,7 +9,7 @@ import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
 import { createVault, hostId, type KeyValue, type Machine } from "../src/net/remote/vault.ts";
 import { parseEmailFragment, parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
-import { askForLink, emailLinkGone, emailRelayText, openEmailLink, type EmailPairing, type EmailState } from "../src/pair/emailpair.ts";
+import { askForLink, emailLinkGone, emailRelayText, linkSentText, openEmailLink, type EmailPairing, type EmailState } from "../src/pair/emailpair.ts";
 import { emailPairedText } from "../src/pair/RemoteRoot.tsx";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
@@ -856,4 +856,8 @@ test("leaving a pairing by email stops it: no request reaches a desktop and noth
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(waiting.state.step, "opening");
   assert.equal(slow.opened.length, 0);
+});
+
+test("the note after asking for a link by email names the account as the email does", () => {
+  assert.match(linkSentText, /a Flockdeck Remote account/);
 });

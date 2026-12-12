@@ -10,7 +10,7 @@ import { hostId, StorageUnavailable, UnsupportedBrowser, type Machine } from "..
 import { relayTroubleText } from "./pairing.ts";
 
 /** What the page says once a link has been asked for. */
-export const linkSentText = "If that address belongs to a Flockdeck account, a link is on its way. Open it on this device within 10 minutes.";
+export const linkSentText = "If that address belongs to a Flockdeck Remote account, a link is on its way. Open it on this device within 10 minutes.";
 
 /** What an emailed link that opens nothing says. */
 export const emailLinkGone = "This link no longer works. Ask for a new one on this device.";
