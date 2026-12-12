@@ -52,6 +52,16 @@ export function crumbPath(project: { name: string; root: string } | undefined, c
   return [project?.name, worktree, ...path.split("/").map(visible)].filter(Boolean).join(" / ");
 }
 
+/**
+ * The files the session edited, newest first, relative to its folder, and how
+ * many it edited outside the folder, which the host keeps as absolute paths.
+ */
+export function editedFiles(s: Pick<Session, "filesTouched">): { inside: string[]; outside: number } {
+  const all = [...(s.filesTouched ?? [])].reverse();
+  const inside = all.filter((f) => !/^([\/]|[A-Za-z]:)/.test(f));
+  return { inside, outside: all.length - inside.length };
+}
+
 /** The list with its pinned sessions first, each part in the order it was in. */
 export const pinnedFirst = <T extends Pick<Session, "pinned">>(list: readonly T[]): T[] => [
   ...list.filter((s) => s.pinned),

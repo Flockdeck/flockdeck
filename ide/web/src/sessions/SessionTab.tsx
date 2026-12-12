@@ -8,7 +8,9 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd } from "./actions.ts";
-import { branchTitle, checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
+import { branchTitle, checkoutName, editedFiles, imageTypes, processLine, stateLine } from "./model.ts";
+import { EditedFiles } from "./EditedFiles.tsx";
+import { plural, visible } from "../app/text.ts";
 import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
@@ -29,7 +31,8 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
-  const file = s.filesTouched?.findLast((f) => !/^([\/]|[A-Za-z]:)/.test(f));
+  const edited = editedFiles(s).inside;
+  const file = edited[0];
   const checkout = s.checkout === app.project?.root ? "" : s.checkout;
   return (
     <div class="session-tab">
@@ -50,7 +53,12 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <span class="muted">{checkoutName(s)}</span>
           {file && (
             <Button small variant="link" onClick={() => app.open({ kind: "file", path: file, checkout })}>
-              {file}
+              {visible(file)}
+            </Button>
+          )}
+          {edited.length > 1 && (
+            <Button small variant="link" onClick={() => app.open({ kind: "branchSummary", sessionId })}>
+              {plural(edited.length, "file")} edited
             </Button>
           )}
           <span class="grow" />
@@ -196,6 +204,20 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   );
 }
 
+/**
+ * Opens the diff of a file the session edited, once the window is in the
+ * session's folder. A session in one repository of a project of several has
+ * its paths below that repository's folder.
+ */
+function showDiff(app: ReturnType<typeof useApp>, s: Session, path: string): void {
+  const checkout = app.state.checkout;
+  const slashed = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = slashed(checkout || app.project?.root || "");
+  const folder = slashed(s.checkout);
+  const below = folder !== root && folder.startsWith(root + "/") ? folder.slice(root.length + 1) + "/" : "";
+  app.open({ kind: "diff", path: below + path, checkout });
+}
+
 /** What the session did on its branch, with the branch's diff and merge a step away. */
 export function SessionBranch({ sessionId }: { sessionId: string }) {
   const app = useApp();
@@ -217,6 +239,7 @@ export function SessionBranch({ sessionId }: { sessionId: string }) {
     <div class="page">
       <h2 class="page-title">{branchTitle(s)}</h2>
       <BranchSummaryView projectId={s.projectId} checkout={s.checkout} links={links} level={3} />
+      <EditedFiles session={s} level={3} show={(f) => go(() => showDiff(app, s, f))()} />
     </div>
   );
 }

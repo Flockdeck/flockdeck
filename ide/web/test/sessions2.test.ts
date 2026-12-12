@@ -14,6 +14,7 @@ import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { sessionMenu } from "../src/sessions/actions.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
+import { SessionBranch } from "../src/sessions/SessionTab.tsx";
 import { mount, settled, until } from "./dom.ts";
 
 test("a pinned session is listed first on the desk and the phone, and every device is told", async (t) => {
@@ -71,4 +72,24 @@ test("Alt+Shift+J and K go through every session in the Sessions list's order, f
   assert.deepEqual(order, [login.id, docs.id, plum.id, login.id]);
   app.nextSession(-1);
   await until(() => shown() === plum.id);
+});
+
+test("what a session edited is listed newest first, each with its diff, in the session's folder", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a", "src/b.ts": "b" });
+  host.worktrees.push({ path: "/work/login", branch: "fix-login" });
+  const s = host.addSession(p.id, "Login", { checkout: "/work/login", filesTouched: ["a.txt", "src/b.ts", "/etc/hosts"] });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionBranch, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".edited-files"));
+  const list = [...view.root.querySelectorAll(".edited-files-list li span")].map((x) => x.textContent);
+  assert.deepEqual(list, ["src/b.ts", "a.txt"]);
+  assert.match(view.root.querySelector(".edited-files")!.textContent!, /and 1 file outside its folder/);
+  const show = view.root.querySelectorAll<HTMLButtonElement>(".edited-files-list button")[0]!;
+  await settled(() => show.click());
+  await until(() => app.activeTab()?.kind === "diff");
+  assert.deepEqual(app.activeTab(), { kind: "diff", path: "src/b.ts", checkout: "/work/login" });
 });

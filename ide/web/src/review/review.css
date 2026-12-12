@@ -205,6 +205,23 @@
 .branch-summary-list li {
   display: grid;
 }
+.edited-files :is(h2, h3) {
+  margin-block: var(--s-6) 4px;
+  font-size: inherit;
+}
+.edited-files-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.edited-files-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-width: 0;
+}
 .diff-file-stat {
   white-space: nowrap;
 }

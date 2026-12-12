@@ -73,6 +73,10 @@ Sessions and starting:
   Sessions list's order, pinned ones first, from a terminal too: Alt+Shift+J
   and Alt+Shift+K, or Cmd+Option+9 and Cmd+Option+8 on a Mac. Both are in
   Search's actions and can be changed in Settings.
+- What it did on its branch lists the files the session edited, newest
+  first, each with Show diff, which opens the file's diff in the session's
+  folder. A session tab links to the list once it has edited more than one
+  file, and the phone's Branch page shows the same list.
 
 Panes:
 
