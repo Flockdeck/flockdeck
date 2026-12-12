@@ -2,7 +2,6 @@ package debug
 
 import (
 	"context"
-	"github.com/jmwri/flockdeck/ide/internal/runs"
 	"io"
 	"log"
 	"net"
@@ -14,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/runs"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/debug/fakedap"
@@ -31,12 +32,15 @@ func (r fakeRuns) Get(_, id string) (proto.RunConfig, error) {
 	return proto.RunConfig{}, api.Errorf(proto.CodeNotFound, "gone")
 }
 
-// adapterTerminals stands in for a shell running dlv: it connects to the
-// address in the typed command and serves a fake adapter there, as this
-// process, which is under the "shell" it reports.
+// adapterTerminals stands in for a shell running dlv or js-debug, as this
+// process, which is under the "shell" it reports. For dlv it connects to the
+// address in the typed command and serves a fake adapter there. For js-debug
+// it listens at the address and serves parent on the first connection and
+// adapter, its child session, on the next.
 type adapterTerminals struct {
 	t       *testing.T
 	adapter *fakedap.Adapter
+	parent  *fakedap.Adapter
 	typed   []string
 	envs    [][]string
 	printed []string
@@ -63,7 +67,10 @@ func (a *adapterTerminals) Launch(project, dir, title, command string, env []str
 	a.typed = append(a.typed, command)
 	a.envs = append(a.envs, env)
 	a.mu.Unlock()
-	_, addr, _ := strings.Cut(command, "--client-addr=")
+	_, addr, delve := strings.Cut(command, "--client-addr=")
+	if !delve {
+		return a.serveJSDebug(command, title)
+	}
 	addr = strings.Trim(addr, "'")
 	network := "tcp"
 	if path, ok := strings.CutPrefix(addr, "unix:"); ok {
@@ -81,6 +88,31 @@ func (a *adapterTerminals) Launch(project, dir, title, command string, env []str
 }
 
 func (a *adapterTerminals) Close(string, string) {}
+
+// serveJSDebug listens at the path the typed js-debug command ends with.
+func (a *adapterTerminals) serveJSDebug(command, title string) (proto.Terminal, int, error) {
+	words := strings.Fields(command)
+	accept, err := serveAdapter(strings.Trim(words[len(words)-1], "'"))
+	if err != nil {
+		return proto.Terminal{}, 0, err
+	}
+	a.parent = &fakedap.Adapter{Parent: true}
+	a.adapter.Exited = a.parent.End
+	go func() {
+		for i := 0; ; i++ {
+			conn, err := accept()
+			if err != nil {
+				return
+			}
+			if i == 0 {
+				go a.parent.Serve(conn)
+			} else {
+				go a.adapter.Serve(conn)
+			}
+		}
+	}()
+	return proto.Terminal{ID: "t1", Title: title}, os.Getppid(), nil
+}
 
 type fixture struct {
 	g      *Debugger
@@ -106,6 +138,7 @@ func newFixture(t *testing.T, command string) *fixture {
 		Folder:      func(dir, p string) (string, error) { return filepath.Join(dir, p), nil },
 		Terminals:   f.terms,
 		Record:      func(context.Context, string, string) {},
+		JSDebug:     func() ([]string, error) { return []string{"js-debug-adapter"}, nil },
 		// The event is checked to say nothing of where the program is, and the
 		// tests read the state in full from debug.status.
 		Broadcast: func(event string, data any) {
@@ -330,7 +363,7 @@ func TestStartRefusesWhatItShouldNotRun(t *testing.T) {
 func TestAnAdapterThatIsNotUnderTheShellIsRefused(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)
-	f.g.checkPeer = func(net.Conn, int) error { return io.ErrUnexpectedEOF }
+	f.g.checkPeer = func(io.ReadWriteCloser, int) error { return io.ErrUnexpectedEOF }
 	f.start(t, command)
 	if got := f.until(t, proto.DebugEnded); got.Error == "" {
 		t.Fatalf("ended %+v", got)

@@ -12,6 +12,11 @@
 // taken. A hit count is "N" or "== N", ">= N" or "% N". A logpoint writes its
 // message as output, with {n} replaced by n. There are two threads, main and
 // worker; a pause stops the one named.
+//
+// With Parent set, it is instead the launch's own session of an adapter that
+// debugs in child sessions, as js-debug does: its launch asks the client for
+// one child session, and it runs nothing itself. Its client then connects
+// again, to another fake, whose Exited ends the parent.
 package fakedap
 
 import (
@@ -31,9 +36,14 @@ type Adapter struct {
 	Lines  int
 	Moves  map[int]int
 	Repeat int
+	// Parent makes the fake a launch's own session; see the package.
+	Parent bool
+	// Exited is called once the program has ended.
+	Exited func()
 
 	mu       sync.Mutex
 	requests []Request
+	answers  []Request
 	w        io.Writer
 	wmu      sync.Mutex
 	seq      int
@@ -98,6 +108,14 @@ type message struct {
 	Event      string          `json:"event,omitempty"`
 }
 
+// Answers is the client's responses to the fake's own requests, by command,
+// with success as the argument "success".
+func (a *Adapter) Answers() []Request {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.answers)
+}
+
 // Requests is what the fake was sent so far.
 func (a *Adapter) Requests() []Request {
 	a.mu.Lock()
@@ -132,6 +150,12 @@ func (a *Adapter) Serve(conn io.ReadWriteCloser) {
 		}
 		var args map[string]any
 		_ = json.Unmarshal(m.Arguments, &args)
+		if m.Type == "response" {
+			a.mu.Lock()
+			a.answers = append(a.answers, Request{m.Command, map[string]any{"success": m.Success}})
+			a.mu.Unlock()
+			continue
+		}
 		a.mu.Lock()
 		a.requests = append(a.requests, Request{m.Command, args})
 		a.mu.Unlock()
@@ -172,6 +196,9 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		a.frames = []frame{{"main.main", 1}}
 		a.reply(m, nil)
 		a.event("initialized", nil)
+		if a.Parent {
+			a.send(message{Type: "request", Command: "startDebugging", Arguments: json.RawMessage(`{"request":"launch","configuration":{"type":"pwa-node","name":"server.js","__pendingTargetId":"t1"}}`)})
+		}
 	case "setBreakpoints":
 		a.breaks = nil
 		var verified []map[string]any
@@ -200,7 +227,9 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		a.reply(m, map[string]any{"breakpoints": verified})
 	case "configurationDone":
 		a.reply(m, nil)
-		a.runFrom(1)
+		if !a.Parent {
+			a.runFrom(1)
+		}
 	case "continue":
 		a.reply(m, map[string]any{"allThreadsContinued": true})
 		a.runFrom(a.top().line + 1)
@@ -332,4 +361,10 @@ func (a *Adapter) stepTo(line int) {
 func (a *Adapter) exit() {
 	a.event("exited", map[string]any{"exitCode": 0})
 	a.event("terminated", nil)
+	if a.Exited != nil {
+		a.Exited()
+	}
 }
+
+// End says the program has ended, as a parent does once its child has.
+func (a *Adapter) End() { a.event("terminated", nil) }

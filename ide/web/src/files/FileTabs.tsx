@@ -124,7 +124,11 @@ const sameCrumbs = (a: Crumb[], b: Crumb[]) => a.length === b.length && a.every(
 /** What a file's run marks need from the window: each runs in the file's checkout, which may not be the window's. */
 const runWindow = (app: Controller, checkout: string): RunWindow => ({
   tests: { start: (run, only, coverage) => app.tests.start(run, only, coverage, checkout), startOne: (dir, test) => app.tests.startOne(dir, test, checkout) },
-  debug: { start: (run) => app.debug.start(run, checkout), startTest: (dir, test) => app.debug.startTest(dir, test, checkout) },
+  debug: {
+    start: (run) => app.debug.start(run, checkout),
+    startTest: (dir, test) => app.debug.startTest(dir, test, checkout),
+    startJSTest: (run, file, name) => app.debug.startJSTest(run, file, name, checkout),
+  },
   runs: { start: (run) => app.runs.start(run, checkout), save: (run) => app.runs.save(run) },
   configs: () => app.state.runs,
   attempt: (action) => app.attempt(action),

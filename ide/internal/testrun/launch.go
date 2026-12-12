@@ -2,7 +2,6 @@ package testrun
 
 import (
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -54,7 +53,7 @@ func launchOf(command, dir, at string, only []proto.TestPick, parts [][]string, 
 		}
 		return launch{kind: "node", name: "node", args: jscmd.NodeArgs(c, picked, pattern), reader: &junitReader{files: paths}, sep: " > "}, nil
 	}
-	script, err := vitestScript(dir, at)
+	script, err := jscmd.VitestScript(dir, at)
 	if err != nil {
 		return launch{}, err
 	}
@@ -94,7 +93,8 @@ func jsPicks(dir, at string, only []proto.TestPick, parts [][]string) ([]string,
 	if len(only) > proto.MaxTestPicks {
 		return nil, "", api.Errorf(proto.CodeTooLarge, "rerun at most %d tests at once", proto.MaxTestPicks)
 	}
-	var files, names []string
+	var files []string
+	var names [][]string
 	whole := false
 	for i, p := range only {
 		file := filepath.Join(dir, filepath.FromSlash(p.Package))
@@ -111,18 +111,10 @@ func jsPicks(dir, at string, only []proto.TestPick, parts [][]string) ([]string,
 			files = append(files, rel)
 		}
 		whole = whole || p.Test == ""
-		name := parts[i]
-		if len(name) == 0 {
-			continue
-		}
-		// Both match a test by its suites' names and its own, joined by
-		// spaces, so that "adds" in one suite does not run "adds" in another.
-		if q := regexp.QuoteMeta(strings.Join(name, " ")); !slices.Contains(names, q) {
-			names = append(names, q)
-		}
+		names = append(names, parts[i])
 	}
-	if whole || len(names) == 0 {
+	if whole {
 		return files, "", nil
 	}
-	return files, "^(?:" + strings.Join(names, "|") + ")$", nil
+	return files, jscmd.NamePattern(names), nil
 }

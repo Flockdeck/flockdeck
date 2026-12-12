@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sync/atomic"
@@ -351,6 +352,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	debugger := debug.New(debug.Deps{
 		Runs: runBook, Breakpoints: breakpoints, Resolve: projects.Checkout, Folder: files.Folder,
 		Terminals: term.Runner{M: terms}, Record: devices.Record, Broadcast: host.Broadcast, Log: logger,
+		JSDebug: func() ([]string, error) {
+			s, err := prefs.Get()
+			if err != nil {
+				return nil, err
+			}
+			return debug.FindJSDebug(s.Debug.JSDebug, exec.LookPath)
+		},
 	})
 	defer debugger.Close()
 	debug.Register(host, debugger)

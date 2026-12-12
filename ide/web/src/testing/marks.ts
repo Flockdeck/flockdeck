@@ -256,7 +256,7 @@ export const nameText = (name: readonly string[]) => name.join(" > ");
 /** What run marks need from the window. */
 export interface RunWindow {
   tests: Pick<Tests, "startOne" | "start">;
-  debug: { startTest(dir: string, test: string): Promise<void>; start(run: RunConfig): Promise<void> };
+  debug: { startTest(dir: string, test: string): Promise<void>; startJSTest(run: RunConfig, file: string, name: string[]): Promise<void>; start(run: RunConfig): Promise<void> };
   runs: { start(run: RunConfig): Promise<void>; save(run: RunConfig): Promise<void> };
   /** The project's run configurations. */
   configs(): readonly RunConfig[];
@@ -307,15 +307,24 @@ export function runActions(w: RunWindow, path: string): RunActions | undefined {
     // The test runner's name of the test: a pytest node id's, or vitest's.
     const sep = find === pyTests ? "::" : " > ";
     const run = (name: string[], how: "run" | "debug") => {
-      if (how === "debug") return w.say("The debugger runs Go programs and tests. Use Run for this one.");
+      if (how === "debug" && find === pyTests) return w.say("The debugger runs Go and Node.js programs and tests. Use Run for this one.");
       const c = testConfig(w.configs(), path, find);
       if (!c) {
         w.showRuns();
-        return w.say(find === pyTests ? "To run this test, add a pytest run configuration." : "To run this test, add a node --test or vitest run configuration.");
+        const verb = how === "run" ? "run" : "debug";
+        return w.say(find === pyTests ? "To run this test, add a pytest run configuration." : `To ${verb} this test, add a node --test or vitest run configuration.`);
       }
+      if (how === "debug") return void w.debug.startJSTest(c, path, name);
       void w.tests.start(c, [{ package: path, test: name.join(sep), name }]);
     };
-    return { find, run, items: (name) => [{ label: `Run ${nameText(name)}`, run: () => run(name, "run") }] };
+    return {
+      find,
+      run,
+      items: (name) => [
+        { label: `Run ${nameText(name)}`, run: () => run(name, "run") },
+        ...(find === jsTests ? [{ label: `Debug ${nameText(name)}`, run: () => run(name, "debug") }] : []),
+      ],
+    };
   }
   return undefined;
 }

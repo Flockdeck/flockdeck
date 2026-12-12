@@ -9,11 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"io"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 )
 
 // maxMessage is the largest DAP message read from an adapter.
@@ -102,6 +103,9 @@ func WriteMessage(w io.Writer, m Message) error {
 type client struct {
 	conn   io.ReadWriteCloser
 	events chan Message
+	// children takes a child session the adapter asks for and says whether
+	// it was taken; nil refuses every one.
+	children func(json.RawMessage) bool
 
 	wmu sync.Mutex // writes
 
@@ -112,8 +116,8 @@ type client struct {
 	done    chan struct{}
 }
 
-func newClient(conn io.ReadWriteCloser) *client {
-	c := &client{conn: conn, events: make(chan Message, 64), waiting: map[int]chan Message{}, done: make(chan struct{})}
+func newClient(conn io.ReadWriteCloser, children func(json.RawMessage) bool) *client {
+	c := &client{conn: conn, events: make(chan Message, 64), children: children, waiting: map[int]chan Message{}, done: make(chan struct{})}
 	go c.read()
 	return c
 }
@@ -141,8 +145,13 @@ func (c *client) read() {
 			case <-c.done:
 			}
 		case "request":
-			// No reverse request (runInTerminal, startDebugging) is allowed.
-			// Answered here, so a flood of them waits on the reader alone.
+			// The one reverse request allowed is startDebugging, where the
+			// session takes children; runInTerminal never is. Answered here,
+			// so a flood of them waits on the reader alone.
+			if m.Command == "startDebugging" && c.children != nil && c.children(m.Arguments) {
+				_ = c.write(Message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Success: true})
+				continue
+			}
 			_ = c.write(Message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "Flockdeck does not allow " + m.Command})
 		}
 	}

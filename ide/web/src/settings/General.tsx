@@ -4,7 +4,8 @@ import type { Autostart, TerminalSettings } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Select, Switch, ErrorText } from "../controls/index.ts";
 import { todoWords } from "../todo/model.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
-import { capital, plural } from "../app/text.ts";
+import { capital, plural, sentence, visible } from "../app/text.ts";
+import { useStore } from "../app/store.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
@@ -102,6 +103,33 @@ function TodoSetting() {
         <Button variant="link" disabledReason={saved === defaults.todo.join(", ") ? "These are the defaults" : app.whyReadOnly} onClick={() => void app.saveSettings({ todo: defaults.todo })}>
           Restore defaults
         </Button>
+      </div>
+    </>
+  );
+}
+
+/** Where the host finds js-debug, to debug Node.js programs, and what it found there. */
+function DebugSetting() {
+  const app = useApp();
+  const { settings } = useAppPick("settings", "conn");
+  const { adapters } = useStore(app.debug.store);
+  const saved = settings.debug?.jsDebug ?? "";
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const path = text.trim();
+  return (
+    <>
+      <h3>Debugging</h3>
+      <p class="muted">
+        Node.js and TypeScript programs are debugged with js-debug. Give the path to its dapDebugServer.js, or leave this empty to use js-debug-adapter from the PATH.
+      </p>
+      <Input label="js-debug path" value={text} disabled={app.readOnly} onInput={setText} />
+      {adapters?.jsDebug && <p class="muted">Debugging Node.js with {visible(adapters.jsDebug)}.</p>}
+      {adapters?.noJSDebug && <p class="muted">{sentence(visible(adapters.noJSDebug))}</p>}
+      <div class="actions">
+        <OwnerButton disabledReason={path === saved ? "Nothing changed" : undefined} onClick={() => void app.saveSettings({ debug: { jsDebug: path } })}>
+          Save path
+        </OwnerButton>
       </div>
     </>
   );
@@ -269,6 +297,7 @@ export function General() {
         onInput={(v) => void app.saveSettings({ history: { ...h, maxMB: Number(v) } })}
       />
       <TodoSetting />
+      <DebugSetting />
       {recording && <Record id={recording} onClose={() => setRecording(undefined)} />}
     </div>
   );

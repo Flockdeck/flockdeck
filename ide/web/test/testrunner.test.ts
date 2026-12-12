@@ -398,7 +398,7 @@ test("a JavaScript test's run mark runs it by name in the test runner, with the 
   marks()[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
   await until(() => !!view.root.querySelector("[role=menu]"));
   let items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
-  assert.deepEqual(items.map((i) => i.textContent), ["Run math > adds (a + b)"]);
+  assert.deepEqual(items.map((i) => i.textContent), ["Run math > adds (a + b)", "Debug math > adds (a + b)"]);
   await settled(() => items[0]!.click());
   assert.equal(host.tests.started.length, 0, "with no node --test or vitest configuration nothing runs");
   assert.equal(app.state.toast?.text, "To run this test, add a node --test or vitest run configuration.");
@@ -438,7 +438,7 @@ test("func main's run mark used twice quickly makes the folder's configuration o
   const started: string[] = [];
   const w: RunWindow = {
     tests: { startOne: async () => {}, start: async () => {} } as unknown as RunWindow["tests"],
-    debug: { startTest: async () => {}, start: async () => {} },
+    debug: { startTest: async () => {}, startJSTest: async () => {}, start: async () => {} },
     runs: {
       // The configuration is listed only once the save and the reload are done.
       save: async (r) => {
@@ -510,7 +510,7 @@ test("pytest's test functions and Test classes have run marks, named as their no
   const said: string[] = [];
   const w = {
     tests: { start: async (run: { id: string }, only?: unknown) => void started.push([run.id, only]), startOne: async () => {} },
-    debug: { startTest: async () => {}, start: async () => {} },
+    debug: { startTest: async () => {}, startJSTest: async () => {}, start: async () => {} },
     runs: { start: async () => {}, save: async () => {} },
     configs: () => runs,
     attempt: async (a: () => Promise<unknown>) => (await a(), true),
@@ -523,4 +523,29 @@ test("pytest's test functions and Test classes have run marks, named as their no
   assert.deepEqual(started, [["py", [{ package: "tests/test_math.py", test: "TestDiv::test_by_zero", name: ["TestDiv", "test_by_zero"] }]]]);
   runActions({ ...w, configs: () => [runs[0]!] }, "tests/test_math.py")!.run(["test_add"], "run");
   assert.deepEqual(said, ["To run this test, add a pytest run configuration."]);
+});
+
+test("a JavaScript test's mark debugs it as its node --test or vitest configuration runs it", () => {
+  const runs = [
+    { id: "unit", name: "unit", command: "node --test" },
+    { id: "web", name: "web", command: "npx vitest", folder: "web" },
+  ];
+  const debugged: unknown[] = [];
+  const said: string[] = [];
+  const w: RunWindow = {
+    tests: { start: async () => {}, startOne: async () => {} } as unknown as RunWindow["tests"],
+    debug: { startTest: async () => {}, startJSTest: async (run, file, name) => void debugged.push([run.id, file, name]), start: async () => {} },
+    runs: { start: async () => {}, save: async () => {} },
+    configs: () => runs,
+    attempt: async (a) => (await a(), true),
+    say: (text) => void said.push(text),
+    showRuns: () => {},
+  };
+  const a = runActions(w, "web/src/sum.test.ts")!;
+  assert.deepEqual(a.items(["sums", "adds one"]).map((i) => i.label), ["Run sums > adds one", "Debug sums > adds one"]);
+  a.items(["sums", "adds one"])[1]!.run();
+  assert.deepEqual(debugged, [["web", "web/src/sum.test.ts", ["sums", "adds one"]]]);
+  runActions({ ...w, configs: () => [] }, "src/sum.test.ts")!.run(["adds"], "debug");
+  assert.deepEqual(said, ["To debug this test, add a node --test or vitest run configuration."]);
+  assert.deepEqual(runActions(w, "tests/test_math.py")!.items(["test_add"]).map((i) => i.label), ["Run test_add"], "a Python test is not debugged");
 });

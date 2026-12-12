@@ -9,6 +9,7 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
+import { General } from "../src/settings/General.tsx";
 import { DebugDock, DebugKeys } from "../src/debug/DebugDock.tsx";
 import { carried, stateText, whyNoDebug } from "../src/debug/debug.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
@@ -95,7 +96,7 @@ test("debugging stops at a breakpoint, shows the frame's line, steps, and ends",
   await app.debug.setLines("main.go", [3, 9]);
   const run = app.state.runs[0]!;
   assert.equal(whyNoDebug(run), undefined);
-  assert.ok(whyNoDebug({ ...run, command: "npm start" }));
+  assert.ok(whyNoDebug({ ...run, command: "make build" }));
   const opened: unknown[] = [];
   const realOpen = app.open.bind(app);
   app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
@@ -386,4 +387,41 @@ test("Evaluate reads an expression in the frame shown, and Alt+F8 fills it", { t
   await settled(() => app.debug.askEvaluate("call f()"));
   await settled(() => box()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   await until(() => result().includes("cannot call a function"));
+});
+
+test("a Node.js program and test are debugged once the host has js-debug, whose path Settings keeps", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  host.runs.set(p.id, [
+    { id: "r1", name: "server", command: "go run ./cmd/server" },
+    { id: "r2", name: "api", command: "npm run dev" },
+    { id: "r3", name: "unit", command: "node --test" },
+  ]);
+  await app.runs.load(p.id);
+  const at = () => app.debug.store.get();
+  await until(() => at().adapters?.jsDebug === "js-debug-adapter");
+  const node = app.state.runs.find((r) => r.id === "r2")!;
+  assert.equal(whyNoDebug(node, at().adapters), undefined);
+  await app.debug.start(node);
+  assert.ok(app.state.dockTerms.some((x) => x.title === "Debug: api"));
+  await until(() => at().status?.state === "ended");
+
+  await app.debug.startJSTest(app.state.runs.find((r) => r.id === "r3")!, "src/sum.test.ts", ["sums", "adds one"]);
+  assert.deepEqual(host.debug.testedJS, [{ id: "r3", file: "src/sum.test.ts", name: ["sums", "adds one"] }]);
+
+  // Without js-debug, Debug says how to install it, here and in Settings.
+  host.debug.jsDebug = undefined;
+  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  t.after(() => view.unmount());
+  const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "js-debug path")!;
+  const input = view.root.querySelector<HTMLInputElement>(`[id="${label.getAttribute("for")}"]`)!;
+  input.value = "/opt/js-debug/src/dapDebugServer.js";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await settled();
+  const save = [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Save path")!;
+  await settled(() => save.click());
+  await until(() => host.settings.debug.jsDebug === "/opt/js-debug/src/dapDebugServer.js");
+  await until(() => at().adapters?.noJSDebug !== undefined);
+  const why = "To debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings, under Debugging.";
+  assert.equal(whyNoDebug(node, at().adapters), why);
+  await until(() => view.root.textContent!.includes(why));
 });

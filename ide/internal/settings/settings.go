@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -77,6 +80,9 @@ func valid(s proto.Settings) proto.Settings {
 	}
 	if checkTodo(s.Todo) != nil {
 		s.Todo = d.Todo
+	}
+	if checkDebug(s.Debug) != nil {
+		s.Debug = d.Debug
 	}
 	return s
 }
@@ -163,6 +169,22 @@ func checkTodo(words []string) error {
 	return nil
 }
 
+// checkDebug refuses a js-debug path that is not a whole path of this
+// computer: it is started in a terminal, so a relative one would depend on
+// the folder that terminal opens in.
+func checkDebug(d proto.DebugSettings) error {
+	p := d.JSDebug
+	switch {
+	case p == "":
+		return nil
+	case len(p) > proto.MaxSettingsPath:
+		return api.Errorf(proto.CodeTooLarge, "a path is at most %d bytes", proto.MaxSettingsPath)
+	case strings.IndexFunc(p, unicode.IsControl) >= 0 || !filepath.IsAbs(p):
+		return api.Errorf(proto.CodeInvalid, "give the whole path to js-debug's dapDebugServer.js, or to the program that starts it")
+	}
+	return nil
+}
+
 func (s *Store) Get() (proto.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -244,6 +266,13 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 			return v, err
 		}
 		v.Todo = *p.Todo
+	}
+	if p.Debug != nil {
+		d := proto.DebugSettings{JSDebug: strings.TrimSpace(p.Debug.JSDebug)}
+		if err := checkDebug(d); err != nil {
+			return v, err
+		}
+		v.Debug = d
 	}
 	return v, s.config.SetValue(key, s.withUnknown(v))
 }

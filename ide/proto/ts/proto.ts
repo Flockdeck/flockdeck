@@ -378,6 +378,11 @@ export interface CreateParams extends PathParams {
   content?: string;
 }
 
+export interface DebugAdapters {
+  jsDebug?: string;
+  noJSDebug?: string;
+}
+
 export interface DebugBreakpoint {
   line: number;
   condition?: string;
@@ -448,6 +453,10 @@ export interface DebugSetVariableParams {
   value: string;
 }
 
+export interface DebugSettings {
+  jsDebug: string;
+}
+
 export interface DebugStack {
   frames: DebugFrame[];
 }
@@ -461,8 +470,11 @@ export interface DebugStartParams extends CheckoutParams {
 }
 
 export interface DebugStartTestParams extends CheckoutParams {
-  dir: string;
-  test: string;
+  dir?: string;
+  test?: string;
+  id?: string;
+  file?: string;
+  name?: string[];
   cols: number;
   rows: number;
   replace?: string;
@@ -1786,6 +1798,7 @@ export interface Settings {
   updateCheck: boolean;
   history: HistorySettings;
   todo: string[];
+  debug: DebugSettings;
 }
 
 export interface SettingsPatch {
@@ -1797,6 +1810,7 @@ export interface SettingsPatch {
   updateCheck?: boolean;
   history?: HistorySettings;
   todo?: string[];
+  debug?: DebugSettings;
 }
 
 export interface Shelf {
@@ -2237,6 +2251,7 @@ export interface Methods {
   "debug.runTo": { params: DebugRunToParams; result: Empty };
   "debug.threads": { params: DebugSessionParams; result: DebugThreads };
   "debug.startTest": { params: DebugStartTestParams; result: DebugStarted };
+  "debug.adapters": { params: Empty; result: DebugAdapters };
   "tests.start": { params: TestStartParams; result: TestStarted };
   "tests.startOne": { params: TestStartOneParams; result: TestStarted };
   "tests.stop": { params: TestRunParams; result: Empty };
@@ -2500,6 +2515,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "debug.runTo": "owner",
   "debug.threads": "owner",
   "debug.startTest": "owner",
+  "debug.adapters": "owner",
   "tests.start": "owner",
   "tests.startOne": "owner",
   "tests.stop": "owner",

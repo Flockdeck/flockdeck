@@ -70,6 +70,7 @@ var Methods = []Method{
 	owner("debug.runTo", DebugRunToParams{}, Empty{}),
 	owner("debug.threads", DebugSessionParams{}, DebugThreads{}),
 	owner("debug.startTest", DebugStartTestParams{}, DebugStarted{}),
+	owner("debug.adapters", Empty{}, DebugAdapters{}),
 	owner("tests.start", TestStartParams{}, TestStarted{}),
 	owner("tests.startOne", TestStartOneParams{}, TestStarted{}),
 	owner("tests.stop", TestRunParams{}, Empty{}),
