@@ -111,6 +111,29 @@ Helpers and worktrees:
   reviewed and merged on its own, and removing the last of the set's
   worktrees removes its folder.
 
+Projects with several repositories:
+
+- A project folder of 30 repositories opens in 0.2 s. Flockdeck lists the
+  repositories' files a few at once, asks git for a status and its
+  operation marks in one call, and reads again only the conflict forecast
+  of a repository a change is in.
+- Each repository's local history keeps its own pace, so a quiet
+  repository is not looked through as often as a busy one: ten minutes in
+  a folder of 30 repositories take a quarter of the work.
+- Language servers hear of changed files from Flockdeck's file watcher
+  rather than by reading every folder. Looking through a large checkout
+  for changes takes 85 ms instead of 2.5 s.
+- Repositories are named as they are on disk, whatever case a request
+  uses, and each repository's workspace folder by its path in the folder.
+- Branch labels follow a branch switch in any repository, and a folder
+  with no repository is looked through less often.
+- A file's tab shows a conflict from its own repository's status, and a
+  file event goes to its own checkout.
+- A forgotten project stays forgotten, and the watcher keeps within its
+  limit.
+- The phone's Review says why a group could not be read, and reads an
+  open diff again.
+
 Running and testing:
 
 - A run configuration can name an env file in the checkout and set its own
