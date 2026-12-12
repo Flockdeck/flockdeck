@@ -550,8 +550,12 @@ test("an emailed link is read from its own page, which the address then leaves",
   assert.equal(parseEmailFragment(linkText), undefined);
 });
 
-/** A relay whose email-pair socket mails links and lists two desktops. */
-function emailRig(desktops = [{ id: "h1", name: "build-01" }]) {
+/**
+ * A relay whose email-pair socket mails links and lists the desktops. listed
+ * is how the desktop answers a device asking whether its pinned key is still
+ * listed: true or false, or "close" as a desktop from before the question.
+ */
+function emailRig(desktops = [{ id: "h1", name: "build-01" }], listed: boolean | "close" = true) {
   const asked: Record<string, any>[] = [];
   const ch = fakeChannel();
   const rig = fakeRemote(
@@ -564,6 +568,7 @@ function emailRig(desktops = [{ id: "h1", name: "build-01" }]) {
     },
   );
   ch.channel.onWrite = (b) => {
+    if (dec(b).listed) return listed === "close" ? ch.channel.close() : ch.say({ listed });
     if (!dec(b).pair) return;
     ch.say({ pending: { routeId: "r1", routeToken: "tok-secret", machine: "build-01" } });
     ch.say({ verified: { role: "watch" } });
@@ -605,14 +610,33 @@ test("a link asked for by email pairs this device with each desktop it names, as
   assert.ok(!JSON.stringify([...db.data.values()]).includes("tok-secret"));
 });
 
-test("a desktop this device has a pin for is not asked to add it again", async () => {
-  const { remote, db, ch } = emailRig();
-  await db.put("machines", hostId(print), { id: hostId(print), name: "kept" });
+/** Gives remote a pin for the rig's desktop, with an identity of its own. */
+async function pin(remote: Remote, db: KeyValue) {
+  const identity = await remote.vault.newIdentity(remote.secure, "phone");
+  await db.put("machines", hostId(print), { ...identity, id: hostId(print), name: "kept", routeId: "old" });
+}
+
+test("a desktop that still lists this device's pinned key is not asked to add it again", async () => {
+  for (const listed of [true, "close"] as const) {
+    const { remote, db, ch } = emailRig(undefined, listed);
+    await pin(remote, db);
+    await askForLink(remote, "sam@example.com");
+    const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
+    // Only the question: the fingerprint of the key pinned, and no pair request.
+    assert.deepEqual(ch.sent.map(dec), [{ listed: toBase64url(fill(48, 9)) }], String(listed));
+    assert.equal((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state.step, "known", String(listed));
+    assert.equal(((await db.get("machines", hostId(print))) as Machine).routeId, "old", String(listed));
+  }
+});
+
+test("a desktop that removed this device pairs it again, in place of the old pin", async () => {
+  const { remote, db, ch } = emailRig(undefined, false);
+  await pin(remote, db);
   await askForLink(remote, "sam@example.com");
   const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
-  assert.equal(ch.sent.length, 0);
-  assert.equal((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state.step, "known");
-  assert.equal(((await db.get("machines", hostId(print))) as Machine).name, "kept");
+  assert.deepEqual(ch.sent.map(dec), [{ listed: toBase64url(fill(48, 9)) }, { pair: { name: "phone" } }]);
+  assert.equal((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state.step, "done");
+  assert.equal(((await db.get("machines", hostId(print))) as Machine).routeId, "r1");
 });
 
 test("a desktop with the most devices it can pair says so", async () => {
