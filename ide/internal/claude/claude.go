@@ -168,9 +168,12 @@ type Manager struct {
 	// typeAfter is how long a session is at its prompt before its queued
 	// prompt is typed.
 	typeAfter time.Duration
-	going     time.Duration
-	again     time.Duration // how long StartAgain waits for one session to start
-	clock     func() time.Time
+	// searchRead and exportRead are how many bytes of transcripts one search
+	// and one export read at most.
+	searchRead, exportRead int64
+	going                  time.Duration
+	again                  time.Duration // how long StartAgain waits for one session to start
+	clock                  func() time.Time
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -183,7 +186,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, going: goingFor, again: startAgainWait, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, going: goingFor, again: startAgainWait, clock: time.Now}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {

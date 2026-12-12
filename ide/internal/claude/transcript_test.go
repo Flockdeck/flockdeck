@@ -2,8 +2,10 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,5 +116,79 @@ func TestATranscriptIsMarkdownOfTheTurns(t *testing.T) {
 	}
 	if _, _, err := f.Transcript("p", "none"); err == nil {
 		t.Error("exported a conversation that is not stored")
+	}
+}
+
+// A search reads at most its budget of transcripts, and says there may be
+// more when it stops at it.
+func TestASearchStopsAtItsByteBudget(t *testing.T) {
+	f := newFixture(t)
+	newest := `{"type":"user","message":{"content":"Why does retry fail on Windows?"}}` + "\n"
+	f.conversations(t, [2]string{"bbbb", newest}, [2]string{"aaaa", retryTalk})
+	f.searchRead = int64(len(newest))
+	got, err := f.Search(context.Background(), "p", "retry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Matches) != 1 || got.Matches[0].ConversationID != "bbbb" || !got.More {
+		t.Errorf("matches %+v", got)
+	}
+}
+
+// An export reads at most its cap, even when what it reads is passed over,
+// and refuses a conversation longer than that.
+func TestAnExportStopsAtItsReadCap(t *testing.T) {
+	f := newFixture(t)
+	f.conversations(t, [2]string{"aaaa", retryTalk})
+	f.exportRead = int64(len(retryTalk) / 2)
+	_, _, err := f.Transcript("p", "aaaa")
+	var e *proto.Error
+	if !errors.As(err, &e) || e.Code != proto.CodeTooLarge {
+		t.Errorf("Transcript = %v", err)
+	}
+}
+
+// Only regular files are conversations: a folder named like one is passed
+// over, and so is a link, unless it leads to a regular file.
+func TestOnlyRegularFilesAreConversations(t *testing.T) {
+	f := newFixture(t)
+	f.conversations(t, [2]string{"aaaa", retryTalk})
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(filepath.Join(dir, "dddd.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dddd.jsonl", "x"), []byte(retryTalk), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := filepath.Join(t.TempDir(), "kept.jsonl")
+	if err := os.WriteFile(elsewhere, []byte(retryTalk), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	links := os.Symlink(elsewhere, filepath.Join(dir, "eeee.jsonl")) == nil &&
+		os.Symlink(t.TempDir(), filepath.Join(dir, "ffff.jsonl")) == nil
+	got, err := f.Search(context.Background(), "p", "retry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range got.Matches {
+		ids = append(ids, m.ConversationID)
+	}
+	want := []string{"aaaa"}
+	if links {
+		want = []string{"aaaa", "eeee"}
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, want) {
+		t.Errorf("searched %v, want %v", ids, want)
+	}
+	for _, id := range []string{"dddd", "ffff"} {
+		if _, _, err := f.Transcript("p", id); err == nil {
+			t.Errorf("exported %s", id)
+		}
+	}
+	if !links {
+		t.Skip("links cannot be made here")
 	}
 }

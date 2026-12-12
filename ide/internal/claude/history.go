@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -91,6 +92,17 @@ func transcriptPath(cwd, id string) string {
 	return ""
 }
 
+// openRegular opens path if it is a regular file, or a link to one: a pipe or
+// a device there would hold the reader.
+func openRegular(path string) (*os.File, error) {
+	if info, err := os.Stat(path); err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return os.Open(path)
+}
+
 type found struct {
 	id, path, checkout, title string
 	updated                   time.Time
@@ -121,8 +133,9 @@ func (m *Manager) conversations(projectID string) ([]found, error) {
 				if !ok || !validID(id) || strings.HasPrefix(id, "agent-") || seen[id] {
 					continue
 				}
-				info, err := f.Info()
-				if err != nil || info.Size() == 0 {
+				// A link counts only if it leads to a regular file.
+				info, err := os.Stat(filepath.Join(dir, f.Name()))
+				if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 					continue
 				}
 				seen[id] = true
@@ -182,7 +195,7 @@ func (m *Manager) Earlier(projectID string) (proto.EarlierList, error) {
 // title is the conversation's title if Claude or the user gave it one, else the
 // first thing asked. It reads the two ends of the file only.
 func title(path string) string {
-	f, err := os.Open(path)
+	f, err := openRegular(path)
 	if err != nil {
 		return ""
 	}
