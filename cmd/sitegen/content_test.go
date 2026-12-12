@@ -6,15 +6,22 @@ import (
 	"testing"
 )
 
-// The site describes the current release only. The old desktop app and its
-// features (other agents, panes, TypeSafe status detection) are gone from
-// every page, and the policy must not go back to saying the app runs entirely
-// on your computer when it reaches the relay and git remotes.
+// The site describes the current release only. The product before 1.0 and
+// its features (other agents, panes, TypeSafe status detection, the lens
+// helper) are gone from every page, with its names, its licences section and
+// the docs page about moving off it. "Desktop app" alone is fine: from
+// v1.0.14 it is the current native app. The policy must not go back to saying
+// the app runs entirely on your computer when it reaches the relay and git
+// remotes.
 func TestNoPageDescribesTheOldDesktopApp(t *testing.T) {
 	_, pages := generate(t)
 	for name, page := range pages {
 		text := strings.Join(strings.Fields(page), " ")
-		for _, gone := range []string{"0.9", "TypeSafe", "desktop app", "#upgrading", "Codex", "Gemini", "entirely on your computer"} {
+		for _, gone := range []string{
+			"0.9", "TypeSafe", "lens helper", "Codex", "Gemini", "other agents", "entirely on your computer",
+			"earlier desktop app", "old desktop app", "desktop app v0", "from the desktop app",
+			"#upgrading", "#classic", "updating.html",
+		} {
 			if strings.Contains(text, gone) {
 				t.Errorf("%s still has %q", name, gone)
 			}

@@ -172,7 +172,7 @@
       <h3>Know who needs you</h3>
       <p>Each session shows whether it is working, waiting or finished, and what
          it is waiting for. One keystroke jumps to the next one that needs you.
-         Flockdeck's window keeps to the tray when you close it, shows a
+         The desktop app keeps to the tray when you close its window, shows a
          system notification when a session waits, and counts the sessions
          that need you on the taskbar or the dock.</p>
     </div>
@@ -390,7 +390,7 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
   </div>
   <p class="aside">Each archive holds two programs: <code>flockdeck</code>,
      which runs Flockdeck and serves its page, and <code>flockdeck-app</code>,
-     a desktop window onto it. On macOS both are inside
+     the desktop app, a window onto it. On macOS both are inside
      <code>Flockdeck.app</code>: move it to Applications and open it. Elsewhere,
      unpack them and run <code>flockdeck</code>. The first time you open a copy
      downloaded in a browser, macOS or Windows stops it. On macOS, open System
@@ -405,7 +405,7 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      prompt, and adds a Start menu entry. On Linux, the <code>.deb</code>
      (Debian, Ubuntu) and <code>.rpm</code> (Fedora, RHEL) install
      <code>flockdeck-ide</code>: both programs, a systemd user unit and an
-     app-menu entry. The window needs the GTK 4 and WebKitGTK 6.0 libraries,
+     app-menu entry. The desktop app needs the GTK 4 and WebKitGTK 6.0 libraries,
      which the packages recommend; the host does not. For example,
      <code>sudo apt install ./flockdeck_linux_amd64.deb</code>
      or <code>sudo dnf install ./flockdeck_linux_amd64.rpm</code>
@@ -437,8 +437,8 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      <a href="install.ps1">install.ps1</a></p>
   <p>Or build from source, with Go and Node 24:</p>
   <pre><code>make build      <span class="c"># the host, with the page built into it</span>
-make app        <span class="c"># the desktop window</span></code></pre>
-  <p>Start it with <code>flockdeck</code>, which opens the window or your
+make app        <span class="c"># the desktop app</span></code></pre>
+  <p>Start it with <code>flockdeck</code>, which opens the desktop app or your
      browser. Claude Code uses the sign-in it already has.</p>
   <p class="aside">Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
      before you start, and
