@@ -46,6 +46,8 @@ test("a shortcut's keys are written as the desktop app's menu takes them", () =>
   const menuOf = (id: string) => menuActions({}).find((a) => a.id === id)?.menu;
   assert.deepEqual([menuOf("settings"), menuOf("files"), menuOf("back")], ["app", "view", "go"]);
   assert.equal(search({ commandBox: "Mod+Shift+KeyK" })?.accel, "CmdOrCtrl+Shift+k");
+  // Split right is in View, on Cmd+\.
+  assert.deepEqual(menuActions({}).find((a) => a.id === "splitRight"), { id: "splitRight", label: "Split right", menu: "view", accel: "CmdOrCtrl+\\" });
 });
 
 test("the window tells the app its notification settings as they change, and that it is ready once it has its sessions", async (t) => {

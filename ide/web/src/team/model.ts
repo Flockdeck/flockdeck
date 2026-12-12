@@ -72,3 +72,57 @@ export function nodeLine(n: Node, role: string | undefined): string {
   const waiting = n.unread ? `${plural(n.unread, "result")} waiting to be read` : "";
   return [role, waiting || state, n.files ? `${plural(n.files, "file")} edited` : ""].filter(Boolean).join(", ");
 }
+
+/** A row of the team as drawn: a node, or the fold that holds a session's ended helpers. */
+export type TeamRow<N extends Node = Node> = { node: N } | { fold: { parent: string; depth: number; count: number; open: boolean } };
+
+/** With this many ended helpers or more under one session, they are folded into a row. */
+export const foldFrom = 3;
+
+/**
+ * The nodes as drawn: under each session, the helpers whose sessions are
+ * still open, in the order they started, then its ended helpers, which fold
+ * into one row once there are foldFrom of them unless open names the
+ * session. A helper with helpers of its own is never folded. Nothing moves as
+ * a helper's state changes, only once it ends.
+ */
+export function teamRows<N extends Node>(nodes: readonly N[], open: ReadonlySet<string>): TeamRow<N>[] {
+  // Each node with the nodes under it, from the depths of the walk.
+  type Item = { n: N; kids: Item[] };
+  const roots: Item[] = [];
+  const stack: Item[] = [];
+  for (const n of nodes) {
+    const item = { n, kids: [] };
+    while (stack.length > n.depth) stack.pop();
+    (stack.at(-1)?.kids ?? roots).push(item);
+    stack.push(item);
+  }
+  const ended = (i: Item) => !i.n.open && i.kids.length === 0;
+  const out: TeamRow<N>[] = [];
+  const walk = (i: Item) => {
+    out.push({ node: i.n });
+    const kids = [...i.kids.filter((k) => !ended(k)), ...i.kids.filter(ended)];
+    const gone = kids.filter(ended);
+    const folds = gone.length >= foldFrom;
+    const shut = folds && !open.has(i.n.id);
+    for (const k of shut ? kids.filter((k) => !ended(k)) : kids) walk(k);
+    // Open, the row stays after them, to fold them again.
+    if (folds) out.push({ fold: { parent: i.n.id, depth: i.n.depth + 1, count: gone.length, open: !shut } });
+  };
+  roots.forEach(walk);
+  return out;
+}
+
+/** What the team's helpers are doing, in a line: "12 helpers: 2 waiting, 5 working, 5 finished". */
+export function teamSummary(nodes: readonly Node[]): string {
+  const helpers = nodes.filter((n) => n.depth > 0);
+  if (helpers.length === 0) return "";
+  const count = (f: (n: Node) => boolean) => helpers.filter(f).length;
+  const parts = [
+    [count((n) => n.state === "waiting"), "waiting"],
+    [count((n) => n.state === "working" || n.state === "starting"), "working"],
+    [count((n) => n.finished || n.state === "finished" || n.state === "exited"), "finished"],
+  ] as const;
+  const said = parts.filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`);
+  return `${plural(helpers.length, "helper")}${said.length ? `: ${said.join(", ")}` : ""}`;
+}

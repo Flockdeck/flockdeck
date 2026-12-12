@@ -216,6 +216,21 @@ func TestShortcutsAreChangedPerPlatform(t *testing.T) {
 	}
 }
 
+// Split right's Ctrl+\ (Cmd+\) can be given to another action on either
+// platform; a backslash with Alt or Shift cannot.
+func TestABackslashGoesWithModAlone(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	got, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"commandBox": "Mod+Backslash"}, MacShortcuts: &map[string]string{"commandBox": "Mod+Backslash"}})
+	if err != nil || got.Shortcuts["commandBox"] != "Mod+Backslash" || got.MacShortcuts["commandBox"] != "Mod+Backslash" {
+		t.Fatalf("set %+v %+v, %v", got.Shortcuts, got.MacShortcuts, err)
+	}
+	for _, bad := range []string{"Alt+Backslash", "Mod+Shift+Backslash"} {
+		if _, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"splitRight": bad}}); err == nil {
+			t.Errorf("%s was taken", bad)
+		}
+	}
+}
+
 // The js-debug path is kept trimmed when it is a whole path, and refused
 // when it is relative or holds control characters.
 func TestTheJSDebugPathIsAWholePath(t *testing.T) {

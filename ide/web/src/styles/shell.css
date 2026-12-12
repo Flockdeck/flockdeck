@@ -243,6 +243,12 @@ p {
   flex: 1;
   min-width: 0;
 }
+/* Lists the tabs scrolled out of sight. */
+.tabs-all {
+  flex: none;
+  align-self: center;
+  margin: 0 var(--s-4);
+}
 .tabs-note {
   align-self: center;
   padding: 0 var(--s-8);
@@ -754,6 +760,46 @@ button.status-item.is-bad {
   font-size: var(--fs-label);
   font-weight: 600;
 }
+/* A project's heading folds its sessions; the whole row is the button. */
+.session-group-head {
+  padding: 0;
+}
+.session-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+  width: 100%;
+  min-height: 28px;
+  padding: var(--s-8) var(--s-10) var(--s-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.session-fold:hover {
+  color: var(--tx);
+}
+.session-group-count.is-waiting {
+  color: var(--y);
+}
+.session-filter {
+  border-bottom: 1px solid var(--ln);
+}
+.session-filter .seg {
+  flex-wrap: wrap;
+  align-self: flex-start;
+}
+.session-filter-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+.session-filter-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
 .session-row.is-selected .list-line:not(.is-waiting):not(.is-bad) {
   color: var(--mu-sel);
 }
@@ -1001,6 +1047,10 @@ button.status-item.is-bad {
 .command-chips .seg {
   gap: var(--s-6);
   border: 0;
+}
+.command-count {
+  margin: 0;
+  font-size: var(--fs-label);
 }
 .command-mask {
   flex: 1 1 12rem;

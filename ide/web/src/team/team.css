@@ -44,6 +44,18 @@
   padding-left: 22px;
   border-left: 2px solid var(--sel);
 }
+.team-summary {
+  margin: 0;
+  padding: var(--s-6) var(--s-10) 0;
+}
+.team-graph .team-summary {
+  padding: 0;
+}
+.team-fold {
+  min-height: 28px;
+  border-style: dashed;
+  background: none;
+}
 .team-line {
   min-height: 28px;
   padding-right: var(--s-8);

@@ -72,7 +72,7 @@ export interface MenuAction {
 }
 
 /** The tool windows and panels go in View; Settings in the app's own menu, as on every Mac; the rest in Go. */
-const view = new Set<Shortcut>(["files", "sessions", "changes", "worktrees", "team", "structure", "problems", "dock"]);
+const view = new Set<Shortcut>(["files", "sessions", "changes", "worktrees", "team", "structure", "problems", "dock", "splitRight"]);
 const menuOf = (id: Shortcut): MenuAction["menu"] => (id === "settings" ? "app" : view.has(id) ? "view" : "go");
 
 /**
@@ -88,7 +88,7 @@ export function menuActions(changed: Bindings): MenuAction[] {
   });
 }
 
-const keyNames: Record<string, string> = { Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Comma: "," };
+const keyNames: Record<string, string> = { Backslash: "\\", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Comma: "," };
 const modifierNames: Record<string, string> = { Mod: "CmdOrCtrl", Ctrl: "Ctrl", Alt: "OptionOrAlt", Shift: "Shift" };
 
 /** A combo as the settings write it (Mod+Shift+KeyF) in the desktop app's menu terms (CmdOrCtrl+Shift+f). */

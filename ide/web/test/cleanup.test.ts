@@ -10,7 +10,7 @@ import { Dialogs } from "../src/app/Overlays.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { MergeCard } from "../src/review/merge/MergeCard.tsx";
+import { isMergeKey, MergeCard, removeAfterMergeKey } from "../src/review/merge/MergeCard.tsx";
 import { NewWorktree } from "../src/trees/NewWorktree.tsx";
 import { treeActions } from "../src/trees/actions.ts";
 import { button, mount, settled, until } from "./dom.ts";
@@ -78,4 +78,44 @@ test("a merge card offers to remove the worktree whenever its branch is merged, 
   await settled(() => button(view.root, "Remove with branch").click());
   await until(() => removed(host).length === 1);
   assert.deepEqual(removed(host), [{ projectId: p.id, path: "/w/done", deleteBranch: true }]);
+});
+
+test("the merge confirmation can remove the worktree and its branch after merging, and the project remembers the choice", { timeout: 20000 }, async (t) => {
+  const { host, app, p } = await project(t);
+  host.merge = { ...host.merge, branch: "open" };
+  const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge into main"));
+  await settled(() => button(view.root, "Merge...").click());
+  const box = () => view.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]");
+  await until(() => !!box());
+  assert.equal(box()!.checked, false, "off at first");
+  assert.match(view.root.querySelector(".dialog")!.textContent!, /Remove the worktree and its branch after merging/);
+  await settled(() => box()!.click());
+  await settled(() => button(view.root, "Merge").click());
+  await until(() => removed(host).length === 1);
+  assert.deepEqual(removed(host), [{ projectId: p.id, path: "/w/open", deleteBranch: true }], "no second confirmation");
+  assert.equal(app.storage.getItem(removeAfterMergeKey(p.id)), "1");
+  // The next merge in the project starts with the box ticked.
+  host.merge = { ...host.merge, branch: "busy" };
+  const next = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/busy" }), h(Dialogs, {})]));
+  t.after(() => next.unmount());
+  view.unmount();
+  await until(() => next.root.textContent!.includes("Merge into main"));
+  await settled(() => button(next.root, "Merge...").click());
+  await until(() => !!next.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]"));
+  assert.equal(next.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]")!.checked, true);
+  // A worktree something keeps is merged but stays, and the window says why.
+  await settled(() => button(next.root, "Merge").click());
+  await until(() => next.root.textContent!.includes("busy was not removed. Kept: a session runs in it"));
+  assert.equal(removed(host).length, 1);
+});
+
+test("Ctrl+Enter, or Cmd+Enter on a Mac, is the merge key", () => {
+  const k = (m: { ctrl?: boolean; meta?: boolean; shift?: boolean }) => ({ key: "Enter", ctrlKey: !!m.ctrl, metaKey: !!m.meta, altKey: false, shiftKey: !!m.shift });
+  assert.ok(isMergeKey(k({ ctrl: true }), false));
+  assert.ok(isMergeKey(k({ meta: true }), true));
+  assert.ok(!isMergeKey(k({ meta: true }), false));
+  assert.ok(!isMergeKey(k({ ctrl: true, shift: true }), false));
+  assert.ok(!isMergeKey(k({}), false));
 });

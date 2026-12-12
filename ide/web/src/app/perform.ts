@@ -26,6 +26,7 @@ export function perform(app: Controller, action: Exclude<Action, { type: "escape
     if (app.activeTab()?.kind === "file") goToLine(app);
   }
   else if (action.type === "settings") app.openSettings();
+  else if (action.type === "splitRight") app.splitFocused();
   else if (action.type === "rerun") void app.runs.rerun();
   else if (action.type === "runToCursor") void app.debug.runToCursor();
   else if (action.type === "evaluate") app.debug.askEvaluate(window.getSelection()?.toString() ?? "");

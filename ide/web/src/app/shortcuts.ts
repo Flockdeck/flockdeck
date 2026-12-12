@@ -22,6 +22,7 @@ export type Action =
   | { type: "help" }
   | { type: "goToLine" }
   | { type: "selectInFiles" }
+  | { type: "splitRight" }
   | { type: "region"; step: 1 | -1 }
   | { type: "escape" };
 
@@ -84,6 +85,8 @@ export function shortcutAction(id: Shortcut, focus: Focus): Action | undefined {
       return { type: "commandBox", chip: "Bookmarks" };
     case "settings":
       return { type: "settings" };
+    case "splitRight":
+      return { type: "splitRight" };
     case "selectInFiles":
       return { type: "selectInFiles" };
     case "back":

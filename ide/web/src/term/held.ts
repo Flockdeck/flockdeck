@@ -14,6 +14,10 @@ export interface Held {
   selectByTouch(on: boolean): void;
   /** Changes the text size and, if this window sizes the PTY, its size. */
   setFontSize(px: number): void;
+  /** Whether Ctrl and the wheel have changed this window's text size from the setting. */
+  zoomed(): boolean;
+  /** Puts the text size back to the setting. */
+  resetZoom(): void;
   /** Makes this window the one that sizes the PTY, as typing in it does. */
   takeSize(): void;
   /** Called with whether another window sizes the PTY, at once and on each change. */

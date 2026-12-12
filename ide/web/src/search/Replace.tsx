@@ -12,7 +12,7 @@ import { refocusWhenGone } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
 import { MatchText } from "./MatchText.tsx";
-import { maskExample, useMask } from "./mask.ts";
+import { maskExample, useMask, useModes } from "./mask.ts";
 import { undoReplace, undoable, undoneText, type Undone } from "./undo.ts";
 import "./replace.css";
 import { OwnerButton } from "../app/owner.tsx";
@@ -48,9 +48,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const { projectId, checkout } = useAppPick("projectId", "checkout", "conn");
   const [query, setQuery] = useState(tab.query ?? "");
   const [replacement, setReplacement] = useState("");
-  const [caseSensitive, setCase] = useState(tab.caseSensitive ?? false);
-  const [wholeWord, setWholeWord] = useState(tab.wholeWord ?? false);
-  const [regex, setRegex] = useState(tab.regex ?? false);
+  const [{ caseSensitive, wholeWord, regex }, setModes] = useModes(tab);
   const [mask, setMask] = useMask(projectId);
   const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview; at: At }>();
   const [unpicked, setUnpicked] = useState<Unpicked>(new Set());
@@ -123,9 +121,9 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
         <Input label={regex ? "Replace with ($1 is the first group)" : "Replace with"} value={replacement} onInput={setReplacement} disabled={!!why} />
         <Input label={`File mask, such as ${maskExample} (! leaves files out)`} value={mask} onInput={setMask} disabled={!!why} />
         <div class="actions">
-          <Checkbox label="Match case" checked={caseSensitive} onChange={setCase} />
-          <Checkbox label="Whole word" checked={wholeWord} onChange={setWholeWord} />
-          <Checkbox label="Regex" checked={regex} onChange={setRegex} />
+          <Checkbox label="Match case" checked={caseSensitive} onChange={(on) => setModes({ caseSensitive: on })} />
+          <Checkbox label="Whole word" checked={wholeWord} onChange={(on) => setModes({ wholeWord: on })} />
+          <Checkbox label="Regex" checked={regex} onChange={(on) => setModes({ regex: on })} />
           <span class="grow" />
           <OwnerButton submit disabledReason={query ? undefined : "Type what to find"} busyLabel={busy === "preview" ? "Finding..." : undefined}>
             Preview
@@ -172,7 +170,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
                 {f.matches.map((m, i) => (
                   <div class="replace-match" key={i}>
                     <Checkbox label={`Line ${m.line} of ${visible(f.path)}`} hideLabel checked={!held && !unpicked.has(keys[i]!)} disabled={held} onChange={(on) => toggle([keys[i]!], on)} />
-                    <MatchText m={m} />
+                    <MatchText m={m} label={visible(f.path)} onOpen={() => app.open({ kind: "file", path: f.path, checkout: shown.at.checkout, line: m.line, col: m.col })} />
                   </div>
                 ))}
               </section>

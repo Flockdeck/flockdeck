@@ -3,10 +3,17 @@
 import type { LineChange } from "./picks.ts";
 import "./replace.css";
 
-export function MatchText({ m }: { m: LineChange }) {
+/** With onOpen, the line number opens the file there; label names the file for a screen reader. */
+export function MatchText({ m, onOpen, label }: { m: LineChange; onOpen?: () => void; label?: string }) {
   return (
     <>
-      <span class="replace-line muted">{m.line}</span>
+      {onOpen ? (
+        <button type="button" class="replace-line" aria-label={label ? `Open ${label} at line ${m.line}` : `Open at line ${m.line}`} title="Open the file at this line" onClick={onOpen}>
+          {m.line}
+        </button>
+      ) : (
+        <span class="replace-line muted">{m.line}</span>
+      )}
       <code class="replace-text">
         {m.before}
         <del>{m.text}</del>

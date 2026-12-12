@@ -25,7 +25,7 @@ export const accents = [
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
   | "dock" | "problems" | "waitingNext" | "waitingPrev" | "sessionNext" | "sessionPrev" | "save" | "findInFiles" | "replace" | "rerun" | "runToCursor" | "evaluate"
-  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings" | "selectInFiles";
+  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings" | "selectInFiles" | "splitRight";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -89,6 +89,8 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Alt+F1 opens Select In in JetBrains IDEs. A Mac default is never Option
   // alone, so Cmd+Option+F1 there, which neither browser nor macOS binds.
   { id: "selectInFiles", label: "Select in Files", keys: "Alt+F1", mac: "Mod+Alt+F1", terminal: false },
+  // Ctrl+\ and Cmd+\, as in other editors; no browser binds them.
+  { id: "splitRight", label: "Split right", keys: "Mod+Backslash", terminal: false },
 ];
 
 /**
@@ -141,7 +143,7 @@ export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
  * AltGr on Windows. Ctrl on a Mac is the editor's own keys' alone.
  */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
-  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight|Comma)$/.test(e.code)) return undefined;
+  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight|Comma|Backslash)$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (!mod && !e.altKey) return undefined;
   if (mod && e.altKey && !mac) return undefined;
@@ -149,7 +151,7 @@ export function comboOf(e: Pressed, mac: boolean): string | undefined {
   return pressedCombo(e, mac);
 }
 
-const symbols: Record<string, string> = { Minus: "-", Equal: "=", Slash: "/", Comma: ",", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
+const symbols: Record<string, string> = { Backslash: "\\", Minus: "-", Equal: "=", Slash: "/", Comma: ",", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
 
 export function comboLabel(combo: string, mac: boolean): string {
   const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
@@ -305,6 +307,7 @@ const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = onMac()): string | undefined {
   if (!mac && combo.startsWith("Mod+Alt+")) return "Ctrl+Alt is AltGr on Windows, which types characters.";
   if (combo.endsWith("+Comma") && combo !== "Mod+Comma") return mac ? "A comma goes with Cmd alone." : "A comma goes with Ctrl alone.";
+  if (combo.endsWith("+Backslash") && combo !== "Mod+Backslash") return mac ? "A backslash goes with Cmd alone." : "A backslash goes with Ctrl alone.";
   if (browser.test(combo)) return "The browser uses that one.";
   if (shell.test(combo)) return "Terminals use that one.";
   const action = shortcutList.find((s) => s.id === id)!;

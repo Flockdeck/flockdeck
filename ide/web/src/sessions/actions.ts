@@ -5,7 +5,8 @@ import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
 import { readAll, writeAll } from "../net/transport.ts";
 import { saveToBrowser } from "../files/download.ts";
-import { imageError, imageTypes, termSize } from "./model.ts";
+import { endable, imageError, imageTypes, termSize } from "./model.ts";
+import { nameList, plural } from "../app/text.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -40,6 +41,30 @@ export function end(app: Controller, s: Session): void {
       danger: true,
       run: async () => {
         await app.transport.call("sessions.end", { id: s.id });
+      },
+    },
+  });
+}
+
+/**
+ * Ends the sessions whose turn has ended, after one confirmation that names
+ * them. Those that could not be ended are named after.
+ */
+export function endFinished(app: Controller, list: readonly Session[]): void {
+  const ending = endable(list);
+  if (ending.length === 0) return;
+  app.store.set({
+    dialog: {
+      kind: "confirm",
+      title: `End ${plural(ending.length, "finished session")}?`,
+      text: `${nameList(ending.map((s) => s.name), 8)}. Each process stops; its conversation can be resumed from Earlier.`,
+      action: "End sessions",
+      busy: "Ending...",
+      danger: true,
+      run: async () => {
+        const done = await Promise.allSettled(ending.map((s) => app.transport.call("sessions.end", { id: s.id })));
+        const kept = ending.filter((_, i) => done[i]!.status === "rejected").map((s) => s.name);
+        if (kept.length) app.say(`${nameList(kept, 8)} could not be ended. Try again from the session's menu.`);
       },
     },
   });

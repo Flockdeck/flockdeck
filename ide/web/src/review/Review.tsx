@@ -363,9 +363,9 @@ export function MergeTab({ checkout }: { checkout: string }) {
         <dt>Confirmed by</dt>
         <dd>you, at {remote ? "this device" : "this computer"}</dd>
       </dl>
-      <p class="muted">You confirm the exact commit before it merges.</p>
+      <p class="muted">You confirm the exact commit before it merges. {isMac() ? "Cmd+Enter" : "Ctrl+Enter"} opens the confirmation.</p>
       {/* Where Merge... in a session's menu leads: the merge itself is here too. */}
-      <MergeCard checkout={checkout} />
+      <MergeCard checkout={checkout} mergeKey />
     </div>
   );
 }

@@ -14,6 +14,12 @@ export function sizeText(bytes: number): string {
 
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
+/** Names as a sentence lists them, up to max and then how many more: "a, b and 2 more". */
+export function nameList(names: readonly string[], max = 3): string {
+  const shown = names.length > max ? [...names.slice(0, max), `${names.length - max} more`] : [...names];
+  return shown.length < 2 ? (shown[0] ?? "") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+}
+
 export const aheadBehind = ({ ahead, behind, newBranch }: Pick<Checkout, "ahead" | "behind" | "newBranch">) =>
   [newBranch ? "new branch" : "", ahead ? `${ahead} ahead` : "", behind ? `${behind} behind` : ""].filter(Boolean).join(", ") || "up to date";
 

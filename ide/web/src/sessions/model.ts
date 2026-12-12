@@ -109,7 +109,7 @@ export function sessionGroups<P extends { id: string }>(sessions: readonly Sessi
 
 /** The next or previous session of the open projects, as the Sessions list orders them. */
 export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1) =>
-  stepThrough(sessionGroups(sessions, projects).flatMap((g) => g.list), current, step);
+  stepThrough(sessionGroups(sessions, projects).flatMap((g) => withHelpers(g.list).map((r) => r.s)), current, step);
 
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
@@ -238,3 +238,58 @@ export function mayMoveGit(old: Session | undefined, now: Session, projectId: st
     files.length !== nowFiles.length || files.some((f, i) => f !== nowFiles[i])
   );
 }
+
+/** The states the Sessions list can show alone. */
+export type StateFilter = "all" | "waiting" | "working" | "finished";
+
+/** Which of the list's state filters a session is under: an idle or unknown one is under All only. */
+export function filterOf(s: Pick<Session, "state">): Exclude<StateFilter, "all"> | undefined {
+  if (s.state === "waiting") return "waiting";
+  if (s.state === "working" || s.state === "starting") return "working";
+  if (s.state === "finished" || s.state === "exited") return "finished";
+  return undefined;
+}
+
+/** How many sessions each state filter shows. */
+export function stateCounts(sessions: readonly Pick<Session, "state">[]): Record<StateFilter, number> {
+  const n = { all: sessions.length, waiting: 0, working: 0, finished: 0 };
+  for (const s of sessions) {
+    const f = filterOf(s);
+    if (f) n[f]++;
+  }
+  return n;
+}
+
+/** Whether every word of query is in the session's name, folder or state line, case aside. */
+export function sessionMatches(s: Session, query: string): boolean {
+  const text = `${s.name} ${checkoutName(s)} ${stateLine(s)}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => text.includes(w));
+}
+
+/**
+ * The list with each helper after the session that started it, a step in,
+ * and its own helpers after it. A helper whose parent is not in the list
+ * stays where it was, at the first step.
+ */
+export function withHelpers<T extends Pick<Session, "id" | "parentId">>(list: readonly T[]): { s: T; depth: number }[] {
+  const ids = new Set(list.map((s) => s.id));
+  const out: { s: T; depth: number }[] = [];
+  const seen = new Set<string>();
+  const walk = (s: T, depth: number) => {
+    if (seen.has(s.id)) return;
+    seen.add(s.id);
+    out.push({ s, depth });
+    for (const c of list) if (c.parentId === s.id) walk(c, depth + 1);
+  };
+  for (const s of list) if (!s.parentId || !ids.has(s.parentId)) walk(s, 0);
+  // Sessions that name each other as parent, which the host never sends, are still listed.
+  for (const s of list) walk(s, 0);
+  return out;
+}
+
+/** The sessions End finished... ends: those whose turn ended, not those still at work or never prompted. */
+export const endable = (list: readonly Session[]): Session[] => list.filter((s) => s.state === "finished");

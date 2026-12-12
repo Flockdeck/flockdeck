@@ -7,8 +7,10 @@ import { Button, ErrorText, Input, Placeholder, Segmented } from "../controls/in
 import { visible } from "../app/text.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
-import { exportTranscript, resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, needsLine, otherFolders, sessionGroups, stateLine, waiting } from "./model.ts";
+import { endFinished, exportTranscript, resume, sessionMenu } from "./actions.ts";
+import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateLine, waiting, withHelpers, type StateFilter } from "./model.ts";
+import { parseJSON, type Storage } from "../app/storage.ts";
+import { plural } from "../app/text.ts";
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
@@ -24,7 +26,7 @@ interface RowHandlers {
 }
 
 /** A session's row. Drawn again only when its own props or its forecast change, not for another session's event. */
-const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
+const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; depth?: number; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
   const app = useApp();
   const s = p.session;
   const clashes = useSelect(app.forecast.store, (f) => {
@@ -37,6 +39,8 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       class={"row list-row session-row" + (p.selected ? " is-selected" : "")}
       data-key={s.id}
       aria-current={p.selected ? "true" : undefined}
+      // A helper sits a step in under the session that started it.
+      style={p.depth ? { paddingLeft: `calc(var(--s-10) + ${p.depth * 16}px)` } : undefined}
       onClick={() => p.on.current.open(s.id)}
       onContextMenu={(e) => p.on.current.menu(e, s)}
       onKeyDown={(e) => {
@@ -201,26 +205,80 @@ function useClosedProjects(wanted: boolean): Project[] | undefined {
   return closed;
 }
 
+const filterLabels: Record<StateFilter, string> = { all: "All", waiting: "Waiting", working: "Working", finished: "Finished" };
+
+/** With this many open sessions or more, the list offers its state filter and search. */
+export const filterFrom = 5;
+
+const foldedKey = "flockdeck.sessionsFolded";
+
+/** The projects whose sessions the list shows folded, kept in this window. */
+function useFolded(storage: Storage): [ReadonlySet<string>, (id: string) => void] {
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => {
+    const kept = parseJSON(storage.getItem(foldedKey));
+    return new Set(Array.isArray(kept) ? kept.filter((x): x is string => typeof x === "string") : []);
+  });
+  const toggle = (id: string) => {
+    const next = new Set(folded);
+    if (!next.delete(id)) next.add(id);
+    setFolded(next);
+    storage.setItem(foldedKey, JSON.stringify([...next]));
+  };
+  return [folded, toggle];
+}
+
+/** A project's heading, which folds its sessions: its name, how many it has, and how many wait. */
+function GroupHead(p: { id: string; name: string; list: readonly Session[]; folded: boolean; onToggle: (id: string) => void }) {
+  const waits = p.list.filter((s) => s.state === "waiting").length;
+  return (
+    <h3 class="group-head session-group-head">
+      <button type="button" class="session-fold" aria-expanded={!p.folded} onClick={() => p.onToggle(p.id)}>
+        <span aria-hidden="true">
+          {p.folded ? "▸" : "▾"}
+        </span>
+        <span class="grow ellipsis">{p.name}</span>
+        <span class={waits ? "session-group-count is-waiting" : "session-group-count muted"}>
+          {waits ? `${waits} waiting, ${p.list.length}` : p.list.length}
+        </span>
+      </button>
+    </h3>
+  );
+}
+
 export function SessionsTool() {
   const keys = useKeys();
   const app = useApp();
   const { sessions, projects: listed, conn } = useAppPick("sessions", "projects", "conn", "projectId", "layout");
   const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
+  const [filter, setFilter] = useState<StateFilter>("all");
+  const [query, setQuery] = useState("");
+  const [folded, toggleFold] = useFolded(app.storage);
   const menu = useMenu();
   const current = app.activeTab();
   const currentId = current?.kind === "session" ? current.sessionId : undefined;
-  const groups = sessionGroups(sessions ?? [], projects);
-  const others = otherFolders(sessions ?? [], listed);
+  const all = sessions ?? [];
+  // The filter and search narrow every group; a group they empty is left out.
+  const narrowing = filter !== "all" || query.trim() !== "";
+  const shown = (s: Session) => (filter === "all" || filterOf(s) === filter) && sessionMatches(s, query);
+  const groups = sessionGroups(all, projects)
+    .map((g) => ({ ...g, list: g.list.filter(shown) }))
+    .filter((g) => g.list.length > 0);
+  const others = otherFolders(all, listed)
+    .map((g) => ({ ...g, list: g.list.filter(shown) }))
+    .filter((g) => g.list.length > 0);
+  const counts = stateCounts(all);
+  const finished = endable([...groups.flatMap((g) => g.list), ...others.flatMap((g) => g.list)]);
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);
   useRoving(list, ".session-row");
   const on = useCurrent<RowHandlers>({ open: (id) => app.openSession(id), menu: (e, s) => menu.open(e, sessionMenu(app, s)) });
   const names = new Map((sessions ?? []).map((s) => [s.id, s.name]));
   const offline = conn.status !== "connected";
-  const row = (s: Session) => (
-    <SessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} offline={offline} selected={s.id === currentId} on={on} />
+  const row = ({ s, depth }: { s: Session; depth: number }) => (
+    <SessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} offline={offline} selected={s.id === currentId} on={on} />
   );
+  const rows = (list: readonly Session[]) => withHelpers(list).map(row);
   return (
     <>
       <ToolHeader title="Sessions">
@@ -239,19 +297,37 @@ export function SessionsTool() {
           ]}
         />
       </div>
+      {view === "open" && (all.length >= filterFrom || narrowing) && (
+        <div class="tool-bar session-filter">
+          <Segmented
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            options={(["all", "waiting", "working", "finished"] as const).map((f) => ({ value: f, label: `${filterLabels[f]} ${counts[f]}` }))}
+          />
+          <div class="session-filter-row">
+            <Input label="Filter sessions" query value={query} onInput={setQuery} />
+            {finished.length > 0 && (
+              <OwnerButton small variant="link" label={`End ${plural(finished.length, "finished session")}...`} onClick={() => endFinished(app, finished)}>
+                End finished...
+              </OwnerButton>
+            )}
+          </div>
+        </div>
+      )}
       <div class="tool-body" ref={list}>
         {view === "earlier" ? (
           <Earlier />
         ) : !sessions ? (
           <Loading text="Loading sessions..." />
         ) : groups.length + others.length === 0 ? (
-          <Placeholder>No sessions</Placeholder>
+          <Placeholder>{narrowing ? "No sessions match." : "No sessions"}</Placeholder>
         ) : (
           <>
             {groups.map((g) => (
               <div key={g.p.id}>
-                <h3 class="group-head">{g.p.name}</h3>
-                {g.list.map(row)}
+                <GroupHead id={g.p.id} name={g.p.name} list={g.list} folded={folded.has(g.p.id)} onToggle={toggleFold} />
+                {!folded.has(g.p.id) && rows(g.list)}
               </div>
             ))}
             {others.length > 0 && (
@@ -274,7 +350,7 @@ export function SessionsTool() {
                           Reopen folder
                         </OwnerButton>
                       </div>
-                      {g.list.map(row)}
+                      {rows(g.list)}
                     </div>
                   );
                 })}
