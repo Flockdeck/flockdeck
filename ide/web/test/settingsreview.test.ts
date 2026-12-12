@@ -72,7 +72,7 @@ test("General shows every word Search finds for it, has no row that cannot chang
   // A row with one value changes nothing.
   for (const gone of ["Theme", "Keymap", "Red Hat Mono"]) assert.ok(!text.includes(gone), gone);
   const headings = [...view.root.querySelectorAll("h3")].map((x) => x.textContent);
-  assert.deepEqual(headings, ["Appearance", "Editor", "Terminal", "Keyboard shortcuts", "Layout", "Startup", "Local history", "TODO", "Debugging"]);
+  assert.deepEqual(headings, ["Appearance", "Editor", "Terminal", "Keyboard shortcuts", "Layout", "Startup", "Sessions", "Local history", "TODO", "Debugging"]);
 });
 
 test("This project shows every word Search finds for it, and its switches say what they do", async (t) => {

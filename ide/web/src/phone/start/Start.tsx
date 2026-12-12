@@ -6,6 +6,7 @@ import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { exportTranscript, upload } from "../../sessions/actions.ts";
+import { startOrAsk } from "../../sessions/memory.ts";
 import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
@@ -111,25 +112,28 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const start = () => {
     if (blocked || starting.busy) return;
     void starting.run(async () => {
-      const s = await app.transport.call("sessions.start", {
-        projectId: projectId!,
-        checkout: "",
-        prompt: prompt || undefined,
-        model: model || undefined,
-        permissionMode: mode || undefined,
-        effort: effort || undefined,
-        roleId: role || undefined,
-        newBranch: newBranch ? branch : undefined,
-        ...(newBranch ? repoParam(repo) : {}),
-        images: images.length ? images.map((i) => i.path) : undefined,
-        // The terminal screen sets the real size.
-        ...termSize,
+      await startOrAsk(app, async (startAnyway) => {
+        const s = await app.transport.call("sessions.start", {
+          projectId: projectId!,
+          checkout: "",
+          prompt: prompt || undefined,
+          model: model || undefined,
+          permissionMode: mode || undefined,
+          effort: effort || undefined,
+          roleId: role || undefined,
+          newBranch: newBranch ? branch : undefined,
+          ...(newBranch ? repoParam(repo) : {}),
+          images: images.length ? images.map((i) => i.path) : undefined,
+          // The terminal screen sets the real size.
+          ...termSize,
+          startAnyway,
+        });
+        // Listed first, so it opens even if reading the list again fails.
+        app.keepSession(s);
+        setPrompt("");
+        await app.loadSessions();
+        p.onStarted(s.id);
       });
-      // Listed first, so it opens even if reading the list again fails.
-      app.keepSession(s);
-      setPrompt("");
-      await app.loadSessions();
-      p.onStarted(s.id);
     });
   };
 
@@ -227,10 +231,12 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
 
   const resume = (conversationId: string, fork = false) =>
     void resuming.run(async () => {
-      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, fork: fork || undefined, ...termSize });
-      app.keepSession(s);
-      await app.loadSessions();
-      p.onStarted(s.id);
+      await startOrAsk(app, async (startAnyway) => {
+        const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, fork: fork || undefined, startAnyway, ...termSize });
+        app.keepSession(s);
+        await app.loadSessions();
+        p.onStarted(s.id);
+      });
     }, conversationId);
 
   if (!projectId) return null;

@@ -40,6 +40,7 @@ func Defaults() proto.Settings {
 	return proto.Settings{
 		Accent:       "#5b83ff",
 		UpdateCheck:  true,
+		MemoryAsk:    true,
 		Shortcuts:    map[string]string{},
 		MacShortcuts: map[string]string{},
 		Terminal:     proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
@@ -254,6 +255,9 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 	}
 	if p.UpdateCheck != nil {
 		v.UpdateCheck = *p.UpdateCheck
+	}
+	if p.MemoryAsk != nil {
+		v.MemoryAsk = *p.MemoryAsk
 	}
 	if p.History != nil {
 		if err := checkHistory(*p.History); err != nil {

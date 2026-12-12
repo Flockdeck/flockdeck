@@ -285,3 +285,21 @@ func TestARemovedSettingIsDroppedFromTheFile(t *testing.T) {
 		t.Error("a file with nothing removed was written")
 	}
 }
+
+// Asking before a session starts on a computer short of memory is on until
+// it is turned off, which a restart keeps.
+func TestAskingWhenMemoryIsLowIsOnUntilTurnedOff(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := open(t, dir)
+	if got, _ := s.Get(); !got.MemoryAsk {
+		t.Fatal("off before it was turned off")
+	}
+	off := false
+	if _, err := s.Set(proto.SettingsPatch{MemoryAsk: &off}); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := open(t, dir)
+	if got, _ := again.Get(); got.MemoryAsk {
+		t.Error("on again after a restart")
+	}
+}

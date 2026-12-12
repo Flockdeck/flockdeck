@@ -17,6 +17,7 @@ import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { startOrAsk } from "../sessions/memory.ts";
 
 // The role a team starts with, if the project has one of this name.
 const managerRole = "manager";
@@ -190,9 +191,11 @@ export function TeamTab() {
 
   const start = () =>
     void starting.run(async () => {
-      const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, ...termSize });
-      setTask("");
-      app.openSession(s.id);
+      await startOrAsk(app, async (startAnyway) => {
+        const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, startAnyway, ...termSize });
+        setTask("");
+        app.openSession(s.id);
+      });
     });
 
   const graph = useRef<HTMLDivElement>(null);

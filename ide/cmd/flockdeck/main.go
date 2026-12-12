@@ -32,6 +32,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/hostlog"
 	"github.com/jmwri/flockdeck/ide/internal/keys"
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
+	"github.com/jmwri/flockdeck/ide/internal/memguard"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/runs"
@@ -322,6 +323,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
 		Log: logger, Status: book, History: local,
+		// A setting that cannot be read asks, as it does by default.
+		Memory: memguard.New(memguard.System{}, func() bool { s, err := prefs.Get(); return err != nil || s.MemoryAsk }),
 		Broadcast: func(event string, data any) {
 			host.Broadcast(event, data)
 			pushes.Observe(event, data)

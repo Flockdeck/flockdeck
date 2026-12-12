@@ -92,6 +92,16 @@ type Options struct {
 	Status StatusSink
 	// History keeps the files sessions edit, before and after. It may be nil.
 	History History
+	// Memory is asked before a session the user starts. It may be nil.
+	Memory Memory
+}
+
+// Memory says whether starting another session would leave the computer
+// short of memory.
+type Memory interface {
+	// BeforeStart is nil when a session may start beside the running ones,
+	// whose processes are running, or the question to ask the user.
+	BeforeStart(running []int) error
 }
 
 // History keeps versions of files. Its methods are called without the

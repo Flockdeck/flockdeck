@@ -265,6 +265,15 @@ export function General() {
 
       <StartAtSignIn />
 
+      <h3>Sessions</h3>
+      <Switch
+        label="Ask before starting a session when memory is low"
+        hint="When a new session would leave less than 1.5 GB free, Flockdeck says how much is free and what a session uses, and you choose whether to start it."
+        checked={settings.memoryAsk}
+        disabledReason={app.whyReadOnly}
+        onChange={(memoryAsk) => void app.saveSettings({ memoryAsk })}
+      />
+
       <h3>Local history</h3>
       <p class="muted">Earlier versions of the text files in your projects, kept on this computer. Open one from a file's tab menu or the file tree.</p>
       <Select
