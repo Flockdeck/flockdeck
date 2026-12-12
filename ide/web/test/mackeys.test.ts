@@ -78,7 +78,7 @@ function editorWith(mac: boolean) {
   return { ran, key, done: () => view.destroy() };
 }
 
-test("the editor's occurrence keys are Ctrl+G and its kin on a Mac, and Alt+J on Windows", () => {
+test("the editor's occurrence keys are Ctrl+G and its kin on a Mac, and Alt+G on Windows", () => {
   const mac = editorWith(true);
   mac.key("KeyG", { ctrl: true });
   mac.key("KeyG", { ctrl: true, shift: true });
@@ -87,6 +87,7 @@ test("the editor's occurrence keys are Ctrl+G and its kin on a Mac, and Alt+J on
   assert.deepEqual(mac.ran, ["next", "drop", "all"]);
   mac.done();
   const pc = editorWith(false);
+  pc.key("KeyG", { alt: true });
   pc.key("KeyJ", { alt: true });
   pc.key("KeyG", { ctrl: true });
   assert.deepEqual(pc.ran, ["next"]);

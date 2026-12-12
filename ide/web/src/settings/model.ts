@@ -174,9 +174,12 @@ export type EditorKey =
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
 // kin, as in JetBrains IDEs there.
 export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: string; also?: string[] }[] = [
-  { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyJ", mac: "Ctrl+KeyG" },
-  { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyJ", mac: "Ctrl+Shift+KeyG" },
-  { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyJ", mac: "Ctrl+Mod+KeyG" },
+  // Alt+J, the JetBrains key, is Next session that needs you, which a file
+  // would otherwise take from the window. Alt+G is free in both browsers,
+  // and is G as on a Mac.
+  { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyG", mac: "Ctrl+KeyG" },
+  { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyG", mac: "Ctrl+Shift+KeyG" },
+  { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyG", mac: "Ctrl+Mod+KeyG" },
   { id: "fold", label: "Fold the block at the caret", keys: "Mod+Minus", also: ["Mod+NumpadSubtract"] },
   { id: "unfold", label: "Unfold the block at the caret", keys: "Mod+Equal", also: ["Mod+NumpadAdd"] },
   { id: "foldAll", label: "Fold every block", keys: "Mod+Shift+Minus", also: ["Mod+Shift+NumpadSubtract"] },
@@ -200,9 +203,10 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // Ctrl+Q, the JetBrains key, quits Firefox on Linux. Ctrl+J on a Mac, as there.
   { id: "quickDoc", label: "Quick documentation", keys: "Mod+Alt+KeyQ", mac: "Ctrl+KeyJ" },
   { id: "rename", label: "Rename the symbol at the caret", keys: "Shift+F6" },
-  // Option+Enter, as in JetBrains IDEs, also works on a Mac, but no Mac
-  // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
-  // system's cancel key), so Ctrl+Enter, which no browser binds.
+  // Option+Enter, as in JetBrains IDEs, also works on a Mac. Option alone
+  // types a character there, so the Mac default is not Option+Enter, and
+  // Cmd+. is Stop in Chrome's Mac menu (and the system's cancel key), so it
+  // is Ctrl+Enter, which no browser binds.
   { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
   // Ctrl+T on a Mac, as in JetBrains IDEs there; no browser binds it.
   { id: "refactorThis", label: "Refactor this: the language server's refactorings here", keys: "Mod+Alt+Shift+KeyT", mac: "Ctrl+KeyT" },
@@ -283,6 +287,11 @@ export const editorKey = (id: EditorKey, mac = onMac()) => editorKeyOf(editorKey
  * - Cmd+. is Stop in Chrome's Mac menu (IDC_STOP in accelerators_cocoa.mm)
  *   and cancels in macOS dialogs. Firefox's table was not read again for it.
  * - Safari's source was not read; the rules hold it to the same list.
+ *
+ * This list holds the window's shortcuts, which act from anywhere. The
+ * editor's own keys act only in a focused editor and are not held to it:
+ * fold and unfold (Ctrl with - and =), Duplicate (Ctrl+D) and Join lines
+ * take keys the browser would otherwise have, as in JetBrains IDEs.
  */
 const browser =
   /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLDJ]|Minus|Equal)$|^Mod\+KeyF$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Mod\+Period$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
@@ -305,7 +314,7 @@ export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = o
   }
   if (combo === "Mod+KeyS" && id !== "save") return "Save uses that one.";
   // Inside a file the editor's key comes first, so the shortcut would do
-  // nothing there. A default shares one on purpose, as Alt+J does.
+  // nothing there. No default shares one.
   const editor = combo !== defaultOf(id, mac) && editorKeyList.find((k) => editorKeyOf(k, mac) === combo);
   if (editor) return `${editor.label}, in the editor, uses that one.`;
   const other = changed && clash(id, combo, changed, mac);
