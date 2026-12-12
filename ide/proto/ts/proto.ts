@@ -441,6 +441,13 @@ export interface DebugSetBreakpointsParams {
   breakpoints: DebugBreakpoint[];
 }
 
+export interface DebugSetVariableParams {
+  session: string;
+  ref: number;
+  name: string;
+  value: string;
+}
+
 export interface DebugStack {
   frames: DebugFrame[];
 }
@@ -2237,6 +2244,7 @@ export interface Methods {
   "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
   "debug.stack": { params: DebugThreadParams; result: DebugStack };
   "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
+  "debug.setVariable": { params: DebugSetVariableParams; result: DebugVariable };
   "debug.variables": { params: DebugVariablesParams; result: DebugVariables };
   "debug.status": { params: ProjectParams; result: DebugState };
   "debug.breakpoints": { params: ProjectParams; result: DebugBreakpoints };
@@ -2499,6 +2507,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "debug.evaluate": "owner",
   "debug.stack": "owner",
   "debug.scopes": "owner",
+  "debug.setVariable": "owner",
   "debug.variables": "owner",
   "debug.status": "owner",
   "debug.breakpoints": "owner",

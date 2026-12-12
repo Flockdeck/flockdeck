@@ -80,6 +80,7 @@ var Methods = []Method{
 	owner("debug.evaluate", DebugEvaluateParams{}, DebugVariable{}),
 	owner("debug.stack", DebugThreadParams{}, DebugStack{}),
 	owner("debug.scopes", DebugFrameParams{}, DebugScopes{}),
+	owner("debug.setVariable", DebugSetVariableParams{}, DebugVariable{}),
 	owner("debug.variables", DebugVariablesParams{}, DebugVariables{}),
 	owner("debug.status", ProjectParams{}, DebugState{}),
 	owner("debug.breakpoints", ProjectParams{}, DebugBreakpoints{}),

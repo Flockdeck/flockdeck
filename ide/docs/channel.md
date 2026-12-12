@@ -298,6 +298,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context, at most 1000 bytes; one that starts with `call` or `dlv` is refused with `invalid` |
 | `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
 | `debug.scopes` | Owner | A frame's scopes |
+| `debug.setVariable` | Owner | Sets a child, by `name`, of the scope or variable `ref` of the stopped program to `value`, which follows the rule for `debug.evaluate`; gives the variable as the adapter now has it |
 | `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
 | `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
 | `debug.breakpoints` | Owner | The project's breakpoints, by file, with those a running session could not place |

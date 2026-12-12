@@ -380,6 +380,43 @@ func TestWatchesAreEvaluatedInTheWatchContextAndCannotCall(t *testing.T) {
 }
 
 // Pause stops the program by the thread named, or else by its first.
+// A stopped program's variable is set to a value the adapter takes, which
+// the variables and watches show after; a value that would call a function
+// never reaches the adapter.
+func TestAVariableIsSetToAValue(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(3)})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, _ := f.g.session(started.Session)
+	ctx := context.Background()
+	scopes, err := s.scopes(ctx, 1)
+	if err != nil || len(scopes.Scopes) == 0 {
+		t.Fatal(scopes, err)
+	}
+	locals := scopes.Scopes[0].Ref
+	got, err := s.setVariable(ctx, proto.DebugSetVariableParams{Ref: locals, Name: "n", Value: " 42 "})
+	if err != nil || got.Value != "42" || got.Type != "int" {
+		t.Fatalf("set: %+v, %v", got, err)
+	}
+	if v, err := s.evaluate(ctx, proto.DebugEvaluateParams{Frame: 1, Expression: "n"}); err != nil || v.Value != "42" {
+		t.Errorf("n is %+v, %v", v, err)
+	}
+	if _, err := s.setVariable(ctx, proto.DebugSetVariableParams{Ref: locals, Name: "n", Value: "word"}); err == nil {
+		t.Error("the adapter's refusal was not passed on")
+	}
+	before := len(f.terms.adapter.Requests())
+	for _, value := range []string{"call f()", "dlv config", ""} {
+		if _, err := s.setVariable(ctx, proto.DebugSetVariableParams{Ref: locals, Name: "n", Value: value}); err == nil {
+			t.Errorf("set n to %q", value)
+		}
+	}
+	if len(f.terms.adapter.Requests()) != before {
+		t.Error("a refused value reached the adapter")
+	}
+}
+
 func TestPauseStopsTheRunningProgram(t *testing.T) {
 	command := "go run ."
 	f := newFixture(t, command)

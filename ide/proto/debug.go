@@ -120,6 +120,15 @@ type DebugVariable struct {
 	Indexed int    `json:"indexed,omitempty"`
 }
 
+// DebugSetVariableParams sets a child of a scope or variable, by its name, to
+// Value, an expression the adapter evaluates as a watch is.
+type DebugSetVariableParams struct {
+	Session string `json:"session"`
+	Ref     int    `json:"ref"`
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+}
+
 // DebugVariables is a page of children.
 type DebugVariables struct {
 	Variables []DebugVariable `json:"variables"`

@@ -72,6 +72,9 @@ Running and testing:
 - Rerun on save, in the Tests view, runs the latest test run again each time
   a file of the project is saved, once for saves made close together, and
   not while the tests are still running.
+- Set value, on a variable in the Debug view's Variables, sets it in the
+  stopped program: press F2 on it or its pencil, and type the new value.
+  The value follows the rule for watches, so it cannot call a function.
 
 Desktop app:
 

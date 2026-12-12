@@ -27,6 +27,8 @@ interface Running {
 }
 
 export class FakeDebug {
+  /** The variables set, as debug.setVariable was asked. */
+  set: { ref: number; name: string; value: string }[] = [];
   /** The lines of the program, as the adapter sees them. */
   lines = 100;
   /** How many times the program walks its file, as a loop would. */
@@ -134,6 +136,12 @@ export class FakeDebug {
         return { scopes: [{ name: "Locals", ref: 1000 + p.frame }] };
       case "debug.variables":
         return { variables: variables(p.ref, p.start ?? 0, p.count ?? 0) };
+      case "debug.setVariable": {
+        if (/^(call|dlv)\b/i.test(p.value.trim())) throw new HostError("invalid", "an expression here reads values; it cannot call a function or run a debugger command");
+        if (p.name !== "n" || !/^\d+$/.test(p.value.trim())) throw new HostError("invalid", `cannot set ${p.name} to ${p.value}`);
+        this.set.push({ ref: p.ref, name: p.name, value: p.value });
+        return { name: p.name, value: p.value.trim(), type: "int" };
+      }
     }
     throw new HostError("not_found", `the fake has no ${method}`);
   }
