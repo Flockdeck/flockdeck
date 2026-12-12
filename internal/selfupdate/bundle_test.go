@@ -243,3 +243,63 @@ func TestApplyRefusesAProgramWithoutABundleInsideABundle(t *testing.T) {
 		t.Error("an update that cannot go in is still staged")
 	}
 }
+
+// Where the system can swap two folders in one step, the bundle always holds
+// a whole Contents folder: a crash or a power cut at any moment of an update
+// leaves the old release or the new one, never a bundle that cannot start.
+func TestApplyNeverLeavesTheBundleWithoutItsContents(t *testing.T) {
+	withCompanion(t)
+	dir := t.TempDir()
+	contents, exe := installBundle(t)
+	stageBundle(t, dir)
+	whole := func(step string) {
+		if _, err := os.Stat(exe); err != nil {
+			t.Errorf("the bundle had no program %s", step)
+		}
+	}
+	checkEachRename(t, whole)
+	old := exchange
+	// Stands in for the system's swap, which no step can be seen inside.
+	exchange = func(a, b string) error {
+		whole("before the swap")
+		aside := a + ".swap"
+		for _, r := range [][2]string{{a, aside}, {b, a}, {aside, b}} {
+			if err := os.Rename(r[0], r[1]); err != nil {
+				return err
+			}
+		}
+		whole("after the swap")
+		return nil
+	}
+	t.Cleanup(func() { exchange = old })
+
+	if err := Apply(dir, exe); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := readTree(t, contents); !sameTree(got, newBundle("new")) {
+		t.Errorf("installed bundle = %v", got)
+	}
+	Sweep(exe)
+	if left, _ := filepath.Glob(contents + ".*"); len(left) > 0 {
+		t.Errorf("Sweep left %v", left)
+	}
+}
+
+// A system that refuses to swap (a volume that cannot) has the bundle
+// swapped the other way, by two renames.
+func TestApplySwapsTheBundleWhereTheSystemCannot(t *testing.T) {
+	withCompanion(t)
+	dir := t.TempDir()
+	contents, exe := installBundle(t)
+	stageBundle(t, dir)
+	old := exchange
+	exchange = func(a, b string) error { return errors.New("not supported") }
+	t.Cleanup(func() { exchange = old })
+
+	if err := Apply(dir, exe); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if got := readTree(t, contents); !sameTree(got, newBundle("new")) {
+		t.Errorf("installed bundle = %v", got)
+	}
+}
