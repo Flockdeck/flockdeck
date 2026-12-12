@@ -12,9 +12,22 @@ export function Offline() {
   const [busy, setBusy] = useState(false);
   if (!relayDown) return null;
   if (relayDown === "refused") {
+    // Turning remote access on registers again, or goes on with a sign-in
+    // already started, and Settings shows its email step.
+    const signIn = async () => {
+      setBusy(true);
+      await app.attempt(() => app.transport.call("remote.set", { enabled: true }));
+      setBusy(false);
+      app.openSettings("remote");
+    };
     return (
-      <Banner tone="warning" title={`The relay refused ${app.machine}`}>
-        <span class="grow">Other devices cannot connect. On that desktop, open Settings {">"} Remote and account, and turn remote access off and on.</span>
+      <Banner tone="warning" title={`Sign in again to reach ${app.machine} from your devices`}>
+        <span class="grow">Your paired devices connect again once you have signed in.</span>
+        {!app.watchOnly && (
+          <Button small busyLabel={busy ? "Signing in..." : undefined} onClick={() => void signIn()}>
+            Sign in again
+          </Button>
+        )}
       </Banner>
     );
   }

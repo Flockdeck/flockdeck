@@ -318,6 +318,10 @@ Pairing:
   restarts, instead of waiting out its usual backoff.
 - A pairing link or QR code shown before the relay restarts still works
   after it.
+- A desktop the relay stops accepting, as after the relay is restored from a
+  backup, registers again by itself, and its paired devices reconnect
+  without pairing again. Where the relay needs a confirmed email, the
+  desktop says Sign in again, with a button that opens the email step.
 
 First run:
 

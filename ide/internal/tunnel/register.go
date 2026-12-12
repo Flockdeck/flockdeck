@@ -61,12 +61,32 @@ func register(ctx context.Context, relayURL, name, join, invite, verification st
 	}
 	derr := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&answer)
 	if resp.StatusCode != http.StatusCreated {
-		return "", fmt.Errorf("the relay would not register this machine (%d): %s", resp.StatusCode, printable(answer.Error))
+		return "", &refusedRegistration{resp.StatusCode, fmt.Sprintf("the relay would not register this machine (%d): %s", resp.StatusCode, printable(answer.Error))}
 	}
 	if derr != nil || answer.Token == "" {
 		return "", errors.New("the relay registered this desktop but sent no credential")
 	}
 	return answer.Token, nil
+}
+
+// refusedRegistration is the relay answering a registration, or the start of
+// one, with an error status.
+type refusedRegistration struct {
+	status int
+	msg    string
+}
+
+func (e *refusedRegistration) Error() string { return e.msg }
+
+// worthRetrying reports whether a registration that failed with err may
+// succeed if asked for again later, unchanged: the relay could not be reached,
+// was busy or limited it, or failed itself. Any other refusal needs the person.
+func worthRetrying(err error) bool {
+	var r *refusedRegistration
+	if !errors.As(err, &r) {
+		return true
+	}
+	return r.status == http.StatusTooManyRequests || r.status >= 500
 }
 
 // waiting is whether a registration to relayURL already waits on an email.
