@@ -23,7 +23,7 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
-  | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "findInFiles" | "replace" | "rerun" | "runToCursor" | "evaluate"
+  | "dock" | "problems" | "waitingNext" | "waitingPrev" | "sessionNext" | "sessionPrev" | "save" | "findInFiles" | "replace" | "rerun" | "runToCursor" | "evaluate"
   | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings" | "selectInFiles";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
@@ -58,6 +58,11 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Cmd+Option+J and K open the browsers' consoles.
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", mac: "Mod+Alt+BracketRight", terminal: true },
   { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", mac: "Mod+Alt+BracketLeft", terminal: true },
+  // The same keys with Shift go through every session, in the Sessions
+  // list's order. Cmd+Option+Shift+] is the browser's, so a Mac has the two
+  // free Cmd+Option digits.
+  { id: "sessionNext", label: "Next session", keys: "Alt+Shift+KeyJ", mac: "Mod+Alt+Digit9", terminal: true },
+  { id: "sessionPrev", label: "Previous session", keys: "Alt+Shift+KeyK", mac: "Mod+Alt+Digit8", terminal: true },
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
   { id: "findInFiles", label: "Find in files", keys: "Mod+Shift+KeyF", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },

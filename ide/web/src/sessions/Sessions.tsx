@@ -1,12 +1,14 @@
 // The session list, earlier conversations, and who
 // needs you. Nothing here answers Claude.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, Segmented } from "../controls/index.ts";
+import type { EarlierConversation, Project, Session, SessionSearchResult } from "../../../proto/ts/proto.ts";
+import { searching, useSearch } from "./search.ts";
+import { Button, Input, Placeholder, Segmented } from "../controls/index.ts";
+import { visible } from "../app/text.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
-import { resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, needsLine, otherFolders, stateLine, waiting } from "./model.ts";
+import { exportTranscript, resume, sessionMenu } from "./actions.ts";
+import { ago, checkoutName, dot, needsLine, otherFolders, sessionGroups, stateLine, waiting } from "./model.ts";
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
@@ -44,7 +46,10 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       }}
     >
       <StateDot state={dot(s)} />
-      <span class="list-title">{s.name}</span>
+      <span class="list-title">
+        {s.name}
+        {s.pinned && <span class="muted"> (pinned)</span>}
+      </span>
       <span class="list-line">{checkoutName(s)}</span>
       <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" ? "list-line is-bad" : "list-line"}>
         {stateLine(s)}
@@ -93,11 +98,20 @@ function Earlier() {
       current = false;
     };
   }, [projectId, conn.status, reads]);
+  const [query, setQuery] = useState("");
+  const found = useSearch(projectId, query, reads);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
+  const field = (
+    <div class="earlier-search">
+      <Input label="Search conversations" query value={query} onInput={setQuery} />
+    </div>
+  );
+  if (searching(query)) return <>{field}<Found projectId={projectId!} result={found} open={open} /></>;
   if (!list) return <Loading text="Loading sessions..." />;
-  if (list.length === 0) return <Placeholder>No earlier conversations.</Placeholder>;
+  if (list.length === 0) return <>{field}<Placeholder>No earlier conversations.</Placeholder></>;
   return (
     <>
+      {field}
       {list.map((c) => (
         <div class="earlier" key={c.conversationId}>
           <div class="grow">
@@ -111,8 +125,53 @@ function Earlier() {
           <OwnerButton small variant="link" onClick={() => void open(c.conversationId, true)}>
             Fork
           </OwnerButton>
+          <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, projectId!, c.conversationId)}>
+            Export
+          </OwnerButton>
         </div>
       ))}
+    </>
+  );
+}
+
+/** The conversations a search found, each with what matched; one a session holds opens it. */
+function Found(p: { projectId: string; result: SessionSearchResult | undefined; open: (conversationId: string, fork: boolean) => Promise<void> }) {
+  const app = useApp();
+  if (!p.result) return <Loading text="Searching conversations..." />;
+  if (p.result.matches.length === 0) return <Placeholder>No conversation says that.</Placeholder>;
+  return (
+    <>
+      {p.result.matches.map((c) => (
+        <div class="earlier" key={c.conversationId}>
+          <div class="grow">
+            <div class="list-title">{visible(c.title)}</div>
+            <div class="list-line">{day(new Date(c.updatedAt))}</div>
+            {c.snippets.map((s, i) => (
+              <div class="list-line earlier-snippet" key={i}>
+                {visible(s)}
+              </div>
+            ))}
+          </div>
+          {c.sessionId ? (
+            <Button small onClick={() => app.openSession(c.sessionId!)}>
+              Open
+            </Button>
+          ) : (
+            <>
+              <OwnerButton small onClick={() => void p.open(c.conversationId, false)}>
+                Resume
+              </OwnerButton>
+              <OwnerButton small variant="link" onClick={() => void p.open(c.conversationId, true)}>
+                Fork
+              </OwnerButton>
+            </>
+          )}
+          <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, p.projectId, c.conversationId)}>
+            Export
+          </OwnerButton>
+        </div>
+      ))}
+      {p.result.more && <p class="muted earlier-more">The 50 newest matches are shown. Add words to narrow the search.</p>}
     </>
   );
 }
@@ -148,7 +207,7 @@ export function SessionsTool() {
   const menu = useMenu();
   const current = app.activeTab();
   const currentId = current?.kind === "session" ? current.sessionId : undefined;
-  const groups = projects.map((p) => ({ p, list: (sessions ?? []).filter((s) => s.projectId === p.id) })).filter((g) => g.list.length > 0);
+  const groups = sessionGroups(sessions ?? [], projects);
   const others = otherFolders(sessions ?? [], listed);
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);

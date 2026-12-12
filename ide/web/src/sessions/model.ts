@@ -53,6 +53,22 @@ export function crumbPath(project: { name: string; root: string } | undefined, c
   return [project?.name, worktree, ...path.split("/").map(visible)].filter(Boolean).join(" / ");
 }
 
+/**
+ * The files the session edited, newest first, relative to its folder, and how
+ * many it edited outside the folder, which the host keeps as absolute paths.
+ */
+export function editedFiles(s: Pick<Session, "filesTouched">): { inside: string[]; outside: number } {
+  const all = [...(s.filesTouched ?? [])].reverse();
+  const inside = all.filter((f) => !/^([\/]|[A-Za-z]:)/.test(f));
+  return { inside, outside: all.length - inside.length };
+}
+
+/** The list with its pinned sessions first, each part in the order it was in. */
+export const pinnedFirst = <T extends Pick<Session, "pinned">>(list: readonly T[]): T[] => [
+  ...list.filter((s) => s.pinned),
+  ...list.filter((s) => !s.pinned),
+];
+
 /** Waiting sessions, the one that has waited longest first, as the phone's
  * Needs you lists them. */
 export const waiting = (sessions: Session[]) =>
@@ -63,13 +79,25 @@ export const waitingText = (s: Session) =>
   `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
 
 /** The waiting session one step on from the current one, going round. */
-export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
-  const list = waiting(sessions);
+export const nextWaiting = (sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined =>
+  stepThrough(waiting(sessions), current, step);
+
+/** The session step places from current in list, round from the end; from none, the first or the last. */
+function stepThrough(list: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
   if (list.length === 0) return undefined;
   const at = list.findIndex((s) => s.id === current);
   if (at < 0) return list[step === 1 ? 0 : list.length - 1];
   return list[(at + step + list.length) % list.length];
 }
+
+/** The open projects that have sessions, in the projects' order, each with its sessions pinned first: the Sessions list. */
+export function sessionGroups<P extends { id: string }>(sessions: readonly Session[], projects: readonly P[]): { p: P; list: Session[] }[] {
+  return projects.map((p) => ({ p, list: pinnedFirst(sessions.filter((s) => s.projectId === p.id)) })).filter((g) => g.list.length > 0);
+}
+
+/** The next or previous session of the open projects, as the Sessions list orders them. */
+export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1) =>
+  stepThrough(sessionGroups(sessions, projects).flatMap((g) => g.list), current, step);
 
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));

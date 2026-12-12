@@ -28,6 +28,10 @@
   justify-content: space-between;
   gap: var(--s-12);
 }
+.phone-earlier-snippet {
+  display: block;
+  overflow-wrap: anywhere;
+}
 .phone-earlier-actions {
   display: flex;
   align-items: center;

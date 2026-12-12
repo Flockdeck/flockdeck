@@ -27,6 +27,19 @@ type RenameParams struct {
 	Name string `json:"name"`
 }
 
+// SessionQueueParams queues the prompt typed into the session once Claude
+// waits at its prompt. Empty text takes the queued prompt away.
+type SessionQueueParams struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// SessionPinParams pins a session to the top of the lists, or unpins it.
+type SessionPinParams struct {
+	ID     string `json:"id"`
+	Pinned bool   `json:"pinned"`
+}
+
 // ProjectParams names a project.
 type ProjectParams struct {
 	ProjectID string `json:"projectId"`
@@ -439,6 +452,43 @@ type EarlierConversation struct {
 	ConversationID string `json:"conversationId"`
 	Title          string `json:"title"`
 	UpdatedAt      string `json:"updatedAt"`
+}
+
+// SessionSearchParams searches what was said in a project's conversations.
+type SessionSearchParams struct {
+	ProjectID string `json:"projectId"`
+	Query     string `json:"query"`
+}
+
+// ConversationMatch is a conversation that said what was searched for, with
+// a few lines around the matches, each starting with who said it.
+type ConversationMatch struct {
+	ConversationID string `json:"conversationId"`
+	Title          string `json:"title"`
+	UpdatedAt      string `json:"updatedAt"`
+	// SessionID is the session that holds the conversation, if one does.
+	SessionID string   `json:"sessionId,omitempty"`
+	Snippets  []string `json:"snippets"`
+}
+
+// SessionSearchResult answers sessions.search, newest first. More says there
+// were more matches than it lists.
+type SessionSearchResult struct {
+	Matches []ConversationMatch `json:"matches"`
+	More    bool                `json:"more,omitempty"`
+}
+
+// TranscriptParams names a conversation of a project.
+type TranscriptParams struct {
+	ProjectID      string `json:"projectId"`
+	ConversationID string `json:"conversationId"`
+}
+
+// TranscriptResult streams a conversation as Markdown, with a file name for it.
+type TranscriptResult struct {
+	Stream uint32 `json:"stream"`
+	Size   int64  `json:"size"`
+	Name   string `json:"name"`
 }
 
 // EarlierList answers sessions.listEarlier.

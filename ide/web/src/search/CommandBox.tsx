@@ -78,6 +78,8 @@ function actions(app: Controller): Row[] {
   }
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
   add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
+  add(label("sessionNext"), () => app.nextSession(1), keys("sessionNext"));
+  add(label("sessionPrev"), () => app.nextSession(-1), keys("sessionPrev"));
   add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   if (!app.readOnly && app.state.projectId) add("New scratch file...", () => app.newScratch());

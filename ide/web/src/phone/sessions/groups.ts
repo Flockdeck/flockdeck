@@ -1,6 +1,6 @@
 // The roster, ordered needs you, working, idle.
 import type { PendingRequest, Session, Usage } from "../../../../proto/ts/proto.ts";
-import { stateLine } from "../../sessions/model.ts";
+import { pinnedFirst, stateLine } from "../../sessions/model.ts";
 import { totalCost } from "../../usage/model.ts";
 
 export interface Group {
@@ -12,7 +12,8 @@ const groupOf = (s: Session): Group["title"] =>
   s.state === "waiting" ? "Needs you" : s.state === "working" || s.state === "starting" ? "Working" : "Idle";
 
 /** The groups that have sessions. Needs you is oldest first, so the one that
- * has waited longest is on top; the others are newest first. */
+ * has waited longest is on top; the others are newest first, pinned ones
+ * before the rest. */
 export function roster(sessions: Session[], projectId?: string): Group[] {
   const shown = sessions
     .filter((s) => !projectId || s.projectId === projectId)
@@ -20,7 +21,7 @@ export function roster(sessions: Session[], projectId?: string): Group[] {
   return (["Needs you", "Working", "Idle"] as const)
     .map((title) => {
       const own = shown.filter((s) => groupOf(s) === title);
-      return { title, sessions: title === "Needs you" ? own.reverse() : own };
+      return { title, sessions: title === "Needs you" ? own.reverse() : pinnedFirst(own) };
     })
     .filter((g) => g.sessions.length > 0);
 }

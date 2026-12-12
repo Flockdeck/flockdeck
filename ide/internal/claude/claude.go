@@ -32,6 +32,7 @@ type Terminal interface {
 	Done() <-chan struct{}
 	ExitCode() int
 	Close() error
+	Input([]byte) error
 }
 
 // Terminals starts terminals.
@@ -121,6 +122,7 @@ type session struct {
 	stopped bool   // the last turn event was a stop
 	named   bool   // the name was chosen or taken from a prompt
 	busy    bool   // being restarted or ended
+	typing  bool   // the queued prompt is about to be typed
 	cards   bool   // this launch holds permission requests for devices
 	final   string // the answer the last stop reported
 	asking  int    // spawns of it the user is being asked about
@@ -161,9 +163,12 @@ type Manager struct {
 	goos  string
 	hold  time.Duration
 	quiet time.Duration
-	going time.Duration
-	again time.Duration // how long StartAgain waits for one session to start
-	clock func() time.Time
+	// typeAfter is how long a session is at its prompt before its queued
+	// prompt is typed.
+	typeAfter time.Duration
+	going     time.Duration
+	again     time.Duration // how long StartAgain waits for one session to start
+	clock     func() time.Time
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -176,7 +181,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, again: startAgainWait, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, going: goingFor, again: startAgainWait, clock: time.Now}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -239,7 +244,12 @@ func (s *session) view() proto.Session {
 	return x
 }
 
-func (m *Manager) changed(s *session) { m.o.Broadcast("session.changed", s.view()) }
+// changed tells the devices of the session, and types its queued prompt once
+// it is at its prompt. The caller holds m.mu.
+func (m *Manager) changed(s *session) {
+	m.o.Broadcast("session.changed", s.view())
+	m.typeQueued(s)
+}
 
 func (s *session) setState(state proto.SessionState) {
 	if s.State != state {
@@ -338,6 +348,22 @@ func (m *Manager) Rename(id, name string) (proto.Session, error) {
 	s.Name, s.named = name, true
 	m.save()
 	m.changed(s)
+	return s.view(), nil
+}
+
+// Pin pins a session to the top of the lists, or unpins it.
+func (m *Manager) Pin(id string, pinned bool) (proto.Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(id)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	if s.Pinned != pinned {
+		s.Pinned = pinned
+		m.save()
+		m.changed(s)
+	}
 	return s.view(), nil
 }
 
@@ -451,8 +477,36 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("sessions.rename", api.Func(func(_ context.Context, _ *api.Conn, p proto.RenameParams) (proto.Session, error) {
 		return m.Rename(p.ID, p.Name)
 	}))
+	srv.Handle("sessions.pin", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionPinParams) (proto.Session, error) {
+		return m.Pin(p.ID, p.Pinned)
+	}))
+	srv.Handle("sessions.queue", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionQueueParams) (proto.Session, error) {
+		return m.Queue(p.ID, p.Text)
+	}))
 	srv.Handle("sessions.end", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		return proto.Empty{}, m.End(p.ID)
+	}))
+	srv.Handle("sessions.search", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionSearchParams) (proto.SessionSearchResult, error) {
+		return m.Search(ctx, p.ProjectID, p.Query)
+	}))
+	srv.Handle("sessions.transcript", api.Func(func(ctx context.Context, c *api.Conn, p proto.TranscriptParams) (proto.TranscriptResult, error) {
+		name, text, err := m.Transcript(p.ProjectID, p.ConversationID)
+		if err != nil {
+			return proto.TranscriptResult{}, err
+		}
+		release, err := c.Reserve(int64(len(text)))
+		if err != nil {
+			return proto.TranscriptResult{}, err
+		}
+		id, err := c.Stream(ctx, func(s *api.Stream) error {
+			// A client that resets the stream has stopped wanting it.
+			_, _ = s.Write(text)
+			return nil
+		}, release)
+		if err != nil {
+			release()
+		}
+		return proto.TranscriptResult{Stream: id, Size: int64(len(text)), Name: name}, err
 	}))
 	srv.Handle("sessions.listEarlier", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.EarlierList, error) {
 		return m.Earlier(p.ProjectID)

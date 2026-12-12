@@ -66,6 +66,32 @@ Sessions and starting:
   `session-1`, or the next number no branch has, so Start session works
   at once. The name can be changed. The phone's Start does the same, in
   place of a name made from the first message.
+- Pin a session from its menu (Pin to top) to list it first in Sessions and
+  on the phone's list. Pins are shown on every device and kept across
+  restarts.
+- Next session and Previous session go through every open session in the
+  Sessions list's order, pinned ones first, from a terminal too: Alt+Shift+J
+  and Alt+Shift+K, or Cmd+Option+9 and Cmd+Option+8 on a Mac. Both are in
+  Search's actions and can be changed in Settings.
+- What it did on its branch lists the files the session edited, newest
+  first, each with Show diff, which opens the file's diff in the session's
+  folder. A session tab links to the list once it has edited more than one
+  file, and the phone's Branch page shows the same list.
+- Queue prompt, in a session tab's header, writes the next instruction while
+  Claude works. The host types it into the session once Claude waits at its
+  prompt, so it is sent with no window open, and keeps it across restarts.
+  A question or permission prompt is never answered with it. The queued
+  prompt shows under the header with Clear, and on the phone, Queue next
+  to Send does the same while Claude works.
+- Search conversations, in Sessions' Earlier list and the phone's Resume,
+  finds what you or Claude said in the project's conversations, case aside.
+  Each match shows a few lines around the words, marked with who said them.
+  A conversation a session holds opens that session; the others offer
+  Resume and Fork.
+- Export transcript, in a session's menu, and Export on each conversation in
+  Earlier and the phone's Resume, save the conversation as a Markdown file
+  named after it: what you and Claude said, turn by turn, and the tools
+  Claude used.
 
 Panes:
 

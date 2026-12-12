@@ -35,12 +35,18 @@ type fakeTerm struct {
 	done chan struct{}
 	code int
 	spec term.Spec
+	// typed is what was typed into it.
+	typed chan string
 }
 
 func (f *fakeTerm) ID() string            { return f.id }
 func (f *fakeTerm) PID() int              { return os.Getpid() }
 func (f *fakeTerm) Done() <-chan struct{} { return f.done }
 func (f *fakeTerm) ExitCode() int         { return f.code }
+func (f *fakeTerm) Input(p []byte) error {
+	f.typed <- string(p)
+	return nil
+}
 func (f *fakeTerm) Close() error {
 	select {
 	case <-f.done:
@@ -59,7 +65,7 @@ func (f *fakeTerms) Start(s term.Spec) (Terminal, error) {
 	if f.fail != nil {
 		return nil, f.fail
 	}
-	t := &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s}
+	t := &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s, typed: make(chan string, 16)}
 	f.started = append(f.started, t)
 	return t, nil
 }
@@ -664,6 +670,29 @@ func TestNamesHoldNoHiddenCharacters(t *testing.T) {
 	}
 	if got, err := f.Rename(s.ID, "café ☕ 修正"); err != nil || got.Name != "café ☕ 修正" {
 		t.Fatalf("a plain name was refused: %v", err)
+	}
+}
+
+// A pin is told to every device and kept for the next host.
+func TestAPinIsToldAndKept(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	f.events = nil
+	if got, err := f.Pin(s.ID, true); err != nil || !got.Pinned {
+		t.Fatalf("Pin = %+v, %v", got, err)
+	}
+	if !slices.Contains(f.events, "session.changed") {
+		t.Errorf("events %v", f.events)
+	}
+	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 1 || !got[0].Pinned {
+		t.Errorf("after a restart %+v", got)
+	}
+	if _, err := f.Pin("gone", true); err == nil {
+		t.Error("pinned a session that is not there")
 	}
 }
 

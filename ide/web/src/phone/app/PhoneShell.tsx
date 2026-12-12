@@ -29,6 +29,7 @@ import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 import { visible } from "../../app/text.ts";
+import { EditedFiles } from "../../sessions/EditedFiles.tsx";
 
 interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
@@ -176,6 +177,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
     body = (
       <div class="phone-page">
         <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
+        <EditedFiles session={branchOf} level={2} />
       </div>
     );
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} />;

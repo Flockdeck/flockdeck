@@ -50,7 +50,7 @@ func (screenReader) Close() {}
 type screenTerms struct{ started []*screenTerm }
 
 func (f *screenTerms) Start(s term.Spec) (Terminal, error) {
-	t := &screenTerm{fakeTerm: &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s}, out: make(chan []byte), lag: make(chan struct{})}
+	t := &screenTerm{fakeTerm: &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s, typed: make(chan string, 16)}, out: make(chan []byte), lag: make(chan struct{})}
 	f.started = append(f.started, t)
 	return t, nil
 }

@@ -1,0 +1,257 @@
+package claude
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// Searching and exporting what was said in a project's conversations, from
+// the transcripts Claude Code stores.
+
+const (
+	maxLine      = 1 << 20  // longer lines hold tool output, and are passed over
+	maxScan      = 64 << 20 // of one conversation, by a search
+	maxSearched  = 200      // conversations, newest first
+	maxMatches   = 50
+	maxSnippets  = 3
+	snippetRunes = 160
+	maxQuery     = 200
+	maxExport    = 8 << 20
+)
+
+// said is one message: who said it, its text, and the tools it used.
+type said struct {
+	claude bool
+	text   string
+	tools  []string
+}
+
+// messages calls f with each message of the transcript, in order, until f
+// returns false. Tool results, commands and the CLI's own notes are left out.
+func messages(r io.Reader, f func(said) bool) error {
+	br := bufio.NewReaderSize(r, 64<<10)
+	var line []byte
+	long := false
+	for {
+		chunk, err := br.ReadSlice('\n')
+		if !long && len(line)+len(chunk) <= maxLine {
+			line = append(line, chunk...)
+		} else {
+			line, long = line[:0], true
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if !long {
+			if m, ok := message(bytes.TrimSpace(line)); ok && !f(m) {
+				return nil
+			}
+		}
+		line, long = line[:0], false
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func message(line []byte) (said, bool) {
+	var entry struct {
+		Type    string `json:"type"`
+		Meta    bool   `json:"isMeta"`
+		Message struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if len(line) == 0 || json.Unmarshal(line, &entry) != nil || entry.Meta || (entry.Type != "user" && entry.Type != "assistant") {
+		return said{}, false
+	}
+	m := said{claude: entry.Type == "assistant"}
+	var text string
+	if json.Unmarshal(entry.Message.Content, &text) == nil {
+		// Commands and their output start with a tag.
+		if strings.HasPrefix(text, "<") {
+			return said{}, false
+		}
+		m.text = text
+	} else {
+		var blocks []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(entry.Message.Content, &blocks) != nil {
+			return said{}, false
+		}
+		var parts []string
+		for _, b := range blocks {
+			switch b.Type {
+			case "text":
+				if b.Text != "" && !strings.HasPrefix(b.Text, "<") {
+					parts = append(parts, b.Text)
+				}
+			case "tool_use":
+				if b.Name != "" {
+					m.tools = append(m.tools, b.Name)
+				}
+			}
+		}
+		m.text = strings.Join(parts, "\n\n")
+	}
+	m.text = strings.TrimSpace(m.text)
+	return m, m.text != "" || len(m.tools) > 0
+}
+
+// oneLine is text with no character a page would not show, its runs of spaces
+// and lines made one space.
+func oneLine(text string) string {
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t' || r == '\r':
+			return ' '
+		case api.Hidden(string(r), ""):
+			return -1
+		}
+		return r
+	}, text)
+	return strings.Join(strings.Fields(text), " ")
+}
+
+// snippet is the text around the match at [from, to), at most snippetRunes long.
+func snippet(text string, from, to int) string {
+	before, match, after := oneLine(text[:from]), oneLine(text[from:to]), oneLine(text[to:])
+	room := max(0, snippetRunes-utf8.RuneCountInString(match))
+	lead := []rune(before)
+	if len(lead) > room/3 {
+		lead = append([]rune("..."), lead[len(lead)-room/3:]...)
+	}
+	tail := []rune(after)
+	if rest := room - len(lead); len(tail) > rest {
+		tail = append(tail[:max(0, rest)], []rune("...")...)
+	}
+	return strings.TrimSpace(string(lead) + " " + match + " " + string(tail))
+}
+
+// Search finds the conversations of a project that said the query, newest
+// first, each with a few lines around what matched.
+func (m *Manager) Search(ctx context.Context, projectID, query string) (proto.SessionSearchResult, error) {
+	result := proto.SessionSearchResult{Matches: []proto.ConversationMatch{}}
+	query = strings.TrimSpace(query)
+	if n := utf8.RuneCountInString(query); n < 2 || n > maxQuery || api.Hidden(query, "") {
+		return result, api.Errorf(proto.CodeInvalid, "search for 2 to %d characters on one line", maxQuery)
+	}
+	find := regexp.MustCompile("(?i)" + regexp.QuoteMeta(query))
+	all, err := m.conversations(projectID)
+	if err != nil {
+		return result, err
+	}
+	held := map[string]string{}
+	for _, s := range m.List() {
+		if s.ProjectID == projectID {
+			held[s.ConversationID] = s.ID
+		}
+	}
+	for i, f := range all {
+		if i == maxSearched || ctx.Err() != nil {
+			break
+		}
+		var snippets []string
+		if file, err := os.Open(f.path); err == nil {
+			_ = messages(io.LimitReader(file, maxScan), func(s said) bool {
+				for _, at := range find.FindAllStringIndex(s.text, maxSnippets-len(snippets)) {
+					who := "You: "
+					if s.claude {
+						who = "Claude: "
+					}
+					snippets = append(snippets, who+snippet(s.text, at[0], at[1]))
+				}
+				return len(snippets) < maxSnippets
+			})
+			file.Close()
+		}
+		if len(snippets) == 0 {
+			continue
+		}
+		if len(result.Matches) == maxMatches {
+			result.More = true
+			break
+		}
+		result.Matches = append(result.Matches, proto.ConversationMatch{
+			ConversationID: f.id, Title: titleOr(f.path), UpdatedAt: f.updated.UTC().Format(time.RFC3339),
+			SessionID: held[f.id], Snippets: snippets,
+		})
+	}
+	return result, nil
+}
+
+func titleOr(path string) string {
+	if t := title(path); t != "" {
+		return t
+	}
+	return "Conversation"
+}
+
+var unsafeName = regexp.MustCompile(`[^\p{L}\p{N} _-]+`)
+
+// Transcript is a conversation as Markdown, and a file name for it.
+func (m *Manager) Transcript(projectID, conversationID string) (name string, text []byte, err error) {
+	f, err := m.conversation(projectID, conversationID)
+	if err != nil {
+		return "", nil, err
+	}
+	file, err := os.Open(f.path)
+	if err != nil {
+		return "", nil, api.Errorf(proto.CodeNotFound, "that conversation is not stored")
+	}
+	defer file.Close()
+	heading := titleOr(f.path)
+	var b bytes.Buffer
+	b.WriteString("# " + oneLine(heading) + "\n\n" + f.updated.UTC().Format("2 January 2006, 15:04 UTC") + "\n")
+	first, lastClaude := true, false
+	err = messages(file, func(s said) bool {
+		// Claude's turn is several messages, under one heading.
+		if first || s.claude != lastClaude {
+			if s.claude {
+				b.WriteString("\n## Claude\n")
+			} else {
+				b.WriteString("\n## You\n")
+			}
+			first, lastClaude = false, s.claude
+		}
+		if s.text != "" {
+			b.WriteString("\n" + s.text + "\n")
+		}
+		if len(s.tools) > 0 {
+			b.WriteString("\n_Used " + strings.Join(s.tools, ", ") + "._\n")
+		}
+		return b.Len() <= maxExport
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	if b.Len() > maxExport {
+		return "", nil, api.Errorf(proto.CodeTooLarge, "the conversation is over %d MB as text", maxExport>>20)
+	}
+	name = strings.Trim(unsafeName.ReplaceAllString(heading, "-"), " -")
+	if r := []rune(name); len(r) > 60 {
+		name = strings.TrimRight(string(r[:60]), " -")
+	}
+	if name == "" {
+		name = "conversation"
+	}
+	return name + ".md", b.Bytes(), nil
+}

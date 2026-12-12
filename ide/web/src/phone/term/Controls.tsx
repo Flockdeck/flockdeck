@@ -9,6 +9,8 @@ import { Button } from "../../controls/index.ts";
 import { attachToSession } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
+import { queuePrompt } from "../../sessions/actions.ts";
+import { QueuedLine } from "../../sessions/Queue.tsx";
 import type { Held } from "../../term/held.ts";
 import { dialogChoices, type DialogChoice } from "../cards/model.ts";
 import { Find } from "./Find.tsx";
@@ -208,10 +210,17 @@ export function Controls(p: {
                 void send();
               }}
             />
+            {/* While Claude works, what is typed can wait for its prompt. */}
+            {p.session.state === "working" && (
+              <Button disabled={!text.trim() || !online} onClick={() => void queuePrompt(app, p.session, text).then((ok) => ok && setText(""))}>
+                Queue
+              </Button>
+            )}
             <Button submit variant="primary" disabled={!text || !online} busyLabel={sending ? "Sending..." : undefined}>
               Send
             </Button>
           </form>
+          <QueuedLine session={p.session} />
         </>
       )}
       {finding && <Find t={t} />}

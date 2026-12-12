@@ -431,6 +431,25 @@ p {
 .session-state {
   flex: none;
 }
+.queued {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-8);
+  min-width: 0;
+  padding-block: 2px;
+  font-size: var(--fs-label);
+}
+.queued-text {
+  overflow: hidden;
+  max-height: 3lh;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.queue-form {
+  display: grid;
+  gap: var(--s-8);
+  padding-block: var(--s-8);
+}
 .session-usage {
   flex: 0 1 auto;
   overflow: hidden;
@@ -701,6 +720,16 @@ button.status-item.is-bad {
 }
 .list-line.is-bad {
   color: var(--bad);
+}
+.earlier-search {
+  padding: var(--s-6) var(--s-10) 0;
+}
+.earlier-snippet {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.earlier-more {
+  padding: var(--s-6) var(--s-10);
 }
 .earlier,
 .change {

@@ -14,7 +14,7 @@ import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
-import { mayMoveGit, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
+import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
@@ -1576,6 +1576,13 @@ export class Controller {
     const { projects } = this.state;
     const reachable = (this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId));
     const next = nextWaiting(reachable, tab?.kind === "session" ? tab.sessionId : undefined, step);
+    if (next) this.openSession(next.id);
+  }
+
+  /** Opens the next or previous session of the open projects, in the Sessions list's order. */
+  nextSession(step: 1 | -1): void {
+    const tab = this.activeTab();
+    const next = nextSession(this.state.sessions ?? [], this.state.projects ?? [], tab?.kind === "session" ? tab.sessionId : undefined, step);
     if (next) this.openSession(next.id);
   }
 }
