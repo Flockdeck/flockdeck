@@ -59,6 +59,35 @@ func TestADesktopEntryStartsTheCommand(t *testing.T) {
 	removeAndCheck(t, entry)
 }
 
+// An entry the desktop's own startup settings turned off reads as off: Xfce
+// and KDE set Hidden, GNOME sets X-GNOME-Autostart-enabled, and the desktop
+// then starts nothing.
+func TestADesktopEntryTurnedOffByTheDesktopReadsAsOff(t *testing.T) {
+	for line, has := range map[string]bool{
+		"Hidden=true":                     false,
+		"Hidden = true":                   false,
+		"X-GNOME-Autostart-enabled=false": false,
+		"Hidden=false":                    true,
+		"X-GNOME-Autostart-enabled=true":  true,
+	} {
+		entry := DesktopEntry(t.TempDir())
+		if err := entry.Add(Command{Program: "/usr/bin/flockdeck", Args: []string{"start"}}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(entry.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = []byte(strings.Replace(string(b), "X-GNOME-Autostart-enabled=true\n", "", 1) + line + "\n")
+		if err := os.WriteFile(entry.Path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := entry.Has(); err != nil || got != has {
+			t.Errorf("with %s, Has = %v, %v", line, got, err)
+		}
+	}
+}
+
 func removeAndCheck(t *testing.T, f File) {
 	t.Helper()
 	if has, err := f.Has(); err != nil || !has {

@@ -17,6 +17,8 @@ import (
 type File struct {
 	Path   string
 	render func(Command) []byte
+	// off, when set, reports whether the file is there but turned off.
+	off func([]byte) bool
 }
 
 // Add writes the file, replacing one there.
@@ -35,13 +37,16 @@ func (f File) Remove() error {
 	return nil
 }
 
-// Has reports whether the file is there.
+// Has reports whether the file is there and not turned off.
 func (f File) Has() (bool, error) {
-	_, err := os.Lstat(f.Path)
+	b, err := os.ReadFile(f.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	return f.off == nil || !f.off(b), nil
 }
 
 // agentLabel names the LaunchAgent, as ide/build/darwin's hand-installed one
@@ -100,7 +105,31 @@ func DesktopEntry(configHome string) File {
 			return []byte("[Desktop Entry]\nType=Application\nName=Flockdeck\nComment=Start the Flockdeck host in the background\n" +
 				"TryExec=" + desktopEscape(c.Program) + "\nExec=" + strings.Join(words, " ") + "\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
 		},
+		off: desktopEntryOff,
 	}
+}
+
+// desktopEntryOff reports whether a desktop's startup settings turned the
+// autostart entry b off, which leaves the file in place: Xfce and KDE set
+// Hidden=true, GNOME sets X-GNOME-Autostart-enabled=false.
+func desktopEntryOff(b []byte) bool {
+	group := ""
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			group = line
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok || group != "[Desktop Entry]" {
+			continue
+		}
+		switch strings.TrimSpace(key) + "=" + strings.TrimSpace(value) {
+		case "Hidden=true", "X-GNOME-Autostart-enabled=false":
+			return true
+		}
+	}
+	return false
 }
 
 // desktopEscape is s as a desktop entry string value: a backslash doubled,
