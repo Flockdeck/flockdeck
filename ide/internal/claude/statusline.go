@@ -21,9 +21,9 @@ import (
 	"runtime"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/cmdline"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
@@ -96,41 +96,17 @@ func (m *Manager) statusLineSetting(id string) map[string]any {
 	return out
 }
 
-func plain(s string) bool {
-	return s != "" && s[0] != '~' && strings.IndexFunc(s, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(":/._-+=", r)
-	}) < 0
-}
-
-func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
-// psQuote quotes for PowerShell, which also reads typographic quotes as quotes.
-func psQuote(s string) string {
-	return "'" + strings.NewReplacer("'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019", "\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b").Replace(s) + "'"
-}
-
 // commandLine is a line for the shell Claude Code runs a status line with: sh,
 // or on Windows Git Bash where there is one and PowerShell otherwise.
 func commandLine(goos, exe string, args []string, bash bool) string {
-	quote := shQuote
-	call := ""
+	shell := cmdline.POSIX
 	if goos == "windows" {
 		exe = strings.ReplaceAll(exe, `\`, "/")
 		if !bash {
-			quote = psQuote
-			if !plain(exe) {
-				call = "& "
-			}
+			shell = cmdline.PowerShell
 		}
 	}
-	words := []string{exe}
-	words = append(words, args...)
-	for i, w := range words {
-		if !plain(w) {
-			words[i] = quote(w)
-		}
-	}
-	return call + strings.Join(words, " ")
+	return cmdline.Line(shell, exe, args)
 }
 
 // gitBash is the bash that comes with Git for Windows, or empty.
