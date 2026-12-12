@@ -1,6 +1,6 @@
 # Trust & privacy
 
-*Last updated: 11 December 2026*
+*Last updated: 12 December 2026*
 
 What Flockdeck collects and what it doesn't. The [privacy
 policy](privacy.html) is the full, legal version.
@@ -39,8 +39,12 @@ it on without a key to it. It sees which of your computers a device connects
 to, when, how much is sent and the addresses it comes from, and it keeps what
 your account needs, which the [privacy policy](privacy.html) lists.
 
-A new device gets in only after you check that the 40-digit safety code it
-shows matches the one on your computer.
+A device paired from your computer, by its QR code or link, gets in only
+after you check that the 40-digit safety code it shows matches the one on
+your computer. A phone or browser can also ask for a pairing link by email,
+sent to your account's address. It joins as Watch, which can look but not
+change anything, and becomes an Owner only once you compare its code at the
+computer. Each computer can turn pairing by email off.
 
 ## How the browser client is delivered
 

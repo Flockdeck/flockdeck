@@ -278,25 +278,27 @@
          router, and Flockdeck listens for nothing from the network.</p>
     </div>
     <div class="card">
-      <span class="g">link · QR code</span>
+      <span class="g">QR code · link · email</span>
       <h3>Pair, then compare a code</h3>
-      <p>Open a one-time link made on your computer, or scan the QR code that
-         <code>flockdeck remote pair</code> draws in a terminal. The new device
-         shows a 40-digit safety code, and it gets in only once you have
-         checked that your computer shows the same one.</p>
+      <p>Scan the QR code Settings shows on your computer, or open its one-time
+         link. The new device shows a 40-digit safety code, and it gets in only
+         once you have checked that your computer shows the same one. A phone
+         can also ask for a link by email; it joins as Watch until you compare
+         its code at the computer.</p>
     </div>
     <div class="card">
       <span class="g">watch · owner</span>
       <h3>You choose what a device can do</h3>
-      <p>A device can watch, or, as an owner, also type, change files and
-         commit. You can revoke a device at any time, and the audit log shows
-         what paired devices did.</p>
+      <p>A Watch device can look. An Owner can also type, change files and
+         commit. Change a device's role or revoke it at any time in Settings,
+         Devices, and the audit log shows what paired devices did.</p>
     </div>
     <div class="card">
       <span class="g">phone layout</span>
       <h3>Made for a small screen</h3>
-      <p>See what is waiting on you and answer it in its terminal. Review,
-         commit and push changes, resolve merge conflicts, manage worktrees,
+      <p>See what is waiting on you and answer it in its terminal, or queue
+         the next prompt while Claude works. Follow helpers on the Team list,
+         review, merge and push branches, resolve conflicts, manage worktrees,
          search and open files, and start a session.</p>
     </div>
     <div class="card">
@@ -319,10 +321,9 @@
   <p>Turn it on in <em>Settings, Remote and account</em>, or from a terminal on
      the computer, then pair and verify your phone. The first time, the relay
      asks you to confirm an email address, and your 30-day trial starts. It
-     needs no payment details. To subscribe, press Billing in the same place;
-     Paddle takes the payment.</p>
+     needs no payment details. To subscribe, press Billing in the same place.</p>
   <pre><code>flockdeck remote enable
-flockdeck remote pair     <span class="c"># shows a QR code to scan</span>
+flockdeck remote pair     <span class="c"># shows a QR code to scan, as Settings does</span>
 flockdeck remote verify   <span class="c"># compare the safety codes</span></code></pre>
   <p class="aside">Flockdeck Remote is off until you
      turn it on. <code>flockdeck remote disable</code> turns it off again and
@@ -515,11 +516,12 @@ make app        <span class="c"># the desktop app</span></code></pre>
     </details>
     <details>
       <summary>Can I use it from my phone?</summary>
-      <p>Yes. Turn on Flockdeck Remote, pair your phone and compare the
-         safety codes. The phone lists what is waiting on you, and a device you
-         have made an owner can answer it in the session's terminal, review and
-         commit changes, resolve conflicts, manage worktrees, open files and
-         start a session. You can turn on notifications, which carry no
+      <p>Yes. Turn on Flockdeck Remote, scan the QR code in Settings with
+         your phone, or ask for a link by email on the phone, and compare the
+         safety codes. The phone lists what is waiting on you, and an Owner
+         device can answer it in the session's terminal, review and merge
+         branches, resolve conflicts, manage worktrees, open files and start a
+         session. You can turn on notifications, which carry no
          content: they say only that something needs you. Terminal, file and git traffic is
          encrypted end to end, so the relay passes it on without being able to
          read it.</p>
@@ -541,7 +543,9 @@ make app        <span class="c"># the desktop app</span></code></pre>
     <details>
       <summary>How do I uninstall it?</summary>
       <p>If you turned on Flockdeck Remote, run <code>flockdeck remote disable</code>
-         first. Then quit Flockdeck in Settings, Updates, and remove it
+         first, and run <code>flockdeck autostart off</code> so it no longer
+         starts when you sign in. Then quit Flockdeck with Quit in the desktop app's
+         tray menu or in Settings, Updates, and remove it
          the way you installed it: through Installed apps for the Windows
          installer, or by removing the <code>flockdeck-ide</code> package on
          Linux. For a copy the install script made, delete

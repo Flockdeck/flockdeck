@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 11 December 2026*
+*Last updated: 12 December 2026*
 
 Flockdeck is made by Jim Wright, an individual based in the United Kingdom.
 This policy explains what personal data is involved when you use Flockdeck,
@@ -152,6 +152,15 @@ much is sent, and the addresses the connections come from.
 A device is paired with a one-time link or QR code made on your computer. The
 device shows a 40-digit safety code, and it is let in only once you have
 checked that your computer shows the same one.
+
+A phone or browser can also ask the relay to email a pairing link to your
+account's confirmed address. The link works once, for 10 minutes, and only on
+the device that asked for it. Each of your computers that allows pairing by
+email, the default, adds the device as Watch, which can look but not change
+anything; the relay tells the computer the device's key, and the computer
+admits only that key. The device becomes an Owner only at the computer, once
+its safety code is compared. Turning "Allow pairing by email" off on a
+computer stops the relay adding devices to it.
 
 **The browser client** you open on a paired device is served from
 app.flockdeck.ai, by a server of its own, not by the relay. It loads nothing
