@@ -53,9 +53,16 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 		if err != nil {
 			return "", inRepo(r, err)
 		}
-		for _, d := range dirs[:i] {
-			if files.SameDir(d, dir) {
+		for j, d := range dirs[:i] {
+			switch {
+			case files.SameDir(d, dir):
 				return "", coded(proto.CodeInvalid, r+" is named twice")
+			// The inner one's worktree would be inside the outer one's,
+			// where removing the outer one can delete it.
+			case within(d, dir):
+				return "", coded(proto.CodeInvalid, r+" is inside "+repos[j])
+			case within(dir, d):
+				return "", coded(proto.CodeInvalid, repos[j]+" is inside "+r)
 			}
 		}
 		if err := newBranchName(ctx, dir, branch, ""); err != nil {

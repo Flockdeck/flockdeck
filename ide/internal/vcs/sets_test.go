@@ -133,3 +133,25 @@ func TestAWorktreeSetRefusesANameThatClashesWithABranch(t *testing.T) {
 		t.Errorf("a name that only starts like another branch's: %v", err)
 	}
 }
+
+// A repository inside another's folder would have its worktree inside the
+// other's worktree in the set, where removing the outer one, with the inner
+// one ignored, deletes the inner one's work. Such a set is refused.
+func TestAWorktreeSetRefusesARepositoryInsideAnother(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	inner := filepath.Join(root, "api", "vendor", "lib")
+	if err := os.MkdirAll(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git(t, inner, "init", "-q", "--initial-branch=main")
+	setup(t, inner)
+	write(t, inner, "lib.go", "package lib\n")
+	commitAll(t, inner, "first")
+	_, err := NewWorktreeSet(ctx, root, []string{"api", "api/vendor/lib"}, "login")
+	if e, ok := err.(*proto.Error); !ok || e.Code != proto.CodeInvalid || e.Message != "api/vendor/lib is inside api" {
+		t.Fatalf("a set of a repository and one inside it: %v", err)
+	}
+	if _, err := os.Stat(root + "-login"); err == nil {
+		t.Fatal("a refused set left its folder")
+	}
+}
