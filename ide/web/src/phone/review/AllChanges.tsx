@@ -1,7 +1,7 @@
 // The phone's Changes for every repository of a project folder that holds
 // several: a group for each, as on the desk, with one commit message for
 // them all and Pull and Push of each repository that has something to do.
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { DiffResult } from "../../../../proto/ts/proto.ts";
 import { Button, Checkbox, Placeholder } from "../../controls/index.ts";
 import { useApp } from "../../app/ctx.ts";
@@ -17,16 +17,25 @@ export function PhoneAllChanges(p: { onOpen: (path: string) => void }) {
   const app = useApp();
   const x = useAllChanges(app);
   const actions = allActions(app);
-  // The diff open, read when it is opened: by the change's key.
-  const [shown, setShown] = useState<{ key: string; diff?: DiffResult }>();
+  // The diff open, read when it is opened and again when its repository's
+  // status is read again: by the change's key.
+  const [shown, setShown] = useState<{ key: string; repo: string; path: string; diff?: DiffResult }>();
   const root = app.project?.root ?? "";
-  const show = async (repo: string, path: string) => {
+  const readDiff = async (repo: string, path: string) => {
+    const key = changeKey(repo, path);
+    const diff = await app.transport.call("vcs.diff", { projectId: app.project!.id, checkout: repoFolder(root, repo), path, staged: false }).catch(() => undefined);
+    setShown((now) => (now?.key === key ? { ...now, diff: diff ?? now.diff } : now));
+  };
+  const show = (repo: string, path: string) => {
     const key = changeKey(repo, path);
     if (shown?.key === key) return setShown(undefined);
-    setShown({ key });
-    const diff = await app.transport.call("vcs.diff", { projectId: app.project!.id, checkout: repoFolder(root, repo), path, staged: false }).catch(() => undefined);
-    setShown((now) => (now?.key === key ? { key, diff } : now));
+    setShown({ key, repo, path });
+    void readDiff(repo, path);
   };
+  const shownStatus = shown ? x.repoStatus[shown.repo]?.status : undefined;
+  useEffect(() => {
+    if (shown?.diff && shownStatus?.changes.some((c) => c.path === shown.path)) void readDiff(shown.repo, shown.path);
+  }, [shownStatus]);
   return (
     <>
       {x.order.map((r) => {
@@ -41,6 +50,7 @@ export function PhoneAllChanges(p: { onOpen: (path: string) => void }) {
                 <span class={read?.error ? "is-bad" : "muted"}>{groupLine(read)}</span>
               </span>
             </button>
+            {open && read?.error && <pre class="output is-bad">{read.error}</pre>}
             {open && read?.status && changes.length === 0 && <Placeholder>No changes</Placeholder>}
             {open &&
               changes.map((c) => {
@@ -50,7 +60,7 @@ export function PhoneAllChanges(p: { onOpen: (path: string) => void }) {
                   <div key={key}>
                     <div class="phone-change">
                       {!app.watchOnly && <Checkbox label={visible(c.path)} hideLabel checked={!x.unchecked.has(key)} onChange={(on) => checkChange(app, key, on)} />}
-                      <button type="button" aria-expanded={!!diff} onClick={() => void show(r.path, c.path)}>
+                      <button type="button" aria-expanded={!!diff} onClick={() => show(r.path, c.path)}>
                         <span class="phone-change-name">
                           <b>{visible(baseOf(c.path))}</b>
                           <span class={c.conflict ? "is-bad" : "muted"}>{c.conflict ? "conflict" : visible(c.path)}</span>

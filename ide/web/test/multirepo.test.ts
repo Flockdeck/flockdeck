@@ -543,3 +543,31 @@ test("grouped Push counts a new branch's commits, says it is new, and publishes 
   assert.deepEqual(pushes.map((p) => [p.checkout, p.noUpstream]).sort(), [["/o/api", undefined], ["/o/web", undefined]], "the new branch is pushed with its upstream set");
   await until(() => line("api") === "main, up to date, 1 change");
 });
+
+test("the phone's Review says why a repository's group could not be read", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.failing.add("vcs.status");
+  const view = await mount(h(App.Provider, { value: x.app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => repos.every((r) => x.app.state.repoStatus[r.path]?.error !== undefined && !x.app.state.repoStatus[r.path]?.reading));
+  await settled();
+  const api = view.root.querySelector("section.repo-group[aria-label=api]")!;
+  assert.match(api.textContent ?? "", /Could not be read/);
+  assert.match(api.textContent ?? "", /The machine is busy/);
+});
+
+test("a diff open in the phone's grouped Review is read again when its file changes", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.diffs.set("app.ts", "@@ -1 +1 @@\n-old\n+first edit\n");
+  const view = await mount(h(App.Provider, { value: x.app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => /app\.ts/.test(view.root.textContent ?? ""));
+  const row = [...view.root.querySelectorAll<HTMLButtonElement>("section.repo-group[aria-label=web] button[aria-expanded]")].find((b) => /app\.ts/.test(b.textContent ?? ""))!;
+  await settled(() => row.click());
+  await until(() => /first edit/.test(view.root.textContent ?? ""));
+  x.host.diffs.set("app.ts", "@@ -1 +1 @@\n-old\n+second edit\n");
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "", paths: ["web/app.ts"] });
+  await until(() => /second edit/.test(view.root.textContent ?? ""));
+});
