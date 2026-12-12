@@ -47,10 +47,17 @@ func (m *Manager) Stop() {
 // stopped, each resuming its conversation, so that a helper comes back as it
 // was and its parent can still message it. They start one at
 // a time: the next once the last has sent its first hook, or has ended, or
-// after m.again.
+// after m.again. Without a Claude Code to run, or once the host is stopping,
+// it starts no more, and those not started stay saved for the next host.
 func (m *Manager) StartAgain(ctx context.Context) {
 	for _, id := range m.toStartAgain() {
 		if ctx.Err() != nil {
+			return
+		}
+		if _, err := m.program(ctx); err != nil {
+			if ctx.Err() == nil {
+				m.o.Log.Printf("claude: not starting sessions again as the host started: %v", err)
+			}
 			return
 		}
 		begun, ended, ok := m.startAgain(ctx, id)
@@ -99,6 +106,9 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 		why = "its folder is gone"
 	default:
 		if _, err := m.restart(ctx, s, nil, 0, 0); err != nil {
+			if ctx.Err() != nil {
+				return nil, nil, false // the host is stopping; the next one tries
+			}
 			m.o.Log.Printf("claude: starting %s again as the host started: %v", s.Name, err)
 			m.keepStopped(s, false)
 			return nil, nil, false

@@ -13,6 +13,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 func command(t *testing.T, stdin string, args ...string) (int, string) {
@@ -134,5 +135,30 @@ func TestDescends(t *testing.T) {
 	}
 	if descends(50, []int{30}, parents) || descends(60, []int{30}, parents) || descends(os.Getpid(), nil, parents) {
 		t.Error("not a child of a terminal")
+	}
+}
+
+// Making a device paired by email an Owner is where its safety code is
+// compared, so, as with verify, a pipe cannot answer that it matches.
+func TestRemoteRoleComparesAnEmailDevicesCodeOnlyAtATerminal(t *testing.T) {
+	phone := trust.Info{Device: proto.Device{ID: "d1", Name: "phone", Role: proto.RoleWatch, NeedsCode: true,
+		SafetyCode: []string{"1", "2", "3", "4", "5", "6", "7", "8"}}, Fingerprint: "fp"}
+	for _, terminal := range []bool{false, true} {
+		var roles []trust.Request
+		var out bytes.Buffer
+		c := &remoteCmd{in: bufio.NewReader(strings.NewReader("y\n")), terminal: terminal, out: &out,
+			do: func(_ context.Context, op string, q trust.Request) (trust.Reply, error) {
+				if op == "role" {
+					roles = append(roles, q)
+				}
+				return trust.Reply{Devices: []trust.Info{phone}}, nil
+			}}
+		err := c.role(context.Background(), "phone", proto.RoleOwner)
+		switch {
+		case !terminal && (err == nil || len(roles) != 0 || !strings.Contains(err.Error(), "terminal")):
+			t.Errorf("with a pipe: %v, %v", err, roles)
+		case terminal && (err != nil || len(roles) != 1 || roles[0].Fingerprint != "fp"):
+			t.Errorf("at a terminal: %v, %v", err, roles)
+		}
 	}
 }

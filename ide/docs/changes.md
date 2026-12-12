@@ -6,7 +6,42 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## Unreleased
+## v1.0.13 (12 December 2026)
+
+Sessions:
+
+- Sessions come back once Claude Code can run again. If Claude Code is
+  missing, being updated or slow to start when Flockdeck starts, the
+  sessions wait for the next start instead of being forgotten.
+- A session that stops while Flockdeck is starting it, by a quit, a
+  sign-out or an update, comes back the next time.
+- A helper that had not taken its first prompt, such as one still at
+  Claude's question about trusting a folder, gets that prompt when it
+  starts again.
+
+Starting at sign-in:
+
+- Each start points what runs at sign-in at the program that started, so
+  a moved or renamed folder keeps starting at sign-in. On Windows, a copy
+  whose desktop window was installed later starts without a console
+  window.
+- On Linux, an entry turned off in the desktop's startup settings
+  (`Hidden=true` or `X-GNOME-Autostart-enabled=false`) reads as off, and
+  Flockdeck leaves it off.
+- Only released builds add themselves at their first start; a build made
+  from the source code leaves that choice to the release installed later.
+
+Pairing:
+
+- Asking for another email link keeps every earlier link working on the
+  phone or browser that asked.
+- An email address the relay can't use is reported as the address, not as
+  a connection problem.
+- `flockdeck remote role <device> owner`, for a device paired by email
+  whose safety code has not been compared, needs an interactive terminal,
+  as `flockdeck remote verify` does.
+
+## v1.0.12 (12 December 2026)
 
 Projects with several repositories:
 

@@ -22,7 +22,13 @@ const (
 type RunKey struct{ Key Values }
 
 // Add sets the value to c's command line.
-func (r RunKey) Add(c Command) error { return r.Key.Set(runValue, commandLine(c)) }
+func (r RunKey) Add(c Command) error {
+	line := commandLine(c)
+	if v, found, err := r.Key.Get(runValue); err == nil && found && v == line {
+		return nil
+	}
+	return r.Key.Set(runValue, line)
+}
 
 // Remove deletes the value.
 func (r RunKey) Remove() error { return r.Key.Delete(runValue) }

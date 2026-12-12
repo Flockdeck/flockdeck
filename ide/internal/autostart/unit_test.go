@@ -19,7 +19,7 @@ func TestTheSystemdUnitAloneStartsTheHost(t *testing.T) {
 	a := New(u, InStateDir(t.TempDir()), cmd)
 
 	// No unit: the entry starts it.
-	if err := a.FirstStart(); err != nil {
+	if err := a.Started(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(entry.Path); err != nil {

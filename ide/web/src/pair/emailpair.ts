@@ -20,6 +20,8 @@ export function emailRelayText(e: unknown): string {
   if (e instanceof RelayError) {
     if (e.code === 4008) return "Too many links were asked for. Try again later.";
     if (e.code === 4004) return emailLinkGone;
+    // The relay refuses an address it will not mail with a policy close.
+    if (e.code === 1008) return "Flockdeck cannot use that email address. Check it and try again.";
     if (e.code === 4010) return "Pairing by email is not available. Pair with the link from flockdeck remote pair.";
   }
   return "The relay could not be reached. Check the connection and try again.";
@@ -30,7 +32,9 @@ export function emailRelayText(e: unknown): string {
  * same whether the address has an account or not.
  */
 export async function askForLink(remote: Remote, email: string): Promise<void> {
-  const bind = crypto.getRandomValues(new Uint8Array(32));
+  // The secret kept already, if any: a new one would stop every link still in
+  // flight, which the relay bound to it, from opening here.
+  const bind = (await remote.vault.bind()) ?? crypto.getRandomValues(new Uint8Array(32));
   // Kept first: the link may be opened in another tab before this one hears back.
   await remote.vault.keepBind(bind);
   const reply = await remote.ask({ request: { email: email.trim(), bind: toBase64url(bind) } });
