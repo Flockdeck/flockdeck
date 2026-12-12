@@ -35,6 +35,9 @@ func Dial(ctx context.Context, page, clientVersion string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !loopback(u.Host) {
+		return nil, fmt.Errorf("%s is not on this computer, and the token goes nowhere else", u.Host)
+	}
 	token, ok := tokenIn(u.Fragment)
 	if !ok {
 		return nil, errors.New("the host's address has no token")

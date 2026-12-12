@@ -55,9 +55,8 @@ func Probe(dir string) (string, Found) {
 	if err != nil || info.Token == "" {
 		return "", NoHost
 	}
-	host, _, err := net.SplitHostPort(info.Addr)
 	// The token goes to nothing but this computer.
-	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
+	if !loopback(info.Addr) {
 		return "", NoHost
 	}
 	var nonce [32]byte
@@ -80,6 +79,14 @@ func Probe(dir string) (string, Found) {
 		return "", Unproven
 	}
 	return PageURL(info.Addr, info.Token), ThisHost
+}
+
+// loopback reports whether addr, a host and port, is an IP address on this
+// computer. A name is not: it could be made to resolve elsewhere.
+func loopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	ip := net.ParseIP(host)
+	return err == nil && ip != nil && ip.IsLoopback()
 }
 
 // PageURL is the address to open. The token goes in the fragment, which the

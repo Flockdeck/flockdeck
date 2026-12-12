@@ -100,3 +100,19 @@ func TestClientNeedsTheToken(t *testing.T) {
 		t.Error("dialled with another token")
 	}
 }
+
+// The token goes to nothing but this computer: an address elsewhere is
+// refused before anything is dialled.
+func TestClientDialsOnlyThisComputer(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, page := range []string{
+		PageURL("192.0.2.1:8080", "secret"),
+		PageURL("example.com:80", "secret"),
+		PageURL("localhost.example.com:80", "secret"),
+	} {
+		if _, err := Dial(ctx, page, "test"); err == nil || !strings.Contains(err.Error(), "not on this computer") {
+			t.Errorf("%s: %v", page, err)
+		}
+	}
+}
