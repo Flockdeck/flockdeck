@@ -49,7 +49,7 @@ export type HunkAction = "stage" | "unstage" | "revert";
 export type FolderState = "added" | "removed" | "changed" | "unchecked";
 export type Operation = "merge" | "cherry-pick" | "revert" | "rebase" | "bisect";
 export type BisectMark = "good" | "bad" | "skip";
-export type ResetMode = "soft" | "mixed";
+export type ResetMode = "soft" | "mixed" | "hard";
 export type PullMode = "merge" | "rebase";
 export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
@@ -1474,6 +1474,19 @@ export interface ResetParams extends CheckoutParams {
   expectedHead: string;
 }
 
+export interface ResetPreview {
+  branch: string;
+  commits: number;
+  unique: number;
+  files: string[];
+  filesTotal: number;
+}
+
+export interface ResetPreviewParams extends CheckoutParams {
+  commit: string;
+  expectedHead: string;
+}
+
 export interface ResolveCommentsParams extends CheckoutParams {
   ids: string[];
   resolved: boolean;
@@ -2143,6 +2156,7 @@ export interface Methods {
   "vcs.cherryPick": { params: CommitsParams; result: OperationResult };
   "vcs.revertCommit": { params: CommitsParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };
+  "vcs.resetPreview": { params: ResetPreviewParams; result: ResetPreview };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
   "vcs.rebase": { params: RebaseParams; result: OperationResult };
   "vcs.tagCreate": { params: TagCreateParams; result: Empty };
@@ -2391,6 +2405,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.cherryPick": "owner",
   "vcs.revertCommit": "owner",
   "vcs.reset": "owner",
+  "vcs.resetPreview": "owner",
   "vcs.integrate": "owner",
   "vcs.rebase": "owner",
   "vcs.tagCreate": "owner",

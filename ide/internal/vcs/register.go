@@ -497,10 +497,21 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit
 		func(ctx context.Context, dir string, p proto.RebaseParams) (proto.OperationResult, error) {
 			return Rebase(ctx, dir, p)
 		})
-	handle(srv, resolve, h, "vcs.reset", noFiles[proto.ResetParams],
+	handle(srv, resolve, h, "vcs.reset",
+		func(ctx context.Context, dir string, p proto.ResetParams) []string {
+			// Only a hard reset writes files: those it may drop changes to.
+			if p.Mode != proto.ResetHard {
+				return nil
+			}
+			return Touched(ctx, dir, p.Commit, "HEAD")
+		},
 		target[proto.ResetParams],
 		func(ctx context.Context, dir string, p proto.ResetParams) (proto.Empty, error) {
 			return empty(Reset(ctx, dir, p.Commit, p.Mode, p.ExpectedHead))
+		})
+	handle(srv, resolve, h, "vcs.resetPreview", nil, target[proto.ResetPreviewParams],
+		func(ctx context.Context, dir string, p proto.ResetPreviewParams) (proto.ResetPreview, error) {
+			return ResetPreview(ctx, dir, p.Commit, p.ExpectedHead)
 		})
 	handle(srv, resolve, h, "vcs.integrate",
 		func(ctx context.Context, dir string, p proto.IntegrateParams) []string {

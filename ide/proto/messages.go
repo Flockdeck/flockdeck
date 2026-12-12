@@ -545,14 +545,36 @@ type BisectState struct {
 }
 
 // ResetMode is what a reset leaves of the commits it takes off the branch:
-// their changes staged (soft) or in the working tree only (mixed). The
-// working tree is never changed.
+// their changes staged (soft) or in the working tree only (mixed), which
+// leave the files as they are, or nothing (hard), which makes the files the
+// commit's and drops uncommitted changes too.
 type ResetMode string
 
 const (
 	ResetSoft  ResetMode = "soft"
 	ResetMixed ResetMode = "mixed"
+	ResetHard  ResetMode = "hard"
 )
+
+// ResetPreviewParams asks what a reset of the checkout's branch to Commit
+// would take away, while HEAD is ExpectedHead.
+type ResetPreviewParams struct {
+	CheckoutParams
+	Commit       string `json:"commit"`
+	ExpectedHead string `json:"expectedHead"`
+}
+
+// ResetPreview is what a reset takes away: Commits leave the branch, of which
+// Unique are on no other branch, tag or remote branch; a hard reset also
+// drops the uncommitted changes to FilesTotal files, the first of them named
+// in Files.
+type ResetPreview struct {
+	Branch     string   `json:"branch"`
+	Commits    int      `json:"commits"`
+	Unique     int      `json:"unique"`
+	Files      []string `json:"files"`
+	FilesTotal int      `json:"filesTotal"`
+}
 
 // ResetParams moves the checkout's branch back to Commit, which HEAD must
 // hold. It is refused with a conflict when HEAD is no longer ExpectedHead.

@@ -8,6 +8,7 @@ export const NewFromTemplateDialog = lazy(() => import("../files/NewFromTemplate
 export const NewTagDialog = lazy(() => import("../gitlog/NewTag.tsx").then((m) => m.NewTagDialog));
 export const PullChoiceDialog = lazy(() => import("../changes/PullChoice.tsx").then((m) => m.PullChoiceDialog));
 export const PushDialog = lazy(() => import("../changes/Push.tsx").then((m) => m.PushDialog));
+export const ResetDialog = lazy(() => import("../gitlog/Reset.tsx").then((m) => m.ResetDialog));
 export const RebaseDialog = lazy(() => import("../gitlog/Rebase.tsx").then((m) => m.RebaseDialog));
 export const StashesTab = lazy(() => import("../gitlog/Stashes.tsx").then((m) => m.StashesTab));
 export const BranchesDialog = lazy(() => import("../gitlog/Branches.tsx").then((m) => m.BranchesDialog));

@@ -16,7 +16,7 @@ import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural, visible } from "./text.ts";
-import { BranchesDialog, NewFromTemplateDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog } from "./views.ts";
+import { BranchesDialog, NewFromTemplateDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
 import { EditsPreview } from "../editor/lsp/Preview.tsx";
 import { OwnerButton } from "./owner.tsx";
 
@@ -182,6 +182,7 @@ export function Dialogs() {
   if (d.kind === "newTag") return <NewTagDialog spec={d} close={close} />;
   if (d.kind === "newFromTemplate") return <NewFromTemplateDialog spec={d} close={close} />;
   if (d.kind === "rebase") return <RebaseDialog spec={d} close={close} />;
+  if (d.kind === "reset") return <ResetDialog spec={d} close={close} />;
   if (d.kind === "edits") return <EditsPreview d={d} close={close} />;
   if (d.kind === "breakpoint") return <BreakpointDialog d={d} close={close} />;
   return (

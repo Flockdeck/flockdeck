@@ -247,6 +247,11 @@ Git:
   rebase, or how many commits are left. Continue now goes on with a
   cherry-pick or revert too, and Skip commit, after a question, leaves out
   the commit it stopped at and goes on with the rest.
+- Reset branch to here, in the git log, offers Mixed, Soft and Hard, and
+  says what each takes away before anything moves: how many commits leave
+  the branch and how many of those are on no other branch or tag, and for
+  Hard, the files whose uncommitted changes are dropped. Local history keeps
+  a copy of each file a hard reset changes.
 
 Running and testing:
 

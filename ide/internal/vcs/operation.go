@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -292,31 +293,86 @@ func oldestFirst(ctx context.Context, dir string, ids []string) ([]string, error
 
 // Reset moves the checkout's branch back to commit, which HEAD must hold, if
 // HEAD is still expectedHead. The commits after it leave the branch; their
-// changes stay staged with soft, or in the working tree only with mixed. The
-// working tree is not changed, so no file is written over.
+// changes stay staged with soft, or in the working tree only with mixed, and
+// no file is written. Hard makes the files the commit's, dropping their
+// changes and any uncommitted ones; the caller keeps the files first.
 func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expectedHead string) error {
-	if mode != proto.ResetSoft && mode != proto.ResetMixed {
-		return coded(proto.CodeInvalid, "a reset is soft or mixed")
+	if mode != proto.ResetSoft && mode != proto.ResetMixed && mode != proto.ResetHard {
+		return coded(proto.CodeInvalid, "a reset is soft, mixed or hard")
 	}
 	if err := startsOperation(ctx, dir); err != nil {
 		return err
 	}
-	id, err := commitOf(ctx, dir, commit)
+	id, err := resetTarget(ctx, dir, commit, expectedHead)
 	if err != nil {
 		return err
 	}
-	head, err := line(ctx, dir, "rev-parse", "--verify", "HEAD")
-	if err != nil {
-		return gitFailed(err)
-	}
-	if expectedHead == "" || head != expectedHead {
-		return coded(proto.CodeConflict, "the branch has a new commit since the log was listed")
-	}
-	if _, err := gitx.ReadOnly(ctx, dir, "merge-base", "--is-ancestor", "--end-of-options", id, head); err != nil {
-		return coded(proto.CodeInvalid, "the branch checked out does not hold that commit")
-	}
 	// A full id, then "--" so that it is never read as a path.
 	return gitFailed(gitx.WriteIndex(dir, "", "reset", "--quiet", "--"+string(mode), id, "--"))
+}
+
+// resetTarget is the full id of commit, refused unless HEAD is still
+// expectedHead and holds it.
+func resetTarget(ctx context.Context, dir, commit, expectedHead string) (string, error) {
+	id, err := commitOf(ctx, dir, commit)
+	if err != nil {
+		return "", err
+	}
+	head, err := line(ctx, dir, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	if expectedHead == "" || head != expectedHead {
+		return "", coded(proto.CodeConflict, "the branch has a new commit since the log was listed")
+	}
+	if _, err := gitx.ReadOnly(ctx, dir, "merge-base", "--is-ancestor", "--end-of-options", id, head); err != nil {
+		return "", coded(proto.CodeInvalid, "the branch checked out does not hold that commit")
+	}
+	return id, nil
+}
+
+// maxPreviewFiles is how many uncommitted files a reset preview names.
+const maxPreviewFiles = 20
+
+// ResetPreview says what a reset of the checkout's branch to commit takes
+// away: the commits that leave it, how many of those nothing else holds, and
+// the uncommitted changes a hard reset drops.
+func ResetPreview(ctx context.Context, dir, commit, expectedHead string) (proto.ResetPreview, error) {
+	res := proto.ResetPreview{Files: []string{}, Branch: gitx.CurrentBranch(dir)}
+	id, err := resetTarget(ctx, dir, commit, expectedHead)
+	if err != nil {
+		return res, err
+	}
+	count := func(args ...string) (int, error) {
+		out, err := line(ctx, dir, append([]string{"rev-list", "--count"}, args...)...)
+		if err != nil {
+			return 0, err
+		}
+		return strconv.Atoi(out)
+	}
+	if res.Commits, err = count(id + "..HEAD"); err != nil {
+		return res, err
+	}
+	// Held elsewhere: by another branch, a tag or a remote branch.
+	others := []string{id + "..HEAD", "--not"}
+	if res.Branch != "" {
+		// Relative to refs/heads/, as --branches reads it; a branch name
+		// holds none of a glob's characters.
+		others = append(others, "--exclude="+res.Branch)
+	}
+	others = append(others, "--branches", "--tags", "--remotes")
+	if res.Unique, err = count(others...); err != nil {
+		return res, err
+	}
+	st, err := Status(ctx, "", dir)
+	if err != nil {
+		return res, err
+	}
+	res.FilesTotal = len(st.Changes)
+	for _, c := range st.Changes[:min(len(st.Changes), maxPreviewFiles)] {
+		res.Files = append(res.Files, c.Path)
+	}
+	return res, nil
 }
 
 // Integrate merges local branch into the checkout's branch, or with rebase

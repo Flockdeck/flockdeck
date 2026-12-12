@@ -180,10 +180,18 @@ test("a commit is reverted from the git log, and the branch is reset to an older
   assert.ok(!(await offered(0)).some((b) => b.textContent === "Reset branch to here..."));
   await settled(() => (document.activeElement as HTMLElement | null)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   const reset = (await offered(1)).find((b) => b.textContent === "Reset branch to here...")!;
+  host.resetPreview = { branch: "main", commits: 3, unique: 2, files: ["a.txt", "b.txt"], filesTotal: 5 };
   await settled(() => reset.click());
-  assert.ok(dialog(view.root).textContent!.includes("Your files are not changed"));
-  await settled(() => button(dialog(view.root), "Reset and keep staged").click());
-  assert.deepEqual(sent(host, "vcs.reset").map((p) => [p.commit, p.mode, p.expectedHead]), [[older, "soft", id]]);
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("3 commits leave main. 2 of them are on no other branch or tag."));
+  assert.ok(dialog(view.root).textContent!.includes("Your files are not changed: the changes those commits made are left in them, unstaged."));
+  assert.deepEqual(sent(host, "vcs.resetPreview").map((p) => [p.commit, p.expectedHead]), [[older, id]]);
+  await settled(() => button(dialog(view.root), "Soft").click());
+  assert.ok(dialog(view.root).textContent!.includes("stay staged"));
+  await settled(() => button(dialog(view.root), "Hard").click());
+  assert.ok(dialog(view.root).textContent!.includes("Your files become as they were at bbbbbbbb: the changes those commits made, and the uncommitted changes to 5 files (a.txt, b.txt and 3 more), are dropped."));
+  await settled(() => button(dialog(view.root), "Reset hard").click());
+  await until(() => sent(host, "vcs.reset").length === 1);
+  assert.deepEqual(sent(host, "vcs.reset").map((p) => [p.commit, p.mode, p.expectedHead]), [[older, "hard", id]]);
 
   host.stopOn = ["a.txt"];
   const revert = (await offered(1)).find((b) => b.textContent === "Revert commit")!;
