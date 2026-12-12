@@ -17,9 +17,18 @@ import { shortId } from "../../gitlog/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { useTreesWith } from "../../trees/actions.ts";
 import { folderKey } from "../../repos/repos.ts";
+import { isMac } from "../../app/ctx.ts";
+
+/** Where a project keeps whether a merge removes its worktree after. */
+export const removeAfterMergeKey = (projectId: string) => `flockdeck.removeAfterMerge.${projectId}`;
+
+/** Ctrl+Enter, or Cmd+Enter on a Mac. */
+export const isMergeKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }, mac: boolean) =>
+  e.key === "Enter" && !e.altKey && !e.shiftKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 
 
-export function MergeCard({ checkout }: { checkout: string }) {
+/** mergeKey: Ctrl+Enter anywhere on the page holding the card opens the merge's confirmation. */
+export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?: boolean }) {
   const app = useApp();
   const open = useOpen();
   const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
@@ -40,6 +49,20 @@ export function MergeCard({ checkout }: { checkout: string }) {
   // worktree and its branch are done with.
   const tree = act?.list.worktrees.find((w) => !w.main && folderKey(w.path) === folderKey(checkout));
 
+  // The latest confirm, for the key.
+  const confirming = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    const page = mergeKey ? card.current?.closest<HTMLElement>(".page") : undefined;
+    if (!page) return;
+    const down = (e: KeyboardEvent) => {
+      if (!isMergeKey(e, isMac()) || !confirming.current) return;
+      e.preventDefault();
+      confirming.current();
+    };
+    page.addEventListener("keydown", down);
+    return () => page.removeEventListener("keydown", down);
+  }, [mergeKey, !!merge]);
+
   // The dialog hands focus back to the Merge button, which a merge disables.
   useEffect(() => {
     if (dialog || !asked.current) return;
@@ -52,11 +75,18 @@ export function MergeCard({ checkout }: { checkout: string }) {
   if (!merge) return error ? <ErrorText>{error}</ErrorText> : <Placeholder>Loading...</Placeholder>;
   if (selfMerge(merge)) return null;
   const warning = conflictWarning(merge);
+  // A worktree's own branch can go with its folder once merged, as the project chose last time.
+  const removable = act && tree && !tree.main ? tree : undefined;
+  const removeKey = removeAfterMergeKey(projectId ?? "");
 
   const confirm = () => {
     const shown = merge;
     asked.current = true;
-    const run = (fastForward: boolean) => async () => {
+    const run = (fastForward: boolean) => async (removeAfter?: boolean) => {
+      if (removable) {
+        if (removeAfter) app.storage.setItem(removeKey, "1");
+        else app.storage.removeItem(removeKey);
+      }
       let result;
       try {
         result = await app.transport.call("vcs.merge", { ...at, commit: shown.commit, intoCommit: shown.intoCommit, ...(fastForward && { fastForward }) });
@@ -73,7 +103,10 @@ export function MergeCard({ checkout }: { checkout: string }) {
         setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
         app.setCheckout("");
         open({ kind: "conflict", path: conflict.path, checkout: "" });
-      } else setDone(fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`);
+      } else {
+        setDone(fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`);
+        if (removeAfter && removable) await act!.removeAfterMerge(removable);
+      }
     };
     app.store.set({
       dialog: {
@@ -82,6 +115,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
         text: "",
         facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer", checks),
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
+        ...(removable && { check: { label: "Remove the worktree and its branch after merging", on: app.storage.getItem(removeKey) === "1" } }),
         action: "Merge",
         busy: "Merging...",
         run: run(false),
@@ -90,6 +124,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
     });
   };
 
+  confirming.current = merge.blocked || app.whyReadOnly ? undefined : confirm;
   return (
     <Card>
       <div class="merge-card" ref={card} tabIndex={-1}>

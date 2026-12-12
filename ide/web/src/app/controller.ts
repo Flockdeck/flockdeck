@@ -69,7 +69,8 @@ export interface Toast {
 
 export type DialogSpec =
   // Under the text: a block of code, then a line, or a table of facts.
-  | { kind: "confirm"; title: string; text: string; code?: string; note?: string; facts?: [string, string][]; action: string; busy: string; danger?: boolean; run: () => Promise<void>; other?: { action: string; run: () => Promise<void> } }
+  /** check is a box under the text; each action is told whether it is ticked. */
+  | { kind: "confirm"; title: string; text: string; code?: string; note?: string; facts?: [string, string][]; check?: { label: string; on: boolean }; action: string; busy: string; danger?: boolean; run: (checked?: boolean) => Promise<void>; other?: { action: string; run: (checked?: boolean) => Promise<void> } }
   // A name to give: what the field is called and the button default to a rename's.
   | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
   | { kind: "branches" }

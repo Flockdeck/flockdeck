@@ -88,21 +88,32 @@ export function treeActions(app: Controller, c: TreeContext) {
     await again();
   };
 
+  const removeIt = (w: Worktree, deleteBranch: boolean) => async () => {
+    try {
+      await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });
+      // The row goes without a word otherwise, as a screen reader hears it.
+      app.say(`Removed ${checkoutName({ checkout: w.path })}${deleteBranch ? ` and its branch ${visible(w.branch)}` : ""}.`);
+    } finally {
+      await closeRemoved([w]);
+    }
+  };
+
+  /**
+   * Removes a worktree whose branch was just merged, with the branch, when
+   * the merge's confirmation asked to. What keeps it is said instead.
+   */
+  const removeAfterMerge = async (w: Worktree) => {
+    const kept = removeBlocked(w) ?? unsavedIn([w]);
+    if (kept) return c.fail(`${checkoutName({ checkout: w.path })} was not removed. ${kept}`);
+    await removeIt(w, w.branch !== "")();
+  };
+
   const remove = async (w: Worktree) => {
     const unsaved = unsavedIn([w]);
     if (unsaved) return c.fail(unsaved);
     const ignored = await ignoredIn(w);
     // A merged branch is done with: it goes with its folder unless kept.
     const withBranch = !!w.merged && w.branch !== "";
-    const removeIt = (deleteBranch: boolean) => async () => {
-      try {
-        await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });
-        // The row goes without a word otherwise, as a screen reader hears it.
-        app.say(`Removed ${checkoutName({ checkout: w.path })}${deleteBranch ? ` and its branch ${visible(w.branch)}` : ""}.`);
-      } finally {
-        await closeRemoved([w]);
-      }
-    };
     app.store.set({
       dialog: {
         kind: "confirm",
@@ -113,8 +124,8 @@ export function treeActions(app: Controller, c: TreeContext) {
         action: withBranch ? "Remove with branch" : "Remove",
         busy: "Removing...",
         danger: true,
-        run: removeIt(withBranch),
-        ...(withBranch ? { other: { action: "Remove, keep branch", run: removeIt(false) } } : {}),
+        run: removeIt(w, withBranch),
+        ...(withBranch ? { other: { action: "Remove, keep branch", run: removeIt(w, false) } } : {}),
       },
     });
   };
@@ -197,5 +208,5 @@ export function treeActions(app: Controller, c: TreeContext) {
     });
   };
 
-  return { projectId, list, branches, stale, prune, merged, removeMerged, nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove };
+  return { projectId, list, branches, stale, prune, merged, removeMerged, nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove, removeAfterMerge };
 }

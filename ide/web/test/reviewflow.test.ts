@@ -110,8 +110,15 @@ test("the diff keys: Ctrl+F7 or Cmd+F7 on a Mac for changes, Alt with an arrow f
   assert.equal(stepFrom([0, 10, 20], at(-5), 1), 0);
 });
 
-test("Confirm merge, where a session's Merge... leads, has the Merge button", { timeout: 20000 }, async (t) => {
-  const { root } = await shown(t, {}, "merge");
+test("Confirm merge, where a session's Merge... leads, has the Merge button, and Ctrl+Enter there opens the confirmation", { timeout: 20000 }, async (t) => {
+  const { app, root } = await shown(t, {}, "merge");
   await until(() => [...root.querySelectorAll("button")].some((b) => b.textContent === "Merge..."));
   assert.match(root.textContent!, /Merge side into main/);
+  assert.match(root.textContent!, /Ctrl\+Enter opens the confirmation/);
+  const page = root.querySelector(".page")!;
+  await settled(() => page.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event));
+  assert.equal(app.store.get().dialog, undefined, "Enter alone does nothing");
+  await settled(() => page.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }) as unknown as Event));
+  const d = app.store.get().dialog;
+  assert.ok(d?.kind === "confirm" && d.title === "Merge side into main?");
 });

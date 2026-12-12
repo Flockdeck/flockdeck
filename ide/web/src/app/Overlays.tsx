@@ -3,7 +3,7 @@ import { Fragment } from "preact";
 import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useNewAddress } from "./newAddress.tsx";
-import { Button, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
+import { Button, Checkbox, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
 import { useAction } from "./action.ts";
 import { BreakpointDialog } from "../debug/BreakpointDialog.tsx";
 import { diffKeys } from "../review/keys.ts";
@@ -25,11 +25,12 @@ import { OwnerButton } from "./owner.tsx";
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const action = useAction();
   const { busy, error, setError } = action;
+  const [checked, setChecked] = useState(!!d.check?.on);
   // One confirmation may replace another in the same place.
-  useEffect(() => setError(undefined), [d]);
-  const run = (act: () => Promise<void> = d.run) =>
+  useEffect(() => (setError(undefined), setChecked(!!d.check?.on)), [d]);
+  const run = (act: (checked?: boolean) => Promise<void> = d.run) =>
     action.run(async () => {
-      await act();
+      await act(d.check ? checked : undefined);
       close();
     });
   return (
@@ -65,6 +66,7 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
         </dl>
       )}
       {d.note && <div class="confirm-text muted">{d.note}</div>}
+      {d.check && <Checkbox label={d.check.label} checked={checked} onChange={setChecked} />}
       {error && (
         <ErrorText>
           {error}
@@ -164,7 +166,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
 const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
   ["Shift twice", "Files, sessions and actions"],
   ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed, mac), mac), x.label]),
-  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, or start from New session"],
+  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, start from New session, or merge from Confirm merge"],
   ["Alt+click", "Add a caret, in the editor"],
   ["Alt+Shift+drag", "Select a column, in the editor"],
   ...editorKeyList.map((k): [string, string] => [comboLabel(editorKeyOf(k, mac), mac), `${k.label}, in the editor`]),
