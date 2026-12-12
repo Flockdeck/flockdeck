@@ -61,3 +61,18 @@ test("helpers finishing can be left untold, and a helper in its parent's folder 
   assert.equal(app.state.toast!.text, "fix-flag has finished");
   assert.equal(app.state.toast!.review, undefined);
 });
+
+test("a Watch window is told a helper finished, without Review, which needs an Owner", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.role = "watch";
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead", { state: "idle" });
+  const helper = host.addSession(p.id, "fix-flag", { state: "working", parentId: lead.id, checkout: "/o-fix" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  host.setSession(helper.id, { state: "finished" });
+  await until(() => app.state.toast !== undefined);
+  assert.equal(app.state.toast!.text, "fix-flag has finished");
+  assert.equal(app.state.toast!.review, undefined);
+});

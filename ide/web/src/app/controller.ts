@@ -563,7 +563,8 @@ export class Controller {
     const finished = ended && (s.parentId ? notify.helpers : notify.finished);
     if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const review = !waiting && this.#ownBranch(s);
+      // Reviewing a branch reads its merge, which needs an Owner.
+      const review = !waiting && !this.watchOnly && this.#ownBranch(s);
       const text = waiting ? waitingText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
       if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting, ...(review && { review }) } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";

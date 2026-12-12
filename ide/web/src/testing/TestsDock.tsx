@@ -8,13 +8,14 @@ import { memo } from "../app/memo.ts";
 import { useCallback, useMemo, useRef } from "preact/hooks";
 import type { TestRef, TestTree } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
+import { OwnerButton } from "../app/owner.tsx";
 import { DockHead } from "../app/DockHead.tsx";
 import { useStore } from "../app/store.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
-import { Button, Placeholder } from "../controls/index.ts";
+import { Placeholder } from "../controls/index.ts";
 import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, historyDiff, listed, nodeName, percentText, pickOf, places, startedText } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
@@ -31,19 +32,19 @@ export function TestsDock() {
     <section class="dock" aria-label="Tests">
       <DockHead title={summary?.title ? `Tests: ${visible(summary.title)}` : "Tests"} hide="Hide tests">
         <div class="debug-steps" role="toolbar" aria-label="Tests">
-          <Button small label={node ? `Run ${nodeName(node)} again` : "Run again"} disabledReason={ran ? undefined : "No tests have run"} onClick={() => void app.tests.rerun(node && [pickOf(node)])}>
+          <OwnerButton small label={node ? `Run ${nodeName(node)} again` : "Run again"} disabledReason={ran ? undefined : "No tests have run"} onClick={() => void app.tests.rerun(node && [pickOf(node)])}>
             {node ? "Rerun this" : "Rerun"}
-          </Button>
-          <Button small disabledReason={failed ? undefined : "No test failed"} onClick={() => void app.tests.rerunFailed()}>
+          </OwnerButton>
+          <OwnerButton small disabledReason={failed ? undefined : "No test failed"} onClick={() => void app.tests.rerunFailed()}>
             Rerun failed
-          </Button>
-          <Button small variant="danger" disabledReason={running ? undefined : "No tests are running"} onClick={() => void app.tests.stop()}>
+          </OwnerButton>
+          <OwnerButton small variant="danger" disabledReason={running ? undefined : "No tests are running"} onClick={() => void app.tests.stop()}>
             Stop
-          </Button>
-          <Button small pressed={historyShown} onClick={() => void app.tests.showHistory(!historyShown)}>
+          </OwnerButton>
+          <OwnerButton small pressed={historyShown} onClick={() => void app.tests.showHistory(!historyShown)}>
             History
-          </Button>
-          <label class="tests-passed">
+          </OwnerButton>
+          <label class="tests-passed" title={app.whyReadOnly}>
             <input type="checkbox" checked={rerunOnSave} disabled={!!app.whyReadOnly} onChange={(e) => app.tests.setRerunOnSave(e.currentTarget.checked)} /> Rerun on save
           </label>
           <label class="tests-passed">
