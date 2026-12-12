@@ -196,6 +196,29 @@ One product:
   Review. A worktree row's Show git history is Git log.
 - The merge card offers Remove worktree... whenever the branch is merged.
 - Roles read Owner and Watch throughout: Make Owner, Make Watch.
+- The editor's occurrence keys are Alt+G, Alt+Shift+G and
+  Ctrl+Alt+Shift+G, so Alt+J and Alt+Shift+J reach the next waiting
+  session and the next session from a file too.
+- Settings has a This project page: the model for new sessions, Ask before
+  a session starts a helper, Format on save and Rerun on save. The host
+  keeps Rerun on save for each project. Check this computer is in Help and
+  logs.
+- The phone pins a session from its screen, and Show diff beside a file a
+  session edited opens Review on that file.
+- Queue prompt... is in the session menu and Search.
+- A Watch device reads no scratch files, on the host as in the window.
+- A control ends in ... only when a confirmation or more input follows.
+  The project menu's Open folder... and Search's All projects are
+  Projects.
+- Host messages show as sentences.
+- Labels and messages say folder where they said checkout. The Working
+  tree vs tab is Uncommitted changes vs.
+- Delete is for what Flockdeck stores (templates, bookmarks, roles, run
+  configurations); Remove is for worktrees, desktops and API keys.
+- The phone says the desktop, and its More has Open the desktop layout.
+  Its Start offers New and Earlier.
+- A file's tab, the editor, the file tree and a row of Changes offer the
+  same file items.
 
 ## v1.0.13 (12 December 2026)
 
