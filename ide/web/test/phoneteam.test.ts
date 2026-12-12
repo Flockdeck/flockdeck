@@ -62,3 +62,48 @@ test("a push tap with nothing waiting opens the helper that just finished on its
   await until(() => view.root.querySelector("h1")?.textContent === "fix-flag on its branch");
   await until(() => (view.root.textContent ?? "").includes("Merge into main"));
 });
+
+test("on the phone a helper in a worktree set opens each repository's branch and merge on its own", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead", { state: "working" });
+  const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "finished" });
+  host.team = { helpers: [helper(login.id, lead.id, { name: "login", finished: true, worktrees: ["/o-login/api", "/o-login/web"] })], pending: [] };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+  await until(() => text().includes("Team: 1 helper, 1 finished"));
+  await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.textContent!.startsWith("Team:"))!.click());
+  await until(() => text().includes("login"));
+  await settled(() => [...view.root.querySelectorAll<HTMLElement>(".phone-row")].find((r) => r.textContent!.includes("login"))!.click());
+  const labels = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
+  assert.ok(!labels.includes("Branch and merge"), "the set's folder is no branch");
+  await settled(() => button(view.root, "Branch and merge web").click());
+  await until(() => text().includes("Merge into main"));
+  assert.ok(host.calls.some((c) => (c.params as { checkout?: string })?.checkout === "/o-login/web"), "the merge card is web's worktree's");
+});
+
+test("on the phone a set's session row opens its first worktree's branch, with the way to the others and Review of the one shown", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead", { state: "working" });
+  const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "idle" });
+  host.team = { helpers: [helper(login.id, lead.id, { name: "login", worktrees: ["/o-login/api", "/o-login/web"] })], pending: [] };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+  await until(() => text().includes("Team: 1 helper"));
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="What login did on its branch"]')!.click());
+  await until(() => text().includes("Branch of web"));
+  assert.ok(host.calls.some((c) => (c.params as { checkout?: string })?.checkout === "/o-login/api"), "the first worktree is shown");
+  await settled(() => button(view.root, "Branch of web").click());
+  await until(() => text().includes("Branch of api"));
+  await settled(() => button(view.root, "Review").click());
+  await until(() => app.state.checkout === "/o-login/web");
+});

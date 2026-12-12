@@ -68,7 +68,7 @@ func TestACheckoutCanBeARepositoryInTheProjectOrItsWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same := func(a, b string) bool { return sameDir(a, b) }
+	same := func(a, b string) bool { return SameDir(a, b) }
 	for _, c := range []proto.CheckoutParams{
 		{ProjectID: x.ID, Repo: "api"},
 		{ProjectID: x.ID, Repo: "api", Checkout: tree},
@@ -148,7 +148,7 @@ func TestAWorktreeIsFoundInAProjectOpenedThroughALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := p.Checkout(proto.CheckoutParams{ProjectID: x.ID, Checkout: tree})
-	if err != nil || !sameDir(got, tree) {
+	if err != nil || !SameDir(got, tree) {
 		t.Fatalf("Checkout(%q) in a project opened at %q = %q, %v", tree, x.Root, got, err)
 	}
 }

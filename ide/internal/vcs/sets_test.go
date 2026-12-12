@@ -1,0 +1,111 @@
+package vcs
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// A set is one branch in each repository named, laid out beside the project
+// folder as the repositories are laid out in it, and each of its worktrees is
+// listed with its own repository's.
+func TestAWorktreeSetHasTheBranchInEachRepository(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	set, err := NewWorktreeSet(ctx, root, []string{"api", "libs/shared"}, "login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := root + "-login"; set != want {
+		t.Fatalf("the set is at %q, want %q", set, want)
+	}
+	if got := files.SetMembers(root, set); !slices.Equal(got, []string{"api", "libs/shared"}) {
+		t.Fatalf("the set holds %q", got)
+	}
+	for _, r := range []string{"api", "libs/shared"} {
+		trees, err := Worktrees(ctx, filepath.Join(root, filepath.FromSlash(r)), nil)
+		if err != nil || len(trees) != 2 || !files.SameDir(trees[1].Path, filepath.Join(set, filepath.FromSlash(r))) || trees[1].Branch != "login" {
+			t.Fatalf("%s's worktrees: %+v, %v", r, trees, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(set, "web")); err == nil {
+		t.Fatal("web, not named, has a worktree in the set")
+	}
+}
+
+// A name taken in one repository refuses the set before anything is made, and
+// a worktree git refuses takes the ones made before it away with their
+// branches.
+func TestAWorktreeSetThatFailsLeavesNothing(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	git(t, filepath.Join(root, "web"), "branch", "login")
+	if _, err := NewWorktreeSet(ctx, root, []string{"api", "web"}, "login"); err == nil {
+		t.Fatal("a branch name web has was taken")
+	} else if e, ok := err.(*proto.Error); !ok || e.Message != "web: a branch with this name already exists" {
+		t.Fatalf("the error does not name the repository: %v", err)
+	}
+	if _, err := os.Stat(root + "-login"); err == nil {
+		t.Fatal("a refused set left its folder")
+	}
+
+	// git cannot keep a worktree in web, whose .git/worktrees is a file:
+	// api's worktree, made first, goes again.
+	if err := os.WriteFile(filepath.Join(root, "web", ".git", "worktrees"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewWorktreeSet(ctx, root, []string{"api", "web"}, "fix"); err == nil {
+		t.Fatal("web's worktree was made where git keeps none")
+	}
+	if _, err := os.Stat(root + "-fix"); err == nil {
+		t.Fatal("the set's folder was left")
+	}
+	if out := gittest.Run(t, filepath.Join(root, "api"), "branch", "--list", "fix"); out != "" {
+		t.Fatalf("api's branch was left: %q", out)
+	}
+	for _, repos := range [][]string{{"api"}, {"api", "API"}, {"api", "notes.md"}} {
+		if _, err := NewWorktreeSet(ctx, root, repos, "other"); err == nil {
+			t.Errorf("a set of %q was made", repos)
+		}
+	}
+}
+
+// Removing a set's worktrees one by one takes its folder with the last, and
+// leaves a worktree that is in no set where it was.
+func TestTheLastWorktreeOfASetTakesItsFolder(t *testing.T) {
+	root, c := multiRepoServer(t)
+	set, err := NewWorktreeSet(ctx, root, []string{"api", "libs/shared"}, "login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove := func(repo, path string) {
+		t.Helper()
+		p := proto.WorktreeRemoveParams{RepoParams: proto.RepoParams{ProjectID: "p", Repo: repo}, Path: path}
+		if e := c.Call("vcs.worktrees.remove", p, nil); e != nil {
+			t.Fatal(e)
+		}
+	}
+	remove("libs/shared", filepath.Join(set, "libs", "shared"))
+	if _, err := os.Stat(filepath.Join(set, "libs")); err == nil {
+		t.Fatal("the folder libs/shared was in is left empty")
+	}
+	if _, err := os.Stat(set); err != nil {
+		t.Fatal("the set went with a worktree still in it")
+	}
+	remove("api", filepath.Join(set, "api"))
+	if _, err := os.Stat(set); err == nil {
+		t.Fatal("the set's folder is left empty")
+	}
+
+	beside, err := NewWorktree(ctx, filepath.Join(root, "web"), "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove("web", beside)
+	if _, err := os.Stat(root); err != nil {
+		t.Fatal("the project folder went")
+	}
+}

@@ -277,6 +277,29 @@ func TestAFolderOfRepositoriesIsReadRepositoryByRepository(t *testing.T) {
 	}
 }
 
+// A worktree set, whose checkouts are linked worktrees rather than
+// repositories, is read worktree by worktree like a folder of repositories.
+func TestAWorktreeSetIsReadWorktreeByWorktree(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	set := root + "-login"
+	for _, rel := range []string{"api", "libs/shared"} {
+		gittest.Run(t, filepath.Join(root, filepath.FromSlash(rel)), "worktree", "add", "-q", "-b", "login", filepath.Join(set, filepath.FromSlash(rel)))
+		if err := os.WriteFile(filepath.Join(set, filepath.FromSlash(rel), "README.md"), []byte("edited\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Checkouts{}.Modified(set, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys, want := slices.Sorted(maps.Keys(got)), []string{"api/README.md", "libs/shared/README.md"}; !slices.Equal(keys, want) {
+		t.Errorf("modified %q, want %q", keys, want)
+	}
+	if repos := (Checkouts{}).Repos(set); !slices.Equal(repos, []string{"api", "libs/shared"}) {
+		t.Errorf("Repos = %q", repos)
+	}
+}
+
 // A sweep of a folder of repositories asks each repository for its status
 // and nothing more. git was also asked for the folder's own prefix at every
 // sweep, which failed every time, as the folder is in no repository.

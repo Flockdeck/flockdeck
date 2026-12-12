@@ -77,11 +77,11 @@ func byCheckout[V any](dir string, rels []string, read func(dir string, rels []s
 }
 
 // folderRepos is nil when dir is in a repository, and otherwise the paths of
-// the repositories of the project folder dir, or git's error when it holds
-// none. A repository's prefix is kept, so a sweep of one asks git nothing
-// more. A folder of repositories has none to keep, and is looked through
-// without git, which used to be asked for its prefix, and fail, at every
-// sweep.
+// the repositories of the project folder dir, or of the worktrees of the
+// worktree set dir, or git's error when it holds none. A repository's prefix
+// is kept, so a sweep of one asks git nothing more. A folder of repositories
+// has none to keep, and is looked through without git, which used to be
+// asked for its prefix, and fail, at every sweep.
 func folderRepos(dir string) ([]string, error) {
 	if _, ok := prefixes.Load(dir); ok {
 		return nil, nil
@@ -93,6 +93,10 @@ func folderRepos(dir string) ([]string, error) {
 		}
 	}
 	if len(paths) > 0 {
+		return paths, nil
+	}
+	// A worktree set holds linked worktrees in place of repositories.
+	if paths = files.LinkedWorktrees(dir); len(paths) > 0 {
 		return paths, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

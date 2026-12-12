@@ -22,6 +22,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -960,5 +961,41 @@ func TestAMissingClaudeSaysToInstallAndRestart(t *testing.T) {
 	var e *proto.Error
 	if !errors.As(err, &e) || e.Code != proto.CodeClaude || !strings.Contains(e.Message, "Install it, then restart Flockdeck.") {
 		t.Fatalf("program() = %v", err)
+	}
+}
+
+// Repos with a new branch starts the session in a worktree set of the project
+// folder, and the session counts as running in each of the set's worktrees,
+// which keeps them from removal; a session in the project folder does not
+// keep a worktree made inside it.
+func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
+	f := newFixture(t)
+	root := gittest.MultiRepo(t)
+	f.o.Projects = oneProject{root}
+	beside, err := vcs.NewWorktree(context.Background(), filepath.Join(root, "web"), "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, proto.SessionStartParams{Name: "in the folder"})
+	if f.RunningIn(beside) {
+		t.Error("a session in the project folder keeps a worktree inside it")
+	}
+
+	s := f.start(t, proto.SessionStartParams{NewBranch: "login", Repos: []string{"api", "web"}})
+	if s.Checkout != root+"-login" || f.terms.started[1].spec.Dir != s.Checkout {
+		t.Fatalf("started in %q", s.Checkout)
+	}
+	for _, r := range []string{"api", "web"} {
+		if !f.RunningIn(filepath.Join(s.Checkout, r)) {
+			t.Errorf("not running in its worktree of %s", r)
+		}
+	}
+	for _, p := range []proto.SessionStartParams{
+		{Repos: []string{"api", "web"}},
+		{NewBranch: "other", Repos: []string{"api", "web"}, CheckoutParams: proto.CheckoutParams{Repo: "api"}},
+	} {
+		if _, err := f.Start(context.Background(), p); apitest.CodeOf(err) != proto.CodeInvalid {
+			t.Errorf("%+v: %v", p, err)
+		}
 	}
 }

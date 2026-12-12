@@ -9,7 +9,7 @@ import { clashText, sessionClashes } from "../../trees/forecast.ts";
 import { useTeam } from "../../team/state.ts";
 import { teamText } from "../team/model.ts";
 
-export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string) => void; onStart: () => void; onTeam: () => void }) {
+export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[]) => void; onStart: () => void; onTeam: () => void }) {
   const app = useApp();
   const { sessions, projects = [], usage, requests } = useAppPick("sessions", "projects", "usage", "requests", "conn");
   const [only, setOnly] = useState<string>();
@@ -65,7 +65,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
                 </span>
                 <span aria-hidden="true">›</span>
               </button>
-              <button type="button" class="phone-row-side" aria-label={`What ${s.name} did on its branch`} onClick={() => p.onBranch(s.id)}>
+              <button type="button" class="phone-row-side" aria-label={`What ${s.name} did on its branch`} onClick={() => p.onBranch(s.id, helpers.find((h) => h.sessionId === s.id)?.worktrees)}>
                 Branch
               </button>
             </div>
