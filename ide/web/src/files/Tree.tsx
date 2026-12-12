@@ -6,8 +6,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
 import { Button, TreeNote, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
-import { fileHistoryItems } from "../gitlog/model.ts";
-import { compareWithClipboard } from "../compare/model.ts";
+import { fileItems } from "./fileMenu.ts";
 import { ignore } from "./ignore.ts";
 import { applyFilePatch } from "../changes/patch.ts";
 import { useApp } from "../app/ctx.ts";
@@ -411,7 +410,6 @@ export function FileTree() {
     ...(picked && picked.dir === dir && picked.path !== path
       ? [{ label: `Compare with ${visible(baseOf(picked.path))}`, run: () => app.open({ kind: dir ? "compareFolders" : "compareFiles", checkout, path: picked.path, with: path }) }]
       : []),
-    ...(!dir ? [{ label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), checkout, path)) }] : []),
   ]);
   // Find in files, reading only the folder's files.
   const findInFolder = (dir: string): MenuItem[] => {
@@ -446,7 +444,7 @@ export function FileTree() {
             // What a drag does, for a touch screen, where rows are not dragged.
             { label: "Move to...", run: () => askMoveTo(path), disabled },
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
-            copyItem("Copy path", path, (t) => app.say(t)),
+            ...(entry.kind === "dir" ? [copyItem("Copy path", path, (t) => app.say(t))] : []),
             { label: "Add to .gitignore", disabled, run: () => void app.attempt(() => ignore(app, { projectId: project!.id, checkout }, path, entry.kind === "dir")) },
             ...(entry.kind === "file" && /\.(patch|diff)$/i.test(path)
               ? [{ label: "Apply patch...", disabled, run: () => void app.attempt(() => applyFilePatch(app, { projectId: project!.id, checkout }, path)) }]
@@ -455,7 +453,7 @@ export function FileTree() {
         : []),
       ...(entry ? compareItems(path, entry.kind === "dir") : []),
       ...(entry && entry.kind !== "dir"
-        ? fileHistoryItems((t) => app.open(t), checkout, path)
+        ? fileItems(app, checkout, path, { inFiles: true })
         : [
             ...findInFolder(dir),
             { label: "Show history for this folder", run: () => app.open({ kind: "folderHistory", path: dir, checkout }) },
