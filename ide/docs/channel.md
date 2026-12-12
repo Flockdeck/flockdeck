@@ -316,7 +316,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `sessions.transcript` | Owner | A conversation as Markdown on a stream, with a file name: what you and Claude said, and the tools Claude used; at most 8 MB |
 | `sessions.search` | Owner | Searches what was said in the project's 200 newest conversations, case aside; up to 50 matches, newest first, 3 lines each |
 | `sessions.rename` | Owner | |
-| `sessions.queue` | Owner | The host types the prompt, as a paste and Enter, once Claude waits at its prompt; empty text takes it away; kept across restarts |
+| `sessions.queue` | Owner | The host types the prompt, as a paste and Enter, once Claude waits at its prompt; empty text takes it away; kept across restarts, and dropped if the session starts another conversation |
 | `sessions.pin` | Owner | Pinned sessions are listed first, on every device; kept across restarts |
 | `sessions.restart` | Owner | |
 | `sessions.end` | Owner | |

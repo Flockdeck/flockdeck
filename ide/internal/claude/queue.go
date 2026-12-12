@@ -39,7 +39,9 @@ func queueable(text string) string {
 }
 
 // Queue keeps text to type into the session once Claude waits at its prompt,
-// in place of any queued before. Empty text takes the queued prompt away.
+// in place of any queued before. Empty text takes the queued prompt away. The
+// prompt is for the conversation the session holds now: it goes if the
+// session starts another, by /clear or a restart that could not resume it.
 func (m *Manager) Queue(id, text string) (proto.Session, error) {
 	text = queueable(text)
 	if len(text) > maxQueued || !utf8.ValidString(text) {
@@ -52,7 +54,7 @@ func (m *Manager) Queue(id, text string) (proto.Session, error) {
 		return proto.Session{}, err
 	}
 	if s.Queued != text {
-		s.Queued = text
+		s.Queued, s.queuedIn = text, s.ConversationID
 		m.save()
 		m.changed(s)
 	}

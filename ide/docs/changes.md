@@ -24,7 +24,8 @@ Sessions:
 - Queue prompt, in a session tab's header, writes the next instruction while
   Claude works. The host types it into the session once Claude waits at its
   prompt, so it is sent with no window open, and keeps it across restarts.
-  A question or permission prompt is never answered with it. The queued
+  A question or permission prompt is never answered with it, and it is
+  dropped if the session starts another conversation, by /clear say. The queued
   prompt shows under the header with Clear, and on the phone, Queue next
   to Send does the same while Claude works.
 - Search conversations, in Sessions' Earlier list and the phone's Resume,

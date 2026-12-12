@@ -112,3 +112,23 @@ func TestAQueuedPromptIsKeptAndHasALimit(t *testing.T) {
 		t.Errorf("after a restart %+v", got)
 	}
 }
+
+// A prompt queued in one conversation is not typed into another: /clear, or a
+// restart that could not resume it, starts a new one, and the prompt goes.
+func TestAQueuedPromptIsNotTypedIntoAnotherConversation(t *testing.T) {
+	f := newFixture(t)
+	f.typeAfter = 10 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	term := f.terms.started[0]
+	launch := f.get(t, s.ID).LaunchID
+	f.Apply(s.ID, launch, Event{Name: "SessionStart"})
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "fix the build"})
+	if _, err := f.Queue(s.ID, "now run the tests"); err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(s.ID, launch, Event{Name: "SessionStart", Source: "clear", SessionID: "6f1c2a4e-0b7d-4c3e-9a51-2d8e7f6a1b90"})
+	nothingTyped(t, term, 100*time.Millisecond)
+	if got := f.get(t, s.ID).Queued; got != "" {
+		t.Errorf("still queued %q in the new conversation", got)
+	}
+}
