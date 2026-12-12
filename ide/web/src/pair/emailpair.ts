@@ -6,7 +6,7 @@ import { carry, troubleOf, type Remote } from "../net/remote/connect.ts";
 import { RelayError } from "../net/remote/relay.ts";
 import type { Channel } from "../net/remote/secure.ts";
 import { cleanName, toBase64url } from "../net/remote/text.ts";
-import { hostId, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
+import { hostId, StorageUnavailable, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
 import { relayTroubleText } from "./pairing.ts";
 
 /** What the page says once a link has been asked for. */
@@ -19,7 +19,7 @@ const offline = relayTroubleText("unreachable", "try again")!;
 
 /** What a refused request or link says, from the relay's close code. */
 export function emailRelayText(e: unknown): string {
-  if (e instanceof UnsupportedBrowser) return e.message;
+  if (e instanceof UnsupportedBrowser || e instanceof StorageUnavailable) return e.message;
   if (e instanceof RelayError) {
     if (e.code === 4004) return emailLinkGone;
     // The relay refuses an address it will not mail with a policy close.

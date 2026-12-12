@@ -42,6 +42,13 @@ export interface Machine extends Identity {
 
 export class UnsupportedBrowser extends Error {}
 
+/** The browser keeps its storage from this page, as some private windows do. */
+export class StorageUnavailable extends Error {
+  constructor() {
+    super("Could not open browser storage. Pair from a normal window, not a private one.");
+  }
+}
+
 export interface Vault {
   machines(): Promise<Machine[]>;
   pending(): Promise<Machine[]>;
@@ -126,10 +133,12 @@ const stores: Store[] = ["machines", "pending", "keys"];
 
 export function indexedKeyValue(name = "flockdeck-remote"): KeyValue {
   const opened = new Promise<IDBDatabase>((resolve, reject) => {
+    // Missing altogether in some browsers' private windows, and refused in others.
+    if (typeof indexedDB === "undefined") return reject(new StorageUnavailable());
     const r = indexedDB.open(name, 1);
     r.onupgradeneeded = () => stores.forEach((s) => r.result.createObjectStore(s));
     r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    r.onerror = () => reject(new StorageUnavailable());
   });
   // Resolves when the transaction has committed, not when the request has.
   const run = async <T>(store: Store, mode: IDBTransactionMode, act: (s: IDBObjectStore) => () => T): Promise<T> => {

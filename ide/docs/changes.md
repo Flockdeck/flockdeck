@@ -110,6 +110,10 @@ Remote:
   than the relay when it cannot reach it.
 - A page open from before an update says to reload when a view it has
   not opened yet cannot load, instead of offering Try again.
+- The remote page's own start says so when it cannot load, with Reload
+  after an update or Try again otherwise, instead of staying blank.
+- With browser storage closed to the remote page, Email me a link no
+  longer adds a connection error under the storage message.
 
 Phone:
 

@@ -16,6 +16,7 @@ import { Adaptive } from "./phone/app/Adaptive.tsx";
 import { createClient, type Connect } from "./net/client.ts";
 import { retryOnReturn } from "./net/wake.ts";
 import { takeToken, webSocketConnect } from "./net/socket.ts";
+import { bootRemote } from "./pair/boot.ts";
 
 async function connection(): Promise<Connect> {
   // The dev server can run the window against a host held in memory.
@@ -32,7 +33,8 @@ const relay: string | undefined = import.meta.env.VITE_RELAY;
 const query = new URLSearchParams(location.search);
 const preview = import.meta.env.DEV ? query.get("pair") : null;
 if (relay) {
-  void import("./pair/start.tsx").then((m) => m.startRemote(relay, document.getElementById("app")!));
+  const root = document.getElementById("app")!;
+  void bootRemote(root, () => import("./pair/start.tsx").then((m) => m.startRemote(relay, root)));
 } else if (preview) {
   void import("./pair/preview.tsx").then((m) => m.previewPairing(preview, document.getElementById("app")!));
 } else void connection().then((connect) => {
