@@ -12,7 +12,7 @@ import { SafetyCode } from "./Code.tsx";
 import { QRCode } from "./QRCode.tsx";
 import { compareThenOwner, grantReady, deviceName, timeLeft } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
-import { copy } from "../app/bits.tsx";
+import { copy, Loading } from "../app/bits.tsx";
 
 export type GrantAsk = { kind: "owner" | "verify"; device: Device } | { kind: "link" };
 
@@ -153,7 +153,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
       {device && (
         <>
           <p>That device must show this safety code:</p>
-          {target ? <SafetyCode code={target.code} /> : <p class="muted">Loading...</p>}
+          {target ? <SafetyCode code={target.code} /> : <Loading text="Loading..." />}
           <Checkbox
             label="The codes match"
             checked={ticked}

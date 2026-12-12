@@ -40,6 +40,8 @@ export function OperationCard({ op, branch, base, progress }: { op: Operation; b
         text: `${where ? where + " " : ""}Its changes are left out, and the ${what} goes on with the next commit.`,
         action: "Skip commit",
         busy: "Skipping...",
+        // Its changes are dropped, as a revert's are.
+        danger: true,
         run: () => operate(app, base.checkout, () => app.transport.call("vcs.skip", base), `The ${what} is done.`),
       },
     });

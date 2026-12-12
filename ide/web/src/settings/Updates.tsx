@@ -1,8 +1,9 @@
 // Updates, restart and quit. Nothing installs by
 // itself, and nothing is applied without a verified signature.
+import { Loading } from "../app/bits.tsx";
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.ts";
+import { Banner, Button, Dialog, Switch } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Row } from "./Row.tsx";
 import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine } from "./model.ts";
@@ -32,7 +33,7 @@ export function Updates() {
     return app.transport.on("host.update", setStatus);
   }, [conn.status]);
 
-  if (!status) return <Placeholder>Loading...</Placeholder>;
+  if (!status) return <Loading text="Loading..." />;
   // Counted from the live list, so the dialog says what is busy as it is now.
   const live = busyCounts(sessions ?? []);
   const busy = status.phase !== "idle";

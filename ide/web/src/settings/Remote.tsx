@@ -1,10 +1,11 @@
 // Remote access and the account. The host shows status, and asks the relay for
 // the account, its desktops and join codes. Billing opens from a link the host
 // asks the relay for, in the system browser at this computer.
+import { Loading } from "../app/bits.tsx";
 import { useEffect, useState } from "preact/hooks";
 import { pollWhileShown } from "../app/reads.ts";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Input, Placeholder, Switch, ErrorText } from "../controls/index.ts";
+import { Banner, Button, Input, Switch, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
@@ -87,7 +88,7 @@ export function Remote() {
         <Button onClick={load}>Retry</Button>
       </>
     ) : (
-      <Placeholder>Loading...</Placeholder>
+      <Loading text="Loading..." />
     );
   }
   const readOnly = app.readOnly || busy;

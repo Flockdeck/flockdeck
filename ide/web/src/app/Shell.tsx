@@ -1,7 +1,7 @@
 // The window: toolbar, stripe, the dock areas around the editor groups, the
 // floating panes and status bar.
 import { useEffect, useState } from "preact/hooks";
-import { Announce, Button, Chip, Logo, Placeholder } from "../controls/index.ts";
+import { Announce, Button, Chip, Logo } from "../controls/index.ts";
 import { escapesToEditor, focusEditor } from "./dockfocus.ts";
 import { perform } from "./perform.ts";
 import { useDesktopApp } from "./desktopBridge.ts";
@@ -189,7 +189,7 @@ export function Shell() {
             {!none && <DockArea area="left" />}
             {!projects ? (
               <main class="groups">
-                <Placeholder>Loading...</Placeholder>
+                <Loading text="Loading..." />
               </main>
             ) : none && !hostTab && !signingIn ? (
               <main class="groups">

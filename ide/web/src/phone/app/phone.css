@@ -10,7 +10,7 @@
   --phone-tab-height: 54px;
   display: flex;
   flex-direction: column;
-  font-size: 14px;
+  font-size: var(--fs-section);
   line-height: 20px;
   /* Added to the home screen, the page runs under the status bar and beside
      the notch (viewport-fit=cover). The tab bar keeps the bottom inset. */
@@ -21,7 +21,7 @@
   justify-content: flex-end;
   padding: var(--s-6) var(--s-24);
   color: var(--mu);
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 .phone-status.is-offline {
   color: var(--bad);
@@ -36,7 +36,7 @@
 }
 .phone-head h1 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-section);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -65,7 +65,7 @@
 }
 .phone-page h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fs-title);
 }
 .phone-page p {
   margin: 0;
@@ -84,14 +84,14 @@
   border-top: 2px solid transparent;
   background: none;
   color: var(--mu);
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 /* Sessions says how many wait for an answer, whichever tab is shown. */
 .phone-tab-count {
   display: block;
   color: var(--y);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--fs-min);
+  font-weight: var(--fw-strong);
   line-height: 14px;
 }
 /* While the screen keyboard is up, what is typed gets the room. */
@@ -123,7 +123,7 @@
 .phone-tabs button[aria-current] {
   border-top-color: var(--bl);
   color: var(--tx);
-  font-weight: 700;
+  font-weight: var(--fw-strong);
 }
 .phone .btn,
 .phone .seg button {
@@ -140,7 +140,7 @@
 .phone .input,
 .phone select,
 .phone textarea {
-  font-size: 16px;
+  font-size: var(--fs-title);
   min-height: var(--target-phone);
 }
 /* Every phone confirmation is a bottom sheet. */
@@ -158,8 +158,8 @@
 /* Field labels are body text on a phone, not the desktop's small headings. */
 .phone .field-label {
   color: var(--mu);
-  font-size: 14px;
-  font-weight: 400;
+  font-size: var(--fs-section);
+  font-weight: var(--fw-normal);
 }
 /* A link beside its explanation, still 44 px to the finger. */
 .phone-link-line {
@@ -178,13 +178,13 @@
   margin: 0;
   padding: var(--s-12) var(--s-12) var(--s-4);
   color: var(--mu);
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
 .phone .phone-lost {
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding-inline: 28px;
+  padding-inline: var(--s-28);
   background: var(--ed);
   text-align: center;
 }

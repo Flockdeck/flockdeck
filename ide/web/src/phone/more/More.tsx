@@ -8,7 +8,7 @@ import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from
 import { deviceName } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
 import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
-import { StateDot } from "../../app/bits.tsx";
+import { StateDot, Loading } from "../../app/bits.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
 import "./more.css";
 import { day } from "../../app/time.ts";
@@ -36,7 +36,7 @@ export function More(p: { onWhatsNew: () => void }) {
       <h2 class="phone-section">Devices</h2>
       {error && <Banner tone="error" title={error} />}
       <AfterRevoke devs={devs} onRevoke={(d) => ask({ kind: "revoke", device: d })} />
-      {!list && !error && <Placeholder>Loading...</Placeholder>}
+      {!list && !error && <Loading text="Loading..." />}
       {list && devices.length === 0 && <Placeholder>No paired devices</Placeholder>}
       <div>
         {devices.map((d) => (

@@ -24,14 +24,14 @@ textarea {
   color: inherit;
 }
 :focus-visible {
-  outline: 2px solid var(--bl);
-  outline-offset: 1px;
+  outline: var(--ring);
+  outline-offset: var(--ring-offset);
 }
 /* White on blue and selected fills, dark on yellow. */
 .row.is-selected:focus-visible,
 .seg [aria-pressed="true"]:focus-visible,
 .stripe[aria-pressed="true"]:focus-visible {
-  outline-color: #ffffff;
+  outline-color: var(--tx-hi);
 }
 .card-waiting :focus-visible {
   outline-color: var(--on-y);

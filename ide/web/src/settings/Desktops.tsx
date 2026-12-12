@@ -1,7 +1,8 @@
 // The desktops on the relay account, and the join code that adds one.
+import { Loading } from "../app/bits.tsx";
 import { useRef, useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
-import { Button, ErrorText, Placeholder } from "../controls/index.ts";
+import { Button, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
@@ -87,7 +88,7 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
         <Button onClick={() => void desktops.again()}>Retry</Button>
       </>
     );
-  else if (!list) body = <Placeholder>Loading...</Placeholder>;
+  else if (!list) body = <Loading text="Loading..." />;
   else
     body = (
       <>

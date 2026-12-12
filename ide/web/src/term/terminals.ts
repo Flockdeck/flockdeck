@@ -26,11 +26,12 @@ import { copyOrSay, pasteOrSay } from "../app/bits.tsx";
 import { pastable } from "./paste.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
-const decorations = (accent: string): ISearchOptions["decorations"] => ({
-  matchBackground: "#33405f",
-  activeMatchBackground: accent,
-  matchOverviewRuler: accent,
-  activeMatchColorOverviewRuler: "#ffffff",
+// xterm.js draws these itself, so they are the tokens' values, not var().
+const decorations = (token: (name: string) => string): ISearchOptions["decorations"] => ({
+  matchBackground: token("--res"),
+  activeMatchBackground: token("--bl"),
+  matchOverviewRuler: token("--bl"),
+  activeMatchColorOverviewRuler: token("--tx-hi"),
 });
 
 function options({ terminal: t }: Settings, screenReader: boolean) {
@@ -318,7 +319,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       return () => void elsewheres.delete(listener);
     },
     find(query, back) {
-      const found = { decorations: decorations(token("--bl")) };
+      const found = { decorations: decorations(token) };
       if (back) search.findPrevious(query, found);
       else search.findNext(query, found);
     },

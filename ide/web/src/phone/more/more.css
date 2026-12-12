@@ -39,5 +39,5 @@
 }
 .more-settings p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-2);
 }
