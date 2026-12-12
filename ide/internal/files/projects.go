@@ -418,31 +418,50 @@ var errNotARepo = api.Errorf(proto.CodeNotFound, "that is not a repository of th
 // root, as proto.CheckoutParams.Repo does: root itself when repo is empty,
 // else a folder inside root, reached through no link or junction, that holds
 // a .git folder of its own. A linked worktree or a submodule, whose .git is a
-// file, is not one.
+// file, is not one. Its folders are named as they are on disk.
 func RepoDir(root, repo string) (string, error) {
+	dir, _, err := findRepo(root, repo)
+	return dir, err
+}
+
+// CanonicalRepo is repo, a repository of the project folder root as RepoDir
+// takes it, with each folder named as it is on disk: where case is ignored,
+// "API" is the repository api, and every answer and event names it so.
+func CanonicalRepo(root, repo string) (string, error) {
+	_, name, err := findRepo(root, repo)
+	return name, err
+}
+
+// findRepo is RepoDir and CanonicalRepo.
+func findRepo(root, repo string) (dir, name string, err error) {
 	if repo == "" {
-		return root, nil
+		return root, "", nil
 	}
 	if strings.Contains(repo, "\\") || !filepath.IsLocal(filepath.FromSlash(repo)) {
-		return "", errNotARepo
+		return "", "", errNotARepo
 	}
-	dir := root
+	dir = root
+	var names []string
 	for _, part := range strings.Split(repo, "/") {
 		if part == "" || part == "." || part == ".." || isGitName(part) {
-			return "", errNotARepo
+			return "", "", errNotARepo
+		}
+		if fi, err := os.Lstat(filepath.Join(dir, part)); err != nil || fi.Mode().Type() != fs.ModeDir {
+			return "", "", errNotARepo
+		}
+		if part, err = diskName(dir, part); err != nil {
+			return "", "", errNotARepo
 		}
 		dir = filepath.Join(dir, part)
-		if fi, err := os.Lstat(dir); err != nil || fi.Mode().Type() != fs.ModeDir {
-			return "", errNotARepo
-		}
+		names = append(names, part)
 	}
 	if Protected(dir) {
-		return "", errProtected
+		return "", "", errProtected
 	}
 	if fi, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || fi.Mode().Type() != fs.ModeDir {
-		return "", errNotARepo
+		return "", "", errNotARepo
 	}
-	return dir, nil
+	return dir, strings.Join(names, "/"), nil
 }
 
 func sameDir(a, b string) bool {

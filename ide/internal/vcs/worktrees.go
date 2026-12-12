@@ -375,6 +375,11 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		record = func(context.Context, string, string) {}
 	}
 	root := func(p proto.RepoParams) (string, error) { return resolve(p.Checkout()) }
+	// named is p with its repository named as on disk, for what is echoed.
+	named := func(p proto.RepoParams) proto.RepoParams {
+		p.Repo = canonical(resolve, p.Checkout()).Repo
+		return p
+	}
 	changed := func(p proto.RepoParams) { srv.Broadcast("vcs.changed", p.Checkout()) }
 	refs := NewRefWatcher(func(c proto.CheckoutParams) { srv.Broadcast("vcs.changed", c) }, func(projectID string) { srv.Broadcast("vcs.repos", proto.ProjectParams{ProjectID: projectID}) })
 	// A closed project stops being polled and reported.
@@ -403,8 +408,9 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		if top, err := root(proto.RepoParams{ProjectID: p.ProjectID}); err == nil {
 			refs.Track(p.ProjectID, top)
 		}
+		repo := named(p).Repo
 		for i := range trees {
-			trees[i].Repo = p.Repo
+			trees[i].Repo = repo
 		}
 		overlaps, order := Forecast(ctx, dir, trees)
 		return proto.WorktreeList{Worktrees: trees, Overlaps: overlaps, Order: order}, nil
@@ -419,18 +425,19 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		if err != nil {
 			return none, err
 		}
-		changed(p.RepoParams)
+		repo := named(p.RepoParams)
+		changed(repo)
 		if _, err := os.Stat(path); err != nil {
 			return none, gitFailed(err)
 		}
-		return proto.Worktree{Path: filepath.Clean(path), Branch: p.Branch, Repo: p.Repo}, nil
+		return proto.Worktree{Path: filepath.Clean(path), Branch: p.Branch, Repo: repo.Repo}, nil
 	}))
 	srv.Handle("vcs.worktrees.remove", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeRemoveParams) (proto.Empty, error) {
 		dir, err := root(p.RepoParams)
 		if err != nil {
 			return proto.Empty{}, err
 		}
-		defer changed(p.RepoParams)
+		defer changed(named(p.RepoParams))
 		branch, gone, err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch)
 		if err == nil && branch != "" {
 			record(ctx, "delete branch", branch+" at "+gone.Commit+" in "+dir)
@@ -457,7 +464,7 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		if err != nil {
 			return proto.PruneResult{}, gitFailed(err)
 		}
-		changed(p)
+		changed(named(p))
 		return proto.PruneResult{Pruned: n}, nil
 	}))
 	return refs

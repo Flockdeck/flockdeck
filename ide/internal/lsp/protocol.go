@@ -128,17 +128,17 @@ type workspaceFolder struct {
 // workspaceFolders is the server's workspace folders for the checkout at dir:
 // the checkout, or in a project folder that holds repositories rather than
 // being one, each repository, so that a server such as gopls takes each
-// one's module as its own.
+// one's module as its own. A repository is named by its path in the folder,
+// which tells libs/shared from apps/shared.
 func workspaceFolders(dir string) []workspaceFolder {
-	folder := func(dir string) workspaceFolder { return workspaceFolder{URI: toURI(dir), Name: filepath.Base(dir)} }
 	var out []workspaceFolder
 	for _, r := range files.Repos(dir) {
 		if r.Path != "" {
-			out = append(out, folder(filepath.Join(dir, filepath.FromSlash(r.Path))))
+			out = append(out, workspaceFolder{URI: toURI(filepath.Join(dir, filepath.FromSlash(r.Path))), Name: r.Path})
 		}
 	}
 	if len(out) == 0 {
-		return []workspaceFolder{folder(dir)}
+		return []workspaceFolder{{URI: toURI(dir), Name: filepath.Base(dir)}}
 	}
 	return out
 }

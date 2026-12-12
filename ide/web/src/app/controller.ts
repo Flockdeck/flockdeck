@@ -39,7 +39,7 @@ import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
 import { isScratch, ScratchCheckout } from "../scratch/model.ts";
-import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, severalRepos, type GitFile } from "../repos/repos.ts";
+import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, sameCheckout, severalRepos, type GitFile } from "../repos/repos.ts";
 
 /** The panes that were tool windows, which the stripe shows and hides. */
 export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
@@ -318,8 +318,11 @@ export class Controller {
           void this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout: e.checkout ?? "", path }));
         }
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
-        // In a folder of repositories, only those holding the files are read again.
-        if (this.state.checkout === "") this.repoReads.paths(e.paths);
+        // In a folder of repositories, only those holding the files are read
+        // again: by path for the project folder's own files, by folder for
+        // a repository's. A worktree's files are no repository's here.
+        if (sameCheckout(e.checkout ?? "", "", this.project?.root ?? "")) this.repoReads.paths(e.paths);
+        else this.repoReads.checkout({ projectId: e.projectId, checkout: e.checkout });
         if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
         this.forecast.soon();
       }),
@@ -715,6 +718,21 @@ export class Controller {
   /** Where git finds path of checkout, as a file's history and blame ask it; none for a file in no repository. */
   gitFile(checkout: string, path: string): GitFile | undefined {
     return gitFile(this.state.repos, this.project?.root ?? "", checkout, path);
+  }
+
+  /**
+   * Whether git reports a conflict in file path of checkout, as Files and the
+   * editor name it: from the status read of the repository that holds it, its
+   * group's or the one git works on, compared in that repository's own terms.
+   */
+  conflicted(checkout: string, path: string): boolean {
+    const f = this.gitFile(checkout, path);
+    if (!f) return false;
+    const { status, repos, repoStatus } = this.state;
+    const root = this.project?.root ?? "";
+    const repo = !checkout && severalRepos(repos) ? repoOfPath(repos, path) : undefined;
+    const read = [repo && repoStatus[repo.path]?.status, typeof status === "object" ? status : undefined].find((s) => s && sameCheckout(s.checkout.path, f.checkout, root));
+    return !!read && read.changes.some((c) => c.conflict && c.path === f.path);
   }
 
   /** The file of the project that path of checkout is, as Files and the editor name it. */

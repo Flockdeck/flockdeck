@@ -17,12 +17,12 @@ import { paneNames } from "../dock/model.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
   const app = useApp();
+  // A file's conflict mark follows the statuses read.
+  useAppPick("status", "repoStatus", "repos");
   switch (tab.kind) {
     case "file": {
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
-      const status = app.state.status;
-      const conflict = typeof status === "object" && status.changes.some((c) => c.path === tab.path && c.conflict);
-      return { title: visible(baseOf(tab.path)) + (b && isDirty(b) ? " •" : ""), conflict };
+      return { title: visible(baseOf(tab.path)) + (b && isDirty(b) ? " •" : ""), conflict: app.conflicted(tab.checkout, tab.path) };
     }
     case "diff":
       return { title: visible(baseOf(tab.path)) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };

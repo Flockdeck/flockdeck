@@ -12,6 +12,27 @@ import (
 
 type resolver = func(proto.CheckoutParams) (string, error)
 
+// canonical is c with its repository named as resolve finds it on disk: the
+// repository's folder relative to the project folder. Where case is ignored
+// a client may send "API" for api, and what the host echoes names api.
+func canonical(resolve resolver, c proto.CheckoutParams) proto.CheckoutParams {
+	if c.Repo == "" {
+		return c
+	}
+	top, err := resolve(proto.CheckoutParams{ProjectID: c.ProjectID})
+	if err != nil {
+		return c
+	}
+	dir, err := resolve(proto.CheckoutParams{ProjectID: c.ProjectID, Repo: c.Repo})
+	if err != nil {
+		return c
+	}
+	if rel, err := filepath.Rel(top, dir); err == nil && filepath.IsLocal(rel) {
+		c.Repo = filepath.ToSlash(rel)
+	}
+	return c
+}
+
 // Main is the main working tree of the repository that from, the folder p
 // names, belongs to: the checkout its branches merge into. In a project that
 // is one repository, that is the project folder, even when the folder is
@@ -124,7 +145,7 @@ func handle[P, R any](srv *api.Server, resolve resolver, h GitRuns, method strin
 		defer release()
 		if touched != nil {
 			ctx = context.WithoutCancel(ctx)
-			defer srv.Broadcast("vcs.changed", checkout(p))
+			defer srv.Broadcast("vcs.changed", canonical(resolve, checkout(p)))
 			defer GitRun(h, resolve, checkout(p).ProjectID, dir, touched(ctx, dir, p))()
 		}
 		res, err := run(ctx, dir, p)

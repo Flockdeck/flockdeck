@@ -1,6 +1,8 @@
 package vcs
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -287,4 +289,150 @@ func resolveOr(t *testing.T, resolve func(proto.CheckoutParams) (string, error),
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// Where case is ignored, a repository named in another case is answered
+// and reported by its name on disk, as vcs.repos lists it.
+func TestARepositoryNamedInAnotherCaseIsAnsweredByItsOwnName(t *testing.T) {
+	root, c := multiRepoServer(t)
+	if _, err := os.Lstat(filepath.Join(root, "API")); err != nil {
+		t.Skip("this file system tells case apart")
+	}
+	var changed []proto.CheckoutParams
+	c.OnFrame = func(f proto.Frame) {
+		var n proto.Notification
+		var p proto.CheckoutParams
+		if f.Type == proto.FrameControl && json.Unmarshal(f.Payload, &n) == nil && n.Event == "vcs.changed" && json.Unmarshal(n.Data, &p) == nil {
+			changed = append(changed, p)
+		}
+	}
+	var list proto.WorktreeList
+	if e := c.Call("vcs.worktrees.list", proto.RepoParams{ProjectID: "p", Repo: "API"}, &list); e != nil || len(list.Worktrees) != 1 || list.Worktrees[0].Repo != "api" {
+		t.Fatalf("API's worktrees: %+v, %v", list.Worktrees, e)
+	}
+	var tree proto.Worktree
+	if e := c.Call("vcs.worktrees.create", proto.WorktreeCreateParams{RepoParams: proto.RepoParams{ProjectID: "p", Repo: "Libs/Shared"}, Branch: "topic"}, &tree); e != nil || tree.Repo != "libs/shared" {
+		t.Fatalf("the worktree made: %+v, %v", tree, e)
+	}
+	write(t, filepath.Join(root, "web"), "app.ts", "export {}\n")
+	web := proto.CheckoutParams{ProjectID: "p", Repo: "WEB"}
+	if e := c.Call("vcs.commit", proto.CommitParams{PathsParams: proto.PathsParams{CheckoutParams: web, Paths: []string{"app.ts"}}, Message: "app"}, nil); e != nil {
+		t.Fatal(e)
+	}
+	if len(changed) == 0 {
+		t.Fatal("no vcs.changed")
+	}
+	for _, p := range changed {
+		if p.Repo != "libs/shared" && p.Repo != "web" {
+			t.Errorf("vcs.changed named %q", p.Repo)
+		}
+	}
+}
+
+// A branch switched outside the IDE, in a repository of a folder or in a
+// project that is one repository, has vcs.repos sent again, and the list
+// names the new branch without the folder being looked through again.
+func TestRefWatcherReportsABranchSwitch(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	for _, c := range []struct{ root, repo, dir string }{
+		{root, "web", filepath.Join(root, "web")},
+		{filepath.Join(root, "api"), "", filepath.Join(root, "api")},
+	} {
+		var regrouped []string
+		w := NewRefWatcher(func(proto.CheckoutParams) {}, func(id string) { regrouped = append(regrouped, id) })
+		looks := 0
+		w.find = func(root string) []proto.Repo {
+			looks++
+			return files.Repos(root)
+		}
+		w.Track("p", c.root)
+		git(t, c.dir, "switch", "-q", "-c", "other")
+		w.Poll()
+		if !slices.Equal(regrouped, []string{"p"}) {
+			t.Errorf("%s: after a switch, regrouped %v", c.dir, regrouped)
+		}
+		i := slices.IndexFunc(w.Track("p", c.root), func(r proto.Repo) bool { return r.Path == c.repo })
+		if got := w.Track("p", c.root); i < 0 || got[i].Branch != "other" || looks != 1 {
+			t.Errorf("%s: after a switch, %+v with %d looks", c.dir, got, looks)
+		}
+		w.Poll()
+		if len(regrouped) != 1 {
+			t.Errorf("%s: sent again with nothing switched: %v", c.dir, regrouped)
+		}
+	}
+}
+
+// A project folder with no repository is looked through less and less
+// often, up to maxRepoRescan apart, and every repoRescan again once one is
+// found there.
+func TestRefWatcherBacksOffAFolderWithNoRepository(t *testing.T) {
+	root := t.TempDir()
+	clock := time.Now()
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
+	w.now = func() time.Time { return clock }
+	looks := 0
+	w.find = func(root string) []proto.Repo {
+		looks++
+		return files.Repos(root)
+	}
+	w.Track("p", root)
+	// Polled every repoRescan for half an hour: with the wait doubling from
+	// repoRescan to maxRepoRescan, that is far fewer looks than 120.
+	for range 120 {
+		clock = clock.Add(repoRescan)
+		w.Poll()
+	}
+	if most := 1 + 4 + int(30*time.Minute/maxRepoRescan); looks > most {
+		t.Fatalf("looked through %d times in half an hour, want at most %d", looks, most)
+	}
+	git(t, root, "init", "-q", "found")
+	clock = clock.Add(maxRepoRescan)
+	w.Poll()
+	before := looks
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	if looks != before+1 {
+		t.Fatalf("with a repository found, not looked through again after repoRescan: %d, %d", before, looks)
+	}
+}
+
+// A project forgotten while its folder is looked through again is not put
+// back once the look ends, and a project tracked while another is being
+// added does not take the watcher past maxRefProjects.
+func TestRefWatcherKeepsForgottenProjectsAndItsLimit(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	clock := time.Now()
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
+	w.now = func() time.Time { return clock }
+	w.Track("p", root)
+	w.find = func(root string) []proto.Repo {
+		w.Forget("p")
+		return files.Repos(root)
+	}
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	w.mu.Lock()
+	_, back := w.projects["p"]
+	w.mu.Unlock()
+	if back {
+		t.Error("a project forgotten during the look was put back")
+	}
+	w.Forget("p")
+
+	w.find = func(string) []proto.Repo { return nil }
+	for i := range maxRefProjects - 1 {
+		w.Track(fmt.Sprint("full", i), t.TempDir())
+	}
+	w.find = func(string) []proto.Repo {
+		w.find = func(string) []proto.Repo { return nil }
+		w.Track("during", t.TempDir())
+		return nil
+	}
+	w.Track("last", t.TempDir())
+	w.mu.Lock()
+	n := len(w.projects)
+	w.mu.Unlock()
+	if n > maxRefProjects {
+		t.Errorf("%d projects tracked, more than %d", n, maxRefProjects)
+	}
 }
