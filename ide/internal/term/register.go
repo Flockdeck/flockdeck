@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -149,7 +148,9 @@ func shellTitle(asked string) (string, error) {
 		return "", api.Errorf(proto.CodeInvalid, "type a name")
 	case utf8.RuneCountInString(title) > maxTitle:
 		return "", api.Errorf(proto.CodeInvalid, "a name has at most %d characters", maxTitle)
-	case strings.IndexFunc(title, unicode.IsControl) >= 0:
+	// Nothing a screen hides, such as a bidi override, so that one shell's
+	// name cannot pass for another's.
+	case api.Hidden(title, ""):
 		return "", api.Errorf(proto.CodeInvalid, "a name is one line of text")
 	}
 	return title, nil

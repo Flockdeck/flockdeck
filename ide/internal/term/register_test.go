@@ -164,7 +164,9 @@ func TestRenameAShell(t *testing.T) {
 	if len(renamed) != 1 || renamed[0].ID != term.ID || renamed[0].Title != "server" {
 		t.Fatalf("term.renamed events %+v", renamed)
 	}
-	for _, bad := range []string{" ", "a\nb", string(bytes.Repeat([]byte("x"), maxTitle+1))} {
+	// A name is what a screen shows of it: nothing hidden, such as a bidi
+	// override, could make one shell's name pass for another's.
+	for _, bad := range []string{" ", "a\nb", string(bytes.Repeat([]byte("x"), maxTitle+1)), "server\u202etset", "ser\u200bver", "a\u2028b"} {
 		if e := c.Call("term.rename", proto.TermRenameParams{ID: term.ID, Title: bad}, nil); e == nil || e.Code != proto.CodeInvalid {
 			t.Errorf("term.rename %q = %v, want invalid", bad, e)
 		}
