@@ -1575,6 +1575,9 @@ type MergeState struct {
 	// Regions are where in those files the merge conflicts, as far as git
 	// wrote conflict markers: at most MaxConflictRegions of them.
 	Regions []ConflictRegion `json:"regions,omitempty"`
+	// FastForward says Into has not moved since the branch started, so the
+	// branch can go in without a merge commit.
+	FastForward bool `json:"fastForward,omitempty"`
 }
 
 // ReviewFile is one file of a diff the review shows: its name as the diff
@@ -1613,6 +1616,9 @@ type MergeParams struct {
 	CheckoutParams
 	Commit     string `json:"commit"`
 	IntoCommit string `json:"intoCommit"`
+	// FastForward moves Into to Commit without a merge commit, which only a
+	// preview with FastForward allows.
+	FastForward bool `json:"fastForward,omitempty"`
 }
 
 // MergeResult is the merge commit, or the files left to resolve.

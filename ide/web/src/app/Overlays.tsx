@@ -269,7 +269,7 @@ export function Disconnected() {
 const toastTime = 8000;
 
 /** onOpen replaces how a toast's session is opened. */
-export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {}) {
+export function Toast({ onOpen, onReview }: { onOpen?: (sessionId: string) => void; onReview?: (sessionId: string) => void } = {}) {
   const app = useApp();
   const [settings, setSettings] = useState(false);
   const { toast } = useAppPick("toast");
@@ -311,6 +311,11 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
           {toast.sessionId && (
             <Button small onClick={() => (onOpen ? (onOpen(toast.sessionId!), close()) : app.openSession(toast.sessionId!))}>
               Open
+            </Button>
+          )}
+          {toast.review && toast.sessionId && (
+            <Button small onClick={() => ((onReview ?? ((id) => app.reviewSession(id)))(toast.sessionId!), close())}>
+              Review
             </Button>
           )}
           {toast.action && (

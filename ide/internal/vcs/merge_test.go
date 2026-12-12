@@ -27,7 +27,7 @@ func TestMergeTakesOnlyTheCommitsShown(t *testing.T) {
 	}
 	write(t, side, "a.txt", "moved\n")
 	git(t, side, "commit", "-q", "-a", "-m", "more")
-	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err == nil {
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err == nil {
 		t.Fatal("merged after the branch moved")
 	}
 	s, _ = MergePreview(ctx, side, main)
@@ -37,11 +37,11 @@ func TestMergeTakesOnlyTheCommitsShown(t *testing.T) {
 		t.Fatal("not blocked by changes in main")
 	}
 	git(t, main, "commit", "-q", "-m", "main moved")
-	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err == nil {
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err == nil {
 		t.Fatal("merged after main moved")
 	}
 	s, _ = MergePreview(ctx, side, main)
-	res, err := Merge(ctx, side, main, s.Commit, s.IntoCommit)
+	res, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false)
 	if err != nil || res.Commit == "" || len(res.Conflicts) != 0 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -85,7 +85,7 @@ func TestMergeLeavesAConflictToResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Merge(ctx, side, main, s.Commit, s.IntoCommit)
+	res, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false)
 	if err != nil || len(res.Conflicts) != 1 || res.Conflicts[0].Path != "a.txt" {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -109,7 +109,7 @@ func TestAResolvedMergeCanBeCommitted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err != nil {
 		t.Fatal(err)
 	}
 	write(t, main, "a.txt", "both\n")
@@ -168,8 +168,45 @@ func TestMergeIsBlockedByAnIgnoredFileItWouldReplace(t *testing.T) {
 	if !strings.Contains(s.Blocked, ".env") {
 		t.Errorf("not blocked: %q", s.Blocked)
 	}
-	_, _ = Merge(ctx, side, main, s.Commit, s.IntoCommit)
+	_, _ = Merge(ctx, side, main, s.Commit, s.IntoCommit, false)
 	if got := read(t, main, ".env"); got != "the only copy\n" {
 		t.Fatalf("the ignored file is now %q", got)
+	}
+}
+
+// A branch whose base has not moved can go in as a fast-forward, which
+// keeps the history a line: the preview says so, and the merge then moves
+// main to the branch's own commit. Once main has moved, a fast-forward is
+// refused and the merge commit is what is left.
+func TestABranchOnAnUnmovedBaseCanFastForward(t *testing.T) {
+	main, side := branched(t)
+	s, err := MergeSummary(ctx, side, main)
+	if err != nil || !s.FastForward {
+		t.Fatalf("%+v %v", s, err)
+	}
+	res, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, true)
+	if err != nil || res.Commit != s.Commit {
+		t.Fatalf("fast-forward: %+v %v, want main at %s", res, err, s.Commit)
+	}
+
+	write(t, side, "b.txt", "b\n")
+	git(t, side, "add", "b.txt")
+	git(t, side, "commit", "-q", "-m", "more from the side")
+	write(t, main, "c.txt", "c\n")
+	git(t, main, "add", "c.txt")
+	git(t, main, "commit", "-q", "-m", "main moved")
+	s, _ = MergeSummary(ctx, side, main)
+	if s.FastForward {
+		t.Fatal("a fast-forward is offered after main moved")
+	}
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, true); err == nil {
+		t.Fatal("fast-forwarded after main moved")
+	}
+	res, err = Merge(ctx, side, main, s.Commit, s.IntoCommit, false)
+	if err != nil || res.Commit == "" || res.Commit == s.Commit {
+		t.Fatalf("merge commit: %+v %v", res, err)
+	}
+	if parents := strings.Fields(git(t, main, "log", "-1", "--format=%P")); len(parents) != 2 {
+		t.Fatalf("HEAD has parents %v, want a merge commit", parents)
 	}
 }

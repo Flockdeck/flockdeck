@@ -154,7 +154,7 @@ export const fileStatText = (f: FileStat) => (f.binary ? "binary" : `+${f.added}
 
 /** The merge table: exactly what will be merged, and from where. */
 export function mergeFacts(
-  m: { commit: string; subject: string; into: string; intoCommit: string },
+  m: { commit: string; subject: string; into: string; intoCommit: string; fastForward?: boolean },
   from: string,
   checks: ChecksState | undefined,
 ): [string, string][] {
@@ -162,6 +162,12 @@ export function mergeFacts(
     ["Commit", `${shortId(m.commit)} ${visible(m.subject)}`],
     ["Checks", checks ? mergeChecksText(checks, m.commit) : "Not read"],
     ["Into", `${visible(m.into)} at ${shortId(m.intoCommit)}`],
+    [
+      "History",
+      m.fastForward
+        ? `${visible(m.into)} has not moved since the branch started: it can fast-forward to the branch, or take a merge commit`
+        : `${visible(m.into)} has moved on since the branch started: a merge commit joins them`,
+    ],
     ["Confirming from", from],
   ];
 }
@@ -192,3 +198,23 @@ export function stoppedWorking(known: readonly Session[], at: { projectId: strin
     return busy(before) && !busy(s.state) && s.projectId === at.projectId && sameCheckout(s.checkout, at.checkout, root());
   };
 }
+
+/**
+ * The session to ask for changes to a worktree's branch: one running in it,
+ * a helper before the others, or else the last that worked there.
+ */
+export function askTarget(sessions: readonly Session[], projectId: string, checkout: string): Session | undefined {
+  const here = sessions.filter((s) => s.projectId === projectId && s.checkout !== "" && folderKey(s.checkout) === folderKey(checkout));
+  const running = here.filter((s) => s.state !== "exited");
+  return running.find((s) => s.parentId) ?? running[0] ?? here.at(-1);
+}
+
+/** Why changes cannot be asked of s now, if they cannot. */
+export function whyNotAsk(s: { name: string; ended: boolean } | undefined): string | undefined {
+  if (!s) return "No session works in this worktree";
+  if (s.ended) return `${s.name} has ended. Resume it to ask for changes`;
+  return undefined;
+}
+
+/** The prompt queued once text is asked for: after what was queued already, which is kept. */
+export const askText = (queued: string | undefined, text: string) => (queued ? `${queued}\n\n${text.trim()}` : text.trim());

@@ -53,6 +53,32 @@ Editor and changes:
 - Completion fetches an item's documentation when you choose it, from
   language servers that send it on request.
 
+Helpers and worktrees:
+
+- The merge dialog offers Fast-forward next to Merge when the project's
+  branch has not moved since the branch started, which takes the branch's
+  commits in as they are, with no merge commit. Its History line says which
+  of the two the merge can be.
+- After a merge, the merge card offers Remove worktree, which removes the
+  worktree and its merged branch after the usual confirmation. Remove
+  merged, next to Create worktree on the desk and the phone, removes every
+  merged worktree with no uncommitted work and no session running in it,
+  with its branch, in one step, and names any it could not remove.
+- Ask for changes, on a branch's merge card on the desk and the phone,
+  sends what to change to the session working in that worktree, a helper
+  first. It is queued like Queue prompt: Claude gets it at once if it waits
+  at its prompt, or when its turn ends, and a prompt already queued is kept
+  ahead of it.
+- A helper that finishes is told in the window, and by the browser's
+  notification where that is on, even with finished turns left untold. A
+  helper with a worktree of its own gets Review on the notice, which opens
+  its branch's diff and merge card. "When a helper finishes" in
+  Notifications turns this off.
+- Two worktrees newly predicted to conflict are told as soon as the
+  forecast finds it, while the sessions in them can still change course:
+  which branches, in which files, with Worktrees to see the merge order.
+  Each pair is told once.
+
 Desktop app:
 
 - The desktop app has a tray icon (the menu bar on a Mac). It shows the

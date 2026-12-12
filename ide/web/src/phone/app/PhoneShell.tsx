@@ -206,7 +206,13 @@ export function PhoneShell({ fromPush }: PhoneProps) {
         <Dialogs />
       </Opener.Provider>
       <SpawnAsk />
-      <Toast onOpen={openSession} />
+      <Toast
+        onOpen={openSession}
+        onReview={(id) => {
+          const s = sessions?.find((x) => x.id === id);
+          if (s) review(s);
+        }}
+      />
     </Frame>
   );
 }

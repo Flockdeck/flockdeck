@@ -10,10 +10,13 @@ import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../mode
 import { useChecks, useMergeSummary } from "../use.ts";
 import { useOnScreen } from "../../app/onscreen.ts";
 import { ConflictRegions } from "./Regions.tsx";
+import { AskForChanges } from "./AskForChanges.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
+import { useTreesWith } from "../../trees/actions.ts";
+import { folderKey } from "../../repos/repos.ts";
 
 
 export function MergeCard({ checkout }: { checkout: string }) {
@@ -29,6 +32,13 @@ export function MergeCard({ checkout }: { checkout: string }) {
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
   const asked = useRef(false);
+  // The window's worktrees, with no read of its own: only removal is wanted,
+  // which reads the sessions as it asks, so the card is not drawn again for
+  // each session's change.
+  const { act } = useTreesWith(app, projectId, [], setError);
+  // Once merged, the worktree's work is in the project's branch, and the
+  // worktree and its branch are done with.
+  const tree = act?.list.worktrees.find((w) => !w.main && folderKey(w.path) === folderKey(checkout));
 
   // The dialog hands focus back to the Merge button, which a merge disables.
   useEffect(() => {
@@ -46,6 +56,25 @@ export function MergeCard({ checkout }: { checkout: string }) {
   const confirm = () => {
     const shown = merge;
     asked.current = true;
+    const run = (fastForward: boolean) => async () => {
+      let result;
+      try {
+        result = await app.transport.call("vcs.merge", { ...at, commit: shown.commit, intoCommit: shown.intoCommit, ...(fastForward && { fastForward }) });
+      } catch (e) {
+        // A refusal means what was shown is old: the dialog closes, so
+        // that merging is asked again about what is there now.
+        await read();
+        setError((e as Error).message);
+        return;
+      }
+      await read();
+      const conflict = result.conflicts?.[0];
+      if (conflict) {
+        setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
+        app.setCheckout("");
+        open({ kind: "conflict", path: conflict.path, checkout: "" });
+      } else setDone(fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`);
+    };
     app.store.set({
       dialog: {
         kind: "confirm",
@@ -55,25 +84,8 @@ export function MergeCard({ checkout }: { checkout: string }) {
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
         action: "Merge",
         busy: "Merging...",
-        run: async () => {
-          let result;
-          try {
-            result = await app.transport.call("vcs.merge", { ...at, commit: shown.commit, intoCommit: shown.intoCommit });
-          } catch (e) {
-            // A refusal means what was shown is old: the dialog closes, so
-            // that merging is asked again about what is there now.
-            await read();
-            setError((e as Error).message);
-            return;
-          }
-          await read();
-          const conflict = result.conflicts?.[0];
-          if (conflict) {
-            setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
-            app.setCheckout("");
-            open({ kind: "conflict", path: conflict.path, checkout: "" });
-          } else setDone(`Merged as ${shortId(result.commit!)}.`);
-        },
+        run: run(false),
+        ...(shown.fastForward && { other: { action: "Fast-forward", run: run(true) } }),
       },
     });
   };
@@ -99,6 +111,12 @@ export function MergeCard({ checkout }: { checkout: string }) {
           <OwnerButton variant="primary" disabledReason={merge.blocked} onClick={confirm}>
             Merge...
           </OwnerButton>
+          {!done && <AskForChanges checkout={checkout} />}
+          {done && act && tree?.merged && (
+            <OwnerButton disabledReason={act.removeBlocked(tree)} onClick={() => void act.remove(tree)}>
+              Remove worktree...
+            </OwnerButton>
+          )}
         </div>
         {app.state.width === "phone" && <span class="muted">You confirm the exact commit before it merges.</span>}
       </div>

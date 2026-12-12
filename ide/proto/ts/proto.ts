@@ -1160,6 +1160,7 @@ export interface MergeOrder {
 export interface MergeParams extends CheckoutParams {
   commit: string;
   intoCommit: string;
+  fastForward?: boolean;
 }
 
 export interface MergePreviewParams extends CheckoutParams {
@@ -1192,6 +1193,7 @@ export interface MergeState {
   uncommittedHidden?: string;
   conflicts?: string[];
   regions?: ConflictRegion[];
+  fastForward?: boolean;
 }
 
 export interface ModelParams {

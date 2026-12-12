@@ -22,7 +22,7 @@ import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
 import { Debug } from "../debug/debug.ts";
 import { Tests } from "../testing/tests.ts";
-import { Forecast } from "../trees/forecast.ts";
+import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import { Templates } from "../templates/model.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
@@ -59,6 +59,8 @@ export interface Toast {
   waiting?: boolean;
   /** A button on the notice, such as Undo. Pressing it closes the notice. */
   action?: { label: string; run: () => void };
+  /** The session is a helper whose branch is there to review. */
+  review?: boolean;
 }
 
 export type DialogSpec =
@@ -345,7 +347,7 @@ export class Controller {
       }),
       transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#followFiles());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#followFiles(), this.#tellNewClashes());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
@@ -553,16 +555,53 @@ export class Controller {
     if (s.state !== "waiting" && this.state.toast?.sessionId === s.id && this.state.toast.waiting) this.#noticeStillWaiting();
     const { notify } = this.state;
     const waiting = s.state === "waiting" && old?.state !== "waiting";
-    // A turn that ended by itself, only if asked for: most turns end so.
-    const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    // A turn that ended by itself, only if asked for: most turns end so. A
+    // helper's is its work done, which is told unless turned off.
+    const ended = old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    const finished = ended && (s.parentId ? notify.helpers : notify.finished);
     if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const text = waiting ? waitingText(s) : `${s.name} has finished`;
-      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
+      const review = !waiting && this.#ownBranch(s);
+      const text = waiting ? waitingText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
+      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting, ...(review && { review }) } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away && !this.notifier.byApp) this.notifier.show(() => this.showSession(s.id));
     }
     if (mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
+  }
+
+  /**
+   * Tells two worktrees newly predicted to conflict, as the forecast finds
+   * them, while the sessions in them can still change course. The forecast
+   * first read for a project tells nothing: those clashes are not news.
+   */
+  #tellNewClashes(): () => void {
+    let seen: ForecastState = {};
+    return this.forecast.store.subscribe(() => {
+      const now = this.forecast.store.get();
+      const before = seen.projectId === now.projectId ? seen.list : undefined;
+      if (now.list) seen = now;
+      else if (seen.projectId !== now.projectId) seen = {};
+      const clashes = now.list ? newClashes(before, now.list) : [];
+      // A session waiting for an answer is the more urgent notice; the clash
+      // stays on the rows and in the status bar.
+      if (clashes.length === 0 || !this.state.notify.inApp || this.state.toast?.waiting) return;
+      const trees = this.state.width === "phone" ? undefined : { label: "Worktrees", run: () => this.open({ kind: "trees" }) };
+      this.say(newClashText(now.list!, clashes), trees);
+    });
+  }
+
+  /** Whether helper s works in a folder of its own, not its parent's, so its branch is there to review. */
+  #ownBranch(s: Session): boolean {
+    if (!s.parentId) return false;
+    const parent = this.state.sessions?.find((x) => x.id === s.parentId);
+    return !sameCheckout(s.checkout, parent?.checkout ?? "", this.project?.root ?? "");
+  }
+
+  /** Review of the branch session id works on, in the session's project and folder. */
+  reviewSession(id: string): void {
+    const s = this.state.sessions?.find((x) => x.id === id);
+    if (s) this.toSessionFolder(s, () => this.showReview(s.checkout));
   }
 
   /**

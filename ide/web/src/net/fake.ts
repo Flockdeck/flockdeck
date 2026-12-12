@@ -1400,7 +1400,8 @@ export class FakeHost {
           this.merging = "Merge branch '" + this.merge.branch + "'";
           return { conflicts: this.#stop(p.projectId) };
         }
-        return { commit: "9b01e44" };
+        if (p.fastForward && !this.merge.fastForward) throw new HostError("conflict", `${this.merge.into} has moved on since the branch started`);
+        return { commit: p.fastForward ? this.merge.commit : "9b01e44" };
       case "vcs.abort":
         this.merging = undefined;
         this.operation = undefined;
@@ -1555,6 +1556,7 @@ export class FakeHost {
         return this.ignored;
       case "vcs.worktrees.remove": {
         const gone = this.worktrees.find((w) => w.path === p.path);
+        if (gone?.kept) throw new HostError("conflict", "this working tree is kept: " + gone.kept);
         this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
         if (p.deleteBranch && gone) this.branches = this.branches.filter((b) => b !== gone.branch);
         return {};

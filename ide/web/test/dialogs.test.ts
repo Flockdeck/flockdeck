@@ -10,7 +10,13 @@ test("the merge confirmation lists exactly what is merged and from where", () =>
     ["Commit", "3f9c1a2f Return the failing field"],
     ["Checks", "2 passed"],
     ["Into", "main at 9b01e44f"],
+    ["History", "main has moved on since the branch started: a merge commit joins them"],
     ["Confirming from", "this computer"],
+  ]);
+  // A base that has not moved can take the branch as it is.
+  assert.deepEqual(mergeFacts({ ...m, fastForward: true }, "this computer", checks)[3], [
+    "History",
+    "main has not moved since the branch started: it can fast-forward to the branch, or take a merge commit",
   ]);
   assert.equal(mergeFacts(m, "x", { ...checks, checks: [] })[1]![1], "No checks for this project");
 });
