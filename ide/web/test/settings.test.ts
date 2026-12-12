@@ -240,6 +240,12 @@ test("Check this computer, in Help and logs, lists each check with what to do, a
   const check = () => [...view.root.querySelectorAll("button")].find((b) => /^Check( again)?$/.test(b.textContent!));
   await until(() => check() !== undefined);
   assert.equal(view.root.querySelector(".doctor"), null, "nothing is checked until asked");
+  // The log's last lines are folded, and read only once opened.
+  const last = view.root.querySelector<HTMLDetailsElement>("details.log-last")!;
+  assert.ok(!last.open && !host.calls.some((c) => c.method === "host.logs"));
+  last.open = true;
+  await settled(() => last.dispatchEvent(new window.Event("toggle") as unknown as Event));
+  await until(() => host.calls.some((c) => c.method === "host.logs"));
 
   await settled(() => check()!.click());
   await until(() => view.root.querySelectorAll(".doctor li").length === 2);

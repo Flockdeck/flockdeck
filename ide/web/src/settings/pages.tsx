@@ -20,6 +20,8 @@ export const pages: {
   page: ComponentType;
   keptBy: "host" | "project" | "device";
   allProjects?: boolean;
+  /** Some of the page's rows are kept by each device, and say so. */
+  someOnDevice?: boolean;
   settings: string[];
   aliases?: Record<string, string[]>;
 }[] = [
@@ -29,6 +31,7 @@ export const pages: {
     page: lazy(() => import("./General.tsx").then((m) => m.General)),
     keptBy: "host",
     allProjects: true,
+    someOnDevice: true,
     settings: [
       "Appearance", "Accent", "Layout", "Reset layout", "Startup", "Start Flockdeck when you sign in",
       "Sessions", "Ask before starting a session when memory is low", "Local history", "Keep versions for", "Space for versions",
@@ -55,6 +58,7 @@ export const pages: {
     page: lazy(() => import("./General.tsx").then((m) => m.TerminalPage)),
     keptBy: "host",
     allProjects: true,
+    someOnDevice: true,
     settings: ["Font size", "Cursor", "Scrollback", "Screen reader mode"],
     aliases: { "Font size": ["text size", "zoom"], "Screen reader mode": ["accessibility"] },
   },
