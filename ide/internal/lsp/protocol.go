@@ -3,8 +3,10 @@ package lsp
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -55,6 +57,8 @@ type capabilities struct {
 	selectionRange                                                                          bool
 	implementation, typeDefinition, callHierarchy, typeHierarchy                            bool
 	willRename, didRename                                                                   bool
+	// folderChanges is whether it takes workspace/didChangeWorkspaceFolders.
+	folderChanges bool
 }
 
 func (c *capabilities) UnmarshalJSON(b []byte) error {
@@ -76,6 +80,10 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 				WillRename json.RawMessage `json:"willRename"`
 				DidRename  json.RawMessage `json:"didRename"`
 			} `json:"fileOperations"`
+			WorkspaceFolders struct {
+				// true, or the id it registers the notification under.
+				ChangeNotifications json.RawMessage `json:"changeNotifications"`
+			} `json:"workspaceFolders"`
 		} `json:"workspace"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
@@ -97,6 +105,7 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		implementation: offered(raw.Implementation), typeDefinition: offered(raw.TypeDefinition),
 		callHierarchy: offered(raw.CallHierarchy), typeHierarchy: offered(raw.TypeHierarchy),
 		willRename: offered(raw.Workspace.FileOperations.WillRename), didRename: offered(raw.Workspace.FileOperations.DidRename),
+		folderChanges: offered(raw.Workspace.WorkspaceFolders.ChangeNotifications),
 	}
 	return nil
 }
@@ -105,11 +114,43 @@ func (s *server) uri(path string) string {
 	return toURI(filepath.Join(s.dir, filepath.FromSlash(path)))
 }
 
-func (s *server) folders() []any {
-	return []any{map[string]any{"uri": toURI(s.dir), "name": filepath.Base(s.dir)}}
+// workspaceFolder is a folder of the protocol's.
+type workspaceFolder struct {
+	URI  string `json:"uri"`
+	Name string `json:"name"`
 }
 
-func initParams(s *server, program string) any {
+// workspaceFolders is the server's workspace folders for the checkout at dir:
+// the checkout, or in a project folder that holds repositories rather than
+// being one, each repository, so that a server such as gopls takes each
+// one's module as its own.
+func workspaceFolders(dir string) []workspaceFolder {
+	folder := func(dir string) workspaceFolder { return workspaceFolder{URI: toURI(dir), Name: filepath.Base(dir)} }
+	var out []workspaceFolder
+	for _, r := range files.Repos(dir) {
+		if r.Path != "" {
+			out = append(out, folder(filepath.Join(dir, filepath.FromSlash(r.Path))))
+		}
+	}
+	if len(out) == 0 {
+		return []workspaceFolder{folder(dir)}
+	}
+	return out
+}
+
+// foldersChange is what turns workspace folders was into now, as
+// workspace/didChangeWorkspaceFolders gives it, and false when nothing does.
+func foldersChange(was, now []workspaceFolder) (any, bool) {
+	added := slices.DeleteFunc(slices.Clone(now), func(f workspaceFolder) bool { return slices.Contains(was, f) })
+	removed := slices.DeleteFunc(slices.Clone(was), func(f workspaceFolder) bool { return slices.Contains(now, f) })
+	if len(added) == 0 && len(removed) == 0 {
+		return nil, false
+	}
+	// Empty lists, never null, which the protocol does not allow.
+	return map[string]any{"event": map[string]any{"added": append([]workspaceFolder{}, added...), "removed": append([]workspaceFolder{}, removed...)}}, true
+}
+
+func initParams(s *server, program string, folders []workspaceFolder) any {
 	options := map[string]any{}
 	if s.lang == ruff {
 		options["settings"] = map[string]any{
@@ -126,7 +167,7 @@ func initParams(s *server, program string) any {
 	return map[string]any{
 		"processId":             nil,
 		"rootUri":               toURI(s.dir),
-		"workspaceFolders":      s.folders(),
+		"workspaceFolders":      folders,
 		"initializationOptions": options,
 		"capabilities": map[string]any{
 			"general": map[string]any{"positionEncodings": []string{"utf-16"}},
@@ -152,7 +193,10 @@ func initParams(s *server, program string) any {
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				// Plain text only: no snippets, and edits beside the one at
 				// the place (auto-imports) are not asked for.
-				"completion": map[string]any{"completionItem": map[string]any{"snippetSupport": false}},
+				"completion": map[string]any{"completionItem": map[string]any{
+					"snippetSupport":      false,
+					"documentationFormat": []string{"plaintext", "markdown"},
+				}},
 				"codeAction": map[string]any{
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": actionKinds}},
 					"resolveSupport":           map[string]any{"properties": []string{"edit"}},
@@ -189,7 +233,7 @@ func (s *server) onCall(settings map[string]any, method string, params json.RawM
 		}
 		return out, nil
 	case "workspace/workspaceFolders":
-		return s.folders(), nil
+		return workspaceFolders(s.dir), nil
 	case "client/registerCapability", "client/unregisterCapability", "window/workDoneProgress/create", "window/showMessageRequest":
 		return nil, nil
 	case "workspace/applyEdit":

@@ -1,18 +1,11 @@
 package main
 
 import (
-	"bufio"
-	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
-	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"runtime/metrics"
 	"runtime/pprof"
 	"slices"
@@ -21,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/procstat"
 )
@@ -40,23 +32,12 @@ func TestIdleCost(t *testing.T) {
 		t.Skip("set IDLE_COST_MINUTES to measure the idle cost")
 	}
 	half := time.Duration(minutes * float64(time.Minute))
-	bin := t.TempDir()
-	exe := func(name string) string {
-		if runtime.GOOS == "windows" {
-			return name + ".exe"
-		}
-		return name
-	}
 	realGit, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for src, name := range map[string]string{"./testdata/gitcount": "git", "./testdata/idleclaude": "claude", "../../internal/lsp/testdata/fakels": "gopls"} {
-		if out, err := exec.Command("go", "build", "-o", filepath.Join(bin, exe(name)), src).CombinedOutput(); err != nil {
-			t.Fatal(string(out))
-		}
-	}
-	gitLog := filepath.Join(bin, "git.log")
+	buildOnPath(t, map[string]string{"./testdata/gitcount": "git", "./testdata/idleclaude": "claude", "../../internal/lsp/testdata/fakels": "gopls"})
+	gitLog := filepath.Join(t.TempDir(), "git.log")
 	t.Setenv("GITCOUNT_REAL", realGit)
 	t.Setenv("GITCOUNT_LOG", gitLog)
 
@@ -69,40 +50,24 @@ func TestIdleCost(t *testing.T) {
 		idleRepo(t, realGit, filepath.Join(kept, "small1"), 10, 20),
 		idleRepo(t, realGit, filepath.Join(kept, "small2"), 10, 20),
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	r, w := io.Pipe()
-	done := make(chan int, 1)
-	go func() { done <- run(ctx, []string{"serve"}, nil, w, io.Discard) }()
-	line, err := bufio.NewReader(r).ReadString('\n')
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _, _ = io.Copy(io.Discard, r) }()
-	page, err := url.Parse(strings.TrimSpace(strings.TrimPrefix(line, "Flockdeck is at ")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := strings.TrimPrefix(page.Fragment, proto.TokenFragment+"=")
-	c := dialIdle(t, ctx, page.Host, token)
+	c := serveHere(t).dial(t)
 
 	for i, dir := range repos {
 		var p proto.Project
-		c.call("projects.open", proto.ProjectOpenParams{Path: dir}, &p)
+		c.call(t, "projects.open", proto.ProjectOpenParams{Path: dir}, &p)
 		at := proto.CheckoutParams{ProjectID: p.ID}
-		c.call("files.watch", at, nil)
-		c.call("files.tree", proto.PathParams{CheckoutParams: at}, nil)
+		c.call(t, "files.watch", at, nil)
+		c.call(t, "files.tree", proto.PathParams{CheckoutParams: at}, nil)
 		for f := range 5 {
-			c.call("files.tree", proto.PathParams{CheckoutParams: at, Path: fmt.Sprintf("d%03d", f)}, nil)
+			c.call(t, "files.tree", proto.PathParams{CheckoutParams: at, Path: fmt.Sprintf("d%03d", f)}, nil)
 		}
-		c.call("vcs.status", at, nil)
-		c.call("vcs.worktrees.list", proto.ProjectParams{ProjectID: p.ID}, nil)
-		c.call("lsp.sync", proto.LSPSyncParams{PathParams: proto.PathParams{CheckoutParams: at, Path: "d000/f000.go"}, Text: "package d\n"}, nil)
+		c.call(t, "vcs.status", at, nil)
+		c.call(t, "vcs.worktrees.list", proto.ProjectParams{ProjectID: p.ID}, nil)
+		c.call(t, "lsp.sync", proto.LSPSyncParams{PathParams: proto.PathParams{CheckoutParams: at, Path: "d000/f000.go"}, Text: "package d\n"}, nil)
 		for range map[int]int{0: 2, 1: 1, 2: 1}[i] {
 			var s proto.Session
-			c.call("sessions.start", proto.SessionStartParams{CheckoutParams: at}, &s)
+			c.call(t, "sessions.start", proto.SessionStartParams{CheckoutParams: at}, &s)
 		}
 	}
 	time.Sleep(30 * time.Second) // starting settles
@@ -140,8 +105,6 @@ func TestIdleCost(t *testing.T) {
 	measure("a client attached")
 	c.close()
 	measure("no client attached")
-	cancel()
-	<-done
 }
 
 // idleRepo makes dir a committed repository of folders × files Go files,
@@ -214,62 +177,3 @@ func goBytes() uint64 {
 	metrics.Read(s)
 	return s[0].Value.Uint64()
 }
-
-type idleClient struct {
-	t   *testing.T
-	ctx context.Context
-	ws  *websocket.Conn
-	id  uint64
-}
-
-func dialIdle(t *testing.T, ctx context.Context, host, token string) *idleClient {
-	ws, _, err := websocket.Dial(ctx, "ws://"+host+proto.WSPath, &websocket.DialOptions{
-		HTTPHeader:   http.Header{"Origin": {"http://" + host}},
-		Subprotocols: []string{proto.Subprotocol, proto.TokenProtocolPrefix + token},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ws.SetReadLimit(proto.HeaderSize + proto.MaxControl)
-	c := &idleClient{t: t, ctx: ctx, ws: ws}
-	c.call("hello", proto.HelloParams{Major: proto.Major}, nil)
-	return c
-}
-
-// call sends a request and reads until its answer, passing over events and
-// stream frames.
-func (c *idleClient) call(method string, params, result any) {
-	c.t.Helper()
-	c.id++
-	raw, _ := json.Marshal(params)
-	b, _ := json.Marshal(proto.Request{ID: c.id, Method: method, Params: raw})
-	f, _ := proto.Frame{Type: proto.FrameControl, Payload: b}.Encode()
-	if err := c.ws.Write(c.ctx, websocket.MessageBinary, f); err != nil {
-		c.t.Fatal(err)
-	}
-	for {
-		_, b, err := c.ws.Read(c.ctx)
-		if err != nil {
-			c.t.Fatal(err)
-		}
-		f, err := proto.Decode(b)
-		if err != nil || f.Type != proto.FrameControl {
-			continue
-		}
-		var r proto.Response
-		if json.Unmarshal(f.Payload, &r) != nil || r.ID != c.id {
-			continue
-		}
-		if r.Error != nil {
-			c.t.Fatalf("%s: %v", method, r.Error)
-		}
-		if result != nil {
-			if err := json.Unmarshal(r.Result, result); err != nil {
-				c.t.Fatal(err)
-			}
-		}
-		return
-	}
-}
-
-func (c *idleClient) close() { c.ws.Close(websocket.StatusNormalClosure, "") }

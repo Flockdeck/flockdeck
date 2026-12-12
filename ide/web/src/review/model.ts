@@ -2,6 +2,7 @@ import type { BranchSummary, CheckoutParams, CheckRun, ChecksState, FileStat, Me
 import { diffPieces } from "../changes/diff.ts";
 import { plural, visible } from "../app/text.ts";
 import { shortId } from "../gitlog/model.ts";
+import { folderKey, sameCheckout } from "../repos/repos.ts";
 
 type CheckStatus = "not run" | "running" | "passed" | "failed";
 
@@ -165,18 +166,12 @@ export function mergeFacts(
   ];
 }
 
-/** A checkout's folder, compared loosely: a false match only reads again. */
-const folder = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
-
-/** Whether two checkouts are one. "" is the project's own, at root. */
-export const sameCheckout = (a: string, b: string, root: string) => folder(a || root) === folder(b || root);
-
 /** Whether git changed something a review of this checkout shows. "" is the project's own. */
 export function vcsTouches(e: CheckoutParams, at: { projectId: string; checkout: string }, root: string): boolean {
   if (e.projectId !== at.projectId) return false;
   const changed = e.checkout ?? "";
   // The project's own branch is what every worktree merges into.
-  if (changed === "" || folder(changed) === folder(root)) return true;
+  if (changed === "" || folderKey(changed) === folderKey(root)) return true;
   return sameCheckout(changed, at.checkout, root);
 }
 

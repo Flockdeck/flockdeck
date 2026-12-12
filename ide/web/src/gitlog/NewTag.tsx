@@ -5,6 +5,7 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { visible } from "../app/text.ts";
 import { shortId } from "./model.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 export interface NewTagSpec {
   checkout: string;
@@ -30,9 +31,9 @@ export function NewTagDialog({ spec, close }: { spec: NewTagSpec; close: () => v
       actions={
         <>
           <Button onClick={close}>Cancel</Button>
-          <Button variant="primary" disabledReason={app.whyReadOnly ?? (name.trim() ? undefined : "Name the tag")} busyLabel={run.busy ? "Creating..." : undefined} onClick={() => void create()}>
+          <OwnerButton variant="primary" disabledReason={name.trim() ? undefined : "Name the tag"} busyLabel={run.busy ? "Creating..." : undefined} onClick={() => void create()}>
             Create
-          </Button>
+          </OwnerButton>
         </>
       }
     >

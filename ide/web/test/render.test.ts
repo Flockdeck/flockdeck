@@ -22,6 +22,7 @@ import { Controls } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { Cards } from "../src/phone/cards/Cards.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
+import type { Device } from "../../proto/ts/proto.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -44,13 +45,14 @@ test("Projects says why its buttons are off: not connected is not watch-only", a
   app.dispose();
 });
 
-test("the session header has an Esc button that sends Escape to the session's terminal", async () => {
+test("the session header's Interrupt sends Escape to the session's terminal, as its hint says", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   await settle();
-  assert.match(render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id }))), />Press Esc</);
+  const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  assert.match(html, /title="Sends Esc to Claude, which stops its turn"[^>]*>Interrupt</);
   const sent: unknown[] = [];
   const call = app.transport.call.bind(app.transport);
   app.transport.call = ((method: string, params: unknown) => {
@@ -74,12 +76,12 @@ test("a watch-only device is told so, and how to become an owner, and is not sen
   app.store.set({ projects: host.projects, projectId: project.id });
   assert.ok(app.watchOnly);
   const draw = (node: any) => render(h(App.Provider, { value: app }, node));
-  assert.match(draw(h(NewSession, { checkout: undefined })), /This device can only watch\./);
-  assert.match(draw(h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "a.txt" } as any })), /This device can only watch\./);
+  assert.match(draw(h(NewSession, { checkout: undefined })), /Only an owner device can do this\./);
+  assert.match(draw(h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "a.txt" } as any })), /Only an owner device can do this\./);
   assert.equal(draw(h(UpdateRow, {})), "");
   assert.match(draw(h(Start, { onStarted: () => {} })), /make it an owner: on .+, open Settings, then Devices, and choose Make owner\./);
   const cards = draw(h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} }));
-  assert.match(cards, /can only watch, so it cannot answer/);
+  assert.match(cards, /Only an owner device can do this\./);
   assert.doesNotMatch(cards, /answer it there|use the terminal/);
   app.dispose();
 });
@@ -115,6 +117,22 @@ test("the phone's field for Claude keeps the lines of a paste, and leaves case a
   app.dispose();
 });
 
+// The session's Rename and End session share the terminal tools' row, which
+// leaves the terminal a line more.
+test("the phone's terminal tools take one row, with the session's own tools at its end", async () => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(project.id, "Moves", { state: "working", termId: "t1" });
+  (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  const tools = h("button", { type: "button" }, "Rename");
+  const html = render(h(App.Provider, { value: app }, h(Controls, { t: new FakeTerm(), session: s, asking: false, send: async () => {}, onError: () => {}, tools })));
+  assert.equal(html.split('class="phone-term-tools"').length, 2, "one row");
+  assert.match(html, /class="phone-term-tools">.*Find.*Rename<\/button><\/div>/s);
+  app.dispose();
+});
+
 test("a card answered at the desk while the phone was away still says so when it comes back", async () => {
   const host = new FakeHost();
   const project = host.addProject("orchard", "/work/orchard");
@@ -143,4 +161,20 @@ test("the new session form offers an effort, and Session info says the one a ses
   const info = draw(h(SessionInfo, { sessionId: s.id }));
   assert.match(info, /xhigh \(set at start\)/);
   app.dispose();
+});
+
+test("a device paired by email is made an Owner by comparing codes, and only at the computer", async () => {
+  const { DeviceActions } = await import("../src/devices/Devices.tsx");
+  const { RemoteContext } = await import("../src/devices/Remote.tsx");
+  const { ownerAtComputer } = await import("../src/devices/model.ts");
+  const device: Device = { id: "d1", name: "phone", role: "watch", addedBy: "email", addedAt: "", safetyCode: [], fingerprint: "f", needsCode: true };
+  const here = render(h(DeviceActions, { device, onAsk: () => {} }));
+  assert.match(here, /Compare codes, then make Owner/);
+  assert.doesNotMatch(here, /disabled/);
+  const remoteInfo = { machineId: "m", leave: () => {}, forget: () => {}, trouble: undefined };
+  const there = render(h(RemoteContext.Provider, { value: remoteInfo }, h(DeviceActions, { device, onAsk: () => {} })));
+  assert.match(there, /disabled/);
+  assert.ok(there.includes(ownerAtComputer));
+  const linked = render(h(DeviceActions, { device: { ...device, addedBy: "shell", needsCode: false }, onAsk: () => {} }));
+  assert.match(linked, /Make owner/);
 });

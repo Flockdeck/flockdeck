@@ -6,14 +6,16 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
 import { byPackage, countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
-import { testAtCaret } from "../src/editor/testmarks.ts";
+import { testAtCaret, testMarks } from "../src/editor/testmarks.ts";
+import { finderOf, goMain, goTests, isJsTest, isPyTest, jsTests, mainConfig, newMainConfig, pyTests, runActions, testConfig, type RunWindow } from "../src/testing/marks.ts";
+import type { RunConfig } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -22,10 +24,27 @@ after(() => window.happyDOM.close());
 
 const testFile = ["package a", "", 'import "testing"', "", "func TestOK(t *testing.T) {}", "", "func helper() {}", "", "func TestTable(t *testing.T) {", "\tt.Run(\"empty\", nil)", "}", "", "func TestMain(m *testing.M) {}"].join("\n");
 
+const jsFile = [
+  'import { describe, it } from "vitest";',
+  'describe("math", () => {',
+  '  it("adds (a + b)", () => {});',
+  "  describe(`with ${kind}`, () => {",
+  '    it("is not named", () => {});',
+  "  });",
+  '  it.only("subtracts", () => {});',
+  "});",
+  "test('alone', () => {});",
+].join("\n");
+
 async function setUp(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner") {
   const host = new FakeHost();
   host.role = role;
-  const p = host.addProject("orchard", "/work/orchard", { "a/a_test.go": testFile, "main.go": "package main" });
+  const p = host.addProject("orchard", "/work/orchard", {
+    "a/a_test.go": testFile,
+    "main.go": "package main",
+    "cmd/tool/main.go": "package main\n\nfunc main() {}\n",
+    "test/math.test.ts": jsFile,
+  });
   host.runs.set(p.id, [
     { id: "u", name: "unit", command: "go test ./..." },
     { id: "s", name: "server", command: "go run ./cmd/server" },
@@ -54,7 +73,7 @@ test("a go test configuration runs into a tree, and a failure's file opens at it
   const realOpen = app.open.bind(app);
   app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
   await app.tests.start(unit!);
-  assert.equal(app.state.dockView, "tests");
+  assert.ok(app.paneShown("tests"));
   await until(() => app.tests.store.get().summary?.state === "done");
   assert.equal(countsText(app.tests.store.get().summary), "2 passed, 2 failed, 1 skipped");
   const view = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
@@ -128,6 +147,22 @@ test("a test file has a run mark beside each test function, which runs or debugs
   await until(() => app.state.dockTerms.some((x) => x.title === "Debug: TestTable"));
 });
 
+test("a run mark runs in its file's checkout, not the window's", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  const tree = "/work/orchard-feature";
+  for (const [path, method] of [["a/a_test.go", "tests.startOne"], ["cmd/tool/main.go", "runs.start"]] as const) {
+    const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path, checkout: tree } })));
+    await until(() => !!view.root.querySelector(".cm-tests .cm-test-run"));
+    const mark = view.root.querySelector(".cm-tests .cm-gutterElement:not([style*=hidden]) .cm-test-run")!;
+    mark.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+    await until(() => !!view.root.querySelector("[role=menu]"));
+    await settled(() => view.root.querySelector<HTMLElement>("[role=menuitem]")!.click());
+    await until(() => host.calls.some((c) => c.method === method));
+    assert.equal(host.calls.findLast((c) => c.method === method)!.params.checkout, tree, `${path} ran in the window's checkout`);
+    view.unmount();
+  }
+});
+
 test("a watching window has no run marks and no test runner", { timeout: 20000 }, async (t) => {
   const { app } = await setUp(t, "watch");
   const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a/a_test.go", checkout: "" } })));
@@ -146,10 +181,10 @@ test("which lines declare tests, and which test the caret is in", () => {
   assert.equal(testFuncOf("func helper() {"), undefined);
   const at = (line: number) => {
     const s = EditorState.create({ doc: testFile });
-    return testAtCaret(s.update({ selection: { anchor: s.doc.line(line).from } }).state);
+    return testAtCaret(s.update({ selection: { anchor: s.doc.line(line).from } }).state, goTests);
   };
-  assert.equal(at(10), "TestTable");
-  assert.equal(at(5), "TestOK");
+  assert.deepEqual(at(10), ["TestTable"]);
+  assert.deepEqual(at(5), ["TestOK"]);
   assert.equal(at(7), undefined);
   assert.equal(at(1), undefined);
 });
@@ -226,4 +261,204 @@ test("coverage is offered for go test and vitest, and counted by package", () =>
     byPackage([f("a/x.go", "a", 1, 2), f("b/y.go", "b", 0, 3), f("a/z.go", "a", 2, 2)]).map((p) => [p.pkg, p.covered, p.total, p.files.length]),
     [["a", 3, 4, 2], ["b", 0, 3, 1]],
   );
+});
+
+test("which lines of a Go program and a JavaScript test file can run", () => {
+  assert.deepEqual(goMain(["package main", "", "func helper() {}", "func main() {"]), [{ line: 3, name: undefined }, { line: 4, name: ["main"] }]);
+  assert.deepEqual(goMain(["package lib", "func main() {"]), [{ line: 2, name: undefined }], "func main runs only in package main");
+  assert.deepEqual(goMain(["//go:build ignore", "", "package main", "func main() {"]), [{ line: 4, name: undefined }], "go run . does not build a file built only by name");
+  assert.deepEqual(goMain(["//go:build linux", "package main", "func main() {"]), [{ line: 3, name: ["main"] }]);
+  assert.deepEqual(
+    jsTests(jsFile.split("\n")).map((f) => [f.line, f.name?.join(" > ")]),
+    [[2, undefined], [3, "math > adds (a + b)"], [4, undefined], [5, undefined], [7, "math > subtracts"], [9, "alone"]],
+    "a suite named with ${} hides the names under it",
+  );
+  assert.deepEqual(jsTests(['it("a \\" b", f)']), [{ line: 1, name: undefined }], "a name with an escape is not read");
+  assert.deepEqual(jsTests(['it("adds " + n, () => eq(f("x"), 1));']), [{ line: 1, name: undefined }], "a name the file builds is not read");
+  for (const suite of ["describe.each([1, 2])(\"with %i\", () => {", "describe.concurrent.skip(\"x\", () => {", "describe(Parser, () => {"]) {
+    assert.deepEqual(jsTests([suite, '  it("works", () => {});', "});", 'it("alone", () => {});']).map((f) => f.name), [undefined, undefined, ["alone"]], `${suite} hides the names under it`);
+  }
+  assert.deepEqual(jsTests(['it.each([1])("takes %i", () => {', "  x();", "});"]), [{ line: 1, name: undefined }], "a test called through each has a line without a name");
+  const names = (lines: string[]) => jsTests(lines).map((f) => f.name?.join(" > "));
+  assert.deepEqual(names(['describe("math", () => {', 'it("adds", () => {});', "});", 'it("alone", () => {});']), [undefined, "math > adds", "alone"], "a suite holds its body however it is indented");
+  assert.deepEqual(names(['describe("a", () => { it("x", () => {}); });', '  it("b", () => {});']), [undefined, "b"], "a suite on one line ends with it");
+  assert.deepEqual(
+    names(['describe("p", () => {', "  const r = /[)}]/g;", '  const s = "})";', "  // })", "  /* }) */", '  it("q", () => {});', "});"]),
+    [undefined, "p > q"],
+    "brackets in a regular expression, a string or a comment are not counted",
+  );
+  assert.deepEqual(
+    names(['describe("t", () => {', "  const x = `${ {a: 1}.a })`;", "  const y = `", "  }) `;", '  it("u", () => {});', "});", 'it("v", () => {});']),
+    [undefined, "t > u", "v"],
+    "nor the text of a template, though its ${} is",
+  );
+  assert.deepEqual(names(['describe("d", () => {', "  const half = a / 2;", "  const q = (b) / (c);", '  it("e", () => {});', "});"]), [undefined, "d > e"], "a division is not a regular expression");
+  assert.ok(isJsTest("src/parse.test.ts") && isJsTest("test/util.js") && isJsTest("a/__tests__/b.tsx") && isJsTest("x_spec.mjs"));
+  assert.ok(!isJsTest("src/parse.ts") && !isJsTest("test/data.json"));
+  assert.equal(finderOf("a/a_test.go"), goTests);
+  assert.equal(finderOf("cmd/x/main.go"), goMain);
+  assert.equal(finderOf("README.md"), undefined);
+
+  const runs = [
+    { id: "top", name: "top", command: "go run ./cmd/a" },
+    { id: "in", name: "in", command: "go run .", folder: "cmd/b" },
+    { id: "slash", name: "slash", command: "go run ./cmd/c/" },
+    { id: "root", name: "root", command: "go run ." },
+    { id: "other", name: "other", command: "go run ./cmd/a extra" },
+    { id: "parent", name: "parent", command: "go run ./e", folder: "cmd" },
+    { id: "trailing", name: "trailing", command: "go run .", folder: "cmd/f/" },
+    { id: "up", name: "up", command: "go run ./../g", folder: "cmd/x" },
+  ];
+  assert.deepEqual(
+    ["cmd/a", "cmd/b", "cmd/c", "", "cmd/d", "cmd/e", "cmd/f", "cmd/g"].map((d) => mainConfig(runs, d)?.id),
+    ["top", "in", "slash", "root", undefined, "parent", "trailing", "up"],
+    "a configuration that runs the folder's program from anywhere is the folder's",
+  );
+  assert.deepEqual(newMainConfig("cmd/d"), { id: "", name: "go run cmd/d", command: "go run .", folder: "cmd/d" });
+  const js = [
+    { id: "go", name: "go", command: "go test ./..." },
+    { id: "all", name: "all", command: "node --test" },
+    { id: "web", name: "web", command: "npx vitest", folder: "web" },
+    { id: "lint", name: "lint", command: "npm run lint", folder: "web" },
+  ];
+  assert.equal(testConfig(js, "web/src/a.test.ts", jsTests)?.id, "web", "the deepest folder that holds the file");
+  assert.equal(testConfig(js, "test/a.test.js", jsTests)?.id, "all");
+  assert.equal(testConfig(js.slice(2), "test/a.test.js", jsTests), undefined);
+});
+
+test("a JavaScript test's run mark runs it by name in the test runner, with the file's configuration", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "test/math.test.ts", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-editor"));
+  const marks = () => [...view.root.querySelectorAll(".cm-tests .cm-gutterElement:not([style*=hidden]) .cm-test-run")];
+  assert.deepEqual(marks().map((m) => m.getAttribute("title")), ["Run or debug math > adds (a + b)", "Run or debug math > subtracts", "Run or debug alone"]);
+  marks()[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+  await until(() => !!view.root.querySelector("[role=menu]"));
+  let items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  assert.deepEqual(items.map((i) => i.textContent), ["Run math > adds (a + b)"]);
+  await settled(() => items[0]!.click());
+  assert.equal(host.tests.started.length, 0, "with no node --test or vitest configuration nothing runs");
+  assert.equal(app.state.toast?.text, "To run this test, add a node --test or vitest run configuration.");
+
+  await app.runs.save({ id: "", name: "unit", command: "npx vitest" });
+  await until(() => app.state.runs.some((r) => r.command === "npx vitest"));
+  marks()[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+  await until(() => !!view.root.querySelector("[role=menu]"));
+  items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  await settled(() => items[0]!.click());
+  await until(() => host.tests.started.length === 1);
+  const vitest = host.runs.get(p.id)!.find((r) => r.command === "npx vitest")!;
+  assert.deepEqual(host.tests.started[0], { config: vitest.id, only: [{ package: "test/math.test.ts", test: "math > adds (a + b)", name: ["math", "adds (a + b)"] }] });
+});
+
+test("func main's run mark runs the folder's go run configuration, made first if there is none", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "cmd/tool/main.go", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-editor"));
+  const marks = [...view.root.querySelectorAll(".cm-tests .cm-gutterElement:not([style*=hidden]) .cm-test-run")];
+  assert.deepEqual(marks.map((m) => m.getAttribute("title")), ["Run or debug main"]);
+  marks[0]!.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+  await until(() => !!view.root.querySelector("[role=menu]"));
+  const items = [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  assert.deepEqual(items.map((i) => i.textContent), ["Run go run cmd/tool", "Debug go run cmd/tool"]);
+  await settled(() => items[0]!.click());
+  await until(() => host.calls.some((c) => c.method === "runs.start"));
+  assert.deepEqual(host.runs.get(p.id)!.at(-1), { id: host.runs.get(p.id)!.at(-1)!.id, name: "go run cmd/tool", command: "go run .", folder: "cmd/tool" });
+  assert.equal(host.calls.find((c) => c.method === "runs.start")!.params.id, host.runs.get(p.id)!.at(-1)!.id);
+  assert.equal(host.calls.filter((c) => c.method === "runs.save").length, 1);
+});
+
+test("func main's run mark used twice quickly makes the folder's configuration once", async () => {
+  const configs: RunConfig[] = [];
+  let saves = 0;
+  const started: string[] = [];
+  const w: RunWindow = {
+    tests: { startOne: async () => {}, start: async () => {} } as unknown as RunWindow["tests"],
+    debug: { startTest: async () => {}, start: async () => {} },
+    runs: {
+      // The configuration is listed only once the save and the reload are done.
+      save: async (r) => {
+        saves++;
+        await new Promise((done) => setTimeout(done, 20));
+        configs.push({ ...r, id: `c${saves}` });
+      },
+      start: async (r) => void started.push(r.id),
+    },
+    configs: () => configs,
+    attempt: async (action) => (await action(), true),
+    say: () => {},
+    showRuns: () => {},
+  };
+  const marks = runActions(w, "cmd/tool/main.go")!;
+  marks.run(["main"], "run");
+  marks.run(["main"], "run");
+  await until(() => started.length === 2);
+  assert.equal(saves, 1);
+  assert.deepEqual(started, ["c1", "c1"]);
+});
+
+test("a file's run marks are found again when what finds them changes, as when it is renamed", async (t) => {
+  const marks = new Compartment();
+  const by = (find: typeof goMain) => testMarks({ find, run: () => {}, menu: () => {} });
+  const parent = document.createElement("div");
+  document.body.appendChild(parent);
+  const view = new EditorView({ state: EditorState.create({ doc: "package main\n\nfunc main() {}\n", extensions: [marks.of(by(goMain))] }), parent });
+  t.after(() => (view.destroy(), parent.remove()));
+  const titles = () => [...parent.querySelectorAll(".cm-tests .cm-test-run")].map((m) => m.getAttribute("title")).filter(Boolean);
+  assert.deepEqual(titles(), ["Run or debug main"]);
+  // main.go becomes main_test.go: func main is not a test.
+  view.dispatch({ effects: marks.reconfigure(by(goTests)) });
+  assert.deepEqual(titles(), []);
+});
+
+test("pytest's test functions and Test classes have run marks, named as their node ids are", () => {
+  const file = [
+    "import pytest",
+    "def test_add():",
+    "def helper():",
+    "class TestDiv:",
+    "    def test_by_zero(self):",
+    "    def setup_method(self):",
+    "    class TestInner:",
+    "        async def test_deep(self):",
+    "class Helper:",
+    "    def test_hidden(self):",
+    "async def test_io():",
+  ];
+  assert.deepEqual(
+    pyTests(file).map((f) => [f.line, f.name?.join("::")]),
+    [[2, "test_add"], [3, undefined], [4, "TestDiv"], [5, "TestDiv::test_by_zero"], [6, undefined], [7, "TestDiv::TestInner"], [8, "TestDiv::TestInner::test_deep"], [9, undefined], [10, undefined], [11, "test_io"]],
+  );
+  assert.ok(isPyTest("tests/test_math.py") && isPyTest("math_test.py") && !isPyTest("tests/conftest.py") && !isPyTest("test_data.json"));
+  assert.equal(finderOf("tests/test_math.py"), pyTests);
+  const runs = [
+    { id: "js", name: "js", command: "npx vitest" },
+    { id: "py", name: "py", command: "python -m pytest -q" },
+    { id: "sub", name: "sub", command: "pytest", folder: "svc" },
+  ];
+  assert.equal(testConfig(runs, "tests/test_a.py", pyTests)?.id, "py");
+  assert.equal(testConfig(runs, "svc/tests/test_a.py", pyTests)?.id, "sub");
+  assert.equal(testConfig(runs, "a.test.ts", jsTests)?.id, "js", "a pytest configuration does not run JavaScript");
+  assert.equal(whyNoTests({ command: "python3 -m pytest" }), undefined);
+  assert.ok(whyNoCoverage({ command: "pytest" }), "pytest has no coverage run");
+
+  const started: unknown[] = [];
+  const said: string[] = [];
+  const w = {
+    tests: { start: async (run: { id: string }, only?: unknown) => void started.push([run.id, only]), startOne: async () => {} },
+    debug: { startTest: async () => {}, start: async () => {} },
+    runs: { start: async () => {}, save: async () => {} },
+    configs: () => runs,
+    attempt: async (a: () => Promise<unknown>) => (await a(), true),
+    say: (text: string) => void said.push(text),
+    showRuns: () => {},
+  };
+  const a = runActions(w, "tests/test_math.py")!;
+  assert.deepEqual(a.items(["TestDiv", "test_by_zero"]).map((i) => i.label), ["Run TestDiv > test_by_zero"]);
+  a.run(["TestDiv", "test_by_zero"], "run");
+  assert.deepEqual(started, [["py", [{ package: "tests/test_math.py", test: "TestDiv::test_by_zero", name: ["TestDiv", "test_by_zero"] }]]]);
+  runActions({ ...w, configs: () => [runs[0]!] }, "tests/test_math.py")!.run(["test_add"], "run");
+  assert.deepEqual(said, ["To run this test, add a pytest run configuration."]);
 });

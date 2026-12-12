@@ -71,7 +71,7 @@ func shellRunAt(runs []shellRun, at time.Time) (shellRun, bool) {
 // ShellStarted marks a session's shell command running in dir. id tells it
 // from another command of the session running at once.
 func (b *Book) ShellStarted(dir, session, id string, by proto.HistoryAuthor) {
-	b.mu.Lock()
+	b.lock()
 	defer b.mu.Unlock()
 	now := b.o.Now()
 	b.nudgeLocked(dir)
@@ -87,7 +87,7 @@ func (b *Book) ShellStarted(dir, session, id string, by proto.HistoryAuthor) {
 // ShellEnded marks the end of a command ShellStarted marked. An empty id ends
 // every command of the session still running in dir.
 func (b *Book) ShellEnded(dir, session, id string) {
-	b.mu.Lock()
+	b.lock()
 	defer b.mu.Unlock()
 	runs := b.shells[dir]
 	for i := range runs {

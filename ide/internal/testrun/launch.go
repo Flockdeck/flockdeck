@@ -9,6 +9,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/gocmd"
 	"github.com/jmwri/flockdeck/ide/internal/jscmd"
+	"github.com/jmwri/flockdeck/ide/internal/pycmd"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -35,11 +36,14 @@ func launchOf(command, dir, at string, only []proto.TestPick, parts [][]string, 
 		l.cover = &coverage{dir: coverDir, report: profile, read: readGoProfile}
 		return l, nil
 	}
+	if c, err := pycmd.Parse(command); err == nil {
+		return pytestLaunch(c, dir, at, only, parts, coverDir)
+	}
 	c, err := jscmd.Parse(command)
 	if err != nil {
-		return launch{}, api.Errorf(proto.CodeInvalid, "only a go test, node --test or vitest command runs in the test runner")
+		return launch{}, api.Errorf(proto.CodeInvalid, "only a go test, node --test, vitest or pytest command runs in the test runner")
 	}
-	picked, pattern, err := jsPicks(c.Kind, dir, at, only, parts)
+	picked, pattern, err := jsPicks(dir, at, only, parts)
 	if err != nil {
 		return launch{}, err
 	}
@@ -80,10 +84,10 @@ func ownsCoverage(flag string) bool {
 
 // jsPicks is the files and the name pattern that run the tests picked: each
 // pick's file, relative to the folder the run is in, and a pattern that
-// matches the tests by name, unless a whole file is picked. node matches a
-// test's own name, vitest its full name, its suites' names and its own
-// joined by spaces.
-func jsPicks(kind jscmd.Kind, dir, at string, only []proto.TestPick, parts [][]string) ([]string, string, error) {
+// matches the tests by name, unless a whole file is picked. node and vitest
+// both match a test's full name: its suites' names and its own, joined by
+// spaces.
+func jsPicks(dir, at string, only []proto.TestPick, parts [][]string) ([]string, string, error) {
 	if len(only) == 0 {
 		return nil, "", nil
 	}
@@ -98,7 +102,12 @@ func jsPicks(kind jscmd.Kind, dir, at string, only []proto.TestPick, parts [][]s
 		if err != nil || p.Package == "" || strings.HasPrefix(p.Package, "-") || !filepath.IsLocal(filepath.FromSlash(p.Package)) || (p.Test != "" && parts[i] == nil) {
 			return nil, "", api.Errorf(proto.CodeInvalid, "pick a file and a test of this run")
 		}
-		if rel = filepath.ToSlash(rel); !slices.Contains(files, rel) {
+		// A file is an argument of its own: one that reads as an option, as
+		// x/../-r=evil would, is refused.
+		if rel = filepath.ToSlash(rel); strings.HasPrefix(rel, "-") {
+			return nil, "", api.Errorf(proto.CodeInvalid, "pick a file and a test of this run")
+		}
+		if !slices.Contains(files, rel) {
 			files = append(files, rel)
 		}
 		whole = whole || p.Test == ""
@@ -106,11 +115,9 @@ func jsPicks(kind jscmd.Kind, dir, at string, only []proto.TestPick, parts [][]s
 		if len(name) == 0 {
 			continue
 		}
-		n := name[len(name)-1]
-		if kind == jscmd.Vitest {
-			n = strings.Join(name, " ")
-		}
-		if q := regexp.QuoteMeta(n); !slices.Contains(names, q) {
+		// Both match a test by its suites' names and its own, joined by
+		// spaces, so that "adds" in one suite does not run "adds" in another.
+		if q := regexp.QuoteMeta(strings.Join(name, " ")); !slices.Contains(names, q) {
 			names = append(names, q)
 		}
 	}

@@ -145,15 +145,15 @@ export class Debug {
     }
   }
 
-  /** Debugs a run configuration as shown, with the program in a terminal of the dock. */
-  async start(run: RunConfig): Promise<void> {
-    const { projectId, checkout } = this.#w.here();
+  /** Debugs a run configuration as shown, with the program in a terminal of the dock, in the window's checkout or the one given. */
+  async start(run: RunConfig, checkout = this.#w.here().checkout): Promise<void> {
+    const { projectId } = this.#w.here();
     await this.#launch(() => this.#w.transport.call("debug.start", { projectId, checkout, id: run.id, command: run.command, cols: termSize.cols, rows: 8, replace: this.#terminal }));
   }
 
-  /** Debugs one test function of the package in a folder of the checkout. */
-  async startTest(dir: string, test: string): Promise<void> {
-    const { projectId, checkout } = this.#w.here();
+  /** Debugs one test function of the package in a folder of the window's checkout or the one given. */
+  async startTest(dir: string, test: string, checkout = this.#w.here().checkout): Promise<void> {
+    const { projectId } = this.#w.here();
     await this.#launch(() => this.#w.transport.call("debug.startTest", { projectId, checkout, dir, test, cols: termSize.cols, rows: 8, replace: this.#terminal }));
   }
 

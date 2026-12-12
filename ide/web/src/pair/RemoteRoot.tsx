@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import "../devices/devices.css";
 import { Controller } from "../app/controller.ts";
 import { App } from "../app/ctx.ts";
-import { widthClass } from "../app/layout.ts";
+import { viewportOf, widthClass } from "../app/layout.ts";
 import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
-import { unreachableText } from "../devices/model.ts";
+import { retryHelps, unreachableText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
@@ -16,9 +16,10 @@ import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
-import { HomeScreenHint, homeScreenText } from "../phone/pair/hint.tsx";
-import { CodeStep } from "./CodeStep.tsx";
-import { parseFragment, parseLink, type PairLink } from "./link.ts";
+import { HomeScreenHint } from "../phone/pair/hint.tsx";
+import { CodeStep, sameNameText } from "./CodeStep.tsx";
+import { parseEmailFragment, parseFragment, parseLink, type PairLink } from "./link.ts";
+import { askForLink, emailRelayText, linkSentText, openEmailLink, type EmailPairing, type EmailState } from "./emailpair.ts";
 import { enrolPasskey } from "./passkey.ts";
 import { Adaptive } from "../phone/app/Adaptive.tsx";
 import { onPushTap, tapIsFor, type Tap } from "../phone/app/pushTap.ts";
@@ -30,6 +31,8 @@ type Screen =
   | { at: "machines" }
   | { at: "name"; link: PairLink }
   | { at: "pairing"; pairing: Pairing }
+  | { at: "emailName"; code: string }
+  | { at: "email"; pairing: EmailPairing }
   | { at: "machine"; machine: Machine };
 
 /** A pairing link's fragment as it arrives in the address. */
@@ -71,9 +74,10 @@ export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming
     if (!fragment || screen.at === "machine") return;
     incoming.set({ fragment: undefined });
     const link = parseFragment(fragment);
-    setBadLink(!link);
-    if (screen.at === "pairing") screen.pairing.stop();
-    setScreen(link ? { at: "name", link } : { at: "machines" });
+    const code = parseEmailFragment(fragment);
+    setBadLink(!link && !code);
+    if (screen.at === "pairing" || screen.at === "email") screen.pairing.stop();
+    setScreen(link ? { at: "name", link } : code ? { at: "emailName", code } : { at: "machines" });
   }, [fragment, screen.at]);
 
   const home = () => setScreen({ at: "machines" });
@@ -94,6 +98,19 @@ export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming
         <NameDevice
           onCancel={home}
           onPair={(name) => setScreen({ at: "pairing", pairing: startPairing(remote, screen.link, name, { passkey: enrolPasskey }) })}
+        />
+      );
+    case "emailName":
+      return <NameDevice onCancel={home} onPair={(name) => setScreen({ at: "email", pairing: openEmailLink(remote, screen.code, name) })} />;
+    case "email":
+      return (
+        <EmailPairingView
+          pairing={screen.pairing}
+          onLeave={() => (screen.pairing.stop(), home())}
+          onOpen={async (id) => {
+            const machine = await remote.vault.machine(id);
+            if (machine) open(machine);
+          }}
         />
       );
     case "pairing":
@@ -146,14 +163,16 @@ function Machines(p: {
   return (
     <main class="remote-page">
       <h1>Flockdeck</h1>
+      <p>{landingText}</p>
       {p.badLink && <Banner tone="error" title="That pairing link is incomplete. Make a new one." />}
-      {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these machines needs you. Open it to see what." />}
+      {held && held.machines.length === 0 && <p>{scanToPairText}</p>}
+      {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these desktops needs you. Open it to see what." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
           <Button variant="primary" onClick={() => p.onOpen(m)}>
             Open {m.name}
           </Button>
-          <Button onClick={() => setForgetting(m)}>Forget this machine</Button>
+          <Button onClick={() => setForgetting(m)}>Forget {m.name}</Button>
         </div>
       ))}
       {held?.pending
@@ -168,7 +187,7 @@ function Machines(p: {
         <Banner tone="warning" title={`Forget ${forgetting.name}? You will need a new pairing link.`}>
           <div class="remote-actions">
             <Button variant="danger" onClick={() => void forgetMachine(p.remote, forgetting.id).then(() => (setForgetting(undefined), load()))}>
-              Forget this machine
+              Forget
             </Button>
             <Button onClick={() => setForgetting(undefined)}>Cancel</Button>
           </div>
@@ -177,14 +196,113 @@ function Machines(p: {
       <form onSubmit={(e) => (e.preventDefault(), add())}>
         <Input label="Pairing link" value={pasted} onInput={(v) => (setPasted(v), setError(undefined))} error={error} />
       </form>
-      <Button onClick={add}>Pair a machine</Button>
-      <p class="muted">
-        Run <code>flockdeck remote pair</code> on the machine, then open the link or scan its code. {homeScreenText}
-      </p>
+      <Button onClick={add}>Pair this device</Button>
+      <EmailLink remote={p.remote} />
+      {held && held.machines.length > 0 && <p>{addDesktopText}</p>}
+      <HomeScreenHint />
       <p class="muted">{sealedText}</p>
     </main>
   );
 }
+
+/** "Email me a link": the relay mails one, for this device, to the account's address. */
+function EmailLink({ remote }: { remote: Remote }) {
+  const [email, setEmail] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string>();
+  const valid = /^[^\s@]+@[^\s@]+$/.test(email.trim());
+  const send = () => {
+    if (!valid || sending) return;
+    setSending(true);
+    setError(undefined);
+    askForLink(remote, email).then(
+      () => (setSending(false), setSent(true)),
+      (e: unknown) => (setSending(false), setError(emailRelayText(e))),
+    );
+  };
+  return (
+    <form class="remote-email" onSubmit={(e) => (e.preventDefault(), send())}>
+      <Input label="Or pair by email" value={email} onInput={(v) => (setEmail(v), setSent(false), setError(undefined))} error={error} />
+      <Button disabledReason={valid ? undefined : "Enter your account's email address"} onClick={send}>
+        {sending ? "Sending..." : "Email me a link"}
+      </Button>
+      {sent && <p class="muted">{linkSentText}</p>}
+    </form>
+  );
+}
+
+/** Pairing by an emailed link: each desktop it names, and its safety code. */
+export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void; onOpen: (id: string) => Promise<void> }) {
+  const [state, setState] = useState<EmailState>(p.pairing.state);
+  useEffect(() => {
+    const off = p.pairing.watch(setState);
+    setState(p.pairing.state);
+    return off;
+  }, [p.pairing]);
+  const back = <Button onClick={p.onLeave}>Back</Button>;
+  if (state.step === "opening")
+    return (
+      <main class="remote-page">
+        <h1>Opening the link...</h1>
+        <Button onClick={p.onLeave}>Cancel</Button>
+      </main>
+    );
+  if (state.step === "failed")
+    return (
+      <main class="remote-page">
+        <h1>Pairing failed</h1>
+        <p>{state.reason}</p>
+        {back}
+      </main>
+    );
+  const busy = state.desktops.some((d) => d.state.step === "pairing");
+  return (
+    <main class="remote-page">
+      <h1>Pair by email</h1>
+      <p>{state.desktops.length === 0 ? noEmailDesktopsText : emailPairedText}</p>
+      {state.desktops.map((d, i) => {
+        const id = d.state.step === "done" || d.state.step === "known" ? d.state.id : undefined;
+        return (
+          <section key={i} class="remote-email-desktop">
+            <h2>{d.name}</h2>
+            {d.state.step === "pairing" && <p class="muted">Pairing...</p>}
+            {d.state.step === "failed" && <p>{desktopFailedText}</p>}
+            {d.state.step === "known" && <p class="muted">Already paired with this device.</p>}
+            {d.state.step === "done" && d.state.sameName && <Banner tone="warning" title={sameNameText(d.name)} />}
+            {d.state.step === "done" && <SafetyCode code={d.state.code} />}
+            {id && (
+              <Button variant="primary" onClick={() => void p.onOpen(id)}>
+                Open {d.name}
+              </Button>
+            )}
+          </section>
+        );
+      })}
+      {!busy && back}
+      <p class="muted">{sealedText}</p>
+    </main>
+  );
+}
+
+/** What a pairing by email says once its desktops are listed. channel.md 5.7 quotes it. */
+export const emailPairedText =
+  "A device paired by email joins as Watch. To confirm it, compare the safety code shown here with the one in Settings > Devices on the desktop. To give it full control, make it an Owner at the computer.";
+
+/** What an emailed link that names no desktop says. */
+export const noEmailDesktopsText =
+  "No desktop on this account allows pairing by email right now. Turn it on at the computer under Settings > Devices, or run flockdeck remote email-pairing on there.";
+
+const desktopFailedText = "This desktop did not pair. Ask for a new link, or pair with the link from flockdeck remote pair.";
+
+/** The line under the landing page's title: what the page is for. */
+export const landingText = "Use Flockdeck on your desktop from this device. Pair the two once, then open your desktop here.";
+
+/** What the page says with no desktop paired: where the code to scan is. */
+export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Remote and account > Pair a device. Or run flockdeck remote pair there and open the link it prints.";
+
+/** What the page says once a desktop is paired: how to add another. */
+export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Remote and account > Pair a device, or run flockdeck remote pair there.";
 
 function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
@@ -194,7 +312,7 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
   };
   return (
     <main class="remote-page">
-      <h1>Pair a machine</h1>
+      <h1>Pair this device</h1>
       <form onSubmit={(e) => (e.preventDefault(), go())}>
         <Input label="Name this device" value={name} onInput={setName} />
       </form>
@@ -308,7 +426,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       remoteConnect(remote, machine, (is) => trouble.set({ is })),
       { backoff: remote.secure.backoff() },
     );
-    return { trouble, app: new Controller(transport, localStorage, innerWidth, machine.name) };
+    return { trouble, app: new Controller(transport, localStorage, viewportOf(window), machine.name) };
   }, [machine.id]);
   useEffect(() => {
     const stop = retryOnReturn(window, () => live.app.transport.retryNow());
@@ -373,7 +491,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <h1>{title}</h1>
       {text && <p>{text}</p>}
       <div class="remote-actions">
-        {!stop && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
+        {!stop && retryHelps(is) && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
         {(stop || is === "refused") && (
           // Its stored keys name a machine that has changed, or it turned this device away.
@@ -386,7 +504,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable" || is === "limit") && widthClass(innerWidth) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
   if (!everConnected && !plain)
     return (
       <>

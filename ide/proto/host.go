@@ -19,7 +19,10 @@ type RemoteState struct {
 	Connected    bool   `json:"connected"`
 	Relay        string `json:"relay"`
 	ClientOrigin string `json:"clientOrigin"` // where the browser client is served
-	Error        string `json:"error,omitempty"`
+	// ClientQR is ClientOrigin as a QR code, while remote access is on, for a
+	// phone to open the remote page: one row per string, '1' for dark.
+	ClientQR []string `json:"clientQR,omitempty"`
+	Error    string   `json:"error,omitempty"`
 	// Verify is set while the relay waits for the person to verify an email
 	// before it makes an account.
 	Verify *RemoteVerify `json:"verify,omitempty"`
@@ -107,6 +110,9 @@ type RemovedDesktop struct {
 type JoinCode struct {
 	Code      string `json:"code"`
 	ExpiresAt string `json:"expiresAt"` // RFC 3339
+	// QR is the code as a QR code, for a phone to carry it to the other
+	// desktop: one row per string, '1' for dark.
+	QR []string `json:"qr,omitempty"`
 }
 
 // DeleteAccountParams asks remote.deleteAccount to delete the relay account.
@@ -149,6 +155,19 @@ type UpdateStatus struct {
 type InstallParams struct {
 	Version  string `json:"version,omitempty"`
 	WhenIdle bool   `json:"whenIdle,omitempty"`
+}
+
+// Autostart answers host.autostart and host.setAutostart: whether the host
+// starts in the background when the user signs in to its computer. Local says
+// the call came from that computer, where alone it can be turned on.
+type Autostart struct {
+	On    bool `json:"on"`
+	Local bool `json:"local"`
+}
+
+// AutostartParams turns starting at sign-in on or off.
+type AutostartParams struct {
+	On bool `json:"on"`
 }
 
 // RestartParams restarts the host, or with Cancel stops waiting to.

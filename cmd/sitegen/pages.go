@@ -47,7 +47,7 @@ var pages = []struct {
 		Social:      "Run several Claude Code sessions in one repo, a git worktree for each, and use them from your phone."},
 	{Path: "trust.html", Template: "doc.html.tmpl", Source: "trust.md",
 		Title:       "Trust & privacy | Flockdeck",
-		Description: "What Flockdeck collects, what the relay sees, how the browser client is delivered, and how that compares with other coding tools.",
+		Description: "What Flockdeck collects, what the relay sees, and how the browser client is delivered.",
 		Social:      "Nothing to opt out of: what Flockdeck collects, what it doesn't, and how that compares."},
 	{Path: "privacy.html", Template: "doc.html.tmpl", Source: "privacy.md",
 		Title:       "Privacy policy | Flockdeck",
@@ -58,6 +58,9 @@ var pages = []struct {
 	{Path: "refunds.html", Template: "doc.html.tmpl", Source: "refunds.md",
 		Title:       "Refund policy | Flockdeck",
 		Description: "When the Flockdeck relay subscription can be refunded, how to cancel it, and how to ask."},
+	{Path: "releases.html", Template: "releases.html.tmpl",
+		Title:       "Releases | Flockdeck",
+		Description: "What changed in each release of Flockdeck, newest first, with a feed to follow new ones."},
 	{Path: "licences.html", Template: "licences.html.tmpl",
 		Title:       "Licences | Flockdeck",
 		Description: "Flockdeck's licence, and every third-party component in Flockdeck, the relay and the relay's web pages, each with its licence in full."},
@@ -146,6 +149,11 @@ func render(s site, names map[string]string) (map[string][]byte, error) {
 		if p.Source != "" {
 			if data.Body, data.Contents, err = prose(p.Source); err != nil {
 				return nil, err
+			}
+		}
+		if p.Template == "releases.html.tmpl" {
+			for _, n := range s.Release.Notes {
+				data.Contents = append(data.Contents, heading{ID: n.ID(), Text: n.Version})
 			}
 		}
 		if p.Template == "licences.html.tmpl" {

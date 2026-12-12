@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -53,7 +54,7 @@ func (m *Manager) imagePath(p proto.AttachImageParams) (checkout, path string, e
 	if checkout, err = m.uploadCheckout(p); err != nil {
 		return "", "", err
 	}
-	m.sweep(checkout, time.Now())
+	m.sweep(context.Background(), checkout, time.Now())
 	path, err = attach.Path(checkout, p.Name, p.Size)
 	return checkout, path, err
 }
@@ -65,17 +66,20 @@ func (m *Manager) isAttachment(projectID, target, path string) bool {
 	return err == nil && (attach.Is(home, path) || attach.Is(target, path))
 }
 
-func (m *Manager) sweep(checkout string, now time.Time) {
-	if err := attach.Sweep(context.Background(), checkout, now, vcs.TrackedUnder); err != nil {
+func (m *Manager) sweep(ctx context.Context, checkout string, now time.Time) {
+	if err := attach.Sweep(ctx, checkout, now, vcs.TrackedUnder); err != nil && ctx.Err() == nil {
 		m.o.Log.Printf("claude: removing an old upload: %v", err)
 	}
 }
 
-// sweepAttachments deletes old uploads in the checkouts of the sessions as
-// the host starts. Uploads went in the state directory before they went in
-// checkouts, one folder per project; those go as they reach the same age, and
-// the folders once empty.
-func (m *Manager) sweepAttachments(now time.Time) {
+// SweepUploads deletes old uploads in the checkouts of the saved sessions, as
+// the host starts, until ctx ends. A checkout holding an old upload costs a
+// git command, a tenth of a second on Windows, so the host runs this after it
+// can answer rather than before. Uploads went in the state directory before
+// they went in checkouts, one folder per project; those go as they reach the
+// same age, and the folders once empty.
+func (m *Manager) SweepUploads(ctx context.Context) {
+	now := time.Now()
 	old := filepath.Join(m.o.StateDir, "attachments")
 	projects, _ := filepath.Glob(filepath.Join(old, "p-*"))
 	for _, dir := range append(projects, old) {
@@ -83,13 +87,25 @@ func (m *Manager) sweepAttachments(now time.Time) {
 			m.o.Log.Printf("claude: removing an old upload: %v", err)
 		}
 	}
-	seen := map[string]bool{}
+	for _, checkout := range m.checkouts() {
+		if ctx.Err() != nil {
+			return
+		}
+		m.sweep(ctx, checkout, now)
+	}
+}
+
+// checkouts lists the checkouts of the sessions, each once.
+func (m *Manager) checkouts() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
 	for _, s := range m.sessions {
-		if !seen[s.Checkout] && s.Checkout != "" {
-			seen[s.Checkout] = true
-			m.sweep(s.Checkout, now)
+		if s.Checkout != "" && !slices.Contains(out, s.Checkout) {
+			out = append(out, s.Checkout)
 		}
 	}
+	return out
 }
 
 func saveImage(r io.Reader, checkout, path string, size int64) error {

@@ -1,6 +1,9 @@
 // Open a folder, switch, rename and close.
-import { useState } from "preact/hooks";
-import { Button, Input } from "../controls/index.ts";
+import { useEffect, useState } from "preact/hooks";
+import { FolderBrowser } from "./FolderBrowser.tsx";
+import { chooseNativeFolder, desktopPost } from "./folders.ts";
+import { Button, ErrorText, Input } from "../controls/index.ts";
+import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { copyItem, useMenu } from "../app/bits.tsx";
@@ -8,6 +11,17 @@ import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 import { raiseText } from "../devices/model.ts";
 import { visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
+import { beside, refocusWhenGone } from "../controls/opener.ts";
+
+/**
+ * For a button whose row goes once it has done its work, as Close and Reopen
+ * do: the focus moves to the nearest control left, not the top of the page.
+ */
+function focusNearOnceGone(): void {
+  const from = document.activeElement;
+  if (from instanceof HTMLElement && from !== document.body) refocusWhenGone(from, ...beside(from));
+}
 
 /** A field for a folder's path, and Open. The phone's Start uses it too. */
 export function OpenFolder(p: { label: string }) {
@@ -26,13 +40,28 @@ export function OpenFolder(p: { label: string }) {
     });
   };
   const why = app.whyReadOnly ?? (path.trim() ? undefined : "Enter a folder path");
+  const [browsing, setBrowsing] = useState(false);
+  // The desktop app's own dialog, or the host's folders when there is none
+  // or it could not open.
+  const choose = async () => {
+    const post = desktopPost();
+    const picked = post && (await chooseNativeFolder(post));
+    if (picked?.path) setPath(picked.path);
+    else if (!picked || picked.error) setBrowsing(true);
+  };
   return (
-    <form class="open-folder" onSubmit={submit}>
-      <Input label={p.label} value={path} onInput={setPath} error={opening.error} disabled={app.readOnly} />
-      <Button submit variant="primary" disabledReason={opening.busy ? undefined : why} busyLabel={opening.busy ? "Opening..." : undefined}>
-        Open
-      </Button>
-    </form>
+    <>
+      <form class="open-folder" onSubmit={submit}>
+        <Input label={p.label} value={path} onInput={setPath} error={opening.error} disabled={app.readOnly} />
+        <Button disabledReason={app.whyReadOnly} onClick={() => void choose()}>
+          Choose folder...
+        </Button>
+        <Button submit variant="primary" disabledReason={opening.busy ? undefined : why} busyLabel={opening.busy ? "Opening..." : undefined}>
+          Open
+        </Button>
+      </form>
+      {browsing && <FolderBrowser onChoose={(chosen) => (setPath(chosen), setBrowsing(false))} onCancel={() => setBrowsing(false)} />}
+    </>
   );
 }
 
@@ -50,6 +79,54 @@ function SessionCount({ sessions }: { sessions: Session[] }) {
   );
 }
 
+/** How many recently closed projects the tab offers to reopen. */
+export const shownClosed = 10;
+
+/** The projects closed most recently, newest first, each with Reopen. The host keeps more. */
+function RecentlyClosed() {
+  const app = useApp();
+  const { projects } = useAppPick("projects", "conn");
+  const opening = useAction<string>();
+  // Read again as the list changes: a close adds one, an open takes one away.
+  const closed = useLoad(() => app.transport.call("projects.closed", {}).then((r) => r.projects), [projects], { skip: app.watchOnly });
+  const recent = [...(closed.value ?? [])].reverse().slice(0, shownClosed);
+  if (app.watchOnly || recent.length === 0) return null;
+  return (
+    <section class="recently-closed">
+      <h3>Recently closed</h3>
+      {opening.error && <ErrorText>{opening.error}</ErrorText>}
+      <table class="table">
+        <tbody>
+          {recent.map((x) => (
+            <tr key={x.id}>
+              <td>{x.name}</td>
+              <td>
+                <code>{visible(x.root)}</code>
+              </td>
+              <td class="table-actions">
+                <OwnerButton
+                  small
+                  label={`Reopen ${x.name}`}
+                  busyLabel={opening.busy === x.id ? "Opening..." : undefined}
+                  onClick={() => {
+                    focusNearOnceGone();
+                    void opening.run(async () => {
+                      const failed = await app.openProject(x.root);
+                      if (failed) throw new Error(failed);
+                    }, x.id);
+                  }}
+                >
+                  Reopen
+                </OwnerButton>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export function ProjectsTab() {
   const app = useApp();
   const { projects = [], sessions = [], projectId } = useAppPick("projects", "sessions", "projectId", "conn");
@@ -60,7 +137,7 @@ export function ProjectsTab() {
   return (
     <div class="page">
       {menu.node}
-      <OpenFolder label="Open a folder" />
+      {!app.watchOnly && <OpenFolder label="Open a folder" />}
       <table class="table">
         <thead>
           <tr>
@@ -80,8 +157,8 @@ export function ProjectsTab() {
               onContextMenu={(e) =>
                 menu.open(e, [
                   { label: "Open", run: () => app.switchProject(x.id) },
-                  { label: "Rename...", disabled: !!why, run: () => rename(x.id, x.name) },
-                  { label: "Close", disabled: !!why, run: () => void app.closeProject(x.id) },
+                  { label: "Rename...", owner: true, disabled: !!why, run: () => rename(x.id, x.name) },
+                  { label: "Close", owner: true, disabled: !!why, run: () => void app.closeProject(x.id) },
                   copyItem("Copy path", x.root, (t) => app.say(t)),
                 ])
               }
@@ -98,24 +175,33 @@ export function ProjectsTab() {
                 <SessionCount sessions={sessions.filter((s) => s.projectId === x.id && s.state !== "exited")} />
               </td>
               <td class="table-actions">
-                <Button small disabledReason={why} onClick={() => rename(x.id, x.name)}>
+                <OwnerButton small label={`Rename ${x.name}`} onClick={() => rename(x.id, x.name)}>
                   Rename
-                </Button>
-                <Button small disabledReason={why} onClick={() => void app.closeProject(x.id)}>
+                </OwnerButton>
+                <OwnerButton
+                  small
+                  label={`Close ${x.name}`}
+                  onClick={() => {
+                    focusNearOnceGone();
+                    void app.closeProject(x.id);
+                  }}
+                >
                   Close
-                </Button>
+                </OwnerButton>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      <RecentlyClosed />
     </div>
   );
 }
 
 export function FirstOpen() {
   const app = useApp();
-  useAppPick("conn");
+  const { conn, claudeSignedIn } = useAppPick("conn", "claudeSignedIn");
+  useEffect(() => void app.checkSignedIn(), [conn.status]);
   // Opening a folder is the Owner's: a Watch device waits for one.
   if (app.watchOnly)
     return (
@@ -127,11 +213,15 @@ export function FirstOpen() {
   return (
     <div class="centre first-open">
       <h1>Open a project</h1>
-      <p class="muted">Enter a folder path.</p>
+      <p class="muted">Type the full path of a folder on {app.machine}, such as ~/code/app.</p>
       <OpenFolder label="Folder path" />
-      <Button variant="link" onClick={() => void app.signIn()}>
-        Sign in to Claude
-      </Button>
+      <RecentlyClosed />
+      {/* Offered unless the host says claude is signed in. */}
+      {claudeSignedIn !== true && (
+        <Button variant="link" onClick={() => void app.signIn()}>
+          Sign in to Claude
+        </Button>
+      )}
       <a class="link" href="https://app.flockdeck.ai" target="_blank" rel="noreferrer">
         Connect to another machine
       </a>

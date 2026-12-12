@@ -23,8 +23,8 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
-  | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun" | "runToCursor" | "evaluate"
-  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks";
+  | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "findInFiles" | "replace" | "rerun" | "runToCursor" | "evaluate"
+  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings" | "selectInFiles";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -59,6 +59,7 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", mac: "Mod+Alt+BracketRight", terminal: true },
   { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", mac: "Mod+Alt+BracketLeft", terminal: true },
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
+  { id: "findInFiles", label: "Find in files", keys: "Mod+Shift+KeyF", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
   { id: "rerun", label: "Run the last configuration again", keys: "Alt+F10", mac: "Mod+F10", terminal: true },
   // The JetBrains keys. Alt+F8 resizes the window on some Linux desktops,
@@ -76,6 +77,12 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   // Ctrl+F11, the JetBrains key, is the browser's full screen with Ctrl.
   { id: "mnemonicBookmark", label: "Bookmark the line with a mnemonic", keys: "Alt+Shift+F2", mac: "Mod+Alt+F2", terminal: false },
   { id: "bookmarks", label: "Bookmarks", keys: "Mod+Shift+F2", terminal: false },
+  // Cmd+, as every Mac app has it. JetBrains' Ctrl+Alt+S is AltGr+S on
+  // Windows, which types a character, so Ctrl+, there, which no browser binds.
+  { id: "settings", label: "Settings", keys: "Mod+Comma", terminal: false },
+  // Alt+F1 opens Select In in JetBrains IDEs. A Mac default is never Option
+  // alone, so Cmd+Option+F1 there, which neither browser nor macOS binds.
+  { id: "selectInFiles", label: "Select in Files", keys: "Alt+F1", mac: "Mod+Alt+F1", terminal: false },
 ];
 
 /**
@@ -128,7 +135,7 @@ export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
  * AltGr on Windows. Ctrl on a Mac is the editor's own keys' alone.
  */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
-  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight)$/.test(e.code)) return undefined;
+  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight|Comma)$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (!mod && !e.altKey) return undefined;
   if (mod && e.altKey && !mac) return undefined;
@@ -136,7 +143,7 @@ export function comboOf(e: Pressed, mac: boolean): string | undefined {
   return pressedCombo(e, mac);
 }
 
-const symbols: Record<string, string> = { Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
+const symbols: Record<string, string> = { Minus: "-", Equal: "=", Slash: "/", Comma: ",", BracketLeft: "[", BracketRight: "]", Period: ".", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" };
 
 export function comboLabel(combo: string, mac: boolean): string {
   const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
@@ -154,7 +161,8 @@ export type EditorKey =
   | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
   | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
-  | "toggleBreakpoint" | "editBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem";
+  | "toggleBreakpoint" | "editBreakpoint" | "nextConflict" | "previousConflict" | "runTest" | "debugTest" | "nextProblem" | "previousProblem"
+  | "comment" | "blockComment" | "joinLines" | "toggleCase" | "pasteFromHistory" | "refactorThis" | "surroundWith";
 
 /** also: other combos that do the same, not shown. */
 // mac: the keys on a Mac, where Option+J types a delta: Ctrl+G and its
@@ -190,11 +198,25 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
   // system's cancel key), so Ctrl+Enter, which no browser binds.
   { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
+  // Ctrl+T on a Mac, as in JetBrains IDEs there; no browser binds it.
+  { id: "refactorThis", label: "Refactor this: the language server's refactorings here", keys: "Mod+Alt+Shift+KeyT", mac: "Ctrl+KeyT" },
+  // Ctrl+Alt+T, the JetBrains key, is AltGr+T on Windows, which types a
+  // character; Cmd+Option+T as in JetBrains IDEs on a Mac, which no browser binds.
+  { id: "surroundWith", label: "Surround with: if, for, try, a block, brackets or quotes", keys: "Alt+Shift+KeyT", mac: "Mod+Alt+KeyT" },
   // Ctrl+P, the JetBrains key, is Search here.
   { id: "signatureHelp", label: "Show the parameters of the call", keys: "Mod+Shift+Space" },
   { id: "duplicate", label: "Duplicate the selection, or the line", keys: "Mod+KeyD" },
   { id: "moveLineUp", label: "Move the line up", keys: "Alt+Shift+ArrowUp" },
   { id: "moveLineDown", label: "Move the line down", keys: "Alt+Shift+ArrowDown" },
+  { id: "comment", label: "Comment or uncomment the lines", keys: "Mod+Slash" },
+  // Cmd+Shift+/ is the Help menu's search on a Mac, so Cmd+Option+/ as in
+  // JetBrains IDEs there.
+  { id: "blockComment", label: "Comment or uncomment the selection with a block comment", keys: "Mod+Shift+Slash", mac: "Mod+Alt+Slash" },
+  // Ctrl+Shift+J, the browsers' console, is a menu key the editor can take.
+  { id: "joinLines", label: "Join lines", keys: "Mod+Shift+KeyJ", mac: "Ctrl+Shift+KeyJ" },
+  { id: "toggleCase", label: "Toggle case", keys: "Mod+Shift+KeyU" },
+  // Paste as plain text in the browsers' Edit menus, which a page can take.
+  { id: "pasteFromHistory", label: "Paste from history", keys: "Mod+Shift+KeyV" },
   // Ctrl+W, the JetBrains key, closes a browser tab before the page sees it,
   // so it works only where the page has its own window. Alt+Shift+Right and
   // Left work everywhere. On a Mac, Option+Up and Down as in JetBrains IDEs.
@@ -249,12 +271,15 @@ export const editorKey = (id: EditorKey, mac = onMac()) => editorKeyOf(editorKey
  *   Ctrl+Z, X and M, and Ctrl+Option is VoiceOver's, so the editor's own Mac
  *   keys use Ctrl or Ctrl+Shift: Reformat is Ctrl+Shift+L, since
  *   Cmd+Option+L shows Chrome's downloads.
+ * - Ctrl+F and Cmd+F find in the page. With Shift they are at most menu
+ *   keys, which a page can take, so Find in files has them, as in JetBrains
+ *   IDEs.
  * - Cmd+. is Stop in Chrome's Mac menu (IDC_STOP in accelerators_cocoa.mm)
  *   and cancels in macOS dialogs. Firefox's table was not read again for it.
  * - Safari's source was not read; the rules hold it to the same list.
  */
 const browser =
-  /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Minus|Equal)$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Mod\+Period$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+  /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLDJ]|Minus|Equal)$|^Mod\+KeyF$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Mod\+Period$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 
@@ -264,6 +289,7 @@ const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
  */
 export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = onMac()): string | undefined {
   if (!mac && combo.startsWith("Mod+Alt+")) return "Ctrl+Alt is AltGr on Windows, which types characters.";
+  if (combo.endsWith("+Comma") && combo !== "Mod+Comma") return mac ? "A comma goes with Cmd alone." : "A comma goes with Ctrl alone.";
   if (browser.test(combo)) return "The browser uses that one.";
   if (shell.test(combo)) return "Terminals use that one.";
   const action = shortcutList.find((s) => s.id === id)!;
@@ -306,17 +332,17 @@ export function accountRows(s: RemoteState): [string, string][] {
   return [
     ["Account", a.email || "No email address"],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
-    ["Linked", plural(a.desktops, "computer")],
+    ["Linked", plural(a.desktops, "desktop")],
   ];
 }
 
 /** What the person types to delete the account. The host checks it too. */
 export const confirmDelete = "delete";
 
-/** Why the account cannot be deleted from here, if it cannot. Only a computer
+/** Why the account cannot be deleted from here, if it cannot. Only a desktop
  * on the account may delete it, so a lost or stolen device cannot. */
 export function deleteReason(a: RelayAccount, local: boolean): string | undefined {
-  if (!local) return "Delete the account from a computer on the account";
+  if (!local) return "Delete the account from a desktop on the account";
   if (a.subscribed) return "Cancel the subscription from Billing first";
   return undefined;
 }
@@ -325,7 +351,7 @@ export function deleteReason(a: RelayAccount, local: boolean): string | undefine
 export function deleteAccountText(a: RelayAccount, machine: string): string[] {
   const whose = a.email ? `The relay account for ${visible(a.email)}` : "The relay account";
   return [
-    `${whose} is deleted, with its ${plural(a.desktops, "computer")}, ${machine} included.`,
+    `${whose} is deleted, with its ${plural(a.desktops, "desktop")}, ${machine} included.`,
     "Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. Paired devices are kept.",
     "This cannot be undone.",
   ];
@@ -353,9 +379,13 @@ export function busyCounts(list: readonly Pick<Session, "state">[]): Busy {
 export const restartTitle = (machine: string, version?: string) =>
   version ? `Update Flockdeck on ${machine} to ${versionName(version)} and restart?` : `Restart Flockdeck on ${machine}?`;
 
-export function restartText(b: Busy): string {
+export const restartText = (b: Busy): string => busyText(b, "Open sessions start again once Flockdeck is back.");
+
+/** The quit dialog's words: what is lost, and that the sessions come back. */
+export const quitText = (b: Busy): string => busyText(b, "The sessions running now start again the next time Flockdeck starts.");
+
+function busyText(b: Busy, after: string): string {
   if (b.open === 0) return "No session is open.";
-  const after = "All conversations can be resumed afterwards.";
   const busy = b.working + b.waiting;
   if (busy === 0) return `No session is busy. ${after}`;
   const parts = [];
@@ -363,9 +393,6 @@ export function restartText(b: Busy): string {
   if (b.waiting > 0) parts.push(b.working > 0 ? `${b.waiting} ${b.waiting === 1 ? "is" : "are"} waiting on you` : `${sessions(b.waiting)} waiting on you`);
   return `${parts.join(" and ")}. ${busy === 1 ? "Its current turn" : "Their current turns"} will be lost. ${after}`;
 }
-
-export const quitText = (open: number): string =>
-  open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
 
 /** A new tab, as far as Billing uses one. */
 interface BillingTab {
@@ -421,11 +448,11 @@ export function joinCode(s: RemoteState): { reason?: string; enter: boolean } {
   const enter = s.local && !s.enabled;
   if (!s.enabled) return { reason: "Turn remote access on first", enter };
   if (!s.account) return { reason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
-  if (!s.local) return { reason: "Make a join code on a computer on the account", enter };
+  if (!s.local) return { reason: "Make a join code on a desktop on the account", enter };
   return { enter };
 }
 
-/** The command that puts another computer on the account with code. */
+/** The command that puts another desktop on the account with code. */
 export const joinCommand = (code: string) => `FLOCKDECK_REMOTE_JOIN=${code} flockdeck remote enable`;
 
 /** A desktop's state, as its row shows it. */

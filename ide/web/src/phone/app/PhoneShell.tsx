@@ -14,37 +14,39 @@ import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { Logo } from "../../controls/Icon.tsx";
-import { branchTitle, checkoutName } from "../../sessions/model.ts";
+import { branchTitle, checkoutName, waiting } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
-import { More } from "../more/More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
-import { Start } from "../start/Start.tsx";
-import { File } from "../files/File.tsx";
-import { Search } from "../files/Search.tsx";
-import { Review } from "../review/Review.tsx";
+import { useNewAddress } from "../../app/newAddress.tsx";
 import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
+import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
-import { BranchSummaryView } from "../../review/BranchSummary.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 import { visible } from "../../app/text.ts";
 
 interface PhoneProps {
-  /** Leaves the companion for the desktop client. */
-  onFullIde: () => void;
   /** The page was opened by a tap on a push notification. */
   fromPush?: boolean;
 }
 
 // A session's terminal loads its code, with xterm.js, the first time one opens.
+// The sessions tab is where the phone starts; the others load their code
+// the first time they are shown.
+const Start = lazy(() => import("../start/Start.tsx").then((m) => m.Start));
+const Search = lazy(() => import("../files/Search.tsx").then((m) => m.Search));
+const File = lazy(() => import("../files/File.tsx").then((m) => m.File), "Opening...");
+const Review = lazy(() => import("../review/Review.tsx").then((m) => m.Review));
+const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
+const BranchSummaryView = lazy(() => import("../../review/BranchSummary.tsx").then((m) => m.BranchSummaryView));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
-export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
+export function PhoneShell({ fromPush }: PhoneProps) {
   const app = useApp();
   const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "sessions", "toast", "projectId", "requests", "status", "projects");
   const nav = useMemo(createNav, []);
@@ -82,9 +84,12 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   useEffect(() => {
     app.onNotificationClick = openSession;
     app.showing = () => (shownId.current ? [shownId.current] : []);
+    // A file a terminal's link names opens on the Files tab, in its checkout.
+    app.onOpenFile = (f) => nav.set({ tab: "files", screen: { kind: "file", path: f.path, line: f.line, checkout: f.checkout } });
     return () => {
       app.onNotificationClick = undefined;
       app.showing = undefined;
+      app.onOpenFile = undefined;
     };
   }, []);
   // A push notification tapped: acted on once the sessions are known.
@@ -118,18 +123,23 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   if (conn.status === "disconnected") lost.current = true;
   else if (conn.status !== "connecting") lost.current = false;
 
-  if (conn.status === "unauthorized" || conn.status === "outdated") {
+  if (conn.status === "outdated") {
     return (
       <Frame nav={nav} title={app.machine}>
         <div class="phone-page">
-          <h1>{conn.status === "outdated" ? "Update this page" : "This window's key no longer works"}</h1>
-          <p>
-            {conn.status === "outdated" ? versionText(app.machine) : "Open the new address Flockdeck printed on the machine."}
-          </p>
+          <h1>Update this page</h1>
+          <p>{versionText(app.machine)}</p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload
           </Button>
         </div>
+      </Frame>
+    );
+  }
+  if (conn.status === "unauthorized") {
+    return (
+      <Frame nav={nav} title={app.machine}>
+        <NewToken />
       </Frame>
     );
   }
@@ -159,7 +169,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
         query={query}
         onQuery={(q) => (setQuery(q), file && nav.set({ screen: undefined }))}
         onOpen={openFile}
-        file={file && <File key={file.path} path={file.path} line={file.line} onOpenFile={openFile} />}
+        file={file && <File key={`${file.checkout ?? ""}\n${file.path}`} path={file.path} checkout={file.checkout} line={file.line} onOpenFile={openFile} />}
       />
     );
   else if (branchOf)
@@ -171,7 +181,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} />;
-  else body = <More onFullIde={onFullIde} />;
+  else body = <More />;
 
   // Sessions is headed by the machine, Review by the folder it shows.
   function rootTitle(): string {
@@ -181,7 +191,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
       <ViewOnly />
       {body}
       <Dialogs />
@@ -191,14 +201,34 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   );
 }
 
+/** A token the host no longer takes: paste the address it printed since, as on the desk. */
+function NewToken() {
+  const app = useApp();
+  const { connect, field } = useNewAddress(app);
+  return (
+    <form class="phone-page" onSubmit={(e) => (e.preventDefault(), connect())}>
+      <h1>This page's access token no longer works</h1>
+      <p>Paste the new address Flockdeck printed on the machine, or run flockdeck there with no command.</p>
+      {field}
+      <Button variant="primary" submit>
+        Connect
+      </Button>
+    </form>
+  );
+}
+
 /** The status line, the title, the screen and the tab bar. */
-export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; children: ComponentChildren }) {
+export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; waiting?: number; children: ComponentChildren }) {
   const remote = useContext(RemoteContext);
   const { tab, screen } = useStore(p.nav);
+  // From any tab, the sessions that need an answer are counted on Sessions.
+  const asking = p.waiting ?? 0;
+  const root = useRef<HTMLDivElement>(null);
+  const typing = useKeyboard(root);
   return (
-    <div class="phone">
+    <div ref={root} class={"phone" + (typing ? " is-typing" : "")}>
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
-        <span>{p.offline ? "offline" : remote ? "encrypted" : "local network"}</span>
+        <span>{p.offline ? "offline" : remote ? "encrypted" : "this computer"}</span>
       </div>
       <header class="phone-head">
         {!screen && <Logo />}
@@ -214,6 +244,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
         {tabs.map((t) => (
           <button key={t} type="button" aria-current={t === tab ? "page" : undefined} onClick={() => p.nav.set({ tab: t, screen: undefined })}>
             {tabNames[t]}
+            {t === "sessions" && asking > 0 && <span class="phone-tab-count"> {asking === 1 ? "1 waiting" : `${asking} waiting`}</span>}
           </button>
         ))}
       </nav>

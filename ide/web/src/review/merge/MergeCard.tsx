@@ -2,17 +2,18 @@
 // says whether the branch may be merged, and merges only the commits shown.
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
-import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
+import { Card, Placeholder, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../controls/opener.ts";
 import { useOpen } from "../../app/open.ts";
 import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../model.ts";
-import { useChecks, useMerge } from "../use.ts";
+import { useChecks, useMergeSummary } from "../use.ts";
 import { useOnScreen } from "../../app/onscreen.ts";
 import { ConflictRegions } from "./Regions.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
+import { OwnerButton } from "../../app/owner.tsx";
 
 
 export function MergeCard({ checkout }: { checkout: string }) {
@@ -22,7 +23,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
   const card = useRef<HTMLDivElement>(null);
   // A card scrolled away, as on the phone's list of them, reads once shown.
   const away = !useOnScreen(card);
-  const { value: merge, error, setError, again: read } = useMerge(checkout, { paused: away });
+  const { value: merge, error, setError, again: read } = useMergeSummary(checkout, { paused: away });
   const checks = useChecks(checkout, { paused: away }).value;
   const [done, setDone] = useState<string>();
   const remote = useContext(RemoteContext);
@@ -95,9 +96,9 @@ export function MergeCard({ checkout }: { checkout: string }) {
         {done && <span role="status">{done}</span>}
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">
-          <Button variant="primary" disabledReason={app.whyReadOnly ?? merge.blocked} onClick={confirm}>
+          <OwnerButton variant="primary" disabledReason={merge.blocked} onClick={confirm}>
             Merge...
-          </Button>
+          </OwnerButton>
         </div>
         {app.state.width === "phone" && <span class="muted">You confirm the exact commit before it merges.</span>}
       </div>

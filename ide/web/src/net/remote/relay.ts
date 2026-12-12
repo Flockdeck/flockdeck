@@ -11,7 +11,7 @@ export interface Tunnel {
 }
 
 export class RelayError extends Error {
-  /** The WebSocket close code: 4001 route not accepted, 4004 not connected, 4008 limit. */
+  /** The WebSocket close code: 4001 route not accepted, 4003 the account's trial or subscription has ended, 4004 not connected, 4008 limit. */
   code: number;
   constructor(code: number) {
     super("the relay closed the connection with " + code);
@@ -20,11 +20,40 @@ export class RelayError extends Error {
   }
 }
 
-export type OpenTunnel = (path: "pair" | "connect", first: object) => Promise<Tunnel>;
+export type OpenTunnel = (path: "pair" | "connect" | "email-pair/connect", first: object) => Promise<Tunnel>;
+
+/** Sends one message on the relay's email-pair socket and resolves with its one answer. */
+export type AskRelay = (first: object) => Promise<Record<string, unknown>>;
 
 type Socket = Pick<WebSocket, "send" | "close" | "binaryType" | "onopen" | "onmessage" | "onclose">;
 
 const maxMessage = 64 * 1024;
+
+/** The email-pair socket of channel.md 8.3: one message each way, then a close. */
+export function relayAsk(relay: string, make: (url: string) => Socket = (url) => new WebSocket(url), timeout = 20_000): AskRelay {
+  return (first) =>
+    new Promise((resolve, reject) => {
+      const ws = make(`${relay.replace(/\/+$/, "")}/api/ide/v1/email-pair`);
+      let answered = false;
+      const timer = setTimeout(() => ws.close(), timeout);
+      ws.onopen = () => ws.send(JSON.stringify(first));
+      ws.onmessage = (e: MessageEvent) => {
+        try {
+          const v: unknown = JSON.parse(e.data as string);
+          if (!v || typeof v !== "object") throw new Error("not an object");
+          answered = true;
+          clearTimeout(timer);
+          resolve(v as Record<string, unknown>);
+        } catch {
+          ws.close();
+        }
+      };
+      ws.onclose = (e: CloseEvent) => {
+        clearTimeout(timer);
+        if (!answered) reject(new RelayError(e.code));
+      };
+    });
+}
 
 /** relay is the relay's origin, such as wss://relay.example. */
 export function relayTunnels(relay: string, make: (url: string) => Socket = (url) => new WebSocket(url), timeout = 20_000): OpenTunnel {

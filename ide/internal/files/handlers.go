@@ -19,6 +19,8 @@ type History interface {
 	Record(dir, rel string, by proto.HistoryAuthor)
 	RecordAll(dir string, rels []string, by proto.HistoryAuthor)
 	Changed(dir string, rels []string)
+	// Keeping returns a Keep for rels, which records the bytes it is given.
+	Keeping(dir string, rels []string) func(rel string, data []byte, by proto.HistoryAuthor) string
 }
 
 type noHistory struct{}
@@ -26,6 +28,9 @@ type noHistory struct{}
 func (noHistory) Record(string, string, proto.HistoryAuthor)      {}
 func (noHistory) RecordAll(string, []string, proto.HistoryAuthor) {}
 func (noHistory) Changed(string, []string)                        {}
+func (noHistory) Keeping(string, []string) func(string, []byte, proto.HistoryAuthor) string {
+	return nil
+}
 
 // maxKept bounds how many files of a folder local history keeps before it is
 // moved or deleted, or after it is copied.
@@ -53,6 +58,9 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	}))
 	srv.Handle("projects.open", api.Func(func(_ context.Context, _ *api.Conn, q proto.ProjectOpenParams) (proto.Project, error) {
 		return p.Open(q.Path)
+	}))
+	srv.Handle("files.browse", api.Func(func(_ context.Context, _ *api.Conn, q proto.BrowseParams) (proto.BrowseResult, error) {
+		return Browse(q.Path)
 	}))
 	srv.Handle("projects.rename", api.Func(func(_ context.Context, _ *api.Conn, q proto.RenameParams) (proto.Project, error) {
 		return p.Rename(q.ID, q.Name)
@@ -101,7 +109,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return Names(ctx, dir, watchSkips(c, dir)...)
 	}))
 
-	read := api.Func(func(ctx context.Context, c *api.Conn, q proto.PathParams) (proto.ReadResult, error) {
+	read := api.Func(func(ctx context.Context, c *api.Conn, q proto.ReadParams) (proto.ReadResult, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err != nil {
 			return proto.ReadResult{}, err
@@ -140,6 +148,10 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		w.Seen(q.CheckoutParams, path.Dir(path.Clean(q.Path)))
 		// A file opened is kept as it is, so its first change can be undone.
 		keepOpened.add(dir, path.Clean(q.Path))
+		// The client has these bytes: a reconnect reads every open file again.
+		if q.Have != "" && q.Have == version {
+			return proto.ReadResult{Version: version, Size: int64(len(data)), Same: true}, nil
+		}
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
 			// A client that resets the stream has stopped wanting it.
 			_, _ = s.Write(data)
@@ -207,21 +219,16 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		if err != nil {
 			return proto.ReplaceResult{}, err
 		}
-		// Local history keeps each file before and after, as a save does.
+		// Local history keeps each file before and after, as a save does, and
+		// the result names both, so that the window can undo the replace
+		// while the file is still as the replace left it.
 		var picked []string
 		for _, f := range q.Files {
 			if _, err := cleanChange(f.Path); err == nil {
 				picked = append(picked, path.Clean(f.Path))
 			}
 		}
-		h.RecordAll(dir, picked, proto.HistoryAuthor{})
-		res, err := Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
-		var replaced []string
-		for _, f := range res.Replaced {
-			replaced = append(replaced, path.Clean(f.Path))
-		}
-		h.RecordAll(dir, replaced, proto.HistoryAuthor{Kind: proto.AuthorYou})
-		return res, err
+		return Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files, h.Keeping(dir, picked))
 	}))
 
 	srv.Handle("files.watch", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {

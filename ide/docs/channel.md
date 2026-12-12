@@ -37,7 +37,7 @@ The host listens on no network port for this. Remote is off until `flockdeck rem
 | Network observer | Read or alter traffic | TLS to the relay, and TLS 1.3 end to end inside it | Sees that a device or host talks to a relay, when, and how much |
 | Recorder with a future quantum computer | Decrypt stored traffic | ML-KEM-1024 together with ECDH P-384 | See "AES-128" below |
 | Relay that forwards honestly but is curious | Read traffic | It only has ciphertext | Source addresses, times, byte counts, message sizes and timing (keystroke timing included), which host a device connects to |
-| Relay that attacks the channel | Impersonate either end, add a device, replay, drop to weaker algorithms | Both ends pin keys; only the host's list admits devices; fixed version and group; fresh exchange per connection | It can delay, drop and disconnect. It can see the host's public certificate by connecting |
+| Relay that attacks the channel | Impersonate either end, add a device, replay, drop to weaker algorithms | Both ends pin keys; only the host's list admits devices; fixed version and group; fresh exchange per connection | It can delay, drop and disconnect. It can see the host's public certificate by connecting. On a host with pairing by email on, see 5.7 |
 | Web host that serves changed client code | Read and send anything the browser can, and pair its own keys | Nothing in this protocol | See "Delivered code" |
 | Someone who sees the pairing link | Pair their own device first | The new device stays unverified until the owner compares safety codes and says yes | The real user's pairing fails and they must make a new link. An owner who says yes without comparing admits the attacker |
 | Someone who sends the user a pairing link of their own | Get the user to type into the attacker's machine | A link never replaces a stored pin, and a known name with a new fingerprint is warned about (5.5) | A first pairing pins whatever host the link names. The user has to know they made the link |
@@ -210,7 +210,7 @@ After admission:
 
 A connection lasts at most one hour or 1 GiB (both directions added). The host enforces this by closing. The device replaces the connection early, at 55 minutes or 900 MiB: it opens a new one, waits for `ready`, stops sending new requests on the old one, waits up to 30 seconds for its outstanding replies, and closes it. Terminals are attached again on the new connection and replayed. A file transfer cut by the change starts again.
 
-After a connection drops or fails, the device retries with exponential backoff from 1 second to 60 seconds, with jitter. The delay returns to 1 second only after a connection has stayed `ready` for 60 seconds.
+After a connection drops or fails, the device retries with backoff: the step starts at 1 second and grows by half after each try, up to 60 seconds, and each delay is between half the step and all of it, so the first retry comes after 0.5 to 1 second. The step returns to 1 second only after a connection has stayed `ready` for 60 seconds. The host retries its relay connection the same way.
 
 ### 4.8 Versions and failures
 
@@ -234,6 +234,10 @@ Every method of `ide/proto` and the role it needs. An Owner connection may call 
 
 Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event.
 
+A result of 1 KiB or more that opens no stream carries `digest`, the first 16 bytes of the SHA-256 of its JSON in unpadded base64url. A request may carry `have`, the digest of the answer the device holds from the same method with the same params. When the new answer has that digest, the response is `{id, digest, same: true}` and leaves the result out. A reconnect reads everything again, as events are not replayed, and a git status or folder read again after a change elsewhere is often the same; neither is then sent whole. The digest only names bytes the device already has from this host over the channel, so it adds nothing an attacker on the relay could use. When the new answer differs and the host sent the one named by `have` on the same connection, a JSON object that changed a little comes as `{id, digest, patch}` instead: `patch.splice` names arrays and, for each, splices `{at, del, ins}` applied in order (`at` is the index in the new array), then `patch.set` replaces or adds whole fields and `patch.unset` removes them. The host keeps the last such answer for each method and params, up to 8 MiB a connection, and sends a patch only when it is under half the answer. `patch.check` is the digest of the new answer written in a form a browser can write again: object keys in code point order, no space, U+2028 and U+2029 escaped, `-0` kept. The device writes the patched answer that way and uses it only when the two agree; otherwise, or when it cannot apply the patch, it asks again without `have`. A git status of 10,000 changes that gains one change takes a few hundred bytes instead of 770 KB.
+
+A project folder may be one repository or hold several. Requests that name a checkout (`CheckoutParams`) also take `repo`: the path, relative to the project folder and with forward slashes, of the repository they act on, as `vcs.repos` lists it. Empty means the project folder's own repository. `checkout`, when given, must be a working tree of that repository; a working tree of a repository inside the project folder may also be named by its path alone, without `repo`. The host refuses with `not_found` a `repo` that is not a folder inside the project, reached through no link or junction, holding a `.git` folder of its own. The `vcs.changed` event names the repository with `repo`, and `vcs.repos` is sent with the project id when the set of repositories changes.
+
 A `vcs` method that writes the working tree, or makes a commit or a tag, first reads the repository's own git configuration. It is refused with `git`, naming the setting, when that configuration names a clean, smudge or process filter, an `include`, an LFS setting, a merge driver or a signing program. The notes below call this the write check.
 
 | Method | Role | Notes |
@@ -241,13 +245,14 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `hello` | Watch | First request on every connection; the answer names the connection's role |
 | `projects.list` | Watch | |
 | `projects.open` | Owner | |
+| `files.browse` | Owner | The folders in `path`, or in the home folder with none, by name, with the `parent` folder, for choosing a project folder on a device with no folder dialog. Files are left out; at most 2000 folders, with `truncated` set past that. The state directory is left out, and refused as `projects.open` refuses it (6.6) |
 | `projects.rename` | Owner | |
 | `projects.close` | Owner | |
 | `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
 | `projects.setPullMode` | Owner | Keeps `merge` or `rebase` as how the project pulls a branch that has moved on as well as fallen behind, or with none forgets it. Kept in the host's project list, never in the repository; `vcs.pull` with no `mode` uses it |
 | `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
 | `files.tree` | Watch | |
-| `files.read` | Watch | |
+| `files.read` | Watch | With `have`, the version the device holds, a file still at that version comes back as `same` and opens no stream |
 | `files.search` | Watch | Lines matching a query, as a stream of hits. `mask` is comma-separated globs, `!` to leave files out, at most 32 in 1000 bytes; past that it is refused with `invalid` |
 | `files.names` | Watch | |
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
@@ -313,7 +318,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `sessions.stats` | Watch | |
 | `requests.list` | Watch | |
 | `requests.answer` | Owner | |
-| `vcs.status` | Watch | |
+| `vcs.repos` | Watch | The repositories of the project: the folder itself when it is in one, otherwise each folder up to three levels down that holds a `.git` folder, with its `path` and current `branch`. Hidden folders, package and build folders such as `node_modules` and `vendor`, linked worktrees, submodules and links are not looked in. At most 200, read again every 15 seconds |
+| `vcs.status` | Watch | `ahead` and `behind` against the branch's upstream. A branch with no upstream that a push would publish has `newBranch`, and `ahead` counts its commits the remote does not have, as `vcs.pushPlan` does |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
 | `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so. `author` and `text` keep commits whose author or message holds them, as plain text in any case: one line of at most 200 bytes each. A `path` that is a folder is not followed through renames |
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
@@ -337,11 +343,11 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.push` | Owner | `lease` from the plan replaces the remote branch with force-with-lease; there is no plain force. `noUpstream` skips setting a new branch's upstream |
 | `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
 | `vcs.worktrees.list` | Owner | Each working tree with its state, and `behind` and `ahead`: the commits of the project folder's HEAD its HEAD lacks, and its own that the project folder lacks. Overlaps between trees and conflicts with the project folder. `order`: for each unmerged branch compared, whether it merges into the project folder's commit cleanly now, and which others that merge cleanly now would conflict once it has landed (`breaks`) |
-| `vcs.worktrees.create` | Owner | |
+| `vcs.worktrees.create` | Owner | Makes a working tree of the repository `repo` on a new branch, next to that repository |
 | `vcs.worktrees.remove` | Owner | Deletes the folder of a clean, merged, unused working tree. With `deleteBranch` its branch goes too, as merged; a tree not on a branch is refused before its folder is removed |
 | `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
 | `vcs.worktrees.prune` | Owner | |
-| `vcs.mergePreview` | Owner | What merging the checkout's branch into the project folder's would take, and whether it is blocked. `conflicts` are the files git cannot merge, and `regions` where in them, from the markers git writes: the line in the project branch's file and what each branch has there, at most `MaxConflictRegions`. `diffFiles` lists every file of the branch's diff with its counts, at most `MaxReviewFiles`; `diff` holds the hunks of the first that fit in 256 KB and the rest are `cut`. `uncommitted` and `uncommittedFiles` are the same for the checkout's tracked files against HEAD, left out, with `uncommittedHidden` saying why, when the checkout's config would run a program on a read of its files; the rest of the preview, and the merge, go ahead. Flockdeck's state folder is left out of both |
+| `vcs.mergePreview` | Owner | What merging the checkout's branch into the project folder's would take, and whether it is blocked. `conflicts` are the files git cannot merge, and `regions` where in them, from the markers git writes: the line in the project branch's file and what each branch has there, at most `MaxConflictRegions`. `diffFiles` lists every file of the branch's diff with its counts, at most `MaxReviewFiles`; `diff` holds the hunks of the first that fit in 256 KB and the rest are `cut`. `uncommitted` and `uncommittedFiles` are the same for the checkout's tracked files against HEAD, left out, with `uncommittedHidden` saying why, when the checkout's config would run a program on a read of its files; the rest of the preview, and the merge, go ahead. Flockdeck's state folder is left out of both. With `summary`, both diffs are left out and their lists are empty, for a view that shows only the counts |
 | `vcs.merge` | Owner | |
 | `vcs.conflicts` | Owner | The paths with an unresolved merge, which sides have them, and `submodule` for a submodule both sides moved, which is resolved by taking a side |
 | `vcs.resolve` | Owner | |
@@ -420,19 +426,20 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `devices.grantChallenge` | Owner | 6.4 |
 | `devices.audit` | Owner | |
 | `devices.auditDownload` | Owner | |
+| `devices.setEmailPairing` | Owner | Turns pairing by email (5.7) off; turning it on is taken only from a local connection |
 | `push.status` | Watch | Needs a device or the machine |
 | `push.subscribe` | Watch | Needs a device; the machine itself cannot subscribe |
 | `push.unsubscribe` | Watch | Needs a device; acts on the caller |
 | `push.set` | Watch | On the caller, or on any device for an Owner (8.8) |
 | `push.test` | Watch | On the caller, or on any device for an Owner; rate limited (8.8) |
 | `push.showing` | Watch | The sessions the calling window has on screen while its page is in view; kept until the connection closes (8.8) |
-| `remote.get` | Owner | |
+| `remote.get` | Owner | While remote access is on, `clientQR` is the client origin as a QR code (rows of squares, `1` for dark, no quiet zone), for a phone to open the remote page |
 | `remote.set` | Owner | |
 | `remote.retry` | Owner | |
 | `remote.billingLink` | Owner | |
 | `remote.desktops` | Owner | The computers on the relay account, this one marked `self` |
 | `remote.removeDesktop` | Owner | Takes one desktop off the account and never the ones it added: the host sends the relay `{"cascade":[]}`. Removing this computer deletes its credential and turns remote access off, and a device that asked through the relay is answered first and then disconnected, as with `remote.set` off. Paired devices are kept. A device through the relay may remove only this computer |
-| `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account. Only at this computer |
+| `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account, with `qr`, the code as a QR code, for a phone to carry it. Only at this computer |
 | `remote.deleteAccount` | Owner | Deletes the relay account with every desktop on it, this computer included, when `confirm` is `"delete"` (`invalid` otherwise). A running subscription is refused with `conflict` before anything is disconnected: deleting the account does not cancel it, so it is cancelled from Billing first and the account can be deleted once the period paid for has ended. Once the relay has deleted it, this computer's credential is deleted, remote access turns off and devices are disconnected; a refusal leaves everything as it was. Paired devices are kept. Only at this computer, so a lost or stolen device cannot delete the account. The CLI is `flockdeck remote delete-account` |
 | `settings.get` | Owner | |
 | `settings.set` | Owner | |
@@ -448,7 +455,9 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `host.checkUpdate` | Owner | |
 | `host.install` | Owner | |
 | `host.restart` | Owner | |
-| `host.quit` | Owner | |
+| `host.quit` | Owner | Only from the host's own computer. The sessions running then start again the next time the host starts |
+| `host.autostart` | Owner | Whether the host starts in the background when the user signs in to its computer |
+| `host.setAutostart` | Owner | Turning it on works only from the host's own computer; turning it off works from any owner |
 | `host.logs` | Owner | |
 | `host.logsDownload` | Owner | |
 
@@ -471,7 +480,7 @@ All three are base64url without padding. They are in the fragment, which a brows
 
 The link works once and for 10 minutes. The host enforces both itself and does not rely on the relay. Making a new link cancels the previous one and removes every older pending device, closing its connection.
 
-A Watch device can read terminal output, including replayed scrollback, so neither the link nor its QR code may be written to a terminal the host runs. `remote pair` refuses inside one: the host marks the environment of every terminal it starts, and also refuses a local API caller that descends from one of those terminals. Use a shell outside the IDE (SSH or the console). `devices.startPairing` returns the link only in its reply to the Owner connection that asked: not in events, lists, logs or the audit file. None of this covers a link the user copies into a file or terminal, or an outside session (SSH, tmux) viewed from inside an IDE terminal.
+A Watch device can read terminal output, including replayed scrollback, so neither the link nor its QR code may be written to a terminal the host runs. `remote pair` refuses inside one: the host marks the environment of every terminal it starts, and also refuses a local API caller that descends from one of those terminals. Use a shell outside the IDE (SSH or the console). `remote join-code` is refused there in the same way, since a join code puts a desktop on the account. `devices.startPairing` returns the link, with its QR code as rows of squares (`qr`, `1` for dark, no quiet zone), only in its reply to the Owner connection that asked: not in events, lists, logs or the audit file. None of this covers a link the user copies into a file or terminal, or an outside session (SSH, tmux) viewed from inside an IDE terminal.
 
 ### 5.2 Steps
 
@@ -550,11 +559,30 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 
 The link in the mockup (`/pair#8K2M-QH7D`) is a sample and is too short to carry a secret and a SHA-384 fingerprint. The real link is the one in 5.1.
 
+### 5.7 Pairing by email
+
+A device can also pair through the relay account's verified email address, with no link from the host. The setting "Allow pairing by email" is on by default. `flockdeck remote email-pairing on|off`, and the switch in Settings > Devices, change it. It is turned on only at the computer (the shell or a local connection), and off there or from an Owner device with `devices.setEmailPairing`. It is kept in `devices.json`, and the host tells the relay on each control connection and after each change (8.2).
+
+1. The device makes a 32-byte binding secret, keeps it, and asks the relay for a link for the account's address (8.3). The relay mails `<client origin>/pair/email#<link code>` to an address that has an account, and answers the same for every address.
+2. Opened on that device, the page sends the link code with the binding secret. The relay answers with the account's connected hosts that have the setting on.
+3. For each host, the device makes a new identity (section 3) and asks the relay for a tunnel, stating its identity's fingerprint. The relay sends the host `open` with `emailPair` and that fingerprint (8.2).
+4. The host takes only `flockdeck-pair/1` on that tunnel, and only from a certificate and Ed25519 key whose fingerprint is the stated one, refused otherwise with the reason `stated_key`. The device takes the host's keys from the handshake; there is no link fingerprint to check them against.
+5. The device sends `{"pair":{"name":"…","passkey":{…}}}`, with no secret. With the setting on, the host stores the device verified, as Watch, with `addedBy` and `verifiedBy` `email`, records a notice of kind `email` and an audit line, registers its route, and replies `pending` with the route and then `verified` (5.2 steps 7 and 10). With the setting off it closes the connection and stores nothing.
+6. The device pins the host's keys, shows the safety code (5.3) and says "A device paired by email joins as Watch. To confirm it, compare the safety code shown here with the one in Settings > Devices on the desktop. To give it full control, make it an Owner at the computer." The host lists the device as added by email, with the same code.
+
+A device that already has a pin for a host closes that connection after the handshake, before step 5, and keeps its pin. The binding secret is kept, sealed, beside the device's keys (section 3), so the link opens in any tab of the browser that asked for it. Asking again replaces it.
+
+What this rests on. A link pairing carries the host's fingerprint from the host, so the device checks whom it reached, and the owner's comparison of codes is what admits the device. Pairing by email has neither: the relay states the device's key to the host, and the device takes the host's key from a connection the relay joins. So with the setting on, a relay that did not follow this protocol could pair a key of its own as a Watch device, or stand between a device and the host it pairs with, until the safety codes are compared. Comparing the safety code on the device with the one the host lists for it gives the same assurance as a link pairing. A host with the setting off takes no device this way, and the rest of this specification applies unchanged to a device paired by email once it is paired: it connects on `flockdeck/1` with its pinned keys, and is revoked, renamed or listed as any other.
+
+Raising it to Owner is where its code is compared. The device list marks it `needsCode` until then. Only the computer raises it (the shell or a local connection), and `devices.setRole` (or the control request) must carry the `fingerprint` listed with the safety code compared, which must be the device's; otherwise it is refused, and an Owner device's grant challenge for it is refused before any passkey is asked for. `flockdeck remote role <device> owner` shows the code and asks "Does the device show the same code?". Once raised, the host keeps `codeCheckedAt`, and the device is lowered and raised again as any other.
+
+Turning the setting on is refused, and audited as `refused` with the outcome `ide_terminal`, for a command whose process is unknown or runs in one of the IDE's terminals, as `remote pair` is (6.5). Refused attempts from devices are audited too (`local_only`, `not_owner`). The audit line for a device paired by email names its key by the first 8 bytes of its fingerprint, in hex. A host with the setting off rejects a stated tunnel itself, whatever the relay last heard; and if the setting cannot be sent on the control connection, the host closes it and sends the setting again on the next one.
+
 ## 6. Device list, roles and revocation
 
 ### 6.1 The list
 
-The host's device list is the only authority. The relay cannot add a device: a route (8.4) lets bytes reach the host and nothing more.
+The host's device list is the only authority. The relay cannot add a device, except as a Watch device by email pairing on a host that has it on (5.7): a route (8.4) lets bytes reach the host and nothing more.
 
 Each entry in `devices.json` holds: id, name, role, both public keys, the passkey if any, `addedAt`, `expiresAt` (while pending), `verifiedAt`, `firstSeen` (first time it reached `ready`), `lastSeen`, `roleRaisedAt`, `addedBy` and `verifiedBy` (`shell` or a device id), the relay route id and the SHA-384 of the route token, and the push subscription if the device has one (8.8). The token itself is not kept: `PUT /host/routes` (8.4) needs only the hash. The file also holds the notices (6.5).
 
@@ -675,14 +703,16 @@ The host authenticates with the host credential it got when it registered with t
 |---|---|---|
 | relay | `{"type":"open","tunnel":"<id>","routeId":"…"}` | A device wants a connection |
 | relay | `{"type":"open","tunnel":"<id>","pair":true}` | Someone used the open rendezvous |
+| relay | `{"type":"open","tunnel":"<id>","emailPair":{"fingerprint":"…"}}` | A device pairing by email, with its identity's fingerprint (5.7) |
 | relay | `{"type":"closed","tunnel":"<id>"}` | Gone before the host answered |
 | host | `{"type":"reject","tunnel":"<id>"}` | The host will not take it |
+| host | `{"type":"emailPairing","on":true}` | Whether it takes devices paired by email; sent on each connection and after each change, by a host that can take them |
 
 For each `open`, the host dials `GET /host/tunnels/<tunnel>` (WebSocket) within 10 seconds. The relay joins it to the waiting device socket. A tunnel id is single use and valid only for that host.
 
-A second control connection for a host replaces the first, which is closed with 4002. Close code 4001 means the credential is no longer accepted: stop retrying. For other closes the host reconnects with exponential backoff from 1 second to 60 seconds, with jitter. After a reconnect it sends its full route set (8.4).
+A second control connection for a host replaces the first, which is closed with 4002. Close code 4001 means the credential is no longer accepted: stop retrying. For other closes the host reconnects with exponential backoff from 1 second to 60 seconds, with jitter. A relay that is restarting closes the control connection with 1001 (going away) and answers new ones with 503 and the code `restarting` until it is back. After either, the host tries every half a second to one and a half seconds, spread at random, for about a minute, then backs off as before. It does this again only after a connection has stayed up for 60 seconds. After a reconnect it sends its full route set (8.4).
 
-What the relay says is advice. `routeId` and `pair` do not decide anything on the host: the TLS ALPN, certificate and secret do. The relay never supplies the client origin or the relying party id (section 1).
+What the relay says is advice. `routeId` and `pair` do not decide anything on the host: the TLS ALPN, certificate and secret do. `emailPair` decides which key a tunnel may pair, on a host that takes pairing by email (5.7). The relay never supplies the client origin or the relying party id (section 1).
 
 ### 8.3 Pairing rendezvous
 
@@ -694,6 +724,16 @@ What the relay says is advice. `routeId` and `pair` do not decide anything on th
 
 The relay consumes a rendezvous on its first use. If the host is connected it sends `open` with `pair`, and the device socket gets `{"type":"ready"}` once the host has dialled. Unknown, used and expired are the same answer (close 4004).
 
+Pairing by email (5.7) uses two more device sockets. Each takes one text message.
+
+| Call | First message | Answer |
+|---|---|---|
+| `GET /email-pair` | `{"request":{"email":"…","bind":"<32 bytes>"}}` | `{"type":"sent","expiresAt":"…"}` for every address, then a close. The link lasts 10 minutes |
+| `GET /email-pair` | `{"open":{"link":"…","bind":"<32 bytes>"}}` | `{"type":"desktops","session":"…","desktops":[{"id":"…","name":"…"}],"expiresAt":"…"}`. A link that is unknown, used, expired or sent with another `bind` is closed with 4004; three opens with another `bind` end it |
+| `GET /email-pair/connect` | `{"session":"…","host":"<id>","fingerprint":"<SHA-384>"}` | As `/connect`: `{"type":"ready"}` once the host has dialled, then tunnel bytes. Each host once per session |
+
+A relay that sends no mail closes `/email-pair` with 4010. The mail goes only to an address that has an account, and only after the answer. Requests count against the relay's limits on verification emails, for the client and for the address.
+
 ### 8.4 Routes and device connection
 
 A route is the relay's permission for one device to reach one host. The host creates `routeId` and a 32-byte random `routeToken`, and gives both to the device inside the end-to-end channel.
@@ -703,7 +743,7 @@ A route is the relay's permission for one device to reach one host. The host cre
 | `PUT /host/routes` `{"routes":[{"routeId":"…","hash":"<SHA-384 of token>"}]}` | host | Replaces the host's whole route set. Streams on a route no longer listed are closed at once |
 | `GET /connect` (WebSocket) | device | First message, text: `{"routeId":"…","token":"…"}` |
 
-Answers on the device socket: `{"type":"ready"}`, or close 4001 (route not accepted), 4004 (host not connected), 4008 (limit reached).
+Answers on the device socket: `{"type":"ready"}`, or close 4001 (route not accepted), 4003 (the account's trial or subscription has ended), 4004 (host not connected), 4008 (limit reached). A client that does not know 4003 treats it as 4004.
 
 A route token only opens a tunnel. Someone holding it without the device's identity keys gets as far as a TLS handshake the host refuses.
 
@@ -730,7 +770,7 @@ Strict-Transport-Security: max-age=31536000
 Cache-Control: no-cache
 ```
 
-The client keeps nothing in a cache without revalidation, so the next load fetches whatever the web host then serves. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
+The client keeps nothing in a cache without revalidation, so the next load fetches whatever the web host then serves. The one exception is a file the build names by its content (`/assets/name-<hash>.ext`), sent with `Cache-Control: public, max-age=31536000, immutable`: its name never stands for other bytes, and the page, which is revalidated, names the ones a load runs. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
 
 Push notifications need a service worker, which is delivered code that outlives a page load. It stays registered after every page of the origin is closed, the browser runs it when a push arrives, and a new version served by the web host replaces it without the user opening the client. A hostile web host could therefore leave code in the browser that keeps running there after the user has stopped using the client, and a worker with a fetch handler could go on answering the origin's requests from its own cache after the host was repaired.
 
@@ -776,6 +816,8 @@ Channel, each refusal with its own test:
 - Fuzzing of the record and frame parsers for a fixed short time.
 
 Pairing and trust:
+
+- Pairing by email (5.7): with the setting off the device is refused and nothing is stored; a fresh host takes one, as Watch; a statement for another key is refused (`stated_key`); a pairing message with a secret is refused; only a local caller turns the setting on, an Owner device may turn it off and a Watch device may do neither; the setting survives a restart and reaches the relay on connect and on change. On the relay: a reused link, an expired link and a link opened with another binding are refused, and an unknown address gets the same answer as a known one and no mail.
 
 - Expired, reused and wrong secret; five wrong secrets; two connections with the right secret at once; fingerprint mismatch (secret not sent).
 - A new link removes older pending devices; a pending device times out, also across a restart.

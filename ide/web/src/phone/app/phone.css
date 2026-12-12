@@ -1,9 +1,13 @@
 /* The phone companion, designed at 390. Body text is 14 px, inputs 16 px so
    iOS does not zoom, and every target is at least 44 px. */
 .phone {
+  /* The part of the page the screen keyboard leaves: see keyboard.ts. */
   position: fixed;
-  inset: 0;
-  height: 100dvh;
+  top: var(--phone-top, 0);
+  left: 0;
+  right: 0;
+  height: var(--phone-height, 100dvh);
+  --phone-tab-height: 54px;
   display: flex;
   flex-direction: column;
   font-size: 14px;
@@ -74,13 +78,47 @@
 }
 .phone-tabs button {
   flex: 1;
-  min-height: 54px;
+  min-height: var(--phone-tab-height);
   margin: 0 var(--s-4);
   border: 0;
   border-top: 2px solid transparent;
   background: none;
   color: var(--mu);
   font-size: 12px;
+}
+/* Sessions says how many wait for an answer, whichever tab is shown. */
+.phone-tab-count {
+  display: block;
+  color: var(--y);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+}
+/* While the screen keyboard is up, what is typed gets the room. */
+.phone.is-typing .phone-tabs,
+.phone.is-typing .phone-term-tools {
+  display: none;
+}
+/* The notice is as wide as the screen, above the tab bar, where the thumb
+   reaches it; while the keyboard is up it waits at the top. It is placed in
+   the phone, which follows the keyboard, not in the page. */
+.phone .toast-area {
+  position: absolute;
+  top: auto;
+  left: calc(var(--s-8) + env(safe-area-inset-left));
+  right: calc(var(--s-8) + env(safe-area-inset-right));
+  bottom: calc(var(--phone-tab-height) + var(--s-8) + env(safe-area-inset-bottom));
+}
+.phone.is-typing .toast-area {
+  top: var(--s-8);
+  bottom: auto;
+}
+.phone .toast {
+  width: auto;
+}
+.phone .toast .icon-btn {
+  min-width: var(--target-phone);
+  min-height: var(--target-phone);
 }
 .phone-tabs button[aria-current] {
   border-top-color: var(--bl);

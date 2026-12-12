@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { Icon } from "./Icon.tsx";
 
 /** A file tree row. Indent is 10px and 12px more for each level. */
 export function TreeRow(p: {
@@ -7,6 +8,12 @@ export function TreeRow(p: {
   expanded?: boolean;
   /** The row's path, so keys can find its parent's row. */
   path?: string;
+  /**
+   * Its place among the rows at its level, of how many, said by a screen
+   * reader where the tree draws only the rows in sight.
+   */
+  place?: number;
+  of?: number;
   onClick?: () => void;
   onKeyDown?: (e: KeyboardEvent) => void;
   children: ComponentChildren;
@@ -21,6 +28,8 @@ export function TreeRow(p: {
       class={"row tree-row" + (p.selected ? " is-selected" : "")}
       style={{ paddingLeft: `${10 + 12 * p.depth}px` }}
       aria-level={p.depth + 1}
+      aria-setsize={p.of}
+      aria-posinset={p.place}
       aria-expanded={p.expanded}
       aria-current={p.selected ? "true" : undefined}
       data-path={p.path}
@@ -69,6 +78,20 @@ export function Placeholder(p: { children: ComponentChildren; status?: boolean }
   );
 }
 
+/**
+ * A line of a tree that is not a file or folder, such as a note that a folder
+ * lists only some of its entries. It is a treeitem at its level, as a tree's
+ * children must be, so a screen reader reads it in place; it cannot be chosen
+ * and the arrow keys pass it by.
+ */
+export function TreeNote(p: { depth: number; children: ComponentChildren }) {
+  return (
+    <div role="treeitem" aria-level={p.depth + 1} aria-disabled="true" class="placeholder tree-note" style={{ paddingLeft: `${10 + 12 * p.depth}px` }}>
+      {p.children}
+    </div>
+  );
+}
+
 /** Whether a key press or mouse press on a tab asks to close it: Delete, or the middle button. */
 export function closesTab(e: { key?: string; button?: number }): boolean {
   return e.key === "Delete" || e.button === 1;
@@ -96,6 +119,12 @@ function tabStep(key: string, i: number, n: number): number | undefined {
  */
 export function Tab(p: {
   title: string;
+  /** What tells the tab from another of the same title, such as a file's folder. */
+  hint?: string;
+  /** The tab's full name, such as a file's path, shown on hover. */
+  tooltip?: string;
+  /** Pinned: kept by Close others and Close all, and without a close button. */
+  pinned?: boolean;
   selected: boolean;
   /** Whether the tab's editor group has the focus. */
   focusedGroup?: boolean;
@@ -133,9 +162,21 @@ export function Tab(p: {
         }}
       >
         {p.waiting && <span class="tab-dot" aria-hidden="true" />}
-        <span class="tab-title" title={p.title}>
+        <span class="tab-title" title={p.tooltip ?? p.title}>
           {p.title}
         </span>
+        {p.pinned && (
+          <>
+            <span class="sr">, pinned</span>
+            <Icon name="pin" />
+          </>
+        )}
+        {p.hint && (
+          <>
+            <span class="sr">, </span>
+            <span class="tab-hint">{p.hint}</span>
+          </>
+        )}
         {p.waiting && (
           <>
             <span class="sr">, </span>
@@ -143,7 +184,7 @@ export function Tab(p: {
           </>
         )}
       </button>
-      {p.onClose && (
+      {p.onClose && !p.pinned && (
         <button type="button" aria-hidden="true" tabIndex={-1} onClick={p.onClose}>
           ×
         </button>

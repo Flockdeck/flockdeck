@@ -1,12 +1,13 @@
 package proto
 
-// The test runner: a go test, node --test or vitest run configuration, or one
-// Go test from the editor, run with a machine-readable reporter and read into
-// a tree of packages, tests and subtests. For JavaScript a package is a test
-// file, relative to the checkout, and a test's name its suites' and its own,
-// joined by " > ". Every
-// method needs an Owner; the event, which Watch connections get too, carries
-// only the counts.
+// The test runner: a go test, node --test, vitest or pytest run
+// configuration, or one Go test from the editor, run with a machine-readable
+// reporter and read into a tree of packages, tests and subtests. For
+// JavaScript and Python a package is a test file, relative to the checkout.
+// A JavaScript test's name is its suites' and its own, joined by " > "; a
+// Python test's its classes' and its own, joined by "::". Every method needs
+// an Owner; the event, which Watch connections get too, carries only the
+// counts.
 
 const (
 	// MaxTestOutput is the most of one test's or package's output kept: its end.
@@ -24,7 +25,17 @@ const (
 type TestPick struct {
 	Package string `json:"package"`
 	Test    string `json:"test,omitempty"`
+	// Name is a JavaScript or Python test's name in parts, its suites' or
+	// classes' and its own, as the editor read them from the file, for a
+	// test the latest run did not list: the gutter's run mark beside a test
+	// that has not run yet.
+	Name []string `json:"name,omitempty"`
 }
+
+const (
+	// MaxTestNameParts is the most parts a picked test's Name has.
+	MaxTestNameParts = 20
+)
 
 // TestStartParams runs a test run configuration as the person was shown
 // it, all of it or only the tests picked.

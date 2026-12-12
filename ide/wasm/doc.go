@@ -13,8 +13,9 @@
 //	backoff()                           {delay(): ms, ended(readyMs)}
 //	dial({..., host: {mldsa, ed25519}}) flockdeck/1
 //	dialPair({..., fingerprint})        flockdeck-pair/1
+//	dialEmailPair({...})                flockdeck-pair/1, host keys from the handshake
 //
-// dial and dialPair take {seed, ed25519Public, sign(message), send(bytes),
+// dial, dialPair and dialEmailPair take {seed, ed25519Public, sign(message), send(bytes),
 // close()}: sign is WebCrypto's Ed25519 and may return a promise; send and
 // close are the tunnel after the relay has said ready. They return {push(bytes),
 // end(), abort(), channel}: the caller feeds what the tunnel receives to push

@@ -14,6 +14,7 @@ import { Changed, useBuffer } from "../files/FileTabs.tsx";
 import { clipboardOf, compareTwo, readWorking, type Side } from "./model.ts";
 import { onFilesChanged } from "./follow.ts";
 import { visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 /** What a held file shows as one side, or undefined while it is read. */
 function sideOf(b: Buffer | undefined): Side | undefined {
@@ -60,9 +61,9 @@ export function CompareFilesTab({ tab }: { tab: Extract<Tab, { kind: "compareFil
         </span>
         <span class="grow" />
         {dirty && (
-          <Button small disabledReason={app.whyReadOnly} busyLabel={buffer.saving ? "Saving..." : undefined} onClick={() => void app.buffers.save(key)}>
+          <OwnerButton small busyLabel={buffer.saving ? "Saving..." : undefined} onClick={() => void app.buffers.save(key)}>
             Save
-          </Button>
+          </OwnerButton>
         )}
         {tab.with && (
           <Button small variant="link" label={`Open ${tab.with}`} onClick={() => open({ kind: "file", path: tab.with, checkout: tab.checkout })}>

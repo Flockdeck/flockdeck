@@ -12,11 +12,13 @@ import (
 	"crypto/sha512"
 	"crypto/x509"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/qrcode"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -123,7 +125,7 @@ func (g *grants) owner(name string, withPasskey bool) *granter {
 	if _, err := g.s.Verify(context.Background(), b64.EncodeToString(fp[:]), true, Shell); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := g.s.SetRole(d.id, proto.RoleOwner, Shell); err != nil {
+	if err := g.s.SetRole(d.id, proto.RoleOwner, Shell, ""); err != nil {
 		g.t.Fatal(err)
 	}
 	d.conn = g.connect(g.s.Context(context.Background(), d.identity.Public()))
@@ -335,6 +337,10 @@ func TestGrantLinkAndVerify(t *testing.T) {
 	if e := boss.conn.Call("devices.startPairing", p, &link); e != nil || link.URL == "" {
 		t.Fatal(e)
 	}
+	// The reply carries the link's QR code, for the dialog to draw.
+	if rows, _ := qrcode.Rows(link.URL); len(link.QR) == 0 || strings.Join(link.QR, "") != strings.Join(rows, "") {
+		t.Fatal("QR", link.QR)
+	}
 	// A device waiting to be verified, from a link made at the machine.
 	waiting := g.pairKeyed("New laptop", false)
 	fp := waiting.identity.Fingerprint()
@@ -391,7 +397,7 @@ func TestGrantByADemotedCaller(t *testing.T) {
 	g.owner("Desk", true)
 	id, fp := g.watcher()
 	proof := g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
-	if err := g.s.SetRole(boss.id, proto.RoleWatch, Shell); err != nil {
+	if err := g.s.SetRole(boss.id, proto.RoleWatch, Shell, ""); err != nil {
 		t.Fatal(err)
 	}
 	e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil)
@@ -439,7 +445,7 @@ func TestGrantWithAnRS256Passkey(t *testing.T) {
 	if _, err := g.s.Verify(context.Background(), b64.EncodeToString(fp[:]), true, Shell); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.s.SetRole(boss.id, proto.RoleOwner, Shell); err != nil {
+	if err := g.s.SetRole(boss.id, proto.RoleOwner, Shell, ""); err != nil {
 		t.Fatal(err)
 	}
 	boss.conn = g.connect(g.s.Context(context.Background(), boss.identity.Public()))

@@ -2,13 +2,38 @@ package vcs
 
 import (
 	"context"
+	"path/filepath"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 type resolver = func(proto.CheckoutParams) (string, error)
+
+// Main is the main working tree of the repository that from, the folder p
+// names, belongs to: the checkout its branches merge into. In a project that
+// is one repository, that is the project folder, even when the folder is
+// inside its repository's checkout rather than its top.
+func Main(resolve resolver, p proto.CheckoutParams, from string) (string, error) {
+	repo, err := resolve(proto.CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo})
+	common, cerr := gitx.CommonDir(from)
+	if err != nil || cerr != nil || filepath.Base(common) != ".git" || within(filepath.Dir(common), repo) {
+		return repo, err
+	}
+	return resolve(proto.CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo, Checkout: filepath.Dir(common)})
+}
+
+// within says whether dir is top or a folder inside it. top has its links
+// resolved, as gitx.CommonDir gives it.
+func within(top, dir string) bool {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	rel, err := filepath.Rel(top, dir)
+	return err == nil && filepath.IsLocal(rel)
+}
 
 // GitRuns keeps files as they are before git changes them, and takes what
 // changes in the checkout while git runs, and just after, to be git's work.
@@ -27,6 +52,32 @@ type noHistory struct{}
 
 func (noHistory) Git(string, []string) func() { return func() {} }
 func (noHistory) CommitSession(string) string { return "" }
+
+// GitRun tells h that git runs on the checkout at dir of project projectID,
+// naming rels of it, and returns what h gives to call once git ends. In a
+// project folder of repositories the editor and the file watcher keep a
+// repository's files under the project folder, as api/main.go, so git's work
+// in a repository's own folder is told as the project folder's. A worktree
+// is a checkout of its own.
+func GitRun(h GitRuns, resolve resolver, projectID, dir string, rels []string) (done func()) {
+	root, err := resolve(proto.CheckoutParams{ProjectID: projectID})
+	if err != nil || root == dir {
+		return h.Git(dir, rels)
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || !filepath.IsLocal(rel) {
+		return h.Git(dir, rels)
+	}
+	repo := filepath.ToSlash(rel)
+	if at, err := files.RepoDir(root, repo); err != nil || at != dir {
+		return h.Git(dir, rels)
+	}
+	under := make([]string, len(rels))
+	for i, r := range rels {
+		under[i] = repo + "/" + r
+	}
+	return h.Git(root, under)
+}
 
 // touches says which files of the checkout at dir a method may write over, so
 // that they are kept first. A method without one only reads.
@@ -74,7 +125,7 @@ func handle[P, R any](srv *api.Server, resolve resolver, h GitRuns, method strin
 		if touched != nil {
 			ctx = context.WithoutCancel(ctx)
 			defer srv.Broadcast("vcs.changed", checkout(p))
-			defer h.Git(dir, touched(ctx, dir, p))()
+			defer GitRun(h, resolve, checkout(p).ProjectID, dir, touched(ctx, dir, p))()
 		}
 		res, err := run(ctx, dir, p)
 		if c.Role() != proto.RoleOwner {
@@ -231,7 +282,7 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 		if err != nil {
 			return proto.BranchSummary{}, err
 		}
-		into, err := resolve(proto.CheckoutParams{ProjectID: p.ProjectID})
+		into, err := Main(resolve, p, from)
 		if err != nil {
 			return proto.BranchSummary{}, err
 		}
@@ -337,9 +388,8 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 			return proto.Empty{}, Resolve(ctx, dir, p.Path, p.Take)
 		})
 	registerBranches(srv, resolve, h, record)
-	handle(srv, resolve, h, "vcs.branches", nil,
-		func(p proto.ProjectParams) proto.CheckoutParams { return proto.CheckoutParams{ProjectID: p.ProjectID} },
-		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {
+	handle(srv, resolve, h, "vcs.branches", nil, proto.RepoParams.Checkout,
+		func(ctx context.Context, dir string, _ proto.RepoParams) (proto.BranchList, error) {
 			return Branches(ctx, dir)
 		})
 }

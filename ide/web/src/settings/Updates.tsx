@@ -100,10 +100,10 @@ export function Updates() {
       <Switch
         label="Check once a day"
         checked={settings.updateCheck}
-        disabled={app.readOnly}
+        disabledReason={app.whyReadOnly}
         onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
       />
-      <Row label="Restart Flockdeck" help="Sessions stop and can be resumed.">
+      <Row label="Restart Flockdeck" help="Open sessions start again once Flockdeck is back.">
         <Button disabledReason={readOnly} onClick={() => setAsking({ what: "restart" })}>
           Restart
         </Button>
@@ -127,7 +127,7 @@ export function Updates() {
           </Row>
           <Row label="Quit">
             <Button small variant="danger" onClick={() => setAsking({ what: "quit" })}>
-              Stop every session and quit
+              Quit Flockdeck
             </Button>
           </Row>
         </>
@@ -167,7 +167,7 @@ export function Updates() {
             </>
           }
         >
-          <p>{quitText(live.open)}</p>
+          <p>{quitText(live)}</p>
         </Dialog>
       )}
     </>

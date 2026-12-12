@@ -42,10 +42,56 @@ type ProjectOpenParams struct {
 	Path string `json:"path"`
 }
 
+// BrowseParams names a folder on the host to list; empty is the home folder.
+type BrowseParams struct {
+	Path string `json:"path,omitempty"`
+}
+
+// BrowseResult is the folders in Path, by name, for choosing a project
+// folder. Parent is empty at the top of a drive. Truncated means more folders
+// were there than were listed.
+type BrowseResult struct {
+	Path      string   `json:"path"`
+	Parent    string   `json:"parent,omitempty"`
+	Folders   []string `json:"folders"`
+	Truncated bool     `json:"truncated,omitempty"`
+}
+
 // CheckoutParams names a working tree.
 type CheckoutParams struct {
 	ProjectID string `json:"projectId"`
-	Checkout  string `json:"checkout,omitempty"` // empty means the project root
+	// Repo is the git repository the request acts on, as a path relative to
+	// the project folder with forward slashes. Empty means the project
+	// folder itself, which is the only repository of a single-repo project.
+	Repo     string `json:"repo,omitempty"`
+	Checkout string `json:"checkout,omitempty"` // empty means Repo's main working tree
+}
+
+// RepoParams names one repository of a project, as CheckoutParams.Repo does.
+type RepoParams struct {
+	ProjectID string `json:"projectId"`
+	Repo      string `json:"repo,omitempty"`
+}
+
+// Checkout is the repository's main working tree.
+func (p RepoParams) Checkout() CheckoutParams {
+	return CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo}
+}
+
+// Repo is a git repository in a project folder.
+type Repo struct {
+	// Path is relative to the project folder, with forward slashes; empty
+	// for the project folder itself.
+	Path string `json:"path"`
+	// Branch is the branch checked out in its main working tree, empty when
+	// detached.
+	Branch string `json:"branch"`
+}
+
+// RepoList is a project's repositories, the project folder's own first.
+// A project folder that is a repository has only that one.
+type RepoList struct {
+	Repos []Repo `json:"repos"`
 }
 
 // Target is the working tree a request names. A params type that embeds
@@ -91,13 +137,21 @@ type NamesResult struct {
 	Truncated bool     `json:"truncated"`
 }
 
+// ReadParams reads a file. Have is the version the client holds, if any.
+type ReadParams struct {
+	PathParams
+	Have string `json:"have,omitempty"`
+}
+
 // ReadResult announces a file whose bytes follow on Stream. Version is the
 // lowercase hex SHA-256 of the contents, so a client that saved a file knows
-// its new version.
+// its new version. Same means the version is the one the client said it has:
+// no stream is opened, and Stream is 0.
 type ReadResult struct {
 	Stream  uint32 `json:"stream"`
 	Version string `json:"version"`
 	Size    int64  `json:"size"`
+	Same    bool   `json:"same,omitempty"`
 }
 
 // WriteParams saves a file. ExpectedVersion is the version that was read, or
@@ -239,10 +293,14 @@ type ReplaceParams struct {
 	Files []ReplacePick `json:"files"`
 }
 
-// ReplacedFile is a file that was changed, and how many matches were replaced.
+// ReplacedFile is a file that was changed, and how many matches were
+// replaced. Before and After are its local history versions either side of
+// the replace, when both were kept: restoring Before undoes it.
 type ReplacedFile struct {
-	Path  string `json:"path"`
-	Count int    `json:"count"`
+	Path   string `json:"path"`
+	Count  int    `json:"count"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
 }
 
 // RefusedFile is a file left as it was, and why.
@@ -942,6 +1000,14 @@ type DeviceList struct {
 	Devices []Device       `json:"devices"`
 	Self    string         `json:"self"`
 	Notices []DeviceNotice `json:"notices"`
+	// EmailPairing is whether this machine takes devices paired by email.
+	EmailPairing bool `json:"emailPairing"`
+}
+
+// EmailPairingParams turns pairing by email on or off. On is taken only from
+// this computer; off from it or an Owner device.
+type EmailPairingParams struct {
+	On bool `json:"on"`
 }
 
 // RevokeResult is what devices.revoke did. Others were added, verified or
@@ -1000,6 +1066,9 @@ type StartPairingParams struct {
 type PairingLink struct {
 	URL       string `json:"url"`
 	ExpiresAt string `json:"expiresAt"`
+	// QR is the link as a QR code, one row per string, '1' for a dark square,
+	// with no quiet zone. Empty if the link was too long for one.
+	QR []string `json:"qr,omitempty"`
 }
 
 // VerifyParams answers for the pending device with this fingerprint. With Yes
@@ -1015,6 +1084,9 @@ type SetRoleParams struct {
 	ID    string      `json:"id"`
 	Role  Role        `json:"role"`
 	Grant *GrantProof `json:"grant,omitempty"`
+	// Fingerprint is the device's, as listed with the safety code the person
+	// compared. Making a device paired by email an Owner needs it.
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // DeviceKeys are a device's public keys, base64url, from which a client works
@@ -1061,8 +1133,11 @@ type UsageSetParams struct {
 // with uncommitted or untracked changes. Kept says why it cannot be removed,
 // and is empty when it can.
 type Worktree struct {
-	Path     string `json:"path"`
-	Branch   string `json:"branch"`
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+	// Repo is the repository it belongs to, as the request for the list named
+	// it: empty for the project folder's own.
+	Repo     string `json:"repo,omitempty"`
 	Main     bool   `json:"main,omitempty"`
 	Dirty    int    `json:"dirty,omitempty"`
 	Merged   bool   `json:"merged,omitempty"`
@@ -1120,14 +1195,14 @@ type MergeHurt struct {
 
 // WorktreeCreateParams makes a working tree on a new branch.
 type WorktreeCreateParams struct {
-	ProjectID string `json:"projectId"`
-	Branch    string `json:"branch"`
+	RepoParams
+	Branch string `json:"branch"`
 }
 
 // WorktreeRemoveParams removes a working tree that is clean and merged.
 type WorktreeRemoveParams struct {
-	ProjectID string `json:"projectId"`
-	Path      string `json:"path"`
+	RepoParams
+	Path string `json:"path"`
 	// DeleteBranch deletes the tree's branch too, once the folder is
 	// removed, and only as merged.
 	DeleteBranch bool `json:"deleteBranch,omitempty"`
@@ -1197,9 +1272,11 @@ type SpawnRequest struct {
 	ProjectID string `json:"projectId"`
 	Task      string `json:"task"`
 	Worktree  string `json:"worktree,omitempty"` // new branch
-	Model     string `json:"model,omitempty"`
-	Role      string `json:"role"`
-	Mode      string `json:"mode,omitempty"` // permission mode; empty is the user's setting
+	// Repo is the repository the worktree is of, in a project folder of several.
+	Repo  string `json:"repo,omitempty"`
+	Model string `json:"model,omitempty"`
+	Role  string `json:"role"`
+	Mode  string `json:"mode,omitempty"` // permission mode; empty is the user's setting
 }
 
 // TeamState answers team.tree and travels with team.changed.
@@ -1333,6 +1410,13 @@ const (
 	MaxSummaryCommits = 20
 	MaxSummaryFiles   = 200
 )
+
+// MergePreviewParams asks for a merge preview. Summary leaves the diffs out:
+// their lists come back empty, which is all a card of counts needs.
+type MergePreviewParams struct {
+	CheckoutParams
+	Summary bool `json:"summary,omitempty"`
+}
 
 // MergeState answers vcs.mergePreview: what merging a checkout's branch into
 // the project's own checkout would take, and why it may not yet be done.

@@ -1,7 +1,7 @@
 // Making a pairing link, verifying a device and raising its role. A
 // remote device confirms each with its passkey; this computer needs none. The
 // box starts unticked, and nothing can be confirmed until it is ticked.
-import { useContext, useState } from "preact/hooks";
+import { useContext, useEffect, useState } from "preact/hooks";
 import type { Device, GrantProof } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
@@ -9,7 +9,8 @@ import { useLoad } from "../app/load.ts";
 import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
-import { grantReady, deviceName } from "./model.ts";
+import { QRCode } from "./QRCode.tsx";
+import { compareThenOwner, grantReady, deviceName, timeLeft } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 import { copy } from "../app/bits.tsx";
 
@@ -23,7 +24,8 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   const [proof, setProof] = useState<GrantProof>();
   const step = useAction<"passkey" | "grant" | "refuse">();
   const { busy, setError } = step;
-  const [link, setLink] = useState<{ url: string; copied?: boolean }>();
+  const [link, setLink] = useState<{ url: string; expiresAt: string; qr?: string[] | undefined; copied?: boolean }>();
+  const left = useTimeLeft(link?.expiresAt);
 
   // A remote device works the code out itself from the keys; this computer
   // shows the host's.
@@ -53,11 +55,13 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
     run("grant", async () => {
       const extra = proof ? { grant: proof } : {};
       if (ask.kind === "link") {
-        setLink({ url: (await app.transport.call("devices.startPairing", extra)).url });
+        const made = await app.transport.call("devices.startPairing", extra);
+        setLink({ url: made.url, expiresAt: made.expiresAt, qr: made.qr });
         return;
       }
       if (ask.kind === "verify") await app.transport.call("devices.verify", { fingerprint: target!.fingerprint, yes: true, ...extra });
-      else await app.transport.call("devices.setRole", { id: ask.device.id, role: "owner", ...extra });
+      // The fingerprint of the code compared: a device paired by email needs it.
+      else await app.transport.call("devices.setRole", { id: ask.device.id, role: "owner", fingerprint: target!.fingerprint, ...extra });
       onClose();
     });
 
@@ -68,17 +72,41 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
     });
 
   if (link) {
+    // A new link needs the passkey again on a remote device, so it goes back to that step.
+    const again = () => {
+      if (!remote) return void grant();
+      setLink(undefined);
+      setProof(undefined);
+    };
     return (
-      <Dialog key="link" title="Pairing link" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
-        <p>Open this link on your phone or laptop. It works once and expires in 10 minutes. Then verify the device here.</p>
-        <p class="devices-link">{link.url}</p>
-        <Button
-          onClick={() =>
-            void copy(link.url).then((ok) => (ok ? setLink({ ...link, copied: true }) : setError("The browser did not allow copying.")))
-          }
-        >
-          {link.copied ? "Copied" : "Copy"}
-        </Button>
+      <Dialog key="link" title="Pair a device" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
+        {left && link.qr?.length ? <QRCode large rows={link.qr} label="QR code of the pairing link" /> : null}
+        {left ? (
+          <>
+            <p>Scan the code with your phone's camera, or open the link on a phone or laptop.</p>
+            <div class="pair-link">
+              <p class="devices-link">{link.url}</p>
+              <Button
+                onClick={() =>
+                  void copy(link.url).then((ok) => (ok ? setLink({ ...link, copied: true }) : setError("The browser did not allow copying.")))
+                }
+              >
+                {link.copied ? "Copied" : "Copy link"}
+              </Button>
+            </div>
+            <p class="muted" role="timer">
+              Works once. Expires in {left}.
+            </p>
+            <p class="muted">Once the device opens it, this moves on to checking its safety code.</p>
+          </>
+        ) : (
+          <>
+            <p role="status">This code has expired.</p>
+            <Button variant="primary" busyLabel={busy === "grant" ? "Making..." : undefined} onClick={again}>
+              New code
+            </Button>
+          </>
+        )}
         {error && <ErrorText>{error}</ErrorText>}
         <p class="muted">Anyone with this link can ask to pair. Do not paste it into a terminal.</p>
       </Dialog>
@@ -86,7 +114,8 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   }
 
   const name = device ? deviceName(device) : "";
-  const title = ask.kind === "link" ? "Pair a new device?" : ask.kind === "verify" ? `Verify "${name}"?` : `Make "${name}" an owner?`;
+  const title =
+    ask.kind === "link" ? "Pair a new device?" : ask.kind === "verify" ? `Verify "${name}"?` : device?.needsCode ? compareThenOwner : `Make "${name}" an owner?`;
   const action = ask.kind === "link" ? "Make link" : ask.kind === "verify" ? "Verify" : "Grant access";
   return (
     <Dialog
@@ -150,4 +179,16 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
       </p>
     </Dialog>
   );
+}
+
+/** What a link has left, read again each second; undefined once it has expired or with no link. */
+function useTimeLeft(expiresAt: string | undefined): string | undefined {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!expiresAt) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [expiresAt]);
+  return expiresAt ? timeLeft(expiresAt, now) : undefined;
 }

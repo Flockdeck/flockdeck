@@ -72,7 +72,19 @@ func Dial(ctx context.Context, raw net.Conn, id *Identity, host PublicKeys, timi
 // DialPair opens flockdeck-pair/1 and checks the host against the link's
 // fingerprint (section 5.2 steps 2 to 5). If they differ it returns ErrHostKey
 // with nothing of the pairing sent. The caller sends the pairing messages.
-func DialPair(ctx context.Context, raw net.Conn, id *Identity, link Fingerprint, timing Timing) (_ *Conn, err error) {
+func DialPair(ctx context.Context, raw net.Conn, id *Identity, link Fingerprint, timing Timing) (*Conn, error) {
+	return dialPair(ctx, raw, id, timing, func(host PublicKeys) bool { return host.Fingerprint() == link })
+}
+
+// DialEmailPair opens flockdeck-pair/1 to a host the relay named for a
+// pairing by email. With no link there is no fingerprint to check the host
+// against: its keys are the returned Conn's Peer, which the device pins and
+// shows the safety code of, for the user to compare with the host's.
+func DialEmailPair(ctx context.Context, raw net.Conn, id *Identity, timing Timing) (*Conn, error) {
+	return dialPair(ctx, raw, id, timing, func(PublicKeys) bool { return true })
+}
+
+func dialPair(ctx context.Context, raw net.Conn, id *Identity, timing Timing, hostOK func(PublicKeys) bool) (_ *Conn, err error) {
 	timing = timing.withDefaults()
 	ic := &idleConn{Conn: raw}
 	defer func() {
@@ -100,7 +112,7 @@ func DialPair(ctx context.Context, raw net.Conn, id *Identity, link Fingerprint,
 		return nil, err
 	}
 	host := PublicKeys{MLDSA: mk, Ed25519: ed}
-	if host.Fingerprint() != link {
+	if !hostOK(host) {
 		return nil, ErrHostKey
 	}
 	if !stop() {
@@ -146,7 +158,15 @@ func deviceError(ctx context.Context, err error) error {
 
 // Backoff is the delay before a device retries (section 4.7). The zero value
 // is ready to use.
-type Backoff struct{ next time.Duration }
+type Backoff struct {
+	next time.Duration
+	// quick is how many tries are left at restartStep, after Restarting.
+	quick int
+	// restarted is whether the quick tries were given since a connection last
+	// settled, so a relay that stays down, or that keeps closing connections
+	// soon after taking them, falls back to the doubling delay.
+	restarted bool
+}
 
 const (
 	backoffMin = time.Second
@@ -154,19 +174,41 @@ const (
 	// backoffSettled is how long a connection must stay ready before the delay
 	// starts again from the bottom.
 	backoffSettled = time.Minute
+	// A relay that is restarting is back within a few seconds to a minute, so
+	// for about a minute the tries come every half restartStep to one and a
+	// half, spread as the other delays are.
+	restartStep  = time.Second
+	restartTries = 60
 )
 
-// Delay is how long to wait before the next try, with jitter: between half
-// the current step and all of it, and never under a second.
+// Delay is how long to wait before the next try: between half the current
+// step and all of it, so that the devices and hosts a relay restart cut off
+// do not all come back in the same instant. The step starts at a second and
+// grows by half each time, so a relay back after a few seconds is found soon
+// after.
 func (b *Backoff) Delay() time.Duration {
+	if b.quick > 0 {
+		b.quick--
+		return restartStep/2 + rand.N(restartStep+1)
+	}
 	step := max(b.next, backoffMin)
-	b.next = min(step*2, backoffMax)
-	return max(step/2+rand.N(step/2+1), backoffMin)
+	b.next = min(step*3/2, backoffMax)
+	return step/2 + rand.N(step/2+1)
 }
 
 // Ended is told how long a connection stayed ready.
 func (b *Backoff) Ended(readyFor time.Duration) {
 	if readyFor >= backoffSettled {
-		b.next = 0
+		b.next, b.restarted, b.quick = 0, false, 0
+	}
+}
+
+// Restarting is told that the relay said it is restarting. The next tries,
+// for about a minute, come every half second to second and a half; after
+// that, or once they were given since a connection last settled, Delay grows
+// as before.
+func (b *Backoff) Restarting() {
+	if !b.restarted {
+		b.restarted, b.quick = true, restartTries
 	}
 }

@@ -9,6 +9,8 @@ import { Row } from "../Row.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
 import { modelOptions, setupURL } from "../../sessions/model.ts";
 import { signInCommand } from "../../app/controller.ts";
+import { OwnerButton } from "../../app/owner.tsx";
+import { ownerOnly } from "../../devices/model.ts";
 
 function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void }) {
   const app = useApp();
@@ -62,17 +64,15 @@ export function ClaudeSettings() {
   const [adding, setAdding] = useState<{ replace?: Key }>();
   const modelChange = useAction();
   const error = modelChange.error ?? keyList.error ?? claude.error;
-  const why = app.whyReadOnly;
   const project = projects.find((x) => x.id === projectId);
 
-  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
 
   const setModel = (model: string) => modelChange.run(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: projectId!, model })));
 
   // The host's own terminal, where Claude asks for what it needs.
   const run = async (command: string) => {
-    app.store.set({ dockView: "terminal" });
-    app.setSizes({ dockOpen: true });
+    app.showPane("terminal");
     const id = await app.openShell();
     if (id) await app.attempt(() => app.transport.call("term.input", { id, data: command + "\r" }));
   };
@@ -107,7 +107,7 @@ export function ClaudeSettings() {
           <Switch
             label="Ask before a session starts a helper"
             checked={!project.spawnUnasked}
-            disabled={app.readOnly}
+            disabledReason={app.whyReadOnly}
             onChange={(ask) => void app.attempt(async () => app.replaceProject(await app.transport.call("team.setSpawnAsk", { projectId: project.id, ask })))}
           />
         </>
@@ -117,9 +117,9 @@ export function ClaudeSettings() {
         label={`Claude Code on ${app.machine}`}
         help={
           status?.installed && (
-            <Button variant="link" disabledReason={why} onClick={() => void run(signInCommand)}>
+            <OwnerButton variant="link" onClick={() => void run(signInCommand)}>
               {status.signedIn === false ? "Sign in" : "Sign in again"}
-            </Button>
+            </OwnerButton>
           )
         }
       >
@@ -133,9 +133,9 @@ export function ClaudeSettings() {
       </Row>
       {status?.installed && (
         <Row label="Update Claude Code">
-          <Button small disabledReason={why} onClick={() => void run("claude update")}>
+          <OwnerButton small onClick={() => void run("claude update")}>
             Run in a terminal
-          </Button>
+          </OwnerButton>
         </Row>
       )}
       <h3>API keys</h3>
@@ -159,12 +159,12 @@ export function ClaudeSettings() {
                 <td>{k.masked}</td>
                 <td>{usedBy(k, projects)}</td>
                 <td class="table-actions">
-                  <Button small disabledReason={why} onClick={() => setAdding({ replace: k })}>
+                  <OwnerButton small onClick={() => setAdding({ replace: k })}>
                     Replace
-                  </Button>
-                  <Button small variant="danger" disabledReason={why} onClick={() => remove(k)}>
+                  </OwnerButton>
+                  <OwnerButton small variant="danger" onClick={() => remove(k)}>
                     Remove
-                  </Button>
+                  </OwnerButton>
                 </td>
               </tr>
             ))}
@@ -172,9 +172,9 @@ export function ClaudeSettings() {
         </table>
       )}
       <div class="actions">
-        <Button disabledReason={why ?? (projects.length === 0 ? "Open a project first" : undefined)} onClick={() => setAdding({})}>
+        <OwnerButton disabledReason={projects.length === 0 ? "Open a project first" : undefined} onClick={() => setAdding({})}>
           Add key
-        </Button>
+        </OwnerButton>
       </div>
       <span class="muted">A key set here overrides a subscription sign-in. Keys are never shown again after saving.</span>
       {error && (

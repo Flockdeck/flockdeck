@@ -38,6 +38,33 @@ func TestOpenFindsARunningHostAndStartsOneOnlyWhenNoneAnswers(t *testing.T) {
 	}
 }
 
+// The window opens soon after the host it started is up, rather than at the
+// next of a slow series of looks.
+func TestOpenFindsTheHostItStartedSoonAfterItIsUp(t *testing.T) {
+	dir := t.TempDir()
+	srv := httptest.NewServer(state.ProofHandler("tok"))
+	defer srv.Close()
+	up := make(chan time.Time, 1)
+	start := func() error {
+		go func() {
+			time.Sleep(5 * time.Millisecond)
+			if err := state.WriteHost(dir, state.HostInfo{Addr: strings.TrimPrefix(srv.URL, "http://"), Token: "tok"}); err != nil {
+				t.Error(err)
+			}
+			up <- time.Now()
+		}()
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := Open(ctx, dir, start); err != nil {
+		t.Fatal(err)
+	}
+	if late := time.Since(<-up); late > 50*time.Millisecond {
+		t.Errorf("found the host %v after it was up", late)
+	}
+}
+
 func TestTheTokenGoesOnlyToThisComputer(t *testing.T) {
 	dir := t.TempDir()
 	if err := state.WriteHost(dir, state.HostInfo{Addr: "example.com:80", Token: "tok"}); err != nil {

@@ -14,7 +14,7 @@ import { refocus, refocusWhenGone } from "../controls/opener.ts";
 import { plural, visible } from "../app/text.ts";
 import { say, whyNotSay } from "../sessions/say.ts";
 import { commentPlace, isDraft, lineKey, placeComments, rangeOf, reviewPrompt, sentText, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
-import { sameCheckout } from "./model.ts";
+import { sameCheckout } from "../repos/repos.ts";
 import "./review.css";
 
 const noComments: ReviewComment[] = [];

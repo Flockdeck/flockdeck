@@ -11,7 +11,8 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { incomingLinks, PairingView, RemoteRoot } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { homeScreenText } from "../src/phone/pair/hint.tsx";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
 import type { Machine } from "../src/net/remote/vault.ts";
@@ -33,7 +34,7 @@ import { PushDevices } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, isOff, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -101,6 +102,29 @@ test("the new-session form opened while away reads its roles and branches on rec
   await until(() => app.state.conn.status === "connected");
   await settled();
   assert.ok(roles().includes("worker"), `roles after reconnect: ${roles().join(", ")}`);
+});
+
+test("a new session in a new worktree can start at once, on the first free session-n branch", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  host.branches = ["main", "session-1"];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId && typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  const field = () => {
+    const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Branch");
+    return label && view.root.querySelector<HTMLInputElement>(`[id="${label.htmlFor}"]`);
+  };
+  await until(() => field()?.value === "session-2");
+  assert.ok(!isOff(button(view.root, "Start session")), "Start session needs no typing");
+  await settled(() => {
+    field()!.value = "fix-login";
+    field()!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await settled(() => button(view.root, "Start session").click());
+  await until(() => host.branches.includes("fix-login"));
 });
 
 test("Earlier does not show the last project's conversations while the new one's are read", { timeout: 20000 }, async (t) => {
@@ -216,7 +240,7 @@ test("the phone starts a session with the model, mode and effort chosen under Op
     choose("Effort", "high");
   });
   assert.match(options.querySelector("summary")!.textContent!, /opus, auto, high effort/);
-  await settled(() => button(view.root, "Start").click());
+  await settled(() => button(view.root, "Start session").click());
   await until(() => started !== "");
   const call = host.calls.find((c) => c.method === "sessions.start");
   assert.deepEqual([call?.params.model, call?.params.permissionMode, call?.params.effort], ["opus", "auto", "high"]);
@@ -308,7 +332,7 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   t.after(() => app.dispose());
   // Drawn before the sessions are known. Adaptive takes ?from=push out of the
   // address and passes it on (tested with the desk below).
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {}, fromPush: true })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: true })));
   t.after(() => view.unmount());
   const title = () => view.root.querySelector("h1")?.textContent;
   await until(() => title() === "Prunes");
@@ -327,7 +351,7 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   t.after(() => (app.dispose(), app.transport.close()));
   const did: string[] = [];
   const remote = (trouble: Trouble) => ({ machineId: "m1", leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
-  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { onFullIde: () => {} })));
+  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { fromPush: false })));
   const away = await mount(shell("unreachable"));
   await until(() => app.state.conn.status === "connected");
   host.down = true;
@@ -342,6 +366,41 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   assert.match(refused.root.querySelector(".phone-lost h2")!.textContent!, /refused this device/);
   await settled(() => named(refused.root, "Forget this machine")!.click());
   assert.deepEqual(did, ["leave", "forget"]);
+  await refused.unmount();
+  // A lapsed account: Retry cannot help, so none is offered; the client keeps trying by itself.
+  const lapsed = await mount(shell("lapsed"));
+  t.after(() => lapsed.unmount());
+  await until(() => !!lapsed.root.querySelector(".phone-lost"));
+  assert.match(lapsed.root.textContent!, /connects by itself once you have/);
+  assert.ok(!named(lapsed.root, "Retry"), "Retry is not offered for a lapsed account");
+  assert.ok(named(lapsed.root, "Choose another machine"));
+});
+
+test("the phone asks for the new address when its token is refused, as the desk does, and connects with it", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  host.refuseToken = true;
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => app.state.conn.status === "unauthorized");
+  await until(() => !!view.root.querySelector("form.phone-page input"));
+  assert.match(view.root.textContent!, /access token no longer works/);
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Reload"), "Reload cannot bring a new token");
+  const field = view.root.querySelector<HTMLInputElement>("form.phone-page input")!;
+  const type = (v: string) =>
+    settled(() => {
+      field.value = v;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    });
+  await type("not an address");
+  await settled(() => button(view.root, "Connect").click());
+  assert.match(view.root.textContent!, /Paste the full address, starting http:\/\/localhost\//);
+  host.refuseToken = false;
+  await type("http://localhost/#token=fresh");
+  await settled(() => button(view.root, "Connect").click());
+  await until(() => app.state.conn.status === "connected");
 });
 
 test("a tap that opens the remote page goes to its machine, or the only one, and with more and none named says one needs you", { timeout: 20000 }, async (t) => {
@@ -363,14 +422,54 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   assert.equal(heading(one.root), "Cannot reach jim-pc", "the machine is named, as the phone names it");
   await settled(() => button(one.root, "Back").click());
   assert.equal(heading(one.root), "Flockdeck", "Back shows the list, and does not open the machine again");
+  // With no machine paired, the page says where the code to scan is.
+  const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined), tap: {} }));
+  t.after(() => none.unmount());
+  await until(() => none.root.textContent!.includes(scanToPairText));
+  assert.match(scanToPairText, /scan the code shown in Flockdeck on your desktop, under Settings > Remote and account/);
   const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: {} }));
   t.after(() => two.unmount());
-  await until(() => !!two.root.textContent?.includes("One of these machines needs you"));
+  await until(() => !!two.root.textContent?.includes("One of these desktops needs you"));
   assert.equal(heading(two.root), "Flockdeck");
   // A tap from a worker that knows its machine opens that one.
   const named = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
   t.after(() => named.unmount());
   await until(() => dialled.includes("b"));
+});
+
+test("the remote page with no link says what it is for, how to pair from Settings, and only on a phone about the Home Screen", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const machine = (id: string, name: string) => ({ id, name, token: id }) as unknown as Machine;
+  const remote = (machines: Machine[]) =>
+    ({
+      secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+      vault: { machines: async () => machines, pending: async () => [] },
+      tunnels: () => Promise.reject(new Error("offline")),
+    }) as unknown as Remote;
+  const words = (root: HTMLElement) => root.textContent!.replace(/\s+/g, " ");
+  const route = "Settings > Remote and account > Pair a device";
+
+  const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined) }));
+  t.after(() => none.unmount());
+  await until(() => words(none.root).includes(scanToPairText));
+  assert.equal(none.root.querySelector("h1")!.nextElementSibling!.textContent, landingText, "the line under the title says what the page is for");
+  assert.ok(scanToPairText.includes(route) && addDesktopText.includes(route), "both name the Settings page the code is on");
+  assert.ok(!words(none.root).includes(addDesktopText), "with nothing paired there is no other desktop to add");
+  const hint = [...none.root.querySelectorAll("p")].filter((p) => p.textContent === homeScreenText);
+  assert.equal(hint.length, 1, "the Home Screen is mentioned once");
+  assert.ok(hint[0].classList.contains("phone-only"), "and only on a phone");
+  assert.ok(button(none.root, "Pair this device"));
+
+  const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined) }));
+  t.after(() => one.unmount());
+  await until(() => words(one.root).includes(addDesktopText));
+  assert.ok(!words(one.root).includes(scanToPairText));
+  await settled(() => button(one.root, "Forget jim-pc").click());
+  assert.ok(words(one.root).includes("Forget jim-pc? You will need a new pairing link."));
+  assert.ok(button(one.root, "Forget"));
+
+  // The page calls what it pairs with a desktop, as the app and the email and QR pairing do.
+  for (const root of [none.root, one.root]) assert.doesNotMatch(words(root), /\b(machines?|computers?)\b/i);
 });
 
 test("before its first connection a remote phone names the machine it is opening", async (t) => {
@@ -419,6 +518,25 @@ test("a watching phone sees the checks on the review tab, which it may read", { 
   assert.equal(view.root.querySelector(".phone-summary")!.textContent, "Checks: 1 passed, 1 not run");
 });
 
+test("from another tab, the Sessions tab counts the sessions waiting for an answer", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => !!app.state.sessions);
+  await settled(() => button(view.root, "Files").click());
+  const sessionsTab = () => view.root.querySelector(".phone-tabs button")!.textContent;
+  assert.equal(sessionsTab(), "Sessions");
+  await settled(() => host.setSession(s.id, { state: "waiting", waitingFor: "permission", tool: "Bash" }));
+  await until(() => sessionsTab() === "Sessions 1 waiting");
+  await settled(() => host.setSession(s.id, { state: "working" }));
+  await until(() => sessionsTab() === "Sessions");
+});
+
 test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {
   const sw = fakeServiceWorker();
   window.happyDOM.setURL("http://localhost/phone");
@@ -428,7 +546,7 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
   await until(() => !!app.state.sessions);
   await settled(() => button(view.root, "Files").click());
@@ -436,7 +554,8 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   assert.equal(current(), "Files");
   // The page is open when the notification is tapped.
   await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
-  assert.equal(current(), "Sessions");
+  // The tab counts the sessions that wait.
+  assert.equal(current(), "Sessions 2 waiting");
   assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
 });
 

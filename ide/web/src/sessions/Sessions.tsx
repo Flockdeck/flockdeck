@@ -13,6 +13,8 @@ import { useRoving } from "../app/roving.ts";
 import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { clashText, sessionClashes } from "../trees/forecast.ts";
+import { OwnerButton } from "../app/owner.tsx";
+import { ownerOnly } from "../devices/model.ts";
 
 interface RowHandlers {
   open(id: string): void;
@@ -91,7 +93,7 @@ function Earlier() {
       current = false;
     };
   }, [projectId, conn.status, reads]);
-  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!list) return <Loading text="Loading sessions..." />;
   if (list.length === 0) return <Placeholder>No earlier conversations.</Placeholder>;
   return (
@@ -102,13 +104,13 @@ function Earlier() {
             <div class="list-title">{c.title}</div>
             <div class="list-line">{day(new Date(c.updatedAt))}</div>
           </div>
-          <Button small disabledReason={app.whyReadOnly} onClick={() => void open(c.conversationId, false)}>
+          <OwnerButton small onClick={() => void open(c.conversationId, false)}>
             Resume
-          </Button>
+          </OwnerButton>
           {/* A new session on a copy: the conversation itself is left as it was. */}
-          <Button small variant="link" disabledReason={app.whyReadOnly} onClick={() => void open(c.conversationId, true)}>
+          <OwnerButton small variant="link" onClick={() => void open(c.conversationId, true)}>
             Fork
-          </Button>
+          </OwnerButton>
         </div>
       ))}
     </>
@@ -200,15 +202,15 @@ export function SessionsTool() {
                     <div key={g.projectId}>
                       <div class="session-other-head">
                         <span class="list-line grow">{known?.name ?? checkoutName(g.list[0]!)}</span>
-                        <Button
+                        <OwnerButton
                           small
                           variant="link"
-                          disabledReason={app.whyReadOnly ?? (closed && !known ? "Open its folder with Open folder..." : undefined)}
+                          disabledReason={closed && !known ? "Open its folder with Open folder..." : undefined}
                           busyLabel={!app.readOnly && !closed ? "Reading..." : undefined}
                           onClick={() => known && void app.reopenProject(known)}
                         >
                           Reopen folder
-                        </Button>
+                        </OwnerButton>
                       </div>
                       {g.list.map(row)}
                     </div>
@@ -220,13 +222,13 @@ export function SessionsTool() {
         )}
       </div>
       <div class="tool-foot tool-foot-ruled">
-        <Button
+        <OwnerButton
           variant="primary"
-          disabledReason={app.whyReadOnly ?? (!app.project ? "No project is open" : undefined)}
+          disabledReason={!app.project ? "No project is open" : undefined}
           onClick={() => app.open({ kind: "newSession" })}
         >
           New session
-        </Button>
+        </OwnerButton>
       </div>
       {menu.node}
     </>

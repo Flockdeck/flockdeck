@@ -6,7 +6,7 @@ import { EditorState, type Extension } from "@codemirror/state";
 import { codeFolding, foldable, foldedRanges } from "@codemirror/language";
 import { javascript } from "@codemirror/lang-javascript";
 import { indentUnit } from "@codemirror/language";
-import { undo, history } from "@codemirror/commands";
+import { redo, undo, history } from "@codemirror/commands";
 import { serverFolding } from "../src/editor/lsp/folds.ts";
 import { intelligence, type Intelligence } from "../src/editor/lsp/extension.ts";
 import type { LSPFold, LSPPosition, LSPRange, LSPTextEdit } from "../../proto/ts/proto.ts";
@@ -15,6 +15,7 @@ import { addsCaret, carets, selectsColumn } from "../src/editor/carets.ts";
 import { editorCommands } from "../src/editor/CodeEditor.tsx";
 import { editorKeys } from "../src/editor/keys.ts";
 import { growing } from "../src/editor/grow.ts";
+import { toggledCase } from "../src/editor/textops.ts";
 import { headersAt } from "../src/editor/sticky.ts";
 import { settled, window } from "./dom.ts";
 
@@ -175,6 +176,60 @@ test("Ctrl+D duplicates the caret's line, or the selection after itself; one und
   press(view, "KeyD", { ctrlKey: true });
   assert.equal(view.state.sliceDoc(), "one\ntwotwo");
   assert.deepEqual(selected(view), [[7, 10]], "the copy is selected");
+});
+
+test("Ctrl+/ comments the lines and uncomments them; Ctrl+Shift+/ puts a block comment round the selection", (t) => {
+  const view = editor(t, "a();\nb();", 0, javascript());
+  view.dispatch({ selection: { anchor: 0, head: 9 } });
+  assert.ok(press(view, "Slash", { ctrlKey: true }).defaultPrevented);
+  assert.equal(view.state.sliceDoc(), "// a();\n// b();");
+  press(view, "Slash", { ctrlKey: true });
+  assert.equal(view.state.sliceDoc(), "a();\nb();");
+  view.dispatch({ selection: { anchor: 0, head: 3 } });
+  press(view, "Slash", { ctrlKey: true, shiftKey: true });
+  assert.equal(view.state.sliceDoc(), "/* a() */;\nb();");
+  press(view, "Slash", { ctrlKey: true, shiftKey: true });
+  assert.equal(view.state.sliceDoc(), "a();\nb();");
+});
+
+test("Ctrl+Shift+J joins the next line on, or the selection's lines, and one undo takes it back", (t) => {
+  const view = editor(t, "call(\n    a,\n    b\n)\n// one\n// two", 0, javascript());
+  assert.ok(press(view, "KeyJ", { ctrlKey: true, shiftKey: true }).defaultPrevented);
+  assert.equal(view.state.sliceDoc(), "call(a,\n    b\n)\n// one\n// two", "no space after an opening bracket");
+  assert.equal(view.state.selection.main.head, 5, "the caret is where the lines met");
+  view.dispatch({ selection: { anchor: 0, head: 15 } });
+  press(view, "KeyJ", { ctrlKey: true, shiftKey: true });
+  assert.equal(view.state.sliceDoc(), "call(a, b)\n// one\n// two", "a space between words, none before a closing bracket");
+  undo(view);
+  assert.equal(view.state.sliceDoc(), "call(a,\n    b\n)\n// one\n// two");
+  redo(view);
+  view.dispatch({ selection: { anchor: 11 } });
+  press(view, "KeyJ", { ctrlKey: true, shiftKey: true });
+  assert.equal(view.state.sliceDoc(), "call(a, b)\n// one two", "the second comment's slashes go");
+  assert.equal(press(view, "KeyJ", { ctrlKey: true, shiftKey: true }).defaultPrevented, true);
+  assert.equal(view.state.sliceDoc(), "call(a, b)\n// one two", "the last line has nothing to join");
+});
+
+test("Ctrl+Shift+U puts the word or the selection in upper case, and back in lower case", (t) => {
+  const view = editor(t, "let fooBar = 1;", 6);
+  assert.ok(press(view, "KeyU", { ctrlKey: true, shiftKey: true }).defaultPrevented);
+  assert.equal(view.state.sliceDoc(), "let FOOBAR = 1;");
+  assert.deepEqual(selected(view), [[4, 10]], "the word stays selected");
+  press(view, "KeyU", { ctrlKey: true, shiftKey: true });
+  assert.equal(view.state.sliceDoc(), "let foobar = 1;");
+  assert.equal(toggledCase("MiXed"), "MIXED");
+  assert.equal(toggledCase("NAME_2"), "name_2");
+});
+
+test("on a Mac, Ctrl+Shift+J joins lines and Cmd+Option+/ comments a block", (t) => {
+  const state = EditorState.create({ doc: "a\nb", extensions: [javascript(), editorKeys(editorCommands, true)] });
+  const view = new EditorView({ state, parent: document.body });
+  t.after(() => view.destroy());
+  press(view, "KeyJ", { ctrlKey: true, shiftKey: true });
+  assert.equal(view.state.sliceDoc(), "a b");
+  view.dispatch({ selection: { anchor: 0, head: 3 } });
+  press(view, "Slash", { metaKey: true, altKey: true });
+  assert.equal(view.state.sliceDoc(), "/* a b */");
 });
 
 test("Alt+Shift+Up and Down move the caret's line", (t) => {

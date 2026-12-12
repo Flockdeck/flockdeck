@@ -66,12 +66,13 @@ func startedIDs(terms *fakeTerms) []string {
 	return ids
 }
 
-// The sessions running when the host stops, for an update say, a finished
-// helper waiting at its prompt among them, are started again by the next
-// host. One whose process had ended on its own is not, and neither is one the
-// user ended.
+// The sessions running when the host stops, a finished helper waiting at its
+// prompt among them, are started again by the next host. One whose process had
+// ended on its own is not, and neither is one the user ended.
 func TestRunningSessionsAreStartedAgainAfterTheHostRestarts(t *testing.T) {
 	f := newFixture(t)
+	at := time.Now()
+	f.clock = func() time.Time { return at }
 	lead := f.start(t, proto.SessionStartParams{Name: "lead"})
 	helper, err := f.StartHelper(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Name: "helper"}, lead.ID)
 	if err != nil {
@@ -90,6 +91,7 @@ func TestRunningSessionsAreStartedAgainAfterTheHostRestarts(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	f.clock = func() time.Time { return at.Add(time.Hour) }
 	f.Stop()
 	for _, term := range f.terms.started[:2] {
 		term.Close()
@@ -307,23 +309,55 @@ func TestAForgottenProjectsSessionsGo(t *testing.T) {
 	}
 }
 
-// "Stop every session and quit", or a signal, ends the sessions for good: the
-// next host starts none of them again, not even one resumed by a restart.
-func TestAQuitStartsNoSessionAgain(t *testing.T) {
-	f := newFixture(t)
-	lead := f.start(t, proto.SessionStartParams{Name: "lead"})
-	f.Stop()
-	f.terms.started[0].Close()
-	again, _ := f.reopen(t)
-	again.StartAgain(context.Background())
-	if sessionOf(t, again, lead.ID).State != proto.StateStarting {
-		t.Fatal("the restart did not start the session again")
-	}
+// However the host stops, the sessions running then come back with the next
+// host: after a quit, a signal or an update's restart (Stop, then the
+// processes end with the host), after a sign-out or shutdown (the processes
+// end a moment before the host hears of it), and after a crash (no Stop). This
+// holds for a session an earlier start resumed. A session whose process ended
+// on its own well before the stop stays stopped.
+func TestTheSessionsRunningWhenTheHostStopsComeBack(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		stop func(t *testing.T, m *Manager, terms *fakeTerms, id string)
+	}{
+		{"quit, signal or restart", func(_ *testing.T, m *Manager, terms *fakeTerms, _ string) {
+			m.Stop()
+			terms.started[0].Close()
+		}},
+		{"sign-out or shutdown", func(t *testing.T, m *Manager, terms *fakeTerms, id string) {
+			at := time.Now()
+			m.clock = func() time.Time { return at }
+			terms.started[0].Close()
+			waitFor(t, "the exit", func() bool { return sessionOf(t, m, id).State == proto.StateExited })
+			m.clock = func() time.Time { return at.Add(endedWithHost) }
+			m.Stop()
+		}},
+		{"crash", func(*testing.T, *Manager, *fakeTerms, string) {}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			at := time.Now()
+			f.clock = func() time.Time { return at }
+			gone := f.start(t, proto.SessionStartParams{Name: "ended on its own"})
+			f.terms.started[0].Close()
+			f.waitState(t, gone.ID, proto.StateExited)
+			lead := f.start(t, proto.SessionStartParams{Name: "lead"})
+			f.clock = func() time.Time { return at.Add(time.Hour) }
+			f.Stop()
+			f.terms.started[1].Close()
 
-	again.Quit()
-	third, terms := f.reopen(t)
-	third.StartAgain(context.Background())
-	if got := startedIDs(terms); len(got) != 0 {
-		t.Fatalf("a quit host's next start started %v", got)
+			again, terms := f.reopen(t)
+			again.StartAgain(context.Background())
+			if got := startedIDs(terms); !slices.Equal(got, []string{lead.ID}) {
+				t.Fatalf("the first restart started %v, want only %s", got, lead.ID)
+			}
+			tc.stop(t, again, terms, lead.ID)
+
+			third, terms3 := f.reopen(t)
+			third.StartAgain(context.Background())
+			if got := startedIDs(terms3); !slices.Equal(got, []string{lead.ID}) {
+				t.Fatalf("the next start started %v, want only %s", got, lead.ID)
+			}
+		})
 	}
 }

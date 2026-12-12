@@ -1,4 +1,5 @@
 // Editor groups and their tabs, as plain values. At most three groups.
+import type { PaneId } from "../dock/model.ts";
 
 export type Tab =
   | { kind: "file"; path: string; checkout: string; line?: number; col?: number }
@@ -37,12 +38,16 @@ export type Tab =
   | { kind: "conflict"; path: string; checkout: string }
   | { kind: "history"; path: string; checkout: string }
   | { kind: "folderHistory"; path: string; checkout: string }
+  /** A pane moved into the editor. */
+  | { kind: "pane"; pane: PaneId }
   /** The search it was opened with, if any. */
   | { kind: "replace"; query?: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean };
 
 export interface Group {
   tabs: Tab[];
   active: number;
+  /** The ids of the tabs pinned, which come first and which Close others and Close all keep. */
+  pinned?: string[];
 }
 
 export interface Layout {
@@ -89,6 +94,8 @@ export function tabId(t: Tab): string {
     case "sessionInfo":
     case "branchSummary":
       return `${t.kind}:${t.sessionId}`;
+    case "pane":
+      return `${t.kind}:${t.pane}`;
     default:
       return t.kind;
   }
@@ -124,7 +131,7 @@ export function openTab(l: Layout, tab: Tab, allowed = maxGroups): Layout {
   if (at) {
     const g = l.groups[at.group]!;
     const tabs = g.tabs.map((t, i) => (i === at.index ? tab : t)); // a new line number wins
-    return { ...replace(l, at.group, { tabs, active: at.index }), focused: at.group };
+    return { ...replace(l, at.group, { ...g, tabs, active: at.index }), focused: at.group };
   }
   const want = side(tab);
   const holds = (g: Group) => g.tabs.length === 0 || side(activeTab(g)!) === want;
@@ -138,9 +145,10 @@ export function openTab(l: Layout, tab: Tab, allowed = maxGroups): Layout {
     target = l.focused;
   }
   const g = l.groups[target]!;
-  const index = g.tabs.length === 0 ? 0 : g.active + 1;
+  // Beside the tab on screen, but never among the pinned tabs.
+  const index = g.tabs.length === 0 ? 0 : Math.max(g.active + 1, g.pinned?.length ?? 0);
   const tabs = [...g.tabs.slice(0, index), tab, ...g.tabs.slice(index)];
-  return { ...replace(l, target, { tabs, active: index }), focused: target };
+  return { ...replace(l, target, { ...g, tabs, active: index }), focused: target };
 }
 
 /** Removes empty groups, keeping at least one. */
@@ -176,7 +184,67 @@ export function closeTab(l: Layout, id: string): Layout {
   const g = l.groups[at.group]!;
   const tabs = g.tabs.filter((_, i) => i !== at.index);
   const active = Math.max(0, g.active > at.index || g.active >= tabs.length ? g.active - 1 : g.active);
-  return tidy(replace(l, at.group, { tabs, active }));
+  const pinned = g.pinned?.filter((p) => p !== id);
+  return tidy(replace(l, at.group, { tabs, active, ...(pinned?.length && { pinned }) }));
+}
+
+export const isPinned = (l: Layout, id: string): boolean => l.groups.some((g) => g.pinned?.includes(id));
+
+/** Pins a tab, moving it after the group's other pinned tabs, or unpins it, moving it after them. */
+export function pinTab(l: Layout, id: string, on: boolean): Layout {
+  const at = find(l, id);
+  if (!at) return l;
+  const g = l.groups[at.group]!;
+  const tab = g.tabs[at.index]!;
+  const pinned = (g.pinned ?? []).filter((p) => p !== id);
+  const next = on ? [...pinned, id] : pinned;
+  const rest = g.tabs.filter((_, i) => i !== at.index);
+  // Pinned tabs first, in the order pinned; this one goes at the end of them, or just after them.
+  const firstFree = rest.filter((t) => pinned.includes(tabId(t))).length;
+  const tabs = [...rest.slice(0, firstFree), tab, ...rest.slice(firstFree)];
+  const group: Group = { tabs, active: firstFree };
+  if (next.length) group.pinned = next;
+  return { ...replace(l, at.group, group), focused: at.group };
+}
+
+/**
+ * The tabs a strip's "Close ..." item closes, pinned ones aside: the others,
+ * all, those to the right of a tab, or those with nothing unsaved.
+ */
+export function tabsToClose(l: Layout, strip: readonly Tab[], id: string, which: "others" | "all" | "right" | "unmodified", unsaved: (t: Tab) => boolean): string[] {
+  const at = strip.findIndex((t) => tabId(t) === id);
+  return strip
+    .filter((t, i) => {
+      const tid = tabId(t);
+      if (isPinned(l, tid)) return false;
+      if (which === "others") return tid !== id;
+      if (which === "right") return i > at;
+      if (which === "unmodified") return !unsaved(t);
+      return true;
+    })
+    .map(tabId);
+}
+
+/** Puts a group's tabs into the group beside it, the one to its left unless it is the first. */
+export function unsplit(l: Layout, group: number): Layout {
+  if (l.groups.length < 2 || !l.groups[group]) return l;
+  const into = group === 0 ? 1 : group - 1;
+  const from = l.groups[group]!;
+  const to = l.groups[into]!;
+  const tabs = into < group ? [...to.tabs, ...from.tabs] : [...from.tabs, ...to.tabs];
+  const shown = activeTab(from) ?? activeTab(to);
+  const pinned = [...(to.pinned ?? []), ...(from.pinned ?? [])];
+  const merged: Group = { tabs, active: Math.max(0, shown ? tabs.indexOf(shown) : 0) };
+  if (pinned.length) merged.pinned = pinned;
+  const groups = l.groups.map((g, i) => (i === into ? merged : g)).filter((_, i) => i !== group);
+  return { groups, focused: into > group ? into - 1 : into, ratios: groups.map(() => 1) };
+}
+
+/** Every group's tabs in one group. */
+export function unsplitAll(l: Layout): Layout {
+  let out = l;
+  while (out.groups.length > 1) out = unsplit(out, out.groups.length - 1);
+  return { ...out, focused: 0 };
 }
 
 /** Moves a tab into a new group to the right of its own. */
@@ -188,7 +256,8 @@ export function splitRight(l: Layout, id: string): Layout {
   const tab = g.tabs[at.index]!;
   const rest = g.tabs.filter((_, i) => i !== at.index);
   const groups = [...l.groups];
-  groups.splice(at.group, 1, { tabs: rest, active: Math.max(0, at.index - 1) }, { tabs: [tab], active: 0 });
+  const pinned = g.pinned?.filter((p) => p !== tabId(tab));
+  groups.splice(at.group, 1, { tabs: rest, active: Math.max(0, at.index - 1), ...(pinned?.length && { pinned }) }, { tabs: [tab], active: 0 });
   return { groups, focused: at.group + 1, ratios: groups.map(() => 1) };
 }
 
@@ -220,11 +289,36 @@ export type Width = "wide" | "full" | "medium" | "narrow" | "phone";
 /** Where there is room for one editor group and no tool window beside it. */
 export const isSmall = (width: Width) => width === "narrow" || width === "phone";
 
-export function widthClass(px: number): Width {
+/** The window's size, and whether its pointer is a finger. */
+export interface Viewport {
+  width: number;
+  height: number;
+  touch: boolean;
+}
+
+export const viewportOf = (w: Pick<Window, "innerWidth" | "innerHeight" | "matchMedia">): Viewport => ({
+  width: w.innerWidth,
+  height: w.innerHeight,
+  touch: !!w.matchMedia?.("(pointer: coarse)").matches,
+});
+
+// A touch screen whose short side is under this is a phone, whichever way it is turned.
+const phoneSide = 600;
+
+/**
+ * The layout a window gets, by its width. A phone turned on its side stays a
+ * phone, and a window with a mouse, such as a desktop one at 200% zoom, keeps
+ * the desk however narrow it is. A width alone, with nothing said of touch,
+ * is a phone under 700 px.
+ */
+export function widthClass(view: number | Viewport): Width {
+  const v = typeof view === "number" ? { width: view, height: view, touch: undefined } : view;
+  if (v.touch && Math.min(v.width, v.height) < phoneSide) return "phone";
+  const px = v.width;
   if (px >= 1920) return "wide";
   if (px >= 1440) return "full";
   if (px >= 1100) return "medium";
-  if (px >= 700) return "narrow";
+  if (px >= 700 || v.touch === false) return "narrow";
   return "phone";
 }
 
@@ -240,7 +334,11 @@ export function parseLayout(json: string | null): Layout {
       l.groups.every((g) => Array.isArray(g.tabs) && g.tabs.every((t) => typeof t.kind === "string"));
     if (!ok) return emptyLayout();
     return {
-      groups: l.groups.map((g) => ({ tabs: g.tabs, active: clamp(g.active | 0, 0, Math.max(0, g.tabs.length - 1)) })),
+      groups: l.groups.map((g) => {
+        const ids = new Set(g.tabs.map(tabId));
+        const pinned = Array.isArray(g.pinned) ? g.pinned.filter((p) => typeof p === "string" && ids.has(p)) : [];
+        return { tabs: g.tabs, active: clamp(g.active | 0, 0, Math.max(0, g.tabs.length - 1)), ...(pinned.length && { pinned }) };
+      }),
       focused: clamp(l.focused | 0, 0, l.groups.length - 1),
       ratios: l.groups.map((_, i) => l.ratios?.[i] || 1),
     };

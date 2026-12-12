@@ -6,19 +6,25 @@ import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorT
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, checkoutName, efforts, imageTypes, models, permissionModes, setupURL, termSize } from "../model.ts";
+import { branchError, checkoutName, efforts, imageTypes, models, nextSessionBranch, permissionModes, setupURL, termSize } from "../model.ts";
+import { ownerOnly } from "../../devices/model.ts";
+import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
   const { projectId, checkout, status, conn } = useAppPick("projectId", "checkout", "status", "conn", "projects");
+  // In a project folder that holds repositories, which one a new worktree is of.
+  const choice = useRepoChoice(!checkout && !p.checkout);
+  const { repo } = choice;
   const git = typeof status === "object";
   const [where, setWhere] = useState<"worktree" | "shared">("worktree");
-  const [branch, setBranch] = useState("");
+  // Until a name is typed, the first free session-n, so Start session works at once.
+  const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
   const [roleId, setRole] = useState("");
-  const roles = useRoles([], app.readOnly);
+  const roles = useRoles([], app.readOnly) ?? [];
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -32,6 +38,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [showOutput, setShowOutput] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const worktree = git && where === "worktree" && !p.checkout;
+  const branch = typed ?? nextSessionBranch(branches);
   // A shared session starts in the open checkout, which can be a worktree.
   const open = checkout ? checkoutName({ checkout }) : app.project?.name;
 
@@ -40,14 +47,14 @@ export function NewSession(p: { checkout?: string | undefined }) {
   useEffect(() => {
     if (!projectId || app.readOnly) return;
     let current = true;
-    app.transport.call("vcs.branches", { projectId }).then(
+    app.transport.call("vcs.branches", { projectId, ...repoParam(repo) }).then(
       (r) => current && setBranches(r.branches),
       () => current && setBranches([]),
     );
     return () => {
       current = false;
     };
-  }, [projectId, conn.status]);
+  }, [projectId, repo, conn.status]);
 
   const params = (): SessionStartParams => ({
     projectId: projectId!,
@@ -59,6 +66,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
     permissionMode: mode || undefined,
     effort: effort || undefined,
     newBranch: worktree ? branch : undefined,
+    ...(worktree ? repoParam(repo) : {}),
     images: images.length ? images.map((i) => i.path) : undefined,
     ...termSize,
   });
@@ -77,7 +85,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       current = false;
       clearTimeout(t);
     };
-  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, effort, worktree, branch, images, conn.status]);
+  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, effort, worktree, branch, repo, images, conn.status]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   const why = app.whyReadOnly ?? bad;
@@ -115,7 +123,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
 
   // Starting a session, and the branches and roles the form offers, are the
   // Owner's.
-  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   return (
     <form
       class="page new-session"
@@ -165,7 +173,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
           </span>
         </div>
       )}
-      {worktree && <Input label="Branch" value={branch} onInput={setBranch} error={branch ? bad : undefined} />}
+      {worktree && <RepoSelect choice={choice} />}
+      {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Input label="Name" value={name} onInput={setName} />
       <div class="role-row">
         <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />

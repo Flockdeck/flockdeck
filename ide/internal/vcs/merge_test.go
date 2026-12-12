@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -49,6 +50,30 @@ func TestMergeTakesOnlyTheCommitsShown(t *testing.T) {
 	}
 	if s, _ = MergePreview(ctx, side, main); s.Blocked == "" {
 		t.Fatal("nothing to merge is not blocked")
+	}
+}
+
+// A merge card shows counts, so its preview leaves out the branch's diff and
+// the work not committed yet, which can be half a megabyte over the relay on
+// every change while an agent works. Everything else is the full preview's.
+func TestASummaryIsThePreviewWithoutItsDiffs(t *testing.T) {
+	main, side := branched(t)
+	write(t, side, "b.txt", "not committed yet\n")
+	git(t, side, "add", "b.txt")
+	full, err := MergePreview(ctx, side, main)
+	if err != nil || full.Diff == "" || full.Uncommitted == "" {
+		t.Fatalf("%+v %v", full, err)
+	}
+	sum, err := MergeSummary(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Diff != "" || sum.Uncommitted != "" || len(sum.DiffFiles) != 0 || len(sum.UncommittedFiles) != 0 || sum.DiffFiles == nil || sum.UncommittedFiles == nil {
+		t.Errorf("the summary has diffs: %+v", sum)
+	}
+	full.Diff, full.Uncommitted, full.DiffFiles, full.UncommittedFiles = "", "", sum.DiffFiles, sum.UncommittedFiles
+	if !reflect.DeepEqual(sum, full) {
+		t.Errorf("summary %+v, preview %+v", sum, full)
 	}
 }
 

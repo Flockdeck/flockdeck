@@ -7,7 +7,10 @@ import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp, toggleBlockComment, toggleComment } from "@codemirror/commands";
+import { joinLines, toggleCase } from "./textops.ts";
+import { clipLabel, clips, keepClips, pasteText } from "./clips.ts";
+import { surround, surroundFor } from "../templates/surround.ts";
 import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
@@ -22,6 +25,7 @@ import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarkNames, setBookma
 import { liveTemplates } from "../templates/expand.ts";
 import type { LiveTemplate } from "../../../proto/ts/proto.ts";
 import { debugTestAtCaret, runTestAtCaret, testMarks } from "./testmarks.ts";
+import type { RunActions } from "../testing/marks.ts";
 import { breakpointGutter, breakpoints as breakpointMarks, setLooks, setStopped, stoppedField } from "./breakpoints.ts";
 import type { Look } from "./linemarks.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
@@ -86,7 +90,7 @@ export const look: Extension = [theme, syntaxHighlighting(highlight)];
 interface Box {
   current: CodeEditorProps;
   /** Shows a menu of the component that shows the editor now. */
-  showMenu?: (at: { x: number; y: number }, items: MenuItem[]) => void;
+  showMenu?: (at: { x: number; y: number }, items: MenuItem[], label?: string) => void;
   /** The text this editor last gave the buffer: one that differs came from another view. */
   sent?: string;
 }
@@ -121,7 +125,7 @@ interface CodeEditorProps {
   /** A right-click on a line of the breakpoint gutter. */
   onBreakpointMenu?: (line: number) => void;
   /** For a test file: running or debugging a test function, and the items of its run mark's menu. */
-  tests?: { run(test: string, how: "run" | "debug"): void; items(test: string): MenuItem[] } | undefined;
+  tests?: RunActions | undefined;
   /** The person's live templates; none given, Tab writes only the editor's own. */
   templates?: readonly LiveTemplate[] | undefined;
   /** The line the program stopped on, if it is in this file. */
@@ -160,6 +164,10 @@ export const editorCommands = {
   unfoldAll,
   format: formatCode,
   duplicate,
+  comment: toggleComment,
+  blockComment: toggleBlockComment,
+  joinLines,
+  toggleCase,
   moveLineUp,
   moveLineDown,
   extendSelection,
@@ -180,12 +188,27 @@ const testRuns = new Compartment();
 const coverMarks = new Compartment();
 const testsIn = (box: Box) =>
   testMarks({
-    run: (test, how) => box.current.tests?.run(test, how),
-    menu: (test, at) => box.showMenu?.(at, box.current.tests?.items(test) ?? []),
+    find: (lines) => box.current.tests?.find(lines) ?? [],
+    run: (name, how) => box.current.tests?.run(name, how),
+    menu: (name, at) => box.showMenu?.(at, box.current.tests?.items(name) ?? []),
   });
 const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
 const sticky = new Compartment();
 const stickyOn = (on: boolean) => (on ? stickyLines : []);
+
+/** A command that opens a menu of edits at the caret, in an editor that can be changed. */
+const menuAtCaret =
+  (box: Box, label: string, items: (v: EditorView) => MenuItem[]) =>
+  (v: EditorView): boolean => {
+    if (v.state.readOnly || !box.showMenu) return false;
+    const at = v.coordsAtPos(v.state.selection.main.head);
+    box.showMenu(
+      { x: at?.left ?? 0, y: at?.bottom ?? 0 },
+      items(v).map((i) => ({ ...i, run: () => (i.run(), v.focus()) })),
+      label,
+    );
+    return true;
+  };
 
 function create(box: Box, markers: boolean, stuck: boolean, text = box.current.text): EditorState {
   const p = box.current;
@@ -225,6 +248,13 @@ function create(box: Box, markers: boolean, stuck: boolean, text = box.current.t
       editorKeys(
         {
           ...editorCommands,
+          pasteFromHistory: menuAtCaret(box, "Paste from history", (v) => {
+            const texts = clips.list();
+            return texts.length
+              ? texts.map((t) => ({ label: clipLabel(t), run: () => pasteText(v, t) }))
+              : [{ label: "Nothing copied in the editor yet", disabled: true, run: () => {} }];
+          }),
+          surroundWith: menuAtCaret(box, "Surround with", (v) => surroundFor(box.current.path).map((t) => ({ label: t.label, run: () => surround(v, t) }))),
           // The keyboard's way to the breakpoint dialog the gutter's right-click opens.
           editBreakpoint: (v) => {
             const open = box.current.onBreakpointMenu;
@@ -235,6 +265,7 @@ function create(box: Box, markers: boolean, stuck: boolean, text = box.current.t
         },
         isMac(),
       ),
+      keepClips(),
       liveTemplates(() => ({ path: box.current.path, mine: box.current.templates ?? [] })),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       syntaxOf(p.path),

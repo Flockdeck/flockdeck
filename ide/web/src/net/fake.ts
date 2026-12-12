@@ -2,12 +2,13 @@
 // dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
-  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
+import { canonicalDigest, makePatch } from "./patch.ts";
 import { FakeDebug } from "./fakedebug.ts";
 import { FakeTests } from "./faketests.ts";
 import { branchFiles } from "../review/model.ts";
@@ -39,9 +40,39 @@ interface Link {
   credit: Map<number, number>;
   queued: Map<number, Uint8Array[]>;
   ending: Set<number>;
+  /** The last large answer sent for each method and params. */
+  sent: Map<string, { digest: string; result: unknown }>;
 }
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
+
+/**
+ * A response as the host writes it (ide/proto/control.go): a large result
+ * that opens no stream has a digest, and is left out when the window has it,
+ * or sent as a patch to the one sent for the same key on this link.
+ */
+function answer(link: Link, id: number, key: string, result: unknown, have: string | undefined, spoil?: (p: Patch) => void) {
+  const json = JSON.stringify(result ?? {});
+  if (json.length < DigestFrom || typeof (result as { stream?: unknown })?.stream === "number") return { id, result };
+  const digest = fakeDigest(json);
+  const was = link.sent.get(key);
+  link.sent.set(key, { digest, result: JSON.parse(json) });
+  if (digest === have) return { id, digest, same: true };
+  const patch = have && was?.digest === have ? makePatch(was.result, JSON.parse(json)) : undefined;
+  if (!patch) return { id, result, digest };
+  return canonicalDigest(JSON.parse(json)).then((check) => {
+    const sent = { ...patch, check };
+    spoil?.(sent);
+    return { id, digest, patch: sent };
+  });
+}
+
+// Not SHA-256: the fake only needs equal answers to get equal digests.
+function fakeDigest(json: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < json.length; i++) h = Math.imul(h ^ json.charCodeAt(i), 0x01000193);
+  return `${(h >>> 0).toString(36)}.${json.length}`;
+}
 
 export class FakeHost {
   settings: Settings = defaults;
@@ -54,11 +85,27 @@ export class FakeHost {
     { id: "lab", name: "lab-02", online: false, self: false, lastSeen: "2026-12-01T09:00:00Z" },
   ];
   log: string[] = [];
+  /** Whether calls come from the host's own computer, where alone starting at sign-in and pairing by email are turned on. */
+  local = true;
+  /** Whether the host starts at sign-in. */
+  autostart = true;
+  /** Whether the host takes devices paired by email. */
+  emailPairing = true;
   role: Role = "owner";
   machine = "build-01";
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
+  /** The folders files.browse lists, by path, and the home folder it starts in. */
+  home = "/home/me";
+  folders: Record<string, string[]> = { "/": ["home"], "/home": ["me"], "/home/me": ["code", "notes"], "/home/me/code": ["app"], "/home/me/code/app": [], "/home/me/notes": [] };
+  /** What claude.status says of the sign-in, and how often it was asked. */
+  signedIn: boolean | undefined = true;
+  claudeAsked = 0;
+  /** The most entries files.tree lists of a folder before it says the rest are left out. */
+  treeLimit = Infinity;
+  /** Projects whose folder was deleted from the disk under them. */
+  gone = new Set<string>();
   projects: Project[] = [];
   #closed: Project[] = [];
   /** Files by project id and then path. A path ending in / is an empty folder. */
@@ -91,6 +138,34 @@ export class FakeHost {
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
+  /** A stand-in for the host's QR code of text: a row of squares for each character. */
+  qrOf(text: string): string[] {
+    return [...text].map((c) => (c.charCodeAt(0) % 2 ? "10" : "01"));
+  }
+
+  /** remote.get's answer: the remote page as a QR code while remote access is on. */
+  #remoteState(): RemoteState {
+    return { ...this.remote, clientQR: this.remote.enabled ? this.qrOf(this.remote.clientOrigin) : undefined };
+  }
+
+  /** How long a pairing link lasts, in ms. */
+  pairingFor = 10 * 60_000;
+
+  /** A device that opened the pairing link and waits to be verified, as the host tells the windows. */
+  pairDevice(name: string): Device {
+    const d: Device = { id: "d" + (this.devices.length + 1), name, role: "watch", pending: true, addedBy: "shell", addedAt: new Date().toISOString(), safetyCode: ["12345", "67890"], fingerprint: "f" + name };
+    this.devices.push(d);
+    this.emit("device.changed", { ...d, safetyCode: [] });
+    return d;
+  }
+
+  /** A device paired by email: verified as Watch, with a safety code nobody has compared yet. */
+  emailDevice(name: string): Device {
+    const d: Device = { id: "d" + (this.devices.length + 1), name, role: "watch", addedBy: "email", addedAt: new Date().toISOString(), safetyCode: ["24680", "13579"], fingerprint: "f" + name, needsCode: true };
+    this.devices.push(d);
+    this.emit("device.changed", d);
+    return d;
+  }
   push: PushStatus = { key: "", self: "", devices: [] };
   audit: AuditEntry[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
@@ -182,8 +257,30 @@ export class FakeHost {
   pushRisk: string | undefined;
   pullError: string | undefined;
   notGit = false;
+  /**
+   * A project folder that holds these repositories rather than being one.
+   * Each is reached by its folder, a checkout under the project's root, and
+   * has the changes repoChanges keeps by that folder.
+   */
+  repos: Repo[] | undefined;
+  repoChanges = new Map<string, Change[]>();
+  /** Commits each repository's folder has to push. */
+  repoAhead = new Map<string, number>();
+  /** The repository folders whose branch has no upstream yet: a push publishes it. */
+  repoNewBranch = new Set<string>();
+  /** Methods answered only after this many ms, as a host running git would. */
+  took = new Map<string, number>();
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
+  /** Methods whose calls wait for release(), as a slow host's would. */
+  holding = new Set<string>();
+  #held: (() => void)[] = [];
+
+  /** Answers the calls held so far, and holds no more. */
+  release(): void {
+    this.holding.clear();
+    for (const answer of this.#held.splice(0)) answer();
+  }
   /** What a window last said it shows, by push.showing. */
   showing: string[] | undefined;
   /** Methods that fail with unavailable, as a host that is busy or going away. */
@@ -279,7 +376,7 @@ export class FakeHost {
   }
 
   connect: Connect = (handlers) => {
-    const link: Link = { handlers, open: true, greeted: false, credit: new Map(), queued: new Map(), ending: new Set() };
+    const link: Link = { handlers, open: true, greeted: false, credit: new Map(), queued: new Map(), ending: new Set(), sent: new Map() };
     queueMicrotask(() => {
       if (this.down || this.refuseToken) {
         link.open = false;
@@ -306,7 +403,16 @@ export class FakeHost {
     queueMicrotask(() => link.open && link.handlers.message(bytes));
   }
 
+  /** How many answers were "same", left out because the window held them. */
+  same = 0;
+  /** How many answers were sent as a patch to one the window held. */
+  patched = 0;
+  /** Changes each patch after its check is made, as a host's bug would. */
+  spoilPatch?: (p: Patch) => void;
+
   #control(link: Link, msg: unknown): void {
+    if ((msg as { same?: boolean }).same) this.same++;
+    if ((msg as { patch?: unknown }).patch) this.patched++;
     this.#deliver(link, encodeFrame(FrameControl, 0, utf8(JSON.stringify(msg))));
   }
 
@@ -339,11 +445,14 @@ export class FakeHost {
     this.#streams.delete(id);
   }
 
-  #receive(link: Link, bytes: Uint8Array<ArrayBuffer>): void {
+  #receive(link: Link, bytes: Uint8Array<ArrayBuffer>, waited = false): void {
     const f = decodeFrame(bytes);
     if (!f) return this.#drop(link);
     if (f.type === FrameControl) {
-      const { id, method, params } = JSON.parse(text(f.payload));
+      const { id, method, params, have } = JSON.parse(text(f.payload));
+      if (this.holding.has(method)) return void this.#held.push(() => this.#receive(link, bytes));
+      const wait = this.took.get(method);
+      if (wait && !waited) return void setTimeout(() => this.#receive(link, bytes, true), wait);
       this.calls.push({ method, params });
       try {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
@@ -354,7 +463,10 @@ export class FakeHost {
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
         const result = this.#method(link, method, params ?? {}, after);
-        this.#control(link, { id, result });
+        const msg = answer(link, id, `${method} ${JSON.stringify(params)}`, result, have, this.spoilPatch);
+        // A patch's check takes a moment; nothing it answers opens a stream.
+        if (msg instanceof Promise) void msg.then((m) => this.#control(link, m));
+        else this.#control(link, msg);
         after.forEach((a) => a());
       } catch (e) {
         const err = e instanceof HostError ? e : new HostError("internal", String(e));
@@ -396,6 +508,10 @@ export class FakeHost {
 
   #newestKept(projectId: string, path: string): string | undefined {
     return (this.history.get(projectId) ?? []).findLast((v) => v.entry.path === path)?.text;
+  }
+
+  #newestEntry(projectId: string, path: string): HistoryEntry | undefined {
+    return (this.history.get(projectId) ?? []).findLast((v) => v.entry.path === path)?.entry;
   }
 
   /** The word at a place of a file, as the editor or the disk has it. */
@@ -441,8 +557,21 @@ export class FakeHost {
       if (!t) throw new HostError("not_found", "No such terminal");
       return t;
     };
+    // In a folder of repositories, the one a request names by its folder.
+    const inRepo = () => {
+      const root = this.projects.find((x) => x.id === p.projectId)?.root ?? "";
+      const at = p.checkout ?? "";
+      const r = this.repos?.find((x) => (p.repo ? x.path === p.repo : at === `${root}/${x.path}`));
+      if (!r) throw new HostError("not_found", "this folder is not a git repository");
+      return { repo: r, checkout: at || `${root}/${r.path}` };
+    };
     const status = () => {
       if (this.notGit) throw new HostError("not_found", "this folder is not a git repository");
+      if (this.repos) {
+        const { repo, checkout } = inRepo();
+        const changes = this.repoChanges.get(checkout) ?? [];
+        return { checkout: { path: checkout, branch: repo.branch, projectId: p.projectId, dirty: changes.length > 0, ahead: this.repoAhead.get(checkout) ?? 0, behind: 0, ...(this.repoNewBranch.has(checkout) ? { newBranch: true } : {}) }, head: "h-" + repo.path, changes };
+      }
       return {
         checkout: {
           path: p.checkout ?? this.projects.find((x) => x.id === p.projectId)?.root ?? "", branch: this.branch,
@@ -462,6 +591,12 @@ export class FakeHost {
         return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
+      case "files.browse": {
+        const path = p.path || this.home;
+        const folders = this.folders[path];
+        if (!folders) throw new HostError("not_found", "there is no folder at that path");
+        return { path, parent: path === "/" ? undefined : path.replace(/\/[^/]*$/, "") || "/", folders };
+      }
       case "projects.open": {
         const known = this.projects.find((x) => x.root === p.path);
         if (known) return known;
@@ -487,6 +622,7 @@ export class FakeHost {
         this.projects = this.projects.filter((x) => x.id !== p.id);
         return {};
       case "files.tree": {
+        if (this.gone.has(p.projectId)) throw new HostError("not_found", "there is nothing at that path");
         const prefix = p.path ? p.path + "/" : "";
         const entries = new Map<string, Entry>();
         for (const [path, f] of this.#project(p.projectId)) {
@@ -495,7 +631,7 @@ export class FakeHost {
           entries.set(name!, { name: name!, kind: rest.length ? "dir" : "file", size: rest.length ? 0 : f.text.length });
         }
         const sorted = [...entries.values()].sort((a, b) => Number(a.kind !== "dir") - Number(b.kind !== "dir") || a.name.localeCompare(b.name));
-        return { entries: sorted, truncated: false };
+        return { entries: sorted.slice(0, this.treeLimit), truncated: sorted.length > this.treeLimit };
       }
       case "files.download":
       case "files.read": {
@@ -503,6 +639,7 @@ export class FakeHost {
         if (!f) throw new HostError("not_found", `${p.path} is gone`);
         const size = utf8(f.text).length;
         if (size > 5 << 20) throw new HostError("too_large", "Too large to edit");
+        if (p.have && p.have === String(f.version)) return { stream: 0, version: p.have, size, same: true };
         return { stream: this.#download(link, f.text, after), version: String(f.version), size };
       }
       case "files.write":
@@ -537,7 +674,7 @@ export class FakeHost {
         };
       case "files.replace": {
         const files = this.#project(p.projectId);
-        const replaced: { path: string; count: number }[] = [];
+        const replaced: ReplacedFile[] = [];
         const refused: { path: string; reason: string }[] = [];
         for (const pick of p.files as { path: string; version: string; matches: number[] }[]) {
           const f = files.get(pick.path);
@@ -547,14 +684,19 @@ export class FakeHost {
           }
           let i = 0;
           const next = f.text.split(p.query).reduce((out, part, j) => (j === 0 ? part : out + (pick.matches.includes(i++) ? p.replacement : p.query) + part), "");
+          // Local history keeps the file either side, as the host does, and the result names both.
+          const before = this.#newestKept(p.projectId, pick.path) === f.text ? this.#newestEntry(p.projectId, pick.path)! : this.keep(p.projectId, pick.path, f.text);
           this.touch(p.projectId, pick.path, next);
-          replaced.push({ path: pick.path, count: pick.matches.length });
+          const after = this.keep(p.projectId, pick.path, next, { kind: "you" });
+          replaced.push({ path: pick.path, count: pick.matches.length, before: before.id, after: after.id });
         }
         return { replaced, refused };
       }
       case "files.names":
         return { paths: [...this.#project(p.projectId).keys()].filter((k) => !k.endsWith("/")).sort(), truncated: false };
+      // As the host does, these refuse a project it does not have.
       case "files.watch":
+        this.#project(p.projectId);
         return {};
       // A server that finds "oops" wrong and fixes it to "ok".
       case "lsp.status":
@@ -597,6 +739,11 @@ export class FakeHost {
       case "lsp.codeActions": {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
         const actions: LSPAction[] = [{ title: "Replace with ok", kind: "quickfix", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }];
+        // A selection can be extracted, as a refactoring.
+        const { start, end } = p.range;
+        if (start.line !== end.line || start.character !== end.character) {
+          actions.push({ title: "Extract to constant", kind: "refactor.extract.constant", files: [{ path: p.path, edits: [{ range: p.range, newText: "extracted" }] }] });
+        }
         // Tidying the imports sorts the file's first lines that are imports.
         const lines = (this.synced.get(p.path) ?? this.#project(p.projectId).get(p.path)?.text ?? "").split("\n");
         const n = lines.findIndex((l) => !l.startsWith("import "));
@@ -767,6 +914,7 @@ export class FakeHost {
         return t;
       }
       case "runs.list":
+        this.#project(p.projectId);
         // As the host does, a watching device is not shown the commands.
         if (this.role !== "owner") return { runs: (this.runs.get(p.projectId) ?? []).map((r) => ({ ...r, command: "" })) };
         return { runs: this.runs.get(p.projectId) ?? [], ...(this.runsUnreadable ? { unreadable: this.runsUnreadable } : {}) };
@@ -821,8 +969,29 @@ export class FakeHost {
         return {};
       case "devices.audit":
         return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
+      case "devices.startPairing":
+        return { url: "https://app.example/pair#1.r.s.f", expiresAt: new Date(Date.now() + this.pairingFor).toISOString(), qr: this.qrOf("https://app.example/pair#1.r.s.f") };
       case "devices.list":
-        return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
+        return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [], emailPairing: this.emailPairing };
+      case "devices.setRole": {
+        // As the host's trust.Store.SetRole: a device paired by email whose code
+        // nobody compared is made an Owner only at the computer, with the
+        // fingerprint listed beside the code compared.
+        const d = this.devices.find((x) => x.id === p.id && !x.pending);
+        if (!d) throw new HostError("not_found", "no such device");
+        if (p.role === "owner" && d.needsCode) {
+          if (!this.local) throw new HostError("forbidden", "a device paired by email is made an Owner at the computer, after comparing its safety code");
+          if (p.fingerprint !== d.fingerprint) throw new HostError("forbidden", "compare the device's safety code, then make it an Owner");
+          delete d.needsCode;
+        }
+        d.role = p.role;
+        this.emit("device.changed", d);
+        return {};
+      }
+      case "devices.setEmailPairing":
+        if (p.on && !this.local) throw new HostError("forbidden", "pairing by email can be turned on only at this computer");
+        this.emailPairing = p.on;
+        return {};
       case "push.status":
         return this.push;
       case "push.showing":
@@ -832,9 +1001,10 @@ export class FakeHost {
         this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
         return {};
       case "remote.get":
-        return this.remote;
+        return this.#remoteState();
       case "remote.set":
-        return (this.remote = { ...this.remote, enabled: p.enabled, connected: p.enabled, relay: p.relay || this.remote.relay });
+        this.remote = { ...this.remote, enabled: p.enabled, connected: p.enabled, relay: p.relay || this.remote.relay };
+        return this.#remoteState();
       case "files.reveal":
       case "remote.retry":
         return {};
@@ -856,12 +1026,18 @@ export class FakeHost {
         this.remote = { ...this.remote, enabled: false, connected: false, account: undefined };
         return { desktops: this.desktops.splice(0).length };
       case "remote.joinCode":
-        return { code: "ABCD-EFGH", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+        return { code: "ABCD-EFGH", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), qr: this.qrOf("ABCD-EFGH") };
       case "host.updateStatus":
       case "host.checkUpdate":
       case "host.restart":
       case "host.install":
         return { current: "ide-v0.10.2", versions: ["ide-v0.11.0", "ide-v0.10.2"], latest: "ide-v0.11.0", available: true, phase: "idle", working: 1, open: 3, local: true };
+      case "host.autostart":
+        return { on: this.autostart, local: this.local };
+      case "host.setAutostart":
+        if (p.on && !this.local) throw new HostError("forbidden", "this can only be done on this computer");
+        this.autostart = p.on;
+        return { on: this.autostart, local: this.local };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
       case "host.logs":
@@ -884,6 +1060,11 @@ export class FakeHost {
         if (!v) throw new HostError("not_found", "that version is no longer kept");
         if (method === "history.read") return { stream: this.#download(link, v.text, after), version: v.entry.id, size: v.entry.size };
         const now = this.#project(p.projectId).get(p.path);
+        if (p.while) {
+          const w = this.history.get(p.projectId)?.find((x) => x.entry.id === p.while && x.entry.path === p.path);
+          if (!w) throw new HostError("not_found", "that version is no longer kept");
+          if (now?.text !== w.text) throw new HostError("conflict", "the file changed since that version");
+        }
         if (now) this.keep(p.projectId, p.path, now.text);
         this.keep(p.projectId, p.path, v.text, { kind: "you" }, new Date(), true);
         after.push(() => this.touch(p.projectId, p.path, v.text));
@@ -916,7 +1097,8 @@ export class FakeHost {
         return { ...r };
       }
       case "claude.status":
-        return { installed: true, version: "2.1.300", signedIn: true };
+        this.claudeAsked++;
+        return { installed: true, version: "2.1.300", signedIn: this.signedIn };
       case "checks.get":
         return this.checks;
       case "checks.allow":
@@ -1020,6 +1202,9 @@ export class FakeHost {
         const path = "/tmp/images/" + p.name;
         return { stream: this.#upload(link, p.size, () => {}), path };
       }
+      case "vcs.repos":
+        if (this.repos) return { repos: this.repos };
+        return { repos: this.notGit ? [] : [{ path: "", branch: this.branch }] };
       case "vcs.status":
         return status();
       case "vcs.diff":
@@ -1062,6 +1247,12 @@ export class FakeHost {
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         return {};
       case "vcs.commit": {
+        if (this.repos) {
+          const { checkout } = inRepo();
+          this.repoChanges.set(checkout, (this.repoChanges.get(checkout) ?? []).filter((c) => !p.paths.includes(c.path)));
+          this.repoAhead.set(checkout, (this.repoAhead.get(checkout) ?? 0) + 1);
+          return { commit: "c" + this.#nextId++ };
+        }
         if (p.expectedHead && p.expectedHead !== this.head) throw new HostError("conflict", "The branch moved");
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         this.head = "c" + this.#nextId++;
@@ -1100,11 +1291,18 @@ export class FakeHost {
       case "vcs.pushPlan":
         return this.pushPlan;
       case "vcs.push":
+        if (this.repos) {
+          const { checkout } = inRepo();
+          this.repoAhead.delete(checkout);
+          if (!p.noUpstream) this.repoNewBranch.delete(checkout);
+          return { output: "" };
+        }
         if (this.pushRisk && p.confirm !== this.pushRisk) throw new HostError("conflict", "this push needs confirmation: " + this.pushRisk, this.pushRisk);
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
         this.ahead = 0;
         return { output: "" };
       case "vcs.mergePreview":
+        if (p.summary) return { ...this.merge, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
         // A test that gives only the diff text has its files listed from it, as the host lists them.
         return {
           ...this.merge,
@@ -1247,9 +1445,14 @@ export class FakeHost {
         if (this.notGit) throw new HostError("git", "fatal: not a git repository");
         return { current: this.branch, branches: this.branches };
       case "vcs.worktrees.list":
+        if (this.repos) {
+          const worktrees = this.worktrees.filter((w) => (w.repo ?? "") === (p.repo ?? ""));
+          const paths = new Set(worktrees.map((w) => w.path));
+          return { worktrees, overlaps: this.overlaps.filter((o) => paths.has(o.a)), order: this.order.filter((o) => paths.has(o.path)) };
+        }
         return { worktrees: this.worktrees, overlaps: this.overlaps, order: this.order };
       case "vcs.worktrees.create": {
-        const w = { path: `/work/${p.branch}`, branch: p.branch, merged: true };
+        const w = { path: `/work/${p.branch}`, branch: p.branch, merged: true, ...(p.repo ? { repo: p.repo } : {}) };
         this.worktrees.push(w);
         return w;
       }

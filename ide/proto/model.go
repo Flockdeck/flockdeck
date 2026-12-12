@@ -26,6 +26,10 @@ type Checkout struct {
 	Dirty     bool   `json:"dirty"`
 	Ahead     int    `json:"ahead"`
 	Behind    int    `json:"behind"`
+	// NewBranch is a branch with no upstream that a push would publish, to
+	// its remote under the same name, setting the upstream. Ahead is then its
+	// commits that remote does not have.
+	NewBranch bool `json:"newBranch,omitempty"`
 }
 
 // SessionState is what a Claude session is doing. It is "unknown" after a host
@@ -200,6 +204,10 @@ type Device struct {
 	SafetyCode []string `json:"safetyCode"`
 	// Fingerprint names both public keys; devices.verify takes it back.
 	Fingerprint string `json:"fingerprint"`
+	// NeedsCode is set for a device paired by email whose safety code has not
+	// been compared: it is made an Owner only at the computer, with the
+	// fingerprint of the code compared.
+	NeedsCode bool `json:"needsCode,omitempty"`
 }
 
 // DeviceNotice records a new pending device, a verified one or a role raise.

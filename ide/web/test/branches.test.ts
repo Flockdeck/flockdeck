@@ -15,7 +15,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { rebaseRange } from "../src/gitlog/rebaseplan.ts";
 import type { Role } from "../../proto/ts/proto.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -262,7 +262,7 @@ test("the Push dialog lists what goes, and replaces rewritten commits only with 
   host.pushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
   await openPush();
   assert.ok(dialog(view.root).textContent!.includes("No new commits to send"));
-  assert.equal(button(dialog(view.root), "Push").disabled, true);
+  assert.equal(isOff(button(dialog(view.root), "Push")), true);
 });
 
 test("tags label their commits in the git log, are made from it, and are pushed and deleted from the popup", { timeout: 20000 }, async (t) => {
@@ -350,7 +350,7 @@ test("a rebase under way is continued from its card, and the commit box waits fo
   host.operation = "rebase";
   await settled(() => app.refreshStatus());
   assert.ok(view.root.textContent!.includes("Rebase in progress"));
-  assert.equal(button(view.root, "Commit 0").getAttribute("aria-disabled") ?? String(button(view.root, "Commit 0").disabled), "true");
+  assert.ok(isOff(button(view.root, "Commit")));
   await settled(() => button(view.root, "Continue rebase").click());
   assert.equal(sent(host, "vcs.continue").length, 1);
   assert.ok(!view.root.textContent!.includes("Rebase in progress"));

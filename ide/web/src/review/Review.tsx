@@ -21,10 +21,13 @@ import { shortId } from "../gitlog/model.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
+import { OwnerButton } from "../app/owner.tsx";
+import { ownerOnly } from "../devices/model.ts";
 
 export function ReviewTool() {
   const app = useApp();
-  const { reviewCheckout: checkout, projectId } = useAppPick("reviewCheckout", "projectId", "projects");
+  const { projectId } = useAppPick("reviewCheckout", "projectId", "projects", "repos", "repo", "checkout");
+  const checkout = app.reviewAt();
   return (
     <>
       <ToolHeader title="Review" />
@@ -38,10 +41,18 @@ function Checks({ checkout }: { checkout: string }) {
   const { projectId } = useAppPick("projectId", "conn", "projects");
   const { value: checks, error, setError, again } = useChecks(checkout);
   const [shown, setShown] = useState<{ name: string; output: CheckOutput }>();
-  const why = app.whyReadOnly;
   const at = { projectId: projectId!, checkout };
 
-  if (!checks) return error ? <div class="review-pad field-error">{error}</div> : <Loading text="Loading checks..." />;
+  // The merge card reads its preview while the checks are read, not after
+  // them: over the relay each is a round trip. Its key keeps it across.
+  if (!checks) {
+    return (
+      <div class="review-pad">
+        {error ? <div class="field-error">{error}</div> : <Loading text="Loading checks..." />}
+        <MergeCard key="merge" checkout={checkout} />
+      </div>
+    );
+  }
 
   const run = async () => {
     setError(undefined);
@@ -104,13 +115,13 @@ function Checks({ checkout }: { checkout: string }) {
       })}
       {checks.checks.length > 0 && (
         <div class="actions">
-          <Button
+          <OwnerButton
             small
-            disabledReason={why ?? (running ? "Running" : checks.dirty ? "Commit your changes first. Checks run on a commit." : undefined)}
+            disabledReason={running ? "Running" : checks.dirty ? "Commit your changes first. Checks run on a commit." : undefined}
             onClick={() => (checks.allowed ? void run() : allow())}
           >
             Run checks
-          </Button>
+          </OwnerButton>
           <span class="muted">on {shortId(checks.commit)}</span>
         </div>
       )}
@@ -127,7 +138,7 @@ function Checks({ checkout }: { checkout: string }) {
           <pre class="output">{shown.output.text || "No output."}</pre>
         </>
       )}
-      <MergeCard checkout={checkout} />
+      <MergeCard key="merge" checkout={checkout} />
     </div>
   );
 }
@@ -200,7 +211,7 @@ function ReviewFileView(p: {
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { tool, projectId, width } = useAppPick("tool", "projectId", "conn", "width");
+  const { projectId, width } = useAppPick("panes", "projectId", "conn", "width");
   const { value: merge, error } = useMerge(checkout);
   const key = viewedKey(projectId ?? "", checkout);
   const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
@@ -219,13 +230,13 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     [files],
   );
   const commenting = useCommenting(checkout, lines);
-  if (app.watchOnly) return <Placeholder>This device can only watch</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
   return (
     <CommentsProvider value={commenting}>
       <div class="diff">
         {/* The phone shows this diff on its Review, under the checks. */}
-        {tool !== "review" && width !== "phone" && (
+        {!app.paneShown("review") && width !== "phone" && (
           <div class="crumbs">
             <span class="grow" />
             <Button small variant="link" onClick={() => app.showReview(checkout)}>
@@ -296,7 +307,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
   useAppPick("conn");
   const { value: merge, error } = useMerge(checkout);
   const { value: checks } = useChecks(checkout);
-  if (app.watchOnly) return <Placeholder>Only an owner device can merge</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
   if (selfMerge(merge)) return <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>;
   return (

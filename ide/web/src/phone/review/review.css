@@ -32,6 +32,10 @@
 .phone-change-name span {
   font-size: 12px;
 }
+.phone-change-name .phone-change-dir {
+  color: var(--mu);
+  font-weight: normal;
+}
 .phone-change-name .is-shared {
   color: var(--y);
 }

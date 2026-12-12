@@ -204,6 +204,7 @@ export class Lsp {
    */
   async flush(key: string): Promise<boolean> {
     clearTimeout(this.#timers.get(key));
+    this.#timers.delete(key);
     const b = this.#buffers.get(key);
     if (!b || b.status !== "ready" || !hasServer(b.ref.path) || !this.#mayAsk()) return false;
     // Sent already, maybe not yet taken: a question asked now must wait for it,

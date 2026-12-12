@@ -255,6 +255,12 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tab-hint {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mu);
+}
 .tab-wrap {
   display: flex;
 }
@@ -575,14 +581,26 @@ button.status-item.is-bad {
 }
 .open-folder {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--s-8);
   width: 100%;
   max-width: 900px;
 }
+/* On a narrow screen the buttons go under the field. */
 .open-folder .field {
-  flex: 1;
+  flex: 1 1 200px;
   text-align: left;
+}
+.folder-list {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.folder-at code {
+  overflow-wrap: anywhere;
 }
 .table {
   border-collapse: collapse;
@@ -753,7 +771,7 @@ button.status-item.is-bad {
   background: var(--on-y);
   color: #ffffff;
 }
-.card-waiting > .btn + .btn {
+.card-waiting > .btn ~ .btn {
   background: transparent;
   color: var(--on-y);
 }
@@ -1561,4 +1579,31 @@ button.status-item.is-offscreen {
 
 .forecast-mark {
   cursor: pointer;
+}
+
+/* The Notifications dialog's recent notices: a short list that scrolls. */
+.recent-notices-list {
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.recent-notices-list li {
+  padding: var(--s-2) 0;
+}
+
+/* A pinned tab's mark, beside its title. */
+.tab [role="tab"] svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--mu);
+}
+
+/* A completion item's documentation, beside the list. Long text scrolls. */
+.lsp-completion-doc {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
 }

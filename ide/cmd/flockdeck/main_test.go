@@ -4,16 +4,28 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
-func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+func TestMain(m *testing.M) {
+	// No test changes what starts at sign-in on the computer it runs on: the
+	// entry goes in the test's own config folder, as on Linux.
+	loginItems = func() (autostart.LoginItems, error) {
+		dir, err := os.UserConfigDir()
+		return autostart.DesktopEntry(dir), err
+	}
+	os.Exit(testiso.Main(m))
+}
 
 func TestServeServesOnLoopbackUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -60,6 +72,31 @@ func TestServeRefusesOtherAddresses(t *testing.T) {
 	}
 }
 
+// Only a port that is in use gets the advice to pick another; an address
+// refused before listening, or port 0, does not.
+func TestATakenPortIsToldApart(t *testing.T) {
+	first, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	addr := first.Addr().String()
+	ln, err := listenLoopback(addr)
+	if err == nil {
+		ln.Close()
+		t.Skip("this system let a second listener share the port")
+	}
+	if !taken(err, addr) {
+		t.Errorf("taken(%v, %s) = false", err, addr)
+	}
+	if _, err := listenLoopback("0.0.0.0:8080"); taken(err, "0.0.0.0:8080") {
+		t.Errorf("a refused address was read as a taken port: %v", err)
+	}
+	if taken(err, "127.0.0.1:0") {
+		t.Error("port 0 was read as a taken port")
+	}
+}
+
 func TestHookIsSilentAndSucceeds(t *testing.T) {
 	var out, errOut strings.Builder
 	if code := run(context.Background(), []string{"hook"}, strings.NewReader(`{"a":1}`), &out, &errOut); code != 0 || out.Len()+errOut.Len() != 0 {
@@ -90,7 +127,7 @@ func TestSecondServeDoesNotPrintTheToken(t *testing.T) {
 		t.Fatalf("printed %q", line)
 	}
 	var errOut strings.Builder
-	if code := run(context.Background(), []string{"serve"}, nil, io.Discard, &errOut); code != 1 {
+	if code := run(context.Background(), []string{"serve"}, nil, io.Discard, &errOut); code != exitHostRunning {
 		t.Errorf("exit %d", code)
 	}
 	if strings.Contains(errOut.String(), token) {
@@ -98,4 +135,19 @@ func TestSecondServeDoesNotPrintTheToken(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// systemd stops at serve's "already running" exit, rather than starting the
+// unit again until its start limit marks it failed, when a host started some
+// other way holds the lock.
+func TestTheSystemdUnitStopsWhenAHostAlreadyRuns(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "build", "linux", "flockdeck.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\nRestartPreventExitStatus=" + strconv.Itoa(exitHostRunning) + "\n", "\nSuccessExitStatus=" + strconv.Itoa(exitHostRunning) + "\n"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the unit lacks %q", strings.TrimSpace(want))
+		}
+	}
 }

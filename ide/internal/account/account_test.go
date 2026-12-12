@@ -13,6 +13,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/qrcode"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -22,6 +23,7 @@ func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
 type fake struct {
 	Tunnel
+	off      bool
 	enabled  string
 	join     string
 	disabled chan struct{}
@@ -29,7 +31,22 @@ type fake struct {
 }
 
 func (f *fake) Status() trust.RemoteStatus {
-	return trust.RemoteStatus{Enabled: true, Relay: "https://one"}
+	return trust.RemoteStatus{Enabled: !f.off, Relay: "https://one", ClientOrigin: "https://app.example"}
+}
+
+// While remote access is on, the state carries the remote page's address as
+// a QR code, for a phone to scan.
+func TestTheRemotePageIsAQRCodeWhileOn(t *testing.T) {
+	f := &fake{}
+	o := Options{Tunnel: f, Local: func(context.Context) bool { return true }}
+	want, _ := qrcode.Rows("https://app.example")
+	if st := state(context.Background(), o); strings.Join(st.ClientQR, "") != strings.Join(want, "") || len(want) == 0 {
+		t.Fatal(st.ClientQR)
+	}
+	f.off = true
+	if st := state(context.Background(), o); st.ClientQR != nil {
+		t.Fatal("a code while off:", st.ClientQR)
+	}
 }
 func (f *fake) Enable(_ context.Context, o trust.EnableOptions) (string, error) {
 	f.enabled, f.join = o.Relay, o.Join+"/"+o.Invite
@@ -343,8 +360,13 @@ func TestADeviceCannotChangeTheAccountThroughTheMethods(t *testing.T) {
 		t.Errorf("the relay was asked: %v", d.calls)
 	}
 	local = true
-	if e := c.Call("remote.joinCode", proto.Empty{}, nil); e != nil {
+	var code proto.JoinCode
+	if e := c.Call("remote.joinCode", proto.Empty{}, &code); e != nil {
 		t.Errorf("a join code at this computer: %v", e)
+	}
+	// The code comes with its QR code, for a phone to carry it.
+	if want, _ := qrcode.Rows(code.Code); code.Code == "" || strings.Join(code.QR, "") != strings.Join(want, "") {
+		t.Errorf("join code QR: %+v", code)
 	}
 	if e := c.Call("remote.removeDesktop", proto.RemoveDesktopParams{ID: "lab"}, nil); e != nil || strings.Join(d.calls, ",") != "remove lab" {
 		t.Errorf("removing a desktop at this computer: %v, %v", e, d.calls)

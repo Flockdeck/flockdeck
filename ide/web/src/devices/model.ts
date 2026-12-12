@@ -5,11 +5,19 @@ import type { Trouble } from "../net/remote/connect.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
 import { clock } from "../app/time.ts";
 
+/** How long a pairing link has left, as m:ss, or undefined once it has expired. */
+export function timeLeft(expiresAt: string, now: number): string | undefined {
+  const s = Math.ceil((Date.parse(expiresAt) - now) / 1000);
+  if (!(s > 0)) return undefined;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 /** Names were chosen by whoever paired, so they are cleaned before showing. */
 export const deviceName = (d: Pick<Device, "name">): string => cleanName(d.name, "unnamed device");
 
 export function who(id: string, devices: readonly Device[]): string {
   if (id === "shell") return "the shell";
+  if (id === "email") return "email";
   const d = devices.find((x) => x.id === id);
   return d ? deviceName(d) : "a removed device";
 }
@@ -33,17 +41,38 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
  * Whether this page is in the desktop window, which marks the address it
  * opens (desk.AppURL in the host).
  */
+/** What the email pairing setting says, on (true) or off. channel.md 5.7. */
+export const emailPairingText = (on: boolean, machine: string): string =>
+  on
+    ? `A device can pair with ${machine} by a link emailed to the account's address. It joins as Watch. To confirm one, compare the safety code it shows with the one listed here.`
+    : `Devices pair with ${machine} by the link from Pair a device or flockdeck remote pair.`;
+
+/** What raising a device paired by email is called, and why only the computer can. */
+export const compareThenOwner = "Compare codes, then make Owner";
+export const ownerAtComputer = "A device paired by email is made an Owner at the computer";
+
+/** Why a device cannot turn on a setting only the host's own computer turns on: pairing by email, starting at sign-in. */
+export const turnOnAtComputer = "Turn this on at the computer";
+
 export function inDesktopWindow(search = globalThis.location?.search ?? ""): boolean {
   return new URLSearchParams(search).get("window") === "app";
 }
 
 /**
  * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
- * set when this window quit the host, which stopped every session with it.
+ * set when this window quit the host, whose sessions start again with the next host.
  */
 /** Either side may be the older one: a page reload fixes the page, an update the machine. */
 export const versionText = (machine: string) =>
   `This page and ${machine} run different versions of Flockdeck. Reload the page. If that does not help, update Flockdeck on ${machine}.`;
+
+/**
+ * What a Watch device is told of anything only an Owner can do, everywhere:
+ * as a disabled control's reason, in place of a screen it cannot use, and for
+ * a refusal from the host. Actions are hidden instead where hiding loses
+ * nothing; a control that also shows state is disabled with this reason.
+ */
+export const ownerOnly = "Only an owner device can do this";
 
 /** How a device that can only watch comes to act. */
 export const raiseText = (machine: string) =>
@@ -56,18 +85,25 @@ export const refusedText = (machine: string) =>
 /** The relay turned the connection away at one of its limits (channel.md 8.6). */
 export const limitText = "Too many connections right now.";
 
+/** The relay turned the connection away because the machine's Flockdeck
+ * Remote account has no trial or subscription left (close 4003). */
+export const lapsedText =
+  "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account.";
+
 export function lostText(machine: string, trouble: Trouble, attempt: number | undefined, quit = false, inWindow = false): string {
   if (trouble === "version") return versionText(machine);
   const why = quit
     ? inWindow
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
-        "Flockdeck was quit, and its sessions were stopped. To use it again, close this window and open Flockdeck."
-      : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
+        "Flockdeck was quit. To use it again, close this window and open Flockdeck. Its sessions start again with it."
+      : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
     : trouble === "refused"
       ? refusedText(machine)
       : trouble === "limit"
         ? limitText
-        : "Your sessions are still running there.";
+        : trouble === "lapsed"
+          ? lapsedText
+          : "Your sessions are still running there.";
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }
 
@@ -88,6 +124,7 @@ export function noticeText(n: DeviceNotice, devices: readonly Device[]): string 
   const by = who(n.by, devices);
   if (n.kind === "pending") return `${name} paired and is waiting to be verified.`;
   if (n.kind === "verified") return `${name} was verified by ${by}.`;
+  if (n.kind === "email") return `${name} paired by email, as Watch.`;
   return `${name} was given a higher role by ${by}.`;
 }
 
@@ -106,6 +143,13 @@ const lastSeenLine = (seen: Date | undefined) =>
   (seen ? `Last seen ${clock(seen)}. ` : "") +
   "Check that it is on and online.";
 
+/**
+ * Whether Retry can help: not while the account has lapsed, which only a
+ * subscription ends, nor for a page of another version, which needs Reload.
+ * The connection is tried again in the background either way.
+ */
+export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" && trouble !== "version";
+
 /** The title and line of the unreachable screen. A device the machine turned
  * away is most likely revoked, so saying the machine may be off would send its
  * user looking in the wrong place. */
@@ -113,5 +157,6 @@ export function unreachableText(machine: string, seen: Date | undefined, trouble
   if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
+  if (trouble === "lapsed") return [`Cannot reach ${machine}`, `${lapsedText} This page connects by itself once you have.`];
   return [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }

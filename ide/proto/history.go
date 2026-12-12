@@ -50,4 +50,8 @@ type HistoryParams struct {
 	CheckoutParams
 	Path string `json:"path"`
 	ID   string `json:"id"`
+	// While, for history.restore, is a version the file must still hold, or
+	// the restore is refused with CodeConflict. Empty restores whatever the
+	// file holds now.
+	While string `json:"while,omitempty"`
 }

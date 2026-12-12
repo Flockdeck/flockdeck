@@ -10,14 +10,17 @@ import { fileKey, isDirty } from "../../files/buffers.ts";
 import { Changed } from "../../files/FileTabs.tsx";
 import { MaxFileSize } from "../../../../proto/ts/proto.ts";
 import { Histories, type HistoryView } from "./Histories.tsx";
+import { OwnerButton } from "../../app/owner.tsx";
 
 // The views the file's head opens, in the order of its buttons.
 const looks: HistoryView["kind"][] = ["history", "gitLog", "compareRef"];
 
-export function File(p: { path: string; line?: number | undefined; onOpenFile: (path: string) => void }) {
+export function File(p: { path: string; checkout?: string | undefined; line?: number | undefined; onOpenFile: (path: string) => void }) {
   const app = useApp();
   const { conn, projectId } = useAppPick("conn", "projectId");
-  const ref = app.fileRef({ path: p.path, checkout: "" });
+  // The project folder's, unless opened from a session's terminal in its worktree.
+  const checkout = p.checkout ?? "";
+  const ref = app.fileRef({ path: p.path, checkout });
   const key = fileKey(ref);
   const buffer = useHeld(key);
   const [comparing, setComparing] = useState(false);
@@ -33,7 +36,8 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   }, [looking]);
   const look = (view: HistoryView) => {
     opened.current = view.kind;
-    setLooking(view);
+    // In a folder of repositories, a git view is of the one that holds the file.
+    setLooking(app.gitTab(view) as HistoryView);
   };
   useEffect(() => {
     if (connected && projectId) void app.buffers.open(ref);
@@ -50,13 +54,13 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   }
   const heads = (
     <div class="phone-file-head" ref={head}>
-      <Button small onClick={() => look({ kind: "history", path: p.path, checkout: "" })}>
+      <Button small onClick={() => look({ kind: "history", path: p.path, checkout })}>
         Local history
       </Button>
-      <Button small onClick={() => look({ kind: "gitLog", path: p.path, checkout: "" })}>
+      <Button small onClick={() => look({ kind: "gitLog", path: p.path, checkout })}>
         Git history
       </Button>
-      <Button small onClick={() => look({ kind: "compareRef", path: p.path, checkout: "" })}>
+      <Button small onClick={() => look({ kind: "compareRef", path: p.path, checkout })}>
         Compare with branch...
       </Button>
     </div>
@@ -66,7 +70,7 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is {MaxFileSize >> 20} MB.</Placeholder>;
   if (buffer.status === "error") return <Banner tone="error" title="Cannot open file">{buffer.error}</Banner>;
 
-  const tab = { path: p.path, checkout: "" };
+  const tab = { path: p.path, checkout };
   const compare = comparing && buffer.disk !== undefined;
   return (
     <div class="phone-file">
@@ -100,14 +104,14 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
       )}
       {!app.watchOnly && (
         <div class="phone-file-foot">
-          <Button
+          <OwnerButton
             variant="primary"
             busyLabel={buffer.saving ? "Saving..." : undefined}
-            disabledReason={app.whyReadOnly ?? (buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed")}
+            disabledReason={buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed"}
             onClick={() => void app.save(key)}
           >
             Save
-          </Button>
+          </OwnerButton>
           <span class="muted">You are warned if the file changed on disk.</span>
         </div>
       )}

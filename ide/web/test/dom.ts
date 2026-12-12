@@ -57,6 +57,9 @@ export async function until(ok: () => boolean, ms = 10000): Promise<void> {
   }
 }
 
+/** Whether a button is off: disabled, or aria-disabled as a Button with a reason is. */
+export const isOff = (b: Element): boolean => (b as HTMLButtonElement).disabled || b.getAttribute("aria-disabled") === "true";
+
 /** The button whose text is label, which must be there. */
 export function button(root: HTMLElement, label: string): HTMLButtonElement {
   const b = [...root.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);

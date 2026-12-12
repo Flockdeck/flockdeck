@@ -56,6 +56,10 @@ type Conn struct {
 
 	held int64 // guarded by srv.mu
 
+	// sent is the last large answer sent for each method and params, for a
+	// patch from it to the next.
+	sent sentAnswers
+
 	work sync.WaitGroup
 }
 
@@ -288,7 +292,7 @@ func (c *Conn) read(ordered chan<- func()) error {
 		}
 		r, err := c.route(req.Method)
 		if err != nil {
-			c.respond(req.ID, nil, err, nil)
+			c.respond(req.ID, nil, err, nil, asked{})
 			continue
 		}
 		if r.ordered {
@@ -304,7 +308,7 @@ func (c *Conn) read(ordered chan<- func()) error {
 		default:
 			// Refused rather than waited for: waiting here would stop the
 			// window frames the running handlers may need.
-			c.respond(req.ID, nil, Errorf(proto.CodeUnavailable, "too many requests at once"), nil)
+			c.respond(req.ID, nil, Errorf(proto.CodeUnavailable, "too many requests at once"), nil, asked{})
 			continue
 		}
 		c.work.Add(1)
@@ -342,14 +346,14 @@ func (c *Conn) route(method string) (route, error) {
 func (c *Conn) hello(req proto.Request) {
 	var p proto.HelloParams
 	if err := json.Unmarshal(req.Params, &p); err != nil || p.Major != proto.Major {
-		c.respond(req.ID, nil, Errorf(proto.CodeInvalid, "reload the page to update it"), nil)
+		c.respond(req.ID, nil, Errorf(proto.CodeInvalid, "reload the page to update it"), nil, asked{})
 		return
 	}
 	o := c.srv.opts
 	c.respond(req.ID, proto.HelloResult{
 		Major: proto.Major, Minor: proto.Minor,
 		Version: o.Version, Role: c.role, Machine: o.Machine,
-	}, nil, nil)
+	}, nil, nil, asked{})
 	// After the answer is queued, so no event goes ahead of it.
 	c.greeted.Store(true)
 }
@@ -378,12 +382,18 @@ func (c *Conn) run(req proto.Request, h Handler) {
 	if err != nil {
 		err = c.coded(req.Method, err)
 	}
-	c.respond(req.ID, result, err, cl)
+	c.respond(req.ID, result, err, cl, asked{have: req.Have, key: req.Method + "\x00" + string(req.Params)})
 }
 
+// asked is what a request says of the answer the client holds: its digest,
+// and the method and params it answered.
+type asked struct{ have, key string }
+
 // respond queues the answer and then lets the request's streams run, so that
-// the client knows a stream's id before anything arrives on it.
-func (c *Conn) respond(id uint64, result any, err error, cl *call) {
+// the client knows a stream's id before anything arrives on it. A large
+// answer the client says it holds, by have, is not sent again, and one that
+// differs from it a little is sent as a patch when this connection sent it.
+func (c *Conn) respond(id uint64, result any, err error, cl *call, q asked) {
 	resp := proto.Response{ID: id}
 	if err == nil {
 		raw, merr := json.Marshal(result)
@@ -392,6 +402,23 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call) {
 			err = c.internal("response", merr)
 		case len(raw) > proto.MaxControl-128:
 			err = Errorf(proto.CodeTooLarge, "the answer is too large to send")
+		case cl != nil && len(cl.start) == 0 && len(raw) >= proto.DigestFrom:
+			resp.Digest = proto.Digest(raw)
+			was := c.sent.swap(q.key, resp.Digest, raw)
+			switch {
+			case resp.Digest == q.have:
+				resp.Same = true
+			case q.have != "" && was.digest == q.have:
+				if p, ok := makePatch(was.raw, raw); ok {
+					if check, cerr := proto.CanonicalDigest(raw); cerr == nil {
+						p.Check, resp.Patch = check, p
+						break
+					}
+				}
+				resp.Result = raw
+			default:
+				resp.Result = raw
+			}
 		default:
 			resp.Result = raw
 		}

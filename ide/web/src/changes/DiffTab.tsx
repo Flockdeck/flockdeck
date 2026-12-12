@@ -14,6 +14,8 @@ import { Half, type Pick } from "./DiffRows.tsx";
 
 import { shortId } from "../gitlog/model.ts";
 import { plural, visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
+import { usableButton } from "../controls/opener.ts";
 
 
 const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
@@ -34,20 +36,22 @@ function focusAfterHunk(box: HTMLElement, n: number): void {
   if (at && at !== document.body && at.isConnected) return;
   const hunks = [...box.querySelectorAll(".diff-hunk")];
   const hunk = hunks[Math.min(n, hunks.length - 1)];
-  (hunk?.querySelector<HTMLElement>("button:not(:disabled)") ?? box.querySelector<HTMLElement>(".crumbs button:not(:disabled)"))?.focus();
+  (hunk?.querySelector<HTMLElement>(usableButton) ?? box.querySelector<HTMLElement>(`.crumbs ${usableButton}`))?.focus();
 }
 
 export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const app = useApp();
   const open = useOpen();
-  const { status, projectId, conn } = useAppPick("status", "projectId", "conn");
+  const { projectId, conn } = useAppPick("status", "repoStatus", "repo", "repos", "projectId", "conn");
+  // In a folder of repositories, the status of the repository the diff is of.
+  const status = app.statusOf(tab.checkout);
   const [diff, setDiff] = useState<DiffResult | { error: string }>();
   const [picked, setPicked] = useState<DiffSide>();
   // Changed lines picked for their hunk's action, until the diff changes.
   const [pickedLines, setPickedLines] = useState<ReadonlySet<string>>(new Set());
   // A commit's diff has no sides. An uncommitted one shows what is not staged,
   // or what is, as picked.
-  const change = !tab.commit && typeof status === "object" ? status.changes.find((c) => c.path === tab.path) : undefined;
+  const change = !tab.commit ? status?.changes.find((c) => c.path === tab.path) : undefined;
   const sides = change ? sidesOf(change) : [];
   const side = picked && sides.includes(picked) ? picked : sides[0];
   useEffect(() => {
@@ -171,16 +175,15 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
                   {actions.map((a) => {
                     const some = byHunk[n]?.length ?? 0;
                     return (
-                      <Button
+                      <OwnerButton
                         key={a}
                         small
                         variant="link"
                         label={some > 0 ? `${hunkVerb[a]} ${plural(some, "picked line")} of hunk ${n + 1} of ${hunkCount}` : `${hunkVerb[a]} hunk ${n + 1} of ${hunkCount}`}
-                        disabledReason={app.whyReadOnly}
                         onClick={() => runHunk(a, n)}
                       >
                         {some > 0 ? `${hunkVerb[a]} ${plural(some, "line")}${a === "revert" ? "..." : ""}` : hunkLabel[a]}
-                      </Button>
+                      </OwnerButton>
                     );
                   })}
                 </div>

@@ -100,7 +100,7 @@ func TestMethodTable(t *testing.T) {
 		"hello": true, "projects.list": true, "files.tree": true, "files.read": true, "files.search": true, "files.names": true, "files.todos": true,
 		"history.list": true, "history.folder": true, "history.read": true,
 		"term.attach": true, "term.list": true, "runs.list": true, "sessions.list": true, "sessions.stats": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
-		"vcs.log": true, "vcs.show": true, "vcs.worktreeDiff": true, "vcs.branchSummary": true, "vcs.patch": true, "vcs.blame": true, "vcs.lineLog": true, "vcs.fileAt": true, "vcs.branches": true,
+		"vcs.log": true, "vcs.show": true, "vcs.worktreeDiff": true, "vcs.branchSummary": true, "vcs.patch": true, "vcs.blame": true, "vcs.lineLog": true, "vcs.fileAt": true, "vcs.branches": true, "vcs.repos": true,
 		"checks.get": true, "lsp.status": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
 		"push.status": true, "push.subscribe": true, "push.unsubscribe": true, "push.set": true, "push.test": true, "push.showing": true,
 	}
@@ -166,5 +166,48 @@ func TestChannelDocListsEveryMethod(t *testing.T) {
 	}
 	for name := range listed {
 		t.Errorf("channel.md 4.9 lists %s, which is no method", name)
+	}
+}
+
+// The browser writes a patched answer again in this form to check it, so the
+// two must agree byte for byte. web/test/patch.test.ts has the same vector:
+// keys outside the BMP sort by code point, U+2028 is escaped and -0 kept.
+const canonicalIn = "{\"b\":[1,\"<&> é\U0001F600\\\"\\\\\\n\\u0001\",2.50,-0,1e21,1.5e-7],\"a\":{\"z\":true,\"y\":null,\"\U0001F600\":1,\"ﬁ\":2,\"e\":3},\"n\":12345678}"
+
+// Numbers are written as ECMAScript's Number::toString writes them: the
+// shortest form that reads back, with an exponent below 1e-6 and from 1e21,
+// written e-7 and e+21. web/test/patch.test.ts has the same cases.
+var canonicalNumbers = []struct{ in, out string }{
+	{"1e-7", "1e-7"},
+	{"1e21", "1e+21"},
+	{"123e-20", "1.23e-18"},
+	{"-0", "-0"},
+	{"0.1", "0.1"},
+	{"5e-324", "5e-324"},
+	{"1.7976931348623157e308", "1.7976931348623157e+308"},
+	{"1e-6", "0.000001"},
+	{"9.999999999999999e20", "999999999999999900000"},
+}
+
+func TestCanonicalNumbersAreWhatABrowserWrites(t *testing.T) {
+	for _, c := range canonicalNumbers {
+		got, err := proto.CanonicalDigest([]byte(c.in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := proto.Digest([]byte(c.out)); got != want {
+			t.Errorf("%s is not written %s", c.in, c.out)
+		}
+	}
+}
+
+func TestCanonicalDigestIsWhatABrowserWrites(t *testing.T) {
+	got, err := proto.CanonicalDigest([]byte(canonicalIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "{\"a\":{\"e\":3,\"y\":null,\"z\":true,\"ﬁ\":2,\"\U0001F600\":1},\"b\":[1,\"<&>\\u2028é\U0001F600\\\"\\\\\\n\\u0001\",2.5,-0,1e+21,1.5e-7],\"n\":12345678}"
+	if got != proto.Digest([]byte(want)) || got != "ujehDLR0KTNlmnTYXDRkwg" {
+		t.Errorf("got %s for %s", got, want)
 	}
 }

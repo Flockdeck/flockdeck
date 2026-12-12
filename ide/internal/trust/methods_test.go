@@ -117,7 +117,7 @@ func TestSetRoleRefusals(t *testing.T) {
 		"unknown device":      {"nope", proto.RoleOwner, Shell, ErrNoDevice},
 		"pending device":      {pend.ID, proto.RoleOwner, owner, ErrNoDevice},
 	} {
-		if err := f.s.SetRole(c.id, c.role, c.by); !errors.Is(err, c.want) {
+		if err := f.s.SetRole(c.id, c.role, c.by, ""); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}

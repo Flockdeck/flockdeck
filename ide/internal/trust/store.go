@@ -74,14 +74,22 @@ type device struct {
 	FirstSeen    time.Time  `json:"firstSeen,omitzero"`
 	LastSeen     time.Time  `json:"lastSeen,omitzero"`
 	RoleRaisedAt time.Time  `json:"roleRaisedAt,omitzero"`
-	AddedBy      string     `json:"addedBy"`
-	VerifiedBy   string     `json:"verifiedBy,omitempty"`
-	RouteID      string     `json:"routeId"`
-	RouteHash    string     `json:"routeHash"`
-	Push         *PushSub   `json:"push,omitempty"` // goes with the entry on revoke
+	// CodeCheckedAt is when the safety code of a device paired by email was
+	// compared at the computer, as it was made an Owner.
+	CodeCheckedAt time.Time `json:"codeCheckedAt,omitzero"`
+	AddedBy       string    `json:"addedBy"`
+	VerifiedBy    string    `json:"verifiedBy,omitempty"`
+	RouteID       string    `json:"routeId"`
+	RouteHash     string    `json:"routeHash"`
+	Push          *PushSub  `json:"push,omitempty"` // goes with the entry on revoke
 }
 
 func (d *device) verified() bool { return !d.VerifiedAt.IsZero() }
+
+// codeChecked reports whether someone at the computer has compared the
+// device's safety code: as it was verified, for a device paired by link, and
+// as it was made an Owner, for one paired by email.
+func (d *device) codeChecked() bool { return d.AddedBy != Email || !d.CodeCheckedAt.IsZero() }
 
 func (d *device) keys() secure.PublicKeys {
 	return secure.PublicKeys{MLDSA: d.MLDSA, Ed25519: d.Ed25519}
@@ -103,11 +111,15 @@ const (
 	NoticePending  = "pending"
 	NoticeVerified = "verified"
 	NoticeRole     = "role"
+	NoticeEmail    = "email" // a device paired by email
 )
 
 type listData struct {
 	Devices []*device `json:"devices"`
 	Notices []Notice  `json:"notices,omitempty"`
+	// EmailPairingOff is the email pairing setting turned off. It is on
+	// unless turned off.
+	EmailPairingOff bool `json:"emailPairingOff,omitempty"`
 }
 
 // Route is one entry of the relay's route set (section 8.4).
@@ -122,6 +134,8 @@ type Relay interface {
 	OpenRendezvous(ctx context.Context, hash string, ttl time.Duration) error
 	CloseRendezvous(ctx context.Context) error
 	SetRoutes(ctx context.Context, routes []Route) error
+	// EmailPairingChanged has the email pairing setting sent to the relay.
+	EmailPairingChanged()
 }
 
 // Options configures a Store.
@@ -459,7 +473,7 @@ func (s *Store) infoLocked(d *device) Info {
 	fp := d.keys().Fingerprint()
 	return Info{
 		Device: proto.Device{ID: d.ID, Name: d.Name, Role: d.Role, VerifiedAt: stamp(d.VerifiedAt),
-			AddedBy: d.AddedBy, LastSeen: stamp(d.LastSeen)},
+			AddedBy: d.AddedBy, LastSeen: stamp(d.LastSeen), NeedsCode: !d.codeChecked()},
 		Pending: !d.verified(), AddedAt: d.AddedAt, ExpiresAt: d.ExpiresAt, VerifiedBy: d.VerifiedBy,
 		Connected: len(s.live[d.ID]) > 0, Fingerprint: b64.EncodeToString(fp[:]), code: d.keys(),
 	}

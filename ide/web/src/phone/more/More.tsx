@@ -7,7 +7,7 @@ import "../../devices/devices.css";
 import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
 import { deviceName } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
-import { NotificationSettings } from "../../notify/Notifications.tsx";
+import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
 import { StateDot } from "../../app/bits.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
 import "./more.css";
@@ -20,7 +20,7 @@ const describe = (d: Device, self: string | undefined) =>
     .filter(Boolean)
     .join(", ");
 
-export function More(p: { onFullIde: () => void }) {
+export function More() {
   const app = useApp();
   useAppPick("conn");
   const remote = useContext(RemoteContext);
@@ -65,6 +65,11 @@ export function More(p: { onFullIde: () => void }) {
         </div>
       )}
 
+      <h2 class="phone-section">Notices</h2>
+      <div class="more-settings">
+        <RecentNotices />
+      </div>
+
       <h2 class="phone-section">Settings</h2>
       <div class="more-settings">
         <NotificationSettings />
@@ -72,7 +77,7 @@ export function More(p: { onFullIde: () => void }) {
 
       <h2 class="phone-section">{app.machine}</h2>
       {owner && <UpdateRow />}
-      <button type="button" class="phone-row" onClick={p.onFullIde}>
+      <button type="button" class="phone-row" onClick={() => app.store.set({ fullIde: true })}>
         <StateDot state="idle" />
         <span class="phone-row-text">
           <b>Open the full IDE</b>

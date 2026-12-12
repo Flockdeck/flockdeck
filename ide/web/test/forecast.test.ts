@@ -52,6 +52,7 @@ test("the forecast is read one at a time, and changes to files ask at most once 
       transport: { call: (async () => (calls++, await new Promise<void>((r) => (release = r)), list)) as never },
       watchOnly: () => false,
       machine: () => "the desk",
+      repos: () => undefined,
     },
     1000,
     () => now,

@@ -48,16 +48,16 @@ func Defaults() proto.Settings {
 
 var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
-var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "problems", "dock", "waitingNext", "waitingPrev", "save", "replace", "rerun", "runToCursor", "evaluate", "back", "forward", "recentFiles", "recentLocations", "toggleBookmark", "mnemonicBookmark", "bookmarks"}
+var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "problems", "dock", "waitingNext", "waitingPrev", "save", "findInFiles", "replace", "rerun", "runToCursor", "evaluate", "back", "forward", "recentFiles", "recentLocations", "toggleBookmark", "mnemonicBookmark", "bookmarks", "settings", "selectInFiles"}
 
 // combo is a shortcut: Mod or Alt with a letter, digit or function key; Alt
-// with -, =, [ or ]; or Mod with [ or ]. Mod with - or = is the editor's fold
+// with -, =, [ or ]; or Mod with [, ] or a comma. Mod with - or = is the editor's fold
 // and the browser's zoom, and Mod+Shift with [ or ] is the browser's tab switch.
 // macCombo also takes Mod and Alt together, which is Cmd+Option on a Mac;
 // elsewhere it would be Ctrl+Alt, which is AltGr on Windows.
 var (
-	combo    = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|Mod\+Bracket(Left|Right))$`)
-	macCombo = regexp.MustCompile(`^((Mod\+|Alt\+|Mod\+Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|(Mod\+|Mod\+Alt\+)Bracket(Left|Right))$`)
+	combo    = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|Mod\+(BracketLeft|BracketRight|Comma))$`)
+	macCombo = regexp.MustCompile(`^((Mod\+|Alt\+|Mod\+Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|(Mod\+|Mod\+Alt\+)Bracket(Left|Right)|Mod\+Comma)$`)
 )
 
 // A value that is not usable, say from a file edited by hand, gives way to the
@@ -110,7 +110,7 @@ func checkShortcuts(m map[string]string, mac bool) error {
 			return api.Errorf(proto.CodeInvalid, "unknown shortcut action")
 		}
 		if !shape.MatchString(c) {
-			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key, Alt with -, =, [ or ], or Mod with [ or ]")
+			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key, Alt with -, =, [ or ], or Mod with [, ] or a comma")
 		}
 		if used[c] {
 			return api.Errorf(proto.CodeInvalid, "two actions have the same shortcut")

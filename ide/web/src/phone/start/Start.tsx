@@ -6,12 +6,13 @@ import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { upload } from "../../sessions/actions.ts";
-import { branchError, efforts, imageTypes, models, permissionModes, termSize } from "../../sessions/model.ts";
-import { optionsLine, startBlocked, suggestBranch } from "./rules.ts";
+import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, termSize } from "../../sessions/model.ts";
+import { optionsLine, startBlocked } from "./rules.ts";
 import { withDetail } from "../../app/text.ts";
-import { raiseText } from "../../devices/model.ts";
+import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
+import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -20,7 +21,7 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
   if (app.watchOnly)
     return (
       <div class="phone-page">
-        <p>This device can only watch.</p>
+        <p>{ownerOnly}.</p>
         <p class="muted">{raiseText(app.machine)}</p>
       </div>
     );
@@ -66,24 +67,27 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [role, setRole] = useState("");
-  const roles = useRoles();
+  const roles = useRoles() ?? [];
   const [worktree, setWorktree] = useState(true);
   const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
+  // In a project folder that holds repositories, which one a new worktree is of.
+  const choice = useRepoChoice();
+  const { repo } = choice;
   const starting = useAction(withDetail);
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!projectId || !git) return;
-    app.transport.call("vcs.branches", { projectId }).then(
+    app.transport.call("vcs.branches", { projectId, ...repoParam(repo) }).then(
       (r) => setBranches(r.branches),
       () => setBranches([]),
     );
-  }, [projectId, git]);
+  }, [projectId, git, repo]);
 
   const newBranch = git && worktree;
-  const branch = typed ?? suggestBranch(prompt);
+  const branch = typed ?? nextSessionBranch(branches);
   const bad = newBranch ? branchError(branch, branches) : undefined;
   const blocked = startBlocked({ readOnly: app.readOnly, projectId, uploading: uploading > 0, branchError: bad });
 
@@ -114,6 +118,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         effort: effort || undefined,
         roleId: role || undefined,
         newBranch: newBranch ? branch : undefined,
+        ...(newBranch ? repoParam(repo) : {}),
         images: images.length ? images.map((i) => i.path) : undefined,
         // The terminal screen sets the real size.
         ...termSize,
@@ -174,9 +179,10 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         </div>
       </details>
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
+      {newBranch && <RepoSelect choice={choice} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Button variant="primary" busyLabel={starting.busy ? "Starting..." : undefined} disabledReason={blocked} onClick={start}>
-        Start
+        Start session
       </Button>
       {/* A tooltip is not seen on a touch screen. */}
       {blocked && <p class="muted">{blocked}</p>}
@@ -222,8 +228,8 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
           {error}
         </pre>
       )}
-      {!list && !error && <Placeholder>Loading...</Placeholder>}
-      {list?.length === 0 && <Placeholder>No earlier conversations</Placeholder>}
+      {!list && !error && <Placeholder>Loading sessions...</Placeholder>}
+      {list?.length === 0 && <Placeholder>No earlier conversations.</Placeholder>}
       {list?.map((c) => (
         <div class="phone-earlier" key={c.conversationId}>
           <span>
@@ -232,14 +238,16 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
           <span class="phone-earlier-actions">
             <Button
               busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
-              disabledReason={app.readOnly || (busy && busy !== c.conversationId) ? "Not available now" : undefined}
+              label={`Resume ${c.title}`}
+              disabledReason={app.whyReadOnly ?? (busy && busy !== c.conversationId ? "Wait until the other session has resumed" : undefined)}
               onClick={() => resume(c.conversationId)}
             >
               Resume
             </Button>
             <Button
               variant="link"
-              disabledReason={app.readOnly || busy ? "Not available now" : undefined}
+              label={`Fork ${c.title}`}
+              disabledReason={app.whyReadOnly ?? (busy ? "Wait until the session has resumed" : undefined)}
               onClick={() => resume(c.conversationId, true)}
             >
               Fork

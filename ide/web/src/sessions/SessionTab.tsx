@@ -13,6 +13,7 @@ import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 import { BranchSummaryView } from "../review/BranchSummary.tsx";
+import { OwnerButton } from "../app/owner.tsx";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppPick("sessions");
@@ -35,7 +36,10 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       <div class="session-head">
         <div class="session-line">
           <b class="ellipsis">{s.name}</b>
-          <span class={"session-state " + (s.state === "waiting" ? "is-waiting" : "muted")}>{stateLine(s)}</span>
+          {/* Said as it changes, so that a session that starts waiting is heard. */}
+          <span role="status" class={"session-state " + (s.state === "waiting" ? "is-waiting" : "muted")}>
+            {stateLine(s)}
+          </span>
           <span class="grow" />
           {usage && <span class="muted session-usage">{usage}</span>}
           <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" onClick={(e) => menu.open(e, sessionMenu(app, s))}>
@@ -50,17 +54,17 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             </Button>
           )}
           <span class="grow" />
-          <Button small variant="link" disabledReason={app.whyReadOnly ?? whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
-            Press Esc
-          </Button>
-          <Button
+          <OwnerButton small variant="link" hint="Sends Esc to Claude, which stops its turn" disabledReason={whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
+            Interrupt
+          </OwnerButton>
+          <OwnerButton
             small
             variant="link"
-            disabledReason={app.whyReadOnly ?? whyNoAttach(s)}
+            disabledReason={whyNoAttach(s)}
             onClick={() => picker.current?.click()}
           >
             Attach image
-          </Button>
+          </OwnerButton>
           <input
             ref={picker}
             type="file"
@@ -80,17 +84,18 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
         // A session kept across a host restart has no process until restarted.
         <div class="centre">
           <span class="muted">This session is not running. The conversation is saved.</span>
-          <Button variant="primary" disabledReason={app.whyReadOnly} onClick={() => restart(app, s)}>
+          <OwnerButton variant="primary" onClick={() => restart(app, s)}>
             Resume
-          </Button>
+          </OwnerButton>
         </div>
       )}
-      {s.state === "exited" && (
+      {/* With no terminal, the place of the terminal already offers Resume. */}
+      {s.state === "exited" && s.termId && (
         <Banner tone="error" title="Claude exited">
           <span>The conversation is saved. The running turn is lost.</span>
-          <Button small disabledReason={app.whyReadOnly} onClick={() => restart(app, s)}>
+          <OwnerButton small onClick={() => restart(app, s)}>
             Resume
-          </Button>
+          </OwnerButton>
           <Button small onClick={() => app.close(tabId({ kind: "session", sessionId }))}>
             Close tab
           </Button>
@@ -121,7 +126,6 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   const usage = stats?.find((x) => x.id === sessionId);
-  const why = app.whyReadOnly;
   const rows: [string, string][] = [
     ["State", stateLine(s)],
     ["Background work", s.background > 0 ? String(s.background) : "none"],
@@ -144,15 +148,15 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
         ))}
       </dl>
       <div class="actions">
-        <Button disabledReason={why} onClick={() => rename(app, s)}>
+        <OwnerButton onClick={() => rename(app, s)}>
           Rename
-        </Button>
-        <Button disabledReason={why} onClick={() => restart(app, s)}>
+        </OwnerButton>
+        <OwnerButton onClick={() => restart(app, s)}>
           {s.state === "exited" ? "Resume" : "Restart"}
-        </Button>
-        <Button variant="danger" disabledReason={why ?? whyNoEnd(s)} onClick={() => end(app, s)}>
+        </OwnerButton>
+        <OwnerButton variant="danger" disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
           End session
-        </Button>
+        </OwnerButton>
       </div>
       <p class="muted">
         Closing a tab leaves the session running. Ending it stops Claude. You can resume the conversation, but not the turn in progress.
@@ -179,9 +183,9 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
                 <td>{projects.find((p) => p.id === s.projectId)?.name}</td>
                 <td>{day(new Date(c.updatedAt))}</td>
                 <td>
-                  <Button small disabledReason={why} onClick={() => void resume(app, s.projectId, c.conversationId)}>
+                  <OwnerButton small onClick={() => void resume(app, s.projectId, c.conversationId)}>
                     Resume
-                  </Button>
+                  </OwnerButton>
                 </td>
               </tr>
             ))}

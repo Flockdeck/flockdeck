@@ -1,17 +1,19 @@
 // The remote transport's socket: flockdeck/1 inside a relay tunnel, one
 // protocol frame to a message. net/client.ts runs on it as on a WebSocket.
 import type { Connect, SocketHandlers } from "../client.ts";
-import { RelayError, type OpenTunnel, type Tunnel } from "./relay.ts";
+import { RelayError, type AskRelay, type OpenTunnel, type Tunnel } from "./relay.ts";
 import { codeOf, type Channel, type Dialing, type Secure } from "./secure.ts";
 import type { Machine, Vault } from "./vault.ts";
 
 /** What the last attempt ran into (ide/docs/channel.md section 4.8). */
-export type Trouble = "unreachable" | "limit" | "refused" | "pending" | "version" | "host_key" | undefined;
+export type Trouble = "unreachable" | "limit" | "lapsed" | "refused" | "pending" | "version" | "host_key" | undefined;
 
 export interface Remote {
   secure: Secure;
   vault: Vault;
   tunnels: OpenTunnel;
+  /** The relay's email-pair socket (channel.md 8.3). */
+  ask: AskRelay;
 }
 
 /** Opens a tunnel on the machine's route and flockdeck/1 inside it. */
@@ -49,6 +51,7 @@ export function troubleOf(error: unknown): Trouble {
   if (error instanceof RelayError) {
     // Nothing the relay says is a reason to delete anything.
     if (error.code === 4001) return "refused";
+    if (error.code === 4003) return "lapsed";
     return error.code === 4008 ? "limit" : "unreachable";
   }
   const code = codeOf(error);

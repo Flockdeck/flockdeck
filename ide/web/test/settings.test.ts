@@ -1,5 +1,12 @@
-import { test } from "node:test";
+import "./dom.ts";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { h } from "preact";
+import { App } from "../src/app/ctx.ts";
+import { General } from "../src/settings/General.tsx";
+import { fakeDesk } from "./fakedesk.ts";
+import { turnOnAtComputer } from "../src/devices/model.ts";
+import { mount, settled, until, window } from "./dom.ts";
 import { Controller } from "../src/app/controller.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
@@ -9,6 +16,8 @@ import { accountRows, bindingOf, busyCounts, joinCode, clash, comboLabel, comboO
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
+
+after(() => window.happyDOM.close());
 
 test("combos are read by key code, with Cmd as Mod on a Mac", () => {
   assert.equal(comboOf(key("KeyP", { ctrlKey: true }), false), "Mod+KeyP");
@@ -43,6 +52,16 @@ test("Ctrl+Shift+H opens Replace in files, but not from a terminal, where the ke
   assert.deepEqual(actionFor(press, "editor", false), { type: "replace" });
   assert.equal(actionFor(press, "terminal", false), undefined);
   assert.equal(actionFor(press, "other", false, { replace: "Mod+Shift+KeyE" }), undefined);
+});
+
+test("Ctrl+, and Cmd+, open the settings, and a comma goes with Ctrl or Cmd alone", () => {
+  assert.deepEqual(actionFor(key("Comma", { ctrlKey: true }), "editor", false), { type: "settings" });
+  assert.deepEqual(actionFor(key("Comma", { metaKey: true }), "other", true), { type: "settings" });
+  assert.equal(actionFor(key("Comma", { ctrlKey: true }), "terminal", false), undefined);
+  assert.equal(comboLabel("Mod+Comma", true), "Cmd+,");
+  assert.equal(refused("settings", "Mod+Comma"), undefined);
+  assert.equal(refused("settings", "Alt+Comma", undefined, true), "A comma goes with Cmd alone.");
+  assert.equal(refused("settings", "Mod+Shift+Comma", undefined, false), "A comma goes with Ctrl alone.");
 });
 
 test("a clash swaps, and a default is not stored", () => {
@@ -86,7 +105,7 @@ test("the account rows are the relay's words, and nothing when it has none", () 
   assert.deepEqual(accountRows(state), [
     ["Account", "No email address"],
     ["Plan", "No plan"],
-    ["Linked", "1 computer"],
+    ["Linked", "1 desktop"],
   ]);
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
 });
@@ -95,7 +114,11 @@ test("the update screen says what a restart would lose", () => {
   const s = { current: "ide-v0.10.2", versions: [], available: true, latest: "ide-v0.11.0", checkedAt: "x", phase: "idle", working: 1, open: 5, local: true };
   assert.equal(versionLine(s), "0.10.2, 0.11.0 available");
   assert.equal(versionLine({ ...s, available: false }), "0.10.2, latest");
-  assert.match(quitText(3), /^3 sessions are running/);
+  assert.equal(quitText({ open: 3, working: 0, waiting: 0 }), "No session is busy. The sessions running now start again the next time Flockdeck starts.");
+  assert.equal(
+    quitText({ open: 3, working: 1, waiting: 0 }),
+    "1 session is working. Its current turn will be lost. The sessions running now start again the next time Flockdeck starts.",
+  );
 });
 
 test("the restart dialog names Flockdeck and counts busy sessions from the live list", () => {
@@ -103,12 +126,12 @@ test("the restart dialog names Flockdeck and counts busy sessions from the live 
   assert.equal(restartTitle("jim-pc", "ide-v0.11.0"), "Update Flockdeck on jim-pc to 0.11.0 and restart?");
   const list = (...states: Session["state"][]) => states.map((state) => ({ state }) as Session);
   assert.deepEqual(busyCounts(list("working", "starting", "waiting", "idle", "exited")), { open: 4, working: 2, waiting: 1 });
-  assert.equal(restartText(busyCounts(list("working", "idle"))), "1 session is working. Its current turn will be lost. All conversations can be resumed afterwards.");
+  assert.equal(restartText(busyCounts(list("working", "idle"))), "1 session is working. Its current turn will be lost. Open sessions start again once Flockdeck is back.");
   // A command approved at the desk runs while the session reads waiting; it is busy all the same.
-  assert.equal(restartText(busyCounts(list("waiting"))), "1 session is waiting on you. Its current turn will be lost. All conversations can be resumed afterwards.");
+  assert.equal(restartText(busyCounts(list("waiting"))), "1 session is waiting on you. Its current turn will be lost. Open sessions start again once Flockdeck is back.");
   assert.equal(restartText(busyCounts(list("working", "working", "waiting"))),
-    "2 sessions are working and 1 is waiting on you. Their current turns will be lost. All conversations can be resumed afterwards.");
-  assert.equal(restartText(busyCounts(list("idle", "finished"))), "No session is busy. All conversations can be resumed afterwards.");
+    "2 sessions are working and 1 is waiting on you. Their current turns will be lost. Open sessions start again once Flockdeck is back.");
+  assert.equal(restartText(busyCounts(list("idle", "finished"))), "No session is busy. Open sessions start again once Flockdeck is back.");
   assert.equal(restartText(busyCounts(list("exited"))), "No session is open.");
 });
 
@@ -153,7 +176,7 @@ test("a join code is made here once this computer is on an account, and one is e
   assert.deepEqual(joinCode({ ...off, local: false }), { reason: "Turn remote access on first", enter: false });
   assert.deepEqual(joinCode({ ...on, account: undefined, accountError: "relay down" }), { reason: "The relay did not answer", enter: false });
   // A code adds a computer to the account, which is done at a computer on it.
-  assert.deepEqual(joinCode({ ...on, local: false }), { reason: "Make a join code on a computer on the account", enter: false });
+  assert.deepEqual(joinCode({ ...on, local: false }), { reason: "Make a join code on a desktop on the account", enter: false });
 });
 
 test("a desktop says whether it is online, and when it was last seen", () => {
@@ -189,3 +212,31 @@ test("a stored shortcut the browser or a terminal keeps is passed over for the d
   const minus: Key = { key: "-", code: "Minus", altKey: false, ctrlKey: true, metaKey: false, shiftKey: false };
   assert.equal(actionFor(minus, "other", false, { dock: "Mod+Minus" }), undefined);
 });
+
+test("Start Flockdeck when you sign in is on by default, and only the host's computer turns it on", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  t.after(() => view.unmount());
+  const signIn = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((i) => i.parentElement!.textContent === "Start Flockdeck when you sign in");
+  const toggle = () => signIn(view.root);
+  await until(() => toggle() !== undefined);
+  assert.equal(toggle()!.checked, true);
+
+  // From another device it can be turned off, and not on again.
+  host.local = false;
+  await settled(() => toggle()!.click());
+  await until(() => !host.autostart && toggle()?.checked === false);
+  assert.equal(toggle()!.disabled, true);
+  assert.equal(toggle()!.parentElement!.title, turnOnAtComputer);
+
+  host.local = true;
+  const again = await mount(h(App.Provider, { value: app }, h(General, null)));
+  t.after(() => again.unmount());
+  const there = () => signIn(again.root);
+  await until(() => there()?.disabled === false);
+  await settled(() => there()!.click());
+  await until(() => host.autostart);
+});
+

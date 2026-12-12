@@ -9,6 +9,21 @@ export function arrowFocus(key: string, items: Iterable<HTMLElement>, from: Even
   return next;
 }
 
+/**
+ * The keys of a menu's items: Up and Down move round them, Home and End go
+ * to the first and last, and Esc and Tab close it. True if e was one of them.
+ */
+export function menuKey(e: KeyboardEvent, items: HTMLElement[], close: () => void): boolean {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") arrowFocus(e.key, items, document.activeElement, true);
+  else if (e.key === "Home") items[0]?.focus();
+  else if (e.key === "End") items.at(-1)?.focus();
+  else if (e.key === "Escape" || e.key === "Tab") close();
+  else return false;
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
+}
+
 export type TreeMove = "next" | "previous" | "first" | "last" | "expand" | "collapse" | "parent" | "rename" | "delete";
 
 /** What a key does on a row of a tree, as in other trees. Enter opens, as a button does. */

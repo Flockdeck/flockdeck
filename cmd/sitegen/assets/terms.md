@@ -1,6 +1,6 @@
 # Terms of service
 
-*Last updated: 10 December 2026*
+*Last updated: 11 December 2026*
 
 These terms cover the Flockdeck relay at remote.flockdeck.ai, the browser
 client at app.flockdeck.ai, and this website.
@@ -68,8 +68,8 @@ proxy. Flockdeck itself is free, and never needs the relay.
   payment, charges the sales tax that applies where you are, and sends your
   receipts. The service itself is ours to provide, under these terms.
 - **The price** is shown before you pay, with how often it is charged.
-- **Renewal.** It renews automatically at the end of each period, monthly or
-  yearly, until you cancel. If its price is to change, you will be told at
+- **Renewal.** It renews automatically at the end of each period you paid
+  for, until you cancel. If its price is to change, you will be told at
   least 30 days before it renews at the new price, and can cancel before
   then.
 - **Cancelling.** You can cancel at any time in Paddle's customer portal,
@@ -91,7 +91,7 @@ proxy. Flockdeck itself is free, and never needs the relay.
 - **Availability** is best effort, as for the trial: there is no service
   level or promise of uptime.
 - **Notifications** travel through the push service of your browser's maker
-  (Apple, Google or Mozilla) and depend on your device's settings. We do not
+  (Apple, Google, Microsoft or Mozilla) and depend on your device's settings. We do not
   control either, so we cannot promise that every notification arrives, or
   arrives on time.
 - **If you lose every computer on your account,** email us: your
@@ -114,8 +114,9 @@ We may limit, suspend or remove an account, computer or device that breaks
 these terms or that puts the relay or its users at risk. Where it's
 reasonable, we'll say why. You can stop using the relay at any time by turning
 Flockdeck Remote off. You can remove a computer from your account yourself,
-in Flockdeck's Settings or with `flockdeck remote remove`. To have the account
-and your data deleted from the relay, email us, as the [privacy
+in Flockdeck's Settings or with `flockdeck remote remove`. To delete the
+account and your data from the relay, use Delete account in the same Settings
+page or `flockdeck remote delete-account`, or email us, as the [privacy
 policy](privacy.html#how-long-it-is-kept) describes.
 
 ## Availability and changes

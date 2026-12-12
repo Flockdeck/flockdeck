@@ -29,25 +29,53 @@ const budgetStep = 256 << 10
 // as api.Conn.Reserve does. It refuses with an error when there is no room.
 type Budget func(n int64) (release func(), err error)
 
-// ring keeps the last len(buf) bytes written to it.
+// ringStart is the least room a ring takes once written to. It doubles from
+// there up to its size, so that a terminal that has written little holds
+// little.
+const ringStart = 4 << 10
+
+// ring keeps the last size bytes written to it.
 type ring struct {
 	buf  []byte
+	size int
 	next int
 	full bool
 }
 
+func newRing(size int) ring { return ring{size: size} }
+
 func (r *ring) write(p []byte) {
+	if !r.full {
+		if n := len(r.buf) + len(p); n < r.size {
+			r.grow(n)
+			r.buf = append(r.buf, p...)
+			r.next = len(r.buf)
+			return
+		}
+		held := r.buf
+		r.buf, r.next, r.full = make([]byte, r.size), 0, true
+		r.write(held)
+	}
 	if len(p) >= len(r.buf) {
 		copy(r.buf, p[len(p)-len(r.buf):])
-		r.next, r.full = 0, true
+		r.next = 0
 		return
 	}
 	n := copy(r.buf[r.next:], p)
 	copy(r.buf, p[n:])
-	if r.next+len(p) >= len(r.buf) {
-		r.full = true
-	}
 	r.next = (r.next + len(p)) % len(r.buf)
+}
+
+// grow makes room for n bytes in a ring that has not wrapped, doubling.
+func (r *ring) grow(n int) {
+	if n <= cap(r.buf) {
+		return
+	}
+	c := max(2*cap(r.buf), ringStart)
+	for c < n {
+		c *= 2
+	}
+	r.buf = append(make([]byte, 0, min(c, r.size)), r.buf...)
 }
 
 func (r *ring) len() int {

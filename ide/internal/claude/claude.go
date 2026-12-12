@@ -130,6 +130,8 @@ type session struct {
 	resume bool
 	// begun is closed by the first hook of the launch, once it has started.
 	begun chan struct{}
+	// exitedAt is when watch saw the process end; zero while it runs.
+	exitedAt time.Time
 	// projectGone says the session's project was forgotten, so it is not
 	// started again after a restart.
 	projectGone bool
@@ -152,7 +154,6 @@ type Manager struct {
 	mu       sync.Mutex
 	sessions []*session
 	stopping bool // the host is stopping, and the processes end with it
-	quit     bool // the host was quit: no session is saved as running
 	stats    sampler
 	requests []*request // oldest first; memory only
 	screens  screenBudget
@@ -162,10 +163,12 @@ type Manager struct {
 	quiet time.Duration
 	going time.Duration
 	again time.Duration // how long StartAgain waits for one session to start
+	clock func() time.Time
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
-// "unknown" and with no process. StartAgain starts those that were running.
+// "unknown" and with no process. StartAgain starts those that were running,
+// and SweepUploads deletes their old uploads.
 func New(o Options) (*Manager, error) {
 	if o.Log == nil {
 		o.Log = log.New(io.Discard, "", 0)
@@ -173,14 +176,13 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, again: startAgainWait}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, again: startAgainWait, clock: time.Now}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
 		return nil, err
 	}
 	if !found {
-		m.sweepAttachments(time.Now())
 		return m, nil
 	}
 	for _, x := range list {
@@ -194,7 +196,6 @@ func New(o Options) (*Manager, error) {
 		}
 		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live})
 	}
-	m.sweepAttachments(time.Now())
 	return m, nil
 }
 
@@ -207,7 +208,7 @@ func (m *Manager) save() {
 		x := s.Session
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
-		live := !m.quit && !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
+		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
 		list = append(list, saved{Session: x, Live: live})
 	}
 	if err := statefile.Save(m.savedPath(), list); err != nil {
@@ -409,6 +410,7 @@ func (m *Manager) watch(s *session, t Terminal) {
 	s.setState(proto.StateExited)
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
 	s.agents, s.shells = nil, 0
+	s.exitedAt = m.clock()
 	m.tell(s)
 	m.changed(s)
 	m.save()

@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 const (
@@ -38,6 +40,10 @@ const (
 // ErrCredential is Run's answer when the relay no longer accepts the host's
 // credential. It is not retried.
 var ErrCredential = errors.New("the relay no longer accepts this machine's credential")
+
+// errRestarting is a connection the relay ended, or refused, because it is
+// restarting: it is tried again soon, without the usual backoff.
+var errRestarting = errors.New("the relay is restarting")
 
 // Route is one device's permission to reach this host through the relay
 // (section 8.4). Hash is base64url, without padding, of the SHA-384 of the
@@ -63,6 +69,13 @@ type Config struct {
 	// Nil for either means pairing is never open.
 	Pairing func() (expires time.Time, open bool)
 	Pair    func(ctx context.Context, c *secure.Conn)
+	// EmailPairing reports whether this machine takes devices paired by
+	// email, which the relay is told on every control connection and after
+	// EmailPairingChanged. EmailPair serves a flockdeck-pair/1 connection from
+	// a device whose key the relay stated, and must check the setting itself.
+	// Nil for EmailPair means none is ever taken.
+	EmailPairing func() bool
+	EmailPair    func(ctx context.Context, c *secure.Conn)
 
 	API *api.Server
 
@@ -89,6 +102,7 @@ type Host struct {
 
 	dirty  chan struct{} // the route set needs sending
 	retry  chan struct{} // dial the relay again without waiting out the backoff
+	email  chan struct{} // the email pairing setting needs sending
 	routes sync.Mutex    // one route set on the wire at a time
 
 	mu        sync.Mutex
@@ -156,6 +170,7 @@ func New(cfg Config) (*Host, error) {
 		now:      time.Now,
 		dirty:    make(chan struct{}, 1),
 		retry:    make(chan struct{}, 1),
+		email:    make(chan struct{}, 1),
 		dialling: map[string]context.CancelFunc{},
 	}, nil
 }
@@ -207,6 +222,9 @@ func (h *Host) Run(ctx context.Context) error {
 		}
 		h.cfg.Log.Printf("tunnel: the relay connection ended: %v", err)
 		backoff.Ended(up)
+		if errors.Is(err, errRestarting) {
+			backoff.Restarting()
+		}
 		if !h.pause(ctx, max(backoff.Delay(), retryAfter), retryAfter) {
 			return nil
 		}
@@ -284,19 +302,30 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 	cctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go ping(cctx, ws)
+	if h.cfg.EmailPair != nil {
+		h.EmailPairingChanged()
+		go h.sendEmailPairing(cctx, ws)
+	}
 
 	for {
 		typ, data, err := ws.Read(cctx)
 		if err != nil {
-			if websocket.CloseStatus(err) == closeCredential {
+			switch websocket.CloseStatus(err) {
+			case closeCredential:
 				err = ErrCredential
+			case websocket.StatusGoingAway:
+				err = errRestarting
 			}
 			return time.Since(started), 0, err
 		}
-		// routeId and pair are not read: they decide nothing here.
+		// routeId and pair are not read: they decide nothing here. A stated
+		// key decides only which key a pairing by email may have.
 		var msg struct {
-			Type   string `json:"type"`
-			Tunnel string `json:"tunnel"`
+			Type      string `json:"type"`
+			Tunnel    string `json:"tunnel"`
+			EmailPair *struct {
+				Fingerprint string `json:"fingerprint"`
+			} `json:"emailPair"`
 		}
 		if typ != websocket.MessageText || json.Unmarshal(data, &msg) != nil {
 			return time.Since(started), 0, errors.New("the relay sent something that is not a message")
@@ -306,7 +335,14 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 		}
 		switch msg.Type {
 		case "open":
-			if !h.open(ctx, msg.Tunnel) {
+			var stated *secure.Fingerprint
+			if msg.EmailPair != nil {
+				stated = statedKey(msg.EmailPair.Fingerprint)
+			}
+			// A machine with the setting off never dials one, whatever the
+			// relay last heard.
+			emailOff := h.cfg.EmailPair == nil || (h.cfg.EmailPairing != nil && !h.cfg.EmailPairing())
+			if (msg.EmailPair != nil && (stated == nil || emailOff)) || !h.open(ctx, msg.Tunnel, stated) {
 				if err := reject(cctx, ws, msg.Tunnel); err != nil {
 					return time.Since(started), 0, err
 				}
@@ -338,8 +374,11 @@ func (h *Host) dialControl(ctx context.Context) (_ *websocket.Conn, retryAfter t
 		}
 		return nil, 0, errors.New("the relay could not be reached")
 	}
-	if resp.StatusCode == http.StatusUnauthorized {
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
 		return nil, 0, ErrCredential
+	case resp.StatusCode == http.StatusServiceUnavailable && relayCode(resp) == "restarting":
+		return nil, 0, errRestarting
 	}
 	return nil, retryAfterOf(resp), fmt.Errorf("the relay answered %s", resp.Status)
 }
@@ -394,8 +433,51 @@ func (h *Host) dial(ctx context.Context, path string) (*websocket.Conn, *http.Re
 	})
 }
 
+// EmailPairingChanged has the setting sent to the relay again.
+func (h *Host) EmailPairingChanged() {
+	select {
+	case h.email <- struct{}{}:
+	default:
+	}
+}
+
+// sendEmailPairing tells the relay over ws whether this machine takes
+// devices paired by email, each time it is asked to, until ctx ends.
+func (h *Host) sendEmailPairing(ctx context.Context, ws *websocket.Conn) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-h.email:
+		}
+		on := h.cfg.EmailPairing != nil && h.cfg.EmailPairing()
+		msg, _ := json.Marshal(map[string]any{"type": "emailPairing", "on": on})
+		wctx, cancel := context.WithTimeout(ctx, requestTimeout)
+		err := ws.Write(wctx, websocket.MessageText, msg)
+		cancel()
+		if err != nil {
+			// The relay may hold the old setting: the control ends, and the
+			// next one sends it on connecting.
+			_ = ws.Close(websocket.StatusGoingAway, "the email pairing setting could not be sent")
+			return
+		}
+	}
+}
+
+// statedKey decodes the fingerprint a relay stated, or is nil.
+func statedKey(s string) *secure.Fingerprint {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil || len(b) != secure.FingerprintSize {
+		return nil
+	}
+	var f secure.Fingerprint
+	copy(f[:], b)
+	return &f
+}
+
 // open starts serving a tunnel, or reports that the host will not take it.
-func (h *Host) open(ctx context.Context, id string) bool {
+// stated is the key the relay stated for a pairing by email, or nil.
+func (h *Host) open(ctx context.Context, id string, stated *secure.Fingerprint) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.tunnels >= maxTunnels || h.dialling[id] != nil {
@@ -423,13 +505,13 @@ func (h *Host) open(ctx context.Context, id string) bool {
 			}
 			return
 		}
-		h.serve(ctx, ws)
+		h.serve(ctx, ws, stated)
 	}()
 	return true
 }
 
 // serve runs one tunnel to its end.
-func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
+func (h *Host) serve(ctx context.Context, ws *websocket.Conn, stated *secure.Fingerprint) {
 	// live ends the moment anything closes the connection, a revoke included.
 	live, drop := context.WithCancel(ctx)
 	defer drop()
@@ -437,7 +519,14 @@ func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
 	defer raw.Close()
 	defer context.AfterFunc(ctx, func() { raw.Close() })()
 
-	c, role, err := h.secure.Accept(ctx, raw)
+	var c *secure.Conn
+	var role proto.Role
+	var err error
+	if stated != nil {
+		c, err = h.secure.AcceptStated(ctx, raw, *stated)
+	} else {
+		c, role, err = h.secure.Accept(ctx, raw)
+	}
 	if err != nil {
 		if h.cfg.OnRefused != nil && ctx.Err() == nil {
 			h.cfg.OnRefused(err)
@@ -445,6 +534,10 @@ func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
 		return
 	}
 	defer c.Close()
+	if stated != nil {
+		h.cfg.EmailPair(live, c)
+		return
+	}
 	if c.ALPN() == secure.ALPNPair {
 		h.cfg.Pair(live, c)
 		return

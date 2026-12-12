@@ -95,6 +95,14 @@ export function branchError(name: string, existing: string[]): string | undefine
   return bad.test(name) || name === "@" ? "Git does not allow this branch name" : undefined;
 }
 
+/** The branch a new worktree is offered: session-1, or the first session-n no branch has. */
+export function nextSessionBranch(existing: readonly string[]): string {
+  const taken = new Set(existing);
+  let n = 1;
+  while (taken.has(`session-${n}`)) n++;
+  return `session-${n}`;
+}
+
 export const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 export function imageError(file: { name: string; type: string; size: number }, limit: number): string | undefined {
@@ -148,4 +156,22 @@ export function otherFolders(sessions: readonly Session[], projects: readonly { 
   const out = new Map<string, Session[]>();
   for (const s of sessions) if (!projects.some((p) => p.id === s.projectId)) out.set(s.projectId, [...(out.get(s.projectId) ?? []), s]);
   return [...out].map(([projectId, list]) => ({ projectId, list }));
+}
+
+/**
+ * Whether a session's event can mean git changed in the checkout the window
+ * shows (at, a path), so its status is worth reading again: the session works
+ * there, and its work moved on. A session in another worktree, or an event
+ * that changes only a name or a setting, cannot, and git status is not cheap
+ * in a large repository.
+ */
+export function mayMoveGit(old: Session | undefined, now: Session, projectId: string | undefined, at: string | undefined): boolean {
+  if (now.projectId !== projectId || now.checkout !== at) return false;
+  if (!old || old.checkout !== now.checkout) return true;
+  const files = old.filesTouched ?? [];
+  const nowFiles = now.filesTouched ?? [];
+  return (
+    old.state !== now.state || old.tool !== now.tool || old.background !== now.background ||
+    files.length !== nowFiles.length || files.some((f, i) => f !== nowFiles[i])
+  );
 }

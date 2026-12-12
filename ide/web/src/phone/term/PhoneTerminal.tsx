@@ -4,13 +4,14 @@ import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
-import { end, rename, restart, whyNoEnd } from "../../sessions/actions.ts";
+import { end, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import { sizedElsewhereText } from "../../term/fit.ts";
 import "../cards/cards.css";
 import { openCount } from "../cards/model.ts";
 import { Controls, Latest } from "./Controls.tsx";
+import { OwnerButton } from "../../app/owner.tsx";
 
 export function PhoneTerminal(p: { session: Session }) {
   const app = useApp();
@@ -40,6 +41,24 @@ export function PhoneTerminal(p: { session: Session }) {
   // With no card to answer, the controls offer the dialog's own choices.
   const asking = p.session.state === "waiting" && p.session.waitingFor === "permission" && openCount(requests, p.session.id) === 0;
   const timedOut = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "timedOut";
+  const sessionTools = !app.watchOnly && (
+    <>
+      {/* The desk's Interrupt: Esc to Claude, which stops its turn. */}
+      {!whyNoAttach(p.session) && (
+        <OwnerButton variant="link" onClick={() => void sendEscape(app, p.session)}>
+          Interrupt
+        </OwnerButton>
+      )}
+      <OwnerButton variant="link" onClick={() => rename(app, p.session)}>
+        Rename
+      </OwnerButton>
+      {!whyNoEnd(p.session) && (
+        <OwnerButton variant="link" onClick={() => end(app, p.session)}>
+          End session
+        </OwnerButton>
+      )}
+    </>
+  );
 
   return (
     <div class="phone-term">
@@ -67,26 +86,17 @@ export function PhoneTerminal(p: { session: Session }) {
           {!app.watchOnly && <Button onClick={() => restart(app, p.session)}>Resume</Button>}
         </div>
       )}
-      {held && id && (
+      {held && id ? (
         <Controls
           t={held}
           session={p.session}
           asking={asking}
           send={(data) => app.transport.call("term.input", { id, data })}
           onError={setError}
+          tools={sessionTools}
         />
-      )}
-      {!app.watchOnly && (
-        <div class="phone-term-tools">
-          <Button variant="link" disabledReason={app.whyReadOnly} onClick={() => rename(app, p.session)}>
-            Rename
-          </Button>
-          {!whyNoEnd(p.session) && (
-            <Button variant="link" disabledReason={app.whyReadOnly} onClick={() => end(app, p.session)}>
-              End session
-            </Button>
-          )}
-        </div>
+      ) : (
+        sessionTools && <div class="phone-term-tools">{sessionTools}</div>
       )}
     </div>
   );

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
@@ -324,8 +325,11 @@ func (t *Team) finished(c *child, finish int, final, checkout, base string, dirt
 type SpawnArgs struct {
 	Task     string `json:"task"`
 	Worktree string `json:"worktree"` // a new branch; empty shares the caller's folder
-	Model    string `json:"model"`
-	Role     string `json:"role"`
+	// Repo is the repository the new branch's worktree is of, as a path in
+	// the project folder, when that folder holds several.
+	Repo  string `json:"repo"`
+	Model string `json:"model"`
+	Role  string `json:"role"`
 }
 
 // Spawn starts a helper of the calling session and returns its id.
@@ -352,14 +356,19 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		a.Model = parent.Model
 	}
 	// What the user is shown must be what runs.
-	if api.Hidden(a.Task, "\n\r\t") || api.Hidden(a.Worktree, "") || len(a.Worktree) > 200 {
-		return "", errors.New("the task or branch name contains invisible characters")
+	if api.Hidden(a.Task, "\n\r\t") || api.Hidden(a.Worktree, "") || len(a.Worktree) > 200 || api.Hidden(a.Repo, "") || len(a.Repo) > 400 {
+		return "", errors.New("the task, branch or repository name contains invisible characters")
 	}
 	if !ValidModel(a.Model) {
 		return "", errors.New("that is not a model name")
 	}
 	project, err := t.project(parent.ProjectID)
 	if err != nil {
+		return "", err
+	}
+	if a.Worktree == "" {
+		a.Repo = ""
+	} else if a.Repo, err = helperRepo(project, parent, a.Repo); err != nil {
 		return "", err
 	}
 	if err := t.reserve(parent.ID); err != nil {
@@ -375,13 +384,21 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 			return "", err
 		}
 	}
-	base := t.checkout.Head(ctx, parent.Checkout)
+	at := proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout}
+	from := parent.Checkout
+	if a.Repo != "" {
+		// The worktree is made beside the repository named, which the
+		// helper's commits are counted from.
+		at = proto.CheckoutParams{ProjectID: parent.ProjectID, Repo: a.Repo}
+		from = filepath.Join(project.Root, filepath.FromSlash(a.Repo))
+	}
+	base := t.checkout.Head(ctx, from)
 	var dirty map[string]string
 	if a.Worktree == "" {
 		dirty = t.dirtyAt(parent.Checkout, base)
 	}
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
-		CheckoutParams: proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout},
+		CheckoutParams: at,
 		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, RoleID: role.ID, Cols: helperCols, Rows: helperRows,
 		// A helper may do no more unasked than the session that started it,
 		// and thinks as hard as it does.
@@ -464,7 +481,7 @@ func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs) e
 	q := &ask{
 		SpawnRequest: proto.SpawnRequest{
 			ID: id.New(8), ParentID: parent.ID, Parent: parent.Name, ProjectID: parent.ProjectID,
-			Task: a.Task, Worktree: a.Worktree, Model: a.Model, Role: a.Role, Mode: modeNow(parent),
+			Task: a.Task, Worktree: a.Worktree, Repo: a.Repo, Model: a.Model, Role: a.Role, Mode: modeNow(parent),
 		},
 		answer: make(chan bool, 1),
 	}
@@ -588,4 +605,56 @@ func Register(srv *api.Server, t *Team, record func(ctx context.Context, action,
 		record(ctx, action, p.ID)
 		return proto.Empty{}, nil
 	}))
+}
+
+// helperRepo is the repository, as a path in the project folder, that a
+// helper's new worktree is of. named, when given, is it. A parent working in
+// the project folder, when that holds several repositories rather than being
+// one, gets the one holding the file it touched last; with none touched it is
+// asked to name one. Otherwise the worktree is of the parent's own checkout,
+// and this is "".
+func helperRepo(project proto.Project, parent proto.Session, named string) (string, error) {
+	if named != "" {
+		if _, err := files.RepoDir(project.Root, named); err != nil {
+			return "", fmt.Errorf("%q is not a repository of this project folder", named)
+		}
+		return named, nil
+	}
+	if !sameFolder(parent.Checkout, project.Root) {
+		return "", nil
+	}
+	repos := files.Repos(project.Root)
+	if len(repos) == 0 || repos[0].Path == "" {
+		return "", nil
+	}
+	// Newest first, and only those inside the folder: a part's place is
+	// where its first path came.
+	var touched []string
+	for _, f := range slices.Backward(parent.FilesTouched) {
+		if filepath.IsLocal(filepath.FromSlash(f)) {
+			touched = append(touched, f)
+		}
+	}
+	names := make([]string, len(repos))
+	for i, r := range repos {
+		names[i] = r.Path
+	}
+	// A clone the folder's repositories leave out, such as a package's in
+	// node_modules, is not one.
+	for _, p := range files.SplitByRepo(project.Root, touched) {
+		if slices.Contains(names, p.Repo) {
+			return p.Repo, nil
+		}
+	}
+	return "", fmt.Errorf("this project folder holds several repositories: name the one for the worktree with repo, one of %s", strings.Join(names, ", "))
+}
+
+// sameFolder says whether a and b are one folder.
+func sameFolder(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
 }

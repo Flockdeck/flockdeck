@@ -295,7 +295,8 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
 
   const view = editor();
   const plain = editorItems(view, 1, undefined, say);
-  assert.deepEqual(plain.map((i) => i.label), ["Cut", "Copy", "Paste", "Select all"], "code intelligence without a server");
+  assert.deepEqual(plain.map((i) => i.label), ["Cut", "Copy", "Paste", "Select all", "Comment or uncomment", "Join lines", "Toggle case"], "code intelligence without a server");
+  assert.equal(one(plain, "Join lines").hint, "Ctrl+Shift+J", "the menu shows each edit's key");
   one(plain, "Cut").run();
   await settled();
   assert.deepEqual(written, ["one\r\ntwo"], "the cut text lost the file's line endings");
@@ -313,10 +314,10 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
     organizeImports: (end: LSPPosition) => void asked.push(["imports", end, ""]),
   };
   const served = editorItems(editor(), 5, on, say);
-  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Go to type definition", "Go to implementations", "Find usages", "Call hierarchy", "Type hierarchy", "Rename...", "Reformat code", "Optimize imports"]);
+  assert.deepEqual(served.slice(7).map((i) => i.label), ["Go to definition", "Go to type definition", "Go to implementations", "Find usages", "Call hierarchy", "Type hierarchy", "Rename...", "Reformat code", "Optimize imports"]);
   const blank = new EditorView({ state: EditorState.create({ doc: "  " }), parent: document.body });
   t.after(() => blank.destroy());
-  assert.deepEqual(editorItems(blank, 1, on, say).slice(4).map((i) => i.label), ["Reformat code", "Optimize imports"], "no word at the place");
+  assert.deepEqual(editorItems(blank, 1, on, say).slice(7).map((i) => i.label), ["Reformat code", "Optimize imports"], "no word at the place");
   one(served, "Go to definition").run();
   one(served, "Go to implementations").run();
   one(served, "Call hierarchy").run();
@@ -334,11 +335,12 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
   assert.equal(one(locked, "Rename...").disabled, true, "a read-only editor can rename");
   assert.equal(one(locked, "Reformat code").disabled, true, "a read-only editor can reformat");
   assert.equal(one(locked, "Optimize imports").disabled, true, "a read-only editor can tidy its imports");
+  assert.equal(one(locked, "Join lines").disabled, true, "a read-only editor can join lines");
   assert.equal(one(locked, "Copy").disabled, false);
   assert.deepEqual(said, []);
 
   const withFile = editorItems(editor(), 1, undefined, say, [{ label: "Show git history", run: () => {} }]);
-  assert.deepEqual(withFile.slice(4).map((i) => [i.label, i.separated]), [["Show git history", true]], "the file's items come last, set apart");
+  assert.deepEqual(withFile.slice(7).map((i) => [i.label, i.separated]), [["Show git history", true]], "the file's items come last, set apart");
 });
 
 test("in a terminal Shift+F10 reaches the program, and the ContextMenu key still opens the terminal's menu", async (t) => {

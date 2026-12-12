@@ -218,10 +218,12 @@ const MaxFolds = 5000
 // set, is what to write and where, on the line of the place; without it Text
 // takes the place of the word before it.
 type LSPCompletionItem struct {
-	Label  string       `json:"label"`
-	Detail string       `json:"detail,omitempty"`
-	Text   string       `json:"text"`
-	Edit   *LSPTextEdit `json:"edit,omitempty"`
+	Label  string `json:"label"`
+	Detail string `json:"detail,omitempty"`
+	// Doc is the item's documentation, as plain text or markdown.
+	Doc  string       `json:"doc,omitempty"`
+	Text string       `json:"text"`
+	Edit *LSPTextEdit `json:"edit,omitempty"`
 }
 
 // LSPCompletion is what can be written at a place, at most MaxCompletions.

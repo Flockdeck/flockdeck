@@ -6,14 +6,26 @@ import { Icon, type IconName } from "./Icon.tsx";
  * is open. disabledReason disables it and says why; title names in full what
  * the chip may cut short.
  */
-export function Chip(p: { remote?: boolean; disabledReason?: string; title?: string; expanded?: boolean; onClick?: () => void; children: ComponentChildren }) {
+export function Chip(p: {
+  remote?: boolean;
+  disabledReason?: string;
+  title?: string;
+  /** The name a screen reader says, when the text alone does not say what the chip is. */
+  label?: string;
+  expanded?: boolean;
+  /** It opens a menu. */
+  menu?: boolean;
+  onClick?: () => void;
+  children: ComponentChildren;
+}) {
   return (
     <button
       type="button"
       class={p.remote ? "chip chip-remote" : "chip"}
       disabled={p.disabledReason !== undefined}
       title={p.disabledReason ?? p.title}
-      aria-haspopup={p.expanded === undefined ? undefined : "dialog"}
+      aria-label={p.label}
+      aria-haspopup={p.menu ? "menu" : p.expanded === undefined ? undefined : "dialog"}
       aria-expanded={p.expanded}
       onClick={p.onClick}
     >

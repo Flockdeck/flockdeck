@@ -1,0 +1,122 @@
+// What a remote device or the phone layout reaches of the desk's features:
+// terminal links opened with a tap, a terminal's file link on the phone, and
+// the phone's list of recent notices.
+// Imported first: it gives the components below a DOM.
+import { mount, settled, until, window } from "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
+import { Controller } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { linkClicks, opens, watchFileLinks, watchLinks } from "../src/term/links.ts";
+import { fileOpener } from "../src/term/files.ts";
+
+after(() => window.happyDOM.close());
+
+const oneLine = (text: string, onProvider: (p: ILinkProvider) => void) =>
+  ({
+    cols: 80,
+    registerLinkProvider: (p: ILinkProvider) => (onProvider(p), { dispose() {} }),
+    buffer: { active: { getLine: (y: number) => (y === 0 ? { translateToString: () => text } : undefined) } },
+  }) as unknown as Terminal;
+
+const tap = { ctrlKey: false, metaKey: false } as MouseEvent;
+
+// A phone, or a tablet showing the full IDE, has no Ctrl or Cmd to hold.
+test("on a touch screen a tap opens a terminal's web address or file, with no key held", async (t) => {
+  const touch = { mac: false, touch: true };
+  let web: ILinkProvider | undefined;
+  const opened: string[] = [];
+  const { handler } = watchLinks(oneLine("see https://example.com", (p) => (web = p)), touch, (u) => void opened.push(u));
+  let links: ILink[] | undefined;
+  web!.provideLinks(1, (l) => (links = l));
+  links![0]!.activate(tap, links![0]!.text);
+  handler.activate(tap, "https://flockdeck.example/docs", links![0]!.range);
+  assert.deepEqual(opened, ["https://example.com", "https://flockdeck.example/docs"]);
+  const shown = { title: "" };
+  links![0]!.hover?.({ target: shown } as unknown as MouseEvent, links![0]!.text);
+  assert.equal(shown.title, "Tap to open");
+
+  let files: ILinkProvider | undefined;
+  let went = 0;
+  watchFileLinks(oneLine("error in src/b.ts:1", (p) => (files = p)), touch, async () => () => void went++);
+  const fileLinks = await new Promise<ILink[] | undefined>((done) => files!.provideLinks(1, done));
+  fileLinks![0]!.activate(tap, fileLinks![0]!.text);
+  assert.equal(went, 1);
+
+  assert.equal(opens(tap, { mac: false, touch: false }), false, "with a mouse a plain click still selects");
+  const matchMedia = window.matchMedia;
+  t.after(() => (window.matchMedia = matchMedia));
+  for (const coarse of [true, false]) {
+    window.matchMedia = ((q: string) => ({ matches: q === "(pointer: coarse)" && coarse })) as unknown as typeof window.matchMedia;
+    assert.deepEqual(linkClicks(true), { mac: true, touch: coarse });
+  }
+});
+
+async function phoneWithSession(t: { after(f: () => unknown): void }) {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "one\n", "src/b.ts": "b\n" });
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.sessions?.length);
+  await settled(() => app.switchProject(p.id));
+  return { host, p, s, app };
+}
+
+// The phone has no desk editor to open a file in: the link opens the file on
+// its Files tab, in the checkout the terminal found it in.
+test("on the phone a terminal's file link opens the file on the Files tab", { timeout: 30000 }, async (t) => {
+  const { Adaptive } = await import("../src/phone/app/Adaptive.tsx");
+  const { s, app } = await phoneWithSession(t);
+  const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => null })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-tabs"));
+  const go = await fileOpener(app, s.termId!)({ start: 0, end: 10, url: "src/b.ts:1", path: "src/b.ts", line: 1 });
+  assert.ok(go, "the path is a file of the project");
+  await settled(() => go());
+  await until(() => view.root.querySelector(".phone-head h1")?.textContent === "b.ts");
+  const current = view.root.querySelector(".phone-tabs [aria-current=page]");
+  assert.equal(current?.textContent, "Files");
+  assert.equal(app.activeTab(), undefined, "nothing opened in the desk's editor, which the phone does not draw");
+
+  // Where the file is, as the terminal found it, goes with it.
+  const got: unknown[] = [];
+  app.onOpenFile = (f) => void got.push(f);
+  await settled(() => go());
+  assert.deepEqual(got, [{ checkout: "", path: "src/b.ts", line: 1 }]);
+});
+
+// The desk lists its notices in the Notifications dialog, from the status
+// bar; the phone has no status bar, so More lists them, and one about a
+// session opens it on the phone's own screen.
+test("the phone's More lists the recent notices, and one about a session opens it the phone's way", { timeout: 20000 }, async (t) => {
+  const { More } = await import("../src/phone/more/More.tsx");
+  const { s, app } = await phoneWithSession(t);
+  app.store.set({ toast: { title: "Flockdeck", text: "Moves is waiting", sessionId: s.id, waiting: true } });
+  const opened: string[] = [];
+  app.onNotificationClick = (id) => void opened.push(id);
+  const view = await mount(h(App.Provider, { value: app }, h(More, {})));
+  t.after(() => view.unmount());
+  const item = view.root.querySelector<HTMLButtonElement>(".recent-notices-list button");
+  assert.equal(item?.textContent, "Moves is waiting");
+  await settled(() => item!.click());
+  assert.deepEqual(opened, [s.id]);
+});
+
+// The desk's session header has Interrupt; the phone's terminal had only an
+// Esc key, which does not say what it does to Claude.
+test("the phone's session tools have Interrupt, which sends Esc to the session's terminal", { timeout: 20000 }, async (t) => {
+  const { PhoneTerminal } = await import("../src/phone/term/PhoneTerminal.tsx");
+  const { host, s, app } = await phoneWithSession(t);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTerminal, { session: s })));
+  t.after(() => view.unmount());
+  const interrupt = () => [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Interrupt");
+  await until(() => !!interrupt());
+  await settled(() => interrupt()!.click());
+  await until(() => host.terminals.get(s.termId!)!.input === "\x1b");
+});

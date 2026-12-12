@@ -318,17 +318,22 @@ func (p *Projects) close(id string) ([]proto.Project, []func(string), error) {
 }
 
 // Checkout returns the directory a client's CheckoutParams name: the project's
-// root, or one of its git worktrees and no other directory.
+// root or a repository in it, or one of that repository's git worktrees, and
+// no other directory.
 func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
 	x, err := p.Get(c.ProjectID)
 	if err != nil {
 		return "", err
 	}
-	checkout := userPath(c.Checkout)
-	if checkout == "" || checkout == x.Root || filepath.IsAbs(checkout) && sameDir(checkout, x.Root) {
-		return x.Root, nil
+	root, err := RepoDir(x.Root, c.Repo)
+	if err != nil {
+		return "", err
 	}
-	trees, err := gitx.List(x.Root)
+	checkout := userPath(c.Checkout)
+	if checkout == "" || checkout == root || filepath.IsAbs(checkout) && sameDir(checkout, root) {
+		return root, nil
+	}
+	trees, err := gitx.List(root)
 	if err == nil {
 		for _, t := range trees {
 			if filepath.IsAbs(checkout) && sameDir(t.Path, checkout) {
@@ -336,7 +341,82 @@ func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
 			}
 		}
 	}
+	// A session's or a terminal's folder is named by its path alone, and may
+	// be a worktree of a repository inside the project folder.
+	if c.Repo == "" && filepath.IsAbs(checkout) {
+		if repo, ok := RepoOf(x.Root, checkout); ok {
+			c.Repo = repo
+			return p.Checkout(c)
+		}
+	}
 	return "", api.Errorf(proto.CodeNotFound, "that is not a working tree of the project")
+}
+
+// RepoOf is the repository, as a path in the project folder root, that the
+// working tree at checkout belongs to, when that is a repository inside
+// root rather than root's own.
+func RepoOf(root, checkout string) (string, bool) {
+	common, err := gitx.CommonDir(checkout)
+	if err != nil || filepath.Base(common) != ".git" {
+		return "", false
+	}
+	top, err := os.Stat(root)
+	if err != nil {
+		return "", false
+	}
+	// Folders are compared as files rather than by path: git names the
+	// repository by the folder a link or junction leads to, and the project
+	// may have been opened through one.
+	var parts []string
+	for dir := filepath.Dir(common); ; {
+		if fi, err := os.Stat(dir); err == nil && os.SameFile(fi, top) {
+			break
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return "", false
+		}
+		parts = append(parts, filepath.Base(dir))
+		dir = up
+	}
+	if len(parts) == 0 {
+		return "", false
+	}
+	slices.Reverse(parts)
+	return strings.Join(parts, "/"), true
+}
+
+var errNotARepo = api.Errorf(proto.CodeNotFound, "that is not a repository of the project")
+
+// RepoDir is the folder of the repository repo names in the project folder
+// root, as proto.CheckoutParams.Repo does: root itself when repo is empty,
+// else a folder inside root, reached through no link or junction, that holds
+// a .git folder of its own. A linked worktree or a submodule, whose .git is a
+// file, is not one.
+func RepoDir(root, repo string) (string, error) {
+	if repo == "" {
+		return root, nil
+	}
+	if strings.Contains(repo, "\\") || !filepath.IsLocal(filepath.FromSlash(repo)) {
+		return "", errNotARepo
+	}
+	dir := root
+	for _, part := range strings.Split(repo, "/") {
+		if part == "" || part == "." || part == ".." || isGitName(part) {
+			return "", errNotARepo
+		}
+		dir = filepath.Join(dir, part)
+		if fi, err := os.Lstat(dir); err != nil || fi.Mode().Type() != fs.ModeDir {
+			return "", errNotARepo
+		}
+	}
+	if Protected(dir) {
+		return "", errProtected
+	}
+	if fi, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || fi.Mode().Type() != fs.ModeDir {
+		return "", errNotARepo
+	}
+	return dir, nil
 }
 
 func sameDir(a, b string) bool {

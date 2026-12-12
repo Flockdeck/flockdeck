@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sideBySide } from "../src/changes/diff.ts";
-import { branchError, crumbPath, imageError, needsLine, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
+import { branchError, crumbPath, nextSessionBranch, imageError, needsLine, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Controller } from "../src/app/controller.ts";
@@ -55,6 +55,10 @@ test("branch names and images are checked before they are sent", () => {
   assert.equal(branchError("retry-button", ["main"]), undefined);
   assert.equal(branchError("main", ["main"]), "A branch with this name already exists");
   for (const bad of ["-x", "a b", "a..b", "x.lock", "a/", "/a", "a//b", "@", "a~1"]) assert.ok(branchError(bad, []), bad);
+  // A new worktree is offered the first session-n no branch has.
+  assert.equal(nextSessionBranch(["main"]), "session-1");
+  assert.equal(nextSessionBranch(["main", "session-1", "session-3", "session-2"]), "session-4");
+  assert.equal(nextSessionBranch(["session-2"]), "session-1");
   assert.ok(imageError({ name: "photo.heic", type: "image/heic", size: 1 }, 10 << 20));
   assert.equal(imageError({ name: "a.png", type: "image/png", size: 1 }, 10 << 20), undefined);
 });

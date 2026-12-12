@@ -307,7 +307,7 @@ func TestEveryPageHasTheFooter(t *testing.T) {
 			"Flockdeck is free, with its source available for noncommercial use.",
 			`href="privacy.html"`, `href="terms.html"`, `href="licences.html"`,
 			`#install"`, `#remote"`, `#faq"`, `#sponsor"`,
-			`href="` + defaultRepo + `/releases"`,
+			`href="releases.html"`,
 			`href="` + defaultRepo + `"`,
 			`href="` + defaultRepo + `/blob/main/LICENSE"`,
 		} {

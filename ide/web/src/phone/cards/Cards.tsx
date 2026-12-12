@@ -8,6 +8,7 @@ import { Button, ErrorText } from "../../controls/index.ts";
 import "./cards.css";
 import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
 import { clock } from "../../app/time.ts";
+import { ownerOnly } from "../../devices/model.ts";
 
 // How long the answer buttons are held after the cards move.
 const holdMs = 800;
@@ -58,7 +59,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
           position={positions.get(r.id)}
         />
       ))}
-      {app.watchOnly && <p class="muted">This device can only watch, so it cannot answer.</p>}
+      {app.watchOnly && <p class="muted">{ownerOnly}.</p>}
       <div class="phone-link-line">
         <Button variant="link" onClick={p.onTerminal}>
           Show the terminal

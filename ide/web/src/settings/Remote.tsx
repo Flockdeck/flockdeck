@@ -9,6 +9,7 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
 import { Devices } from "../devices/Devices.tsx";
+import { QRCode } from "../devices/QRCode.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
 import { Desktops, JoinCodeRow } from "./Desktops.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
@@ -105,7 +106,7 @@ export function Remote() {
         label="Remote access"
         checked={state.enabled}
         saving={busy}
-        disabled={app.readOnly || (!state.enabled && !state.local)}
+        disabledReason={app.whyReadOnly} disabled={(!state.enabled && !state.local)}
         onChange={(on) => (on ? set(true) : setAsking("off"))}
       />
       <p class="muted" aria-live="polite">
@@ -120,6 +121,17 @@ export function Remote() {
               : "Not connected to the relay."}
       </p>
       {!state.enabled && !state.verify && state.error && <ErrorText as="p">{sentence(state.error)}</ErrorText>}
+      {state.enabled && !!state.clientQR?.length && (
+        <div class="settings-qr">
+          <QRCode rows={state.clientQR} label="QR code of the remote page" />
+          <div>
+            <p>Scan to open on your phone</p>
+            <p class="muted">
+              Or open <code>{state.clientOrigin}</code> there. Then pair it with Pair a device.
+            </p>
+          </div>
+        </div>
+      )}
       {state.verify && (
         <div class="settings-rows">
           <p>This relay makes an account only for a verified email address.</p>
@@ -158,9 +170,9 @@ export function Remote() {
       <JoinCodeRow state={state} />
       {code.enter && (
         <>
-          <Input label="Join code from another computer (optional)" value={join} onInput={setJoin} disabled={readOnly} />
+          <Input label="Join code from another desktop (optional)" value={join} onInput={setJoin} disabled={readOnly} />
           <Input label="Invite (optional)" value={invite} onInput={setInvite} disabled={readOnly} />
-          <p class="muted">Used when you turn remote access on, if this computer has no account yet. A join code adds it to the account that made the code.</p>
+          <p class="muted">Used when you turn remote access on, if this desktop has no account yet. A join code adds it to the account that made the code.</p>
         </>
       )}
       <Row label="Pair a device">

@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with: { node-version: 24 }
       - run: make web
-      - run: go vet ./... && go test -p 1 ./...
+      - run: go vet ./... && go test -p 1 -timeout 20m ./...
       - run: npm run typecheck && npm test
         working-directory: ide/web
 

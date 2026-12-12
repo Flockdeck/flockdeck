@@ -26,11 +26,11 @@
   background: var(--on-primary-bg);
   color: var(--on-primary-bad);
 }
-.btn:hover:enabled {
+.btn:hover:not([aria-disabled="true"]) {
   filter: brightness(1.2);
   text-decoration: underline;
 }
-.btn:disabled {
+.btn[aria-disabled="true"] {
   background: none;
   border-color: var(--frame);
   color: var(--mu);
@@ -43,11 +43,11 @@
   font-weight: 400;
   text-decoration: underline;
 }
-.btn-link:hover:enabled {
+.btn-link:hover:not([aria-disabled="true"]) {
   filter: none;
   color: #ffffff;
 }
-.btn-link:disabled {
+.btn-link[aria-disabled="true"] {
   text-decoration: none;
 }
 
@@ -362,11 +362,13 @@
   color: var(--on-y);
 }
 
+/* Above floating panes (12), so that a dialog or Search covers them too, and
+   below toasts (15) and menus (20). */
 .scrim {
   position: fixed;
   inset: 0;
   background: var(--scrim);
-  z-index: 10;
+  z-index: 13;
 }
 .dialog {
   position: absolute;
@@ -433,4 +435,31 @@
 }
 .confirm-text {
   white-space: pre-line;
+}
+
+/* The repository git works on, in a tool window's header. */
+.repo-picker {
+  min-width: 0;
+  max-width: 60%;
+  text-overflow: ellipsis;
+}
+
+/* A repository's group in Changes, when the project folder holds several. */
+.repo-group + .repo-group {
+  margin-top: var(--s-8);
+}
+.repo-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-height: var(--target, 26px);
+}
+.repo-group-head .list-line {
+  flex: 1;
+  min-width: 0;
+}
+.repo-group-name {
+  padding: 0;
+  background: none;
+  border: 0;
 }

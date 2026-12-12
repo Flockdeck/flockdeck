@@ -12,7 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { picksOf } from "../src/search/picks.ts";
 import { ReplaceTab } from "../src/search/Replace.tsx";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -88,14 +88,67 @@ test("a preview is not replaced once the search has changed since", { timeout: 2
   t.after(() => view.unmount());
   await settled(() => button(view.root, "Preview").click());
   await until(() => view.root.textContent!.includes("1 match in 1 file"));
-  assert.ok(!button(view.root, "Replace 1").disabled);
+  assert.ok(!isOff(button(view.root, "Replace 1")));
   await settled(() => type(view.root, "Replace with", "new"));
-  assert.ok(button(view.root, "Replace 1").disabled);
+  assert.ok(isOff(button(view.root, "Replace 1")));
   // A new file mask is a new search too, and the preview reads only its files.
   await settled(() => button(view.root, "Preview").click());
-  await until(() => !button(view.root, "Replace 1").disabled);
+  await until(() => !isOff(button(view.root, "Replace 1")));
   await settled(() => type(view.root, "File mask, such as *.go, !vendor/ (! leaves files out)", "*.ts"));
-  assert.ok(button(view.root, "Replace 1").disabled);
+  assert.ok(isOff(button(view.root, "Replace 1")));
   await settled(() => button(view.root, "Preview").click());
   await until(() => host.calls.findLast((c) => c.method === "files.replacePreview")?.params.mask === "*.ts");
+});
+
+test("Undo replace puts back each file still as the replace left it, and says which it left", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old\n", "b.ts": "old\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
+  t.after(() => view.unmount());
+  await settled(() => type(view.root, "Replace with", "new"));
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => view.root.textContent!.includes("2 matches in 2 files"));
+  await settled(() => button(view.root, "Replace 2").click());
+  await until(() => view.root.textContent!.includes("Undo replace"));
+  // Something writes b.ts after the replace, from a terminal say, so local
+  // history never sees it: undo still leaves it alone.
+  host.touch(p.id, "b.ts", "new, then edited\n");
+
+  const undo = button(view.root, "Undo replace");
+  undo.focus();
+  await settled(() => undo.click());
+  await until(() => /Put back 1 file\./.test(view.root.textContent!));
+  assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "old\n");
+  assert.equal(host.files.get(p.id)!.get("b.ts")!.text, "new, then edited\n");
+  assert.match(view.root.querySelector(".replace-outcome")!.textContent!, /b\.ts: it changed since the replace/);
+  assert.equal(view.root.textContent!.includes("Undo replace"), false, "a replace is undone once");
+  await until(() => document.activeElement === view.root.querySelector(".replace-outcome"));
+});
+
+test("a replace writes where its preview was made, though the window moved to another project since", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old\n" });
+  const q = host.addProject("grove", "/work/grove", { "a.ts": "old\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.switchProject(p.id);
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
+  t.after(() => view.unmount());
+  await settled(() => type(view.root, "Replace with", "new"));
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => view.root.textContent!.includes("1 match in 1 file"));
+  app.switchProject(q.id);
+  await settled();
+  await settled(() => button(view.root, "Replace 1").click());
+  await until(() => view.root.textContent!.includes("Undo replace"));
+  assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "new\n");
+  assert.equal(host.files.get(q.id)!.get("a.ts")!.text, "old\n");
+  await settled(() => button(view.root, "Undo replace").click());
+  await until(() => /Put back 1 file\./.test(view.root.textContent!));
+  assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "old\n");
 });

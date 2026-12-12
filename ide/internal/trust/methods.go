@@ -51,7 +51,7 @@ func apiError(err error) error {
 	switch {
 	case errors.Is(err, ErrNoDevice):
 		return api.Errorf(proto.CodeNotFound, "%v", err)
-	case errors.Is(err, ErrNotAllowed):
+	case errors.Is(err, ErrNotAllowed), errors.Is(err, ErrLocalOnly), errors.Is(err, ErrOwnerAtComputer), errors.Is(err, ErrCodeUnchecked):
 		return api.Errorf(proto.CodeForbidden, "%v", err)
 	case errors.Is(err, ErrUnreadable):
 		return api.Errorf(proto.CodeUnavailable, "%v", err)
@@ -93,11 +93,18 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 		if err != nil {
 			return res, apiError(err)
 		}
-		res.Self, res.Devices = self, wireAll(list)
+		res.Self, res.Devices, res.EmailPairing = self, wireAll(list), s.EmailPairing()
 		for _, n := range s.Notices() {
 			res.Notices = append(res.Notices, proto.DeviceNotice{ID: n.ID, Kind: n.Kind, DeviceID: n.DeviceID, Device: n.Device, By: n.By, At: stamp(n.At)})
 		}
 		return res, nil
+	}))
+	srv.Handle("devices.setEmailPairing", api.Func(func(ctx context.Context, _ *api.Conn, p proto.EmailPairingParams) (proto.Empty, error) {
+		by, err := Caller(ctx)
+		if err != nil {
+			return proto.Empty{}, err
+		}
+		return proto.Empty{}, apiError(s.SetEmailPairing(p.On, by))
 	}))
 	srv.Handle("devices.rename", api.Func(func(ctx context.Context, _ *api.Conn, p proto.RenameParams) (proto.Empty, error) {
 		if _, err := Caller(ctx); err != nil {

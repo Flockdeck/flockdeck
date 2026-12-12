@@ -1,7 +1,7 @@
 import { useContext, useRef } from "preact/hooks";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
-import { unreachableText } from "../../devices/model.ts";
+import { retryHelps, unreachableText } from "../../devices/model.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
 
 /** A remote window can always go back to its machines, whatever this one does. */
@@ -43,11 +43,12 @@ export function Unreachable() {
     <div class="phone-page phone-lost" role="alert">
       <h2>{title}</h2>
       <p class="muted">{text}</p>
-      {trouble === "version" ? (
+      {trouble === "version" && (
         <Button variant="primary" onClick={() => location.reload()}>
           Reload
         </Button>
-      ) : (
+      )}
+      {retryHelps(trouble) && (
         <Button variant="primary" busyLabel={trying ? "Trying..." : undefined} onClick={() => app.transport.retryNow()}>
           Retry
         </Button>

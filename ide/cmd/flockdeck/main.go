@@ -18,10 +18,12 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/ide/internal/checks"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/debug"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
+	"github.com/jmwri/flockdeck/ide/internal/endsession"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/hostctl"
@@ -53,10 +55,12 @@ var version = "dev"
 const usage = `usage: flockdeck [<command>]
 
   (no command)                 open Flockdeck, starting the host if needed
+  start                        start the host in the background if needed, and open nothing
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
+  autostart on|off|status      start the host in the background when you sign in
   hook                         receive a Claude Code hook event
   mcp                          give a Claude session the tools to start helpers
-  remote <enable|disable|status|pair|verify|role|revoke|list|notices>
+  remote <command>             remote access; flockdeck remote lists the commands
   update [-check] [-version <tag>]
   version
 `
@@ -79,6 +83,11 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return realLauncher().launch(ctx, stderr)
 	}
 	switch args[0] {
+	case "start":
+		dropOwnConsole()
+		return realLauncher().background(ctx, stderr)
+	case "autostart":
+		return autostartCommand(args[1:], stdout, stderr)
 	case "serve":
 		code, again := serve(ctx, args[1:], stdout, stderr)
 		if again != nil {
@@ -115,6 +124,12 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return 2
 }
 
+// exitHostRunning is serve's exit code when a host already runs for this
+// user. ide/build/linux/flockdeck.service counts it as a clean stop, so that
+// systemd does not start the unit again and again while a host started some
+// other way (flockdeck start at sign-in, the window) runs.
+const exitHostRunning = 3
+
 // serve runs the host. again, when it is not nil, is to be called after
 // serve has returned: it applies a staged update and starts the host anew.
 func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code int, again func() error) {
@@ -139,14 +154,17 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		if info, err := state.ReadHost(dir); err == nil {
 			// Without the token: this output may be a log others can read.
-			fmt.Fprintf(stderr, "flockdeck: it is listening at http://%s/. Use the address it printed when it started.\n", info.Addr)
+			fmt.Fprintf(stderr, "flockdeck: it is listening at http://%s/. To open it, run flockdeck with no command.\n", info.Addr)
 		}
-		return 1, nil
+		return exitHostRunning, nil
 	}
 	if err != nil {
 		return fail(err)
 	}
 	defer release()
+	// Closed last, once the host has stopped.
+	stopped := make(chan struct{})
+	defer close(stopped)
 	// A window may start this host again by itself from now on.
 	_ = desk.ClearQuit(dir)
 	// No other host can be writing: what a crash cut short goes.
@@ -155,13 +173,24 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if restarted {
 		*addr = kept.Addr
 	}
-	// Run after the host has stopped: a signal stops it as a quit does.
+	// Signing out or shutting down stops the host as a signal does.
+	ctx, endSession := context.WithCancel(ctx)
+	defer endSession()
+	if err := endsession.Watch(endSession, stopped); err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+	}
+	// Run after the host has stopped: a window leaves a signalled host
+	// stopped, as it does one quit from Settings.
 	defer quitIfSignalled(ctx, dir)
-	signals := ctx
 	ctx, end := context.WithCancel(ctx)
 	defer end()
 	ln, err := listenLoopback(*addr)
 	if err != nil {
+		if taken(err, *addr) {
+			fmt.Fprintln(stderr, "flockdeck:", err)
+			fmt.Fprintln(stderr, "flockdeck: pick another port with --addr, or leave --addr out to use a free one.")
+			return 1, nil
+		}
 		return fail(err)
 	}
 	defer ln.Close()
@@ -264,15 +293,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	// Before the terminals close. A restart, for an update say, keeps the
-	// sessions running now saved as running; a signal stops them as a quit does.
-	defer func() {
-		if signals.Err() != nil {
-			sessions.Quit()
-			return
-		}
-		sessions.Stop()
-	}()
+	// However the host stops, the sessions running then start again with the
+	// next host. Stop is told as the stop begins, so a session's process that
+	// the system ends meanwhile is not taken for one that ended on its own,
+	// and again before the terminals close.
+	context.AfterFunc(ctx, sessions.Stop)
+	defer sessions.Stop()
 	projects.WhenForgotten(sessions.ForgetProject)
 	claude.Register(host, sessions)
 	team.Bind(sessions)
@@ -363,9 +389,19 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	updates = hostctl.Updates{
 		Updater: updater, Sessions: count, Local: trust.IsLocal, Record: devices.Record,
 		// Marked first, so that an open window leaves the host stopped.
-		Quit: func() { _ = desk.MarkQuit(dir); sessions.Quit(); end() },
+		Quit: func() { _ = desk.MarkQuit(dir); end() },
 	}
 	hostctl.RegisterUpdates(host, version, updates)
+	if starts, err := openAutostart(dir, self); err != nil {
+		logger.Printf("autostart: %v", err)
+	} else {
+		if !built(self) {
+			if err := starts.FirstStart(); err != nil {
+				logger.Printf("autostart: %v", err)
+			}
+		}
+		autostart.Register(host, starts, trust.IsLocal, devices.Record)
+	}
 	go hostctl.Daily(ctx, updater,
 		func() bool { s, _ := prefs.Get(); return s.UpdateCheck },
 		func(v string) {
@@ -399,6 +435,17 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
 	// Once hooks can reach the host.
 	go sessions.StartAgain(ctx)
+	// Old uploads go after the host can answer, and stop with it.
+	sweepCtx, stopSweep := context.WithCancel(ctx)
+	swept := make(chan struct{})
+	go func() {
+		defer close(swept)
+		sessions.SweepUploads(sweepCtx)
+	}()
+	defer func() {
+		stopSweep()
+		<-swept
+	}()
 	select {
 	case err = <-done:
 	case <-ctx.Done():
@@ -427,8 +474,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 }
 
 // quitIfSignalled marks the host as quit when signals, the context of a
-// foreground serve that ends on Ctrl+C, SIGTERM or SIGHUP, has ended. An open
-// window then leaves it stopped, as after host.quit. An update's restart and
+// foreground serve that ends on Ctrl+C, SIGTERM, SIGHUP or the end of the
+// user's session, has ended. An open window then leaves it stopped, as after
+// host.quit. Its sessions start again with the next host either way. An update's restart and
 // a failed start end only the host's own context, and are not marked.
 func quitIfSignalled(signals context.Context, dir string) {
 	if signals.Err() != nil {
@@ -442,6 +490,14 @@ func machineName() string {
 		return "this computer"
 	}
 	return name
+}
+
+// taken reports whether err is a failure to listen on the port addr names,
+// rather than on 0 for any free one, or an address refused before trying.
+func taken(err error, addr string) bool {
+	var op *net.OpError
+	_, port, split := net.SplitHostPort(addr)
+	return errors.As(err, &op) && op.Op == "listen" && split == nil && port != "0" && port != ""
 }
 
 // listenLoopback refuses any address that another machine could reach. The
@@ -474,5 +530,5 @@ func openHistory(dir string, prefs *settings.Store, logger *log.Logger) (*histor
 			}
 			return history.Limits{Age: time.Duration(s.History.KeepDays) * 24 * time.Hour, Bytes: int64(s.History.MaxMB) << 20}
 		},
-	})
+	}), nil
 }

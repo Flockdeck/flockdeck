@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // tag is a release's tag, such as v1.2.3.
@@ -96,7 +97,7 @@ func run(t target) error {
 	}
 	ld := "-s -w -X main.version=" + t.version
 	files := []string{filepath.Join(abs, t.exe("flockdeck"))}
-	if err := build(t, ".", "./ide/cmd/flockdeck", files[0], ld, false); err != nil {
+	if err := build(t, ".", "./ide/cmd/flockdeck", files[0], ld, false, ""); err != nil {
 		return err
 	}
 	if t.app {
@@ -105,7 +106,12 @@ func run(t target) error {
 		if t.os == "windows" {
 			appLD += " -H=windowsgui"
 		}
-		if err := build(t, "ide/cmd/flockdeck-app", ".", app, appLD, t.os != "windows"); err != nil {
+		// The production tag leaves the webview's developer tools, its own
+		// context menu and Wails' dev server address out of a release.
+		if err := build(t, "ide/cmd/flockdeck-app", ".", app, appLD, t.os != "windows", releaseTags); err != nil {
+			return err
+		}
+		if err := checkTags(app, releaseTags); err != nil {
 			return err
 		}
 		files = append(files, app)
@@ -132,8 +138,12 @@ func run(t target) error {
 	return nil
 }
 
-func build(t target, dir, pkg, out, ld string, cgo bool) error {
-	cmd := exec.Command("go", "build", "-trimpath", "-ldflags", ld, "-o", out, pkg)
+// releaseTags are the build tags of the desktop window in a release. A
+// build without them, such as make app's, keeps the developer tools.
+const releaseTags = "production"
+
+func build(t target, dir, pkg, out, ld string, cgo bool, tags string) error {
+	cmd := exec.Command("go", buildArgs(pkg, out, ld, tags)...)
 	cmd.Dir = dir
 	enabled := "0"
 	if cgo {
@@ -145,6 +155,38 @@ func build(t target, dir, pkg, out, ld string, cgo bool) error {
 		return fmt.Errorf("building %s: %w", filepath.Base(out), err)
 	}
 	return nil
+}
+
+// buildArgs are go's arguments to build pkg into out.
+func buildArgs(pkg, out, ld, tags string) []string {
+	args := []string{"build", "-trimpath", "-ldflags", ld}
+	if tags != "" {
+		args = append(args, "-tags", tags)
+	}
+	return append(args, "-o", out, pkg)
+}
+
+// checkTags makes sure the program at path was built with tags, as go
+// version -m reads them from the program itself.
+func checkTags(path, tags string) error {
+	out, err := exec.Command("go", "version", "-m", path).Output()
+	if err != nil {
+		return fmt.Errorf("reading the build settings of %s: %w", filepath.Base(path), err)
+	}
+	if !hasTags(string(out), tags) {
+		return fmt.Errorf("%s was not built with -tags=%s", filepath.Base(path), tags)
+	}
+	return nil
+}
+
+// hasTags says whether go version -m's report names exactly these tags.
+func hasTags(report, tags string) bool {
+	for _, line := range strings.Split(report, "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[0] == "build" && f[1] == "-tags="+tags {
+			return true
+		}
+	}
+	return false
 }
 
 // winres writes the Windows resources of both programs for this release.

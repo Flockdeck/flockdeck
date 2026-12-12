@@ -13,7 +13,7 @@ type Opts = { paused?: boolean; project?: string };
 
 function useReview<T>(checkout: string, skip: boolean, name: string, read: (at: At) => Promise<T>, { paused = false, project }: Opts = {}) {
   const app = useApp();
-  const picked = useAppPick("projectId", "projects", "sessions");
+  const picked = useAppPick("projectId", "projects");
   const projectId = project ?? picked.projectId;
   const at = { projectId: projectId!, checkout };
   return useLoad(() => read(at), [projectId, checkout], {
@@ -51,4 +51,13 @@ export function useBranchSummary(checkout: string, opts: Opts = {}) {
 export function useMerge(checkout: string, opts: Opts = {}) {
   const app = useApp();
   return useReview<MergeState>(checkout, app.watchOnly, "vcs.mergePreview", (at) => app.transport.call("vcs.mergePreview", at), opts);
+}
+
+/**
+ * The merge preview without its diffs, for a view of the counts: the diffs
+ * can be half a megabyte, read again on every change while an agent works.
+ */
+export function useMergeSummary(checkout: string, opts: Opts = {}) {
+  const app = useApp();
+  return useReview<MergeState>(checkout, app.watchOnly, "vcs.mergePreview summary", (at) => app.transport.call("vcs.mergePreview", { ...at, summary: true }), opts);
 }

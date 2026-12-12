@@ -1,8 +1,8 @@
 // The editor tab of a file and its compare view.
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
-import { copy, Loading } from "../app/bits.tsx";
-import { useApp, useAppPick } from "../app/ctx.ts";
+import { copy, copyItem, Loading } from "../app/bits.tsx";
+import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useSelect, useStore } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
@@ -15,15 +15,17 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { useHeld } from "./held.ts";
 import { download, saveToBrowser } from "./download.ts";
-import { baseOf } from "./ops.ts";
+import { baseOf, reference } from "./ops.ts";
 import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
 import { compareWithClipboard } from "../compare/model.ts";
 import { bookmarksOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
-import { spansIn, testActions } from "../testing/tests.ts";
+import { spansIn } from "../testing/tests.ts";
+import { runActions, type RunWindow } from "../testing/marks.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural, sentence, visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -117,6 +119,17 @@ function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
 }
 
 const sameCrumbs = (a: Crumb[], b: Crumb[]) => a.length === b.length && a.every((c, i) => c.name === b[i]!.name && c.line === b[i]!.line && c.col === b[i]!.col);
+
+/** What a file's run marks need from the window: each runs in the file's checkout, which may not be the window's. */
+const runWindow = (app: Controller, checkout: string): RunWindow => ({
+  tests: { start: (run, only, coverage) => app.tests.start(run, only, coverage, checkout), startOne: (dir, test) => app.tests.startOne(dir, test, checkout) },
+  debug: { start: (run) => app.debug.start(run, checkout), startTest: (dir, test) => app.debug.startTest(dir, test, checkout) },
+  runs: { start: (run) => app.runs.start(run, checkout), save: (run) => app.runs.save(run) },
+  configs: () => app.state.runs,
+  attempt: (action) => app.attempt(action),
+  say: (text) => app.say(text),
+  showRuns: () => app.open({ kind: "runs" }),
+});
 
 /** What the editor of one file asks the language server, and what happens then. */
 function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
@@ -262,12 +275,15 @@ async function applyAction(app: Controller, ref: FileRef, action: LSPAction): Pr
 
 function useChangedLines(tab: { path: string; checkout: string }, revision: number | undefined) {
   const app = useApp();
-  const { projectId, status, conn } = useAppPick("projectId", "status", "conn");
+  const { projectId, status, conn, repos } = useAppPick("projectId", "status", "conn", "repos");
   const [lines, setLines] = useState<number[]>([]);
   useEffect(() => {
     if (conn.status !== "connected") return;
+    // In a folder of repositories, the file is diffed in the one that holds it.
+    const at = app.gitFile(tab.checkout, tab.path);
+    if (!at) return setLines([]);
     let current = true;
-    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false }).then(
+    app.transport.call("vcs.diff", { projectId: projectId!, ...at, staged: false }).then(
       (r) => current && setLines(r.binary ? [] : changedLines(r.diff)),
       // Not a git folder: nothing is marked.
       () => current && setLines([]),
@@ -275,7 +291,7 @@ function useChangedLines(tab: { path: string; checkout: string }, revision: numb
     return () => {
       current = false;
     };
-  }, [tab.path, tab.checkout, status, conn.status, revision]);
+  }, [tab.path, tab.checkout, status, conn.status, revision, repos]);
   return lines;
 }
 
@@ -285,15 +301,21 @@ function useChangedLines(tab: { path: string; checkout: string }, revision: numb
  */
 function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: () => void, buffer: Buffer | undefined): Annotate | undefined {
   const app = useApp();
-  const { projectId, status, conn } = useAppPick("projectId", "status", "conn");
+  const { projectId, status, conn, repos } = useAppPick("projectId", "status", "conn", "repos");
   const [read, setRead] = useState<{ blame: BlameResult; text: string }>();
+  // In a folder of repositories, the file is blamed in the one that holds it.
+  const at = app.gitFile(tab.checkout, tab.path);
   const ready = buffer?.status === "ready";
   useEffect(() => {
     if (!on || !ready || conn.status !== "connected") return setRead(undefined);
     let current = true;
     // What was on disk when it was asked for, which the blame is of.
     const text = buffer!.saved;
-    app.transport.call("vcs.blame", { projectId: projectId!, checkout: tab.checkout, path: tab.path }).then(
+    if (!at) {
+      app.say("This file is in no git repository.");
+      return off();
+    }
+    app.transport.call("vcs.blame", { projectId: projectId!, ...at }).then(
       (blame) => current && setRead({ blame, text }),
       (e: Error) => {
         if (!current) return;
@@ -304,10 +326,10 @@ function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: 
     return () => {
       current = false;
     };
-  }, [on, ready, tab.path, tab.checkout, status, conn.status, buffer?.version]);
+  }, [on, ready, tab.path, tab.checkout, status, conn.status, buffer?.version, repos]);
   return useMemo(
-    () => read && { ...read, open: (c) => app.open({ kind: "commit", checkout: tab.checkout, commit: c.id }) },
-    [read, tab.checkout],
+    () => read && { ...read, open: (c) => app.open({ kind: "commit", checkout: at?.checkout ?? tab.checkout, commit: c.id }) },
+    [read, tab.checkout, at?.checkout],
   );
 }
 
@@ -315,19 +337,19 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
   const app = useApp();
   useAppPick("conn", "projectId");
   return (
-    <Button
+    <OwnerButton
       small
-      disabledReason={app.whyReadOnly}
       // not shown: the downloaded file's name
       onClick={() => void app.attempt(async () => saveToBrowser(baseOf(tab.path), await download(app.transport, app.fileRef(tab))))}
     >
       Download
-    </Button>
+    </OwnerButton>
   );
 }
 
 export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
+  const keys = useKeys();
   useAppPick("projectId", "conn", "layout");
   const { key, buffer } = useBuffer(tab);
   const problems = useStore(app.lsp.store).problems[key]?.list;
@@ -396,7 +418,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
           templates={templates}
-          tests={tab.path.endsWith("_test.go") && !app.watchOnly && !app.readOnly ? testActions(app, tab.path) : undefined}
+          tests={!app.watchOnly && !app.readOnly ? runActions(runWindow(app, tab.checkout), tab.path) : undefined}
           stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}
@@ -406,6 +428,9 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           coverage={coverage}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
           fileItems={({ start, end }) => [
+            { label: "Select in Files", hint: keys("selectInFiles"), run: () => app.selectInFiles(tab) },
+            { ...copyItem("Copy reference", reference(tab.path, start, end), (t) => app.say(t)), separated: false },
+            { ...copyItem("Copy path", tab.path, (t) => app.say(t)), separated: false },
             ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path),
             lineHistoryItem((t) => app.open(t), tab.checkout, tab.path, start, end, isDirty(buffer)),
             { label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), tab.checkout, tab.path)) },

@@ -2,7 +2,7 @@
 import { Fragment } from "preact";
 import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
-import { keepToken, tokenIn } from "../net/socket.ts";
+import { useNewAddress } from "./newAddress.tsx";
 import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
 import { useAction } from "./action.ts";
 import { BreakpointDialog } from "../debug/BreakpointDialog.tsx";
@@ -12,12 +12,13 @@ import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
 import { useUnsaved } from "../files/held.ts";
-import { inDesktopWindow, lostText } from "../devices/model.ts";
+import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural, visible } from "./text.ts";
 import { BranchesDialog, NewFromTemplateDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog } from "./views.ts";
 import { EditsPreview } from "../editor/lsp/Preview.tsx";
+import { OwnerButton } from "./owner.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const action = useAction();
@@ -132,14 +133,13 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
       onCancel={close}
       actions={
         <>
-          <Button
+          <OwnerButton
             variant="primary"
             busyLabel={busy ? "Saving..." : undefined}
-            disabledReason={app.whyReadOnly}
             onClick={() => void save()}
           >
             Save
-          </Button>
+          </OwnerButton>
           <Button variant="danger" onClick={done}>
             Don't save
           </Button>
@@ -210,37 +210,28 @@ export function Disconnected() {
   const remote = useContext(RemoteContext);
   const dirty = useUnsaved().length;
   const [copied, setCopied] = useState<boolean>();
-  const [address, setAddress] = useState("");
-  const [addressError, setAddressError] = useState<string>();
+  const { connect, field } = useNewAddress(app);
   // A restarted host refuses the old token.
   const refused = useRef(false);
   if (conn.status === "unauthorized") refused.current = true;
   else if (conn.status === "connected") refused.current = false;
   // Stays up while a reconnect attempt is in flight.
   if (!everConnected || conn.status === "connected" || conn.status === "outdated") return null;
-  const connect = () => {
-    const token = tokenIn(address, location.origin);
-    if (!token) {
-      setAddressError(`Paste the full address, starting ${location.origin}/. If the address has changed, copy your unsaved text first.`);
-      return;
-    }
-    setAddressError(undefined);
-    keepToken(token);
-    app.transport.retryNow();
-  };
   return (
     <Dialog
       title={`Lost connection to ${app.machine}`}
       onCancel={() => {}}
       actions={
         <>
-          <Button
-            variant="primary"
-            busyLabel={conn.status === "connecting" ? "Retrying..." : undefined}
-            onClick={refused.current ? connect : () => app.transport.retryNow()}
-          >
-            {refused.current ? "Connect" : "Retry"}
-          </Button>
+          {(refused.current || retryHelps(remote?.trouble)) && (
+            <Button
+              variant="primary"
+              busyLabel={conn.status === "connecting" ? "Retrying..." : undefined}
+              onClick={refused.current ? connect : () => app.transport.retryNow()}
+            >
+              {refused.current ? "Connect" : "Retry"}
+            </Button>
+          )}
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
           {remote?.trouble === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
           {remote?.trouble === "refused" && (
@@ -254,8 +245,8 @@ export function Disconnected() {
     >
       {refused.current ? (
         <form onSubmit={(e) => (e.preventDefault(), connect())}>
-          <p>Flockdeck was restarted on that machine and this window's key no longer works. Paste the new address it printed.</p>
-          <Input label="New address" value={address} onInput={setAddress} error={addressError} />
+          <p>Flockdeck was restarted on that machine, so this window's access token no longer works. Paste the new address it printed, or run flockdeck there with no command to open a new window.</p>
+          {field}
         </form>
       ) : (
         <div>{lostText(app.machine, remote?.trouble, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
@@ -318,6 +309,11 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
           {toast.sessionId && (
             <Button small onClick={() => (onOpen ? (onOpen(toast.sessionId!), close()) : app.openSession(toast.sessionId!))}>
               Open
+            </Button>
+          )}
+          {toast.action && (
+            <Button small onClick={() => (toast.action!.run(), close())}>
+              {toast.action.label}
             </Button>
           )}
         </div>

@@ -7,10 +7,10 @@ import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { keptMessages, maxKeptMessage, recentByFirstLine, recentMessages, rememberMessage } from "../src/changes/messages.ts";
 import { memoryStorage } from "../src/app/storage.ts";
-import { commitBlocked } from "../src/changes/git.ts";
+import { commitBlocked, noChangesText } from "../src/changes/git.ts";
 import type { StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, window, isOff } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
 
 after(() => window.happyDOM.close());
@@ -37,6 +37,11 @@ test("Commit waits for a checked file and a message, except where the operation 
     ["a rebase", status({ operation: "rebase", changes: [change] }), { checked: 1, amending: false, message: "m" }, "Continue the rebase instead"],
   ];
   for (const [name, s, o, want] of cases) assert.equal(commitBlocked(s, o), want, name);
+});
+
+test("with no changes the list names the branch, or says only that on a detached HEAD", () => {
+  assert.equal(noChangesText("main"), "No changes in main");
+  assert.equal(noChangesText(""), "No changes");
 });
 
 test("a message used again moves to the top, and only the newest are kept, for each project", () => {
@@ -70,7 +75,7 @@ test("Amend fills in the last message, warns when it was pushed, and replaces th
   // With no file checked, an amend changes only the message.
   for (const c of view.root.querySelectorAll<HTMLInputElement>(".change input[type=checkbox]")) await settled(() => c.click());
   const amendButton = button(view.root, "Amend");
-  assert.ok(!amendButton.disabled);
+  assert.ok(!isOff(amendButton));
   await settled(() => amendButton.click());
   const call = x.host.calls.filter((c) => c.method === "vcs.commit").at(-1)!.params as { amend?: boolean; expectedHead?: string; paths: string[]; message: string };
   assert.deepEqual([call.amend, call.expectedHead, call.paths, call.message], [true, "1111111", [], "first\n\nwith a body"]);
@@ -123,7 +128,7 @@ test("Recent messages puts a message used before back in the box", { timeout: 20
   await x.app.refreshStatus();
   const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
   t.after(() => view.unmount());
-  assert.ok(button(view.root, "Recent messages").disabled, "nothing to offer yet");
+  assert.ok(isOff(button(view.root, "Recent messages")), "nothing to offer yet");
   await settled(() => x.app.store.set({ commitMessage: "Fix the parser\n\nIt dropped tabs." }));
   await settled(() => button(view.root, "Commit 1").click());
   await settled(() => button(view.root, "Recent messages").click());

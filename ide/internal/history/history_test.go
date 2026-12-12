@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -49,20 +51,16 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) reopen(t *testing.T) *Book {
 	t.Helper()
-	b, err := Open(Options{Store: f.store, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := Open(Options{Store: f.store, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	<-b.loaded // the tests read its fields
 	return b
 }
 
 // reopenWith opens the Book again with commits kept in file.
 func (f *fixture) reopenWith(t *testing.T, file CommitStore) *Book {
 	t.Helper()
-	b, err := Open(Options{Store: f.store, Source: f.src, Commits: file, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := Open(Options{Store: f.store, Source: f.src, Commits: file, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	<-b.loaded // the tests read its fields
 	return b
 }
 
@@ -195,7 +193,7 @@ func TestARestoreKeepsTheFileFirstSoItCanBeUndone(t *testing.T) {
 	f.save("a.go", "first", you)
 	first := f.File(dir, "a.go")[0].ID
 	f.src.Put(dir, "a.go", []byte("changed outside")) // not seen yet
-	if err := f.Restore(dir, "a.go", first); err != nil {
+	if err := f.Restore(dir, "a.go", first, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(f.src.Get(dir, "a.go")); got != "first" {
@@ -206,20 +204,20 @@ func TestARestoreKeepsTheFileFirstSoItCanBeUndone(t *testing.T) {
 		t.Fatalf("versions %+v", got)
 	}
 	// Undo: restore what was there before.
-	if err := f.Restore(dir, "a.go", got[1].ID); err != nil || string(f.src.Get(dir, "a.go")) != "changed outside" {
+	if err := f.Restore(dir, "a.go", got[1].ID, ""); err != nil || string(f.src.Get(dir, "a.go")) != "changed outside" {
 		t.Fatalf("undo gave %q, %v", f.src.Get(dir, "a.go"), err)
 	}
 	// A deleted file comes back.
 	f.src.Put(dir, "a.go", nil)
-	if err := f.Restore(dir, "a.go", first); err != nil || string(f.src.Get(dir, "a.go")) != "first" {
+	if err := f.Restore(dir, "a.go", first, ""); err != nil || string(f.src.Get(dir, "a.go")) != "first" {
 		t.Fatalf("deleted file: %q, %v", f.src.Get(dir, "a.go"), err)
 	}
 	// A file that cannot be kept first is not replaced.
 	f.src.Put(dir, "a.go", []byte{0, 1, 2})
-	if err := f.Restore(dir, "a.go", first); err != ErrNotKept || f.src.Get(dir, "a.go")[0] != 0 {
+	if err := f.Restore(dir, "a.go", first, ""); err != ErrNotKept || f.src.Get(dir, "a.go")[0] != 0 {
 		t.Errorf("binary file: %v", err)
 	}
-	if err := f.Restore(dir, "a.go", "999"); err != ErrNotFound {
+	if err := f.Restore(dir, "a.go", "999", ""); err != ErrNotFound {
 		t.Errorf("unknown version: %v", err)
 	}
 }
@@ -236,11 +234,8 @@ func TestARestoreThatCannotKeepTheFileLeavesItAlone(t *testing.T) {
 	f.save("a.go", "first", you)
 	first := f.File(dir, "a.go")[0].ID
 	f.src.Put(dir, "a.go", []byte("changed outside")) // not seen yet
-	b, err := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.Restore(dir, "a.go", first); err == nil {
+	b := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	if err := b.Restore(dir, "a.go", first, ""); err == nil {
 		t.Error("the restore went ahead without keeping the file")
 	}
 	if got := string(f.src.Get(dir, "a.go")); got != "changed outside" {
@@ -253,11 +248,8 @@ func TestARestoreThatCannotKeepTheFileLeavesItAlone(t *testing.T) {
 func TestAVersionThatCannotBeKeptIsLogged(t *testing.T) {
 	f := newFixture(t)
 	var logged bytes.Buffer
-	b, err := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim },
+	b := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim },
 		Log: log.New(&logged, "", 0)})
-	if err != nil {
-		t.Fatal(err)
-	}
 	f.src.Put(dir, "a.go", []byte("first"))
 	b.Record(dir, "a.go", you)
 	if got := logged.String(); !strings.Contains(got, "history: recording a version: disk full") {
@@ -387,6 +379,48 @@ func TestARepositoryGitCannotReadKeepsNothing(t *testing.T) {
 	}
 }
 
+// In a folder of repositories each repository says what it ignores, and a
+// file outside them all is kept.
+func TestEachRepositoryOfAFolderSaysWhatItIgnores(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	got := Checkouts{}.Ignored(root, []string{"api/out/build.log", "api/README.md", "libs/shared/out/build.log", "notes.md", "out/x"})
+	want := map[string]bool{"api/out/build.log": true, "libs/shared/out/build.log": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("Ignored = %v, want %v", got, want)
+	}
+}
+
+// A worktree of one of the repositories, made beside it in the folder as
+// New worktree makes one, ignores what its repository ignores. Its .git is a
+// file, and its files were asked of no repository, so its build output was
+// kept.
+func TestAWorktreeInAFolderOfRepositoriesSaysWhatItIgnores(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	topic := filepath.Join(root, "api-topic")
+	gittest.Run(t, filepath.Join(root, "api"), "worktree", "add", "-q", "-b", "topic", topic)
+	if err := os.MkdirAll(filepath.Join(topic, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(topic, "out", "build.log"), []byte("built\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := Checkouts{}.Ignored(root, []string{"api-topic/out/build.log", "api-topic/README.md", "api/out/build.log"})
+	want := map[string]bool{"api-topic/out/build.log": true, "api/out/build.log": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("Ignored = %v, want %v", got, want)
+	}
+}
+
+// In a folder of repositories a file's committed version, kept before git
+// first changes it, is read from its own repository's HEAD.
+func TestEachRepositoryOfAFolderGivesItsCommittedFiles(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	got := Checkouts{}.Committed(root, []string{"api/README.md", "libs/shared/README.md", "notes.md"})
+	if len(got) != 2 || string(got["api/README.md"]) != "# api\n" || string(got["libs/shared/README.md"]) != "# libs/shared\n" {
+		t.Errorf("Committed = %q", got)
+	}
+}
+
 func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -498,5 +532,144 @@ func TestAnEntryAfterAWriteCutShortIsKept(t *testing.T) {
 	}
 	if !slices.Equal(ids, []string{"1", "3"}) {
 		t.Errorf("listed %v, want [1 3]", ids)
+	}
+}
+
+// An undo restores only while the file is as it left it: a write history never
+// saw, such as one from a terminal, is not overwritten.
+func TestARestoreWhileAVersionLeavesALaterWriteAlone(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "before", you)
+	f.save("a.go", "replaced", you)
+	got := f.File(dir, "a.go")
+	before, replaced := got[1].ID, got[0].ID
+	f.src.Put(dir, "a.go", []byte("edited in a terminal")) // not seen
+	if err := f.Restore(dir, "a.go", before, replaced); err != ErrChanged {
+		t.Fatalf("restore over an unseen write: %v", err)
+	}
+	if got := string(f.src.Get(dir, "a.go")); got != "edited in a terminal" {
+		t.Fatalf("file holds %q", got)
+	}
+	f.src.Put(dir, "a.go", nil)
+	if err := f.Restore(dir, "a.go", before, replaced); err != ErrChanged {
+		t.Errorf("restore over a deleted file: %v", err)
+	}
+	f.src.Put(dir, "a.go", []byte("replaced"))
+	if err := f.Restore(dir, "a.go", before, replaced); err != nil || string(f.src.Get(dir, "a.go")) != "before" {
+		t.Fatalf("restore while unchanged: %q, %v", f.src.Get(dir, "a.go"), err)
+	}
+	if err := f.Restore(dir, "a.go", before, "999"); err != ErrNotFound {
+		t.Errorf("an unknown while version: %v", err)
+	}
+}
+
+// Keeping records the bytes it is given and names their version: the same
+// bytes again are the version already kept, and a file history does not keep
+// has none.
+func TestKeepingNamesTheVersionOfTheBytesGiven(t *testing.T) {
+	f := newFixture(t)
+	keep := f.Keeping(dir, []string{"a.go", "bin.dat"})
+	before := keep("a.go", []byte("before"), nobody)
+	if again := keep("a.go", []byte("before"), you); again != before || before == "" {
+		t.Errorf("the same bytes were kept as %q, then %q", before, again)
+	}
+	after := keep("a.go", []byte("after"), you)
+	if _, data, err := f.Content(dir, "a.go", after); err != nil || string(data) != "after" || after == before {
+		t.Errorf("version %q holds %q, %v", after, data, err)
+	}
+	if id := keep("b.go", []byte("not asked for"), you); id != "" {
+		t.Errorf("a file not named was kept as %q", id)
+	}
+	if id := keep("bin.dat", []byte{0, 1, 2}, you); id != "" {
+		t.Errorf("a binary file was kept as %q", id)
+	}
+}
+
+// slowRead is a store whose log takes until read is closed to read, or fails
+// to read when broken is set.
+type slowRead struct {
+	*DiskStore
+	read   chan struct{}
+	broken bool
+}
+
+func (s slowRead) Entries() ([]Entry, error) {
+	<-s.read
+	if s.broken {
+		return nil, errors.New("access denied")
+	}
+	return s.DiskStore.Entries()
+}
+
+// A long history is read after Open returns, so that the host can answer while
+// it reads, and a version recorded meanwhile waits for it rather than being
+// numbered over one already kept.
+func TestOpenReturnsBeforeTheHistoryIsRead(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	slow := slowRead{DiskStore: f.store, read: make(chan struct{})}
+	b := Open(Options{Store: slow, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	recorded := make(chan struct{})
+	go func() {
+		f.src.Put(dir, "a.go", []byte("second"))
+		b.Record(dir, "a.go", you)
+		close(recorded)
+	}()
+	select {
+	case <-recorded:
+		t.Fatal("a version was recorded before the history was read")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(slow.read)
+	<-recorded
+	got := b.File(dir, "a.go")
+	if len(got) != 2 || got[0].ID == got[1].ID {
+		t.Errorf("versions %+v, want the first and the second with their own ids", got)
+	}
+}
+
+// A history that cannot be read leaves the host running, keeping nothing, and
+// does not write over what the store holds.
+func TestAHistoryThatCannotBeReadKeepsNothing(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	var logged bytes.Buffer
+	slow := slowRead{DiskStore: f.store, read: make(chan struct{}), broken: true}
+	close(slow.read)
+	b := Open(Options{Store: slow, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }, Log: log.New(&logged, "", 0)})
+	f.src.Put(dir, "a.go", []byte("second"))
+	b.Record(dir, "a.go", you)
+	if got := b.File(dir, "a.go"); len(got) != 0 {
+		t.Errorf("listed %+v while history is off", got)
+	}
+	if !strings.Contains(logged.String(), "access denied") {
+		t.Errorf("logged %q", logged.String())
+	}
+	f.Book = f.reopen(t)
+	if got := texts(t, f, "a.go"); !slices.Equal(got, []string{"first"}) {
+		t.Errorf("the store holds %q, want it as it was", got)
+	}
+}
+
+// A replace's Keep waits for the history to be read too, so the versions it
+// names are not numbered over ones already kept.
+func TestKeepWaitsForTheHistoryToBeRead(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	slow := slowRead{DiskStore: f.store, read: make(chan struct{})}
+	b := Open(Options{Store: slow, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	keep := b.Keeping(dir, []string{"a.go"})
+	kept := make(chan string, 1)
+	go func() { kept <- keep("a.go", []byte("replaced"), you) }()
+	select {
+	case id := <-kept:
+		t.Fatalf("version %q was kept before the history was read", id)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(slow.read)
+	id := <-kept
+	got := b.File(dir, "a.go")
+	if len(got) != 2 || got[0].ID != id || got[1].ID == id {
+		t.Errorf("kept %q, versions %+v", id, got)
 	}
 }

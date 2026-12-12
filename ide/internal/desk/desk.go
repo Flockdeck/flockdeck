@@ -137,10 +137,16 @@ func Open(ctx context.Context, dir string, start func() error) (string, error) {
 				return "", ErrUnproven
 			}
 			return "", errors.New("the Flockdeck host did not start; run \"flockdeck serve\" in a terminal to see why")
-		case <-time.After(100 * time.Millisecond):
+		case <-time.After(probeEvery):
 		}
 	}
 }
+
+// probeEvery is how often Open looks for the host it started. A look finds
+// host.json missing, or a refused connection to a dead host's port, in a few
+// milliseconds, and a host is up some 25 ms after it starts, so looking every
+// 100 ms kept the window waiting 75 ms longer than it needed to.
+const probeEvery = 10 * time.Millisecond
 
 // Serve starts the host so that it stays when this process ends.
 func Serve(program string) error { return Start(program, "serve") }

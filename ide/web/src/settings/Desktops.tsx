@@ -7,6 +7,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { refocusWhenGone } from "../controls/opener.ts";
 import { sentence } from "../app/text.ts";
+import { QRCode } from "../devices/QRCode.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
 import { desktopState, joinCode, joinCommand } from "./model.ts";
@@ -21,7 +22,7 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
   const make = () => void making.run(async () => setCode(await app.transport.call("remote.joinCode", {})));
   return (
     <>
-      <Row label="Join code for another computer" help="Puts another computer on this account.">
+      <Row label="Join code for another desktop" help="Puts another desktop on this account.">
         <Button small disabledReason={reason} disabled={app.readOnly} busyLabel={making.busy ? "Making..." : undefined} onClick={make}>
           Create code
         </Button>
@@ -32,8 +33,14 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
           <p>
             Join code <code>{code.code}</code>, which works once. Expires at {new Date(code.expiresAt).toLocaleTimeString()}.
           </p>
-          <p>On the other computer, run:</p>
+          <p>On the other desktop, run:</p>
           <code class="join-command">{joinCommand(code.code)}</code>
+          {!!code.qr?.length && (
+            <div class="settings-qr">
+              <QRCode rows={code.qr} label="QR code of the join code" />
+              <p class="muted">To carry the code to the other desktop, scan it with your phone.</p>
+            </div>
+          )}
         </div>
       )}
     </>
@@ -87,12 +94,12 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
           {list.map((d) => (
             <li key={d.id} data-desktop={d.id}>
               <span class="grow">
-                <b>{d.name}</b> <span class="muted">{d.self ? (state.local ? "This computer" : "You are connected to this one") : desktopState(d)}</span>
+                <b>{d.name}</b> <span class="muted">{d.self ? (state.local ? "This desktop" : "You are connected to this one") : desktopState(d)}</span>
               </span>
               <Button
                 small
                 label={`Remove ${d.name}`}
-                disabledReason={d.self || state.local ? undefined : "Remove other desktops from a computer on the account"}
+                disabledReason={d.self || state.local ? undefined : "Remove other desktops from a desktop on the account"}
                 disabled={app.readOnly || busy}
                 onClick={() => setAsking(d)}
               >

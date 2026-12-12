@@ -25,6 +25,9 @@ type release struct {
 	// Systems are the files the download section offers, with their names,
 	// sums and addresses filled in.
 	Systems []ideSystem
+	// Notes are the notes of this release and every one before it, newest
+	// first, for the Releases page and its feed (see notes.go).
+	Notes []published
 }
 
 // Candidate says the release is a release candidate, such as v1.0.0-rc.1.

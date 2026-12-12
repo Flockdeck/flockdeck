@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -842,5 +843,84 @@ func TestFolderFollowsLinksOnlyInside(t *testing.T) {
 	}
 	if got, err := Folder(dir, "in"); err != nil || !strings.HasSuffix(filepath.ToSlash(got), "/app") {
 		t.Errorf("a link inside: %q %v", got, err)
+	}
+}
+
+// pollHeld starts a poll that waits, when it asks whether folder leads into
+// the state directory, until the returned func is called, which then waits
+// for the poll to end. Every poll asks, as recheck is 0.
+func pollHeld(t *testing.T, w *Watcher, folder string) (finish func()) {
+	t.Helper()
+	w.recheck = 0
+	reading, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	isProtected = func(p string) bool {
+		if filepath.Base(p) == folder {
+			once.Do(func() { close(reading); <-release })
+		}
+		return Protected(p)
+	}
+	polled := make(chan struct{})
+	var released sync.Once
+	finish = func() {
+		released.Do(func() { close(release) })
+		<-polled
+		isProtected = Protected
+	}
+	t.Cleanup(finish)
+	go func() { w.Poll(); close(polled) }()
+	<-reading
+	return finish
+}
+
+// A poll reads folders without the watcher's lock, so a listing, which adds
+// its folder, does not wait for it: a poll of 400 folders took 112 ms. A
+// folder added meanwhile is kept, and the poll's own result is applied.
+func TestAListingDoesNotWaitForAPoll(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "slow/a.txt", "a")
+	put(t, dir, "quick/b.txt", "b")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Seen(c, "slow")
+	put(t, dir, "slow/new.txt", "n")
+	finish := pollHeld(t, w, "slow")
+
+	seen := make(chan struct{})
+	go func() { w.Seen(c, "quick"); close(seen) }()
+	select {
+	case <-seen:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the listing waited for the poll")
+	}
+	finish()
+	if want := []string{"slow/new.txt"}; !slices.Equal(got, want) {
+		t.Errorf("the poll reported %v, want %v", got, want)
+	}
+	put(t, dir, "quick/c.txt", "c")
+	got = nil
+	w.Poll()
+	if want := []string{"quick/c.txt"}; !slices.Equal(got, want) {
+		t.Errorf("the folder added meanwhile reported %v, want %v", got, want)
+	}
+}
+
+// A project closed while a poll reads its folders is not reported on.
+func TestAPollDoesNotReportAProjectClosedMeanwhile(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "slow/a.txt", "a")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Seen(c, "slow")
+	put(t, dir, "slow/new.txt", "n")
+	finish := pollHeld(t, w, "slow")
+	w.Forget("p")
+	finish()
+	if len(got) != 0 {
+		t.Errorf("reported %v", got)
 	}
 }

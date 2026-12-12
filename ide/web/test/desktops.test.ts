@@ -10,7 +10,8 @@ import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Remote } from "../src/settings/Remote.tsx";
-import { button, mount, settled, window } from "./dom.ts";
+import { qrPath } from "../src/devices/QRCode.tsx";
+import { button, mount, settled, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -31,14 +32,14 @@ test("the account shows what 1.0 has: no sign-on, pairing by email, browsers or 
   for (const gone of ["Single sign-on", "Pair by email", "browser", "Manage account", "Sign in", "Send invite", "Invite by email"]) {
     assert.ok(!text().includes(gone), `still shows ${gone}`);
   }
-  assert.ok(text().includes("2 computers"), text());
+  assert.ok(text().includes("2 desktops"), text());
   assert.equal(root.querySelectorAll("a[target=_blank]").length, 0);
 });
 
 test("a desktop is removed after a yes, and only it, and the focus goes on to the next row", async (t) => {
   const { host, root, text } = await open(t);
   assert.ok(text().includes("build-01"), text());
-  assert.ok(text().includes("This computer"), text());
+  assert.ok(text().includes("This desktop"), text());
   const row = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("lab-02"))!;
   // Each row's Remove says which desktop it removes.
   assert.ok(button(row as HTMLElement, "Remove").getAttribute("aria-label") === "Remove lab-02");
@@ -74,6 +75,23 @@ test("a join code comes with the command that uses it", async (t) => {
   assert.equal(called(host, "remote.joinCode").length, 1);
   assert.ok(text().includes("FLOCKDECK_REMOTE_JOIN=ABCD-EFGH flockdeck remote enable"), text());
   assert.ok(text().includes("Expires at"), text());
+  // A desktop cannot scan, so the code is there for a phone to carry, and says so.
+  const qr = root.querySelector('svg[aria-label="QR code of the join code"]')!;
+  assert.equal(qr.querySelector("path")!.getAttribute("d"), qrPath(host.qrOf("ABCD-EFGH")));
+  assert.ok(text().includes("To carry the code to the other desktop, scan it with your phone."), text());
+});
+
+test("while remote access is on, the remote page's address is a QR code to scan, with the address beside it", async (t) => {
+  const { host, root, text } = await open(t);
+  const qr = () => root.querySelector('svg[aria-label="QR code of the remote page"]');
+  assert.equal(qr()!.querySelector("path")!.getAttribute("d"), qrPath(host.qrOf("https://app.flockdeck.ai")));
+  assert.ok(text().includes("Scan to open on your phone"), text());
+  assert.ok(text().includes("Or open https://app.flockdeck.ai there."), text());
+  // Off, there is nothing for a phone to reach.
+  await settled(() => root.querySelector<HTMLElement>('[role="switch"], input[type="checkbox"]')!.click());
+  await settled(() => button(document.body, "Turn off").click());
+  for (let i = 0; i < 20 && qr(); i++) await settled();
+  assert.equal(qr(), null);
 });
 
 test("the account is read again when the window gets the focus back", async (t) => {
@@ -91,9 +109,9 @@ test("the account is deleted only once delete is typed, and the page says what g
   const { root, text } = await open(t, host);
   button(root, "Delete account").focus();
   await settled(() => button(root, "Delete account").click());
-  assert.ok(text().includes("The relay account for j***@example.com is deleted, with its 2 computers"), text());
+  assert.ok(text().includes("The relay account for j***@example.com is deleted, with its 2 desktops"), text());
   assert.ok(text().includes("Paired devices are kept."), text());
-  assert.ok(button(dialog(), "Delete account").disabled);
+  assert.ok(isOff(button(dialog(), "Delete account")));
   const field = dialog().querySelector("input")!;
   field.value = "delete";
   await settled(() => field.dispatchEvent(new Event("input", { bubbles: true })));
@@ -109,7 +127,7 @@ test("the account is deleted only once delete is typed, and the page says what g
 test("a subscribed account cannot be deleted until the subscription is cancelled", async (t) => {
   const { host, root, text } = await open(t);
   const b = button(root, "Delete account");
-  assert.ok(b.disabled && b.title === "Cancel the subscription from Billing first", b.title);
+  assert.ok(isOff(b) && b.title === "Cancel the subscription from Billing first", b.title);
   assert.ok(text().includes("Deleting the account does not cancel the subscription."), text());
   assert.equal(called(host, "remote.deleteAccount").length, 0);
 });
@@ -119,6 +137,6 @@ test("a device cannot delete the account, and the button says where to", async (
   host.remote = { ...host.remote, local: false, account: { ...host.remote.account!, subscribed: false } };
   const { root } = await open(t, host);
   const b = button(root, "Delete account");
-  assert.ok(b.disabled && b.title === "Delete the account from a computer on the account", b.title);
+  assert.ok(isOff(b) && b.title === "Delete the account from a desktop on the account", b.title);
   assert.equal(called(host, "remote.deleteAccount").length, 0);
 });

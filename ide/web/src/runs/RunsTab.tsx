@@ -9,6 +9,8 @@ import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
 import { loadScriptOffers, type ScriptOffer } from "./scripts.ts";
+import { OwnerButton } from "../app/owner.tsx";
+import { severalRepos } from "../repos/repos.ts";
 
 const blank: RunConfig = { id: "", name: "", command: "" };
 
@@ -63,7 +65,6 @@ export function RunsTab() {
   const { runs, runsUnreadable, lastRun, projectId } = useAppPick("runs", "runsUnreadable", "lastRun", "projectId", "conn");
   const keys = useKeys();
   const [editing, setEditing] = useState<RunConfig>();
-  const why = app.whyReadOnly;
   if (!projectId) return <Placeholder>Open a project to run its commands.</Placeholder>;
   return (
     <div class="page">
@@ -107,21 +108,21 @@ export function RunsTab() {
                 </td>
                 <td>{r.folder || "top"}</td>
                 <td class="table-actions">
-                  <Button small label={`Run ${r.name}`} disabledReason={why} onClick={() => void app.runs.start(r)}>
+                  <OwnerButton small label={`Run ${r.name}`} onClick={() => void app.runs.start(r)}>
                     Run
-                  </Button>
-                  <Button small label={`Run ${r.name} in the test runner`} disabledReason={why ?? whyNoTests(r)} onClick={() => void app.tests.start(r)}>
+                  </OwnerButton>
+                  <OwnerButton small label={`Run ${r.name} in the test runner`} disabledReason={whyNoTests(r)} onClick={() => void app.tests.start(r)}>
                     Test
-                  </Button>
-                  <Button small label={`Run ${r.name} with coverage`} disabledReason={why ?? whyNoCoverage(r)} onClick={() => void app.tests.start(r, undefined, true)}>
+                  </OwnerButton>
+                  <OwnerButton small label={`Run ${r.name} with coverage`} disabledReason={whyNoCoverage(r)} onClick={() => void app.tests.start(r, undefined, true)}>
                     Coverage
-                  </Button>
-                  <Button small label={`Debug ${r.name}`} disabledReason={why ?? whyNoDebug(r)} onClick={() => void app.debug.start(r)}>
+                  </OwnerButton>
+                  <OwnerButton small label={`Debug ${r.name}`} disabledReason={whyNoDebug(r)} onClick={() => void app.debug.start(r)}>
                     Debug
-                  </Button>
-                  <Button small label={`Edit ${r.name}`} disabledReason={why} onClick={() => setEditing(r)}>
+                  </OwnerButton>
+                  <OwnerButton small label={`Edit ${r.name}`} onClick={() => setEditing(r)}>
                     Edit
-                  </Button>
+                  </OwnerButton>
                 </td>
               </tr>
             ))}
@@ -129,9 +130,9 @@ export function RunsTab() {
         </table>
       )}
       <div class="actions">
-        <Button disabledReason={why} onClick={() => setEditing(blank)}>
+        <OwnerButton onClick={() => setEditing(blank)}>
           New run configuration
-        </Button>
+        </OwnerButton>
       </div>
       <ScriptOffers />
       {editing && <RunDialog run={editing} done={() => setEditing(undefined)} />}
@@ -146,12 +147,14 @@ export function RunsTab() {
  */
 function ScriptOffers() {
   const app = useApp();
-  const { runs, projectId, checkout } = useAppPick("runs", "projectId", "checkout");
-  const offers = useLoad(() => loadScriptOffers(app.transport, { projectId: projectId!, checkout }, runs), [projectId, checkout, runs], { skip: !projectId });
+  const { runs, projectId, checkout, repos } = useAppPick("runs", "projectId", "checkout", "repos");
+  // A folder of repositories offers the scripts of each one's package.json.
+  const folders = !checkout && severalRepos(repos) ? repos.map((r) => r.path) : [""];
+  const offers = useLoad(() => loadScriptOffers(app.transport, { projectId: projectId!, checkout }, runs, folders), [projectId, checkout, runs, folders.join("\n")], { skip: !projectId });
   const [said, setSaid] = useState("");
   const add = (o: ScriptOffer) =>
     void app.attempt(async () => {
-      await app.runs.save({ id: "", name: o.name, command: o.command });
+      await app.runs.save({ id: "", name: o.name, command: o.command, ...(o.folder ? { folder: o.folder } : {}) });
       setSaid(`Added ${o.name}.`);
     });
   const list = offers.value ?? [];
@@ -174,8 +177,8 @@ function ScriptOffers() {
             </thead>
             <tbody>
               {list.map((o) => (
-                <tr key={o.script}>
-                  <td>{visible(o.script)}</td>
+                <tr key={o.folder + "\n" + o.script}>
+                  <td>{visible(o.name)}</td>
                   <td>
                     <code>{visible(o.body)}</code>
                     {o.around.map((a) => (
@@ -188,9 +191,9 @@ function ScriptOffers() {
                     <code>{visible(o.command)}</code>
                   </td>
                   <td class="table-actions">
-                    <Button small label={`Add ${visible(o.script)}`} disabledReason={app.whyReadOnly} onClick={() => add(o)}>
+                    <OwnerButton small label={`Add ${visible(o.name)}`} onClick={() => add(o)}>
                       Add
-                    </Button>
+                    </OwnerButton>
                   </td>
                 </tr>
               ))}

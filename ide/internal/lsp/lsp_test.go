@@ -575,6 +575,10 @@ func TestCompletionIsLabelsAndTheTextEachWrites(t *testing.T) {
 	if strings.Join(lines, " ") != want || got.Items[0].Detail != "func(a ...any)" {
 		t.Fatalf("items %v, want %s", lines, want)
 	}
+	// Documentation as markdown or a plain string, and none where the server sends none.
+	if got.Items[0].Doc != "Println formats using the default formats." || got.Items[1].Doc != "Printf formats according to a format specifier." || got.Items[2].Doc != "" {
+		t.Errorf("docs %q %q %q", got.Items[0].Doc, got.Items[1].Doc, got.Items[2].Doc)
+	}
 }
 
 func TestFormatIsEditsForTheClient(t *testing.T) {
@@ -872,7 +876,7 @@ func TestRuffFormatsPython(t *testing.T) {
 // checkout.
 func TestRuffIsToldToFormatOnlyAndFoundOutsideTheCheckout(t *testing.T) {
 	s := &server{lang: ruff, dir: t.TempDir()}
-	b, _ := json.Marshal(initParams(s, "ruff"))
+	b, _ := json.Marshal(initParams(s, "ruff", workspaceFolders(s.dir)))
 	if want := `"initializationOptions":{"settings":{"format":{"backend":"internal"},"lint":{"enable":false}}}`; !strings.Contains(string(b), want) {
 		t.Errorf("init %s, want %s", b, want)
 	}
@@ -1131,4 +1135,46 @@ func TestAMoveAsksForTheImportEditsAndIsToldAfter(t *testing.T) {
 	until(t, "the server to hear of the move", func() bool {
 		return strings.Contains(r.hover("main.go"), "main.go>"+toURI(filepath.Join(r.dir, "lib", "main.go")))
 	})
+}
+
+// In a project folder of repositories, a repository cloned into it or taken
+// away while the server runs is added to or removed from its workspace
+// folders, as the folder is looked at again. They were sent only when it
+// started, so a new repository's files were in no folder of the server's
+// until it was started again. A server that takes no change is told none.
+func TestRepositoriesComingAndGoingChangeTheWorkspaceFolders(t *testing.T) {
+	repo := func(r *rig, name string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(r.dir, name, ".git"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	folders := func(r *rig) string {
+		got := r.hover("main.go")
+		return got[strings.LastIndex(got, "folders=")+len("folders="):]
+	}
+	r := newRig(t, Options{Tick: 10 * time.Millisecond, ScanEvery: 10 * time.Millisecond})
+	repo(r, "api")
+	r.sync("main.go", "x")
+	if got := folders(r); got != "api" {
+		t.Fatalf("folders at the start %q, want api", got)
+	}
+	repo(r, "web")
+	until(t, "web added", func() bool { return folders(r) == "api,web" })
+	if err := os.RemoveAll(filepath.Join(r.dir, "api")); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "api removed", func() bool { return folders(r) == "web" })
+
+	plain := newRig(t, Options{Tick: 10 * time.Millisecond, ScanEvery: 10 * time.Millisecond,
+		Program: func(string, string) (string, []string, bool) { return fake(), []string{"-plain"}, true }})
+	repo(plain, "api")
+	plain.sync("main.go", "x")
+	folders(plain)
+	repo(plain, "web")
+	before := plain.scanned()
+	until(t, "a look at the disk", func() bool { return plain.scanned().After(before) })
+	if got := folders(plain); got != "api" {
+		t.Errorf("a server that takes no change has folders %q", got)
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,7 +48,57 @@ func (Checkouts) Exists(dir, rel string) bool {
 // repository ignores nothing; in a repository git cannot answer for, every
 // path counts as ignored, so nothing is kept that git would have hidden. The
 // paths go in batches that keep each command line well under Windows' limit.
+//
+// In a project folder that holds repositories rather than being one, each
+// checkout in it is asked about its own paths.
 func (Checkouts) Ignored(dir string, rels []string) map[string]bool {
+	return byCheckout(dir, rels, ignoredIn)
+}
+
+// byCheckout is read's answer for rels of dir: read in dir when it is in a
+// repository, and otherwise in each checkout of the folder dir that holds
+// some of rels, a repository or a worktree made beside one, with what each
+// answers named by its path in the folder. Paths in no checkout get none.
+func byCheckout[V any](dir string, rels []string, read func(dir string, rels []string) map[string]V) map[string]V {
+	if gitx.IsRepo(dir) {
+		return read(dir, rels)
+	}
+	out := map[string]V{}
+	for _, part := range files.SplitByCheckout(dir, rels) {
+		if part.Repo == "" {
+			continue
+		}
+		for r, v := range read(filepath.Join(dir, filepath.FromSlash(part.Repo)), part.Rels) {
+			out[part.Repo+"/"+r] = v
+		}
+	}
+	return out
+}
+
+// folderRepos is nil when dir is in a repository, and otherwise the paths of
+// the repositories of the project folder dir, or git's error when it holds
+// none. Whether dir is in one comes from the prefix kept for it, so that a
+// sweep of a repository asks git nothing more than before.
+func folderRepos(dir string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := prefixOf(ctx, dir)
+	if err == nil {
+		return nil, nil
+	}
+	var paths []string
+	for _, r := range files.Repos(dir) {
+		if r.Path != "" {
+			paths = append(paths, r.Path)
+		}
+	}
+	if len(paths) == 0 {
+		return nil, err
+	}
+	return paths, nil
+}
+
+func ignoredIn(dir string, rels []string) map[string]bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	ignored := map[string]bool{}
@@ -104,7 +155,32 @@ const maxStatus = 8 << 20
 // the folder or the index, and stamps each that is there with its size and
 // modification time. git names them from the top of the repository, which
 // may be above dir.
+//
+// In a project folder that holds repositories, each is asked, and its files
+// are named by their paths in the folder. One git cannot read now is left to
+// the next sweep, rather than holding up the others.
 func (Checkouts) Modified(dir string) (map[string]string, error) {
+	repos, err := folderRepos(dir)
+	if err != nil {
+		return nil, err
+	}
+	if repos == nil {
+		return modifiedIn(dir)
+	}
+	changed := map[string]string{}
+	for _, repo := range repos {
+		in, err := modifiedIn(filepath.Join(dir, filepath.FromSlash(repo)))
+		if err != nil {
+			continue
+		}
+		for rel, stamp := range in {
+			changed[repo+"/"+rel] = stamp
+		}
+	}
+	return changed, nil
+}
+
+func modifiedIn(dir string) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// Comparing the folder with the index runs the clean filter the
@@ -141,9 +217,13 @@ func (Checkouts) Modified(dir string) (map[string]string, error) {
 }
 
 // Committed reads rels, relative to dir, from HEAD: one ls-tree for their
-// blobs and sizes, then
-// one cat-file for each blob of at most MaxSize bytes.
+// blobs and sizes, then one cat-file for each blob of at most MaxSize bytes.
+// In a project folder that holds repositories, each checkout reads its own.
 func (Checkouts) Committed(dir string, rels []string) map[string][]byte {
+	return byCheckout(dir, rels, committedIn)
+}
+
+func committedIn(dir string, rels []string) map[string][]byte {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	out := map[string][]byte{}
@@ -195,7 +275,29 @@ const maxMoves = 200
 
 // Moves reads HEAD's reflog in dir, newest first, as far back as since. No
 // signature is checked, which would run the gpg.program the repository names.
+// In a project folder that holds repositories, each one's HEAD is read, and
+// their moves are put together, newest first.
 func (Checkouts) Moves(dir string, since time.Time) ([]RefMove, error) {
+	repos, err := folderRepos(dir)
+	if err != nil {
+		return nil, err
+	}
+	if repos == nil {
+		return movesIn(dir, since)
+	}
+	var moves []RefMove
+	for _, repo := range repos {
+		in, err := movesIn(filepath.Join(dir, filepath.FromSlash(repo)), since)
+		if err != nil {
+			continue // read again at the next sweep
+		}
+		moves = append(moves, in...)
+	}
+	slices.SortStableFunc(moves, func(a, b RefMove) int { return b.Moved.Compare(a.Moved) })
+	return moves, nil
+}
+
+func movesIn(dir string, since time.Time) ([]RefMove, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	out, err := gitx.ReadOnly(ctx, dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%H%x09%gd%x09%ct", "-n", strconv.Itoa(maxMoves), "HEAD", "--")

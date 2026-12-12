@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,8 +28,12 @@ type historyCall struct {
 type fakeHistory struct {
 	mu      sync.Mutex
 	records []historyCall
-	changed []string
-	read    chan struct{}
+	// kept holds each version Keeping recorded, version n at n-1.
+	kept []string
+	// meanwhile, if set, runs after each version Keeping records.
+	meanwhile func(rel string)
+	changed   []string
+	read      chan struct{}
 }
 
 func (h *fakeHistory) Record(_, rel string, by proto.HistoryAuthor) {
@@ -43,6 +48,23 @@ func (h *fakeHistory) Record(_, rel string, by proto.HistoryAuthor) {
 func (h *fakeHistory) RecordAll(dir string, rels []string, by proto.HistoryAuthor) {
 	for _, rel := range rels {
 		h.Record(dir, rel, by)
+	}
+}
+
+// Keeping records what it is given, numbering the versions as it goes. A
+// write made meanwhile, which meanwhile does, takes a number too.
+func (h *fakeHistory) Keeping(string, []string) func(string, []byte, proto.HistoryAuthor) string {
+	return func(rel string, data []byte, by proto.HistoryAuthor) string {
+		h.mu.Lock()
+		h.records = append(h.records, historyCall{rel, by})
+		h.kept = append(h.kept, string(data))
+		id := strconv.Itoa(len(h.kept))
+		then := h.meanwhile
+		h.mu.Unlock()
+		if then != nil {
+			then(rel)
+		}
+		return id
 	}
 }
 

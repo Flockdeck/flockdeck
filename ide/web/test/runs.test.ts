@@ -25,7 +25,7 @@ test("a configuration runs in a new shell of the dock, and running it again repl
   await app.runs.start(run!);
   const first = app.state.dockActive!;
   assert.deepEqual(app.state.dockTerms.map((x) => x.title), ["Tests"]);
-  assert.ok(app.state.dockOpen);
+  assert.ok(app.paneShown("terminal"));
   assert.deepEqual(app.state.lastRun, { projectId: p.id, id: run!.id, command: "go test ./...", termId: first });
 
   // The key is the dock's, so it works with the shell focused.
@@ -95,7 +95,7 @@ test("a watching device sees the names, and neither the commands nor a way to ru
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
   assert.doesNotMatch(view.root.textContent!, /secret/);
-  assert.ok(button(view.root, "Run").disabled);
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Run"), "a watching device is offered Run");
 });
 
 test("configurations the host could not read are said once, with where the file is kept", async (t) => {
