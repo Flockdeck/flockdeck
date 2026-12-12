@@ -212,7 +212,7 @@ func openUpload(checkout, r string) (*os.File, error) {
 	}
 	if err == nil {
 		var n uint64
-		if n, err = links(f); err == nil && n != 1 {
+		if n, err = files.Links(f); err == nil && n != 1 {
 			err = errNotUpload
 		}
 	}

@@ -378,6 +378,16 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 	if err != nil {
 		return err
 	}
+	for _, c := range changes {
+		for _, p := range []string{c.Path, c.From} {
+			if p == "" {
+				continue
+			}
+			if err := plainTarget(dir, strings.TrimSuffix(p, "/")); err != nil {
+				return err
+			}
+		}
+	}
 	inHead := func(path string) bool {
 		if st.Head == "" {
 			return false

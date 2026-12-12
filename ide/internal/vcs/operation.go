@@ -355,8 +355,37 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 	if err != nil {
 		return err
 	}
+	if mode == proto.ResetHard {
+		if err := resetTargets(ctx, dir, id); err != nil {
+			return err
+		}
+	}
 	// A full id, then "--" so that it is never read as a path.
 	return gitFailed(gitx.WriteIndex(dir, "", "reset", "--quiet", "--"+string(mode), id, "--"))
+}
+
+// resetTargets checks with plainTarget each file a hard reset to the commit
+// id writes or deletes: those the working tree has other than the commit has,
+// in the whole repository, as the reset changes them all.
+func resetTargets(ctx context.Context, dir, id string) error {
+	prefix, err := repo(ctx, dir)
+	if err != nil {
+		return err
+	}
+	out, err := gitx.ReadOnly(ctx, dir, "diff-index", "--name-only", "--no-renames", "-z", id, "--")
+	if err != nil {
+		return gitFailed(err)
+	}
+	top := topOf(dir, prefix)
+	for p := range strings.SplitSeq(out, "\x00") {
+		if p == "" {
+			continue
+		}
+		if err := plainTarget(top, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // resetTarget is the full id of commit, refused unless HEAD is still

@@ -282,3 +282,53 @@ func TestAListingResolvesOnlyTheCheckout(t *testing.T) {
 		t.Errorf("resolved %d whole paths", calls)
 	}
 }
+
+// A hard link in a checkout to a file of the state directory is a plain file
+// there, under a name no path check refuses; what it holds is still refused.
+func TestAHardLinkToAStateFileIsNotRead(t *testing.T) {
+	state := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(state, "identity"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"keys.json": "needle keys", "identity/seed": "needle seed"} {
+		if err := os.WriteFile(filepath.Join(state, filepath.FromSlash(name)), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	for _, l := range [][2]string{{"keys.json", "k.txt"}, {"identity/seed", "s.txt"}} {
+		if err := os.Link(filepath.Join(state, filepath.FromSlash(l[0])), filepath.Join(dir, l[1])); err != nil {
+			t.Skip(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plain.txt"), []byte("needle plain"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	Protect(state)
+	defer Protect(filepath.Join(dir, "nothing"))
+
+	for _, p := range []string{"k.txt", "s.txt"} {
+		if data, _, err := Read(dir, p); err == nil {
+			t.Errorf("read %s: %s", p, data)
+		}
+		if err := Copy(dir, p, p+".copy"); err == nil {
+			t.Errorf("copied %s", p)
+		}
+		if !LinksToState(filepath.Join(dir, p)) {
+			t.Errorf("%s is not seen as a state file", p)
+		}
+	}
+	if data, _, err := Read(dir, "plain.txt"); err != nil || string(data) != "needle plain" {
+		t.Errorf("plain file: %q %v", data, err)
+	}
+	if LinksToState(filepath.Join(dir, "plain.txt")) {
+		t.Error("a plain file is seen as a state file")
+	}
+	var out bytes.Buffer
+	if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); strings.Contains(got, "keys") || strings.Contains(got, "seed") || !strings.Contains(got, "plain") {
+		t.Errorf("search found %s", got)
+	}
+}

@@ -395,7 +395,7 @@ func readText(root *os.Root, p string) ([]byte, bool) {
 		return nil, false
 	}
 	defer f.Close()
-	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize || isStateFile(f) {
 		return nil, false
 	}
 	data, err := io.ReadAll(io.LimitReader(f, proto.MaxFileSize+1))

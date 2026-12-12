@@ -183,6 +183,9 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 		if err := writesFiles(ctx, dir); err != nil {
 			return err
 		}
+		if err := plainTarget(dir, path); err != nil {
+			return err
+		}
 		if err := gitx.WriteIndex(dir, "", "checkout", "--"+take, "--", literal(path)); err != nil {
 			return gitFailed(err)
 		}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -283,6 +284,15 @@ func visible(dir, path string) error {
 	}
 	if files.Shielded(dir)(path) {
 		return coded(proto.CodeNotFound, "not a path inside the checkout: "+path)
+	}
+	return notStateFile(dir, path)
+}
+
+// notStateFile refuses the file at path when it is one of Flockdeck's own
+// files under a second name: a hard link, which no check of paths sees.
+func notStateFile(dir, path string) error {
+	if files.LinksToState(filepath.Join(dir, filepath.FromSlash(path))) {
+		return coded(proto.CodeForbidden, path+" is one of Flockdeck's own files, so it cannot be shown here")
 	}
 	return nil
 }
