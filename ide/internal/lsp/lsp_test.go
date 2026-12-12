@@ -19,6 +19,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -1176,5 +1177,29 @@ func TestRepositoriesComingAndGoingChangeTheWorkspaceFolders(t *testing.T) {
 	until(t, "a look at the disk", func() bool { return plain.scanned().After(before) })
 	if got := folders(plain); got != "api" {
 		t.Errorf("a server that takes no change has folders %q", got)
+	}
+}
+
+// In a folder of repositories each one is a workspace folder, named by its
+// path in the folder, so that two with the same last name (libs/shared and
+// apps/shared) are told apart. A project that is one repository has the one
+// folder, named as before.
+func TestEachRepositoryIsAWorkspaceFolderWithAName(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	shared := filepath.Join(root, "apps", "shared")
+	if err := os.MkdirAll(shared, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, shared, "init", "-q")
+	var names []string
+	for _, f := range workspaceFolders(root) {
+		names = append(names, f.Name)
+	}
+	if want := []string{"api", "apps/shared", "libs/shared", "web"}; !slices.Equal(names, want) {
+		t.Errorf("the folders are named %q, want %q", names, want)
+	}
+	api := filepath.Join(root, "api")
+	if got := workspaceFolders(api); len(got) != 1 || got[0].Name != "api" || got[0].URI != toURI(api) {
+		t.Errorf("one repository's folders: %+v", got)
 	}
 }
