@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,10 @@ import (
 // The two go in together or not at all. The Companion goes in first and is
 // taken back out if the program then cannot be put in, and the update stays
 // staged for the next attempt.
+//
+// A program running from a macOS app bundle, with a bundle staged, has the
+// bundle's whole Contents folder replaced instead (swapContents), so that its
+// Info.plist, signature and icon stay those of the programs beside them.
 func Apply(dir, exePath string) error {
 	p, ok := Load(dir)
 	if !ok {
@@ -25,6 +30,13 @@ func Apply(dir, exePath string) error {
 	exePath, err := filepath.EvalSymlinks(exePath)
 	if err != nil {
 		return err
+	}
+	if contents, ok := bundleContents(exePath); ok && p.Bundle != "" {
+		if err := swapContents(p.Bundle, contents); err != nil {
+			return err
+		}
+		Discard(dir)
+		return nil
 	}
 	var undoCompanion func() error
 	if p.Companion != "" && Companion != "" {
@@ -117,6 +129,78 @@ func replace(src, target string) (undo func() error, err error) {
 	}, nil
 }
 
+// bundleContents is the Contents folder of the app bundle exePath runs from,
+// as X.app/Contents/MacOS/flockdeck, and whether it runs from one.
+func bundleContents(exePath string) (string, bool) {
+	macOS := filepath.Dir(exePath)
+	contents := filepath.Dir(macOS)
+	if filepath.Base(macOS) != "MacOS" || filepath.Base(contents) != "Contents" ||
+		!strings.HasSuffix(filepath.Dir(contents), ".app") {
+		return "", false
+	}
+	return contents, true
+}
+
+// swapContents puts the staged Contents folder in place of an installed
+// bundle's, whole: the copy is written beside it as Contents.new, the
+// installed one renamed to Contents.old, and the copy renamed into place. A
+// folder can be renamed while a program in it runs, which keeps running from
+// the files it has open. A failure on the way leaves the installed bundle as
+// it was, and the update staged; Sweep removes Contents.old at the next
+// start.
+func swapContents(staged, contents string) error {
+	next := contents + ".new"
+	if err := os.RemoveAll(next); err != nil {
+		return fmt.Errorf("clear the copy an earlier attempt left: %w", err)
+	}
+	if err := copyTree(staged, next); err != nil {
+		os.RemoveAll(next)
+		return fmt.Errorf("write the new version beside the old one: %w", err)
+	}
+	old := contents + ".old"
+	if err := os.RemoveAll(old); err != nil {
+		old = fmt.Sprintf("%s.old-%d", contents, time.Now().UnixNano())
+	}
+	if err := rename(contents, old); err != nil {
+		os.RemoveAll(next)
+		return fmt.Errorf("move the running version aside: %w", err)
+	}
+	if err := rename(next, contents); err != nil {
+		if rerr := rename(old, contents); rerr != nil {
+			return fmt.Errorf("put the new version in place: %w; the previous version could not be put back either and is now %s. Rename it to %s to run flockdeck again", err, old, contents)
+		}
+		os.RemoveAll(next)
+		return fmt.Errorf("put the new version in place: %w", err)
+	}
+	return nil
+}
+
+// copyTree copies the folder src to dst, which must not exist, keeping each
+// file's mode.
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a file", rel)
+		}
+		return copyFileMode(p, target, info.Mode().Perm())
+	})
+}
+
 // Sweep removes the files previous Applies moved aside, the Companion's as
 // well as the program's. It is called at startup, by which time nothing holds
 // the old program open. A file an instance still running is using fails to go,
@@ -131,33 +215,39 @@ func Sweep(exePath string) {
 	if p, err := filepath.EvalSymlinks(exePath); err == nil {
 		exePath = p
 	}
+	if contents, ok := bundleContents(exePath); ok {
+		sweepAside(contents)
+	}
 	sweepAside(exePath)
 	if Companion != "" {
 		sweepAside(filepath.Join(filepath.Dir(exePath), Companion))
 	}
 }
 
-// sweepAside removes what an Apply moved aside from path.
+// sweepAside removes what an Apply moved aside from path, a file or a
+// bundle's Contents folder.
 func sweepAside(path string) {
-	os.Remove(path + ".old")
-	os.Remove(path + ".new")
+	os.RemoveAll(path + ".old")
+	os.RemoveAll(path + ".new")
 	dir, base := filepath.Split(path)
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), base+".old-") {
-			os.Remove(filepath.Join(dir, e.Name()))
+			os.RemoveAll(filepath.Join(dir, e.Name()))
 		}
 	}
 }
 
-func copyFile(src, dst string) error {
+func copyFile(src, dst string) error { return copyFileMode(src, dst, 0o755) }
+
+func copyFileMode(src, dst string, mode fs.FileMode) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
 
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}
@@ -176,5 +266,5 @@ func copyFile(src, dst string) error {
 		os.Remove(dst)
 		return err
 	}
-	return os.Chmod(dst, 0o755)
+	return os.Chmod(dst, mode)
 }

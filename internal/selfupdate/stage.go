@@ -89,18 +89,9 @@ func stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 	if err := download(ctx, asset.URL, archive, want, asset.Size); err != nil {
 		return nil, err
 	}
-	if err := unpack(archive, filepath.Join(work, binaryName), binaryName); err != nil {
+	files, err := unpackRelease(archive, work)
+	if err != nil {
 		return nil, err
-	}
-	haveCompanion := false
-	if Companion != "" {
-		var missing notInArchive
-		switch err := unpack(archive, filepath.Join(work, Companion), Companion); {
-		case err == nil:
-			haveCompanion = true
-		case !errors.As(err, &missing):
-			return nil, err
-		}
 	}
 	// The archive is taken out so it does not travel into the staging folder
 	// with the binary. It has been checked and unpacked already, so a failure
@@ -118,13 +109,16 @@ func stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 
 	p := &Pending{
 		Version: rel.Version,
-		Binary:  filepath.Join(staging, binaryName),
+		Binary:  filepath.Join(staging, files.binary),
 		Notes:   rel.Notes,
 		URL:     rel.URL,
 		Staged:  time.Now().UTC(),
 	}
-	if haveCompanion {
-		p.Companion = filepath.Join(staging, Companion)
+	if files.companion != "" {
+		p.Companion = filepath.Join(staging, files.companion)
+	}
+	if files.bundle != "" {
+		p.Bundle = filepath.Join(staging, files.bundle)
 	}
 	if err := save(dir, p); err != nil {
 		// The staging directory holds this release now, and a record still
@@ -134,6 +128,54 @@ func stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 		return nil, err
 	}
 	return p, nil
+}
+
+// unpacked is where unpackRelease put each part of a release, relative to
+// the folder it was given: the binary, the Companion ("" for none) and an app
+// bundle's Contents ("" for none).
+type unpacked struct{ binary, companion, bundle string }
+
+// unpackRelease unpacks what an update needs from the archive into work. A
+// macOS release holds an app bundle, whose whole Contents folder is unpacked,
+// and the binary and Companion are the ones inside it, for an installation
+// with the programs in a folder of their own. Any other release holds the
+// programs at its top.
+func unpackRelease(archive, work string) (unpacked, error) {
+	var missing notInArchive
+	switch err := unpackContents(archive, filepath.Join(work, "Contents")); {
+	case err == nil:
+		return bundled(work)
+	case !errors.As(err, &missing):
+		return unpacked{}, err
+	}
+	u := unpacked{binary: binaryName}
+	if err := unpack(archive, filepath.Join(work, binaryName), binaryName); err != nil {
+		return unpacked{}, err
+	}
+	if Companion != "" {
+		switch err := unpack(archive, filepath.Join(work, Companion), Companion); {
+		case err == nil:
+			u.companion = Companion
+		case !errors.As(err, &missing):
+			return unpacked{}, err
+		}
+	}
+	return u, nil
+}
+
+// bundled is unpacked for a bundle whose Contents is under work.
+func bundled(work string) (unpacked, error) {
+	macOS := filepath.Join("Contents", "MacOS")
+	u := unpacked{binary: filepath.Join(macOS, binaryName), bundle: "Contents"}
+	if _, err := os.Stat(filepath.Join(work, u.binary)); err != nil {
+		return unpacked{}, notInArchive{binaryName}
+	}
+	if Companion != "" {
+		if _, err := os.Stat(filepath.Join(work, macOS, Companion)); err == nil {
+			u.companion = filepath.Join(macOS, Companion)
+		}
+	}
+	return u, nil
 }
 
 // rename is how the updater renames what it stages and what it puts in place:

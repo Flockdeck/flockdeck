@@ -34,6 +34,11 @@ Features:
   puts it in `~/Applications` and links `~/.local/bin/flockdeck` to the
   host, and replaces a window an earlier install left in `~/.local/bin`.
   The archive names are unchanged.
+- Updating `Flockdeck.app` replaces the bundle's whole `Contents`
+  folder, so its version, icon and signature stay those of the programs
+  inside it. If the update cannot go in, the app is left as it was and
+  the update stays ready for the next restart. A Mac install with the
+  programs in a folder of their own updates as before.
 - On a Mac the desktop app has a menu bar: Settings and Pair a device in
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
