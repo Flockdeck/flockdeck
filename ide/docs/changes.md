@@ -308,6 +308,30 @@ First run:
 - The doctor's fixes for Claude Code name the install page and claude auth
   login, and a session that cannot find Claude Code names the install page.
 
+Command line:
+
+- flockdeck -h groups the commands (open and run, check and update, remote
+  access, used by Claude Code) and lists the exit codes: 0 done, 1 failed, 2
+  not understood, with doctor's 1 for a failed check and serve's 3 for a host
+  already running.
+- Every command answers -h, help or --help on standard output with exit 0,
+  with its flags described the same way. flockdeck remote -h groups its
+  commands into remote access, devices and account; serve -h and remote
+  enable -h now have help of their own.
+- A usage mistake says what was wrong and where the help is, on one line,
+  and exits 2, instead of printing the whole list. An unknown command or
+  remote command says so the same way.
+- Errors are one style: what went wrong, then what to do, ending in a full
+  stop. The running host not answering or refusing points to flockdeck
+  doctor, and no longer prints its address. A name that matches no device
+  or desktop says so, and verify with several devices waiting says how to
+  name one.
+- The remote commands use the app's words: "is verified, as Watch", "is now
+  an Owner", desktop rather than machine or computer, and Flockdeck's
+  terminals rather than IDE terminals. remote status says the remote page's
+  QR code only opens the page, and list with no devices says how to pair
+  one.
+
 Accessibility:
 
 - Each tab strip is one Tab stop, its selected tab, and the arrow keys move

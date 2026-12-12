@@ -59,17 +59,24 @@ func built(self string) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
-const autostartUsage = "usage: flockdeck autostart on|off|status\n"
+const autostartUsage = `usage: flockdeck autostart on|off|status
+
+  on       start the host in the background when you sign in
+  off      do not start it at sign-in
+  status   say whether it starts at sign-in
+`
 
 // autostartCommand is flockdeck autostart: it turns starting at sign-in on
 // or off, or says whether it is on.
 func autostartCommand(args []string, stdout, stderr io.Writer) int {
+	if help(args, stdout, nil, autostartUsage) {
+		return exitOK
+	}
 	if len(args) != 1 || !slices.Contains([]string{"on", "off", "status"}, args[0]) {
-		fmt.Fprint(stderr, autostartUsage)
-		return 2
+		return usageError(stderr, "autostart", "autostart takes one of on, off or status")
 	}
 	fail := func(err error) int {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	dir, err := state.Dir()

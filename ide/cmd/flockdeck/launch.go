@@ -172,12 +172,12 @@ func standardApps() []string {
 func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 	dir, err := l.dir()
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	self, err := l.exe()
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	shown := l.display == nil || l.display()
@@ -201,7 +201,7 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 	}
 	url, err := l.host(ctx, dir, self)
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	wait := l.browseWait
@@ -241,7 +241,7 @@ func (l launcher) background(ctx context.Context, stderr io.Writer) int {
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
+		sayError(stderr, err)
 		return 1
 	}
 	return 0
