@@ -5,6 +5,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -15,15 +16,18 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-type started struct{ project, dir, title, command string }
+type started struct {
+	project, dir, title, command string
+	env                          []string
+}
 
 type fakeTerminals struct {
 	runs   []started
 	closed []string
 }
 
-func (f *fakeTerminals) Run(project, dir, title, command string, cols, rows int) (proto.Terminal, error) {
-	f.runs = append(f.runs, started{project, dir, title, command})
+func (f *fakeTerminals) Run(project, dir, title, command string, env []string, cols, rows int) (proto.Terminal, error) {
+	f.runs = append(f.runs, started{project, dir, title, command, env})
 	return proto.Terminal{ID: "t1", Title: title, Cols: cols, Rows: rows}, nil
 }
 
@@ -35,6 +39,9 @@ func (f *fakeTerminals) Close(project, id string) { f.closed = append(f.closed, 
 func TestRunMethods(t *testing.T) {
 	checkout := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(checkout, "app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(checkout, ".env"), []byte("# local\nPORT=8080\nexport MODE='dev'\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	terms := &fakeTerminals{}
@@ -56,20 +63,22 @@ func TestRunMethods(t *testing.T) {
 	watcher := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
 
 	var saved proto.RunConfig
-	if e := owner.Call("runs.save", proto.RunSaveParams{ProjectID: "p", Run: proto.RunConfig{Name: "Tests", Command: "go test ./...", Folder: "app"}}, &saved); e != nil {
+	if e := owner.Call("runs.save", proto.RunSaveParams{ProjectID: "p", Run: proto.RunConfig{Name: "Tests", Command: "go test ./...", Folder: "app", EnvFile: ".env", Env: []proto.EnvVar{{Name: "MODE", Value: "test"}, {Name: "TOKEN", Value: "s3cret"}}}}, &saved); e != nil {
 		t.Fatal(e)
 	}
 	if e := owner.Call("runs.save", proto.RunSaveParams{ProjectID: "q", Run: proto.RunConfig{Name: "x", Command: "y"}}, nil); e == nil || e.Code != proto.CodeNotFound {
 		t.Errorf("saved to a project that is not open: %v", e)
 	}
 	var list proto.RunList
-	if e := owner.Call("runs.list", proto.ProjectParams{ProjectID: "p"}, &list); e != nil || len(list.Runs) != 1 || list.Runs[0] != saved {
+	if e := owner.Call("runs.list", proto.ProjectParams{ProjectID: "p"}, &list); e != nil || len(list.Runs) != 1 || !reflect.DeepEqual(list.Runs[0], saved) {
 		t.Fatalf("owner lists %+v %v", list, e)
 	}
-	// A command can hold a secret, so a watching device sees only the names.
+	// A command or a variable can hold a secret, so a watching device sees
+	// only the names.
 	hidden := saved
-	hidden.Command = ""
-	if e := watcher.Call("runs.list", proto.ProjectParams{ProjectID: "p"}, &list); e != nil || len(list.Runs) != 1 || list.Runs[0] != hidden {
+	hidden.Command, hidden.Env = "", nil
+	list = proto.RunList{}
+	if e := watcher.Call("runs.list", proto.ProjectParams{ProjectID: "p"}, &list); e != nil || len(list.Runs) != 1 || !reflect.DeepEqual(list.Runs[0], hidden) {
 		t.Fatalf("watcher lists %+v %v", list, e)
 	}
 	if e := watcher.Call("runs.start", proto.RunStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: saved.ID}, nil); e == nil || e.Code != proto.CodeForbidden {
@@ -81,8 +90,9 @@ func TestRunMethods(t *testing.T) {
 	if e := owner.Call("runs.start", start, &term); e != nil {
 		t.Fatal(e)
 	}
-	want := started{"p", filepath.Join(checkout, "app"), "Tests", "go test ./..."}
-	if term.ID != "t1" || len(terms.runs) != 1 || terms.runs[0] != want || !slices.Equal(terms.closed, []string{"p t0"}) {
+	// The env file's variables come first, and the configuration's own win.
+	want := started{"p", filepath.Join(checkout, "app"), "Tests", "go test ./...", []string{"PORT=8080", "MODE=dev", "MODE=test", "TOKEN=s3cret"}}
+	if term.ID != "t1" || len(terms.runs) != 1 || !reflect.DeepEqual(terms.runs[0], want) || !slices.Equal(terms.closed, []string{"p t0"}) {
 		t.Fatalf("ran %+v, closed %v, got %+v", terms.runs, terms.closed, term)
 	}
 

@@ -12,13 +12,14 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
-import { byPackage, countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
+import { byPackage, countsText, elapsedText, failedPicks, historyDiff, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
 import { testAtCaret, testMarks } from "../src/editor/testmarks.ts";
 import { finderOf, goMain, goTests, isJsTest, isPyTest, jsTests, mainConfig, newMainConfig, pyTests, runActions, testConfig, type RunWindow } from "../src/testing/marks.ts";
 import type { RunConfig } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
+import { fileKey } from "../src/files/buffers.ts";
 
 after(() => window.happyDOM.close());
 
@@ -107,6 +108,67 @@ test("Rerun failed runs only the failed rows and the package that did not build,
   await until(() => host.tests.started.length === 2 && app.tests.store.get().summary?.state === "done");
   assert.deepEqual(host.tests.started[1], { config: "u", only: [{ package: "example.com/m/a", test: "TestTable/empty" }, { package: "example.com/m/b" }] });
   assert.deepEqual(app.tests.store.get().tree!.nodes.map((n) => n.test ?? n.package), ["example.com/m/a", "TestTable", "TestTable/empty", "example.com/m/b"]);
+});
+
+test("History lists the earlier runs, each with what failed newly, what was fixed and the slowest tests", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  const entry = (run: string, failed: string[], over: object = {}) => ({
+    summary: { projectId: "", run, state: "done", title: "unit", counts: { passed: 3, failed: failed.length, skipped: 0, running: 0 }, exitCode: failed.length ? 1 : 0 },
+    config: "u",
+    started: "2026-12-12T09:30:00Z",
+    elapsed: 2500,
+    failed: failed.map((test) => ({ package: "example.com/m/a", test })),
+    slowest: [{ package: "example.com/m/a", test: "TestSlow", elapsed: 1200 }],
+    ...over,
+  });
+  host.tests.history = [entry("r3", ["TestNew", "TestOld"]), entry("r2", ["TestOld", "TestGone"]), entry("r1", [], { config: undefined, summary: { projectId: "", run: "r1", state: "done", title: "TestOne", counts: { passed: 1, failed: 0, skipped: 0, running: 0 } } })];
+  const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => dock.unmount());
+  const history = [...dock.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "History")!;
+  await settled(() => history.click());
+  assert.equal(history.getAttribute("aria-pressed"), "true");
+  await until(() => dock.root.querySelectorAll(".tests-history li").length === 3);
+  const [newest, before] = [...dock.root.querySelectorAll(".tests-history li")].map((li) => li.textContent!);
+  assert.match(newest!, /took 2\.50 s/);
+  assert.match(newest!, /3 passed, 2 failed/);
+  assert.match(newest!, /Newly failing: TestNew/);
+  assert.match(newest!, /Fixed: TestGone/);
+  assert.match(newest!, /Failed: TestNew, TestOld/);
+  assert.match(newest!, /Slowest: TestSlow 1\.20 s/);
+  assert.doesNotMatch(before!, /Newly failing|Fixed/);
+  await settled(() => history.click());
+  assert.equal(dock.root.querySelector(".tests-history"), null);
+});
+
+test("a run of the history is compared with the run before it of the same configuration only", () => {
+  const e = (config: string | undefined, title: string, failed: string[]) => ({ summary: { projectId: "", run: title + failed.join(), state: "done", title, counts: { passed: 0, failed: 0, skipped: 0, running: 0 } }, ...(config && { config }), started: "", elapsed: 0, failed: failed.map((test) => ({ package: "p", test })), slowest: [] });
+  const runs = [e("u", "unit", ["A"]), e(undefined, "TestA", ["B"]), e("v", "other", ["C"]), e("u", "unit", ["C"])];
+  assert.deepEqual(historyDiff(runs, 0), { newly: [{ package: "p", test: "A" }], fixed: [{ package: "p", test: "C" }] });
+  assert.deepEqual(historyDiff(runs, 1), { newly: [], fixed: [] });
+});
+
+test("with Rerun on save, saving a file runs the latest run again, once for saves close together", { timeout: 20000 }, async (t) => {
+  const { app, host, p } = await setUp(t);
+  const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => dock.unmount());
+  const ref = { projectId: p.id, checkout: "", path: "main.go" };
+  await app.buffers.open(ref);
+  const save = async (text: string) => (app.buffers.edit(fileKey(ref), text), assert.ok(await app.save(fileKey(ref))));
+  await save("package main // 1");
+  await app.tests.start(app.state.runs[0]!);
+  await until(() => app.tests.store.get().summary?.state === "done");
+  await save("package main // 2");
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(host.tests.started.length, 1, "ran again with Rerun on save off");
+  const box = [...dock.root.querySelectorAll<HTMLLabelElement>("label")].find((l) => l.textContent!.includes("Rerun on save"))!.querySelector("input")!;
+  await settled(() => box.click());
+  assert.equal(app.tests.store.get().rerunOnSave, true);
+  await save("package main // 3");
+  await save("package main // 4");
+  await until(() => host.tests.started.length === 2);
+  assert.deepEqual(host.tests.started[1], { config: "u" });
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(host.tests.started.length, 2, "two saves close together ran it twice");
 });
 
 test("a run can be stopped, and what was running shows as stopped", { timeout: 20000 }, async (t) => {

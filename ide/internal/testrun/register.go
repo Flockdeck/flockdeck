@@ -28,6 +28,12 @@ func Register(srv *api.Server, r *Runner) {
 		}
 		return r.Status(p.ProjectID), nil
 	}))
+	srv.Handle("tests.history", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.TestHistory, error) {
+		if err := project(p.ProjectID); err != nil {
+			return proto.TestHistory{}, err
+		}
+		return r.History(p.ProjectID), nil
+	}))
 	srv.Handle("tests.output", api.Func(func(_ context.Context, _ *api.Conn, p proto.TestOutputParams) (proto.TestOutput, error) {
 		return r.Output(p)
 	}))

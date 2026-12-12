@@ -2,7 +2,8 @@
 // walks the lines of one file, stopping at breakpoints, as a program running
 // top to bottom would. Step into enters a function "inner" at line 1 of the
 // same file, and step out returns to the line after the call. Its variables
-// are fixed: n, a slice items of 250 ints, and a struct opts with a Port. A
+// are n, a slice items of 250 ints, and a struct opts with a Port; n can be
+// set to a number, and nothing else can. A
 // breakpoint past the last line cannot be placed, and Moves moves a line, as
 // an adapter moves one to the next statement. Watches know n and items.
 //
@@ -39,6 +40,7 @@ type Adapter struct {
 	breaks   []breakpoint
 	frames   []frame // innermost last
 	pass     int
+	n        string // the value of n, once set
 }
 
 type breakpoint struct {
@@ -221,7 +223,7 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 	case "evaluate":
 		switch args["expression"] {
 		case "n":
-			a.reply(m, map[string]any{"result": "3", "type": "int"})
+			a.reply(m, map[string]any{"result": a.valueOfN(), "type": "int"})
 		case "items":
 			a.reply(m, map[string]any{"result": "[]int len: 250", "type": "[]int", "variablesReference": 2000, "indexedVariables": 250})
 		default:
@@ -243,7 +245,15 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 	case "scopes":
 		a.reply(m, map[string]any{"scopes": []any{map[string]any{"name": "Locals", "variablesReference": 1000 + num(args["frameId"])}}})
 	case "variables":
-		a.reply(m, map[string]any{"variables": variables(num(args["variablesReference"]), num(args["start"]), num(args["count"]))})
+		a.reply(m, map[string]any{"variables": variables(num(args["variablesReference"]), num(args["start"]), num(args["count"]), a.valueOfN())})
+	case "setVariable":
+		ref, name, value := num(args["variablesReference"]), fmt.Sprint(args["name"]), fmt.Sprint(args["value"])
+		if _, err := strconv.Atoi(value); err != nil || name != "n" || ref <= 1000 || ref >= 2000 {
+			a.send(message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Message: "cannot set " + name + " to " + value})
+			break
+		}
+		a.n = value
+		a.reply(m, map[string]any{"value": value, "type": "int"})
 	case "disconnect":
 		a.reply(m, nil)
 		return false
@@ -253,7 +263,15 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 	return true
 }
 
-func variables(ref, start, count int) []any {
+// valueOfN is n's value: 3 until it is set.
+func (a *Adapter) valueOfN() string {
+	if a.n == "" {
+		return "3"
+	}
+	return a.n
+}
+
+func variables(ref, start, count int, n string) []any {
 	switch {
 	case ref == 2000:
 		var out []any
@@ -265,7 +283,7 @@ func variables(ref, start, count int) []any {
 		return []any{map[string]any{"name": "Port", "value": "8080", "type": "int"}}
 	case ref > 1000 && ref < 2000:
 		return []any{
-			map[string]any{"name": "n", "value": "3", "type": "int"},
+			map[string]any{"name": "n", "value": n, "type": "int"},
 			map[string]any{"name": "items", "value": "[]int len: 250, cap: 250, [...]", "type": "[]int", "variablesReference": 2000, "indexedVariables": 250},
 			map[string]any{"name": "opts", "value": "main.Options {Port: 8080}", "type": "main.Options", "variablesReference": 3000},
 		}

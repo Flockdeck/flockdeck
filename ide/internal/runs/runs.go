@@ -119,6 +119,7 @@ func (b *Book) index(project, runID string) int {
 // returns it as kept.
 func (b *Book) Save(project string, r proto.RunConfig) (proto.RunConfig, error) {
 	r.Name, r.Command, r.Folder = strings.TrimSpace(r.Name), strings.TrimSpace(r.Command), strings.Trim(r.Folder, "/ ")
+	r.EnvFile = strings.Trim(r.EnvFile, "/ ")
 	if err := check(r); err != nil {
 		return r, err
 	}
@@ -190,7 +191,7 @@ func check(r proto.RunConfig) error {
 	if _, err := files.Clean(r.Folder); err != nil {
 		return err
 	}
-	return nil
+	return checkEnv(r)
 }
 
 func plain(s string) bool {

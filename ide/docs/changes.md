@@ -79,6 +79,29 @@ Helpers and worktrees:
   which branches, in which files, with Worktrees to see the merge order.
   Each pair is told once.
 
+Running and testing:
+
+- A run configuration can name an env file in the checkout and set its own
+  environment variables, one NAME=value a line in its dialog. The env file
+  is read each time the configuration runs, tests or debugs, and its own
+  variables are set over it. The list says what each one sets. Watch
+  devices see neither the values nor the commands.
+- Run configurations offers Makefile targets and Go programs to add, as it
+  does package.json scripts: each target of the checkout's Makefile as make
+  with the target, shown with its recipe, and each folder with a Go
+  program's func main as go run in that folder. In a folder of
+  repositories, each repository's Makefile is offered.
+- History, in the Tests view, lists the latest 20 test runs, newest first:
+  when each started, how long it took and how it
+  went, the tests that failed newly and those fixed since the run before it
+  of the same configuration, and its slowest tests.
+- Rerun on save, in the Tests view, runs the latest test run again each time
+  a file of the project is saved, once for saves made close together, and
+  not while the tests are still running.
+- Set value, on a variable in the Debug view's Variables, sets it in the
+  stopped program: press F2 on it or its pencil, and type the new value.
+  The value follows the rule for watches, so it cannot call a function.
+
 Desktop app:
 
 - The desktop app has a tray icon (the menu bar on a Mac). It shows the

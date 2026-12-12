@@ -267,9 +267,24 @@ const Watch = memo(function Watch(p: { frame: number; expression: string }) {
 /** One variable: its children read when it is opened, an array's a page at a time. */
 // The function has its own name, as a named function's name within it is
 // the function, and a child must be the memo.
-const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed?: boolean }) {
+const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed?: boolean; container?: number }) {
   const app = useApp();
   const [open, setOpen] = useState(!!p.open);
+  // The value set from here, which the variable shows until it is read again.
+  const [set, setSet] = useState<DebugVariable>();
+  const v = set ?? p.v;
+  const settable = p.container !== undefined && !p.v.ref && !app.readOnly;
+  const askValue = () =>
+    app.store.set({
+      dialog: {
+        kind: "rename",
+        title: `Set ${visible(p.v.name)}`,
+        value: v.value,
+        label: "Value",
+        action: "Set",
+        run: async (value) => setSet(await app.debug.setVariable(p.container!, p.v.name, value)),
+      },
+    });
   const [children, setChildren] = useState<DebugVariable[]>();
   const [error, setError] = useState<string>();
   const indexed = p.v.indexed ?? 0;
@@ -294,18 +309,25 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
           class="debug-var"
           data-key={`${p.v.name}:${p.v.ref ?? ""}`}
           aria-expanded={parent ? open : undefined}
-          aria-keyshortcuts={p.remove ? "Delete" : undefined}
+          aria-keyshortcuts={p.remove ? "Delete" : settable ? "F2" : undefined}
           onClick={() => parent && setOpen(!open)}
           onKeyDown={(e) => {
             if (e.key === "Delete" && p.remove) return (e.preventDefault(), p.remove());
+            if (e.key === "F2" && settable) return (e.preventDefault(), askValue());
             treeKeyDown(e, (e.currentTarget as HTMLElement).closest(".debug-tree"), ".debug-var", { parent, open, toggle: () => setOpen(!open) });
           }}
         >
           <span class="debug-twisty">{parent ? (open ? "▾" : "▸") : ""}</span>
           <span>{visible(p.v.name)}</span>
-          {p.v.value && <span class={p.failed ? "muted" : "debug-value"}> {visible(p.v.value)}</span>}
-          {p.v.type && <span class="muted"> {visible(p.v.type)}</span>}
+          {v.value && <span class={p.failed ? "muted" : "debug-value"}> {visible(v.value)}</span>}
+          {v.type && <span class="muted"> {visible(v.type)}</span>}
         </button>
+        {settable && (
+          // F2 on the variable does the same from the keyboard, so this is not a Tab stop of its own.
+          <button type="button" class="icon-btn debug-unwatch" tabIndex={-1} aria-label={`Set ${visible(p.v.name)}`} title="Set value (F2)" onClick={askValue}>
+            ✎
+          </button>
+        )}
         {p.remove && (
           // Delete on the watch does the same from the keyboard, so this is not a Tab stop of its own.
           <button type="button" class="icon-btn debug-unwatch" tabIndex={-1} aria-label={`Stop watching ${visible(p.v.name)}`} onClick={p.remove}>
@@ -319,7 +341,7 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
           {!children && !error && <li class="muted">Reading...</li>}
           {children?.map((c, i) => (
             // Go shows a shadowed variable under the same name, so the place keys it too.
-            <Node key={`${i}:${c.name}`} v={c} />
+            <Node key={`${i}:${c.name}`} v={c} container={p.v.ref} />
           ))}
           {children && indexed > children.length && (
             <li>

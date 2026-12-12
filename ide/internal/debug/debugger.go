@@ -18,13 +18,16 @@ import (
 // Runs finds a project's run configuration.
 type Runs interface {
 	Get(project, runID string) (proto.RunConfig, error)
+	// Environ is what a configuration adds to the environment it runs in.
+	Environ(dir string, r proto.RunConfig) ([]string, error)
 }
 
 // Terminals runs the adapter in a shell of the project.
 type Terminals interface {
-	// Launch starts the user's shell in dir, titled title, types command into
-	// it, and returns the terminal and the shell's process id.
-	Launch(project, dir, title, command string, cols, rows int) (proto.Terminal, int, error)
+	// Launch starts the user's shell in dir, with env added to the host's
+	// environment, titled title, types command into it, and returns the
+	// terminal and the shell's process id.
+	Launch(project, dir, title, command string, env []string, cols, rows int) (proto.Terminal, int, error)
 	Close(project, id string)
 	// Print shows text in a terminal of the project, as its output: it is
 	// not typed into the shell.
@@ -83,7 +86,7 @@ func (g *Debugger) Start(ctx context.Context, p proto.DebugStartParams) (proto.D
 	if err != nil {
 		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "%s", err.Error())
 	}
-	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: r.Folder, Title: "Debug: " + r.Name, Run: r.ID, Launch: launch, Cols: p.Cols, Rows: p.Rows, Replace: p.Replace})
+	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: r.Folder, Title: "Debug: " + r.Name, Run: r.ID, Launch: launch, Cols: p.Cols, Rows: p.Rows, Replace: p.Replace, Config: &r})
 	if err == nil {
 		g.d.Record(ctx, "debug start", r.Name+": "+r.Command)
 	}
@@ -115,6 +118,8 @@ type target struct {
 	Launch             GoLaunch
 	Cols, Rows         int
 	Replace            string
+	// Config is the run configuration, whose environment the program gets.
+	Config *proto.RunConfig
 }
 
 // launch starts Delve in a new terminal, ending the project's last session,
@@ -128,6 +133,12 @@ func (g *Debugger) launch(p target) (proto.DebugStarted, error) {
 	if err != nil {
 		return proto.DebugStarted{}, err
 	}
+	var env []string
+	if p.Config != nil {
+		if env, err = g.d.Runs.Environ(dir, *p.Config); err != nil {
+			return proto.DebugStarted{}, err
+		}
+	}
 	g.stopProject(p.ProjectID)
 	e, err := g.listen()
 	if err != nil {
@@ -136,7 +147,7 @@ func (g *Debugger) launch(p target) (proto.DebugStarted, error) {
 	if p.Replace != "" {
 		g.d.Terminals.Close(p.ProjectID, p.Replace)
 	}
-	t, pid, err := g.d.Terminals.Launch(p.ProjectID, at, p.Title, g.command(e.Addr), p.Cols, p.Rows)
+	t, pid, err := g.d.Terminals.Launch(p.ProjectID, at, p.Title, g.command(e.Addr), env, p.Cols, p.Rows)
 	if err != nil {
 		e.close()
 		return proto.DebugStarted{}, err

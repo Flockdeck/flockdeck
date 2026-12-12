@@ -441,6 +441,13 @@ export interface DebugSetBreakpointsParams {
   breakpoints: DebugBreakpoint[];
 }
 
+export interface DebugSetVariableParams {
+  session: string;
+  ref: number;
+  name: string;
+  value: string;
+}
+
 export interface DebugStack {
   frames: DebugFrame[];
 }
@@ -641,6 +648,11 @@ export interface Entry {
   kind: EntryKind;
   size: number;
   target?: EntryKind;
+}
+
+export interface EnvVar {
+  name: string;
+  value: string;
 }
 
 export interface Error {
@@ -1613,6 +1625,8 @@ export interface RunConfig {
   name: string;
   command: string;
   folder?: string;
+  envFile?: string;
+  env?: EnvVar[];
 }
 
 export interface RunList {
@@ -1972,6 +1986,20 @@ export interface TestCounts {
   running: number;
 }
 
+export interface TestHistory {
+  runs: TestHistoryEntry[];
+}
+
+export interface TestHistoryEntry {
+  summary: TestSummary;
+  config?: string;
+  started: string;
+  elapsed: number;
+  failed: TestRef[];
+  moreFailed?: boolean;
+  slowest: TestRef[];
+}
+
 export interface TestNode {
   id: number;
   parent?: number;
@@ -1997,6 +2025,12 @@ export interface TestPick {
   package: string;
   test?: string;
   name?: string[];
+}
+
+export interface TestRef {
+  package: string;
+  test: string;
+  elapsed?: number;
 }
 
 export interface TestRunParams {
@@ -2207,10 +2241,12 @@ export interface Methods {
   "tests.stop": { params: TestRunParams; result: Empty };
   "tests.status": { params: ProjectParams; result: TestTree };
   "tests.output": { params: TestOutputParams; result: TestOutput };
+  "tests.history": { params: ProjectParams; result: TestHistory };
   "tests.coverage": { params: TestRunParams; result: Coverage };
   "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
   "debug.stack": { params: DebugThreadParams; result: DebugStack };
   "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
+  "debug.setVariable": { params: DebugSetVariableParams; result: DebugVariable };
   "debug.variables": { params: DebugVariablesParams; result: DebugVariables };
   "debug.status": { params: ProjectParams; result: DebugState };
   "debug.breakpoints": { params: ProjectParams; result: DebugBreakpoints };
@@ -2468,10 +2504,12 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "tests.stop": "owner",
   "tests.status": "owner",
   "tests.output": "owner",
+  "tests.history": "owner",
   "tests.coverage": "owner",
   "debug.evaluate": "owner",
   "debug.stack": "owner",
   "debug.scopes": "owner",
+  "debug.setVariable": "owner",
   "debug.variables": "owner",
   "debug.status": "owner",
   "debug.breakpoints": "owner",

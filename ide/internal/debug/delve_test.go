@@ -21,7 +21,7 @@ type delveTerminals struct {
 	procs []*exec.Cmd
 }
 
-func (d *delveTerminals) Launch(_, dir, title, command string, _, _ int) (proto.Terminal, int, error) {
+func (d *delveTerminals) Launch(_, dir, title, command string, _ []string, _, _ int) (proto.Terminal, int, error) {
 	words := strings.Fields(command)
 	for i, w := range words {
 		words[i] = strings.Trim(w, "'")

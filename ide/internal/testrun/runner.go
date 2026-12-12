@@ -26,9 +26,10 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// Programs starts a program, such as go or node, with the arguments given, in dir.
+// Programs starts a program, such as go or node, with the arguments given, in
+// dir, with env added to the host's environment.
 type Programs interface {
-	Start(dir, name string, args []string) (Proc, error)
+	Start(dir, name string, args, env []string) (Proc, error)
 }
 
 // Proc is a started test command: its output, stdout and stderr together,
@@ -44,6 +45,8 @@ type Proc interface {
 // Runs finds a project's run configurations.
 type Runs interface {
 	Get(project, runID string) (proto.RunConfig, error)
+	// Environ is what a configuration adds to the environment it runs in.
+	Environ(dir string, r proto.RunConfig) ([]string, error)
 }
 
 // Deps are what the runner uses.
@@ -62,8 +65,10 @@ type Runner struct {
 	d     Deps
 	every time.Duration // the least time between two tests.changed of a run
 
-	mu   sync.Mutex
-	runs map[string]*run // by project
+	mu      sync.Mutex
+	runs    map[string]*run                     // by project
+	history map[string][]proto.TestHistoryEntry // by project, newest first
+	now     func() time.Time
 }
 
 // New returns a runner with no runs.
@@ -71,7 +76,7 @@ func New(d Deps) *Runner {
 	if d.Log == nil {
 		d.Log = log.Default()
 	}
-	return &Runner{d: d, every: 250 * time.Millisecond, runs: map[string]*run{}}
+	return &Runner{d: d, every: 250 * time.Millisecond, runs: map[string]*run{}, history: map[string][]proto.TestHistoryEntry{}, now: time.Now}
 }
 
 type run struct {
@@ -80,6 +85,7 @@ type run struct {
 	// folder go test ran in, relative to the checkout.
 	config, oneDir, folder string
 	proc                   Proc
+	started                time.Time
 	reader                 reader
 	cover                  *coverage
 	done                   chan struct{}
@@ -108,6 +114,7 @@ type launch struct {
 	reader     reader
 	sep        string
 	cover      *coverage // if it measures coverage
+	env        []string  // added to the host's environment
 }
 
 // Start runs a test run configuration as the person was shown it, or the
@@ -139,6 +146,9 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 		}
 	}
 	l, err := launchOf(rc.Command, dir, at, p.Only, parts, coverDir)
+	if err == nil {
+		l.env, err = r.d.Runs.Environ(dir, rc)
+	}
 	if err != nil {
 		removeCoverDir(coverDir)
 		return proto.TestStarted{}, err
@@ -188,7 +198,7 @@ func (r *Runner) StartOne(ctx context.Context, p proto.TestStartOneParams) (prot
 // run what it ran.
 func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, l launch, what func(*run)) (proto.TestStarted, error) {
 	r.stopProject(where.ProjectID)
-	proc, err := r.d.Programs.Start(at, l.name, l.args)
+	proc, err := r.d.Programs.Start(at, l.name, l.args, l.env)
 	if err != nil {
 		if l.cover != nil {
 			removeCoverDir(l.cover.dir)
@@ -196,7 +206,7 @@ func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, l laun
 		return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not run %s: %s", l.name, err.Error())
 	}
 	x := &run{
-		dir: dir, proc: proc, reader: l.reader, cover: l.cover, done: make(chan struct{}), tree: newTree(l.sep), modules: modules(dir, at),
+		dir: dir, proc: proc, started: r.now(), reader: l.reader, cover: l.cover, done: make(chan struct{}), tree: newTree(l.sep), modules: modules(dir, at),
 		summary: proto.TestSummary{ProjectID: where.ProjectID, Run: id.New(8), State: proto.TestRunning, Title: title, Checkout: where.Checkout, Kind: l.kind},
 	}
 	what(x)
@@ -250,7 +260,9 @@ func (r *Runner) follow(x *run) {
 		x.summary.State = proto.TestStopped
 	}
 	x.summary.ExitCode = &code
+	entry := entryOf(x, r.now())
 	x.mu.Unlock()
+	r.remember(entry.Summary.ProjectID, entry)
 	r.tell(x, true)
 }
 

@@ -639,3 +639,25 @@ func (s *session) evaluate(ctx context.Context, p proto.DebugEvaluateParams) (pr
 	}
 	return proto.DebugVariable{Name: cut(expr, maxName), Value: cut(b.Result, maxValue), Type: cut(b.Type, maxName), Ref: b.Ref, Indexed: b.Indexed}, nil
 }
+
+// setVariable sets a child of a scope or variable to a value, which is held
+// to the rule for watches: a value, never a call or a Delve command.
+func (s *session) setVariable(ctx context.Context, p proto.DebugSetVariableParams) (proto.DebugVariable, error) {
+	value := strings.TrimSpace(p.Value)
+	if err := watchable(value); err != nil {
+		return proto.DebugVariable{}, err
+	}
+	if p.Name == "" || len(p.Name) > proto.MaxDebugExpression {
+		return proto.DebugVariable{}, api.Errorf(proto.CodeInvalid, "name the variable to set")
+	}
+	var b struct {
+		Value   string `json:"value"`
+		Type    string `json:"type"`
+		Ref     int    `json:"variablesReference"`
+		Indexed int    `json:"indexedVariables"`
+	}
+	if err := s.ask(ctx, "setVariable", map[string]any{"variablesReference": p.Ref, "name": p.Name, "value": value}, &b); err != nil {
+		return proto.DebugVariable{}, err
+	}
+	return proto.DebugVariable{Name: cut(p.Name, maxName), Value: cut(b.Value, maxValue), Type: cut(b.Type, maxName), Ref: b.Ref, Indexed: b.Indexed}, nil
+}

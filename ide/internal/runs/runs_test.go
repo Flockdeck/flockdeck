@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestConfigurationsAreKeptPerProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := open(t, path)
-	if got := again.List("p1"); len(got) != 2 || got[0] != tests || got[1] != build {
+	if got := again.List("p1"); !reflect.DeepEqual(got, []proto.RunConfig{tests, build}) {
 		t.Fatalf("after a restart %+v", got)
 	}
 	if _, err := b.Save("p1", proto.RunConfig{ID: "gone", Name: "x", Command: "y"}); apitest.CodeOf(err) != proto.CodeNotFound {
@@ -123,5 +124,40 @@ func TestForgetDropsTheConfigurationsOfRemovedProjects(t *testing.T) {
 	}
 	if again := open(t, path); len(again.List("gone")) != 0 {
 		t.Error("the removed project's configurations are still in runs.json")
+	}
+}
+
+// An env file is read as a .env file is: comments, export, quotes and
+// escapes; a line that is not NAME=value is refused with its number.
+func TestParseEnvFile(t *testing.T) {
+	got, err := ParseEnvFile("# top\r\n\nA=1\nexport B = two words # note\nC='a b # c'\nD=\"x\\ny \\\"q\\\"\"\nE=\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []proto.EnvVar{{Name: "A", Value: "1"}, {Name: "B", Value: "two words"}, {Name: "C", Value: "a b # c"}, {Name: "D", Value: "x\ny \"q\""}, {Name: "E", Value: ""}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q", got)
+	}
+	for _, bad := range []string{"A=1\nnot a line", "1A=x", "A=\"open"} {
+		if _, err := ParseEnvFile(bad); err == nil {
+			t.Errorf("%q read", bad)
+		}
+	}
+}
+
+// A configuration's variables are names a shell can set, each once, with one
+// line of value; its env file is a path inside the checkout.
+func TestEnvIsCheckedOnSave(t *testing.T) {
+	b := open(t, filepath.Join(t.TempDir(), "runs.json"))
+	for _, env := range [][]proto.EnvVar{{{Name: "1X", Value: "a"}}, {{Name: "A", Value: "1"}, {Name: "A", Value: "2"}}, {{Name: "A", Value: "two\nlines"}}} {
+		if _, err := b.Save("p", proto.RunConfig{Name: "n", Command: "c", Env: env}); err == nil {
+			t.Errorf("saved %v", env)
+		}
+	}
+	if _, err := b.Save("p", proto.RunConfig{Name: "n", Command: "c", EnvFile: "../secrets.env"}); err == nil {
+		t.Error("saved an env file outside the checkout")
+	}
+	if _, err := Environ(t.TempDir(), proto.RunConfig{EnvFile: "missing.env"}); err == nil {
+		t.Error("ran with an env file that is not there")
 	}
 }

@@ -280,10 +280,10 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `term.input` | Owner | |
 | `term.resize` | Owner | `by` names the window. The window that typed last sizes the terminal; the host keeps its name as `sizedBy` and sends `term.resized` to every window, and the others fit that size without sending one |
 | `term.close` | Owner | |
-| `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
-| `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Every change sends `runs.changed` with the project |
+| `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands or `env` values, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
+| `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Optional `envFile`, a path in the checkout, and `env`, at most 100 variables, each a name a shell can set and one line of value of at most 4000 bytes. Every change sends `runs.changed` with the project |
 | `runs.delete` | Owner | An id already gone is ignored |
-| `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
+| `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. The shell gets the configuration's environment: the variables of its `envFile`, read now (at most 64 KiB of NAME=value lines, as a .env file has them), then its `env`; a file that cannot be read or parsed refuses the run with `invalid`. `tests.start` and `debug.start` give the program the same environment. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
 | `runs.told` | Owner | The person has been told that the run configurations could not be read: `runs.list` stops giving `unreadable` |
 | `debug.start` | Owner | Debugs a run configuration whose command is `go run` or `go test`, as the window showed it, under Delve in a new terminal; one session a project, a new one ending the last (debug.md) |
 | `debug.startTest` | Owner | Debugs one test function of the package in a folder of the checkout, as `dlv test` with `-test.run '^Name$'` |
@@ -298,6 +298,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context, at most 1000 bytes; one that starts with `call` or `dlv` is refused with `invalid` |
 | `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
 | `debug.scopes` | Owner | A frame's scopes |
+| `debug.setVariable` | Owner | Sets a child, by `name`, of the scope or variable `ref` of the stopped program to `value`, which follows the rule for `debug.evaluate`; gives the variable as the adapter now has it |
 | `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
 | `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
 | `debug.breakpoints` | Owner | The project's breakpoints, by file, with those a running session could not place |
@@ -307,6 +308,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `tests.stop` | Owner | Ends a run and what it started |
 | `tests.status` | Owner | The project's latest run: at most 5000 packages, tests and subtests, and each package's folder in the checkout |
 | `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |
+| `tests.history` | Owner | The project's runs that ended since the host started, newest first, at most 20: each run's summary, configuration, start time, how long it took in milliseconds, the tests that failed (at most 100, with `moreFailed`) and its 5 slowest tests |
 | `tests.coverage` | Owner | The coverage of the project's latest run, once it has ended: for at most 5000 files their statement counts and lines as covered, partly covered or missed, at most 200,000 spans of lines in all, from a report of at most 32 MiB |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |

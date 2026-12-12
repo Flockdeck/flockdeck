@@ -171,6 +171,37 @@ test("the Debug view lists frames and opens variables one level, and an array a 
   );
 });
 
+test("a variable of the stopped program is set from its pencil or F2, and a call is refused", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  await app.debug.setLines("main.go", [2]);
+  await app.debug.start(app.state.runs[0]!);
+  await until(() => app.debug.store.get().status?.state === "stopped");
+  const view = await mount(h(App.Provider, { value: app }, [h(DebugDock, {}), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+  await until(() => text().includes("items"));
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]');
+  const answer = async (value: string) => {
+    const input = dialog()!.querySelector<HTMLInputElement>("input")!;
+    input.value = value;
+    await settled(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+    await settled(() => [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Set")!.click());
+  };
+  // A scope is not set; a variable in it is.
+  assert.equal(view.root.querySelector('[aria-label="Set Locals"]'), null);
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Set n"]')!.click());
+  assert.match(dialog()!.textContent!, /Set n/);
+  await answer("call f()");
+  assert.match(dialog()!.textContent!, /cannot call a function/);
+  await answer("42");
+  await until(() => !dialog());
+  assert.deepEqual(host.debug.set, [{ ref: 1001, name: "n", value: "42" }]);
+  const n = [...view.root.querySelectorAll<HTMLButtonElement>(".debug-var")].find((b) => b.textContent?.startsWith("▸") === false && b.textContent.includes("n 42"))!;
+  assert.ok(n, "n does not show its new value");
+  await settled(() => n.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true })));
+  assert.match(dialog()!.textContent!, /Set n/);
+});
+
 test("F8 steps over from anywhere while the program is stopped", { timeout: 20000 }, async (t) => {
   const { app } = await setUp(t);
   await app.debug.setLines("main.go", [6]);

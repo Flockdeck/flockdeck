@@ -1,6 +1,7 @@
 // Run configurations: a project's named commands, each run in a shell of the
 // dock. The host keeps them; the window remembers which it ran last.
-import type { RunConfig, Terminal } from "../../../proto/ts/proto.ts";
+import type { EnvVar, RunConfig, Terminal } from "../../../proto/ts/proto.ts";
+import { plural } from "../app/text.ts";
 import type { Transport } from "../net/transport.ts";
 import type { State } from "../app/controller.ts";
 import type { Store } from "../app/store.ts";
@@ -109,4 +110,33 @@ export class Runs {
     }
     await this.start(run);
   }
+}
+
+/** A configuration's variables as the dialog writes them: one NAME=value a line. */
+export const envText = (env: EnvVar[] | undefined): string => (env ?? []).map((v) => `${v.name}=${v.value}`).join("\n");
+
+/**
+ * The variables of the dialog's text, or what is wrong with it: each line not
+ * blank is NAME=value, a name a shell can set, each once.
+ */
+export function parseEnv(text: string): { env: EnvVar[] } | { error: string } {
+  const env: EnvVar[] = [];
+  const lines = text.split(/\r?\n/);
+  for (const [i, line] of lines.entries()) {
+    if (!line.trim()) continue;
+    const at = line.indexOf("=");
+    const name = at < 0 ? line.trim() : line.slice(0, at).trim();
+    if (at < 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return { error: `Line ${i + 1} is not NAME=value` };
+    if (env.some((v) => v.name === name)) return { error: `${name} is set twice` };
+    env.push({ name, value: line.slice(at + 1) });
+  }
+  return { env };
+}
+
+/** What a configuration sets in its environment, in a few words, or "". */
+export function envSummary(r: RunConfig): string {
+  const parts = [];
+  if (r.envFile) parts.push(`env file ${r.envFile}`);
+  if (r.env?.length) parts.push(plural(r.env.length, "variable"));
+  return parts.join(", ");
 }

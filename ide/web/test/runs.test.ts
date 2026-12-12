@@ -7,11 +7,23 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { RunsTab } from "../src/runs/RunsTab.tsx";
-import { scriptOffers } from "../src/runs/scripts.ts";
+import { isGoMain, makeOffers, scriptOffers } from "../src/runs/scripts.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { Dialogs } from "../src/app/Overlays.tsx";
+import { button, isOff, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
+
+const dialog = (root: HTMLElement) => root.querySelector<HTMLElement>('[role="dialog"]')!;
+/** The field labelled label in root. */
+const field = (root: HTMLElement, label: string) => {
+  const l = [...root.querySelectorAll("label")].find((x) => x.textContent === label)!;
+  return root.ownerDocument.getElementById(l.htmlFor) as HTMLInputElement;
+};
+const typeIn = (el: HTMLInputElement, value: string) => {
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
 
 const starts = (host: { calls: { method: string; params: any }[] }) => host.calls.filter((c) => c.method === "runs.start").map((c) => c.params);
 
@@ -81,10 +93,29 @@ test("the tab lists the configurations and runs one", async (t) => {
   assert.match(view.root.textContent!, /Lint \(last run\)/);
 });
 
+test("a configuration's env file and variables are edited in its dialog and shown in the list", async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  await app.runs.save({ id: "", name: "Serve", command: "go run ." });
+  const view = await mount(h(App.Provider, { value: app }, [h(RunsTab, {}), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Edit").click());
+  const d = dialog(view.root);
+  await settled(() => typeIn(field(d, "Env file in the checkout"), ".env"));
+  await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nnot a line"));
+  assert.ok(d.textContent!.includes("Line 2 is not NAME=value"));
+  assert.ok(isOff(button(d, "Save")));
+  await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nMODE=dev=1"));
+  await settled(() => button(d, "Save").click());
+  await until(() => host.runs.get(p.id)![0]!.envFile === ".env");
+  assert.deepEqual(host.runs.get(p.id)![0]!.env, [{ name: "PORT", value: "8080" }, { name: "MODE", value: "dev=1" }]);
+  await until(() => view.root.textContent!.includes("env file .env, 2 variables"));
+});
+
 test("a watching device sees the names, and neither the commands nor a way to run them", async (t) => {
   const { host, p, t: transport, done } = await fakeDesk();
   t.after(done);
-  host.runs.set(p.id, [{ id: "r1", name: "Deploy", command: "TOKEN=secret ./deploy" }]);
+  host.runs.set(p.id, [{ id: "r1", name: "Deploy", command: "TOKEN=secret ./deploy", env: [{ name: "KEY", value: "hidden-value" }] }]);
   host.role = "watch";
   transport.close();
   const { Controller } = await import("../src/app/controller.ts");
@@ -94,7 +125,7 @@ test("a watching device sees the names, and neither the commands nor a way to ru
   await until(() => app.state.runs.length === 1);
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
-  assert.doesNotMatch(view.root.textContent!, /secret/);
+  assert.doesNotMatch(view.root.textContent!, /secret|hidden-value|variable/);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Run"), "a watching device is offered Run");
 });
 
@@ -144,6 +175,44 @@ test("package.json scripts are offered as configurations, each added only when a
   assert.match(rows()[0]![1]!, /npx vitest run/);
   assert.equal(view.root.querySelectorAll('[aria-label="Add test"]').length, 0);
   assert.ok([...view.root.querySelectorAll("[role=status]")].some((s) => s.textContent === "Added test."), "the addition was not said");
+});
+
+test("Makefile targets and Go programs are offered too, each under its own heading", async (t) => {
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", {
+    Makefile: ".PHONY: build test\nbuild:\n\tgo build ./...\ntest: build\n\tgo test ./...\n%.o: %.c\n\tcc $<\nVERSION := 1\n",
+    "cmd/server/main.go": "package main\n\nfunc main() {}\n",
+    "tools/main.go": "package tools\n",
+    "vendor/x/main.go": "package main\n\nfunc main() {}\n",
+  });
+  const app = new Controller(createClient(host.connect));
+  t.after(() => app.dispose());
+  await settle();
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  const rows = (title: string) => [...view.root.querySelectorAll(`section[aria-label="${title}"] tbody tr`)].map((r) => [...r.querySelectorAll("td")].slice(0, 3).map((d) => d.textContent));
+  await until(() => rows("Go programs").length === 1);
+  assert.deepEqual(rows("From the Makefile"), [
+    ["build", "go build ./...", "make build"],
+    ["test", "go test ./...", "make test"],
+  ]);
+  assert.deepEqual(rows("Go programs"), [["server", "cmd/server/main.go", "go run ."]]);
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Add server"]')!.click());
+  await until(() => app.state.runs.length === 1);
+  assert.deepEqual(app.state.runs.map((r) => [r.name, r.command, r.folder]), [["server", "go run .", "cmd/server"]]);
+  await until(() => rows("Go programs").length === 0);
+});
+
+test("a Makefile offers the targets a person types, and a Go file is a program's only with package main and func main", () => {
+  const names = (text: string) => makeOffers(text, []).map((o) => o.script);
+  assert.deepEqual(names("all: a b\n\techo\n.DEFAULT_GOAL := all\nX ::= 1\ndist/app: main.go\nlint :\n\tx\nall:\n"), ["all", "lint"]);
+  assert.deepEqual(makeOffers("run:\n\tgo run .\n", [{ id: "r", name: "run", command: "make run" }]), []);
+  assert.ok(isGoMain("// x\npackage main\n\nfunc main() {\n}\n"));
+  assert.ok(!isGoMain("package main\n\nfunc mainly() {}\n"));
+  assert.ok(!isGoMain("package mainframe\nfunc main() {}\n"));
 });
 
 test("a script npm runs with its pre and post scripts is shown with them", () => {

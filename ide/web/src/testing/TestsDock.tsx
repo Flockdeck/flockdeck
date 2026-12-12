@@ -6,7 +6,7 @@
 import type { ComponentChildren } from "preact";
 import { memo } from "../app/memo.ts";
 import { useCallback, useMemo, useRef } from "preact/hooks";
-import type { TestTree } from "../../../proto/ts/proto.ts";
+import type { TestRef, TestTree } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
 import { DockHead } from "../app/DockHead.tsx";
 import { useStore } from "../app/store.ts";
@@ -15,14 +15,14 @@ import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, listed, nodeName, percentText, pickOf, places } from "./tests.ts";
+import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, historyDiff, listed, nodeName, percentText, pickOf, places, startedText } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
 const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "skipped", running: "running", stopped: "stopped" };
 
 export function TestsDock() {
   const app = useApp();
-  const { summary, tree, chosen, passedShown, coverage, coverageShown } = useStore(app.tests.store);
+  const { summary, tree, chosen, passedShown, coverage, coverageShown, historyShown, rerunOnSave } = useStore(app.tests.store);
   const running = summary?.state === "running";
   const ran = tree?.summary.run ? tree : undefined;
   const failed = !!summary?.counts.failed || !!ran?.nodes.some((n) => n.state === "fail");
@@ -40,6 +40,12 @@ export function TestsDock() {
           <Button small variant="danger" disabledReason={running ? undefined : "No tests are running"} onClick={() => void app.tests.stop()}>
             Stop
           </Button>
+          <Button small pressed={historyShown} onClick={() => void app.tests.showHistory(!historyShown)}>
+            History
+          </Button>
+          <label class="tests-passed">
+            <input type="checkbox" checked={rerunOnSave} disabled={!!app.whyReadOnly} onChange={(e) => app.tests.setRerunOnSave(e.currentTarget.checked)} /> Rerun on save
+          </label>
           <label class="tests-passed">
             <input type="checkbox" checked={passedShown} onChange={(e) => app.tests.showPassed(e.currentTarget.checked)} /> Show passed
           </label>
@@ -54,7 +60,9 @@ export function TestsDock() {
           {coverageSaid(summary, coverage) && `. ${coverageSaid(summary, coverage)}`}
         </span>
       </DockHead>
-      {ran ? (
+      {historyShown ? (
+        <History />
+      ) : ran ? (
         <div class="debug-body">
           <TestList tree={ran} />
           {chosen === coverageNode ? <CoverageList /> : <Output tree={ran} />}
@@ -206,5 +214,39 @@ function Output({ tree }: { tree: TestTree }) {
       {output.cut && <p class="muted">The start of the output is not kept.</p>}
       <pre aria-label="Output">{text ? parts : <span class="muted">No output.</span>}</pre>
     </div>
+  );
+}
+
+/** A few tests by name, and how many more. */
+function testsText(refs: readonly TestRef[], more = false): string {
+  const shown = refs.slice(0, 5).map((r) => visible(r.test));
+  const rest = refs.length - shown.length;
+  return shown.join(", ") + (rest > 0 || more ? ` and ${more ? "more" : `${rest} more`}` : "");
+}
+
+/** The project's latest ended runs, newest first, each with what changed since the run before it. */
+function History() {
+  const app = useApp();
+  const { history } = useStore(app.tests.store);
+  if (!history) return <Placeholder>Reading earlier runs...</Placeholder>;
+  if (history.length === 0) return <Placeholder>No test run has ended yet.</Placeholder>;
+  return (
+    <ul class="tests-history" aria-label="Earlier runs">
+      {history.map((e, i) => {
+        const { newly, fixed } = historyDiff(history, i);
+        return (
+          <li key={e.summary.run}>
+            <div>
+              <b>{visible(e.summary.title ?? "Tests")}</b> <span class="muted">{startedText(e.started)}, took {elapsedText(e.elapsed)}</span>
+            </div>
+            <div>{countsText(e.summary)}</div>
+            {newly.length > 0 && <div class="is-error">Newly failing: {testsText(newly)}</div>}
+            {fixed.length > 0 && <div>Fixed: {testsText(fixed)}</div>}
+            {e.failed.length > 0 && newly.length < e.failed.length && <div class="muted">Failed: {testsText(e.failed, e.moreFailed)}</div>}
+            {e.slowest.length > 0 && <div class="muted">Slowest: {e.slowest.map((r) => `${visible(r.test)} ${elapsedText(r.elapsed ?? 0)}`).join(", ")}</div>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

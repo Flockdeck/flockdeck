@@ -231,6 +231,11 @@ export class Debug {
     return this.#w.transport.call("debug.variables", { session: this.#session(), ref, ...page });
   }
 
+  /** Sets a child, by name, of the scope or variable ref to a value, as the stopped program has it. */
+  setVariable(ref: number, name: string, value: string): Promise<DebugVariable> {
+    return this.#w.transport.call("debug.setVariable", { session: this.#session(), ref, name, value });
+  }
+
   /** Reads an expression in a frame of the stopped program, for a watch or Evaluate. */
   evaluate(frame: number, expression: string): Promise<DebugVariable> {
     return this.#w.transport.call("debug.evaluate", { session: this.#session(), frame, expression });
