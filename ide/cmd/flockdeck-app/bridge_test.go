@@ -15,10 +15,12 @@ import (
 // or that the app does not know, is ignored.
 func TestThePagesMessagesAreRead(t *testing.T) {
 	for message, want := range map[string]pageMessage{
-		"flockdeck:chooseFolder":                            {kind: chooseFolder},
-		"flockdeck:ready":                                   {kind: readyMessage},
-		"flockdeck:notifyTest":                              {kind: notifyTestMessage},
-		`flockdeck:notify:{"notify":false,"finished":true}`: {kind: notifyMessage, prefs: attention.Prefs{Finished: true}},
+		"flockdeck:chooseFolder": {kind: chooseFolder},
+		"flockdeck:ready":        {kind: readyMessage},
+		"flockdeck:notifyTest":   {kind: notifyTestMessage},
+		`flockdeck:notify:{"notify":false,"finished":true,"helpers":false}`: {kind: notifyMessage, prefs: attention.Prefs{Finished: true}},
+		// A setting the page does not send keeps its default.
+		`flockdeck:notify:{"notify":true,"finished":false}`: {kind: notifyMessage, prefs: attention.Prefs{Notify: true, Helpers: true}},
 	} {
 		got, ok := readMessage(message)
 		if !ok || got.kind != want.kind || got.prefs != want.prefs {

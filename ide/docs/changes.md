@@ -70,7 +70,9 @@ Helpers and worktrees:
   at its prompt, or when its turn ends, and a prompt already queued is kept
   ahead of it.
 - A helper that finishes is told in the window, and by the browser's
-  notification where that is on, even with finished turns left untold. A
+  notification or the desktop app's system notification where that is on,
+  also with the desktop app's window closed, even with finished turns left
+  untold. A
   helper with a worktree of its own gets Review on the notice, which opens
   its branch's diff and merge card. "When a helper finishes" in
   Notifications turns this off.

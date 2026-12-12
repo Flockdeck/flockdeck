@@ -51,14 +51,14 @@ test("a shortcut's keys are written as the desktop app's menu takes them", () =>
 test("the window tells the app its notification settings as they change, and that it is ready once it has its sessions", async (t) => {
   const { app, posted } = await desktop(t);
   // This controller was made outside the window, where they start off.
-  assert.equal(posted[0], desktopMessages.notify + JSON.stringify({ notify: false, finished: false }));
+  assert.equal(posted[0], desktopMessages.notify + JSON.stringify({ notify: false, finished: false, helpers: true }));
   assert.ok(posted.includes(desktopMessages.ready));
   assert.ok(!posted.some((m) => m.startsWith(desktopMessages.menu)), "the menu is the Mac's only");
   posted.length = 0;
   app.setNotify({ browser: true, finished: true });
-  assert.deepEqual(posted, [desktopMessages.notify + JSON.stringify({ notify: true, finished: true })]);
-  app.setNotify({ browser: false });
-  assert.equal(posted.at(-1), desktopMessages.notify + JSON.stringify({ notify: false, finished: true }));
+  assert.deepEqual(posted, [desktopMessages.notify + JSON.stringify({ notify: true, finished: true, helpers: true })]);
+  app.setNotify({ browser: false, helpers: false });
+  assert.equal(posted.at(-1), desktopMessages.notify + JSON.stringify({ notify: false, finished: true, helpers: false }));
   assert.equal(posted.filter((m) => m === desktopMessages.ready).length, 0, "ready is said once");
 });
 

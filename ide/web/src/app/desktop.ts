@@ -35,7 +35,8 @@ export const desktopMessages = {
 } as const;
 
 /** What the app's notifications follow, from the window's Notifications settings. */
-export const notifyMessage = (s: { browser: boolean; finished: boolean }) => desktopMessages.notify + JSON.stringify({ notify: s.browser, finished: s.finished });
+export const notifyMessage = (s: { browser: boolean; finished: boolean; helpers: boolean }) =>
+  desktopMessages.notify + JSON.stringify({ notify: s.browser, finished: s.finished, helpers: s.helpers });
 
 /** A command from the tray, a notification or the macOS menu. */
 export type DesktopCommand =
