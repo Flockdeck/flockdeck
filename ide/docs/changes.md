@@ -241,6 +241,8 @@ Desktop app:
   the Flockdeck menu, the tool windows in View, and the rest of the
   shortcuts in Go, each with the keys Settings gives it, beside Edit and
   Window. Cmd+W closes the window.
+- Pair a device, in the tray menu and the Mac's Flockdeck menu, opens
+  Settings at Devices.
 
 Checking the computer:
 

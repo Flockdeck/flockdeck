@@ -79,7 +79,7 @@ test("the app's commands open a session, Pair a device, Quit's question and a sh
   send({ kind: "session", id: s.id });
   assert.ok(find(app.state.layout, tabId({ kind: "session", sessionId: s.id })), "the session was not opened");
   send({ kind: "pair" });
-  assert.equal(app.state.settingsPage, "remote");
+  assert.equal(app.state.settingsPage, "devices", "Pair a device opens Devices");
   send({ kind: "quit" });
   assert.equal(app.state.settingsPage, "updates");
   assert.equal(app.takeQuitAsk(), true, "Quit's question is asked");
