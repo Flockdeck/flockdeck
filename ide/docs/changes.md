@@ -132,6 +132,10 @@ Remote:
   after an update or Try again otherwise, instead of staying blank.
 - With browser storage closed to the remote page, Email me a link no
   longer adds a connection error under the storage message.
+- A phone or browser updated before its desktop leaves out what the
+  desktop's version does not have. Rename shell and the low-memory
+  setting are hidden. A typed answer and a file outside the project say
+  to update Flockdeck on the desktop.
 
 Phone:
 

@@ -103,6 +103,8 @@ export class FakeHost {
   ];
   role: Role = "owner";
   machine = "build-01";
+  /** The protocol's minor version, as hello gives it. Below Minor, what came after is refused, as an older host refuses it. */
+  minor = Minor;
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
@@ -642,12 +644,13 @@ export class FakeHost {
         ...(this.operation && this.progress && this.role === "owner" && { progress: this.progress }),
       };
     };
+    if (this.minor < 1 && (method === "term.rename" || method === "lsp.external")) throw new HostError("invalid", `unknown method ${method}`);
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
       case "hello":
         link.greeted = true;
-        return { major: Major, minor: Minor, version: this.version, role: this.role, machine: this.machine };
+        return { major: Major, minor: this.minor, version: this.version, role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
       case "files.browse": {
@@ -1177,6 +1180,7 @@ export class FakeHost {
         const r = this.requests.find((x) => x.id === p.id);
         if (!r) throw new HostError("not_found", "that request is gone");
         if (r.outcome !== "open") throw new HostError("conflict", "that request was already answered");
+        if (this.minor < 1 && p.typed) throw new HostError("invalid", "that is not one of the choices");
         r.outcome = p.decision === "deny" || p.decision === "dismiss" ? "deniedSent" : "sent";
         after.push(() => this.emit("request.changed", { ...r }));
         return { ...r };
