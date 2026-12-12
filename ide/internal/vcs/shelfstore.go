@@ -1,7 +1,7 @@
 package vcs
 
 import (
-	"encoding/base64"
+	"encoding/base32"
 	"errors"
 	"io/fs"
 	"os"
@@ -19,8 +19,12 @@ const maxShelves = 200
 
 // ShelfFiles keeps shelves as files under a folder of the host's state
 // directory: shelf/<project id>/<repository>/<shelf id>.json, the repository
-// named so that no path of it can climb out.
+// named so that no path of it can climb out, in letters of one case, so that
+// two repositories never share a folder where case is ignored.
 type ShelfFiles struct{ dir string }
+
+// repoFolder spells a repository's path as a folder name.
+var repoFolder = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
 // OpenShelves keeps shelves in the shelf folder of the state directory.
 func OpenShelves(stateDir string) *ShelfFiles {
@@ -34,7 +38,7 @@ func (s *ShelfFiles) folder(project, repo string) (string, error) {
 	}
 	name := "_"
 	if repo != "" {
-		name = "r-" + base64.RawURLEncoding.EncodeToString([]byte(repo))
+		name = "r-" + repoFolder.EncodeToString([]byte(repo))
 	}
 	return filepath.Join(s.dir, project, name), nil
 }
@@ -133,7 +137,7 @@ func (s *ShelfFiles) Repos(project string) ([]string, error) {
 		if e.Name() == "_" {
 			repos = append(repos, "")
 		} else if enc, ok := strings.CutPrefix(e.Name(), "r-"); ok {
-			if repo, err := base64.RawURLEncoding.DecodeString(enc); err == nil {
+			if repo, err := repoFolder.DecodeString(enc); err == nil {
 				repos = append(repos, string(repo))
 			}
 		}

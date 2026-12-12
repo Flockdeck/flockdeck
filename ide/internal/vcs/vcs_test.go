@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -83,6 +84,20 @@ func wantStatus(t *testing.T, dir string, want ...string) {
 	slices.Sort(want)
 	if got := lines(status(t, dir)); !slices.Equal(got, want) {
 		t.Errorf("status %q, want %q", got, want)
+	}
+}
+
+// linkFolder makes the folder at a link to the folder to: a junction on
+// Windows, which needs no privilege, and a symbolic link elsewhere. The test
+// is skipped where neither can be made.
+func linkFolder(t *testing.T, at, to string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", at, to).CombinedOutput(); err != nil {
+			t.Skipf("mklink: %v %s", err, out)
+		}
+	} else if err := os.Symlink(to, at); err != nil {
+		t.Skip(err)
 	}
 }
 
