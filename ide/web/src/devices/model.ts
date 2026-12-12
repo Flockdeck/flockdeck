@@ -79,15 +79,15 @@ export const raiseText = (machine: string) =>
   `To act from this device, make it an Owner: on ${machine} or an Owner device, open Settings > Devices and choose Make Owner.`;
 
 /**
- * What a device the machine turns away is told while it tries again. A relay
+ * What a device the machine turns away is told, however long it lasts. A relay
  * that has just restarted turns devices away too, until their hosts send their
- * routes again, so nothing is said of revoking yet.
+ * routes again, as does a desktop until it signs in again, so nothing is said
+ * of revoking.
  */
 export const refusedText = (machine: string) => `${machine} isn't available right now.`;
 
-/** What a device the machine kept turning away is told once it stops trying. */
-export const turnedAwayText = (machine: string) =>
-  `${machine} isn't accepting this device, so this page stopped trying. If this device was revoked there, forget ${machine} and pair it again.`;
+/** Whether the machine has turned this device away for long enough that Forget is offered beside Retry. */
+export const forgetHelps = (trouble: Trouble): boolean => trouble === "refused_long";
 
 /** The relay turned the connection away at one of its limits (channel.md 8.6). */
 export const limitText = "Too many connections right now.";
@@ -99,13 +99,12 @@ export const lapsedText =
 
 export function lostText(machine: string, trouble: Trouble, attempt: number | undefined, quit = false, inWindow = false): string {
   if (trouble === "version") return versionText(machine);
-  if (trouble === "turned_away") return turnedAwayText(machine);
   const why = quit
     ? inWindow
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
         "Flockdeck was quit. To use it again, close this window and open Flockdeck. Its sessions start again with it."
       : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
-    : trouble === "refused"
+    : trouble === "refused" || trouble === "refused_long"
       ? refusedText(machine)
       : trouble === "limit"
         ? limitText
@@ -161,8 +160,7 @@ export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" &&
 /** The title and line of the unreachable screen. A machine that turns this
  * device away answers, so its line does not say to check that it is on. */
 export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
-  if (trouble === "refused") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
-  if (trouble === "turned_away") return [`Cannot reach ${machine}`, turnedAwayText(machine)];
+  if (trouble === "refused" || trouble === "refused_long") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
   if (trouble === "lapsed") return [`Cannot reach ${machine}`, `${lapsedText} This page connects by itself once you have.`];

@@ -323,8 +323,9 @@ Pairing:
 - A pairing link or QR code shown before the relay restarts still works
   after it.
 - A phone or browser that a desktop turns away says the desktop isn't
-  available right now and keeps trying. After two minutes of that it
-  stops, and offers Retry and Forget this machine.
+  available right now and keeps trying. After two minutes it tries every
+  30 seconds, and offers Forget <desktop> too. A desktop that signs in
+  again later gets its phones back by itself.
 
 First run:
 

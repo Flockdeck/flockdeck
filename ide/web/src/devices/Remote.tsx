@@ -3,7 +3,7 @@ import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Banner, Button, Chip } from "../controls/index.ts";
-import { raiseText } from "./model.ts";
+import { forgetHelps, raiseText } from "./model.ts";
 import type { Trouble } from "../net/remote/connect.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
@@ -15,6 +15,8 @@ interface RemoteInfo {
   machineId: string;
   /** Back to the list of machines. */
   leave(): void;
+  /** Asks, then deletes this machine's keys here and goes back to the list. */
+  forget(): void;
   /** What the last attempt to reconnect ran into. */
   trouble: Trouble;
   /** Grants need this device's passkey and keys. */
@@ -22,6 +24,20 @@ interface RemoteInfo {
 }
 
 export const RemoteContext = createContext<RemoteInfo | undefined>(undefined);
+
+/**
+ * Forget, as a quiet link beside Retry, once the machine has turned this
+ * device away for a while. The machine may yet take it back, so it is never
+ * the headline.
+ */
+export function ForgetMachine(p: { machine: string; trouble: Trouble; forget: () => void }) {
+  if (!forgetHelps(p.trouble)) return null;
+  return (
+    <Button variant="link" onClick={p.forget}>
+      Forget {p.machine}
+    </Button>
+  );
+}
 
 export function RemoteChip() {
   const remote = useContext(RemoteContext);

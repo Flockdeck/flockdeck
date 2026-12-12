@@ -2,13 +2,19 @@ import { useContext, useRef } from "preact/hooks";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { retryHelps, unreachableText } from "../../devices/model.ts";
-import { RemoteContext } from "../../devices/Remote.tsx";
+import { ForgetMachine, RemoteContext } from "../../devices/Remote.tsx";
 
 /** A remote window can always go back to its machines, whatever this one does. */
 function Elsewhere() {
   const remote = useContext(RemoteContext);
+  const app = useApp();
   if (!remote) return null;
-  return <Button onClick={() => remote.leave()}>Choose another machine</Button>;
+  return (
+    <>
+      <Button onClick={() => remote.leave()}>Choose another machine</Button>
+      <ForgetMachine machine={app.machine} trouble={remote.trouble} forget={remote.forget} />
+    </>
+  );
 }
 
 export function Connecting() {

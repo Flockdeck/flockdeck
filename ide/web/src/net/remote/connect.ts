@@ -1,23 +1,34 @@
 // The remote transport's socket: flockdeck/1 inside a relay tunnel, one
 // protocol frame to a message. net/client.ts runs on it as on a WebSocket.
-import type { Connect, SocketHandlers } from "../client.ts";
+import type { Connect, Delays, SocketHandlers } from "../client.ts";
 import { RelayError, type AskRelay, type OpenTunnel, type Tunnel } from "./relay.ts";
 import { codeOf, type Channel, type Dialing, type Secure } from "./secure.ts";
 import type { Machine, Vault } from "./vault.ts";
 
 /**
  * What the last attempt ran into (ide/docs/channel.md section 4.8). refused:
- * the relay or the machine turned this device away, and it is tried again.
- * turned_away: that went on for refusedFor, and it is tried only when asked.
+ * the relay or the machine turned this device away. refused_long: it has done
+ * so for refusedFor, and is tried every slowRetry.
  */
-export type Trouble = "unreachable" | "limit" | "lapsed" | "refused" | "turned_away" | "pending" | "version" | "host_key" | undefined;
+export type Trouble = "unreachable" | "limit" | "lapsed" | "refused" | "refused_long" | "pending" | "version" | "host_key" | undefined;
 
 /**
- * How long refusals in a row go on before the device stops trying. A relay
- * that has just restarted refuses every route until its host sends it again,
- * which takes seconds.
+ * How long refusals in a row go on before the device tries less often. A
+ * relay that has just restarted refuses every route until its host sends it
+ * again, which takes seconds; a host that is signed out has its routes refused
+ * until it signs in, which can take an hour.
  */
 export const refusedFor = 2 * 60_000;
+const slowRetry = 30_000;
+
+/** The delays before each try at a machine: the usual ones, or slowRetry once it has refused for refusedFor. */
+export function machineBackoff(usual: Delays, trouble: () => Trouble): Delays {
+  return {
+    delay: () => (trouble() === "refused_long" ? slowRetry : usual.delay()),
+    ended: (readyMs) => usual.ended(readyMs),
+    restarting: () => usual.restarting?.(),
+  };
+}
 
 export interface Remote {
   secure: Secure;
@@ -89,12 +100,10 @@ export function remoteConnect(r: Remote, machine: Machine, report: (t: Trouble) 
   let wrongHost = false;
   // When the refusals in a row began.
   let refusedSince: number | undefined;
-  // Whether this failure ends the retries: a changed host key at once, refusals after refusedFor.
-  const stops = (trouble: Trouble): boolean => {
-    wrongHost = trouble === "host_key";
-    if (trouble !== "refused") refusedSince = undefined;
-    else refusedSince ??= Date.now();
-    return wrongHost || (refusedSince !== undefined && Date.now() - refusedSince >= refusedFor);
+  const longRefused = (trouble: Trouble): boolean => {
+    if (trouble !== "refused") return (refusedSince = undefined), false;
+    refusedSince ??= Date.now();
+    return Date.now() - refusedSince >= refusedFor;
   };
   return (handlers: SocketHandlers) => {
     let dialing: Dialing | undefined;
@@ -130,9 +139,9 @@ export function remoteConnect(r: Remote, machine: Machine, report: (t: Trouble) 
           return handlers.close(false, restarting);
         }
         const trouble = troubleOf(e);
-        const stop = stops(trouble);
-        report(stop && trouble === "refused" ? "turned_away" : trouble);
-        handlers.close(stop);
+        wrongHost = trouble === "host_key";
+        report(longRefused(trouble) ? "refused_long" : trouble);
+        handlers.close(wrongHost);
       }
     };
     void run();

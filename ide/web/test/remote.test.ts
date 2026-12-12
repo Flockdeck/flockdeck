@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createClient, type Connect, type SocketHandlers } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { ConnectionState, Transport } from "../src/net/transport.ts";
-import { remoteConnect, type Remote, type Trouble } from "../src/net/remote/connect.ts";
+import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../src/net/remote/connect.ts";
 import { RelayError, relayAsk, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
 import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
@@ -433,32 +433,46 @@ test("a relay or version failure deletes nothing", async () => {
 });
 
 // A relay that has just restarted answers 4001 until the host sends its routes
-// again, so a refusal is tried again for a while before the device gives up.
-test("a machine that keeps refusing this device is tried for two minutes, then only when asked", async (t) => {
+// again, and so does a desktop until it signs in again, perhaps an hour later:
+// a refusal is tried again for as long as the page is open.
+test("a machine that keeps refusing this device is tried for as long as the page is open, and a later accept reconnects", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 0 });
-  let answer = new RelayError(4001);
-  const rig = fakeRemote(async () => Promise.reject(answer), async () => fakeChannel().channel);
+  let answer: RelayError | undefined = new RelayError(4001);
+  const ch = fakeChannel();
+  const rig = fakeRemote(async () => (answer ? Promise.reject(answer) : ch.channel), async () => fakeChannel().channel);
   const m = await storedMachine(rig.remote);
   await rig.db.put("machines", m.id, m);
   const troubles: Trouble[] = [];
   const connect = remoteConnect(rig.remote, m, (x) => troubles.push(x));
-  const stops = () => new Promise<boolean>((resolve) => void connect({ open() {}, message() {}, close: resolve }));
-  assert.equal(await stops(), false);
+  const attempt = () => new Promise<boolean | "open">((resolve) => void connect({ open: () => resolve("open"), message() {}, close: resolve }));
+  assert.equal(await attempt(), false);
   t.mock.timers.tick(119_000);
-  assert.equal(await stops(), false, "still within two minutes");
+  assert.equal(await attempt(), false);
   // Any other answer starts the two minutes again.
   answer = new RelayError(4004);
-  assert.equal(await stops(), false);
+  assert.equal(await attempt(), false);
   answer = new RelayError(4001);
   t.mock.timers.tick(1_000);
-  assert.equal(await stops(), false, "refused for a moment since the machine was last away");
+  assert.equal(await attempt(), false);
   t.mock.timers.tick(120_000);
-  assert.equal(await stops(), true, "refused for two minutes");
-  assert.deepEqual(troubles, ["refused", "refused", "unreachable", "refused", "turned_away"]);
-  // Retry tries once more, and stops again if it is still refused.
-  assert.equal(await stops(), true);
-  assert.equal(troubles.at(-1), "turned_away");
+  assert.equal(await attempt(), false, "still tried after two minutes");
+  t.mock.timers.tick(3_600_000);
+  assert.equal(await attempt(), false, "still tried an hour later");
+  assert.deepEqual(troubles, ["refused", "refused", "unreachable", "refused", "refused_long", "refused_long"]);
+  answer = undefined;
+  assert.equal(await attempt(), "open", "the desktop took it back");
+  assert.equal(troubles.at(-1), undefined);
   assert.ok(await rig.remote.vault.machine(m.id), "nothing is deleted");
+});
+
+test("past two minutes of refusals a machine is tried every 30 seconds, and otherwise on the usual schedule", () => {
+  let trouble: Trouble = "refused";
+  const delays = machineBackoff({ delay: () => 5, ended() {} }, () => trouble);
+  assert.equal(delays.delay(), 5);
+  trouble = "refused_long";
+  assert.equal(delays.delay(), 30_000);
+  trouble = "unreachable";
+  assert.equal(delays.delay(), 5);
 });
 
 test("the relay's ready comes before any bytes", async () => {
@@ -577,6 +591,7 @@ test("revoking takes what the device added or verified", () => {
 
 test("an open window that the machine turns away, or a relay limit holds back, says so and not that sessions are running", () => {
   assert.equal(lostText("pc", "refused", 2), "pc isn't available right now. Reconnecting, attempt 2.");
+  assert.equal(lostText("pc", "refused_long", 9), "pc isn't available right now. Reconnecting, attempt 9.");
   assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
   assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");
   assert.equal(
