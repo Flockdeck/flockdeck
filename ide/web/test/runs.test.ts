@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
-import { RunsTab } from "../src/runs/RunsTab.tsx";
+import { abilities, RunsTab } from "../src/runs/RunsTab.tsx";
 import { isGoMain, makeOffers, scriptOffers } from "../src/runs/scripts.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
@@ -102,6 +102,9 @@ test("a configuration's env file and variables are edited in its dialog and show
   t.after(() => view.unmount());
   await settled(() => button(view.root, "Edit").click());
   const d = dialog(view.root);
+  // What the command can do besides run is said as it is typed.
+  assert.match(d.textContent!, /It can be debugged\. Only a go test, node --test, vitest or pytest command runs in the test runner\./);
+  assert.ok(field(d, "Folder to run in, inside the checkout"));
   await settled(() => typeIn(field(d, "Env file in this folder"), ".env"));
   await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nnot a line"));
   assert.ok(d.textContent!.includes("Line 2 is not NAME=value"));
@@ -220,4 +223,11 @@ test("a script npm runs with its pre and post scripts is shown with them", () =>
   // pnpm does not run them, and a test command runs alone, not through the manager.
   assert.deepEqual(offers("pnpm").build, []);
   assert.deepEqual(offers("npm").unit, []);
+});
+
+test("the dialog says whether a command can run as tests and be debugged", () => {
+  assert.equal(abilities({ command: "go test ./..." }), "It can also run in the test runner, and be debugged.");
+  assert.match(abilities({ command: "go run ." }), /^It can be debugged\. Only a go test/);
+  assert.match(abilities({ command: "pytest" }), /^It can also run in the test runner\. Only go run, go test or a node/);
+  assert.match(abilities({ command: "make build" }), /^It runs in a terminal\. Only a go test.+ Only go run, go test or a node/);
 });

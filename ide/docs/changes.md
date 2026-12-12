@@ -221,6 +221,15 @@ Running and testing:
   stop at, and with none, how to set one.
 - Watches can be added before the program stops, and are read at the next
   stop.
+- A watch whose value changed since the last stop is marked, and a screen
+  reader is told.
+- With nothing debugged or tested yet, the Debug and Tests views have a
+  Run configurations button.
+- The run configuration dialog says, as the command is typed, whether it
+  can also run in the test runner and be debugged.
+- The run configuration dialog's folder field is now "Folder to run in,
+  inside the checkout".
+- The Tests view's Rerun on save says why it is off on a Watch device.
 - Debugging a Node.js program shows the variables of the frame it stopped
   in, and a watch reads them there.
 - A run configuration can name an env file in the checkout and set its own

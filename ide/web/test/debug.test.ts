@@ -257,6 +257,10 @@ test("watches are read in the frame shown, kept for the project, and a call is r
   assert.equal(app.storage.getItem("flockdeck.watches." + p.id), JSON.stringify(["n", "items", "call f()"]));
   await app.desk.debug.step("next");
   await until(() => watches().includes("n 5"));
+  // n changed since the last stop and is marked; items did not.
+  await until(() => view.root.querySelector("[aria-label=Watches] .is-changed")?.textContent === " 5");
+  assert.equal(view.root.querySelectorAll("[aria-label=Watches] .is-changed").length, 1);
+  assert.match(watches(), /n 5 \(changed since the last stop\)/);
   const remove = view.root.querySelector<HTMLButtonElement>('button[aria-label="Stop watching call f()"]')!;
   await settled(() => remove.click());
   assert.deepEqual(app.desk.debug.store.get().watches, ["n", "items"]);
@@ -480,4 +484,14 @@ test("the keyboard shortcuts list has the debugger's keys and F6", { timeout: 20
   await until(() => view.root.textContent!.includes("F6 / Shift+F6"));
   const text = view.root.textContent!;
   for (const s of ["F9Continue, while the debugger is paused", "Shift+F8Step out, while the debugger is paused", "F6 / Shift+F6Next or previous part of the window"]) assert.ok(text.includes(s), s);
+});
+
+test("with nothing debugged yet, the Debug view opens Run configurations", { timeout: 20000 }, async (t) => {
+  const { app } = await setUp(t);
+  const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
+  t.after(() => view.unmount());
+  const open = () => [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Run configurations");
+  await until(() => !!open());
+  await settled(() => open()!.click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "runs")));
 });

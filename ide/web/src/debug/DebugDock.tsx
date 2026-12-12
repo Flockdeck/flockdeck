@@ -26,7 +26,7 @@ export function DebugDock() {
   const { runs, settings } = useAppPick("runs", "settings");
   const runToKey = comboLabel(bindingOf("runToCursor", changedOn(settings)), isMac());
   const breakKey = comboLabel(editorKey("toggleBreakpoint"), isMac());
-  const { status, frame, stop, breakpoints } = useStore(app.desk.debug.store);
+  const { status, frame, stop, breakpoints, frames } = useStore(app.desk.debug.store);
   const set = breakpointCount(breakpoints);
   const name = runs.find((r) => r.id === status?.run)?.name;
   const stopped = status?.state === "stopped";
@@ -65,7 +65,7 @@ export function DebugDock() {
           {frame !== undefined && (
             <div class="debug-vars">
               <Evaluate frame={frame} stop={stop} />
-              <Variables key={`${stop}:${frame}`} frame={frame} />
+              <Variables key={`${stop}:${frame}`} frame={frame} stop={stop} top={frame === frames[0]?.id} />
             </div>
           )}
         </div>
@@ -79,6 +79,13 @@ export function DebugDock() {
             <Placeholder>
               {status?.state === "running" ? runningText(set, breakKey) : !live && set === 0 ? `${stateText(status)} ${noBreakpointsText(breakKey)}` : stateText(status)}
             </Placeholder>
+            {!status && (
+              <div class="actions">
+                <Button small onClick={() => app.open({ kind: "runs" })}>
+                  Run configurations
+                </Button>
+              </div>
+            )}
             <Watches />
           </div>
         </div>
@@ -194,7 +201,7 @@ function Evaluate(p: { frame: number; stop: number }) {
  * nodes: the dock redraws with each change to the debugger's store, and an
  * opened array can show hundreds of variables.
  */
-const Variables = memo(function Variables(p: { frame: number }) {
+const Variables = memo(function Variables(p: { frame: number; stop: number; top: boolean }) {
   const app = useApp();
   const [scopes, setScopes] = useState<{ name: string; ref: number }[]>();
   const [error, setError] = useState<string>();
@@ -205,7 +212,7 @@ const Variables = memo(function Variables(p: { frame: number }) {
   if (!scopes) return <Placeholder>Reading the variables...</Placeholder>;
   return (
     <>
-      <Watches frame={p.frame} />
+      <Watches frame={p.frame} stop={p.stop} top={p.top} />
       <VarTree label="Variables">
         {scopes.map((s, i) => (
           <Node key={s.ref} v={{ name: s.name, value: "", ref: s.ref }} open={i === 0} />
@@ -276,7 +283,7 @@ function Breakpoints() {
 }
 
 /** The watch expressions, read in the frame shown, and a field to add one. With no frame, they wait for the next stop. */
-function Watches(p: { frame?: number }) {
+function Watches(p: { frame?: number; stop?: number; top?: boolean }) {
   const app = useApp();
   const { watches } = useStore(app.desk.debug.store);
   const [typed, setTyped] = useState("");
@@ -287,7 +294,7 @@ function Watches(p: { frame?: number }) {
           p.frame === undefined ? (
             <Node key={w} v={{ name: w, value: "Read when the program stops" }} failed remove={() => app.desk.debug.removeWatch(w)} />
           ) : (
-            <Watch key={w} frame={p.frame} expression={w} />
+            <Watch key={w} frame={p.frame} stop={p.stop ?? 0} top={!!p.top} expression={w} />
           ),
         )}
       </VarTree>
@@ -325,21 +332,26 @@ function VarTree(p: { label: string; children: ComponentChildren }) {
   );
 }
 
-const Watch = memo(function Watch(p: { frame: number; expression: string }) {
+/** A watch read in the frame shown. In the top frame, a value that changed since the last stop is marked. */
+const Watch = memo(function Watch(p: { frame: number; stop: number; top: boolean; expression: string }) {
   const app = useApp();
   const [got, setGot] = useState<DebugVariable>();
+  const [changed, setChanged] = useState(false);
   const [error, setError] = useState<string>();
   useEffect(() => {
-    app.desk.debug.evaluate(p.frame, p.expression).then(setGot, (e: Error) => setError(e.message));
+    app.desk.debug.evaluate(p.frame, p.expression).then((v) => {
+      setGot(v);
+      if (p.top) setChanged(app.desk.debug.watchChanged(p.expression, p.stop, v.value));
+    }, (e: Error) => setError(e.message));
   }, []);
   const v = got ?? { name: p.expression, value: error ?? "Reading..." };
-  return <Node v={v} remove={() => app.desk.debug.removeWatch(p.expression)} failed={!!error} />;
+  return <Node v={v} remove={() => app.desk.debug.removeWatch(p.expression)} failed={!!error} changed={changed} />;
 });
 
 /** One variable: its children read when it is opened, an array's a page at a time. */
 // The function has its own name, as a named function's name within it is
 // the function, and a child must be the memo.
-const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed?: boolean; container?: number }) {
+const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed?: boolean; container?: number; changed?: boolean }) {
   const app = useApp();
   const [open, setOpen] = useState(!!p.open);
   // The value set from here, which the variable shows until it is read again.
@@ -391,7 +403,8 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
         >
           <span class="debug-twisty" aria-hidden="true">{parent ? (open ? "▾" : "▸") : ""}</span>
           <span>{visible(p.v.name)}</span>
-          {v.value && <span class={p.failed ? "muted" : "debug-value"}> {visible(v.value)}</span>}
+          {v.value && <span class={p.failed ? "muted" : p.changed ? "debug-value is-changed" : "debug-value"}> {visible(v.value)}</span>}
+          {p.changed && <span class="sr"> (changed since the last stop)</span>}
           {v.type && <span class="muted"> {visible(v.type)}</span>}
         </button>
         {settable && (
