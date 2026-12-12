@@ -38,6 +38,7 @@ import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
+import { isScratch, ScratchCheckout } from "../scratch/model.ts";
 import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, severalRepos, type GitFile } from "../repos/repos.ts";
 
 /** The panes that were tool windows, which the stripe shows and hides. */
@@ -74,6 +75,7 @@ export type DialogSpec =
   | EditsDialog
   // A breakpoint's condition, hit count and log message, set from its dot.
   | { kind: "breakpoint"; path: string; line: number }
+  | { kind: "newScratch" }
   | { kind: "help" };
 
 export interface Cursor {
@@ -132,8 +134,8 @@ export interface State {
   notices: Notice[];
   /** Which files the TODO view lists. */
   todoScope: TodoScope;
-  /** The file Files is asked to show and select; n tells one ask from the next. */
-  selectInFiles: { path: string; n: number } | undefined;
+  /** The file Files is asked to show and select, of Scratches with scratch; n tells one ask from the next. */
+  selectInFiles: { path: string; n: number; scratch?: boolean } | undefined;
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
   /** What this window answered, by request id. */
@@ -1162,9 +1164,21 @@ export class Controller {
 
   /** Shows a file in Files, its folders opened and its row selected, in the checkout it is of. */
   selectInFiles(file: { path: string; checkout: string }): void {
-    if (file.checkout !== this.state.checkout) this.setCheckout(file.checkout);
+    const scratch = isScratch(file.checkout);
+    if (!scratch && file.checkout !== this.state.checkout) this.setCheckout(file.checkout);
     this.showPane("files");
-    this.store.set({ selectInFiles: { path: file.path, n: (this.state.selectInFiles?.n ?? 0) + 1 } });
+    this.store.set({ selectInFiles: { path: file.path, n: (this.state.selectInFiles?.n ?? 0) + 1, ...(scratch ? { scratch } : {}) } });
+  }
+
+  /** Asks for a new scratch file's language and name. */
+  newScratch(): void {
+    this.store.set({ dialog: { kind: "newScratch" } });
+  }
+
+  /** A scratch file was made: Scratches lists it, and it opens. */
+  scratchMade(path: string): void {
+    this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
+    this.open({ kind: "file", path, checkout: ScratchCheckout });
   }
 
   pinTab(id: string, on: boolean): void {

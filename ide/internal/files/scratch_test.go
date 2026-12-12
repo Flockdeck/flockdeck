@@ -1,0 +1,87 @@
+package files
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// Scratch files live in the state directory, which is otherwise refused, and
+// are made, read, renamed and deleted with the files methods.
+func TestScratchFilesAreAFolderOfTheirOwn(t *testing.T) {
+	state := t.TempDir()
+	Protect(state)
+	t.Cleanup(func() { Protect(filepath.Join(t.TempDir(), "none")) })
+	projects, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := projects.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := api.New(api.Options{})
+	Register(srv, projects, nil)
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	scratch := proto.CheckoutParams{ProjectID: project.ID, Checkout: proto.ScratchCheckout}
+	at := func(path string) proto.PathParams { return proto.PathParams{CheckoutParams: scratch, Path: path} }
+
+	if e := c.Call("files.create", proto.CreateParams{PathParams: at("notes.md"), Kind: proto.KindFile, Content: "# Notes\n"}, &proto.Empty{}); e != nil {
+		t.Fatal(e)
+	}
+	dir := filepath.Join(state, "scratch", project.ID)
+	if b, err := os.ReadFile(filepath.Join(dir, "notes.md")); err != nil || string(b) != "# Notes\n" {
+		t.Fatalf("on disk %q %v", b, err)
+	}
+	if e := c.Call("files.rename", proto.MoveParams{PathParams: at("notes.md"), To: "todo.md"}, &proto.Empty{}); e != nil {
+		t.Fatal(e)
+	}
+	var tree proto.TreeResult
+	if e := c.Call("files.tree", at(""), &tree); e != nil || len(tree.Entries) != 1 || tree.Entries[0].Name != "todo.md" {
+		t.Fatalf("tree %+v %v", tree, e)
+	}
+	// Nothing outside the project's own scratch folder is reached.
+	for _, p := range []string{"../config.json", "../../x", "..\\x"} {
+		if e := c.Call("files.create", proto.CreateParams{PathParams: at(p), Kind: proto.KindFile}, &proto.Empty{}); e == nil {
+			t.Errorf("created %s", p)
+		}
+	}
+	if e := c.Call("files.tree", proto.PathParams{CheckoutParams: proto.CheckoutParams{ProjectID: project.ID, Repo: "sub", Checkout: proto.ScratchCheckout}}, &tree); e == nil || e.Code != proto.CodeInvalid {
+		t.Errorf("a repository's scratch files: %v", e)
+	}
+	if e := c.Call("files.tree", proto.PathParams{CheckoutParams: proto.CheckoutParams{ProjectID: "nope", Checkout: proto.ScratchCheckout}}, &tree); e == nil {
+		t.Error("an unknown project's scratch files were listed")
+	}
+	// Git and the rest name working trees, which the scratch folder is not.
+	if _, err := projects.Checkout(scratch); apitest.CodeOf(err) != proto.CodeInvalid {
+		t.Errorf("Checkout took the scratch folder: %v", err)
+	}
+	// They are there for the next host.
+	again, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := again.Folder(scratch); err != nil || got != dir {
+		t.Fatalf("after a restart %s %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "todo.md")); err != nil {
+		t.Errorf("after a restart: %v", err)
+	}
+	if e := c.Call("files.delete", at("todo.md"), &proto.Empty{}); e != nil {
+		t.Fatal(e)
+	}
+	// The rest of the state directory stays refused.
+	if !Protected(filepath.Join(state, "config.json")) || Protected(filepath.Join(dir, "a.txt")) {
+		t.Error("only the scratch folder is let through")
+	}
+	// A project no longer kept takes its scratch files with it.
+	projects.dropScratch(project.ID)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("scratch folder kept: %v", err)
+	}
+}

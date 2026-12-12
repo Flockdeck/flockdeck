@@ -34,6 +34,7 @@ export const WSPath = "/ws";
 export const Subprotocol = "flockdeck.v1";
 export const TokenProtocolPrefix = "token.";
 export const TokenFragment = "token";
+export const ScratchCheckout = "scratch";
 
 export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal";
 export type Role = "owner" | "watch";
@@ -836,6 +837,17 @@ export interface LSPActions {
 export interface LSPCompletion {
   items: LSPCompletionItem[];
   incomplete: boolean;
+  list?: number;
+}
+
+export interface LSPCompletionDoc {
+  doc?: string;
+  detail?: string;
+}
+
+export interface LSPCompletionDocParams extends PathParams {
+  list: number;
+  item: number;
 }
 
 export interface LSPCompletionItem {
@@ -844,6 +856,7 @@ export interface LSPCompletionItem {
   doc?: string;
   text: string;
   edit?: LSPTextEdit;
+  resolve?: number;
 }
 
 export interface LSPDiagnostic {
@@ -1702,6 +1715,33 @@ export interface SettingsPatch {
   todo?: string[];
 }
 
+export interface Shelf {
+  id: string;
+  name: string;
+  date: string;
+  files: string[];
+}
+
+export interface ShelfHunk {
+  path: string;
+  hunk: number;
+  version: string;
+}
+
+export interface ShelfIDParams extends CheckoutParams {
+  id: string;
+}
+
+export interface ShelfList {
+  shelves: Shelf[];
+}
+
+export interface ShelveParams extends CheckoutParams {
+  name: string;
+  paths?: string[];
+  hunks?: ShelfHunk[];
+}
+
 export interface ShowParams extends CheckoutParams {
   commit: string;
 }
@@ -1945,6 +1985,11 @@ export interface UndoHunkParams extends CheckoutParams {
   lines: string;
 }
 
+export interface UnshelveResult {
+  files: string[];
+  failed?: string[];
+}
+
 export interface UpdateStatus {
   current: string;
   versions: string[];
@@ -2157,6 +2202,11 @@ export interface Methods {
   "vcs.bisectStart": { params: BisectStartParams; result: BisectState };
   "vcs.bisectMark": { params: BisectMarkParams; result: BisectState };
   "vcs.stashDrop": { params: StashIDParams; result: Empty };
+  "vcs.shelves": { params: CheckoutParams; result: ShelfList };
+  "vcs.shelve": { params: ShelveParams; result: Shelf };
+  "vcs.unshelve": { params: ShelfIDParams; result: UnshelveResult };
+  "vcs.shelfDiff": { params: ShelfIDParams; result: DiffResult };
+  "vcs.shelfDrop": { params: ShelfIDParams; result: Empty };
   "review.comments": { params: CheckoutParams; result: ReviewCommentList };
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
   "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
@@ -2180,6 +2230,7 @@ export interface Methods {
   "lsp.signatureHelp": { params: LSPPositionParams; result: LSPSignatureHelp };
   "lsp.inlayHints": { params: LSPRangeParams; result: LSPInlayHints };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
+  "lsp.completionDoc": { params: LSPCompletionDocParams; result: LSPCompletionDoc };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
   "lsp.selectionRanges": { params: LSPPositionParams; result: LSPSelectionRanges };
@@ -2405,6 +2456,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.bisectStart": "owner",
   "vcs.bisectMark": "owner",
   "vcs.stashDrop": "owner",
+  "vcs.shelves": "owner",
+  "vcs.shelve": "owner",
+  "vcs.unshelve": "owner",
+  "vcs.shelfDiff": "owner",
+  "vcs.shelfDrop": "owner",
   "review.comments": "owner",
   "review.addComment": "owner",
   "review.editComment": "owner",
@@ -2428,6 +2484,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.signatureHelp": "owner",
   "lsp.inlayHints": "owner",
   "lsp.completion": "owner",
+  "lsp.completionDoc": "owner",
   "lsp.format": "owner",
   "lsp.folds": "owner",
   "lsp.selectionRanges": "owner",

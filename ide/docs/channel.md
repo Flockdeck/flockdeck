@@ -238,6 +238,8 @@ A result of 1 KiB or more that opens no stream carries `digest`, the first 16 by
 
 A project folder may be one repository or hold several. Requests that name a checkout (`CheckoutParams`) also take `repo`: the path, relative to the project folder and with forward slashes, of the repository they act on, as `vcs.repos` lists it. Empty means the project folder's own repository. `checkout`, when given, must be a working tree of that repository; a working tree of a repository inside the project folder may also be named by its path alone, without `repo`. The host refuses with `not_found` a `repo` that is not a folder inside the project, reached through no link or junction, holding a `.git` folder of its own. The `vcs.changed` event names the repository with `repo`, and `vcs.repos` is sent with the project id when the set of repositories changes.
 
+`checkout` set to `scratch`, with no `repo`, names the project's scratch files: a folder the host keeps in its state directory, `scratch/<project id>`, made when first asked for and removed with a project that is no longer kept. The files methods and the language servers take it, with paths checked as in a checkout, and the rest of the state directory stays refused. Every other method refuses it with `invalid`.
+
 A `vcs` method that writes the working tree, or makes a commit or a tag, first reads the repository's own git configuration. It is refused with `git`, naming the setting, when that configuration names a clean, smudge or process filter, an `include`, an LFS setting, a merge driver or a signing program. The notes below call this the write check.
 
 | Method | Role | Notes |
@@ -374,6 +376,11 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
 | `vcs.stashBranch` | Owner | Makes branch `name` at the commit stash `id` was made on, checks it out and applies the stash there, dropping it if it applied. Local history keeps the files it may write over |
 | `vcs.stashDrop` | Owner | |
+| `vcs.shelves` | Owner | The shelves of the checkout's repository, newest first, at most 200. The host keeps them in its state directory, `shelf/<project id>/<repository>/`, named by the repository's main working tree, so its worktrees share them and each repository of a folder of them has its own. A project no longer kept takes its shelves with it |
+| `vcs.shelve` | Owner | Puts whole files `paths`, untracked text files too, as they differ from the last commit, and `hunks` of other files' unstaged diffs, each named as `vcs.hunk` names one and refused with `conflict` when its `version` is old, on a shelf called `name` (one line, at most 200 bytes), then reverts them. At most 1000 files and hunks and 16 MiB of patch. The shelf is saved before anything is reverted. Local history keeps each file first |
+| `vcs.unshelve` | Owner | Applies a shelf to the working tree; when it applies as it is, the shelf is dropped. Otherwise git merges it three ways, marking conflicts in the files, and `failed` names the files that did not apply cleanly; the shelf is kept. Local history keeps each file first |
+| `vcs.shelfDiff` | Owner | A shelf's patch as a `DiffResult` |
+| `vcs.shelfDrop` | Owner | |
 | `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
 | `review.editComment` | Owner | |
@@ -396,7 +403,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `lsp.moved` | Owner | Tells the running servers that `path` moved to `to` |
 | `lsp.signatureHelp` | Owner | |
 | `lsp.inlayHints` | Owner | |
-| `lsp.completion` | Owner | |
+| `lsp.completion` | Owner | Items carry documentation up to 1000 bytes each, 64 KiB in all. From a server that resolves items, one without documentation has `resolve`, and the list a number, `list` |
+| `lsp.completionDoc` | Owner | The documentation and detail of item `item` of completion list `list`, asked of the server, cut as `lsp.completion` cuts them; empty for an item of a list that is no longer the last |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
 | `lsp.selectionRanges` | Owner | The pieces of code around a place, the smallest first, each holding the one before: what Extend selection steps through |

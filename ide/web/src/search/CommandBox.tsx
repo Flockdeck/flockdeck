@@ -80,6 +80,7 @@ function actions(app: Controller): Row[] {
   add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
   add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
+  if (!app.readOnly && app.state.projectId) add("New scratch file...", () => app.newScratch());
   if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app));
   const shownFile = app.activeTab();
   if (shownFile?.kind === "file") {

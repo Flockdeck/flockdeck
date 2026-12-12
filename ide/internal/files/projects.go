@@ -90,6 +90,7 @@ func OpenProjects(dir string) (*Projects, error) {
 	if p.list == nil {
 		p.list = []proto.Project{}
 	}
+	p.forgotten = append(p.forgotten, p.dropScratch)
 	return p, nil
 }
 
@@ -343,6 +344,9 @@ func (p *Projects) close(id string) ([]proto.Project, []func(string), error) {
 // root or a repository in it, or one of that repository's git worktrees, and
 // no other directory.
 func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
+	if c.Checkout == proto.ScratchCheckout {
+		return "", api.Errorf(proto.CodeInvalid, "scratch files are not in a working tree")
+	}
 	x, err := p.Get(c.ProjectID)
 	if err != nil {
 		return "", err

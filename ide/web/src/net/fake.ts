@@ -2,8 +2,8 @@
 // dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
-  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type DoctorCheck
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, methodRoles,
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -248,6 +248,10 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** The shelves, newest first, with the changes each took out of the list. */
+  shelfList: (Shelf & { took: Change[] })[] = [];
+  /** Set to have vcs.unshelve say these files did not apply. */
+  unshelveFails: string[] = [];
   /** The conflicted paths that are submodules. */
   submodules = new Set<string>();
   /** What vcs.worktreeDiff lists. */
@@ -535,6 +539,18 @@ export class FakeHost {
     return files;
   }
 
+  /** Each project's scratch files, which the files methods reach with checkout "scratch". */
+  scratch = new Map<string, Map<string, FakeFile>>();
+
+  // The files a request names: the project's, or its scratch files.
+  #folder(p: { projectId: string; checkout?: string }): Map<string, FakeFile> {
+    const files = this.#project(p.projectId);
+    if (p.checkout !== ScratchCheckout) return files;
+    let kept = this.scratch.get(p.projectId);
+    if (!kept) this.scratch.set(p.projectId, (kept = new Map()));
+    return kept;
+  }
+
   #download(link: Link, content: string, after: (() => void)[]): number {
     const stream = this.#nextStream++;
     this.#streams.set(stream, { link });
@@ -630,7 +646,7 @@ export class FakeHost {
         if (this.gone.has(p.projectId)) throw new HostError("not_found", "there is nothing at that path");
         const prefix = p.path ? p.path + "/" : "";
         const entries = new Map<string, Entry>();
-        for (const [path, f] of this.#project(p.projectId)) {
+        for (const [path, f] of this.#folder(p)) {
           if (!path.startsWith(prefix) || path === prefix) continue;
           const [name, ...rest] = path.slice(prefix.length).split("/");
           entries.set(name!, { name: name!, kind: rest.length ? "dir" : "file", size: rest.length ? 0 : f.text.length });
@@ -640,7 +656,7 @@ export class FakeHost {
       }
       case "files.download":
       case "files.read": {
-        const f = this.#project(p.projectId).get(p.path);
+        const f = this.#folder(p).get(p.path);
         if (!f) throw new HostError("not_found", `${p.path} is gone`);
         const size = utf8(f.text).length;
         if (size > 5 << 20) throw new HostError("too_large", "Too large to edit");
@@ -650,14 +666,14 @@ export class FakeHost {
       case "files.write":
         return {
           stream: this.#upload(link, p.size, (bytes) => {
-            const files = this.#project(p.projectId);
+            const files = this.#folder(p);
             const now = files.get(p.path);
             if ((now ? String(now.version) : "") !== p.expectedVersion) throw new HostError("conflict", "The file changed on disk");
             // Local history keeps the version before and the one written, as the host does.
             if (now && this.#newestKept(p.projectId, p.path) !== now.text) this.keep(p.projectId, p.path, now.text);
             files.set(p.path, { text: text(bytes), version: (now?.version ?? 0) + 1 });
             this.keep(p.projectId, p.path, text(bytes), { kind: "you" });
-            this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
+            this.emit("files.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}), paths: [p.path] });
           }),
         };
       // Plain text only, matched as typed; the host's own tests cover the rest.
@@ -763,11 +779,14 @@ export class FakeHost {
       case "lsp.completion":
         return {
           items: [
-            { label: "oops", text: "oops" },
+            { label: "oops", text: "oops", resolve: 1 },
             { label: "okay", detail: "const okay", text: "this.okay", edit: { range: { start: { line: p.line, character: 0 }, end: { line: p.line, character: p.character } }, newText: "this.okay" } },
           ],
           incomplete: false,
+          list: 1,
         };
+      case "lsp.completionDoc":
+        return p.list === 1 && p.item === 1 ? { doc: "oops is a word for a slip.", detail: "const oops" } : {};
       // A rename changes the word at the place wherever it is a whole word,
       // in every file of the project.
       case "lsp.prepareRename": {
@@ -869,7 +888,7 @@ export class FakeHost {
         return { stream: this.#download(link, hits.join(""), after) };
       }
       case "files.create": {
-        const files = this.#project(p.projectId);
+        const files = this.#folder(p);
         if (files.has(p.path) || files.has(p.path + "/")) throw new HostError("invalid", "That name exists");
         files.set(p.kind === "dir" ? p.path + "/" : p.path, { text: p.content ?? "", version: 1 });
         return {};
@@ -903,7 +922,7 @@ export class FakeHost {
         return {};
       case "files.rename":
       case "files.delete": {
-        const files = this.#project(p.projectId);
+        const files = this.#folder(p);
         const under = [...files.keys()].filter((k) => k === p.path || k.startsWith(p.path + "/"));
         if (under.length === 0) throw new HostError("not_found", `${p.path} is gone`);
         if (method === "files.rename" && (files.has(p.to) || files.has(p.to + "/"))) throw new HostError("invalid", "That name exists");
@@ -1440,6 +1459,38 @@ export class FakeHost {
         return {};
       case "vcs.stashDrop":
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
+        return {};
+      case "vcs.shelves":
+        return { shelves: this.shelfList.map(({ took: _, ...s }) => s) };
+      case "vcs.shelve": {
+        const all = this.changes.get(p.projectId) ?? [];
+        const whole = p.paths ?? [];
+        const files = [...new Set([...whole, ...(p.hunks ?? []).map((h: { path: string }) => h.path)])].sort();
+        const shelf = { id: "sh" + this.#nextId++, name: p.name.trim(), date: "2026-12-11T10:00:00Z", files, took: all.filter((c) => whole.includes(c.path)) };
+        this.shelfList.unshift(shelf);
+        this.changes.set(p.projectId, all.filter((c) => !whole.includes(c.path)));
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        const { took: _, ...shown } = shelf;
+        return shown;
+      }
+      case "vcs.unshelve": {
+        const shelf = this.shelfList.find((s) => s.id === p.id);
+        if (!shelf) throw new HostError("not_found", "that shelf is not there any more");
+        if (this.unshelveFails.length > 0) return { files: shelf.files, failed: this.unshelveFails };
+        this.shelfList = this.shelfList.filter((s) => s !== shelf);
+        this.changes.set(p.projectId, [...(this.changes.get(p.projectId) ?? []), ...shelf.took]);
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        return { files: shelf.files };
+      }
+      case "vcs.shelfDiff": {
+        const shelf = this.shelfList.find((s) => s.id === p.id);
+        if (!shelf) throw new HostError("not_found", "that shelf is not there any more");
+        const diff = shelf.files.map((f) => `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -1 +1 @@\n-before\n+shelved\n`).join("");
+        return { diff, binary: false, truncated: false, version: "v" };
+      }
+      case "vcs.shelfDrop":
+        this.shelfList = this.shelfList.filter((s) => s.id !== p.id);
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
         return {};
       case "vcs.conflicts":
         return {

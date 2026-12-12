@@ -224,6 +224,24 @@ type LSPCompletionItem struct {
 	Doc  string       `json:"doc,omitempty"`
 	Text string       `json:"text"`
 	Edit *LSPTextEdit `json:"edit,omitempty"`
+	// Resolve, from 1, is set on an item without Doc whose documentation
+	// lsp.completionDoc can fetch.
+	Resolve int `json:"resolve,omitempty"`
+}
+
+// LSPCompletionDocParams name an item of a completion list: the list's
+// number and the item's Resolve.
+type LSPCompletionDocParams struct {
+	PathParams
+	List int `json:"list"`
+	Item int `json:"item"`
+}
+
+// LSPCompletionDoc is a completion item's documentation and detail, empty
+// when the server has none or the list is no longer the last one.
+type LSPCompletionDoc struct {
+	Doc    string `json:"doc,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // LSPCompletion is what can be written at a place, at most MaxCompletions.
@@ -231,6 +249,8 @@ type LSPCompletionItem struct {
 type LSPCompletion struct {
 	Items      []LSPCompletionItem `json:"items"`
 	Incomplete bool                `json:"incomplete"`
+	// List numbers the list, for lsp.completionDoc.
+	List int `json:"list,omitempty"`
 }
 
 // MaxCompletions is the most completion items passed on.

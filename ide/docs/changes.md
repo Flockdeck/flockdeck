@@ -379,6 +379,21 @@ Accessibility:
   not at the top of the page, and each row's Rename and Close name the
   project.
 
+Editor and changes:
+
+- Shelve and Unshelve put checked files, untracked ones included, or
+  single hunks of a diff on a named shelf that Flockdeck keeps for the
+  repository, outside it. The Shelf list in Changes brings a shelf back
+  with a three-way merge, shows its diff, and deletes it; a shelf that
+  meets conflicts is kept, and the files are named.
+- Scratch files are notes and snippets that belong to a project but live
+  outside its folder and git. Make one in any language from Search or the
+  Scratches list at the foot of Files. They open with full editor
+  features, with language servers where the language supports loose
+  files, and are kept across restarts.
+- Completion fetches an item's documentation when you choose it, from
+  language servers that send it on request.
+
 Desktop app:
 
 - The desktop app has a tray icon (the menu bar on a Mac). It shows the

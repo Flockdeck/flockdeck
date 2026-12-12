@@ -329,6 +329,11 @@ export class Lsp {
     return this.#transport.call("lsp.completion", await this.#at(ref, p));
   }
 
+  /** The documentation of an item of the last completion list. */
+  completionDoc(ref: FileRef, list: number, item: number) {
+    return this.#transport.call("lsp.completionDoc", { ...ref, list, item });
+  }
+
   /** The edits that format a file, or a range of it. */
   async format(ref: FileRef, options: { tabSize: number; insertSpaces: boolean }, range?: LSPRange): Promise<LSPTextEdit[]> {
     await this.flush(fileKey(ref));

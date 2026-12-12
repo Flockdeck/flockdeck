@@ -4,6 +4,7 @@ import type { MenuItem } from "../app/bits.tsx";
 import type { Tab } from "../app/layout.ts";
 import { day } from "../app/time.ts";
 import { baseOf } from "../files/ops.ts";
+import { isScratch } from "../scratch/model.ts";
 import { plural, visible } from "../app/text.ts";
 
 /** A commit id as people read it. */
@@ -39,11 +40,15 @@ export function gitLogTitle(t: GitLogTab): string {
 
 /** A file's histories, side by side in every menu of a file: the versions
  * Flockdeck kept of it, its commits, and the file as a branch has it. */
-export const fileHistoryItems = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem[] => [
-  { label: "Local history", separated, run: () => open({ kind: "history", checkout, path }) },
-  gitLogItem(open, checkout, path),
-  { label: "Compare with branch...", run: () => open({ kind: "compareRef", checkout, path }) },
-];
+export const fileHistoryItems = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem[] =>
+  // A scratch file is in no repository and has no history.
+  isScratch(checkout)
+    ? []
+    : [
+        { label: "Local history", separated, run: () => open({ kind: "history", checkout, path }) },
+        gitLogItem(open, checkout, path),
+        { label: "Compare with branch...", run: () => open({ kind: "compareRef", checkout, path }) },
+      ];
 
 /** Lines of a file as a title says them: "line 3" or "lines 3-7". */
 export const linesLabel = (start: number, end: number): string => (start === end ? `line ${start}` : `lines ${start}-${end}`);

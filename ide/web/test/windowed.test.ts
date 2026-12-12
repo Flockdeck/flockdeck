@@ -85,7 +85,7 @@ test("a folder of 10,000 files draws a screenful, follows the scroll, says each 
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector('[data-path="big"]'));
   const box = view.root.querySelector<HTMLElement>(".tool-body")!;
-  const rows = () => [...view.root.querySelectorAll<HTMLElement>(".tree-row")];
+  const rows = () => [...view.root.querySelectorAll<HTMLElement>(".tree-row[data-path]")];
   const opening = await measureAsync("open a folder of 10,000 files", async () => {
     await settled(() => view.root.querySelector<HTMLElement>('[data-path="big"]')!.click());
     await until(() => !!view.root.querySelector('[data-path="big/f00000.ts"]'), 60000);
@@ -113,6 +113,8 @@ test("a folder of 10,000 files draws a screenful, follows the scroll, says each 
   await settled(() => key(middle, "ArrowDown"));
   await until(() => document.activeElement?.getAttribute("data-path") === "big/f05000.ts");
   await settled(() => key(document.activeElement!, "End"));
+  await until(() => document.activeElement?.textContent?.includes("Scratches") === true);
+  await settled(() => key(document.activeElement!, "ArrowUp"));
   await until(() => document.activeElement?.getAttribute("data-path") === "big/f09999.ts");
   assert.equal(document.activeElement!.getAttribute("aria-posinset"), "10000");
   await settled(() => key(document.activeElement!, "ArrowLeft"));

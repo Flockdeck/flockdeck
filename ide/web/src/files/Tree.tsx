@@ -19,7 +19,7 @@ import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { unsavedPaths } from "./buffers.ts";
-import { baseOf, copyName, dirOf, droppable, folderPath, join, nameError, renamedIn, treeCopyKey } from "./ops.ts";
+import { baseOf, copyName, dirOf, typeTag, droppable, folderPath, join, nameError, renamedIn, treeCopyKey } from "./ops.ts";
 import { moveEntry, unsavedUnder } from "./move.ts";
 import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
@@ -29,12 +29,10 @@ import { goneText, lineKey, treeLines, type Edit, type TreeLine } from "./treero
 import { HostError } from "../net/transport.ts";
 import { plural, visible } from "../app/text.ts";
 import { folderMask } from "../search/mask.ts";
+import { Scratches } from "../scratch/Scratches.tsx";
 
 /** What a row being dragged carries, so a drop from outside the tree is not taken for one. */
 const dragType = "application/x-flockdeck-path";
-
-// The two letter tag of a script file.
-const tag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
 
 function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone: (name?: string) => Promise<string | undefined> }) {
   const [name, setName] = useState(p.initial);
@@ -161,7 +159,7 @@ export function FileTree() {
   const focusRow = useRef<(path: string) => void>(undefined);
   const selecting = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!asked) return;
+    if (!asked || asked.scratch) return;
     const folders = foldersOf(asked.path);
     selecting.current = asked.path;
     setOpen((o) => new Set([...o, ...folders]));
@@ -570,6 +568,7 @@ export function FileTree() {
           </TreeRow>
         </div>
         <Windowed count={lines.length} scroller={tree} keyOf={(i) => lineKey(lines[i]!)} row={(i) => line(lines[i]!)} control={rowWindow} />
+        <Scratches up={() => focusPath(lines.flatMap((l) => (l.kind === "entry" ? [l.path] : [])).at(-1) ?? "")} />
         {projects
           .filter((p) => p.id !== project.id)
           .map((p) => (
@@ -656,7 +655,7 @@ const FileLine = memo(function FileLine(p: {
         </span>
         {!p.isDir && (
           <span class="tree-type" aria-hidden="true">
-            {tag(p.entry.name)}
+            {typeTag(p.entry.name)}
           </span>
         )}
         <span class={p.mark ? "tree-name changed" : "tree-name"}>
