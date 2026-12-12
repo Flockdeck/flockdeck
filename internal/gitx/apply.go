@@ -22,6 +22,9 @@ import (
 // merged too. The checkout's index is left as it was, but for each file with
 // conflicts, whose stages are copied into it so that it shows and is
 // resolved as any conflict is.
+//
+// It hashes the working tree's copies of paths, which runs a clean filter
+// the repository names: the caller checks UnsafeWriteConfig first.
 func ApplyThreeWay(dir, patch string, paths []string, args ...string) (conflicts []string, refused, err error) {
 	top, err := Root(dir)
 	if err != nil {
