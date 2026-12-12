@@ -13,6 +13,16 @@
   gap: var(--s-4);
   border-bottom: 1px solid var(--ln);
 }
+/* A repository's heading in All changes, which folds its list. */
+button.phone-change {
+  width: 100%;
+  min-height: 55px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--ln);
+  background: none;
+  text-align: left;
+}
 .phone-change > button {
   display: flex;
   flex: 1;

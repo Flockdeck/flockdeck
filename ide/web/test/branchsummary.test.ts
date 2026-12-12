@@ -50,8 +50,8 @@ test("on the phone, a session row's Branch shows the same summary, and Review go
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
-  await until(() => !!view.root.querySelector('[aria-label="What Fixes did on its branch"]'));
-  await settled(() => (view.root.querySelector('[aria-label="What Fixes did on its branch"]') as HTMLButtonElement).click());
+  await until(() => !!view.root.querySelector('[aria-label="Branch: what Fixes did"]'));
+  await settled(() => (view.root.querySelector('[aria-label="Branch: what Fixes did"]') as HTMLButtonElement).click());
   await until(() => /2 commits on side/.test(view.root.textContent!));
   assert.equal(view.root.querySelector("h1")?.textContent, "Fixes on its branch");
   // Its sections are the next level down from the screen's title, with none skipped.
@@ -72,8 +72,8 @@ test("on the phone, Show diff beside a file it edited opens Review on that file'
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
   t.after(() => view.unmount());
-  await until(() => !!view.root.querySelector('[aria-label="What Fixes did on its branch"]'));
-  await settled(() => (view.root.querySelector('[aria-label="What Fixes did on its branch"]') as HTMLButtonElement).click());
+  await until(() => !!view.root.querySelector('[aria-label="Branch: what Fixes did"]'));
+  await settled(() => (view.root.querySelector('[aria-label="Branch: what Fixes did"]') as HTMLButtonElement).click());
   await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show diff"));
   await settled(() => button(view.root, "Show diff").click());
   await until(() => view.root.querySelectorAll(".phone-change").length === 2);
