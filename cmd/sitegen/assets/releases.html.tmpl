@@ -18,7 +18,8 @@
        <a href="releases.atom">releases feed</a>.</p>
     {{range .Release.Notes}}
     <section class="release" aria-labelledby="{{.ID}}">
-      <h2 id="{{.ID}}">Flockdeck {{.Version}}</h2>
+      {{/* The heading links to itself, so its address is one click away. */}}
+      <h2 id="{{.ID}}"><a class="self" href="#{{.ID}}">Flockdeck {{.Version}}</a></h2>
       <p class="release-meta"><time datetime="{{.ISODay}}">{{.Day}}</time> · <a href="{{$.Repo}}/releases/tag/{{.Version}}">Files and checksums</a></p>
 {{.Body}}
     </section>

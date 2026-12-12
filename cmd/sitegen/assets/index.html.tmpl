@@ -433,6 +433,16 @@ make app        <span class="c"># the desktop window</span></code></pre>
 </section>
 
 
+{{with .Release.Latest}}
+<!-- The newest release's first paragraph, from its notes, with the way to
+     the rest of them. -->
+<section class="band news" id="whats-new">
+  <h2>What's new in {{.Version}}</h2>
+  <p>{{.Summary}}</p>
+  <p><a href="releases.html#{{.ID}}">Read the {{.Version}} notes</a></p>
+</section>
+{{end}}
+
 <section class="band" id="faq">
   <h2>Questions</h2>
   <div class="faq">

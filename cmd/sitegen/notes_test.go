@@ -133,9 +133,9 @@ func TestGitTagsDateEachRelease(t *testing.T) {
 	}
 }
 
-// The Releases page lists each release under its own heading, newest first,
-// with its date, its notes and a link to its files, and the page, the footer
-// of every page and the install section link it.
+// The Releases page lists each release under a heading that links to itself,
+// newest first, with its date, its notes and a link to its files, and the
+// page, the footer of every page and the install section link it.
 func TestReleasesPageListsEachRelease(t *testing.T) {
 	_, pages := generate(t)
 	page := pages["releases.html"]
@@ -147,7 +147,7 @@ func TestReleasesPageListsEachRelease(t *testing.T) {
 		}
 		return i
 	}
-	newer, older := at(`<h2 id="v9-9-9">Flockdeck v9.9.9</h2>`), at(`<h2 id="v9-9-8">Flockdeck v9.9.8</h2>`)
+	newer, older := at(`<h2 id="v9-9-9"><a class="self" href="#v9-9-9">Flockdeck v9.9.9</a></h2>`), at(`<h2 id="v9-9-8"><a class="self" href="#v9-9-8">Flockdeck v9.9.8</a></h2>`)
 	if newer > older {
 		t.Error("the older release is listed first")
 	}
