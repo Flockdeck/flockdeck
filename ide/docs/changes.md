@@ -311,6 +311,8 @@ First run:
   project, which counts for that project. The first screen, New session,
   the phone's Start, Settings and `flockdeck doctor` say "an API key is
   set" instead of asking you to sign in. The key is never tried or shown.
+  Signed out with keys saved only for some projects, `flockdeck doctor`
+  warns and names the projects where sessions start.
 - Done after signing in checks the sign-in, and keeps the steps open until
   Claude Code says it is signed in. The steps name the command they run.
   The remote setup line reads "Last setup step: sign in to Claude".

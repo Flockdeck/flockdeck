@@ -30,12 +30,12 @@ func TestEachCheckSaysWhatItFound(t *testing.T) {
 		check Check
 		want  []line
 	}{
-		{"Claude Code missing", Claude{fakeClaude{}}, []line{{proto.DoctorFail, "not found"}}},
-		{"Claude Code silent", Claude{fakeClaude{Installed: true}}, []line{{proto.DoctorFail, "version could not be read"}}},
-		{"Claude Code too old", Claude{fakeClaude{Installed: true, Version: "2.1.100"}}, []line{{proto.DoctorFail, "2.1.100 is older than 2.1.269"}}},
-		{"Claude Code signed in", Claude{fakeClaude{Installed: true, Version: "2.1.300", SignedIn: yes()}}, []line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorOK, "signed in"}}},
-		{"Claude Code signed out", Claude{fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no()}}, []line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorFail, "signed out"}}},
-		{"Claude Code sign-in unknown", Claude{fakeClaude{Installed: true, Version: "2.1.300"}}, []line{{proto.DoctorOK, "2.1.300"}}},
+		{"Claude Code missing", Claude{Code: fakeClaude{}}, []line{{proto.DoctorFail, "not found"}}},
+		{"Claude Code silent", Claude{Code: fakeClaude{Installed: true}}, []line{{proto.DoctorFail, "version could not be read"}}},
+		{"Claude Code too old", Claude{Code: fakeClaude{Installed: true, Version: "2.1.100"}}, []line{{proto.DoctorFail, "2.1.100 is older than 2.1.269"}}},
+		{"Claude Code signed in", Claude{Code: fakeClaude{Installed: true, Version: "2.1.300", SignedIn: yes()}}, []line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorOK, "signed in"}}},
+		{"Claude Code signed out", Claude{Code: fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no()}}, []line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorFail, "signed out"}}},
+		{"Claude Code sign-in unknown", Claude{Code: fakeClaude{Installed: true, Version: "2.1.300"}}, []line{{proto.DoctorOK, "2.1.300"}}},
 
 		{"git missing", Git{fakeGit{err: errFake}}, []line{{proto.DoctorFail, "fake failure"}}},
 		{"git found", Git{fakeGit{version: "2.47.1"}}, []line{{proto.DoctorOK, "2.47.1"}}},
@@ -173,11 +173,11 @@ func TestACheckThatDoesNotAnswerIsReportedAndTheRestKeepTheirOrder(t *testing.T)
 }
 
 func TestClaudeFixesNameTheInstallPageAndTheSignInCommand(t *testing.T) {
-	missing := Claude{fakeClaude{}}.Run(context.Background())
+	missing := Claude{Code: fakeClaude{}}.Run(context.Background())
 	if len(missing) != 1 || !strings.Contains(missing[0].Fix, claude.SetupURL) {
 		t.Errorf("missing Claude Code's fix is %q", missing[0].Fix)
 	}
-	out := Claude{fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no()}}.Run(context.Background())
+	out := Claude{Code: fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no()}}.Run(context.Background())
 	if len(out) != 2 || !strings.Contains(out[1].Fix, "claude auth login") {
 		t.Errorf("signed out's fix is %q", out[len(out)-1].Fix)
 	}
@@ -315,9 +315,9 @@ func TestAReportThatRunsOutOfTimeLeavesNoCheckRunning(t *testing.T) {
 // tried: one the whole computer has makes the sign-in line ok, and one saved
 // for a project gives that project a line saying so.
 func TestAnAPIKeyCountsAsSignedIn(t *testing.T) {
-	expect(t, Claude{fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no(), APIKey: true}}.Run(context.Background()),
+	expect(t, Claude{Code: fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no(), APIKey: true}}.Run(context.Background()),
 		[]line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorOK, "an API key is set"}})
-	expect(t, Claude{fakeClaude{Installed: true, Version: "2.1.300", APIKey: true}}.Run(context.Background()),
+	expect(t, Claude{Code: fakeClaude{Installed: true, Version: "2.1.300", APIKey: true}}.Run(context.Background()),
 		[]line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorOK, "an API key is set"}})
 
 	w := fakeWorkspace{
@@ -334,4 +334,19 @@ func TestAnAPIKeyCountsAsSignedIn(t *testing.T) {
 	if lines[1].Name != "Claude sign-in in keyed" {
 		t.Errorf("the key's line is named %q", lines[1].Name)
 	}
+}
+
+// Signed out with a key saved only for some projects, sessions start in
+// those: the machine's line warns and names them, so the report does not fail.
+func TestSignedOutWithAProjectKeyWarnsAndNamesTheProjects(t *testing.T) {
+	w := fakeWorkspace{
+		projects: []proto.Project{{ID: "a", Name: "api"}, {ID: "o", Name: "other"}, {ID: "w", Name: "web"}},
+		keyed:    map[string]bool{"a": true, "w": true},
+	}
+	lines := Claude{Code: fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no()}, Keys: w}.Run(context.Background())
+	expect(t, lines, []line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorWarn, "signed out; sessions start only in api and web, which have an API key saved"}})
+
+	w.keyed = nil
+	expect(t, Claude{Code: fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no()}, Keys: w}.Run(context.Background()),
+		[]line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorFail, "signed out"}})
 }

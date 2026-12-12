@@ -130,7 +130,7 @@ type Sources struct {
 // Checks are the standard checks, in the order they are reported.
 func Checks(s Sources) []Check {
 	return []Check{
-		Claude{s.Claude},
+		Claude{s.Claude, s.Workspace},
 		Git{s.Git},
 		Host{s.Host},
 		DataFolder{s.Folder},

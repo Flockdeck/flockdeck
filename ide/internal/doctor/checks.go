@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/claude"
@@ -15,10 +16,21 @@ type ClaudeCode interface {
 	Claude(ctx context.Context) proto.ClaudeStatus
 }
 
+// SavedKeys says which projects have a key Claude Code signs in with saved
+// in Flockdeck.
+type SavedKeys interface {
+	Projects() ([]proto.Project, error)
+	KeySaved(projectID string) bool
+}
+
 // Claude checks the Claude Code version against the oldest Flockdeck runs,
 // and the sign-in when Claude Code says. Any key Claude Code signs in with
-// counts as signed in.
-type Claude struct{ Code ClaudeCode }
+// counts as signed in, and a key saved for some projects lets sessions start
+// in those. Keys may be nil.
+type Claude struct {
+	Code ClaudeCode
+	Keys SavedKeys
+}
 
 func (Claude) Name() string { return "Claude Code" }
 
@@ -40,9 +52,40 @@ func (c Claude) Run(ctx context.Context) []proto.DoctorCheck {
 	case st.APIKey:
 		lines = append(lines, ok("Claude sign-in", "an API key is set"))
 	case st.SignedIn != nil:
-		lines = append(lines, fail("Claude sign-in", "signed out", "Run claude auth login in a terminal and sign in."))
+		if keyed := c.keyedProjects(); len(keyed) > 0 {
+			lines = append(lines, warn("Claude sign-in", "signed out; sessions start only in "+andList(keyed)+", which have an API key saved",
+				"Run claude auth login in a terminal and sign in to start sessions in every project."))
+		} else {
+			lines = append(lines, fail("Claude sign-in", "signed out", "Run claude auth login in a terminal and sign in."))
+		}
 	}
 	return lines
+}
+
+// keyedProjects names the projects with a key saved for them.
+func (c Claude) keyedProjects() []string {
+	if c.Keys == nil {
+		return nil
+	}
+	list, err := c.Keys.Projects()
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, p := range list {
+		if c.Keys.KeySaved(p.ID) {
+			names = append(names, p.Name)
+		}
+	}
+	return names
+}
+
+// andList is names as a sentence lists them: "a", "a and b", "a, b and c".
+func andList(names []string) string {
+	if len(names) == 1 {
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // GitProgram gives the installed git's version, as git --version prints it
