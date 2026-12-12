@@ -63,6 +63,11 @@ Helpers and worktrees:
   merged, next to Create worktree on the desk and the phone, removes every
   merged worktree with no uncommitted work and no session running in it,
   with its branch, in one step, and names any it could not remove.
+- Ask for changes, on a branch's merge card on the desk and the phone,
+  sends what to change to the session working in that worktree, a helper
+  first. It is queued like Queue prompt: Claude gets it at once if it waits
+  at its prompt, or when its turn ends, and a prompt already queued is kept
+  ahead of it.
 
 Desktop app:
 

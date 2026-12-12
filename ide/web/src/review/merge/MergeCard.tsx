@@ -10,6 +10,7 @@ import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../mode
 import { useChecks, useMergeSummary } from "../use.ts";
 import { useOnScreen } from "../../app/onscreen.ts";
 import { ConflictRegions } from "./Regions.tsx";
+import { AskForChanges } from "./AskForChanges.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
@@ -107,6 +108,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
           <OwnerButton variant="primary" disabledReason={merge.blocked} onClick={confirm}>
             Merge...
           </OwnerButton>
+          {!done && <AskForChanges checkout={checkout} />}
           {done && act && tree?.merged && (
             <OwnerButton disabledReason={act.removeBlocked(tree)} onClick={() => void act.remove(tree)}>
               Remove worktree...
