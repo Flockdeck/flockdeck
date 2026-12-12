@@ -615,6 +615,14 @@ test("a desktop this device has a pin for is not asked to add it again", async (
   assert.equal(((await db.get("machines", hostId(print))) as Machine).name, "kept");
 });
 
+test("a desktop with the most devices it can pair says so", async () => {
+  const { remote, ch } = emailRig();
+  ch.channel.onWrite = (b) => dec(b).pair && ch.say({ refused: { reason: "full" } });
+  await askForLink(remote, "sam@example.com");
+  const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
+  assert.deepEqual((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state, { step: "failed", reason: "full" });
+});
+
 test("a link that opens nothing, or one this browser did not ask for, says to ask again", async () => {
   const { remote } = emailRig();
   // Nothing was asked for here, so there is no secret to open it with.

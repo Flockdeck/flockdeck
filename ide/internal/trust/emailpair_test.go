@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/secure"
@@ -119,6 +120,24 @@ func TestAStatementForAnotherKeyIsRefused(t *testing.T) {
 	<-p.done
 	if list, _ := f.s.List(); len(list) != 0 {
 		t.Errorf("listed %+v", list)
+	}
+}
+
+// A machine with a full device list tells a device pairing by email why it
+// was not added, and adds nothing.
+func TestAFullMachineTellsAnEmailDeviceWhy(t *testing.T) {
+	f := setup(t)
+	for i := range maxDevices {
+		f.added(fmt.Sprint("id", i), proto.RoleWatch, Shell, Shell)
+	}
+	dev := identity(t)
+	p := f.dialEmailPair(dev, dev.Fingerprint())
+	p.send(t, emailRequest("phone"))
+	if got := string(p.message()["refused"]); got != `{"reason":"full"}` {
+		t.Fatalf("answered %q, want a refusal because the list is full", got)
+	}
+	if list, _ := f.s.List(); len(list) != maxDevices {
+		t.Errorf("listed %d devices", len(list))
 	}
 }
 

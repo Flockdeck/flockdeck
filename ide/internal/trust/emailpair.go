@@ -97,8 +97,12 @@ func (s *Store) ServeEmailPairing(ctx context.Context, c Channel) {
 	reply, err := s.emailPair(c, m)
 	if err != nil {
 		reason := "device_list"
-		if errors.Is(err, errEmailOff) {
+		switch {
+		case errors.Is(err, errEmailOff):
 			reason = "email_pairing_off"
+		case errors.Is(err, ErrFull):
+			// The one refusal the device can do something about.
+			_ = send(ctx, c, map[string]any{"refused": map[string]string{"reason": "full"}})
 		}
 		s.audit.Repeated(Entry{DeviceID: Email, Action: ActionPair, Outcome: reason})
 		return

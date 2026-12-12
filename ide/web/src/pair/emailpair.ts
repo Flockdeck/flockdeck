@@ -47,7 +47,8 @@ export type DesktopState =
   | { step: "done"; id: string; code: string[]; sameName: boolean }
   /** This device has a pin for it already, which stays as it is. */
   | { step: "known"; id: string }
-  | { step: "failed" };
+  /** reason "full": the desktop has the most devices it can pair. */
+  | { step: "failed"; reason?: "full" };
 
 export interface Desktop {
   name: string;
@@ -115,7 +116,9 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
       if (await remote.vault.machine(id)) return { step: "known", id };
       if (stopped) return { step: "failed" };
       await channel.write(encode({ pair: { name } }));
-      const pending = decode(await channel.read()).pending as Record<string, unknown> | undefined;
+      const reply = decode(await channel.read());
+      if ((reply.refused as { reason?: unknown } | undefined)?.reason === "full") return { step: "failed", reason: "full" };
+      const pending = reply.pending as Record<string, unknown> | undefined;
       const routeToken = text(pending?.routeToken);
       const record: Machine = {
         ...identity,
