@@ -615,6 +615,9 @@ func Register(srv *api.Server, t *Team, record func(ctx context.Context, action,
 // and this is "".
 func helperRepo(project proto.Project, parent proto.Session, named string) (string, error) {
 	if named != "" {
+		if _, err := files.RepoDir(project.Root, named); err != nil {
+			return "", fmt.Errorf("%q is not a repository of this project folder", named)
+		}
 		return named, nil
 	}
 	if !sameFolder(parent.Checkout, project.Root) {
@@ -632,14 +635,16 @@ func helperRepo(project proto.Project, parent proto.Session, named string) (stri
 			touched = append(touched, f)
 		}
 	}
-	for _, p := range files.SplitByRepo(project.Root, touched) {
-		if p.Repo != "" {
-			return p.Repo, nil
-		}
-	}
 	names := make([]string, len(repos))
 	for i, r := range repos {
 		names[i] = r.Path
+	}
+	// A clone the folder's repositories leave out, such as a package's in
+	// node_modules, is not one.
+	for _, p := range files.SplitByRepo(project.Root, touched) {
+		if slices.Contains(names, p.Repo) {
+			return p.Repo, nil
+		}
 	}
 	return "", fmt.Errorf("this project folder holds several repositories: name the one for the worktree with repo, one of %s", strings.Join(names, ", "))
 }

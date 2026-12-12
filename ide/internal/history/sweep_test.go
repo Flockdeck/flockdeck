@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"github.com/jmwri/flockdeck/internal/gitx"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 // A file changed in a shell before anything kept it gets the committed
@@ -225,5 +226,52 @@ func TestTheSweepRunsNoFilterTheRepositoryNames(t *testing.T) {
 	var unsafe *gitx.UnsafeConfigError
 	if !errors.As(err, &unsafe) {
 		t.Errorf("err %v, want the setting named", err)
+	}
+}
+
+// In a project folder that holds repositories rather than being one, the
+// sweep, the committed versions and the reflog are read from each repository,
+// and named by their paths in the folder. Reading the folder itself failed,
+// so a change made in a shell was never kept and a first change could not be
+// undone.
+func TestAFolderOfRepositoriesIsReadRepositoryByRepository(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	for _, rel := range []string{"api/README.md", "libs/shared/README.md", "notes.md"} {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), []byte("edited\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Checkouts{}.Modified(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := slices.Sorted(maps.Keys(got))
+	if want := []string{"api/README.md", "libs/shared/README.md"}; !slices.Equal(keys, want) {
+		t.Errorf("modified %q, want %q", keys, want)
+	}
+
+	base := Checkouts{}.Committed(root, []string{"api/README.md", "libs/shared/README.md", "notes.md", "web/missing.md"})
+	if string(base["api/README.md"]) != "# api\n" || string(base["libs/shared/README.md"]) != "# libs/shared\n" || len(base) != 2 {
+		t.Errorf("committed %q", base)
+	}
+
+	moves, err := Checkouts{}.Moves(root, time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	heads := map[string]bool{}
+	for _, rel := range []string{"api", "libs/shared", "web"} {
+		heads[gittest.Run(t, filepath.Join(root, filepath.FromSlash(rel)), "rev-parse", "HEAD")] = true
+	}
+	if len(moves) != 3 {
+		t.Fatalf("moves %+v, want the first commit of each repository", moves)
+	}
+	for i, m := range moves {
+		if !heads[m.Commit] {
+			t.Errorf("move %s is of no repository", m.Commit)
+		}
+		if i > 0 && m.Moved.After(moves[i-1].Moved) {
+			t.Errorf("moves are not newest first: %+v", moves)
+		}
 	}
 }

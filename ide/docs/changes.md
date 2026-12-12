@@ -21,8 +21,10 @@ Projects with several repositories:
   its own repository again, and a closed group is read when opened.
   Commit makes one commit in each repository with checked files, with the
   same message ("Commit to 2 repositories"), and Pull and Push act on each
-  repository with something to pull or push. The Repository list picks
-  one repository instead, and the Review pane follows it.
+  repository with something to pull or push. A branch with no upstream
+  shows as a new branch, and Push publishes it with its upstream set, as
+  Push does for one repository. The Repository list picks one repository
+  instead, and the Review pane follows it.
 - New worktree and New session ask which repository a worktree is of.
   The Worktrees page and the conflict forecast cover every repository,
   search and local history follow each repository's ignore rules,

@@ -129,3 +129,94 @@ func TestSearchLeavesOutWhatEachRepositoryIgnores(t *testing.T) {
 		}
 	}
 }
+
+// A project folder opened through a link (a junction on Windows) still
+// knows a worktree of one of its repositories by path alone, though git
+// names that repository by the folder the link leads to.
+func TestAWorktreeIsFoundInAProjectOpenedThroughALink(t *testing.T) {
+	real := gittest.MultiRepo(t)
+	link := filepath.Join(t.TempDir(), "linked")
+	linkDir(t, real, link)
+	tree := filepath.Join(real, "api-topic")
+	git(t, filepath.Join(real, "api"), "worktree", "add", "-q", "-b", "topic", tree)
+	p, err := OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := p.Open(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.Checkout(proto.CheckoutParams{ProjectID: x.ID, Checkout: tree})
+	if err != nil || !sameDir(got, tree) {
+		t.Fatalf("Checkout(%q) in a project opened at %q = %q, %v", tree, x.Root, got, err)
+	}
+}
+
+// A repository whose refs are kept in reftable has "refs/heads/.invalid" in
+// its .git/HEAD file, a name no branch can have, and that is not given as
+// its branch.
+func TestTheBranchOfAReftableRepositoryIsNotItsPlaceholder(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	git(t, filepath.Join(root, "web"), "config", "core.repositoryformatversion", "1")
+	git(t, filepath.Join(root, "web"), "config", "extensions.refStorage", "reftable")
+	if err := os.WriteFile(filepath.Join(root, "web", ".git", "HEAD"), []byte("ref: refs/heads/.invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range Repos(root) {
+		if r.Path == "web" && r.Branch == ".invalid" {
+			t.Fatalf("web's branch is %q", r.Branch)
+		}
+	}
+}
+
+// A worktree of one of the repositories, made beside it in the folder as New
+// worktree makes one, is listed as git lists it. Its .git is a file, so it
+// was walked as a plain folder: its build output and the .git file itself
+// were listed and searched.
+func TestSearchLeavesOutWhatAWorktreeInTheFolderIgnores(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	topic := filepath.Join(root, "api-topic")
+	git(t, filepath.Join(root, "api"), "worktree", "add", "-q", "-b", "topic", topic)
+	if err := os.MkdirAll(filepath.Join(topic, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(topic, "out", "build.log"), []byte("built\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Names(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(res.Paths, "api-topic/README.md") {
+		t.Errorf("the worktree's README.md is not listed: %v", res.Paths)
+	}
+	for _, p := range []string{"api-topic/out/build.log", "api-topic/.git"} {
+		if slices.Contains(res.Paths, p) {
+			t.Errorf("%s is listed", p)
+		}
+	}
+}
+
+// A repository of the folder that git cannot list is left out, as listFiles
+// says, rather than walked as a plain folder with nothing ignored.
+func TestSearchLeavesOutARepositoryGitCannotList(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	broken := filepath.Join(root, "broken")
+	if err := os.MkdirAll(filepath.Join(broken, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, "secret.log"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Names(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(res.Paths, "broken/secret.log") {
+		t.Errorf("a file of a repository git cannot list is listed: %v", res.Paths)
+	}
+	if !slices.Contains(res.Paths, "api/README.md") {
+		t.Errorf("the other repositories are not listed: %v", res.Paths)
+	}
+}

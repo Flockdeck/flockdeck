@@ -94,7 +94,8 @@ type server struct {
 	lost    int             // sweeps in a row that could not resolve the checkout
 	docs    map[string]*doc // by path in the checkout
 	diags   map[string][]rawDiagnostic
-	offers  capabilities // what the running server said it can do
+	offers  capabilities      // what the running server said it can do
+	folders []workspaceFolder // the workspace folders the running server was told
 
 	scanMu  sync.Mutex
 	seen    map[string]time.Time // modification times, under scanMu
@@ -351,7 +352,8 @@ func (m *Manager) initialize(s *server, gen int, p *proc, program string) {
 	var res struct {
 		Capabilities capabilities `json:"capabilities"`
 	}
-	err := p.rpc.call(ctx, "initialize", initParams(s, program), &res)
+	folders := workspaceFolders(s.dir)
+	err := p.rpc.call(ctx, "initialize", initParams(s, program, folders), &res)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if s.gen != gen {
@@ -362,7 +364,7 @@ func (m *Manager) initialize(s *server, gen int, p *proc, program string) {
 		_ = p.cmd.Process.Kill() // counted as a crash when it has gone
 		return
 	}
-	s.offers = res.Capabilities
+	s.offers, s.folders = res.Capabilities, folders
 	p.rpc.notify("initialized", struct{}{})
 	// Opened before anyone may ask about them.
 	for path, d := range s.docs {
@@ -557,10 +559,21 @@ func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) (ran, 
 	if len(changes) > 0 {
 		s.quiet = 0
 	}
+	// Repositories cloned into a project folder, or taken away, while the
+	// server runs.
+	folders := workspaceFolders(s.dir)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s.seen, s.scanned = now, time.Now()
-	if s.state == proto.LSPRunning && len(changes) > 0 {
+	if s.state != proto.LSPRunning {
+		return true, len(changes) > 0
+	}
+	// A server that takes no change keeps the folders it started with.
+	if change, refolded := foldersChange(s.folders, folders); refolded && s.offers.folderChanges {
+		s.run.rpc.notify("workspace/didChangeWorkspaceFolders", change)
+		s.folders = folders
+	}
+	if len(changes) > 0 {
 		s.run.rpc.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": changes})
 	}
 	return true, len(changes) > 0

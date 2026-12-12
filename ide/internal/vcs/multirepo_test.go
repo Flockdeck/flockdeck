@@ -1,8 +1,10 @@
 package vcs
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,4 +129,162 @@ func TestRefWatcherWatchesEveryRepositoryOfAFolder(t *testing.T) {
 	if got := w.Track("p", root); len(got) != 4 {
 		t.Fatalf("after the new repository: %+v", got)
 	}
+}
+
+// A project that is one repository is not looked through again every
+// repoRescan, which runs git twice, while that repository is still there;
+// once it is gone, the folder is looked through.
+func TestRefWatcherLooksForNoOtherRepositoriesOfOneRepository(t *testing.T) {
+	work := filepath.Join(gittest.MultiRepo(t), "api")
+	var regrouped []string
+	clock := time.Now()
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(id string) { regrouped = append(regrouped, id) })
+	w.now = func() time.Time { return clock }
+	looks := 0
+	w.find = func(root string) []proto.Repo {
+		looks++
+		return files.Repos(root)
+	}
+	w.Track("p", work)
+	for range 3 {
+		clock = clock.Add(repoRescan)
+		w.Poll()
+	}
+	if looks != 1 {
+		t.Fatalf("the folder was looked through %d times", looks)
+	}
+	if err := os.Rename(filepath.Join(work, ".git"), filepath.Join(work, "was-git")); err != nil {
+		t.Fatal(err)
+	}
+	w.Poll()
+	if looks != 2 || !slices.Equal(regrouped, []string{"p"}) {
+		t.Fatalf("once the repository was gone: %d looks, regrouped %v", looks, regrouped)
+	}
+}
+
+// A project folder may be a folder inside its repository's checkout. A
+// branch of that repository merges into the project folder, as it did before
+// a folder could hold several repositories, and not into the checkout's top,
+// which clients do not know as the project's.
+func TestABranchMergesIntoAProjectFolderInsideItsRepository(t *testing.T) {
+	work, _ := repos(t)
+	project := filepath.Join(work, "sub")
+	write(t, project, "s.txt", "s\n")
+	git(t, work, "add", "-A")
+	git(t, work, "commit", "-q", "-m", "sub")
+	tree, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func(p proto.CheckoutParams) (string, error) {
+		if p.Checkout == "" {
+			return project, nil
+		}
+		return p.Checkout, nil
+	}
+	into, err := Main(resolve, proto.CheckoutParams{ProjectID: "p", Checkout: tree}, tree)
+	if err != nil || into != project {
+		t.Fatalf("a branch merges into %q, %v; want the project folder %q", into, err, project)
+	}
+}
+
+// A project that is one repository costs no more than it did: its folder is
+// not looked through again every repoRescan, which for one repository runs
+// git twice, while a folder of repositories still is.
+func TestRefWatcherLooksAgainOnlyThroughAFolderOfRepositories(t *testing.T) {
+	work, _ := repos(t)
+	folder := gittest.MultiRepo(t)
+	looked := map[string]int{}
+	clock := time.Now()
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
+	w.now = func() time.Time { return clock }
+	w.find = func(root string) []proto.Repo {
+		looked[root]++
+		return files.Repos(root)
+	}
+	w.Track("one", work)
+	w.Track("many", folder)
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	w.Track("one", work)
+	if looked[work] != 1 {
+		t.Errorf("the folder of a project that is one repository was looked through %d times", looked[work])
+	}
+	if looked[folder] != 2 {
+		t.Errorf("the folder of repositories was looked through %d times, want 2", looked[folder])
+	}
+}
+
+// A repository that leaves the folder is reported as gone, by vcs.repos, and
+// not also as one whose branches moved.
+func TestRefWatcherReportsNoMoveForARepositoryThatWent(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	var moved []proto.CheckoutParams
+	var regrouped []string
+	clock := time.Now()
+	w := NewRefWatcher(func(r proto.CheckoutParams) { moved = append(moved, r) }, func(id string) { regrouped = append(regrouped, id) })
+	w.now = func() time.Time { return clock }
+	w.Track("p", root)
+	if err := os.RemoveAll(filepath.Join(root, "web")); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	if !slices.Equal(regrouped, []string{"p"}) || len(moved) != 0 {
+		t.Fatalf("after web went: regrouped %v, moved %v", regrouped, moved)
+	}
+}
+
+// gitRuns notes each folder and paths the history was told git runs on.
+type gitRuns struct{ runs []string }
+
+func (g *gitRuns) Git(dir string, rels []string) func() {
+	g.runs = append(g.runs, dir+" "+strings.Join(rels, ","))
+	return func() {}
+}
+func (*gitRuns) CommitSession(string) string { return "" }
+
+// The editor and the file watcher keep the local history of a repository's
+// files in a folder of repositories under the project folder, as api/main.go.
+// git's work on them is kept there too, whether the request names the
+// repository or its folder, so a file's history shows the version a revert
+// threw away and the change git made is credited to git. A worktree is a
+// checkout of its own.
+func TestGitWorkInARepositoryOfAFolderIsKeptInTheProjectFolderHistory(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	resolve := func(p proto.CheckoutParams) (string, error) {
+		dir, err := files.RepoDir(root, p.Repo)
+		if err != nil || p.Checkout == "" {
+			return dir, err
+		}
+		return p.Checkout, nil
+	}
+	h := &gitRuns{}
+	srv := api.New(api.Options{})
+	Register(srv, resolve, h, nil, nil)
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	apiDir := filepath.Join(root, "api")
+	tree, err := NewWorktree(ctx, apiDir, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []proto.CheckoutParams{{ProjectID: "p", Repo: "api"}, {ProjectID: "p", Checkout: apiDir}, {ProjectID: "p", Checkout: tree}} {
+		write(t, resolveOr(t, resolve, at), "README.md", "mine\n")
+		if e := c.Call("vcs.revert", proto.PathsParams{CheckoutParams: at, Paths: []string{"README.md"}}, nil); e != nil {
+			t.Fatal(e)
+		}
+	}
+	want := []string{root + " api/README.md", root + " api/README.md", tree + " README.md"}
+	if !slices.Equal(h.runs, want) {
+		t.Errorf("git ran, as the history was told, in\n%q\nwant\n%q", h.runs, want)
+	}
+}
+
+func resolveOr(t *testing.T, resolve func(proto.CheckoutParams) (string, error), p proto.CheckoutParams) string {
+	t.Helper()
+	dir, err := resolve(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

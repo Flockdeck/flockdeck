@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 func planOf(t *testing.T, dir string) proto.PushPlan {
@@ -84,4 +85,47 @@ func TestAPushPlanForANewBranch(t *testing.T) {
 	git(t, work, "switch", "-q", "--detach")
 	_, err := PlanPush(ctx, work)
 	code(t, err, proto.CodeConflict)
+}
+
+// The status counts what a push would send whether or not the branch has an
+// upstream. A branch with none counts its commits the remote lacks and is
+// called new, as the push plan calls it, and the push publishes it under its
+// own name and sets the upstream.
+func TestTheStatusCountsANewBranchsCommitsAndAPushPublishesIt(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "b.txt", "b\n")
+	commitAll(t, work, "one")
+	if c := status(t, work).Checkout; c.Ahead != 1 || c.NewBranch {
+		t.Fatalf("a branch with an upstream: %+v", c)
+	}
+	if _, err := Push(ctx, work, proto.PushParams{}); err != nil {
+		t.Fatal(err)
+	}
+	if c := status(t, work).Checkout; c.Ahead != 0 || c.NewBranch {
+		t.Fatalf("after its push: %+v", c)
+	}
+
+	git(t, work, "switch", "-q", "-c", "topic")
+	if c := status(t, work).Checkout; c.Ahead != 0 || !c.NewBranch {
+		t.Fatalf("a new branch with nothing of its own: %+v", c)
+	}
+	write(t, work, "c.txt", "c\n")
+	commitAll(t, work, "two")
+	write(t, work, "d.txt", "d\n")
+	commitAll(t, work, "three")
+	if c := status(t, work).Checkout; c.Ahead != 2 || !c.NewBranch {
+		t.Fatalf("a new branch with two commits: %+v", c)
+	}
+	if p := planOf(t, work); !p.NewBranch || len(p.Commits) != 2 {
+		t.Fatalf("its push plan: %+v", p)
+	}
+	if _, err := Push(ctx, work, proto.PushParams{}); err != nil {
+		t.Fatal(err)
+	}
+	if up := gitx.UpstreamOf(work); up != "origin/topic" {
+		t.Fatalf("the push set the upstream to %q", up)
+	}
+	if c := status(t, work).Checkout; c.Ahead != 0 || c.NewBranch {
+		t.Fatalf("after it was published: %+v", c)
+	}
 }

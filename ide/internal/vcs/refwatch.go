@@ -50,6 +50,27 @@ type refProject struct {
 	trees map[string]*refTree
 }
 
+// due says whether the project folder is to be looked through again for
+// repositories that came or went. A folder that is a repository itself is
+// that one only, and is not looked through again while the repository is
+// there: for it, looking runs git twice.
+func (x *refProject) due(now time.Time) bool {
+	if x.stillOneRepo() {
+		return false
+	}
+	return now.Sub(x.found) >= repoRescan
+}
+
+// stillOneRepo says whether the project is one repository and that
+// repository is still there.
+func (x *refProject) stillOneRepo() bool {
+	if len(x.repos) != 1 || x.repos[0].Path != "" || x.trees[""] == nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(x.trees[""].common, "HEAD"))
+	return err == nil
+}
+
 // RefWatcher reports a repository whose branches or checked-out commits
 // changed, and a project whose set of repositories changed.
 type RefWatcher struct {
@@ -59,6 +80,8 @@ type RefWatcher struct {
 	// is no longer watched.
 	live func(projectID string) bool
 	now  func() time.Time
+	// find lists the repositories of a project folder: files.Repos.
+	find func(root string) []proto.Repo
 
 	mu       sync.Mutex
 	projects map[string]*refProject
@@ -68,7 +91,7 @@ type RefWatcher struct {
 // refs moved and repos for a project whose repositories came or went. Run
 // makes it look.
 func NewRefWatcher(notify func(proto.CheckoutParams), repos func(projectID string)) *RefWatcher {
-	return &RefWatcher{notify: notify, notifyRepos: repos, now: time.Now, projects: map[string]*refProject{}}
+	return &RefWatcher{notify: notify, notifyRepos: repos, now: time.Now, find: files.Repos, projects: map[string]*refProject{}}
 }
 
 // Track starts watching the repositories of the project folder root, and
@@ -78,13 +101,13 @@ func (w *RefWatcher) Track(projectID, root string) []proto.Repo {
 	w.mu.Lock()
 	x, have := w.projects[projectID]
 	full := len(w.projects) >= maxRefProjects
-	if have && x.root == root && w.now().Sub(x.found) < repoRescan {
+	if have && x.root == root && !x.due(w.now()) {
 		repos := slices.Clone(x.repos)
 		w.mu.Unlock()
 		return repos
 	}
 	w.mu.Unlock()
-	repos := files.Repos(root)
+	repos := w.find(root)
 	if !have && full {
 		return repos
 	}
@@ -93,8 +116,9 @@ func (w *RefWatcher) Track(projectID, root string) []proto.Repo {
 }
 
 // update puts repos in place as projectID's, keeping the ref files of each
-// repository it already had, and says whether the set changed.
-func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) bool {
+// repository it already had, and returns the project as it is now and
+// whether the set changed.
+func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) (*refProject, bool) {
 	trees := map[string]*refTree{}
 	w.mu.Lock()
 	old := w.projects[projectID]
@@ -112,8 +136,9 @@ func (w *RefWatcher) update(projectID, root string, repos []proto.Repo) bool {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.projects[projectID] = &refProject{root: root, repos: repos, found: w.now(), trees: trees}
-	return old != nil && !slices.EqualFunc(old.repos, repos, func(a, b proto.Repo) bool { return a.Path == b.Path })
+	x := &refProject{root: root, repos: repos, found: w.now(), trees: trees}
+	w.projects[projectID] = x
+	return x, old != nil && !slices.EqualFunc(old.repos, repos, func(a, b proto.Repo) bool { return a.Path == b.Path })
 }
 
 // Forget stops watching a project.
@@ -144,9 +169,14 @@ func (w *RefWatcher) Poll() {
 	var moved []proto.CheckoutParams
 	var regrouped []string
 	for id, x := range projects {
-		if w.now().Sub(x.found) >= repoRescan && w.update(id, x.root, files.Repos(x.root)) {
-			regrouped = append(regrouped, id)
+		if x.due(w.now()) {
+			var changed bool
+			if x, changed = w.update(id, x.root, w.find(x.root)); changed {
+				regrouped = append(regrouped, id)
+			}
 		}
+		// The repositories the project has now: one that went is reported
+		// by vcs.repos alone.
 		for repo, t := range x.trees {
 			now := refFiles(t.common)
 			w.mu.Lock()

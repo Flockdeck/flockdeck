@@ -158,6 +158,13 @@ func upstreamAsked(dir string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// PushRemote is where a push of branch, which has no upstream, goes, and
+// false when that is no remote or a choice the user has to make.
+func PushRemote(dir, branch string) (string, bool) {
+	r, err := pushRemote(dir, branch)
+	return r, err == nil
+}
+
 // pushRemote picks where a branch with no upstream should go: "origin" by
 // convention, or the only remote when the repository names it something else.
 // More than one and no origin is a choice the user has to make themselves.

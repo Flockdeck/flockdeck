@@ -390,6 +390,37 @@ func TestEachRepositoryOfAFolderSaysWhatItIgnores(t *testing.T) {
 	}
 }
 
+// A worktree of one of the repositories, made beside it in the folder as
+// New worktree makes one, ignores what its repository ignores. Its .git is a
+// file, and its files were asked of no repository, so its build output was
+// kept.
+func TestAWorktreeInAFolderOfRepositoriesSaysWhatItIgnores(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	topic := filepath.Join(root, "api-topic")
+	gittest.Run(t, filepath.Join(root, "api"), "worktree", "add", "-q", "-b", "topic", topic)
+	if err := os.MkdirAll(filepath.Join(topic, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(topic, "out", "build.log"), []byte("built\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := Checkouts{}.Ignored(root, []string{"api-topic/out/build.log", "api-topic/README.md", "api/out/build.log"})
+	want := map[string]bool{"api-topic/out/build.log": true, "api/out/build.log": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("Ignored = %v, want %v", got, want)
+	}
+}
+
+// In a folder of repositories a file's committed version, kept before git
+// first changes it, is read from its own repository's HEAD.
+func TestEachRepositoryOfAFolderGivesItsCommittedFiles(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	got := Checkouts{}.Committed(root, []string{"api/README.md", "libs/shared/README.md", "notes.md"})
+	if len(got) != 2 || string(got["api/README.md"]) != "# api\n" || string(got["libs/shared/README.md"]) != "# libs/shared\n" {
+		t.Errorf("Committed = %q", got)
+	}
+}
+
 func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

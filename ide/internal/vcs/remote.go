@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
@@ -91,13 +92,8 @@ func PlanPush(ctx context.Context, dir string) (proto.PushPlan, error) {
 		return plan, coded(proto.CodeConflict, "there is no remote to push to, or more than one and none called origin")
 	}
 	plan.NewBranch = gitx.UpstreamOf(dir) == ""
-	remoteAt, err := resolveCommit(ctx, dir, "refs/remotes/"+plan.Remote+"/"+plan.Target)
-	if err != nil {
-		// Not there yet: what goes is what no branch of that remote has.
-		plan.Commits, plan.More, err = commitsIn(ctx, dir, head, "--not", "--remotes="+plan.Remote)
-		return plan, err
-	}
-	if plan.Commits, plan.More, err = commitsIn(ctx, dir, head, "--not", remoteAt); err != nil {
+	remoteAt, sent := pushedBy(ctx, dir, plan.Remote, plan.Target)
+	if plan.Commits, plan.More, err = commitsIn(ctx, dir, head, "--not", sent); err != nil || remoteAt == "" {
 		return plan, err
 	}
 	if plan.Replaced, plan.MoreReplaced, err = commitsIn(ctx, dir, remoteAt, "--not", head); err != nil {
@@ -107,6 +103,33 @@ func PlanPush(ctx context.Context, dir string) (proto.PushPlan, error) {
 		plan.Lease = remoteAt
 	}
 	return plan, nil
+}
+
+// pushedBy is the commit of branch target on remote as the last fetch left
+// it, "" when the remote has no such branch, and the revision whose commits
+// count as on the remote: that commit, or else every branch of the remote.
+func pushedBy(ctx context.Context, dir, remote, target string) (remoteAt, sent string) {
+	if at, err := resolveCommit(ctx, dir, "refs/remotes/"+remote+"/"+target); err == nil {
+		return at, at
+	}
+	return "", "--remotes=" + remote
+}
+
+// newBranchAhead is, for branch, which has no upstream, how many of its
+// commits a push would send, as the push plan counts them, and whether a push
+// would publish it: false when there is no remote to push it to.
+func newBranchAhead(ctx context.Context, dir, branch string) (int, bool) {
+	remote, ok := gitx.PushRemote(dir, branch)
+	if !ok {
+		return 0, false
+	}
+	_, sent := pushedBy(ctx, dir, remote, branch)
+	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--count", "HEAD", "--not", sent, "--")
+	if err != nil {
+		return 0, true
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	return n, true
 }
 
 // commitsIn lists the commits revs select, newest first, at most

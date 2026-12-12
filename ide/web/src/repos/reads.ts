@@ -40,13 +40,18 @@ export interface RepoReadsWindow {
   read(repo: string, status: StatusResult): void;
 }
 
+/** Whether a repository's status is to be read when it is shown: never read, changed since, or its last read failed. */
+export const wantsRead = (known: RepoRead | undefined): boolean => !known || !!known.stale || known.error !== undefined;
+
 /** How many statuses are read at once. */
 export const readsAtOnce = 2;
 
 export class RepoReads {
   #w: RepoReadsWindow;
   #wanted = new Set<string>();
-  #running = 0;
+  // The repositories being read. One is read again only once its read is
+  // answered, so an answer never replaces a newer one.
+  #reading = new Set<string>();
   // When each repository last changed, by a counter: higher is newer.
   #touched = new Map<string, number>();
   #tick = 0;
@@ -68,7 +73,7 @@ export class RepoReads {
     const { repoStatus, collapsedRepos } = this.#w.store.get();
     for (const r of this.order()) {
       const known = repoStatus[r.path];
-      if ((!known || known.stale) && !collapsedRepos.has(r.path)) this.#wanted.add(r.path);
+      if (wantsRead(known) && !collapsedRepos.has(r.path)) this.#wanted.add(r.path);
     }
     this.#pump();
   }
@@ -85,6 +90,17 @@ export class RepoReads {
     this.#set(repo, { stale: true });
     const { collapsedRepos } = this.#w.store.get();
     if (this.#w.shown() && !collapsedRepos.has(repo)) this.read(repo);
+  }
+
+  /**
+   * Git acted on repo (a commit, a push): it is read now even when its group
+   * is closed, as its header and what Commit, Pull and Push count are its
+   * status.
+   */
+  actedOn(repo: string): void {
+    this.#touched.set(repo, ++this.#tick);
+    this.#set(repo, { stale: true });
+    this.read(repo);
   }
 
   /** Files of the project folder changed: each repository holding one changed. */
@@ -114,14 +130,26 @@ export class RepoReads {
     this.#w.store.set({ repoStatus: {} });
   }
 
+  /** Drops what was read of repositories no longer in the project folder: one cloned there again is read afresh. */
+  keep(repos: readonly Repo[]): void {
+    const listed = new Set(repos.map((r) => r.path));
+    const gone = (repo: string) => !listed.has(repo);
+    [...this.#wanted].filter(gone).forEach((r) => this.#wanted.delete(r));
+    [...this.#touched.keys()].filter(gone).forEach((r) => this.#touched.delete(r));
+    const { repoStatus } = this.#w.store.get();
+    if (Object.keys(repoStatus).some(gone)) this.#w.store.set({ repoStatus: Object.fromEntries(Object.entries(repoStatus).filter(([r]) => !gone(r))) });
+  }
+
   #set(repo: string, read: RepoRead): void {
     this.#w.store.set((s) => ({ repoStatus: { ...s.repoStatus, [repo]: { ...s.repoStatus[repo], ...read } } }));
   }
 
   #pump(): void {
-    while (this.#running < readsAtOnce && this.#wanted.size > 0) {
-      // The best placed of those wanted, as the order is now.
-      const next = this.order().find((r) => this.#wanted.has(r.path))?.path ?? this.#wanted.values().next().value!;
+    while (this.#reading.size < readsAtOnce) {
+      // The best placed of those wanted and not being read, as the order is now.
+      const ready = (repo: string) => this.#wanted.has(repo) && !this.#reading.has(repo);
+      const next = this.order().find((r) => ready(r.path))?.path ?? [...this.#wanted].find(ready);
+      if (next === undefined) return;
       this.#wanted.delete(next);
       void this.#read(next);
     }
@@ -130,7 +158,7 @@ export class RepoReads {
   async #read(repo: string): Promise<void> {
     const { projectId } = this.#w.store.get();
     if (!projectId) return;
-    this.#running++;
+    this.#reading.add(repo);
     this.#set(repo, { reading: true, stale: false });
     try {
       const status = await this.#w.transport.call("vcs.status", { projectId, checkout: repoFolder(this.#w.root(), repo) });
@@ -140,7 +168,7 @@ export class RepoReads {
     } catch (e) {
       if (this.#w.store.get().projectId === projectId) this.#set(repo, { error: withDetail(e), reading: false });
     } finally {
-      this.#running--;
+      this.#reading.delete(repo);
       this.#pump();
     }
   }
