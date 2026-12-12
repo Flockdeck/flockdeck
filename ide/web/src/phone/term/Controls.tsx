@@ -14,6 +14,7 @@ import { QueuedLine } from "../../sessions/Queue.tsx";
 import type { Held } from "../../term/held.ts";
 import { dialogChoices, type DialogChoice } from "../cards/model.ts";
 import { Find } from "./Find.tsx";
+import { draftKey, useDraft } from "../app/draft.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } from "./keys.ts";
 
 const sizeKey = "flockdeck.phone.textSize";
@@ -55,7 +56,7 @@ export function Controls(p: {
   const { conn } = useAppPick("conn");
   const { t } = p;
   const picker = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(app.storage, draftKey(app.machine, `session.${p.session.id}`));
   // Ctrl stays on for the next character typed in the field.
   const [ctrl, setCtrl] = useState(false);
   const [finding, setFinding] = useState(false);

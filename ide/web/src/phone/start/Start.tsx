@@ -15,6 +15,7 @@ import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
 import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
+import { draftKey, useDraft } from "../app/draft.ts";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -60,7 +61,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
   const { projectId, status } = useAppPick("projectId", "status", "conn");
   const git = typeof status === "object";
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useDraft(app.storage, draftKey(app.machine, `start.${projectId}`));
   const [images, setImages] = useState<{ name: string; path: string }[]>([]);
   const [uploading, setUploading] = useState(0);
   const [imageError, setImageError] = useState<string>();
@@ -126,6 +127,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       });
       // Listed first, so it opens even if reading the list again fails.
       app.keepSession(s);
+      setPrompt("");
       await app.loadSessions();
       p.onStarted(s.id);
     });

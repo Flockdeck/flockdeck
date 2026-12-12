@@ -30,7 +30,7 @@ import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
 import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
-import { followFavicon } from "./favicon.ts";
+import { followBadge, followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
@@ -365,7 +365,7 @@ export class Controller {
       }),
       transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#followFiles(), this.#tellNewClashes());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), this.#followFiles(), this.#tellNewClashes());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 

@@ -42,6 +42,8 @@ interface Link {
   ending: Set<number>;
   /** The last large answer sent for each method and params. */
   sent: Map<string, { digest: string; result: unknown }>;
+  /** Gone without a close, as a socket is after the phone slept: nothing arrives either way. */
+  dead?: boolean;
 }
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -385,6 +387,11 @@ export class FakeHost {
     this.emit("request.changed", { ...r });
   }
 
+  /** Leaves every connection open on the window's side and answering nothing, as one is after a phone slept. */
+  goSilent(): void {
+    for (const link of this.#links) link.dead = true;
+  }
+
   /** Drops every connection. */
   disconnect(): void {
     for (const link of [...this.#links]) this.#drop(link);
@@ -408,8 +415,9 @@ export class FakeHost {
       handlers.open();
     });
     return {
-      send: (bytes) => queueMicrotask(() => link.open && this.#receive(link, bytes.slice())),
-      close: () => this.#drop(link),
+      send: (bytes) => queueMicrotask(() => link.open && !link.dead && this.#receive(link, bytes.slice())),
+      // A dead socket's close never gets an answer.
+      close: () => (link.dead ? ((link.open = false), this.#links.delete(link)) : this.#drop(link)),
     };
   };
 

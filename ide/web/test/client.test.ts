@@ -166,6 +166,39 @@ test("a lost connection is tried again at once when the page is shown or the net
   t.close();
 });
 
+test("a page shown again after a quiet spell finds a connection that died without closing and starts a new one", async () => {
+  const host = new FakeHost();
+  const t = createClient(host.connect, { backoff: [600], quietSeconds: 0, probeSeconds: 0.02 });
+  await until(t, "connected");
+  // A live connection that answers is kept.
+  const before = host.calls.length;
+  t.retryNow();
+  await settle(60);
+  assert.equal(t.state.status, "connected");
+  assert.ok(host.calls.length > before, "the host was asked");
+  // One that answers nothing is given up on, and the next try is at once.
+  const seen: string[] = [];
+  t.watchState((s) => seen.push(s.status));
+  host.goSilent();
+  t.retryNow();
+  await until(t, "disconnected");
+  t.retryNow();
+  await until(t, "connected");
+  assert.deepEqual(seen.slice(0, 3), ["disconnected", "connecting", "connected"]);
+  t.close();
+});
+
+test("a page shown again soon after it last heard from the host asks nothing", async () => {
+  const host = new FakeHost();
+  const t = createClient(host.connect, { quietSeconds: 60 });
+  await until(t, "connected");
+  const before = host.calls.length;
+  t.retryNow();
+  await settle(30);
+  assert.equal(host.calls.length, before);
+  t.close();
+});
+
 test("a new address is taken only for this page", () => {
   assert.equal(tokenIn(" http://127.0.0.1:5/#token=abc ", "http://127.0.0.1:5"), "abc");
   assert.equal(tokenIn("http://127.0.0.1:6/#token=abc", "http://127.0.0.1:5"), undefined);
