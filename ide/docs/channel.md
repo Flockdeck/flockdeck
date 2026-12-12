@@ -480,6 +480,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `host.logs` | Owner | |
 | `host.logsDownload` | Owner | |
 | `host.doctor` | Owner | Checks the host's computer, as `flockdeck doctor` does: Claude Code, git, the host, start at sign-in, the relay, language servers, disk space, updates and each project's folder. The report holds no secret, token or account email |
+| `app.whatsNew` | Watch | The release the host runs, as `1.0.14`, and its notes as Markdown, built into the host from `docs/releases`. Both are empty for a development build |
 
 ## 5. Pairing
 

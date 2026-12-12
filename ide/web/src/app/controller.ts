@@ -1,10 +1,11 @@
 // Window state and the actions that change it.
 import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
-import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
+import type { Change, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage, WhatsNew } from "../../../proto/ts/proto.ts";
 import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
 import type { TodoScope } from "../todo/model.ts";
+import { offer, storedSeen } from "../whatsnew/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
 import type { ResetSpec } from "../gitlog/Reset.tsx";
@@ -31,7 +32,7 @@ import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, ser
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
-import { plural, visible, withDetail } from "./text.ts";
+import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { dropClipboard } from "../compare/model.ts";
@@ -134,6 +135,8 @@ export interface State {
   command: { chip: string; find?: boolean; query?: string; mask?: string } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
+  /** The notes of the release the host runs, once read; offered says the notice after an update is showing. */
+  whatsNew: (WhatsNew & { offered: boolean }) | undefined;
   /** The notices this window has shown, newest first. */
   notices: Notice[];
   /** Which files the TODO view lists. */
@@ -237,6 +240,9 @@ export class Controller {
     this.transport = transport;
     this.#machine = machine;
     this.storage = storage;
+    // A device that opened a project before it kept which release's notes it
+    // was offered has used Flockdeck before: an update, not a first install.
+    this.#usedBefore = storage.getItem("flockdeck.project") !== null;
     this.buffers = new Buffers(transport);
     this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
@@ -245,7 +251,7 @@ export class Controller {
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
-      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
@@ -406,6 +412,7 @@ export class Controller {
     return c.status === "connected" ? c.hello.machine : (this.#machine ?? "this computer");
   }
   #machine: string | undefined;
+  readonly #usedBefore: boolean;
 
   get project(): Project | undefined {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
@@ -459,6 +466,31 @@ export class Controller {
     this.store.set({ everConnected: true, relayDown: undefined, quit: false });
     // Events are not replayed, so everything is read again.
     void this.reload();
+    void this.#offerWhatsNew(conn.hello.version);
+  }
+
+  /** After an update, the first window to connect offers the release's notes, once on each device. */
+  async #offerWhatsNew(version: string): Promise<void> {
+    if (!offer(storedSeen(this.storage), versionName(version), this.#usedBefore)) return;
+    const notes = await this.transport.call("app.whatsNew", {}).catch(() => undefined);
+    if (notes?.notes) this.store.set({ whatsNew: { ...notes, offered: true } });
+  }
+
+  /** Reads the notes of the release the host runs; a host that has none gives empty notes. */
+  async loadWhatsNew(): Promise<void> {
+    const notes = await this.transport.call("app.whatsNew", {}).catch(() => ({ version: "", notes: "" }));
+    this.store.set((s) => ({ whatsNew: { ...notes, offered: s.whatsNew?.offered ?? false } }));
+  }
+
+  /** Opens the release's notes in a tab, and puts the notice away. */
+  showWhatsNew(): void {
+    this.dismissWhatsNew();
+    this.open({ kind: "whatsNew" });
+    if (!this.state.whatsNew) void this.loadWhatsNew();
+  }
+
+  dismissWhatsNew(): void {
+    this.store.set((s) => ({ whatsNew: s.whatsNew && { ...s.whatsNew, offered: false } }));
   }
 
   // Over the relay each round trip is tens to hundreds of ms, so the reads

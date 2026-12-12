@@ -1874,3 +1874,11 @@ type UnshelveResult struct {
 	Files  []string `json:"files"`
 	Failed []string `json:"failed,omitempty"`
 }
+
+// WhatsNew answers app.whatsNew: the release the host runs, as 1.0.14, and
+// its notes as Markdown. Notes is empty when there are none, as for a
+// development build.
+type WhatsNew struct {
+	Version string `json:"version"`
+	Notes   string `json:"notes"`
+}

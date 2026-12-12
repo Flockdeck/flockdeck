@@ -34,6 +34,7 @@ import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 import { visible } from "../../app/text.ts";
 import { EditedFiles } from "../../sessions/EditedFiles.tsx";
 import { worktreeName } from "../../team/model.ts";
+import { WhatsNewNotice, WhatsNewView } from "../../whatsnew/WhatsNew.tsx";
 
 interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
@@ -80,6 +81,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
     else show();
   };
   const showTeam = () => nav.set({ tab: "sessions", screen: { kind: "team" } });
+  const showWhatsNew = () => nav.set({ tab: "more", screen: { kind: "whatsNew" } });
   // Its Review is of the session's project and folder.
   // With file, Review opens on that file's diff, as the folder it shows names it.
   const review = (s: Pick<Session, "projectId" | "checkout">, file?: string) =>
@@ -215,7 +217,16 @@ export function PhoneShell({ fromPush }: PhoneProps) {
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} show={reviewFile} />;
-  else body = <More />;
+  else if (screen?.kind === "whatsNew")
+    body = (
+      <>
+        <div class="phone-page">
+          <Button onClick={() => nav.set({ screen: undefined })}>Back to More</Button>
+        </div>
+        <WhatsNewView />
+      </>
+    );
+  else body = <More onWhatsNew={showWhatsNew} />;
 
   // Sessions is headed by the machine, Review by the folder it shows.
   function rootTitle(): string {
@@ -232,6 +243,7 @@ export function PhoneShell({ fromPush }: PhoneProps) {
         <Dialogs />
       </Opener.Provider>
       <SpawnAsk />
+      <WhatsNewNotice onRead={showWhatsNew} />
       <Toast
         onOpen={openSession}
         onReview={(id) => {

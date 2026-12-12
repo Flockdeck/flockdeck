@@ -12,6 +12,7 @@ export type Screen =
   /** For a session in a worktree set: worktree is the one shown, of its worktrees. */
   | { kind: "branch"; sessionId: string; worktree?: string; worktrees?: string[] }
   | { kind: "team" }
+  | { kind: "whatsNew" }
   | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
 
 export interface Nav {

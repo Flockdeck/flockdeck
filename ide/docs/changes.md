@@ -218,6 +218,11 @@ Checking the computer:
   the report holds no token, credential or account email.
 - Settings, Help and logs has Check this computer, which shows the same
   report for the host's computer. Only an Owner device sees it.
+- After an update, the first window to connect on each device shows a
+  notice that Flockdeck is updated, with Read and Dismiss. Read opens
+  the release's notes in a tab, and on the phone in More. A first
+  install shows no notice. Settings, Help and logs and the phone's More
+  have What's new, which opens the notes of the version the host runs.
 
 One product:
 

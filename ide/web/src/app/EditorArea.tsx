@@ -19,6 +19,7 @@ import { BranchDiff, MergeTab } from "../review/Review.tsx";
 import { CommitTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, StashesTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
+import { WhatsNewView } from "../whatsnew/WhatsNew.tsx";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;
@@ -71,6 +72,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <SignInTerminal />;
     case "signinHelp":
       return <SignInHelp />;
+    case "whatsNew":
+      return <WhatsNewView />;
     // Panes, which keep their state when moved, are drawn by PaneLayer.
     case "trees":
     case "runs":
