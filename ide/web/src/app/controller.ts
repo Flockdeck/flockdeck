@@ -306,7 +306,10 @@ export class Controller {
         if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
         else if (n.kind === "updateReady") this.say(n.message);
       }),
-      transport.on("settings.changed", (s) => this.#settings.changed(s)),
+      transport.on("settings.changed", (s) => {
+        this.#settings.changed(s);
+        void this.debug.findAdapters();
+      }),
       transport.on("templates.changed", () => void this.templates.load().catch(() => undefined)),
       transport.on("debug.state", (e) => void this.debug.changed(e)),
       transport.on("debug.breakpointsChanged", (e) => void this.debug.breakpointsChanged(e.projectId)),

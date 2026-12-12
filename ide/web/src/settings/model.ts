@@ -13,6 +13,7 @@ export const defaults: Settings = {
   history: { keepDays: 30, maxMB: 256 },
   editor: { foldGutter: true, inlayHints: false, stickyLines: true },
   todo: ["TODO", "FIXME", "HACK", "XXX"],
+  debug: { jsDebug: "" },
 };
 
 export const accents = [

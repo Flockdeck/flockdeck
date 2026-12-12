@@ -285,8 +285,9 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `runs.delete` | Owner | An id already gone is ignored |
 | `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. The shell gets the configuration's environment: the variables of its `envFile`, read now (at most 64 KiB of NAME=value lines, as a .env file has them), then its `env`; a file that cannot be read or parsed refuses the run with `invalid`. `tests.start` and `debug.start` give the program the same environment. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
 | `runs.told` | Owner | The person has been told that the run configurations could not be read: `runs.list` stops giving `unreadable` |
-| `debug.start` | Owner | Debugs a run configuration whose command is `go run` or `go test`, as the window showed it, under Delve in a new terminal; one session a project, a new one ending the last (debug.md) |
-| `debug.startTest` | Owner | Debugs one test function of the package in a folder of the checkout, as `dlv test` with `-test.run '^Name$'` |
+| `debug.start` | Owner | Debugs a run configuration, as the window showed it, in a new terminal: `go run` or `go test` under Delve, and a `node`, `npm`, `npx`, `pnpm`, `yarn`, `tsx` or `ts-node` command under js-debug, refused with `unavailable` and how to install it when the host has no js-debug; one session a project, a new one ending the last (debug.md) |
+| `debug.startTest` | Owner | Debugs one test function of the package in `dir`, as `dlv test` with `-test.run '^Name$'`; or, with `id`, a node --test or vitest configuration, the test `name` (its suites' names first, at most 20 parts and 2000 bytes) of `file` under js-debug, as that configuration runs it with a name pattern for it alone |
+| `debug.adapters` | Owner | What the host found to debug with beyond Go: `jsDebug`, the command that starts js-debug, or `noJSDebug`, why it was not found. js-debug is the `debug.jsDebug` path of the settings, run under node for a `.js` file, or else `js-debug-adapter` on the PATH; nothing is downloaded |
 | `debug.stop` | Owner | Ends the session and its program |
 | `debug.continue` | Owner | Continues a stopped thread |
 | `debug.next` | Owner | Steps over |
@@ -294,8 +295,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `debug.stepOut` | Owner | Steps out |
 | `debug.pause` | Owner | Stops the running program where it is; in Go every goroutine stops, and the thread named, if any, is the one shown |
 | `debug.runTo` | Owner | Runs a stopped thread to a line, through a breakpoint set until the next stop |
-| `debug.threads` | Owner | The stopped program's threads, or goroutines, at most 1000 |
-| `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context, at most 1000 bytes; one that starts with `call` or `dlv` is refused with `invalid` |
+| `debug.threads` | Owner | The stopped program's threads, or goroutines, at most 1000; under js-debug, those of each of the program's processes |
+| `debug.evaluate` | Owner | A watch expression in a stopped frame, at most 1000 bytes, in the context where the adapter runs nothing of its own: `watch` for Delve, and `hover` for js-debug, where V8 refuses an expression with side effects; one that starts with `call` or `dlv` is refused with `invalid` |
 | `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
 | `debug.scopes` | Owner | A frame's scopes |
 | `debug.setVariable` | Owner | Sets a child, by `name`, of the scope or variable `ref` of the stopped program to `value`, which follows the rule for `debug.evaluate`; gives the variable as the adapter now has it |
@@ -459,7 +460,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account, with `qr`, the code as a QR code, for a phone to carry it. Only at this computer |
 | `remote.deleteAccount` | Owner | Deletes the relay account with every desktop on it, this computer included, when `confirm` is `"delete"` (`invalid` otherwise). A running subscription is refused with `conflict` before anything is disconnected: deleting the account does not cancel it, so it is cancelled from Billing first and the account can be deleted once the period paid for has ended. Once the relay has deleted it, this computer's credential is deleted, remote access turns off and devices are disconnected; a refusal leaves everything as it was. Paired devices are kept. Only at this computer, so a lost or stolen device cannot delete the account. The CLI is `flockdeck remote delete-account` |
 | `settings.get` | Owner | |
-| `settings.set` | Owner | |
+| `settings.set` | Owner | `debug.jsDebug` is empty, or a whole path of at most 1024 bytes without control characters |
 | `settings.setModel` | Owner | |
 | `templates.list` | Owner | The person's live templates, kept on the host in templates.json, never read from a repository. The `templates.changed` event carries nothing, so Watch connections learn nothing of them |
 | `templates.set` | Owner | Replaces them: at most 200, each an abbreviation of at most 30 letters, digits or `_`, for Go, TypeScript, Python or every language, and a body of at most 4096 bytes of plain text |

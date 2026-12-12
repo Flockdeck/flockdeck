@@ -7,6 +7,7 @@ import { Announce, Banner, Button, Dialog, Input, Placeholder, TextArea } from "
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
+import { useStore } from "../app/store.ts";
 import { visible } from "../app/text.ts";
 import { loadScriptOffers, type OfferSource, type ScriptOffer } from "./scripts.ts";
 import { envSummary, envText, parseEnv } from "./runs.ts";
@@ -75,6 +76,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
 export function RunsTab() {
   const app = useApp();
   const { runs, runsUnreadable, lastRun, projectId } = useAppPick("runs", "runsUnreadable", "lastRun", "projectId", "conn");
+  const { adapters } = useStore(app.debug.store);
   const keys = useKeys();
   const [editing, setEditing] = useState<RunConfig>();
   if (!projectId) return <Placeholder>Open a project to run its commands.</Placeholder>;
@@ -130,7 +132,7 @@ export function RunsTab() {
                   <OwnerButton small label={`Run ${r.name} with coverage`} disabledReason={whyNoCoverage(r)} onClick={() => void app.tests.start(r, undefined, true)}>
                     Coverage
                   </OwnerButton>
-                  <OwnerButton small label={`Debug ${r.name}`} disabledReason={whyNoDebug(r)} onClick={() => void app.debug.start(r)}>
+                  <OwnerButton small label={`Debug ${r.name}`} disabledReason={whyNoDebug(r, adapters)} onClick={() => void app.debug.start(r)}>
                     Debug
                   </OwnerButton>
                   <OwnerButton small label={`Edit ${r.name}`} onClick={() => setEditing(r)}>

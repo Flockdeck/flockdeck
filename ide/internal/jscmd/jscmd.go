@@ -6,10 +6,15 @@ package jscmd
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/cmdline"
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 // Kind is which test runner a command runs.
@@ -125,7 +130,17 @@ func words(options []Option, names ...string) []string {
 // NodeArgs is node's arguments: the command's options with the JUnit
 // reporter to stdout, then files, those picked if any. A pattern picks tests by name.
 func NodeArgs(c Command, files []string, pattern string) []string {
-	drop := []string{"--test-reporter", "--test-reporter-destination"}
+	return NodeDebugArgs(c, files, pattern, "--test-reporter=junit", "--test-reporter-destination=stdout")
+}
+
+// NodeDebugArgs is node's arguments with the command's own reporter, or
+// those given: its options, then files, those picked if any. A pattern picks
+// tests by name.
+func NodeDebugArgs(c Command, files []string, pattern string, reporter ...string) []string {
+	drop := []string{}
+	if len(reporter) > 0 {
+		drop = append(drop, "--test-reporter", "--test-reporter-destination")
+	}
 	if pattern != "" {
 		drop = append(drop, "--test-name-pattern", "--test-skip-pattern")
 	}
@@ -137,14 +152,24 @@ func NodeArgs(c Command, files []string, pattern string) []string {
 		files = c.Files
 	}
 	// node takes the options before the files.
-	return append(append(opts, "--test-reporter=junit", "--test-reporter-destination=stdout"), files...)
+	return append(append(opts, reporter...), files...)
 }
 
 // VitestArgs is vitest's arguments after its script: one run, with the JSON
 // reporter to stdout, and files, those picked if any. A pattern picks tests
 // by their full name.
 func VitestArgs(c Command, files []string, pattern string) []string {
-	drop := []string{"--reporter", "--outputFile", "--watch", "-w", "--ui", "--open"}
+	return VitestDebugArgs(c, files, pattern, "--reporter=json")
+}
+
+// VitestDebugArgs is vitest's arguments after its script for one run, with
+// the command's own reporter or those given, and files, those picked if any.
+// A pattern picks tests by their full name.
+func VitestDebugArgs(c Command, files []string, pattern string, reporter ...string) []string {
+	drop := []string{"--watch", "-w", "--ui", "--open"}
+	if len(reporter) > 0 {
+		drop = append(drop, "--reporter", "--outputFile")
+	}
 	if pattern != "" {
 		drop = append(drop, "-t", "--testNamePattern")
 	}
@@ -155,5 +180,40 @@ func VitestArgs(c Command, files []string, pattern string) []string {
 	if files == nil {
 		files = c.Files
 	}
-	return append(append([]string{"run", "--reporter=json"}, opts...), files...)
+	return append(append(append([]string{"run"}, reporter...), opts...), files...)
+}
+
+// NamePattern matches tests by their full names, each its suites' names and
+// its own joined by spaces, as node and vitest both match them: so that
+// "adds" in one suite does not run "adds" in another.
+func NamePattern(names [][]string) string {
+	var quoted []string
+	for _, name := range names {
+		if q := regexp.QuoteMeta(strings.Join(name, " ")); len(name) > 0 && !slices.Contains(quoted, q) {
+			quoted = append(quoted, q)
+		}
+	}
+	if len(quoted) == 0 {
+		return ""
+	}
+	return "^(?:" + strings.Join(quoted, "|") + ")$"
+}
+
+// VitestScript is the vitest the project installed, in node_modules of the
+// folder at or a folder above it within the checkout.
+func VitestScript(checkout, at string) (string, error) {
+	for dir := at; ; dir = filepath.Dir(dir) {
+		rel, err := filepath.Rel(checkout, dir)
+		if err != nil || (rel != "." && !filepath.IsLocal(rel)) {
+			break
+		}
+		script := filepath.Join(dir, "node_modules", "vitest", "vitest.mjs")
+		if _, err := os.Stat(script); err == nil {
+			return script, nil
+		}
+		if dir == checkout {
+			break
+		}
+	}
+	return "", api.Errorf(proto.CodeUnavailable, "vitest is not installed in the project's node_modules: install the project's packages first")
 }

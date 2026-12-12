@@ -17,8 +17,21 @@ type Settings struct {
 	History     HistorySettings `json:"history"`
 	// Todo is the words a comment starts a TODO item with, as files.todos
 	// finds them: whole words, in this letter case.
-	Todo []string `json:"todo"`
+	Todo  []string      `json:"todo"`
+	Debug DebugSettings `json:"debug"`
 }
+
+// DebugSettings are where the host finds a debug adapter it does not come
+// with.
+type DebugSettings struct {
+	// JSDebug is the path to js-debug: its dapDebugServer.js, run under
+	// node, or a program that starts it. Empty looks for js-debug-adapter on
+	// the PATH.
+	JSDebug string `json:"jsDebug"`
+}
+
+// MaxSettingsPath bounds a path in the settings.
+const MaxSettingsPath = 1024
 
 // MaxTodoWords and MaxTodoWord bound Settings.Todo: how many words, and the
 // bytes of each.
@@ -62,4 +75,5 @@ type SettingsPatch struct {
 	UpdateCheck  *bool              `json:"updateCheck,omitempty"`
 	History      *HistorySettings   `json:"history,omitempty"`
 	Todo         *[]string          `json:"todo,omitempty"`
+	Debug        *DebugSettings     `json:"debug,omitempty"`
 }

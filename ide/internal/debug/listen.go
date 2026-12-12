@@ -2,6 +2,7 @@ package debug
 
 import (
 	"errors"
+	"io"
 	"net"
 	"time"
 )
@@ -9,19 +10,24 @@ import (
 // acceptWithin is how long the adapter has to connect once its terminal starts.
 const acceptWithin = 10 * time.Second
 
-// endpoint is where the host waits for the adapter to connect: Addr is what
-// Delve's --client-addr takes.
+// endpoint is where the host waits for Delve to connect: Addr is what its
+// --client-addr takes.
 type endpoint struct {
 	ln   net.Listener
 	Addr string
 	// cleanup removes what listening made, such as a socket's folder.
 	cleanup func()
+	taken   bool
 }
 
-// acceptOne takes the one connection the adapter makes, then closes the
-// listener, so nothing else can connect after it.
-func (e *endpoint) acceptOne() (net.Conn, error) {
-	defer e.close()
+// Connect takes the one connection Delve makes, then closes the listener, so
+// nothing else can connect after it.
+func (e *endpoint) Connect() (io.ReadWriteCloser, error) {
+	if e.taken {
+		return nil, errOneConnection
+	}
+	e.taken = true
+	defer e.Close()
 	if d, ok := e.ln.(interface{ SetDeadline(time.Time) error }); ok {
 		_ = d.SetDeadline(time.Now().Add(acceptWithin))
 	}
@@ -36,7 +42,7 @@ func (e *endpoint) acceptOne() (net.Conn, error) {
 	return conn, nil
 }
 
-func (e *endpoint) close() {
+func (e *endpoint) Close() {
 	e.ln.Close()
 	if e.cleanup != nil {
 		e.cleanup()

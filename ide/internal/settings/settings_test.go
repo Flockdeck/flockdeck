@@ -214,3 +214,22 @@ func TestShortcutsAreChangedPerPlatform(t *testing.T) {
 		t.Fatalf("other change: %+v %+v %v", got.Shortcuts, got.MacShortcuts, err)
 	}
 }
+
+// The js-debug path is kept trimmed when it is a whole path, and refused
+// when it is relative or holds control characters.
+func TestTheJSDebugPathIsAWholePath(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	whole := filepath.Join(t.TempDir(), "js-debug", "src", "dapDebugServer.js")
+	for _, bad := range []string{"dapDebugServer.js", "js-debug/src/dapDebugServer.js", filepath.Join(filepath.Dir(whole), "a\x1b[2Jb.js"), strings.Repeat("x", proto.MaxSettingsPath+1)} {
+		if _, err := s.Set(proto.SettingsPatch{Debug: &proto.DebugSettings{JSDebug: bad}}); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	got, err := s.Set(proto.SettingsPatch{Debug: &proto.DebugSettings{JSDebug: "  " + whole + " "}})
+	if err != nil || got.Debug.JSDebug != whole {
+		t.Fatalf("set %+v, %v", got.Debug, err)
+	}
+	if got, err := s.Set(proto.SettingsPatch{Debug: &proto.DebugSettings{}}); err != nil || got.Debug.JSDebug != "" {
+		t.Errorf("not cleared: %+v, %v", got.Debug, err)
+	}
+}

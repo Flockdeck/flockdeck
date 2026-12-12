@@ -101,6 +101,16 @@ Running and testing:
 - Set value, on a variable in the Debug view's Variables, sets it in the
   stopped program: press F2 on it or its pencil, and type the new value.
   The value follows the rule for watches, so it cannot call a function.
+- Node.js and TypeScript programs are debugged with js-debug, which you
+  install: give the path to its dapDebugServer.js under Debugging in
+  Settings, or put js-debug-adapter on the PATH. A run configuration whose
+  command is node, npm, npx, pnpm, yarn, tsx or ts-node has Debug, with
+  breakpoints, conditions, hit counts, logpoints, stepping, threads,
+  variables, Set value and watches, and the program's output in its
+  terminal. Each Node.js process the program starts is debugged too.
+  Breakpoints in TypeScript files follow the source maps.
+- The run mark beside a node:test or vitest test has Debug, which debugs that
+  test alone as its run configuration runs it.
 
 Desktop app:
 

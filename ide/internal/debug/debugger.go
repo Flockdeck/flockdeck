@@ -3,15 +3,18 @@ package debug
 import (
 	"context"
 	"fmt"
+	"io"
 	"log"
-	"net"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/jscmd"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -42,18 +45,18 @@ type Deps struct {
 	Folder      func(dir, p string) (string, error)
 	Terminals   Terminals
 	Record      func(ctx context.Context, action, target string)
-	Broadcast   func(event string, data any)
-	Log         *log.Logger
+	// JSDebug is what starts js-debug's server, as FindJSDebug finds it.
+	JSDebug   func() ([]string, error)
+	Broadcast func(event string, data any)
+	Log       *log.Logger
 }
 
 // Debugger runs debug sessions, one a project at a time.
 type Debugger struct {
 	d Deps
-	// What the adapter connects to, how the connecting program is checked,
-	// and the line typed to start the adapter: the tests' own in tests.
-	listen    func() (*endpoint, error)
-	checkPeer func(conn net.Conn, root int) error
-	command   func(addr string) string
+	// checkPeer checks the program at the other end of a connection to the
+	// adapter runs under the terminal's shell: the tests' own in tests.
+	checkPeer func(conn io.ReadWriteCloser, root int) error
 
 	mu        sync.Mutex
 	sessions  map[string]*session // by id
@@ -68,7 +71,7 @@ func New(d Deps) *Debugger {
 	if d.Log == nil {
 		d.Log = log.Default()
 	}
-	return &Debugger{d: d, listen: listen, checkPeer: checkPeer, command: adapterCommand, sessions: map[string]*session{}, byProject: map[string]*session{}, status: map[string]proto.DebugState{}}
+	return &Debugger{d: d, checkPeer: checkPeer, sessions: map[string]*session{}, byProject: map[string]*session{}, status: map[string]proto.DebugState{}}
 }
 
 // Start debugs a run configuration as the person was shown it. The adapter
@@ -82,31 +85,144 @@ func (g *Debugger) Start(ctx context.Context, p proto.DebugStartParams) (proto.D
 	if r.Command != p.Command {
 		return proto.DebugStarted{}, api.Errorf(proto.CodeConflict, "%s has changed since it was shown; check the command and debug it again", r.Name)
 	}
-	launch, err := ParseGo(r.Command)
+	adapter, err := g.adapterFor(r.Command)
 	if err != nil {
-		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "%s", err.Error())
+		return proto.DebugStarted{}, err
 	}
-	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: r.Folder, Title: "Debug: " + r.Name, Run: r.ID, Launch: launch, Cols: p.Cols, Rows: p.Rows, Replace: p.Replace, Config: &r})
+	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: r.Folder, Title: "Debug: " + r.Name, Run: r.ID, Adapter: fixed(adapter), Cols: p.Cols, Rows: p.Rows, Replace: p.Replace, Config: &r})
 	if err == nil {
 		g.d.Record(ctx, "debug start", r.Name+": "+r.Command)
 	}
 	return started, err
 }
 
+// adapterFor is the adapter that debugs a run configuration's command: Delve
+// for go run and go test, and js-debug for a Node.js program.
+func (g *Debugger) adapterFor(command string) (Adapter, error) {
+	l, err := ParseGo(command)
+	if err == nil {
+		return delve{l}, nil
+	}
+	if first, _, _ := strings.Cut(strings.TrimSpace(command), " "); first == "go" {
+		return nil, api.Errorf(proto.CodeInvalid, "%s", err.Error())
+	}
+	n, err := ParseNode(command)
+	if err != nil {
+		return nil, api.Errorf(proto.CodeInvalid, "only go run, go test or a node, npm, npx, pnpm, yarn, tsx or ts-node command can be debugged")
+	}
+	return g.jsDebug(n)
+}
+
+// jsDebug is js-debug launching l, once it is found.
+func (g *Debugger) jsDebug(l NodeLaunch) (Adapter, error) {
+	if g.d.JSDebug == nil {
+		return nil, api.Errorf(proto.CodeUnavailable, "this host does not debug Node.js programs")
+	}
+	start, err := g.d.JSDebug()
+	if err != nil {
+		return nil, err
+	}
+	return jsDebug{start: start, launch: l}, nil
+}
+
+// Adapters says which adapters the host found.
+func (g *Debugger) Adapters() proto.DebugAdapters {
+	if g.d.JSDebug == nil {
+		return proto.DebugAdapters{}
+	}
+	start, err := g.d.JSDebug()
+	if err != nil {
+		return proto.DebugAdapters{NoJSDebug: err.Error()}
+	}
+	return proto.DebugAdapters{JSDebug: strings.Join(start, " ")}
+}
+
+// fixed is an adapter that does not depend on the folder the program runs in.
+func fixed(a Adapter) func(dir, at string) (Adapter, error) {
+	return func(string, string) (Adapter, error) { return a, nil }
+}
+
 // testName is a top-level test function's name.
 var testName = regexp.MustCompile(`^(Test|Fuzz|Example)[\p{L}\p{N}_]*$`)
 
-// StartTest debugs one test of the package in a folder of the checkout.
+// StartTest debugs one test: a Go test function of the package in a folder
+// of the checkout, or a test of a JavaScript or TypeScript file run by a run
+// configuration.
 func (g *Debugger) StartTest(ctx context.Context, p proto.DebugStartTestParams) (proto.DebugStarted, error) {
+	if p.ID != "" {
+		return g.startJSTest(ctx, p)
+	}
 	if !testName.MatchString(p.Test) {
 		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "name a test function, such as TestParse")
 	}
 	launch := GoLaunch{Mode: "test", Program: ".", Args: []string{"-test.run", "^" + p.Test + "$"}}
-	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: p.Dir, Title: "Debug: " + p.Test, Launch: launch, Cols: p.Cols, Rows: p.Rows, Replace: p.Replace})
+	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: p.Dir, Title: "Debug: " + p.Test, Adapter: fixed(delve{launch}), Cols: p.Cols, Rows: p.Rows, Replace: p.Replace})
 	if err == nil {
 		g.d.Record(ctx, "debug start", p.Test+" in "+p.Dir)
 	}
 	return started, err
+}
+
+// startJSTest debugs one test of a file under js-debug, run as the node
+// --test or vitest run configuration runs it, picked by its full name.
+func (g *Debugger) startJSTest(ctx context.Context, p proto.DebugStartTestParams) (proto.DebugStarted, error) {
+	r, err := g.d.Runs.Get(p.ProjectID, p.ID)
+	if err != nil {
+		return proto.DebugStarted{}, err
+	}
+	c, err := jscmd.Parse(r.Command)
+	if err != nil {
+		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "debug a test with a node --test or vitest run configuration")
+	}
+	if err := checkTestName(p.Name); err != nil {
+		return proto.DebugStarted{}, err
+	}
+	file, err := files.Clean(p.File)
+	if err != nil || file == "" || file == "." {
+		return proto.DebugStarted{}, api.Errorf(proto.CodeInvalid, "debug a test of a file in the checkout")
+	}
+	pattern := jscmd.NamePattern([][]string{p.Name})
+	pick := func(dir, at string) (Adapter, error) {
+		rel, err := filepath.Rel(at, filepath.Join(dir, file))
+		// A file is an argument of its own: one that reads as an option is refused.
+		if rel = filepath.ToSlash(rel); err != nil || strings.HasPrefix(rel, "-") {
+			return nil, api.Errorf(proto.CodeInvalid, "debug a test of a file in the checkout")
+		}
+		l := NodeLaunch{Program: "node", Args: jscmd.NodeDebugArgs(c, []string{rel}, pattern)}
+		if c.Kind == jscmd.Vitest {
+			script, err := jscmd.VitestScript(dir, at)
+			if err != nil {
+				return nil, err
+			}
+			l.Args = append([]string{script}, jscmd.VitestDebugArgs(c, []string{rel}, pattern)...)
+		}
+		return g.jsDebug(l)
+	}
+	name := strings.Join(p.Name, " > ")
+	started, err := g.launch(target{CheckoutParams: p.CheckoutParams, Folder: r.Folder, Title: "Debug: " + name, Adapter: pick, Cols: p.Cols, Rows: p.Rows, Replace: p.Replace, Config: &r})
+	if err == nil {
+		g.d.Record(ctx, "debug start", name+" in "+file)
+	}
+	return started, err
+}
+
+// checkTestName refuses a JavaScript test name that is empty, too long or
+// holds a control character.
+func checkTestName(name []string) error {
+	size := 0
+	for _, part := range name {
+		size += len(part)
+		if part == "" || strings.IndexFunc(part, unicode.IsControl) >= 0 {
+			return api.Errorf(proto.CodeInvalid, "name the test to debug")
+		}
+	}
+	switch {
+	case len(name) == 0:
+		return api.Errorf(proto.CodeInvalid, "name the test to debug")
+	case len(name) > proto.MaxDebugTestParts || size > proto.MaxDebugTestName:
+		return api.Errorf(proto.CodeTooLarge, "a test's name is at most %d parts and %d bytes", proto.MaxDebugTestParts, proto.MaxDebugTestName)
+	}
+	return nil
 }
 
 // target is what a session debugs: a program in a folder of a checkout, the
@@ -115,15 +231,17 @@ func (g *Debugger) StartTest(ctx context.Context, p proto.DebugStartTestParams) 
 type target struct {
 	proto.CheckoutParams
 	Folder, Title, Run string
-	Launch             GoLaunch
-	Cols, Rows         int
-	Replace            string
+	// Adapter is the adapter that debugs the program in the folder at of the
+	// checkout dir.
+	Adapter    func(dir, at string) (Adapter, error)
+	Cols, Rows int
+	Replace    string
 	// Config is the run configuration, whose environment the program gets.
 	Config *proto.RunConfig
 }
 
-// launch starts Delve in a new terminal, ending the project's last session,
-// and follows it.
+// launch starts the adapter in a new terminal, ending the project's last
+// session, and follows it.
 func (g *Debugger) launch(p target) (proto.DebugStarted, error) {
 	dir, err := g.d.Resolve(p.CheckoutParams)
 	if err != nil {
@@ -139,21 +257,25 @@ func (g *Debugger) launch(p target) (proto.DebugStarted, error) {
 			return proto.DebugStarted{}, err
 		}
 	}
+	adapter, err := p.Adapter(dir, at)
+	if err != nil {
+		return proto.DebugStarted{}, err
+	}
 	g.stopProject(p.ProjectID)
-	e, err := g.listen()
+	link, command, err := adapter.Open()
 	if err != nil {
 		return proto.DebugStarted{}, fmt.Errorf("could not wait for the debugger: %w", err)
 	}
 	if p.Replace != "" {
 		g.d.Terminals.Close(p.ProjectID, p.Replace)
 	}
-	t, pid, err := g.d.Terminals.Launch(p.ProjectID, at, p.Title, g.command(e.Addr), env, p.Cols, p.Rows)
+	t, pid, err := g.d.Terminals.Launch(p.ProjectID, at, p.Title, command, env, p.Cols, p.Rows)
 	if err != nil {
-		e.close()
+		link.Close()
 		return proto.DebugStarted{}, err
 	}
 	s := &session{
-		g: g, endpoint: e, dir: dir, at: at, terminal: t.ID, initialized: make(chan struct{}),
+		g: g, adapter: adapter, link: link, shell: pid, dir: dir, at: at, terminal: t.ID,
 		state: proto.DebugState{Session: id.New(8), ProjectID: p.ProjectID, Checkout: p.Checkout, Run: p.Run, State: proto.DebugStarting},
 	}
 	g.mu.Lock()
@@ -161,7 +283,7 @@ func (g *Debugger) launch(p target) (proto.DebugStarted, error) {
 	g.byProject[p.ProjectID] = s
 	g.mu.Unlock()
 	g.publish(s.state)
-	go s.run(pid, p.Launch)
+	go s.run()
 	return proto.DebugStarted{Session: s.state.Session, Terminal: t}, nil
 }
 
