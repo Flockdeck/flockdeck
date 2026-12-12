@@ -297,6 +297,16 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
+	if rest := afterConfig(args); len(rest) == 0 || !networkCommands[rest[0]] {
+		leave, err := gate.enter(ctx, isBackground(parent))
+		if err != nil {
+			if ctx.Err() == context.DeadlineExceeded && parent.Err() == nil {
+				return "", &timeoutError{msg: fmt.Sprintf("%s: gave up after %s", gitLabel(args), timeout)}
+			}
+			return "", fmt.Errorf("%s: %w", gitLabel(args), err)
+		}
+		defer leave()
+	}
 	if gitHook != nil {
 		if err := gitHook(ctx, args); err != nil {
 			if ctx.Err() == context.DeadlineExceeded {

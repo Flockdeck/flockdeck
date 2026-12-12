@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 // A worktree set is one new branch made in several repositories of a project
@@ -67,23 +69,8 @@ func worktreeOf(tree, repo string) (of, moved bool) {
 }
 
 // WorktreeGitDir is the folder the .git file of the linked worktree tree
-// names, where git keeps the worktree's record in its repository. git 2.48
-// and later, with worktree.useRelativePaths, write it as a path from tree.
-func WorktreeGitDir(tree string) (string, bool) {
-	data, err := os.ReadFile(filepath.Join(tree, ".git"))
-	if err != nil {
-		return "", false
-	}
-	line, _, _ := strings.Cut(string(data), "\n")
-	gitdir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir: ")
-	if !ok || gitdir == "" {
-		return "", false
-	}
-	if !filepath.IsAbs(gitdir) {
-		gitdir = filepath.Join(tree, filepath.FromSlash(gitdir))
-	}
-	return filepath.Clean(gitdir), true
-}
+// names, where git keeps the worktree's record in its repository.
+func WorktreeGitDir(tree string) (string, bool) { return gitx.GitDirFile(tree) }
 
 // namesFolder says whether path names the folder want, which need not be
 // there: their last names match, case aside, up to a folder that is there and
