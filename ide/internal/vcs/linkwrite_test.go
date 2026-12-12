@@ -53,6 +53,31 @@ func TestGitWritesDoNotGoThroughALink(t *testing.T) {
 			t.Errorf("the branch moved to %s", got)
 		}
 	})
+	// Each switch from its own checkout: one that went through moved HEAD.
+	for name, switchTo := range map[string]func(work, base string) error{
+		"switch":            func(work, _ string) error { return Switch(ctx, work, "old", false) },
+		"new branch switch": func(work, base string) error { return CreateBranch(ctx, work, "new", base, true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			work, _ := repos(t)
+			write(t, work, "sub/a.txt", "one\n")
+			base := commitAll(t, work, "one")
+			git(t, work, "branch", "old", base)
+			write(t, work, "sub/a.txt", "two\n")
+			head := commitAll(t, work, "two")
+			outside := swapForLink(t, work, "two\n")
+			code(t, switchTo(work, base), proto.CodeInvalid)
+			if got := read(t, outside, "a.txt"); got != "two\n" {
+				t.Errorf("the file behind the link holds %q", got)
+			}
+			if got := git(t, work, "rev-parse", "HEAD"); got != head {
+				t.Errorf("HEAD moved to %s", got)
+			}
+			if fi, err := os.Lstat(filepath.Join(work, "sub")); err == nil && fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 && fi.Mode()&os.ModeIrregular == 0 {
+				t.Error("the link was replaced by a folder")
+			}
+		})
+	}
 	t.Run("take one side", func(t *testing.T) {
 		work, _ := repos(t)
 		write(t, work, "sub/a.txt", "base\n")

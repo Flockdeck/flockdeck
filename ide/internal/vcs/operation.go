@@ -365,14 +365,32 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 }
 
 // resetTargets checks with plainTarget each file a hard reset to the commit
-// id writes or deletes: those the working tree has other than the commit has,
-// in the whole repository, as the reset changes them all.
+// id writes or deletes: those the working tree has other than the commit has.
 func resetTargets(ctx context.Context, dir, id string) error {
+	return listedTargets(ctx, dir, "diff-index", "--name-only", "--no-renames", "-z", id, "--")
+}
+
+// switchTargets checks with plainTarget each file that checking out the
+// commit target writes or deletes: those HEAD has other than it has, or all of
+// target's before the first commit. Changes in the working tree are carried
+// across, and git refuses to write over them.
+func switchTargets(ctx context.Context, dir, target string) error {
+	if _, err := line(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err != nil {
+		return listedTargets(ctx, dir, "ls-tree", "-r", "--name-only", "--full-tree", "-z", "--end-of-options", target)
+	}
+	// reads no working tree: between commits.
+	return listedTargets(ctx, dir, "diff", "--name-only", "--no-renames", "-z", "HEAD", target, "--")
+}
+
+// listedTargets checks with plainTarget each path git lists, NUL-separated,
+// when run with args: from the repository's top, as git names them, since a
+// checkout changes the whole repository.
+func listedTargets(ctx context.Context, dir string, args ...string) error {
 	prefix, err := repo(ctx, dir)
 	if err != nil {
 		return err
 	}
-	out, err := gitx.ReadOnly(ctx, dir, "diff-index", "--name-only", "--no-renames", "-z", id, "--")
+	out, err := gitx.ReadOnly(ctx, dir, args...)
 	if err != nil {
 		return gitFailed(err)
 	}
