@@ -417,11 +417,11 @@ test("the card counter counts only the cards still open", () => {
   assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
 });
 
-test("a phone that the machine refused says to pair again if revoked, one on another version to reload, one at a relay limit that it is trying again, not that the machine is off", () => {
+test("a phone the machine turns away says it is trying, one on another version to reload, one at a relay limit that it is trying again, not that the machine is off", () => {
   const seen = new Date(2026, 11, 8, 19, 51);
-  const [title, text] = unreachableText("jim-pc", seen, "refused");
-  assert.equal(title, "jim-pc refused this device");
-  assert.equal(text, "jim-pc refused this device. If it was revoked, forget jim-pc here and pair it again. Still retrying.");
+  // A relay that has just restarted turns devices away too, so nothing is said of revoking while it tries.
+  assert.deepEqual(unreachableText("jim-pc", seen, "refused"), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
+  assert.deepEqual(unreachableText("jim-pc", seen, "refused_long"), unreachableText("jim-pc", seen, "refused"), "however long it lasts");
   const [versionTitle, versionLine] = unreachableText("jim-pc", seen, "version");
   assert.equal(versionTitle, "Update this page to continue");
   assert.match(versionLine, /Reload the page\. If that does not help, update Flockdeck on jim-pc\.$/);

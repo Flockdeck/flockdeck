@@ -115,7 +115,7 @@ func startVerification(ctx context.Context, relayURL string) (*started, time.Dur
 		if msg == "" {
 			msg = http.StatusText(status)
 		}
-		return nil, 0, fmt.Errorf("the relay would not start a registration (%d): %s", status, msg)
+		return nil, 0, &refusedRegistration{status, fmt.Sprintf("the relay would not start a registration (%d): %s", status, msg)}
 	}
 	u, perr := url.Parse(s.VerifyURL)
 	if s.Code == "" || perr != nil || u.Host == "" || u.User != nil || strings.ContainsFunc(s.VerifyURL, func(r rune) bool { return r <= ' ' || r >= 0x7f }) ||

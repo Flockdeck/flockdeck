@@ -344,7 +344,7 @@ export function SessionsTool() {
                         <OwnerButton
                           small
                           variant="link"
-                          disabledReason={closed && !known ? "Open its folder with Open folder..." : undefined}
+                          disabledReason={closed && !known ? "Open its folder from Projects" : undefined}
                           busyLabel={!app.readOnly && !closed ? "Reading..." : undefined}
                           onClick={() => known && void app.reopenProject(known)}
                         >

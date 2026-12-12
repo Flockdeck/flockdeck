@@ -48,7 +48,11 @@ type relay struct {
 	refuseCode string // the error code a refused dial gives, if any
 	registered int
 	noRegister string // why registering is refused, "" to accept
-	asked      string // the last registration's body
+	// acceptOnRegister clears refuse once a registration succeeds: the relay
+	// revoked the old credential and takes the new one.
+	acceptOnRegister bool
+	registerCalls    int    // registrations asked for, refused or not
+	asked            string // the last registration's body
 
 	// A relay that wants a verified email (magiclink.go in the relay).
 	needVerified bool
@@ -153,6 +157,7 @@ func newRelay(t *testing.T) *relay {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.asked = string(body)
+		r.registerCalls++
 		var asked struct {
 			Join, VerificationCode string
 		}
@@ -169,6 +174,9 @@ func newRelay(t *testing.T) *relay {
 			return
 		}
 		r.registered++
+		if r.acceptOnRegister {
+			r.refuse = 0
+		}
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]string{"token": credential})
 	})

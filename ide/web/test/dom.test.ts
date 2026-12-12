@@ -15,6 +15,7 @@ import { addDesktopText, incomingLinks, landingText, PairingView, RemoteRoot, sc
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
+import { RelayError } from "../src/net/remote/relay.ts";
 import type { Machine } from "../src/net/remote/vault.ts";
 import type { Trouble } from "../src/net/remote/connect.ts";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
@@ -159,8 +160,12 @@ test("sessions of a closed project are listed under Other folders, named by the 
   const host = new FakeHost();
   const keep = host.addProject("orchard", "/work/orchard");
   const gone = host.addProject("quince", "/work/quince");
+  const forgotten = host.addProject("pear", "/work/pear");
   host.addSession(keep.id, "Moves");
   host.addSession(gone.id, "Left running", { checkout: "/work/quince-fix" });
+  host.addSession(forgotten.id, "Still pruning");
+  // A project the host no longer keeps, open or closed.
+  host.projects = host.projects.filter((p) => p !== forgotten);
   // Closed on another device, before this window ever listed it.
   const other = createClient(host.connect);
   await settled();
@@ -177,10 +182,13 @@ test("sessions of a closed project are listed under Other folders, named by the 
   assert.match(text, /Left running/);
   // The project's own name, not the session's worktree.
   assert.equal(view.root.querySelector(".session-other-head .list-line")?.textContent, "quince");
+  // One the host no longer knows is opened again from Projects, as the rest of the window names it.
+  const pear = [...view.root.querySelectorAll(".session-other-head")].find((r) => r.textContent!.startsWith("pear"))!;
+  assert.equal(pear.querySelector("button")!.title, "Open its folder from Projects");
   await settled(() => button(view.root, "Reopen folder").click());
   await until(() => !!app.state.projects?.some((p) => p.id === gone.id));
   await settled();
-  assert.doesNotMatch(view.root.textContent!, /Other folders/);
+  assert.deepEqual([...view.root.querySelectorAll(".session-other-head .list-line")].map((l) => l.textContent), ["pear"]);
 });
 
 test("a group that holds others' tabs at medium width says how many groups it merges", { timeout: 20000 }, async (t) => {
@@ -343,7 +351,7 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   assert.notEqual(title(), "Prunes");
 });
 
-test("a phone that cannot reach its machine can go back to its machines, and forget one that refused it", { timeout: 20000 }, async (t) => {
+test("a phone that cannot reach its machine can go back to its machines, and is offered to forget one that turns it away only after two minutes", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
@@ -361,12 +369,21 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   assert.ok(!named(away.root, "Forget this machine"), "a machine that is only away is not offered to forget");
   await settled(() => named(away.root, "Choose another machine")!.click());
   await away.unmount();
+  const forgets = (root: HTMLElement) => [...root.querySelectorAll("button")].filter((b) => b.textContent!.startsWith("Forget"));
   const refused = await mount(shell("refused"));
   t.after(() => refused.unmount());
-  assert.match(refused.root.querySelector(".phone-lost h2")!.textContent!, /refused this device/);
-  await settled(() => named(refused.root, "Forget this machine")!.click());
-  assert.deepEqual(did, ["leave", "forget"]);
+  assert.match(refused.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
+  assert.deepEqual(forgets(refused.root), [], "not offered to forget in the first two minutes");
   await refused.unmount();
+  const long = await mount(shell("refused_long"));
+  t.after(() => long.unmount());
+  assert.match(long.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
+  const [forget] = forgets(long.root);
+  assert.equal(forget?.textContent, `Forget ${app.machine}`);
+  assert.ok(forget!.classList.contains("btn-link"), "as a quiet link");
+  await settled(() => forget!.click());
+  assert.deepEqual(did, ["leave", "forget"]);
+  await long.unmount();
   // A lapsed account: Retry cannot help, so none is offered; the client keeps trying by itself.
   const lapsed = await mount(shell("lapsed"));
   t.after(() => lapsed.unmount());
@@ -451,6 +468,33 @@ test("on the remote page the system's back returns from a machine to the list in
   await settled(() => window.history.back());
   await until(() => view.root.querySelector("h1")?.textContent === "Flockdeck");
   assert.ok(window.history.length >= depth, "the page was not left");
+});
+
+test("a machine that turns this device away keeps its headline while tried, and offers Forget beside it after two minutes", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: { machines: async () => [{ id: "a", name: "jim-pc", token: "a" }], pending: async () => [], open: async () => new Uint8Array() },
+    tunnels: () => Promise.reject(new RelayError(4001)),
+  } as unknown as Remote;
+  const view = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(undefined), tap: {} }));
+  t.after(() => view.unmount());
+  const has = (label: string) => [...view.root.querySelectorAll("button")].some((b) => b.textContent === label);
+  const headline = () => [view.root.querySelector("h1")?.textContent, view.root.querySelector("main > p")?.textContent];
+  await until(() => has("Retry"));
+  assert.deepEqual(headline(), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
+  assert.ok(!has("Forget jim-pc"), "no Forget in the first two minutes");
+  // until reads the clock, so with the clock held the waits below count renders instead.
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  t.after(() => mock.timers.reset());
+  mock.timers.tick(120_000);
+  await settled(() => button(view.root, "Retry").click());
+  for (let i = 0; i < 100 && !has("Forget jim-pc"); i++) await settled();
+  assert.ok(has("Forget jim-pc"), "Forget is offered after two minutes");
+  assert.ok(button(view.root, "Forget jim-pc").classList.contains("btn-link"), "as a quiet link, not the headline");
+  assert.deepEqual(headline(), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."], "the headline stays");
+  assert.ok(!has("Forget this machine"), "there is no stop screen");
+  assert.ok(has("Retry"), "and it is still tried");
 });
 
 test("the remote page with no link says what it is for, how to pair from Settings, and only on a phone about the Home Screen", { timeout: 20000 }, async (t) => {

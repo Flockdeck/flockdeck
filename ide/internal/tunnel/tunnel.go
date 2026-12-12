@@ -114,6 +114,7 @@ type Host struct {
 
 	mu        sync.Mutex
 	connected bool
+	worked    bool // the credential opened a control connection at least once
 	lastErr   error
 	dialling  map[string]context.CancelFunc
 	tunnels   int
@@ -201,6 +202,16 @@ func (h *Host) setStatus(connected bool, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.connected, h.lastErr = connected, err
+	h.worked = h.worked || connected
+}
+
+// refusedAfterWorking reports whether the relay refused the credential after
+// it had opened a connection: the relay revoked it, rather than never taking
+// it.
+func (h *Host) refusedAfterWorking() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.worked && errors.Is(h.lastErr, ErrCredential)
 }
 
 // Run keeps the host reachable until ctx ends, which closes every remote

@@ -10,7 +10,7 @@ import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
 import { useUnsaved } from "../files/held.ts";
 import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
-import { RemoteContext } from "../devices/Remote.tsx";
+import { ForgetMachine, RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural, visible } from "./text.ts";
 import { BranchesDialog, BreakpointDialog, EditsPreview, HelpDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
@@ -208,12 +208,8 @@ export function Disconnected() {
           )}
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
           {remote?.trouble === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-          {remote?.trouble === "refused" && (
-            <Button variant="danger" onClick={() => remote.forget()}>
-              Forget this machine
-            </Button>
-          )}
           {remote && <Button onClick={() => remote.leave()}>Choose another machine</Button>}
+          {remote && <ForgetMachine machine={app.machine} trouble={remote.trouble} forget={remote.forget} />}
         </>
       }
     >

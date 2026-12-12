@@ -10,11 +10,11 @@ import { viewportOf, widthClass } from "../app/layout.ts";
 import { createStore, useCurrent, useSelect, useStore, type Store } from "../app/store.ts";
 import { backEntry, type BackEntry } from "../phone/app/back.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
-import { RemoteContext, sealedText } from "../devices/Remote.tsx";
+import { ForgetMachine, RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { retryHelps, unreachableText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
-import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
+import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
@@ -450,7 +450,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     const trouble = createStore<{ is: Trouble }>({ is: undefined });
     const transport = createClient(
       remoteConnect(remote, machine, (is) => trouble.set({ is })),
-      { backoff: remote.secure.backoff() },
+      { backoff: machineBackoff(remote.secure.backoff(), () => trouble.get().is) },
     );
     return { trouble, app: new Controller(transport, localStorage, viewportOf(window), machine.name) };
   }, [machine.id]);
@@ -519,18 +519,19 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <div class="remote-actions">
         {!stop && retryHelps(is) && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-        {(stop || is === "refused") && (
-          // Its stored keys name a machine that has changed, or it turned this device away.
+        {stop && (
+          // Its stored keys name a machine that has changed.
           <Button variant="danger" onClick={forget}>
             Forget this machine
           </Button>
         )}
         <Button onClick={leave}>{stop ? "Choose another machine" : conn.status === "connecting" ? "Cancel" : "Back"}</Button>
+        <ForgetMachine machine={name} trouble={is} forget={forget} />
       </div>
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
+  const plain = (is === undefined || is === "unreachable" || is === "refused" || is === "refused_long" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
   if (!everConnected && !plain)
     return (
       <>

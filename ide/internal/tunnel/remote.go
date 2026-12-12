@@ -344,10 +344,84 @@ func (r *Remote) run(set settings) error {
 	done := make(chan struct{})
 	r.host, r.stop, r.done = host, cancel, done
 	go func() {
-		defer close(done)
 		_ = host.Run(ctx) // why it ended is in its Status
+		close(done)
+		if ctx.Err() == nil && host.refusedAfterWorking() {
+			r.reregister(host)
+		}
 	}()
 	return nil
+}
+
+// reregister registers this machine again after the relay refused host's
+// credential, which had worked: the relay revoked it, as it does to every
+// desktop after it is restored from a backup. It is what turning remote
+// access off and on does, done once for the refusal. The identity and the
+// device list stay, so paired devices reach the machine again once it is
+// back. A relay that wants a verified email waits for the person, as Status
+// shows; one that cannot be reached is tried again after reregisterDelays; one
+// that refuses the registration is left for the person to retry.
+func (r *Remote) reregister(host *Host) {
+	host.cfg.Log.Print("tunnel: the relay no longer accepts this machine's credential; registering again")
+	for attempt := 0; ; attempt++ {
+		if attempt > 0 && !r.pauseBeforeRegistering(attempt-1) {
+			return
+		}
+		if !r.registerAgain(host) {
+			return
+		}
+	}
+}
+
+// pauseBeforeRegistering waits out the nth delay, and reports false if the
+// host stopped meanwhile.
+func (r *Remote) pauseBeforeRegistering(n int) bool {
+	d := reregisterDelays[min(n, len(reregisterDelays)-1)]
+	r.mu.Lock()
+	parent := r.parent
+	r.mu.Unlock()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-parent.Done():
+		return false
+	}
+}
+
+// registerAgain makes one attempt for reregister, unless remote access was
+// turned off or started again since host was refused, and reports whether it
+// is worth another after a wait.
+func (r *Remote) registerAgain(host *Host) (again bool) {
+	r.op.Lock()
+	defer r.op.Unlock()
+	r.mu.Lock()
+	set, current, parent := r.set, r.host == host && r.set.Enabled, r.parent
+	r.mu.Unlock()
+	if !current {
+		return false
+	}
+	set.Credential = ""
+	cred, err := r.credential(parent, set, EnableOptions{})
+	switch {
+	case err != nil:
+		host.cfg.Log.Printf("tunnel: registering again: %v", err)
+		return worthRetrying(err)
+	case cred == "":
+		// Waiting on the person's email; awaitEmail finishes it.
+		return false
+	}
+	set.Credential = cred
+	if err := r.save(set); err != nil {
+		host.cfg.Log.Printf("tunnel: saving the new credential: %v", err)
+		return false
+	}
+	r.halt()
+	if err := r.run(set); err != nil {
+		host.cfg.Log.Printf("tunnel: starting again: %v", err)
+	}
+	return false
 }
 
 // halt stops the running host, if any, and returns it. The caller holds op.
@@ -374,3 +448,8 @@ func (r *Remote) save(set settings) error {
 }
 
 const accountTimeout = 5 * time.Second
+
+// reregisterDelays are the waits before each attempt to register again after
+// the relay refused a working credential, when the one before could not reach
+// the relay. The last repeats.
+var reregisterDelays = []time.Duration{30 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute}
