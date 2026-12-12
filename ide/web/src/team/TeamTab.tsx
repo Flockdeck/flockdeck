@@ -186,6 +186,12 @@ export function TeamTab() {
               <Button small disabledReason={withResults.open ? undefined : "The session has ended"} onClick={() => app.openSession(withResults.id)}>
                 Open session
               </Button>
+              {/* A helper in a worktree of its own: its branch is its work, to review and merge. */}
+              {withResults.checkout !== "" && (
+                <Button small onClick={() => app.showReview(withResults.checkout)}>
+                  Review branch
+                </Button>
+              )}
             </div>
             <Results key={withResults.id} node={withResults} />
           </>

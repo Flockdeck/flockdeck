@@ -80,6 +80,10 @@ Helpers and worktrees:
   forecast finds it, while the sessions in them can still change course:
   which branches, in which files, with Worktrees to see the merge order.
   Each pair is told once.
+- Each session in the Team page's graph says what it is doing, with the
+  tool it is using, and how many files it has edited. A helper with a
+  worktree of its own has Review branch next to Open session, which opens
+  its branch's diff and merge card.
 
 Running and testing:
 
