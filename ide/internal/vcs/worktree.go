@@ -20,7 +20,7 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 	if _, err := repo(ctx, dir); err != nil {
 		return "", err
 	}
-	if err := newBranchName(ctx, dir, branch); err != nil {
+	if err := newBranchName(ctx, dir, branch, ""); err != nil {
 		return "", err
 	}
 	root, err := gitx.Root(dir)
@@ -58,7 +58,7 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 				return "", coded(proto.CodeInvalid, r+" is named twice")
 			}
 		}
-		if err := newBranchName(ctx, dir, branch); err != nil {
+		if err := newBranchName(ctx, dir, branch, ""); err != nil {
 			return "", inRepo(r, err)
 		}
 		dirs[i] = dir

@@ -109,3 +109,27 @@ func TestTheLastWorktreeOfASetTakesItsFolder(t *testing.T) {
 		t.Fatal("the project folder went")
 	}
 }
+
+// git cannot keep a branch a/b beside a branch a, or a beside a/b. A name
+// that clashes so in one repository refuses the set before a worktree is
+// made, with the branch in the way named, as a name taken is.
+func TestAWorktreeSetRefusesANameThatClashesWithABranch(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	git(t, filepath.Join(root, "web"), "branch", "feat")
+	git(t, filepath.Join(root, "web"), "branch", "fix/login")
+	for branch, want := range map[string]string{
+		"feat/login": "web: the branch feat is in the way of feat/login",
+		"fix":        "web: the branch fix/login is in the way of fix",
+	} {
+		_, err := NewWorktreeSet(ctx, root, []string{"api", "web"}, branch)
+		if e, ok := err.(*proto.Error); !ok || e.Code != proto.CodeInvalid || e.Message != want {
+			t.Errorf("%s: %v, want %q", branch, err, want)
+		}
+		if out := gittest.Run(t, filepath.Join(root, "api"), "branch", "--list", branch); out != "" {
+			t.Errorf("%s: api's branch was left: %q", branch, out)
+		}
+	}
+	if _, err := NewWorktreeSet(ctx, root, []string{"api", "web"}, "feature"); err != nil {
+		t.Errorf("a name that only starts like another branch's: %v", err)
+	}
+}
