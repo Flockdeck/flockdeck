@@ -319,49 +319,17 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 		}
 	}
 
-	cmd := exec.CommandContext(ctx, "git", append(configFor(args), args...)...)
-	cmd.Dir = dir
-	// Flockdeck on Windows is a GUI program with no console of its own, so
-	// without this every one of these would open a terminal window, and the
-	// branch labels alone run one per checkout every fifteen seconds.
-	sysproc.NoWindow(cmd)
-	// Nothing here has a terminal to answer on, so a command that would ask
-	// for a password has to fail instead of sitting until the timeout. Giving
-	// up the optional index lock also keeps the status polling of several
-	// panes from colliding with an agent's own commit.
-	cmd.Env = gitEnv(env)
-	if envHook != nil {
-		envHook(args, cmd.Env)
-	}
 	var errb bytes.Buffer
-	cmd.Stdin = in
-	cmd.Stdout = out
-	cmd.Stderr = &errb
-	// The deadline kills git and, on Unix, nothing git started. A hook, an ssh
-	// or a credential helper still holding the output pipes kept Run waiting
-	// for them regardless, so a push given up on after ten minutes went on
-	// being waited for until whatever it was stuck on let go, if it ever did.
-	// This stops waiting for the pipes that long after git itself has gone.
-	cmd.WaitDelay = pipeGrace
-	// On Windows the process started is often a wrapper around git rather
-	// than git, and ending it alone left git running; the tree is what ends
-	// the lot (see tree_windows.go).
-	tree := newTree()
-	// ended is set by Cancel. exec has finished with Cancel by the time Wait
-	// returns, and it is only read after that. A git that finished on its own
-	// just as the deadline passed was not ended, and whatever it left running
-	// is not waited for.
-	ended := false
-	cmd.Cancel = func() error {
-		ended = true
-		tree.end()
-		return cmd.Process.Kill()
+	ended, err := launch(ctx, dir, env, in, out, &errb, args)
+	if err != nil && !ended && ctx.Err() == nil && outOfMemoryAtStart(err, errb.String()) && out.String() == "" && rewound(in) {
+		// Nothing was done: git, or the process for it, never got going.
+		select {
+		case <-time.After(memoryPause):
+			errb.Reset()
+			ended, err = launch(ctx, dir, env, in, out, &errb, args)
+		case <-ctx.Done():
+		}
 	}
-	err := tree.start(cmd)
-	if err == nil {
-		err = cmd.Wait()
-	}
-	tree.settle(ended)
 	if errors.Is(err, exec.ErrWaitDelay) {
 		// git finished, and succeeded; only something it left running in the
 		// background was still holding its output, which git had long since
@@ -390,6 +358,56 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 		return "", &commandError{msg: fmt.Sprintf("%s: %s", gitLabel(args), firstLines(withoutHints(msg), 5)), err: err, full: msg}
 	}
 	return errb.String(), nil
+}
+
+// launch is startGit; a test starts git another way.
+var launch = startGit
+
+// startGit runs git once, its stderr to errb, and says whether it was ended
+// at the deadline rather than finishing.
+func startGit(ctx context.Context, dir string, env []string, in io.Reader, out output, errb *bytes.Buffer, args []string) (ended bool, err error) {
+	cmd := exec.CommandContext(ctx, "git", append(configFor(args), args...)...)
+	cmd.Dir = dir
+	// Flockdeck on Windows is a GUI program with no console of its own, so
+	// without this every one of these would open a terminal window, and the
+	// branch labels alone run one per checkout every fifteen seconds.
+	sysproc.NoWindow(cmd)
+	// Nothing here has a terminal to answer on, so a command that would ask
+	// for a password has to fail instead of sitting until the timeout. Giving
+	// up the optional index lock also keeps the status polling of several
+	// panes from colliding with an agent's own commit.
+	cmd.Env = gitEnv(env)
+	if envHook != nil {
+		envHook(args, cmd.Env)
+	}
+	cmd.Stdin = in
+	cmd.Stdout = out
+	cmd.Stderr = errb
+	// The deadline kills git and, on Unix, nothing git started. A hook, an ssh
+	// or a credential helper still holding the output pipes kept Run waiting
+	// for them regardless, so a push given up on after ten minutes went on
+	// being waited for until whatever it was stuck on let go, if it ever did.
+	// This stops waiting for the pipes that long after git itself has gone.
+	cmd.WaitDelay = pipeGrace
+	// On Windows the process started is often a wrapper around git rather
+	// than git, and ending it alone left git running; the tree is what ends
+	// the lot (see tree_windows.go).
+	tree := newTree()
+	// ended is set by Cancel. exec has finished with Cancel by the time Wait
+	// returns, and it is only read after that. A git that finished on its own
+	// just as the deadline passed was not ended, and whatever it left running
+	// is not waited for.
+	cmd.Cancel = func() error {
+		ended = true
+		tree.end()
+		return cmd.Process.Kill()
+	}
+	err = tree.start(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
+	tree.settle(ended)
+	return ended, err
 }
 
 // commandError is a git command that ran and failed, with the message the
