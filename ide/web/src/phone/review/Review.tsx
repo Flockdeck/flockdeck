@@ -57,12 +57,12 @@ export function Review(p: { onOpen: (path: string) => void }) {
   // A folder of repositories is not one itself; which it holds is read first.
   const noGit = status === "nogit" && repos !== undefined && !severalRepos(repos);
   if (shown) {
-    const back = shown.kind === "conflict" ? "Back to Review" : "Back to the diff";
+    const back = shown.kind === "compareRef" ? "Back to the diff" : "Back to Review";
     return <Histories first={shown} back={back} onClose={() => setShown(undefined)} onOpenFile={p.onOpen} />;
   }
   // A conflicted file, from its row or a merge card, and a file too large for
   // the branch diff open here.
-  const opener = (t: Tab) => (t.kind === "conflict" || t.kind === "compareRef" ? setShown(t) : app.open(t));
+  const opener = (t: Tab) => (t.kind === "conflict" || t.kind === "compareRef" || t.kind === "compareBranches" ? setShown(t) : app.open(t));
 
   let body;
   if (!app.project) body = <Placeholder>{noProjectText(app.watchOnly)}</Placeholder>;
@@ -231,9 +231,14 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void }) {
       <p class="muted">
         {visible(branch) || "Detached HEAD"}, {position}
       </p>
+      {s.head && (
+        <Button small variant="link" onClick={() => openTab({ kind: "compareBranches", checkout, ...(branch && { a: branch }) })}>
+          Compare branches...
+        </Button>
+      )}
       <CommentsBar />
       {/* The way out of a merge that stopped, and on with a rebase, as on the desk. */}
-      {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} />}
+      {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} progress={s.progress} />}
       {s.changes.length === 0 && !committing && <Placeholder>{noChangesText(visible(branch))}</Placeholder>}
       {s.changes.map((c) => {
         const diff = diffs[c.path];

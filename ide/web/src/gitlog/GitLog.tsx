@@ -56,6 +56,11 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
     });
   const follow = (again: () => void) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && again())];
   const log = useLoad(() => ask(), [tab.checkout, tab.ref, path, filter.author, filter.text], { follow });
+  // Commits picked with Ctrl or Shift and a click, or Select in a row's menu,
+  // to cherry-pick or revert together, in the order the log lists them.
+  const [picked, setPicked] = useState<string[]>([]);
+  const anchor = useRef<string>(undefined);
+  useEffect(() => setPicked([]), [tab.checkout, tab.ref, path, filter.author, filter.text]);
   // The page shown now, which a later render may have replaced.
   const shownPage = useCurrent(log.value);
   // Tags label the commits they name. A Watch device is not sent the refs.
@@ -91,7 +96,35 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
     });
   const show = (c: CommitInfo) => open({ kind: "commit", checkout: tab.checkout, commit: c.id });
   const base = { projectId: projectId!, checkout: tab.checkout };
-  const items = (c: CommitInfo): MenuItem[] => [
+  const listed = page.commits.map((c) => c.id);
+  const inOrder = (ids: string[]) => listed.filter((id) => ids.includes(id));
+  const toggle = (id: string) => {
+    anchor.current = id;
+    setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : inOrder([...now, id])));
+  };
+  const pickTo = (id: string) => {
+    const from = listed.indexOf(anchor.current ?? id);
+    const to = listed.indexOf(id);
+    if (from < 0) return toggle(id);
+    setPicked((now) => inOrder([...now, ...listed.slice(Math.min(from, to), Math.max(from, to) + 1)]));
+  };
+  const choose = (e: MouseEvent, c: CommitInfo) => {
+    if (app.readOnly || !(e.ctrlKey || e.metaKey || e.shiftKey)) return show(c);
+    e.preventDefault();
+    if (e.shiftKey) pickTo(c.id);
+    else toggle(c.id);
+  };
+  const failed = (e: unknown) => app.say(errorText(e as Error, app.machine));
+  const several = (c: CommitInfo): MenuItem[] | undefined => {
+    if (picked.length < 2 || !picked.includes(c.id)) return undefined;
+    const merges = page.commits.some((x) => picked.includes(x.id) && x.parents.length > 1);
+    return [
+      { label: `Cherry-pick ${picked.length} commits`, run: () => void cherryPick(app, base, picked).then(() => setPicked([]), failed) },
+      ...(merges ? [] : [{ label: `Revert ${picked.length} commits`, run: () => void revertCommit(app, base, picked).then(() => setPicked([]), failed) }]),
+      { label: "Clear selection", separated: true, run: () => setPicked([]) },
+    ];
+  };
+  const items = (c: CommitInfo): MenuItem[] => several(c) ?? [
     { label: "Show commit", run: () => show(c) },
     ...(tab.path && !tab.folder
       ? [
@@ -108,8 +141,9 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       : [
           { label: "New branch from here...", separated: true, run: () => newBranch(app, base, c.id, shortId(c.id)) },
           { label: "New tag here...", run: () => app.store.set({ dialog: { kind: "newTag", checkout: base.checkout, commit: c.id } }) },
-          { label: "Cherry-pick", run: () => void cherryPick(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) },
-          ...(c.parents.length > 1 ? [] : [{ label: "Revert commit", run: () => void revertCommit(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) }]),
+          { label: "Cherry-pick", run: () => void cherryPick(app, base, [c.id]).catch(failed) },
+          ...(c.parents.length > 1 ? [] : [{ label: "Revert commit", run: () => void revertCommit(app, base, [c.id]).catch(failed) }]),
+          { label: picked.includes(c.id) ? "Remove from selection" : "Add to selection", hint: "Ctrl+click", run: () => toggle(c.id) },
           ...(tab.ref || tab.path || filtered || c.id !== page.commits[0]!.id || c.parents.length !== 1
             ? []
             : [{ label: "Undo commit...", run: () => void undoLastCommit(app, base, (m) => app.store.set({ commitMessage: m })).catch((e) => app.say(errorText(e, app.machine))) }]),
@@ -134,12 +168,21 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       {/* What a filter found is said, as the list changes out of sight of a screen reader. */}
       {filtered && <Announce text={page.commits.length === 0 ? "No commit matches." : `${plural(page.commits.length, "matching commit")}${page.next ? " so far" : ""}.`} />}
       {page.commits.length === 0 && <Placeholder>{filtered ? "No commit matches." : "No commits yet."}</Placeholder>}
+      {picked.length > 0 && (
+        <div class="log-picked" role="status">
+          <span>{plural(picked.length, "commit")} selected. Right-click one of them to cherry-pick or revert them.</span>
+          <Button small variant="link" onClick={() => setPicked([])}>
+            Clear selection
+          </Button>
+        </div>
+      )}
       <div class="diff-rows" role="list" ref={rows}>
         {page.commits.map((c) => (
-          <div role="listitem" class="change" key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
+          <div role="listitem" class={picked.includes(c.id) ? "change is-selected" : "change"} key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
             <div class="grow change-names">
-              <button type="button" class="change-path" title={visible(c.subject)} data-commit={c.id} onClick={() => show(c)}>
+              <button type="button" class="change-path" title={visible(c.subject)} data-commit={c.id} onClick={(e) => choose(e, c)}>
                 {visible(c.subject)}
+                {picked.includes(c.id) && <span class="sr">, selected</span>}
               </button>
               {tagged.get(c.id)?.map((t) => (
                 <span key={t} class="tag-label" title={`Tag ${visible(t)}`}>

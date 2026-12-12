@@ -6,7 +6,7 @@ import type { Store } from "../app/store.ts";
 import { HostError, type Transport } from "../net/transport.ts";
 import { operate, type OperationWindow } from "./ops.ts";
 import { shortId } from "./model.ts";
-import { visible } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 
 /** A branch picked in the popup. */
 export interface Picked {
@@ -26,6 +26,8 @@ export interface BranchAction {
   label: string;
   run: () => Promise<void>;
   danger?: boolean;
+  /** It only reads, so a Watch device has it too. */
+  read?: boolean;
 }
 
 type Base = { projectId: string; checkout: string };
@@ -81,10 +83,16 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
     close();
   };
   const fromHere: BranchAction = { label: "New branch from here...", run: async () => newBranch(w, base, b.remote ? b.name : `refs/heads/${b.name}`, b.name) };
+  // The current branch's commits beside this one's, in a tab.
+  const compare: BranchAction[] =
+    current && b.name !== current
+      ? [{ label: `Compare with ${visible(current)}`, read: true, run: async () => (w.open({ kind: "compareBranches", checkout: base.checkout, a: current, b: b.name }), close()) }]
+      : [];
   if (b.remote) {
     return [
       { label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name, remote: true }), `Checked out ${visible(b.name)}.`)) },
       fromHere,
+      ...compare,
     ];
   }
   const local = refs.local.find((x) => x.name === b.name);
@@ -106,7 +114,7 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
   if (b.name === current) return [fromHere, rename];
   const actions: BranchAction[] = [];
   if (!local?.worktree) actions.push({ label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name }), `Checked out ${visible(b.name)}.`)) });
-  actions.push(fromHere);
+  actions.push(fromHere, ...compare);
   if (current) {
     actions.push(
       { label: `Merge into ${visible(current)}`, run: andClose(() => operate(w, base.checkout, () => call("vcs.integrate", { ...base, branch: b.name }), `Merged ${visible(b.name)} into ${visible(current)}.`)) },
@@ -118,14 +126,16 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
   return actions;
 }
 
-/** Applies one commit of the log to the checkout's branch. */
-export function cherryPick(w: BranchWindow, base: Base, commit: string): Promise<void> {
-  return operate(w, base.checkout, () => w.transport.call("vcs.cherryPick", { ...base, commit }), `Cherry-picked ${shortId(commit)}.`);
+const commitsName = (commits: string[]) => (commits.length === 1 ? shortId(commits[0]!) : plural(commits.length, "commit"));
+
+/** Applies commits of the log to the checkout's branch, the oldest first. */
+export function cherryPick(w: BranchWindow, base: Base, commits: string[]): Promise<void> {
+  return operate(w, base.checkout, () => w.transport.call("vcs.cherryPick", { ...base, commits }), `Cherry-picked ${commitsName(commits)}.`);
 }
 
-/** Adds a commit that undoes commit. */
-export function revertCommit(w: BranchWindow, base: Base, commit: string): Promise<void> {
-  return operate(w, base.checkout, () => w.transport.call("vcs.revertCommit", { ...base, commit }), `Reverted ${shortId(commit)}.`);
+/** Adds a commit for each of commits that undoes it, the newest first. */
+export function revertCommit(w: BranchWindow, base: Base, commits: string[]): Promise<void> {
+  return operate(w, base.checkout, () => w.transport.call("vcs.revertCommit", { ...base, commits }), `Reverted ${commitsName(commits)}.`);
 }
 
 /**
@@ -156,24 +166,7 @@ export async function undoLastCommit(w: BranchWindow, base: Base, back: (message
   });
 }
 
-/**
- * Asks, then moves the branch back to commit, if it is still at head. The
- * files are not changed: the undone commits' changes are left unstaged, or
- * staged with the other choice.
- */
+/** Asks how to reset the branch to commit, saying what goes, while HEAD is still head. */
 export function resetTo(w: BranchWindow, base: Base, commit: string, head: string): void {
-  const reset = (mode: "soft" | "mixed") => () =>
-    operate(w, base.checkout, () => w.transport.call("vcs.reset", { ...base, commit, mode, expectedHead: head }), `Reset the branch to ${shortId(commit)}.`);
-  w.store.set({
-    dialog: {
-      kind: "confirm",
-      title: `Reset the branch to ${shortId(commit)}?`,
-      text: "The commits after it leave the branch. Your files are not changed: the changes those commits made are left in them, unstaged, or staged if you keep them staged.",
-      action: "Reset",
-      busy: "Resetting...",
-      danger: true,
-      run: reset("mixed"),
-      other: { action: "Reset and keep staged", run: reset("soft") },
-    },
-  });
+  w.store.set({ dialog: { kind: "reset", checkout: base.checkout, commit, head } });
 }

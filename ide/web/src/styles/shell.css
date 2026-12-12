@@ -318,6 +318,16 @@ p {
   gap: var(--s-8);
   padding: 0 var(--s-12) var(--s-8);
 }
+.log-picked {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: 0 var(--s-12) var(--s-8);
+}
+.change.is-selected {
+  background: var(--sel);
+  box-shadow: inset 2px 0 var(--bl);
+}
 .branch-list {
   max-height: 50vh;
   overflow-y: auto;
@@ -370,6 +380,20 @@ p {
 .rebase-step.is-dropped .rebase-head .grow {
   text-decoration: line-through;
   opacity: 0.6;
+}
+.compare-picks {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+}
+.compare-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.compare-side > b {
+  padding: var(--s-8) var(--s-12) var(--s-4);
 }
 .compare-notes {
   flex: none;

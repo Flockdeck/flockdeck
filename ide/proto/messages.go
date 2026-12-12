@@ -533,6 +533,20 @@ type StatusResult struct {
 	// merge, a cherry-pick, a revert or a rebase, or a bisect. Only an
 	// Owner is told.
 	Operation Operation `json:"operation,omitempty"`
+	// Progress is how far a rebase, or a cherry-pick or revert of several
+	// commits, has got. Only an Owner is told.
+	Progress *OperationProgress `json:"progress,omitempty"`
+}
+
+// OperationProgress is where an operation that works through commits
+// stopped: the commit, and for a rebase its step of Total; Left is how many
+// commits come after it.
+type OperationProgress struct {
+	Commit  string `json:"commit,omitempty"`
+	Subject string `json:"subject,omitempty"`
+	Step    int    `json:"step,omitempty"`
+	Total   int    `json:"total,omitempty"`
+	Left    int    `json:"left"`
 }
 
 // Operation is a git operation that can stop part way for conflicts.
@@ -587,14 +601,36 @@ type BisectState struct {
 }
 
 // ResetMode is what a reset leaves of the commits it takes off the branch:
-// their changes staged (soft) or in the working tree only (mixed). The
-// working tree is never changed.
+// their changes staged (soft) or in the working tree only (mixed), which
+// leave the files as they are, or nothing (hard), which makes the files the
+// commit's and drops uncommitted changes too.
 type ResetMode string
 
 const (
 	ResetSoft  ResetMode = "soft"
 	ResetMixed ResetMode = "mixed"
+	ResetHard  ResetMode = "hard"
 )
+
+// ResetPreviewParams asks what a reset of the checkout's branch to Commit
+// would take away, while HEAD is ExpectedHead.
+type ResetPreviewParams struct {
+	CheckoutParams
+	Commit       string `json:"commit"`
+	ExpectedHead string `json:"expectedHead"`
+}
+
+// ResetPreview is what a reset takes away: Commits leave the branch, of which
+// Unique are on no other branch, tag or remote branch; a hard reset also
+// drops the uncommitted changes to FilesTotal files, the first of them named
+// in Files.
+type ResetPreview struct {
+	Branch     string   `json:"branch"`
+	Commits    int      `json:"commits"`
+	Unique     int      `json:"unique"`
+	Files      []string `json:"files"`
+	FilesTotal int      `json:"filesTotal"`
+}
 
 // ResetParams moves the checkout's branch back to Commit, which HEAD must
 // hold. It is refused with a conflict when HEAD is no longer ExpectedHead.
@@ -660,10 +696,41 @@ type LogResult struct {
 	Next    string       `json:"next,omitempty"`
 }
 
+// MaxCompareCommits is the most commits a comparison of two branches lists
+// of each side.
+const MaxCompareCommits = 500
+
+// CompareBranchesParams names two branches, or other refs, to compare.
+type CompareBranchesParams struct {
+	CheckoutParams
+	A string `json:"a"`
+	B string `json:"b"`
+}
+
+// CompareBranchesResult is the commits in A that B does not have, and those
+// in B that A does not have, newest first. MoreA and MoreB say a side holds
+// more than MaxCompareCommits.
+type CompareBranchesResult struct {
+	OnlyA []CommitInfo `json:"onlyA"`
+	OnlyB []CommitInfo `json:"onlyB"`
+	MoreA bool         `json:"moreA,omitempty"`
+	MoreB bool         `json:"moreB,omitempty"`
+}
+
 // ShowParams names one commit.
 type ShowParams struct {
 	CheckoutParams
 	Commit string `json:"commit"`
+}
+
+// MaxCommits is the most commits one cherry-pick or revert applies.
+const MaxCommits = 100
+
+// CommitsParams names commits of a checkout, at most MaxCommits, each a
+// branch, tag or commit id, in any order.
+type CommitsParams struct {
+	CheckoutParams
+	Commits []string `json:"commits"`
 }
 
 // WorktreeDiffParams asks which tracked files of the working tree differ from

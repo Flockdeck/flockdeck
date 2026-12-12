@@ -366,6 +366,27 @@ test("the phone's Review shows how Pull goes here, with Ask again, and opens Bra
   assert.match(ruleOf("src/phone/review/review.css", ".phone .branch-list .change-path"), /min-height: var\(--target-phone\)/);
 });
 
+test("the phone's Review compares the branch with another on its own screen, with Back to Review", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.branches = ["main", "old"];
+  host.compared = { onlyA: [], onlyB: [{ id: "b".repeat(40), parents: [], author: "Ann", email: "ann@example.com", date: "2026-12-01T10:00:00Z", subject: "Old work" }] };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Compare branches...").click());
+  await until(() => view.root.querySelectorAll("select").length === 2);
+  const pick = view.root.querySelectorAll<HTMLSelectElement>("select")[1]!;
+  pick.value = "old";
+  await settled(() => pick.dispatchEvent(new Event("input", { bubbles: true })));
+  await until(() => view.root.textContent!.includes("In old, not in main (1)"));
+  assert.deepEqual(host.calls.filter((c) => c.method === "vcs.compareBranches").map((c) => [c.params.a, c.params.b]), [["main", "old"]]);
+  await settled(() => button(view.root, "Back to Review").click());
+  assert.ok(button(view.root, "Compare branches..."));
+});
+
 test("a row's second line says what the spec says (p-list)", () => {
   const s = (over: object) => ({ id: "a", state: "waiting", background: 0, stateSince: "", ...over }) as unknown as Parameters<typeof reason>[0];
   const asked = [{ id: "r", sessionId: "a", outcome: "open", toolName: "Edit", toolInput: { file_path: "/home/me/x/submit.ts" } }] as unknown as Parameters<typeof reason>[2];

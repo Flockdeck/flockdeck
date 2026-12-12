@@ -9,6 +9,7 @@ export const NewScratchDialog = lazy(() => import("../scratch/NewScratch.tsx").t
 export const NewTagDialog = lazy(() => import("../gitlog/NewTag.tsx").then((m) => m.NewTagDialog));
 export const PullChoiceDialog = lazy(() => import("../changes/PullChoice.tsx").then((m) => m.PullChoiceDialog));
 export const PushDialog = lazy(() => import("../changes/Push.tsx").then((m) => m.PushDialog));
+export const ResetDialog = lazy(() => import("../gitlog/Reset.tsx").then((m) => m.ResetDialog));
 export const RebaseDialog = lazy(() => import("../gitlog/Rebase.tsx").then((m) => m.RebaseDialog));
 export const StashesTab = lazy(() => import("../gitlog/Stashes.tsx").then((m) => m.StashesTab));
 export const BranchesDialog = lazy(() => import("../gitlog/Branches.tsx").then((m) => m.BranchesDialog));
@@ -16,6 +17,7 @@ export const CommitTab = lazy(() => import("../gitlog/GitLog.tsx").then((m) => m
 export const FileHistory = lazy(() => import("../history/HistoryTab.tsx").then((m) => m.FileHistory));
 export const FolderHistory = lazy(() => import("../history/HistoryTab.tsx").then((m) => m.FolderHistory));
 export const CompareRefTab = lazy(() => import("../compare/CompareRefTab.tsx").then((m) => m.CompareRefTab));
+export const CompareBranchesTab = lazy(() => import("../compare/CompareBranchesTab.tsx").then((m) => m.CompareBranchesTab));
 export const CompareTreeTab = lazy(() => import("../compare/CompareTreeTab.tsx").then((m) => m.CompareTreeTab));
 export const CompareFilesTab = lazy(() => import("../compare/CompareFilesTab.tsx").then((m) => m.CompareFilesTab));
 export const CompareFoldersTab = lazy(() => import("../compare/CompareFoldersTab.tsx").then((m) => m.CompareFoldersTab));

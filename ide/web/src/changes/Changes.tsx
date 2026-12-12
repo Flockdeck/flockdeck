@@ -242,7 +242,7 @@ export function ChangesTool() {
             </OwnerButton>
           </Card>
         )}
-        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
+        {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} progress={status?.progress} />}
         {changes.length === 0 && <Placeholder>{noChangesText(branch)}</Placeholder>}
         {changes.length > 0 && (
           <div role="list" aria-label="Changed files" onKeyDown={(e) => typing.key(e, e.currentTarget, ".change", everyChange)}>
@@ -330,6 +330,9 @@ export function ChangesTool() {
           </OwnerButton>
           <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareTree", checkout })}>
             Compare with branch...
+          </Button>
+          <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareBranches", checkout, ...(status.checkout.branch && { a: status.checkout.branch }) })}>
+            Compare branches...
           </Button>
           <OwnerButton small variant="link" disabledReason={op ? "Finish or abort the operation in progress first" : undefined} onClick={() => void app.attempt(() => applyClipboardPatch(app, base))}>
             Apply patch from clipboard...

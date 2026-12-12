@@ -51,7 +51,7 @@ export type HunkAction = "stage" | "unstage" | "revert";
 export type FolderState = "added" | "removed" | "changed" | "unchecked";
 export type Operation = "merge" | "cherry-pick" | "revert" | "rebase" | "bisect";
 export type BisectMark = "good" | "bad" | "skip";
-export type ResetMode = "soft" | "mixed";
+export type ResetMode = "soft" | "mixed" | "hard";
 export type PullMode = "merge" | "rebase";
 export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
@@ -317,6 +317,22 @@ export interface CommitParams extends PathsParams {
 
 export interface CommitResult {
   commit: string;
+}
+
+export interface CommitsParams extends CheckoutParams {
+  commits: string[];
+}
+
+export interface CompareBranchesParams extends CheckoutParams {
+  a: string;
+  b: string;
+}
+
+export interface CompareBranchesResult {
+  onlyA: CommitInfo[];
+  onlyB: CommitInfo[];
+  moreA?: boolean;
+  moreB?: boolean;
 }
 
 export interface ConflictFile {
@@ -1197,6 +1213,14 @@ export interface Notification {
   data?: unknown;
 }
 
+export interface OperationProgress {
+  commit?: string;
+  subject?: string;
+  step?: number;
+  total?: number;
+  left: number;
+}
+
 export interface OperationResult {
   conflicts?: ConflictFile[];
 }
@@ -1495,6 +1519,19 @@ export interface RequestList {
 export interface ResetParams extends CheckoutParams {
   commit: string;
   mode: ResetMode;
+  expectedHead: string;
+}
+
+export interface ResetPreview {
+  branch: string;
+  commits: number;
+  unique: number;
+  files: string[];
+  filesTotal: number;
+}
+
+export interface ResetPreviewParams extends CheckoutParams {
+  commit: string;
   expectedHead: string;
 }
 
@@ -1837,6 +1874,7 @@ export interface StatusResult {
   merging?: boolean;
   mergeMessage?: string;
   operation?: Operation;
+  progress?: OperationProgress;
 }
 
 export interface StreamResult {
@@ -2196,6 +2234,7 @@ export interface Methods {
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
+  "vcs.compareBranches": { params: CompareBranchesParams; result: CompareBranchesResult };
   "vcs.worktreeDiff": { params: WorktreeDiffParams; result: WorktreeDiff };
   "vcs.branchSummary": { params: CheckoutParams; result: BranchSummary };
   "vcs.patch": { params: PathsParams; result: DiffResult };
@@ -2226,14 +2265,16 @@ export interface Methods {
   "vcs.resolve": { params: ResolveParams; result: Empty };
   "vcs.abort": { params: CheckoutParams; result: Empty };
   "vcs.continue": { params: CheckoutParams; result: OperationResult };
+  "vcs.skip": { params: CheckoutParams; result: OperationResult };
   "vcs.refs": { params: CheckoutParams; result: RefList };
   "vcs.switch": { params: SwitchParams; result: Empty };
   "vcs.branchCreate": { params: BranchCreateParams; result: Empty };
   "vcs.branchRename": { params: BranchRenameParams; result: Empty };
   "vcs.branchDelete": { params: BranchDeleteParams; result: BranchDeleted };
-  "vcs.cherryPick": { params: ShowParams; result: OperationResult };
-  "vcs.revertCommit": { params: ShowParams; result: OperationResult };
+  "vcs.cherryPick": { params: CommitsParams; result: OperationResult };
+  "vcs.revertCommit": { params: CommitsParams; result: OperationResult };
   "vcs.reset": { params: ResetParams; result: Empty };
+  "vcs.resetPreview": { params: ResetPreviewParams; result: ResetPreview };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
   "vcs.rebase": { params: RebaseParams; result: OperationResult };
   "vcs.tagCreate": { params: TagCreateParams; result: Empty };
@@ -2454,6 +2495,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.diff": "watch",
   "vcs.log": "watch",
   "vcs.show": "watch",
+  "vcs.compareBranches": "watch",
   "vcs.worktreeDiff": "watch",
   "vcs.branchSummary": "watch",
   "vcs.patch": "watch",
@@ -2484,6 +2526,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.resolve": "owner",
   "vcs.abort": "owner",
   "vcs.continue": "owner",
+  "vcs.skip": "owner",
   "vcs.refs": "owner",
   "vcs.switch": "owner",
   "vcs.branchCreate": "owner",
@@ -2492,6 +2535,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.cherryPick": "owner",
   "vcs.revertCommit": "owner",
   "vcs.reset": "owner",
+  "vcs.resetPreview": "owner",
   "vcs.integrate": "owner",
   "vcs.rebase": "owner",
   "vcs.tagCreate": "owner",

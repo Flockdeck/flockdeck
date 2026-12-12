@@ -188,6 +188,8 @@ func readOf(p any) (paths []string, read int) {
 		return []string{p.Path}, maxLogRead
 	case proto.ShowParams, proto.WorktreeDiffParams:
 		return nil, maxLogRead
+	case proto.CompareBranchesParams:
+		return nil, 2 * maxLogRead
 	case proto.PathParams:
 		return []string{p.Path}, maxBlameRead
 	case proto.PathsParams:
@@ -212,7 +214,7 @@ func forWatch[R any](res R) R {
 		if st.Operation != proto.OperationMerge {
 			st.MergeMessage = ""
 		}
-		st.Operation = ""
+		st.Operation, st.Progress = "", nil
 		return any(st).(R)
 	}
 	return res
@@ -328,6 +330,16 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 	handle(srv, resolve, h, "vcs.lineLog", nil, target[proto.LineLogParams],
 		func(ctx context.Context, dir string, p proto.LineLogParams) (proto.LineLogResult, error) {
 			return LineLog(ctx, dir, p)
+		})
+	handle(srv, resolve, h, "vcs.compareBranches", nil, target[proto.CompareBranchesParams],
+		func(ctx context.Context, dir string, p proto.CompareBranchesParams) (proto.CompareBranchesResult, error) {
+			res, err := CompareBranches(ctx, dir, p.A, p.B)
+			for _, side := range [][]proto.CommitInfo{res.OnlyA, res.OnlyB} {
+				for i := range side {
+					side[i].Session = h.CommitSession(side[i].ID)
+				}
+			}
+			return res, err
 		})
 	handle(srv, resolve, h, "vcs.show", nil, target[proto.ShowParams],
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {
@@ -492,21 +504,23 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit
 		func(ctx context.Context, dir string, p proto.TagDeleteParams) (proto.GitOutput, error) {
 			return DeleteTag(ctx, dir, p.Name, p.Remote)
 		})
-	handle(srv, resolve, h, "vcs.cherryPick",
-		func(ctx context.Context, dir string, p proto.ShowParams) []string {
-			return Touched(ctx, dir, p.Commit+"^!")
-		},
-		target[proto.ShowParams],
-		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
-			return CherryPick(ctx, dir, p.Commit)
+	touchedBy := func(ctx context.Context, dir string, p proto.CommitsParams) []string {
+		if len(p.Commits) > proto.MaxCommits {
+			return nil // refused before it runs
+		}
+		spans := make([][]string, 0, len(p.Commits))
+		for _, c := range p.Commits {
+			spans = append(spans, []string{c + "^!"})
+		}
+		return TouchedEach(ctx, dir, spans)
+	}
+	handle(srv, resolve, h, "vcs.cherryPick", touchedBy, target[proto.CommitsParams],
+		func(ctx context.Context, dir string, p proto.CommitsParams) (proto.OperationResult, error) {
+			return CherryPick(ctx, dir, p.Commits...)
 		})
-	handle(srv, resolve, h, "vcs.revertCommit",
-		func(ctx context.Context, dir string, p proto.ShowParams) []string {
-			return Touched(ctx, dir, p.Commit+"^!")
-		},
-		target[proto.ShowParams],
-		func(ctx context.Context, dir string, p proto.ShowParams) (proto.OperationResult, error) {
-			return RevertCommit(ctx, dir, p.Commit)
+	handle(srv, resolve, h, "vcs.revertCommit", touchedBy, target[proto.CommitsParams],
+		func(ctx context.Context, dir string, p proto.CommitsParams) (proto.OperationResult, error) {
+			return RevertCommit(ctx, dir, p.Commits...)
 		})
 	handle(srv, resolve, h, "vcs.rebase",
 		func(ctx context.Context, dir string, p proto.RebaseParams) []string {
@@ -516,10 +530,21 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit
 		func(ctx context.Context, dir string, p proto.RebaseParams) (proto.OperationResult, error) {
 			return Rebase(ctx, dir, p)
 		})
-	handle(srv, resolve, h, "vcs.reset", noFiles[proto.ResetParams],
+	handle(srv, resolve, h, "vcs.reset",
+		func(ctx context.Context, dir string, p proto.ResetParams) []string {
+			// Only a hard reset writes files: those it may drop changes to.
+			if p.Mode != proto.ResetHard {
+				return nil
+			}
+			return Touched(ctx, dir, p.Commit, "HEAD")
+		},
 		target[proto.ResetParams],
 		func(ctx context.Context, dir string, p proto.ResetParams) (proto.Empty, error) {
 			return empty(Reset(ctx, dir, p.Commit, p.Mode, p.ExpectedHead))
+		})
+	handle(srv, resolve, h, "vcs.resetPreview", nil, target[proto.ResetPreviewParams],
+		func(ctx context.Context, dir string, p proto.ResetPreviewParams) (proto.ResetPreview, error) {
+			return ResetPreview(ctx, dir, p.Commit, p.ExpectedHead)
 		})
 	handle(srv, resolve, h, "vcs.integrate",
 		func(ctx context.Context, dir string, p proto.IntegrateParams) []string {
@@ -535,6 +560,10 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit
 	handle(srv, resolve, h, "vcs.continue", changed[proto.CheckoutParams], target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.OperationResult, error) {
 			return Continue(ctx, dir)
+		})
+	handle(srv, resolve, h, "vcs.skip", changed[proto.CheckoutParams], target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.OperationResult, error) {
+			return Skip(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.abort", changed[proto.CheckoutParams], target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {

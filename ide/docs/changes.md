@@ -331,6 +331,30 @@ Editor:
   where JetBrains' Ctrl+Alt+S would be AltGr+S. A shortcut can now be
   Ctrl or Cmd with a comma.
 
+Git:
+
+- Pick several commits in the git log with Ctrl+click (Cmd+click on a Mac)
+  and Shift+click, or Add to selection in a commit's menu, then
+  Cherry-pick or Revert them together. A cherry-pick applies them oldest
+  first and a revert undoes the newest first; one whose changes are already
+  on the branch is passed over, and a conflict stops at that commit for
+  Continue.
+- A rebase, cherry-pick or revert that stops says where, on Changes and the
+  phone's Review: the commit and its subject, and its step of how many for a
+  rebase, or how many commits are left. Continue now goes on with a
+  cherry-pick or revert too, and Skip commit, after a question, leaves out
+  the commit it stopped at and goes on with the rest.
+- Reset branch to here, in the git log, offers Mixed, Soft and Hard, and
+  says what each takes away before anything moves: how many commits leave
+  the branch and how many of those are on no other branch or tag, and for
+  Hard, the files whose uncommitted changes are dropped. Local history keeps
+  a copy of each file a hard reset changes.
+- Compare branches lists the commits each of two branches has that the other
+  does not, newest first, and a click opens the commit. Open it from
+  Compare branches... on Changes or the phone's Review, where the current
+  branch comes picked, or from Compare with in the Branches popup. Watch
+  devices can compare branches too.
+
 Running and testing:
 
 - The test runner runs pytest: a pytest or python -m pytest

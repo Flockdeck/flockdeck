@@ -7,6 +7,7 @@ import { addNotice, type Notice } from "../notify/recent.ts";
 import type { TodoScope } from "../todo/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
+import type { ResetSpec } from "../gitlog/Reset.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
 import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
@@ -71,6 +72,7 @@ export type DialogSpec =
   | ({ kind: "newTag" } & NewTagSpec)
   | ({ kind: "newFromTemplate" } & NewFromTemplateSpec)
   | ({ kind: "rebase" } & RebaseSpec)
+  | ({ kind: "reset" } & ResetSpec)
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
   // A breakpoint's condition, hit count and log message, set from its dot.
@@ -1019,6 +1021,7 @@ export class Controller {
       case "commit":
       case "stashes":
       case "compareTree":
+      case "compareBranches":
       case "review":
       case "merge":
         return { ...tab, checkout: this.gitCheckout() };

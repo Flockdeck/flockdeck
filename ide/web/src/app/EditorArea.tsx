@@ -16,7 +16,7 @@ import { NewSession } from "../sessions/new/NewSession.tsx";
 import { TeamTab } from "../team/TeamTab.tsx";
 // Review is also a tool window, so its code is there from the start.
 import { BranchDiff, MergeTab } from "../review/Review.tsx";
-import { CommitTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, StashesTab } from "./views.ts";
+import { CommitTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, StashesTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
 
@@ -37,6 +37,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <FileAtTab key={tabId(tab)} tab={tab} />;
     case "compareTree":
       return <CompareTreeTab key={tabId(tab)} tab={tab} />;
+    case "compareBranches":
+      return <CompareBranchesTab key={tabId(tab)} tab={tab} />;
     case "compareFiles":
       return <CompareFilesTab key={tabId(tab)} tab={tab} />;
     case "compareFolders":
