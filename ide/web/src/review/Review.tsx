@@ -259,7 +259,7 @@ function moveInDiff(e: KeyboardEvent) {
 export const ignoreSpaceKey = "flockdeck.review.ignoreSpace";
 
 /** What hiding whitespace leaves out and turns off. */
-export const ignoreSpaceText = "Files changed only in whitespace are not listed. Show whitespace to undo a change or comment on a line.";
+export const ignoreSpaceText = "Files changed only in whitespace are not listed. Turn off Hide whitespace changes to undo a change or comment on a line.";
 
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {

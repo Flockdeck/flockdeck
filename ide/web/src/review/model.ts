@@ -3,6 +3,7 @@ import { diffPieces } from "../changes/diff.ts";
 import { plural, visible } from "../app/text.ts";
 import { shortId } from "../gitlog/model.ts";
 import { folderKey, sameCheckout } from "../repos/repos.ts";
+import { worksIn } from "../trees/running.ts";
 
 type CheckStatus = "not run" | "running" | "passed" | "failed";
 
@@ -213,14 +214,26 @@ export function stoppedWorking(known: readonly Session[], at: { projectId: strin
  * a helper before the others, or else the last that worked there.
  */
 export function askTarget(sessions: readonly Session[], projectId: string, checkout: string): Session | undefined {
-  const here = sessions.filter((s) => s.projectId === projectId && s.checkout !== "" && folderKey(s.checkout) === folderKey(checkout));
+  const here = sessions.filter((s) => s.projectId === projectId && s.checkout !== "" && worksIn(s, checkout));
   const running = here.filter((s) => s.state !== "exited");
   return running.find((s) => s.parentId) ?? running[0] ?? here.at(-1);
 }
 
-/** What a session is asked to do about a branch that would conflict with into in files. */
-export const resolvePrompt = (into: string, files: readonly string[]): string =>
-  `Merging this branch into ${into} would conflict in ${files.join(", ")}. Rebase this branch onto ${into} here in this worktree, resolve each conflict keeping what both sides meant, run the tests, and commit, so the branch merges cleanly.`;
+/** The most conflicting files a resolve prompt names; the rest are counted. */
+const promptFiles = 10;
+
+/**
+ * What a session is asked to do about a branch that would conflict with into
+ * in files. It is typed into the session, so a line break in a name, which
+ * would send the prompt early, is written as \n.
+ */
+export function resolvePrompt(into: string, files: readonly string[]): string {
+  const one = (s: string) => s.replace(/[\r\n]/g, (c) => (c === "\n" ? "\\n" : "\\r"));
+  const named = files.slice(0, promptFiles).map(one).join(", ");
+  const more = files.length > promptFiles ? ` and ${files.length - promptFiles} more` : "";
+  into = one(into);
+  return `Merging this branch into ${into} would conflict in ${named}${more}. Rebase this branch onto ${into} here in this worktree, resolve each conflict keeping what both sides meant, run the tests, and commit, so the branch merges cleanly.`;
+}
 
 /** Why changes cannot be asked of s now, if they cannot. */
 export function whyNotAsk(s: { name: string; ended: boolean } | undefined): string | undefined {

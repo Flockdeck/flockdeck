@@ -106,6 +106,13 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   const removable = act && tree && !tree.main ? tree : undefined;
   const removeKey = removeAfterMergeKey(projectId ?? "");
 
+  // A merge left these in conflict in the project folder: they are listed, and the first opens.
+  const showConflicts = (paths: string[]) => {
+    setConflicted(paths);
+    app.setCheckout("");
+    open({ kind: "conflict", path: paths[0]!, checkout: "" });
+  };
+
   const confirm = () => {
     const shown = merge;
     asked.current = true;
@@ -125,12 +132,9 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         return;
       }
       await read();
-      const conflict = result.conflicts?.[0];
-      if (conflict) {
-        setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
-        setConflicted(result.conflicts!.map((c) => c.path));
-        app.setCheckout("");
-        open({ kind: "conflict", path: conflict.path, checkout: "" });
+      if (result.conflicts?.length) {
+        setDone(`The merge has ${plural(result.conflicts.length, "conflicting file")}. Resolve ${result.conflicts.length === 1 ? "it" : "them"} in the project folder, then commit.`);
+        showConflicts(result.conflicts.map((c) => c.path));
       } else {
         setDone(fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`);
         setMerged(true);
@@ -167,7 +171,15 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
           </span>
         )}
         {others && <span class="muted">{setText(others.split("\n"))}</span>}
-        {members.length > 1 && !done && <MergeSet projectId={projectId!} members={members} done={(text) => (setDone(text), void read())} />}
+        {members.length > 1 && !done && <MergeSet
+            projectId={projectId!}
+            members={members}
+            done={(m) => {
+              setDone(m.text);
+              if (m.conflicts?.length) showConflicts(m.conflicts);
+              void read();
+            }}
+          />}
         {checks && <span class="muted">Checks: {mergeChecksText(checks, merge.commit)}</span>}
         {/* After a merge there is nothing left to merge, which is no news. */}
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}

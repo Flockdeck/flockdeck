@@ -64,8 +64,17 @@ export function treeActions(app: Controller, c: TreeContext) {
   const repoOf = (w: Worktree) => (w.repo ? { repo: w.repo } : {});
   const rebaseBlocked = (w: Worktree) => why ?? (w.dirty ? "Commit or stash its changes first" : undefined);
   const removeBlocked = (w: Worktree) => why ?? (w.kept ? `Kept: ${w.kept}` : undefined);
-  /** Whether w holds work a removal would keep it for, which Discard throws away instead. */
-  const discards = (w: Worktree) => isBranch(w) && (w.kept === "not merged" || w.kept === "uncommitted work");
+  /**
+   * Whether w holds work a removal would keep it for, which Discard throws
+   * away instead. Only a tree Flockdeck made: one made by hand may be on a
+   * branch that lives on.
+   */
+  const discards = (w: Worktree) => isBranch(w) && !!w.made && (w.kept === "not merged" || w.kept === "uncommitted work");
+  // Why w, read again, would not be discarded now; a session running in it ends first.
+  const notDiscarded = (w: Worktree) =>
+    discards(w) || (w.made && w.kept === "a session is running in it")
+      ? undefined
+      : `${treeName(w)} ${w.kept ? `is kept: ${w.kept}` : "has no work left to discard; remove it instead"}.`;
 
   /** w as the host lists it now: a merge or a commit since the list was read changes what keeps it. */
   const fresh = (w: Worktree): Promise<Worktree> =>
@@ -152,6 +161,8 @@ export function treeActions(app: Controller, c: TreeContext) {
     const unsaved = unsavedIn([listed]);
     if (unsaved) return c.fail(unsaved);
     const w = await fresh(listed);
+    const not = notDiscarded(w);
+    if (not) return c.fail(not);
     const ignored = await ignoredIn(w);
     const running = here(w, app.state.sessions ?? []);
     app.store.set({
@@ -163,6 +174,9 @@ export function treeActions(app: Controller, c: TreeContext) {
         busy: "Discarding...",
         danger: true,
         run: async () => {
+          // Read again, so no session is ended for a discard the host would refuse.
+          const not = notDiscarded(await fresh(w));
+          if (not) throw new Error(not);
           // Those started since the dialog opened end too.
           for (const s of here(w, app.state.sessions ?? [])) await app.transport.call("sessions.end", { id: s.id });
           try {

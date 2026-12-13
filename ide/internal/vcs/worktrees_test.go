@@ -434,6 +434,52 @@ func TestATreesWorkIsDiscardedWithItsBranch(t *testing.T) {
 	}
 }
 
+// Only a tree Flockdeck made has its work discarded: one made by hand, on a
+// branch that lives on, is refused and keeps its branch. One Flockdeck made
+// on no branch is discarded, and its commit is written to the audit log.
+func TestOnlyATreeFlockdeckMadeIsDiscarded(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	byHand := filepath.Join(t.TempDir(), "release")
+	git(t, work, "worktree", "add", "-q", "-b", "release/1.x", byHand)
+	write(t, byHand, "fix.txt", "x\n")
+	commitAll(t, byHand, "release fix")
+	made, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, made, "mine.txt", "x\n")
+	commitAll(t, made, "topic work")
+	git(t, made, "checkout", "-q", "--detach")
+	tip := git(t, made, "rev-parse", "HEAD")
+	trees, err := Worktrees(ctx, work, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range trees {
+		if w.Made != (filepath.Clean(w.Path) == filepath.Clean(made)) {
+			t.Fatalf("%s made %v", w.Path, w.Made)
+		}
+	}
+	var audit []string
+	srv := api.New(api.Options{})
+	RegisterWorktrees(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, func(string) bool { return false }, &Removals{},
+		func(_ context.Context, action, target string) { audit = append(audit, action+": "+target) })
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	if e := c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: byHand, Discard: true}, nil); e == nil || !strings.Contains(e.Error(), "not made by Flockdeck") {
+		t.Fatalf("discarded a tree made by hand: %v", e)
+	}
+	if _, err := os.Stat(byHand); err != nil || !strings.Contains(git(t, work, "branch", "--list", "release/1.x"), "release/1.x") {
+		t.Fatal("the tree made by hand or its branch went")
+	}
+	if e := c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: made, Discard: true}, nil); e != nil {
+		t.Fatal(e)
+	}
+	if want := "discard detached tree: " + filepath.Clean(made) + " at " + tip + " in " + work; len(audit) != 1 || audit[0] != want {
+		t.Fatalf("audit %q, want %q", audit, want)
+	}
+}
+
 // removeErr is the error of a RemoveWorktree call.
 func removeErr(_ string, _ proto.BranchDeleted, err error) error { return err }
 

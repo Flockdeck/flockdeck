@@ -1645,6 +1645,7 @@ export class FakeHost {
       case "vcs.worktrees.remove": {
         const gone = this.worktrees.find((w) => w.path === p.path);
         // Discarding throws away the work that would keep it, as the host does, but nothing else.
+        if (p.discard && gone && !gone.made) throw new HostError("conflict", "this working tree was not made by Flockdeck, so its work is not discarded; remove it with git");
         const work = p.discard && (gone?.kept === "not merged" || gone?.kept === "uncommitted work");
         if (gone?.kept && !work) throw new HostError("conflict", "this working tree is kept: " + gone.kept);
         if (p.discard && this.sessions.some((s) => s.checkout === p.path && s.state !== "exited")) throw new HostError("conflict", "this working tree is kept: a session is running in it");

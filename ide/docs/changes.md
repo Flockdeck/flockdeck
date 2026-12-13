@@ -10,11 +10,12 @@ Flockdeck/flockdeck.
 
 Review and merge:
 
-- A worktree kept for its work, commits not merged or changes not
-  committed, can be discarded from its merge card, its row in Worktrees and
+- A worktree Flockdeck made that is kept for its work, commits not merged
+  or changes not committed, can be discarded from its merge card, its row in Worktrees and
   the phone's Review. The confirmation names the branch, counts the commits
   and files that go, says the work is deleted, and names the sessions that
-  end first. Discarding is the owner's.
+  end first. Discarding is the owner's. A worktree made by hand is never
+  discarded, as its branch may live on.
 - A merge card that predicts conflicts offers to ask the session that made
   the branch to resolve them: it queues a prompt to rebase onto the branch
   merged into and resolve the conflicts in its own worktree.

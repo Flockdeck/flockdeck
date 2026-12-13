@@ -16,7 +16,8 @@ import { MergeCard } from "../src/review/merge/MergeCard.tsx";
 import { setBlocked, setMergedText, toMergeInSet } from "../src/review/merge/MergeSet.tsx";
 import { BranchDiff, ignoreSpaceKey } from "../src/review/Review.tsx";
 import { BranchSummaryView } from "../src/review/BranchSummary.tsx";
-import { resolvePrompt } from "../src/review/model.ts";
+import { askTarget, resolvePrompt } from "../src/review/model.ts";
+import { worksIn } from "../src/trees/running.ts";
 import { treeActions } from "../src/trees/actions.ts";
 import { discardText, setMembers } from "../src/trees/model.ts";
 import { ownerOnly } from "../src/devices/model.ts";
@@ -30,8 +31,9 @@ async function project(t: { after(f: () => unknown): void }, role?: "watch") {
   host.worktrees = [
     { path: "/o", branch: "main", main: true },
     { path: "/w/done", branch: "done", merged: true },
-    { path: "/w/open", branch: "open", ahead: 2, kept: "not merged" },
-    { path: "/w/dirty", branch: "dirty", merged: true, dirty: 3, kept: "uncommitted work" },
+    { path: "/w/open", branch: "open", ahead: 2, kept: "not merged", made: true },
+    { path: "/w/dirty", branch: "dirty", merged: true, dirty: 3, kept: "uncommitted work", made: true },
+    { path: "/w/release", branch: "release/1.x", ahead: 4, kept: "not merged" },
   ];
   const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
@@ -59,6 +61,48 @@ test("a worktree with work to keep it offers Discard work, and one done with off
   assert.equal(label("/w/done"), "Remove...");
   assert.equal(label("/w/open"), "Discard work...");
   assert.equal(label("/w/dirty"), "Discard work...");
+  assert.equal(label("/w/release"), "Remove...", "a worktree made by hand keeps its branch");
+});
+
+test("a session counts as running in a folder as the host counts it: under it, or in a set that holds it", () => {
+  assert.ok(worksIn({ checkout: "/w/open" }, "/w/open"));
+  assert.ok(worksIn({ checkout: "C:\\w\\Open\\sub" }, "c:/w/open/"), "a subfolder, spelled another way");
+  assert.ok(worksIn({ checkout: "/s/login", worktrees: ["/s/login/api", "/s/login/web"] }, "/s/login/api"), "a set's session in each member");
+  assert.ok(!worksIn({ checkout: "/s/login" }, "/s/login/api"), "a folder above, not a set");
+  assert.ok(!worksIn({ checkout: "/w/open-2" }, "/w/open"));
+  assert.ok(!worksIn({ checkout: "" }, "/w/open"));
+  assert.ok(worksIn({ checkout: "" }, ""));
+});
+
+test("discarding a worktree set's member ends the set's session, and asking finds it", { timeout: 20000 }, async (t) => {
+  const { host, app, p } = await project(t);
+  host.worktrees.push({ path: "/s/login/api", branch: "login", ahead: 1, kept: "not merged", made: true });
+  const s = host.addSession(p.id, "login", { checkout: "/s/login", worktrees: ["/s/login/api", "/s/login/web"], state: "waiting" });
+  await app.loadSessions();
+  assert.equal(askTarget(app.state.sessions!, p.id, "/s/login/api")?.id, s.id);
+  const act = treeActions(app, { projectId: p.id, list: { worktrees: host.worktrees, overlaps: [], order: [] }, branches: host.branches, sessions: app.state.sessions!, fail: (m) => assert.fail(m) });
+  await act.discard(host.worktrees.find((w) => w.path === "/s/login/api")!);
+  const dialog = app.state.dialog;
+  assert.ok(dialog?.kind === "confirm");
+  assert.match(dialog.text, /login is ended first\./);
+  await dialog.run();
+  assert.ok(host.calls.some((c) => c.method === "sessions.end" && (c.params as { id: string }).id === s.id));
+  assert.deepEqual(removed(host), [{ projectId: p.id, path: "/s/login/api", discard: true }]);
+});
+
+test("a discard the host would now refuse ends no session", { timeout: 20000 }, async (t) => {
+  const { host, app, p } = await project(t);
+  host.addSession(p.id, "fix login", { checkout: "/w/open", state: "working" });
+  await app.loadSessions();
+  const act = treeActions(app, { projectId: p.id, list: app.forecast.store.get().list!, branches: host.branches, sessions: app.state.sessions!, fail: () => {} });
+  await act.discard(act.list.worktrees.find((w) => w.path === "/w/open")!);
+  const dialog = app.state.dialog;
+  assert.ok(dialog?.kind === "confirm");
+  // Locked while the dialog was open.
+  host.worktrees = host.worktrees.map((w) => (w.path === "/w/open" ? { ...w, kept: "locked" } : w));
+  await assert.rejects(dialog.run(), /open is kept: locked\./);
+  assert.equal(host.calls.some((c) => c.method === "sessions.end"), false);
+  assert.equal(removed(host).length, 0);
 });
 
 test("Discard work on the merge card ends the session there and deletes the folder and the branch, after a confirm that says so", { timeout: 20000 }, async (t) => {
@@ -123,6 +167,9 @@ test("a merge card that predicts conflicts asks the session to rebase and resolv
   assert.equal(queued.id, s.id);
   assert.equal(queued.text, resolvePrompt("main", ["a.txt", "b.txt"]));
   assert.match(queued.text, /Rebase this branch onto main here in this worktree, resolve each conflict/);
+  const many = Array.from({ length: 12 }, (_, i) => `f${i}.ts`);
+  assert.match(resolvePrompt("main", many), /f9\.ts and 2 more\. Rebase/);
+  assert.doesNotMatch(resolvePrompt("main", ["a\nb.ts"]), /\n/, "a line break would send it early");
 
   // With no conflict predicted, it is not offered.
   host.merge = { ...host.merge, conflicts: [] };
@@ -202,7 +249,8 @@ test("a worktree set merges at once only when none of it is blocked or would con
   assert.match(setBlocked([{ ...api, merge: state({ conflicts: ["a.ts"] }) }, web])!, /^api: Will conflict with main in a\.ts\. Merge it on its own card/);
   assert.equal(setMergedText(["api", "web"]), "Merged api, web.");
   assert.equal(setMergedText(["api"], { name: "web", why: "1 check failed." }), "Merged api. Stopped at web: 1 check failed.");
-  assert.equal(setMergedText([], { name: "api", why: "1 check failed." }), "Stopped at api: 1 check failed. Nothing was merged.");
+  assert.equal(setMergedText([], { name: "api", why: "1 check failed" }, ["web", "docs"]), "Stopped at api: 1 check failed. Nothing was merged. web and docs were not merged.");
+  assert.match(setBlocked([{ ...web, merge: state({ blocked: "1 check failed." }) }])!, /^web cannot be merged: 1 check failed\. Merge/, "one full stop");
 });
 
 test("Merge all on a worktree set's card merges each repository's branch after one confirmation", { timeout: 20000 }, async (t) => {
@@ -215,8 +263,8 @@ test("Merge all on a worktree set's card merges each repository's branch after o
   assert.deepEqual(setMembers(app.state.sessions!, set.api).map((m) => m.name), ["api", "web"]);
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: set.api }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => has(view.root, "Merge all 2..."));
-  await settled(() => button(view.root, "Merge all 2...").click());
+  await until(() => has(view.root, "Merge all..."));
+  await settled(() => button(view.root, "Merge all...").click());
   await until(() => !!view.root.querySelector(".dialog"));
   const dialog = view.root.querySelector(".dialog")!.textContent!;
   assert.match(dialog, /Merge 2 worktrees of the set\?/);
@@ -237,10 +285,25 @@ test("Merge all on a worktree set's card merges each repository's branch after o
   host.merges[set.web] = { ...host.merges[set.web]!, conflicts: ["web/app.ts"] };
   const again = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: set.api }), h(Dialogs, {})]));
   t.after(() => again.unmount());
-  await until(() => has(again.root, "Merge all 2..."));
-  await settled(() => button(again.root, "Merge all 2...").click());
+  await until(() => has(again.root, "Merge all..."));
+  await settled(() => button(again.root, "Merge all...").click());
   await until(() => again.root.textContent!.includes("web: Will conflict with main in web/app.ts. Merge it on its own card"));
   assert.equal(host.calls.filter((c) => c.method === "vcs.merge").length, 2);
+  again.unmount();
+
+  // One that conflicts all the same stops it: its files are listed with Open, the first opens, and those after are named.
+  host.merges[set.web] = { ...host.merges[set.web]!, conflicts: [] };
+  host.stopOn = ["web/app.ts"];
+  const third = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: set.api }), h(Dialogs, {})]));
+  t.after(() => third.unmount());
+  await until(() => has(third.root, "Merge all..."));
+  await settled(() => button(third.root, "Merge all...").click());
+  await until(() => !!third.root.querySelector(".dialog"));
+  await settled(() => button(third.root, "Merge all").click());
+  await until(() => third.root.textContent!.includes("Stopped at api: the merge has 1 conflicting file, left in its project folder to resolve. web was not merged."));
+  assert.deepEqual([...third.root.querySelectorAll(".merge-conflicts li")].map((li) => li.textContent), ["web/app.tsOpen"]);
+  assert.ok(JSON.stringify(app.state.layout).includes('"path":"web/app.ts"'), "the conflict opens");
+  assert.equal(app.state.checkout, "");
 });
 
 test("the branch summary's files open the review diff at that file", { timeout: 20000 }, async (t) => {

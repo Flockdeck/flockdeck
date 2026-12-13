@@ -1317,6 +1317,9 @@ type Worktree struct {
 	Merged   bool   `json:"merged,omitempty"`
 	Prunable bool   `json:"prunable,omitempty"`
 	Kept     string `json:"kept,omitempty"`
+	// Made says Flockdeck made the tree, for a session or from Worktrees:
+	// only such a tree's work can be discarded with its branch.
+	Made bool `json:"made,omitempty"`
 	// Behind and Ahead count the commits of the project folder's HEAD that
 	// this tree's HEAD lacks, and its own that the project folder's lacks.
 	Behind int `json:"behind,omitempty"`
@@ -1380,10 +1383,11 @@ type WorktreeRemoveParams struct {
 	// DeleteBranch deletes the tree's branch too, once the folder is
 	// removed, and only as merged.
 	DeleteBranch bool `json:"deleteBranch,omitempty"`
-	// Discard removes a tree whose work is not merged or not committed, and
-	// deletes its branch whatever it holds: a session's work thrown away. The
-	// branch's last commit is written to the audit log, so it can be found
-	// again. A tree a session runs in, or kept for any other reason, stays.
+	// Discard removes a tree Flockdeck made whose work is not merged or not
+	// committed, and deletes its branch whatever it holds: a session's work
+	// thrown away. The last commit, of the branch or of a tree on none, is
+	// written to the audit log, so it can be found again. A tree made by
+	// hand, one a session runs in, or one kept for any other reason, stays.
 	Discard bool `json:"discard,omitempty"`
 }
 

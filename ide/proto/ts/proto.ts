@@ -2226,6 +2226,7 @@ export interface Worktree {
   merged?: boolean;
   prunable?: boolean;
   kept?: string;
+  made?: boolean;
   behind?: number;
   ahead?: number;
 }
