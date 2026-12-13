@@ -83,6 +83,7 @@ export const allowedDesign: string[] = [
   "styles/controls.css width 28px",
   "styles/controls.css width 32px",
   "styles/shell.css border-left 3px",
+  "styles/shell.css contain-intrinsic-size 64px",
   "styles/shell.css flex 180px",
   "styles/shell.css flex 200px",
   "styles/shell.css flex 380px",

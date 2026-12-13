@@ -22,6 +22,22 @@ Sessions:
   unanswered, where it said Claude was working.
 - In a browser, the tab's title starts with how many sessions are waiting,
   such as (2) Flockdeck.
+- Read opens an earlier conversation in a tab without resuming it: what you
+  and Claude said, under a heading for each turn, with the tools Claude
+  used. A long conversation loads a page at a time as you scroll. Resume,
+  Fork and Export are at the top, and Open session once a session holds it.
+  Read is in Earlier, in its search results and in Session info.
+- Session info's earlier conversations have Fork and Export as well as
+  Resume.
+- A waiting session's row says how long it has waited, such as "waiting:
+  question, for 4 min". The rows and Needs you move on together.
+- Next session (Alt+Shift+J) goes through the sessions in the list's order
+  when it is grouped by state.
+- The Sessions button, Next waiting, the tab's title and the app's badge
+  show the same number of waiting sessions. A session of a closed project
+  counts, and Next waiting reaches it once no other session waits.
+- Fold all and Unfold all fold every group of the Sessions list at once.
+- Interrupt is dimmed while Claude is not working, and says so.
 
 Worktrees:
 

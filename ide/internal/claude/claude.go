@@ -195,6 +195,10 @@ type Manager struct {
 	// searchRead and exportRead are how many bytes of transcripts one search
 	// and one export read at most.
 	searchRead, exportRead int64
+	// pageTurns and pageRead are how many messages one page of a
+	// conversation holds at most, and how many bytes reading it reads.
+	pageTurns int
+	pageRead  int64
 	going                  time.Duration
 	again                  time.Duration // how long StartAgain waits for one session to start
 	clock                  func() time.Time
@@ -210,7 +214,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, going: goingFor, again: startAgainWait, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, clock: time.Now}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -539,6 +543,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 	srv.Handle("sessions.search", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionSearchParams) (proto.SessionSearchResult, error) {
 		return m.Search(ctx, p.ProjectID, p.Query)
+	}))
+	srv.Handle("sessions.turns", api.Func(func(_ context.Context, _ *api.Conn, p proto.TurnsParams) (proto.TurnsPage, error) {
+		return m.Turns(p.ProjectID, p.ConversationID, p.After)
 	}))
 	srv.Handle("sessions.transcript", api.Func(func(ctx context.Context, c *api.Conn, p proto.TranscriptParams) (proto.TranscriptResult, error) {
 		name, text, err := m.Transcript(p.ProjectID, p.ConversationID)

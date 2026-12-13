@@ -86,6 +86,14 @@ export const pinnedFirst = <T extends Pick<Session, "pinned">>(list: readonly T[
 export const waiting = (sessions: Session[]) =>
   sessions.filter((s) => s.state === "waiting").sort((a, b) => a.stateSince.localeCompare(b.stateSince));
 
+/**
+ * How many sessions wait for you: the one count the Sessions button, Next
+ * waiting, the page's title and the app's badge all show. A session of a
+ * closed project counts, since opening it offers to reopen its folder.
+ */
+export const waitingCount = (sessions: readonly Pick<Session, "state">[] | undefined): number =>
+  sessions?.filter((s) => s.state === "waiting").length ?? 0;
+
 /** What a notice says of a waiting session. */
 export const waitingText = (s: Session) =>
   `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
@@ -132,9 +140,13 @@ export function stateGroups(sessions: readonly Session[], projects: readonly { i
     .filter((g) => g.list.length > 0);
 }
 
+/** The sessions of the open projects in the Sessions list's order, as grouped. */
+export const listOrder = (sessions: readonly Session[], projects: readonly { id: string }[], grouping: Grouping): Session[] =>
+  (grouping === "state" ? stateGroups(sessions, projects) : sessionGroups(sessions, projects)).flatMap((g) => withHelpers(g.list).map((r) => r.s));
+
 /** The next or previous session of the open projects, as the Sessions list orders them. */
-export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1) =>
-  stepThrough(sessionGroups(sessions, projects).flatMap((g) => withHelpers(g.list).map((r) => r.s)), current, step);
+export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1, grouping: Grouping = "project") =>
+  stepThrough(listOrder(sessions, projects, grouping), current, step);
 
 /** The prompt queued once text is asked for: after what was queued already, which is kept. */
 export const askText = (queued: string | undefined, text: string) => (queued ? `${queued}\n\n${text.trim()}` : text.trim());

@@ -19,7 +19,7 @@ import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 // Review is also a tool window, so its code is there from the start.
-import { NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
+import { ConversationTab, NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
 
@@ -72,6 +72,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <SessionInfo key={tab.sessionId} sessionId={tab.sessionId} />;
     case "branchSummary":
       return <SessionBranch key={tab.sessionId} sessionId={tab.sessionId} />;
+    case "conversation":
+      return <ConversationTab key={tabId(tab)} projectId={tab.projectId} conversationId={tab.conversationId} />;
     case "newSession":
       return <NewSession checkout={tab.checkout} />;
     case "projects":
