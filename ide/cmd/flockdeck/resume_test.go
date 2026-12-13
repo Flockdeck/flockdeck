@@ -113,24 +113,30 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 		back(t, c, launches, since, want, ended.ID, exited.ID)
 	}
 
-	t.Run("after the host quits", func(t *testing.T) {
+	// Each step goes on from the host the step before left running, so the
+	// first to fail ends the test.
+	if !t.Run("after the host quits", func(t *testing.T) {
 		since := count(t, launches)
 		c.call(t, "host.quit", proto.Empty{}, nil)
 		host.exited(t)
 		host = startBuilt(top, exe)
 		c = host.dial(top)
 		cameBack(t, c, since)
-	})
+	}) {
+		return
+	}
 
-	t.Run("after the host is killed", func(t *testing.T) {
+	if !t.Run("after the host is killed", func(t *testing.T) {
 		since := count(t, launches)
 		host.kill(t)
 		host = startBuilt(top, exe)
 		c = host.dial(top)
 		cameBack(t, c, since)
-	})
+	}) {
+		return
+	}
 
-	t.Run("the computer sleeping and waking stops nothing", func(t *testing.T) {
+	if !t.Run("the computer sleeping and waking stops nothing", func(t *testing.T) {
 		since := count(t, launches)
 		running := listed(t, c)
 		pids := []int{host.cmd.Process.Pid}
@@ -170,9 +176,11 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 		if n := count(t, launches); n != since {
 			t.Errorf("%d Claude Codes started after the sleep", n-since)
 		}
-	})
+	}) {
+		return
+	}
 
-	t.Run("after Claude Code ends unexpectedly", func(t *testing.T) {
+	if !t.Run("after Claude Code ends unexpectedly", func(t *testing.T) {
 		since := count(t, launches)
 		s, _ := sessionIn(listed(t, c), plain.ID)
 		p, err := os.FindProcess(s.PID)
@@ -198,9 +206,11 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 		if n := count(t, launches); n != since+1 {
 			t.Errorf("%d Claude Codes started, want 1", n-since)
 		}
-	})
+	}) {
+		return
+	}
 
-	t.Run("after the host restarts for an update", func(t *testing.T) {
+	if !t.Run("after the host restarts for an update", func(t *testing.T) {
 		since := count(t, launches)
 		c.call(t, "host.restart", proto.RestartParams{}, nil)
 		next := host.next(t)
@@ -215,7 +225,9 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 		if parent, ok := proctree.Parents()[listed(t, c)[0].PID]; ok {
 			host.pid = parent
 		}
-	})
+	}) {
+		return
+	}
 	// The last host was started by the one before, so only it can stop it.
 	c.call(t, "host.quit", proto.Empty{}, nil)
 	waitFor(t, "the last host to stop", func() string {
@@ -291,6 +303,9 @@ type hostProcess struct {
 	*testHost
 	cmd   *exec.Cmd
 	lines <-chan string
+	// done is closed once cmd's process has ended and been waited for. Until
+	// then a host that has ended is a zombie on Unix, which reads as running.
+	done <-chan struct{}
 	// pid is the host's process: cmd's, until an update starts another.
 	pid int
 }
@@ -335,11 +350,18 @@ func startBuilt(t *testing.T, exe string) *hostProcess {
 		t.Fatal(err)
 	}
 	w.Close()
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
 	t.Cleanup(func() {
-		if alive(cmd.Process.Pid) {
+		select {
+		case <-done:
+		default:
 			_ = cmd.Process.Kill()
+			<-done
 		}
-		_, _ = cmd.Process.Wait()
 	})
 	lines := make(chan string, 16)
 	// A host an update restarts writes to the same output.
@@ -350,7 +372,7 @@ func startBuilt(t *testing.T, exe string) *hostProcess {
 			lines <- read.Text()
 		}
 	}()
-	p := &hostProcess{cmd: cmd, lines: lines, pid: cmd.Process.Pid}
+	p := &hostProcess{cmd: cmd, lines: lines, done: done, pid: cmd.Process.Pid}
 	p.testHost = p.next(t)
 	return p
 }
@@ -383,19 +405,22 @@ func (p *hostProcess) next(t *testing.T) *testHost {
 // exited waits for the host's process to end by itself.
 func (p *hostProcess) exited(t *testing.T) {
 	t.Helper()
-	waitFor(t, "the host's process to end", func() string {
-		if !alive(p.cmd.Process.Pid) {
-			return "exited"
-		}
-		return ""
-	})
+	select {
+	case <-p.done:
+	case <-time.After(2 * time.Minute):
+		t.Fatal("waited two minutes for the host's process to end")
+	}
 }
 
 // kill ends the host's process at once, as a crash or the task manager does.
 func (p *hostProcess) kill(t *testing.T) {
 	t.Helper()
 	if err := p.cmd.Process.Kill(); err != nil {
-		t.Fatal(err)
+		select {
+		case <-p.done:
+		default:
+			t.Fatal(err)
+		}
 	}
 	p.exited(t)
 }
