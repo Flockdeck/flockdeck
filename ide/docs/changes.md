@@ -8,6 +8,8 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.16 (13 December 2026)
+
 Sessions:
 
 - A session whose Claude Code ends unexpectedly, as a crash or a killed
