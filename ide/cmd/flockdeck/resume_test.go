@@ -15,6 +15,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/proctree"
 )
 
 // Sessions come back to their conversations, in their folders, with their
@@ -42,6 +43,14 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 	// Hosts and windows started in a step outlive it, so are the test's.
 	top := t
 	host := startBuilt(top, exe)
+	// The host an update starts is no process the test started, so it, and
+	// every Claude Code, is ended here if still running.
+	t.Cleanup(func() {
+		end(host.pid)
+		for _, l := range launchesIn(t, launches) {
+			end(l.PID)
+		}
+	})
 	c := host.dial(top)
 	project := c.open(t, root)
 	c.call(t, "team.setSpawnAsk", proto.SpawnAskParams{ProjectID: project.ProjectID, Ask: false}, nil)
@@ -130,17 +139,25 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 				pids = append(pids, s.PID)
 			}
 		}
+		// Whatever happens, nothing is left frozen.
+		var frozen []int
+		thaw := func() {
+			for _, pid := range frozen {
+				if err := freeze(pid, false); err != nil {
+					t.Errorf("process %d: %v", pid, err)
+				}
+			}
+			frozen = nil
+		}
+		defer thaw()
 		for _, pid := range pids {
 			if err := freeze(pid, true); err != nil {
 				t.Fatal(err)
 			}
+			frozen = append(frozen, pid)
 		}
 		time.Sleep(20 * time.Second)
-		for _, pid := range pids {
-			if err := freeze(pid, false); err != nil {
-				t.Fatal(err)
-			}
-		}
+		thaw()
 		c = host.dial(top)
 		after := listed(t, c)
 		for _, s := range running {
@@ -186,7 +203,6 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 	t.Run("after the host restarts for an update", func(t *testing.T) {
 		since := count(t, launches)
 		c.call(t, "host.restart", proto.RestartParams{}, nil)
-		host.exited(t)
 		next := host.next(t)
 		if next.addr != host.addr || next.token != host.token {
 			t.Errorf("the restarted host is at %s, not %s as before, or changed its token", next.addr, host.addr)
@@ -194,6 +210,11 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 		host.testHost = next
 		c = host.dial(top)
 		cameBack(t, c, since)
+		// The new host is the process its Claude Codes run under: where an
+		// update execs itself, still the first.
+		if parent, ok := proctree.Parents()[listed(t, c)[0].PID]; ok {
+			host.pid = parent
+		}
 	})
 	// The last host was started by the one before, so only it can stop it.
 	c.call(t, "host.quit", proto.Empty{}, nil)
@@ -270,6 +291,18 @@ type hostProcess struct {
 	*testHost
 	cmd   *exec.Cmd
 	lines <-chan string
+	// pid is the host's process: cmd's, until an update starts another.
+	pid int
+}
+
+// end ends the process pid if it is running.
+func end(pid int) {
+	if pid == 0 || !alive(pid) {
+		return
+	}
+	if p, err := os.FindProcess(pid); err == nil {
+		_ = p.Kill()
+	}
 }
 
 // builtHost builds this package's host.
@@ -317,7 +350,7 @@ func startBuilt(t *testing.T, exe string) *hostProcess {
 			lines <- read.Text()
 		}
 	}()
-	p := &hostProcess{cmd: cmd, lines: lines}
+	p := &hostProcess{cmd: cmd, lines: lines, pid: cmd.Process.Pid}
 	p.testHost = p.next(t)
 	return p
 }

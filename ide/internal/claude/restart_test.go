@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -635,5 +636,41 @@ func TestASessionEndedOrRestartedWhileItWaitsIsNotStartedAgain(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if len(f.terms.started) != 3 {
 		t.Errorf("%d launches, want the two first and the one by hand", len(f.terms.started))
+	}
+}
+
+// stopsHost is a host's terminals as it stops: a start finds the host
+// stopping, as a quit or sign-out that comes while a session is being started
+// again does, and fails. The manager holds its lock as it starts one.
+type stopsHost struct{ m *Manager }
+
+func (s stopsHost) Start(term.Spec) (Terminal, error) {
+	s.m.stopping = true
+	return nil, errors.New("shutting down")
+}
+
+// A session whose Claude Code ended unexpectedly, with the host stopping
+// while it is started again, is left to the next host, which starts it.
+func TestASessionStartedAgainAsTheHostStopsIsLeftToTheNextHost(t *testing.T) {
+	f := newFixture(t)
+	f.reviveAfter = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{Name: "crashes"})
+	started(t, f.Manager, s.ID)
+	f.o.Terminals = stopsHost{f.Manager}
+	f.terms.started[0].code = 1
+	f.terms.started[0].Close()
+	waitFor(t, "the host to stop", func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.stopping
+	})
+	time.Sleep(100 * time.Millisecond)
+	next, terms := f.reopen(t)
+	if got := sessionOf(t, next, s.ID); !got.Resuming || got.Notice != "" {
+		t.Fatalf("the next host has it as %+v", got)
+	}
+	next.StartAgain(context.Background())
+	if got := startedIDs(terms); len(terms.started) != 1 {
+		t.Errorf("the next host started %v", got)
 	}
 }

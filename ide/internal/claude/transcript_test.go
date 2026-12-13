@@ -263,3 +263,32 @@ func TestTurnsStopAtTheirReadBudget(t *testing.T) {
 		t.Errorf("second page %+v %v", second, err)
 	}
 }
+
+// A read budget that ends a message's line just before its newline leaves the
+// message to the next page, which starts at its line: each message is read
+// once, and every page can be read.
+func TestTurnsCutJustBeforeANewlineGoOnFromThatLine(t *testing.T) {
+	f := newFixture(t)
+	one := `{"type":"user","message":{"content":"first"}}` + "\n"
+	two := `{"type":"assistant","message":{"content":"second"}}` + "\n"
+	three := `{"type":"user","message":{"content":"third"}}` + "\n"
+	f.conversations(t, [2]string{"aaaa", one + two + three})
+	f.pageRead = int64(len(one) + len(two) - 1)
+	var got []string
+	at := int64(0)
+	for range 5 {
+		page, err := f.Turns("p", "aaaa", at)
+		if err != nil {
+			t.Fatalf("the page from %d: %v", at, err)
+		}
+		for _, turn := range page.Turns {
+			got = append(got, turn.Text)
+		}
+		if at = page.Next; at == 0 {
+			break
+		}
+	}
+	if want := []string{"first", "second", "third"}; !slices.Equal(got, want) {
+		t.Errorf("read %q, want %q", got, want)
+	}
+}

@@ -133,6 +133,10 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		if err != nil {
 			return proto.Empty{}, err
 		}
+		if t.owned {
+			// Closed here it would read as Claude Code ending unexpectedly.
+			return proto.Empty{}, api.Errorf(proto.CodeInvalid, "end the session to close its terminal")
+		}
 		return proto.Empty{}, t.Close()
 	}))
 }

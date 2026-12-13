@@ -279,6 +279,13 @@ func (m *Manager) Turns(projectID, conversationID string, after int64) (proto.Tu
 	if err != nil {
 		return page, err
 	}
+	// The budget can end a message's line just before its newline, which
+	// leaves it whole but unended: it is the next page's first, which starts
+	// at that line.
+	if r.n == m.pageRead && end > after+lines {
+		page.Turns = page.Turns[:len(page.Turns)-1]
+		end, full = after+lines, false
+	}
 	// The read budget ran out, as in a long stretch of tool output: the next
 	// page goes on from the last whole line read. A line longer than the
 	// whole budget ends the conversation there.

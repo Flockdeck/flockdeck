@@ -43,6 +43,9 @@ type Spec struct {
 	// Project is set for a shell a client opened, which Manager.Shells then
 	// lists under it.
 	Project string
+	// Owned is set for a terminal that only what started it closes, as a
+	// session's is: a client ends the session instead.
+	Owned bool
 }
 
 // Term is one process on a pseudo-terminal.
@@ -51,6 +54,7 @@ type Term struct {
 	owner     *Manager
 	// project is Spec.Project, and seq the terminal's place in the order.
 	project string
+	owned   bool // Spec.Owned
 	seq     uint64
 
 	pty  pty.Pty
@@ -150,8 +154,8 @@ func start(id string, spec Spec) (*Term, error) {
 	}
 	t := &Term{
 		id: id, title: title, cols: cols, rows: rows,
-		project: spec.Project,
-		pty:     p, cmd: cmd, tree: proctree.Contain(cmd.Process.Pid),
+		project: spec.Project, owned: spec.Owned,
+		pty: p, cmd: cmd, tree: proctree.Contain(cmd.Process.Pid),
 		out:    output{replay: newRing(proto.TermReplaySize), readers: map[*Reader]struct{}{}},
 		reaped: make(chan struct{}),
 		pumped: make(chan struct{}),

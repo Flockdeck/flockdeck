@@ -160,6 +160,8 @@ type session struct {
 	// said is whether something was said in the session's conversation, so
 	// that Claude has stored it and a launch that finds it gone says so.
 	said bool
+	// launchNotice is the notice its next launch starts with.
+	launchNotice string
 	// revived is when the host last started it again after its Claude Code
 	// ended unexpectedly, oldest first, within reviveWindow.
 	revived []time.Time

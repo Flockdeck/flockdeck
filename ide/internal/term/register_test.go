@@ -43,12 +43,16 @@ func TestMethodsOverAConnection(t *testing.T) {
 		}
 	}
 	var term proto.Terminal
-	// A terminal nobody opened as a shell, as a session's is, is not listed.
-	other, err := m.Start(Spec{Dir: dir})
+	// A terminal nobody opened as a shell, as a session's is, is not listed,
+	// and is closed only by what started it.
+	other, err := m.Start(Spec{Dir: dir, Owned: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer other.Close()
+	if e := c.Call("term.close", proto.IDParams{ID: other.ID()}, nil); e == nil {
+		t.Fatal("a session's terminal was closed by a client")
+	}
 	project := proto.ProjectParams{ProjectID: "p1"}
 	call("term.open", proto.TermOpenParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p1"}, Cols: 90, Rows: 20}, &term)
 	var list proto.TermList
