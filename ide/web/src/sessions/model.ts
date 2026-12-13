@@ -154,6 +154,9 @@ export const askText = (queued: string | undefined, text: string) => (queued ? `
 /** A queued prompt waits for Claude's prompt, so it helps while Claude is not at it: starting, working or asking. */
 export const queueHelps = (s: Pick<Session, "state">) => s.state !== "idle" && s.state !== "finished";
 
+/** How often waited times move, on the desk's rows, Needs you and the phone's list alike. */
+export const waitedEvery = 10_000;
+
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   if (s < 60) return `${s} s`;

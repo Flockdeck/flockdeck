@@ -19,7 +19,7 @@ import { useStore, type Store } from "../../app/store.ts";
 import { Announce, Button } from "../../controls/index.ts";
 import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
-import { branchTitle, checkoutName, editedPath, waiting } from "../../sessions/model.ts";
+import { branchTitle, checkoutName, editedPath, waitingCount } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
@@ -63,6 +63,7 @@ const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
 // A session's cards load the first time they show, as the roster comes first.
 const Cards = lazy(() => import("../cards/Cards.tsx").then((m) => m.Cards));
 const Team = lazy(() => import("../team/Team.tsx").then((m) => m.Team));
+const Reader = lazy(() => import("../start/Reader.tsx").then((m) => m.Reader));
 const Branch = lazy(() => import("../review/Branch.tsx").then((m) => m.Branch));
 const WhatsNewView = lazy(() => import("../../whatsnew/WhatsNew.tsx").then((m) => m.WhatsNewView));
 const Histories = lazy(() => import("../files/Histories.tsx").then((m) => m.Histories));
@@ -260,6 +261,8 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
     );
   } else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
+  else if (screen?.kind === "conversation" && !app.watchOnly)
+    body = <Reader key={screen.conversationId} projectId={screen.projectId} conversationId={screen.conversationId} onStarted={openSession} onBack={() => nav.set({ screen: undefined })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} show={reviewFile} />;
   else if (screen?.kind === "whatsNew")
@@ -282,7 +285,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting(sessions ?? []).length}>
+    <Frame nav={nav} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? (screen?.kind === "conversation" ? visible(screen.title) : undefined) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waitingCount(sessions)}>
       <ViewOnly />
       {over && <Unreachable over />}
       <Announce text={back} />

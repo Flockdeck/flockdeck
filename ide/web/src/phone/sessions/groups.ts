@@ -52,6 +52,16 @@ export function reason(s: Session, project: string, requests: readonly PendingRe
   return stateLine(s);
 }
 
+/**
+ * A row's second line, after its project's name when several projects are
+ * listed together, so two sessions of the same name are told apart. An idle
+ * row's line is its project already.
+ */
+export function cardLine(s: Session, project: string, requests: readonly PendingRequest[], several: boolean): string {
+  const why = reason(s, project, requests);
+  return several && why !== project ? `${project}: ${why}` : why;
+}
+
 /** The last line of the list, or empty when the host has reported nothing. */
 export function usageLine(u: Usage | undefined): string {
   const week = u?.windows.find((w) => w.name === "seven_day");

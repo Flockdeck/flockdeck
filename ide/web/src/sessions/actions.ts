@@ -148,14 +148,14 @@ export function readConversation(app: Pick<Controller, "open">, projectId: strin
   app.open({ kind: "conversation", projectId, conversationId: c.conversationId, title: c.title });
 }
 
-/** Opens an earlier conversation, or with fork a new session on a copy of it. */
-export async function resume(app: Controller, projectId: string, conversationId: string, fork = false): Promise<void> {
+/** Opens an earlier conversation, or with fork a new session on a copy of it, then opens the session with open. */
+export async function resume(app: Controller, projectId: string, conversationId: string, fork = false, open = (id: string) => app.openSession(id)): Promise<void> {
   await app.attempt(() =>
     startOrAsk(app, async (startAnyway) => {
       const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, startAnyway, ...termSize });
       app.keepSession(s);
       await app.loadSessions();
-      app.openSession(s.id);
+      open(s.id);
     }),
   );
 }

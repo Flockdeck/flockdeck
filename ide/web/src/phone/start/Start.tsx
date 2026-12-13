@@ -1,5 +1,5 @@
 // Starting a session, or resuming one, on the phone.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { ConversationMatch, EarlierConversation } from "../../../../proto/ts/proto.ts";
 import { useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
@@ -17,6 +17,7 @@ import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { draftKey, useDraft } from "../app/draft.ts";
+import { PhoneNav } from "../app/navContext.ts";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -217,6 +218,10 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
 
 function Earlier(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
+  const nav = useContext(PhoneNav);
+  // Read over this list, which Back returns to.
+  const read = (projectId: string, c: EarlierConversation) =>
+    nav?.set({ tab: "start", screen: { kind: "conversation", projectId, conversationId: c.conversationId, title: c.title } });
   const { projectId, conn } = useAppPick("projectId", "conn");
   const [list, setList] = useState<EarlierConversation[]>();
   // Busy with the conversation being resumed.
@@ -268,10 +273,14 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
                 </span>
               ))}
           </span>
+          <span class="phone-earlier-actions">
+          <Button variant="link" label={`Read ${visible(c.title)}`} onClick={() => read(projectId, c)}>
+            Read
+          </Button>
           {c.sessionId ? (
             <Button onClick={() => p.onStarted(c.sessionId!)}>Open</Button>
           ) : (
-          <span class="phone-earlier-actions">
+          <>
             <Button
               busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
               label={`Resume ${c.title}`}
@@ -291,8 +300,9 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
             <Button variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, projectId, c.conversationId)}>
               Export
             </Button>
-          </span>
+          </>
           )}
+          </span>
         </div>
       ))}
     </>

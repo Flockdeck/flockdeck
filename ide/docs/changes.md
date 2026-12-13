@@ -51,6 +51,17 @@ Worktrees:
 - A session's worktrees in a set are listed in the order of their
   repositories' paths, as a helper's are.
 
+Phone:
+
+- Read in Start's Earlier opens a conversation over the list, a page at a
+  time, with Resume, Fork and Export, as on the desk. A Watch device is not
+  offered it.
+- With several projects listed together, each session's line starts with
+  its project's name, such as "orchard: asked a question".
+- The phone's Sessions tab counts waiting sessions as the desk does,
+  including one in a closed project, and its waited times move with the
+  desk's.
+
 ## v1.0.15 (13 December 2026)
 
 Sessions:

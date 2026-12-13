@@ -1,0 +1,104 @@
+// The phone brought up to the desk's Sessions: an earlier conversation read a
+// page at a time, by an owner only, and rows that name their project when
+// several projects are listed together.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { App } from "../src/app/ctx.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { createNav } from "../src/phone/app/nav.ts";
+import { PhoneNav } from "../src/phone/app/navContext.ts";
+import { Roster } from "../src/phone/sessions/Roster.tsx";
+import { cardLine } from "../src/phone/sessions/groups.ts";
+import { Start } from "../src/phone/start/Start.tsx";
+import { Reader } from "../src/phone/start/Reader.tsx";
+import type { Session } from "../../proto/ts/proto.ts";
+import { button, mount, settled, until } from "./dom.ts";
+
+const turns = [{ text: "Add a Retry button" }, { claude: true, text: "I'll read the form.", tools: ["Read"] }, { text: "Thanks" }];
+
+function phone(t: { after(f: () => unknown): void }, host: FakeHost) {
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  return app;
+}
+
+test("a row names its project when several are listed together, and not when one is picked or the line is the project", () => {
+  const s = { id: "s1", name: "Session 1", state: "waiting", waitingFor: "question", projectId: "p1", checkout: "/o", stateSince: "", background: 0 } as unknown as Session;
+  assert.equal(cardLine(s, "orchard", [], true), "orchard: asked a question");
+  assert.equal(cardLine(s, "orchard", [], false), "asked a question");
+  assert.equal(cardLine({ ...s, state: "idle" }, "orchard", [], true), "orchard");
+});
+
+test("the phone's list names each waiting session's project, with how long it has waited", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("lemons", "/work/lemons");
+  const since = new Date(Date.now() - 4 * 60_000).toISOString();
+  host.addSession(a.id, "Session 1", { state: "waiting", waitingFor: "question", stateSince: since });
+  host.addSession(b.id, "Session 1", { state: "working", tool: "Bash" });
+  const app = phone(t, host);
+  await until(() => app.state.sessions?.length === 2 && app.state.projects?.length === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
+  t.after(() => view.unmount());
+  const lines = () => [...view.root.querySelectorAll(".phone-row .phone-row-text .muted")].map((x) => x.textContent);
+  await until(() => lines().length === 2);
+  assert.deepEqual(lines(), ["orchard: asked a question, 4 min ago", "lemons: Bash"]);
+  await settled(() => button(view.root, "lemons").click());
+  assert.deepEqual(lines(), ["Bash"], "one project picked: its name is the filter's");
+});
+
+test("Read in the phone's Earlier opens the conversation over the list", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  const app = phone(t, host);
+  await until(() => !!app.state.projectId);
+  const nav = createNav();
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneNav.Provider, { value: nav }, h(Start, { onStarted: () => {} }))));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  await until(() => !!view.root.querySelector(".phone-earlier"));
+  await settled(() => button(view.root.querySelector(".phone-earlier")!, "Read").click());
+  assert.deepEqual(nav.get().screen, { kind: "conversation", projectId: app.state.projectId, conversationId: "c-old", title: "Upload form" });
+});
+
+test("the phone reads a conversation a page at a time, and Resume opens the session it starts", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  host.turns.set("c-old", turns);
+  host.pageTurns = 2;
+  const app = phone(t, host);
+  await until(() => !!app.state.projectId);
+  const started: string[] = [];
+  let back = 0;
+  const view = await mount(h(App.Provider, { value: app }, h(Reader, { projectId: p.id, conversationId: "c-old", onStarted: (id) => started.push(id), onBack: () => back++ })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".conversation-turn").length === 2);
+  assert.ok(view.root.querySelector(".phone-page.conversation"));
+  await settled(() => button(view.root, "More").click());
+  await until(() => view.root.querySelectorAll(".conversation-turn").length === 3);
+  await settled(() => button(view.root, "Resume").click());
+  await until(() => started.length === 1);
+  assert.equal(app.state.sessions?.find((s) => s.id === started[0])?.conversationId, "c-old");
+  await settled(() => button(view.root, "Back to Earlier").click());
+  assert.equal(back, 1);
+});
+
+test("a Watch device is not shown a conversation, and nothing of it is read", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.role = "watch";
+  const p = host.addProject("orchard", "/work/orchard");
+  host.turns.set("c-old", turns);
+  const app = phone(t, host);
+  await until(() => app.state.conn.status === "connected" && app.watchOnly);
+  const view = await mount(h(App.Provider, { value: app }, h(Reader, { projectId: p.id, conversationId: "c-old", onStarted: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  await settled();
+  assert.ok(!view.root.querySelector(".conversation-turn"));
+  assert.ok(!host.calls.some((c) => c.method === "sessions.turns"));
+});
