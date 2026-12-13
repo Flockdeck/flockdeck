@@ -2,7 +2,8 @@
 // version new enough to run, and then does what a real one does as it starts:
 //
 //   - it keeps its conversation where Claude Code does, as
-//     <home>/.claude/projects/<folder>/<id>.jsonl, so that the host resumes it;
+//     <config>/projects/<folder>/<id>.jsonl, config being CLAUDE_CONFIG_DIR
+//     or <home>/.claude, so that the host resumes it;
 //   - it sends the SessionStart hook its --settings name to the host, with
 //     the conversation's id;
 //   - with FAKE_LAUNCHES set, it adds a line to that file saying what it was
@@ -82,8 +83,15 @@ func waitForExit(in io.Reader) {
 // keep stores the conversation where Claude Code would, named as it names the
 // folder of a directory's conversations.
 func keep(dir, id string) {
-	home, err := os.UserHomeDir()
-	if err != nil || id == "" {
+	config := os.Getenv("CLAUDE_CONFIG_DIR")
+	if config == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return
+		}
+		config = filepath.Join(home, ".claude")
+	}
+	if id == "" {
 		return
 	}
 	name := []byte(dir)
@@ -92,7 +100,7 @@ func keep(dir, id string) {
 			name[i] = '-'
 		}
 	}
-	folder := filepath.Join(home, ".claude", "projects", string(name))
+	folder := filepath.Join(config, "projects", string(name))
 	path := filepath.Join(folder, id+".jsonl")
 	if _, err := os.Stat(path); err == nil {
 		return

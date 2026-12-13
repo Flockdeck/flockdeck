@@ -160,6 +160,8 @@ type session struct {
 	// said is whether something was said in the session's conversation, so
 	// that Claude has stored it and a launch that finds it gone says so.
 	said bool
+	// launchNotice is the notice its next launch starts with.
+	launchNotice string
 	// revived is when the host last started it again after its Claude Code
 	// ended unexpectedly, oldest first, within reviveWindow.
 	revived []time.Time
@@ -200,12 +202,12 @@ type Manager struct {
 	searchRead, exportRead int64
 	// pageTurns and pageRead are how many messages one page of a
 	// conversation holds at most, and how many bytes reading it reads.
-	pageTurns int
-	pageRead  int64
-	going                  time.Duration
-	again                  time.Duration // how long StartAgain waits for one session to start
-	reviveAfter            time.Duration // how long after an unexpected end a session is started again
-	clock                  func() time.Time
+	pageTurns   int
+	pageRead    int64
+	going       time.Duration
+	again       time.Duration // how long StartAgain waits for one session to start
+	reviveAfter time.Duration // how long after an unexpected end a session is started again
+	clock       func() time.Time
 }
 
 // New returns a manager holding the sessions the last run saved, each in state

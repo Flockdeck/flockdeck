@@ -23,13 +23,15 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// freshState points the host's state directory at a new folder.
+// freshState points the host's state directory, and the home folder where
+// Claude Code keeps its conversations, at a new folder.
 func freshState(t *testing.T) {
 	t.Helper()
 	fresh := t.TempDir()
-	for _, v := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
+	for _, v := range []string{"APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"} {
 		t.Setenv(v, fresh)
 	}
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(fresh, ".claude"))
 }
 
 // testHost is a host serving in this process until the test ends.
