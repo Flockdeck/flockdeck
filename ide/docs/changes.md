@@ -8,6 +8,8 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.15 (13 December 2026)
+
 Sessions:
 
 - After installing Claude Code with its installer, Check again finds it
