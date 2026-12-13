@@ -12,6 +12,7 @@ import { visible } from "../app/text.ts";
 import { day } from "../app/time.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
+import { useCurrent } from "../app/store.ts";
 import { exportTranscript, resume } from "./actions.ts";
 
 interface Pages {
@@ -62,15 +63,26 @@ export function ConversationView(p: { projectId: string; conversationId: string;
   }, [p.projectId, p.conversationId, conn.status]);
   // The next page loads as the end comes into view; More does it from the keyboard.
   const more = pages?.next !== undefined && !loading && !error ? () => void read(pages.next) : undefined;
+  const next = useCurrent(more);
   useEffect(() => {
     const el = end.current;
     if (!el || !more || typeof IntersectionObserver === "undefined") return;
-    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && more());
+    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && next.current?.());
     seen.observe(el);
     return () => seen.disconnect();
-  });
+  }, [!!more, !!pages]);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
-  if (!pages) return error ? <ErrorText>{error}</ErrorText> : <Loading text="Loading the conversation..." />;
+  if (!pages)
+    return error ? (
+      <ErrorText>
+        {error}{" "}
+        <Button small={small} variant="link" onClick={() => void read()}>
+          Try again
+        </Button>
+      </ErrorText>
+    ) : (
+      <Loading text="Loading the conversation..." />
+    );
   const heads = speakerChanges(pages.turns);
   return (
     <div class={(p.phone ? "phone-page" : "page") + " conversation"}>
@@ -96,7 +108,8 @@ export function ConversationView(p: { projectId: string; conversationId: string;
           Export
         </OwnerButton>
       </div>
-      <div class="conversation-turns">
+      {/* On the desk the turns scroll in their own box, which the keyboard can scroll. */}
+      <div class="conversation-turns" tabIndex={p.phone ? undefined : 0} role={p.phone ? undefined : "region"} aria-label={p.phone ? undefined : "What was said"}>
         {pages.turns.length === 0 && pages.next === undefined && <Placeholder>Nothing was said in this conversation.</Placeholder>}
         {pages.turns.map((t, i) => (
           <div class={"conversation-turn" + (t.claude ? " is-claude" : "")} key={i}>

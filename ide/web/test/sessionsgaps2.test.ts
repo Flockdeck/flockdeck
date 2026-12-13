@@ -121,7 +121,7 @@ test("a waiting session's row says how long it has waited", { timeout: 20000 }, 
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".list-line.is-waiting"));
-  assert.equal(view.root.querySelector(".list-line.is-waiting")!.textContent, "waiting: question, for 4 min");
+  assert.equal(view.root.querySelector(".list-line.is-waiting")!.textContent, "waiting: question, 4 min ago");
 });
 
 const session = (id: string, extra: Partial<Session>): Session =>

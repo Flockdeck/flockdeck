@@ -15,13 +15,13 @@ Sessions:
   notice says why. One that keeps ending is left stopped after three starts
   in ten minutes, and says so. Ending Claude Code with /exit leaves the
   session stopped, as before.
-- While Flockdeck starts sessions again after a restart, each one waiting
-  says "starting again", in place of the terminal on the desk and the phone,
-  and is listed with the working sessions on the phone, in place of offering
-  Resume.
+- While Flockdeck starts sessions again after a restart, each session about
+  to start again says "starting again", in place of the terminal on the desk and the phone,
+  and is listed with the working sessions on the desk and the phone, in
+  place of offering Resume.
 - The Sessions list can group sessions by state as well as by project:
-  Waiting first, the one that has waited longest at the top, then Working,
-  Idle and Finished. Each row then names its project, and the choice is
+  Waiting first, the one that has waited longest at the top, pinned or not,
+  then Working, Idle and Finished, each with pinned sessions first. Each row then names its project, and the choice is
   kept in the window.
 - Filtering the Sessions list matches a project's name, so typing it shows
   that project's sessions.
@@ -39,14 +39,16 @@ Sessions:
 - Session info's earlier conversations have Fork and Export as well as
   Resume.
 - A waiting session's row says how long it has waited, such as "waiting:
-  question, for 4 min". The rows and Needs you move on together.
+  question, 4 min ago", as Needs you does. The rows and Needs you move on
+  together.
 - Next session (Alt+Shift+J) goes through the sessions in the list's order
   when it is grouped by state.
 - The Sessions button, Next waiting, the tab's title and the app's badge
   show the same number of waiting sessions. A session of a closed project
   counts, and Next waiting reaches it once no other session waits.
 - Fold all and Unfold all fold every group of the Sessions list at once.
-- Interrupt is dimmed while Claude is not working, and says so.
+- On the desktop, Interrupt is dimmed while Claude is not working, and says
+  so.
 
 Worktrees:
 

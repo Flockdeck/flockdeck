@@ -59,7 +59,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
         {s.pinned && <span class="muted"> (pinned)</span>}
       </span>
       <span class="list-line">{whereLine(p.where, checkoutName(s))}</span>
-      <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" ? "list-line is-bad" : "list-line"}>
+      <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" && !s.resuming ? "list-line is-bad" : "list-line"}>
         {stateLine(s)}
         {s.state === "waiting" && <Waited since={s.stateSince} />}
         {p.parent ? `, started by ${p.parent}` : ""}
@@ -87,7 +87,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
 /** How long a session has waited, on the clock all rows share, so a row is drawn again only as its own time moves. */
 function Waited(p: { since: string }) {
   const now = useNow(true, waitedEvery);
-  return <>, for {ago(p.since, now)}</>;
+  return <>, {ago(p.since, now)} ago</>;
 }
 
 /** Where a session works: its folder, after its project's name when the list does not group by project. */

@@ -18,11 +18,17 @@ import { OpenFolder } from "../../projects/ProjectsTab.tsx";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { draftKey, useDraft } from "../app/draft.ts";
 import { PhoneNav } from "../app/navContext.ts";
+import { createNav } from "../app/nav.ts";
+import { useSelect } from "../../app/store.ts";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
   const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
-  const [mode, setMode] = useState<"new" | "resume">("new");
+  // In the phone's place, so Back from a conversation read from Earlier returns to Earlier.
+  const [own] = useState(createNav);
+  const nav = useContext(PhoneNav) ?? own;
+  const mode = useSelect(nav, (n) => n.startMode ?? "new");
+  const setMode = (startMode: "new" | "resume") => nav.set({ startMode });
   if (app.watchOnly)
     return (
       <div class="phone-page">
@@ -221,7 +227,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
   const nav = useContext(PhoneNav);
   // Read over this list, which Back returns to.
   const read = (projectId: string, c: EarlierConversation) =>
-    nav?.set({ tab: "start", screen: { kind: "conversation", projectId, conversationId: c.conversationId, title: c.title } });
+    nav?.set({ tab: "start", screen: { kind: "conversation", projectId, conversationId: c.conversationId, title: c.title }, lastRead: c.conversationId });
   const { projectId, conn } = useAppPick("projectId", "conn");
   const [list, setList] = useState<EarlierConversation[]>();
   // Busy with the conversation being resumed.
@@ -249,6 +255,18 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
       });
     }, conversationId);
 
+  // Back from reading one: its row takes the focus, and is scrolled to.
+  const shownRows = searching(query) ? found.result?.matches : list;
+  useEffect(() => {
+    const last = nav?.get().lastRead;
+    if (!last || !shownRows) return;
+    nav!.set({ lastRead: undefined });
+    const row = [...document.querySelectorAll<HTMLElement>(".phone-earlier")].find((r) => r.dataset.conversation === last);
+    const read = row?.querySelector<HTMLButtonElement>("button");
+    read?.focus();
+    read?.scrollIntoView?.({ block: "center" });
+  }, [!!shownRows]);
+
   if (!projectId) return null;
   // A search's rows say what matched, and which session holds a conversation.
   const rows: (EarlierConversation & Partial<Pick<ConversationMatch, "snippets" | "sessionId">>)[] | undefined = searching(query) ? found.result?.matches : list;
@@ -264,7 +282,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
       {!rows && !failed && <Placeholder>{searching(query) ? "Searching conversations..." : "Loading earlier conversations..."}</Placeholder>}
       {rows?.length === 0 && <Placeholder>{searching(query) ? "No conversation says that." : "No earlier conversations."}</Placeholder>}
       {rows?.map((c) => (
-        <div class="phone-earlier" key={c.conversationId}>
+        <div class="phone-earlier" key={c.conversationId} data-conversation={c.conversationId}>
           <span>
             {visible(c.title)}, {day(new Date(c.updatedAt))}
             {c.snippets?.map((s, i) => (
