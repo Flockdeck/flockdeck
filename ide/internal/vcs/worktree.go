@@ -42,7 +42,7 @@ func SetMember(set, repo string) string {
 }
 
 // MaxSetRepos is the most repositories a worktree set is made in.
-const MaxSetRepos = 8
+const MaxSetRepos = proto.MaxSetRepos
 
 // NewWorktreeSet makes a worktree set of the project folder root, as
 // files.SetMembers describes one: a worktree on a new branch from HEAD in each

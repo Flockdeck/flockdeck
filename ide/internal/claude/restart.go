@@ -3,6 +3,7 @@ package claude
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -142,8 +143,8 @@ func (m *Manager) keepStopped(s *session, claimed bool, notice string) {
 	}
 	if notice != "" {
 		s.Notice = notice
-		m.changed(s)
 	}
+	m.changed(s)
 	m.save()
 }
 
@@ -203,6 +204,75 @@ func (m *Manager) ForgetProject(projectID string) {
 		return true
 	})
 	m.save()
+}
+
+// After Claude Code ends unexpectedly, the host starts the session again
+// after reviveAfter, resuming its conversation, up to reviveLimit times within
+// reviveWindow. One that keeps ending is left stopped, for the user to look.
+const (
+	reviveAfter  = 2 * time.Second
+	reviveLimit  = 3
+	reviveWindow = 10 * time.Minute
+)
+
+// revive starts s again after its process t ended with code, when that end
+// was unexpected: Claude Code had begun and ended with an error, as a crash or
+// a killed process does. One the user ends, by /exit, ends with 0, and one
+// that ends before it begins could not start, which starting again would not
+// mend. Until it starts, it is saved to start again, so that a host that stops
+// meanwhile starts it. The caller holds m.mu.
+func (m *Manager) revive(s *session, t Terminal, code int) {
+	if code == 0 || !s.hasBegun() {
+		return
+	}
+	now := m.clock()
+	s.revived = slices.DeleteFunc(s.revived, func(at time.Time) bool { return now.Sub(at) > reviveWindow })
+	if len(s.revived) >= reviveLimit {
+		s.Notice = fmt.Sprintf("Claude Code ended unexpectedly %d times in %d minutes, with exit code %d, so Flockdeck left this session stopped. Resume starts it again.", reviveLimit+1, int(reviveWindow/time.Minute), code)
+		return
+	}
+	s.revived = append(s.revived, now)
+	s.resume = true
+	time.AfterFunc(m.reviveAfter, func() {
+		m.mu.Lock()
+		if m.stopping || s.term != t || s.busy || !s.resume || !slices.Contains(m.sessions, s) {
+			// The host is stopping, or the user restarted or ended it.
+			m.mu.Unlock()
+			return
+		}
+		s.busy = true
+		// Set by the launch as it starts, so that an end right after it is
+		// not followed by this notice. A launch that finds the conversation
+		// gone says that instead.
+		s.launchNotice = fmt.Sprintf("Claude Code ended unexpectedly, with exit code %d, so Flockdeck started it again, resuming its conversation.", code)
+		m.mu.Unlock()
+		if _, err := m.restart(context.Background(), s, nil, 0, 0); err != nil {
+			m.mu.Lock()
+			s.launchNotice = ""
+			// The host stopped meanwhile, as at a quit or sign-out: the
+			// session is still saved to start again, by the next host.
+			stopping := m.stopping
+			m.mu.Unlock()
+			if stopping {
+				return
+			}
+			m.o.Log.Printf("claude: starting %s again after it ended: %v", s.Name, err)
+			m.keepStopped(s, false, notStarted(reason(err)))
+		}
+	})
+}
+
+// hasBegun reports whether the launch has started, or is held at a question.
+func (s *session) hasBegun() bool {
+	if s.begun == nil {
+		return false
+	}
+	select {
+	case <-s.begun:
+		return true
+	default:
+		return false
+	}
 }
 
 // begin says the launch has started, or is held at a question. It closes

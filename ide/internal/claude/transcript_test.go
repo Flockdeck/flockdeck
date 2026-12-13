@@ -192,3 +192,103 @@ func TestOnlyRegularFilesAreConversations(t *testing.T) {
 		t.Skip("links cannot be made here")
 	}
 }
+
+// A conversation read in the app comes a page at a time, each page going on
+// from where the last one stopped, with its title and when it was written.
+func TestTurnsComeInPages(t *testing.T) {
+	f := newFixture(t)
+	f.conversations(t, [2]string{"aaaa", retryTalk})
+	f.pageTurns = 2
+	first, err := f.Turns("p", "aaaa", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Title != "Add a Retry button to the upload form" || first.UpdatedAt == "" || first.Next == 0 {
+		t.Fatalf("first page %+v", first)
+	}
+	want := []proto.Turn{
+		{Text: "Add a Retry button to the upload form"},
+		{Claude: true, Text: "I'll add the RETRY button.\nFirst I read the form.", Tools: []string{"Read"}},
+	}
+	if !slices.EqualFunc(first.Turns, want, sameTurn) {
+		t.Errorf("first turns %+v", first.Turns)
+	}
+	second, err := f.Turns("p", "aaaa", first.Next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = []proto.Turn{{Claude: true, Tools: []string{"Edit"}}, {Claude: true, Text: "Done."}}
+	if !slices.EqualFunc(second.Turns, want, sameTurn) || second.Next != 0 {
+		t.Errorf("second page %+v", second)
+	}
+}
+
+func sameTurn(a, b proto.Turn) bool {
+	return a.Claude == b.Claude && a.Text == b.Text && slices.Equal(a.Tools, b.Tools)
+}
+
+// A page is asked for only from the start of a line of the conversation, and
+// only of a conversation that is stored.
+func TestTurnsRefuseAPlaceThatIsNotOne(t *testing.T) {
+	f := newFixture(t)
+	f.conversations(t, [2]string{"aaaa", retryTalk})
+	for _, at := range []int64{-1, 5, int64(len(retryTalk)) + 1} {
+		if _, err := f.Turns("p", "aaaa", at); err == nil {
+			t.Errorf("read a page from %d", at)
+		}
+	}
+	if _, err := f.Turns("p", "none", 0); err == nil {
+		t.Error("read a conversation that is not stored")
+	}
+}
+
+// A page stops at its read budget, as in a long stretch of tool output, and
+// the next page goes on from the last whole line it read.
+func TestTurnsStopAtTheirReadBudget(t *testing.T) {
+	f := newFixture(t)
+	one := `{"type":"user","message":{"content":"first"}}` + "\n"
+	output := `{"type":"user","message":{"content":[{"type":"tool_result","content":"` + strings.Repeat("x", 100) + `"}]}}` + "\n"
+	three := `{"type":"assistant","message":{"content":"second"}}` + "\n"
+	f.conversations(t, [2]string{"aaaa", one + output + three})
+	f.pageRead = int64(len(one) + len(output) + 5)
+	first, err := f.Turns("p", "aaaa", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Turns) != 1 || first.Turns[0].Text != "first" || first.Next != int64(len(one)+len(output)) {
+		t.Fatalf("first page %+v", first)
+	}
+	second, err := f.Turns("p", "aaaa", first.Next)
+	if err != nil || len(second.Turns) != 1 || second.Turns[0].Text != "second" || second.Next != 0 {
+		t.Errorf("second page %+v %v", second, err)
+	}
+}
+
+// A read budget that ends a message's line just before its newline leaves the
+// message to the next page, which starts at its line: each message is read
+// once, and every page can be read.
+func TestTurnsCutJustBeforeANewlineGoOnFromThatLine(t *testing.T) {
+	f := newFixture(t)
+	one := `{"type":"user","message":{"content":"first"}}` + "\n"
+	two := `{"type":"assistant","message":{"content":"second"}}` + "\n"
+	three := `{"type":"user","message":{"content":"third"}}` + "\n"
+	f.conversations(t, [2]string{"aaaa", one + two + three})
+	f.pageRead = int64(len(one) + len(two) - 1)
+	var got []string
+	at := int64(0)
+	for range 5 {
+		page, err := f.Turns("p", "aaaa", at)
+		if err != nil {
+			t.Fatalf("the page from %d: %v", at, err)
+		}
+		for _, turn := range page.Turns {
+			got = append(got, turn.Text)
+		}
+		if at = page.Next; at == 0 {
+			break
+		}
+	}
+	if want := []string{"first", "second", "third"}; !slices.Equal(got, want) {
+		t.Errorf("read %q, want %q", got, want)
+	}
+}

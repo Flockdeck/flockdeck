@@ -10,7 +10,7 @@ import { startOrAsk } from "../memory.ts";
 import { branchError, checkoutName, efforts, imageTypes, models, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
-import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
+import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
@@ -18,6 +18,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   // In a project folder that holds repositories, which one a new worktree is of.
   const choice = useRepoChoice(!checkout && !p.checkout);
   const { repo } = choice;
+  const set = useSetChoice(choice);
   const git = typeof status === "object";
   const [where, setWhere] = useState<"worktree" | "shared">("worktree");
   // Until a name is typed, the first free session-n, so Start session works at once.
@@ -68,7 +69,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
     permissionMode: mode || undefined,
     effort: effort || undefined,
     newBranch: worktree ? branch : undefined,
-    ...(worktree ? repoParam(repo) : {}),
+    ...(worktree ? setParam(choice, set) : {}),
     images: images.length ? images.map((i) => i.path) : undefined,
     ...termSize,
   });
@@ -87,7 +88,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       current = false;
       clearTimeout(t);
     };
-  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, effort, worktree, branch, repo, images, conn.status]);
+  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, effort, worktree, branch, repo, set.also.join("\n"), images, conn.status]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   const why = app.whyReadOnly ?? bad;
@@ -182,6 +183,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       {/* A folder that is not a repository has no branches to give a session. */}
       {status === "nogit" && !choice.repo && !p.checkout && <p class="muted hint">{notGitText}</p>}
       {worktree && <RepoSelect choice={choice} />}
+      {worktree && <SetPicks choice={choice} set={set} />}
       {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <TextArea label="First message" value={prompt} onInput={setPrompt} hint="Optional. Left empty, Claude starts and waits for you in its terminal." />
       {/* Closed, so a first session needs only Start; the line says what is set. */}

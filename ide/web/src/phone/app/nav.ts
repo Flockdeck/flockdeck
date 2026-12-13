@@ -13,6 +13,8 @@ export type Screen =
   | { kind: "branch"; sessionId: string; worktree?: string; worktrees?: string[] }
   | { kind: "team" }
   | { kind: "whatsNew" }
+  /** An earlier conversation, read over Start; title heads it until it loads. */
+  | { kind: "conversation"; projectId: string; conversationId: string; title: string }
   | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
 
 export interface Nav {
@@ -20,6 +22,10 @@ export interface Nav {
   screen: Screen | undefined;
   /** A changed file whose diff Review opens with. */
   reviewFile?: string | undefined;
+  /** Start's New or Earlier, kept while a conversation read from Earlier is open over it. */
+  startMode?: "new" | "resume" | undefined;
+  /** The conversation last read from Earlier, whose row takes the focus back. */
+  lastRead?: string | undefined;
 }
 
 export const createNav = (): Store<Nav> => createStore<Nav>({ tab: "sessions", screen: undefined });

@@ -2,9 +2,11 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,11 +104,20 @@ func TestRunningSessionsAreStartedAgainAfterTheHostRestarts(t *testing.T) {
 	}
 
 	again, terms := f.reopen(t)
+	// Until they start, those to start again say so, and the others do not.
+	for _, s := range again.List() {
+		if want := s.ID == lead.ID || s.ID == helper.ID; s.Resuming != want {
+			t.Errorf("%s reads as about to start again: %v", s.Name, s.Resuming)
+		}
+	}
 	again.StartAgain(context.Background())
 	if got := startedIDs(terms); !slices.Equal(got, []string{lead.ID, helper.ID}) {
 		t.Fatalf("started %v again, want %v", got, []string{lead.ID, helper.ID})
 	}
 	for _, s := range again.List() {
+		if s.Resuming {
+			t.Errorf("%s still reads as about to start again once started", s.Name)
+		}
 		if s.ID == helper.ID && (s.ParentID != lead.ID || s.State != proto.StateStarting) {
 			t.Errorf("the helper came back as %+v", s)
 		}
@@ -548,5 +559,118 @@ func TestASessionWhoseConversationIsGoneSaysItStartedFresh(t *testing.T) {
 				t.Errorf("after a prompt it still says %q", got)
 			}
 		})
+	}
+}
+
+// A session whose Claude Code ends unexpectedly once it has begun reads as
+// about to start again, then starts again resuming its conversation and says
+// why; one that keeps ending is left stopped after reviveLimit starts, saying
+// so. One whose Claude Code the user ends, with exit code 0, stays stopped, and
+// so does one that ends before it begins, which starting again would not mend.
+func TestASessionWhoseClaudeEndsUnexpectedlyIsStartedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.reviveAfter = 50 * time.Millisecond
+	end := func(n, code int) {
+		t.Helper()
+		term := f.terms.started[n]
+		term.code = code
+		term.Close()
+	}
+	s := f.start(t, proto.SessionStartParams{Name: "crashes"})
+	for i := range reviveLimit {
+		started(t, f.Manager, s.ID)
+		end(i, 1)
+		waitFor(t, "the session to read as starting again", func() bool { return f.get(t, s.ID).Resuming })
+		waitFor(t, "the session to start again", func() bool { return len(f.terms.started) == i+2 })
+		waitFor(t, "the notice", func() bool { return strings.Contains(f.get(t, s.ID).Notice, "started it again") })
+		if got := f.get(t, s.ID); got.Resuming || got.State != proto.StateStarting {
+			t.Fatalf("started again as %+v", got)
+		}
+	}
+	started(t, f.Manager, s.ID)
+	end(reviveLimit, 1)
+	f.waitState(t, s.ID, proto.StateExited)
+	time.Sleep(200 * time.Millisecond)
+	if got := f.get(t, s.ID); len(f.terms.started) != reviveLimit+1 || got.Resuming || !strings.Contains(got.Notice, "left this session stopped") {
+		t.Fatalf("after %d unexpected ends, %d launches and %+v", reviveLimit+1, len(f.terms.started), got)
+	}
+
+	for _, c := range []struct {
+		name  string
+		begun bool
+		code  int
+	}{{"ended by /exit", true, 0}, {"ended before it began", false, 1}} {
+		x := f.start(t, proto.SessionStartParams{Name: c.name})
+		n := len(f.terms.started) - 1
+		if c.begun {
+			started(t, f.Manager, x.ID)
+		}
+		end(n, c.code)
+		f.waitState(t, x.ID, proto.StateExited)
+		time.Sleep(200 * time.Millisecond)
+		if got := f.get(t, x.ID); len(f.terms.started) != n+1 || got.Resuming {
+			t.Errorf("%s: started again, or reads as about to: %+v", c.name, got)
+		}
+	}
+}
+
+// A session ended, or started by hand, while it waits to start again after an
+// unexpected end is not started a second time.
+func TestASessionEndedOrRestartedWhileItWaitsIsNotStartedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.reviveAfter = 100 * time.Millisecond
+	ended := f.start(t, proto.SessionStartParams{Name: "ended"})
+	byHand := f.start(t, proto.SessionStartParams{Name: "by hand"})
+	for i, id := range []string{ended.ID, byHand.ID} {
+		started(t, f.Manager, id)
+		f.terms.started[i].code = 1
+		f.terms.started[i].Close()
+		waitFor(t, "the session to read as starting again", func() bool { return f.get(t, id).Resuming })
+	}
+	if err := f.End(ended.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Restart(context.Background(), byHand.ID); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if len(f.terms.started) != 3 {
+		t.Errorf("%d launches, want the two first and the one by hand", len(f.terms.started))
+	}
+}
+
+// stopsHost is a host's terminals as it stops: a start finds the host
+// stopping, as a quit or sign-out that comes while a session is being started
+// again does, and fails. The manager holds its lock as it starts one.
+type stopsHost struct{ m *Manager }
+
+func (s stopsHost) Start(term.Spec) (Terminal, error) {
+	s.m.stopping = true
+	return nil, errors.New("shutting down")
+}
+
+// A session whose Claude Code ended unexpectedly, with the host stopping
+// while it is started again, is left to the next host, which starts it.
+func TestASessionStartedAgainAsTheHostStopsIsLeftToTheNextHost(t *testing.T) {
+	f := newFixture(t)
+	f.reviveAfter = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{Name: "crashes"})
+	started(t, f.Manager, s.ID)
+	f.o.Terminals = stopsHost{f.Manager}
+	f.terms.started[0].code = 1
+	f.terms.started[0].Close()
+	waitFor(t, "the host to stop", func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.stopping
+	})
+	time.Sleep(100 * time.Millisecond)
+	next, terms := f.reopen(t)
+	if got := sessionOf(t, next, s.ID); !got.Resuming || got.Notice != "" {
+		t.Fatalf("the next host has it as %+v", got)
+	}
+	next.StartAgain(context.Background())
+	if got := startedIDs(terms); len(terms.started) != 1 {
+		t.Errorf("the next host started %v", got)
 	}
 }

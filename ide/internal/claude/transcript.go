@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -32,6 +33,11 @@ const (
 	// reads: a transcript is mostly tool output, which is passed over.
 	maxSearchRead = 512 << 20
 	maxExportRead = 512 << 20
+	// A page of a conversation read in the app: at most this many messages,
+	// this much of their text, and this many bytes of its file read.
+	maxPageTurns = 200
+	maxPageText  = 1 << 20
+	maxPageRead  = 64 << 20
 )
 
 // said is one message: who said it, its text, and the tools it used.
@@ -44,11 +50,24 @@ type said struct {
 // messages calls f with each message of the transcript, in order, until f
 // returns false. Tool results, commands and the CLI's own notes are left out.
 func messages(r io.Reader, f func(said) bool) error {
+	_, err := messagesAt(r, func(s said, _ int64) bool { return f(s) })
+	return err
+}
+
+// messagesAt is messages, with how many bytes of r come before the line after
+// each message. It returns how many bytes of r come before the line after the
+// last whole line it read.
+func messagesAt(r io.Reader, f func(said, int64) bool) (lines int64, err error) {
 	br := bufio.NewReaderSize(r, 64<<10)
 	var line []byte
+	var at int64
 	long := false
 	for {
 		chunk, err := br.ReadSlice('\n')
+		at += int64(len(chunk))
+		if err == nil {
+			lines = at
+		}
 		if !long && len(line)+len(chunk) <= maxLine {
 			line = append(line, chunk...)
 		} else {
@@ -58,16 +77,16 @@ func messages(r io.Reader, f func(said) bool) error {
 			continue
 		}
 		if !long {
-			if m, ok := message(bytes.TrimSpace(line)); ok && !f(m) {
-				return nil
+			if m, ok := message(bytes.TrimSpace(line)); ok && !f(m, at) {
+				return lines, nil
 			}
 		}
 		line, long = line[:0], false
 		if err == io.EOF {
-			return nil
+			return lines, nil
 		}
 		if err != nil {
-			return err
+			return lines, err
 		}
 	}
 }
@@ -226,6 +245,79 @@ func titleOr(path string) string {
 		return t
 	}
 	return "Conversation"
+}
+
+// Turns is a page of a conversation's messages, from after, a place in its
+// file that an earlier page gave as Next. A page ends at its count of
+// messages, its share of text, or its read budget, whichever comes first, so
+// a long conversation is read a page at a time and never whole.
+func (m *Manager) Turns(projectID, conversationID string, after int64) (proto.TurnsPage, error) {
+	page := proto.TurnsPage{Turns: []proto.Turn{}}
+	f, err := m.conversation(projectID, conversationID)
+	if err != nil {
+		return page, err
+	}
+	page.Title, page.UpdatedAt = titleOr(f.path), f.updated.UTC().Format(time.RFC3339)
+	file, err := openRegular(f.path)
+	if err != nil {
+		return page, api.Errorf(proto.CodeNotFound, "that conversation is not stored")
+	}
+	defer file.Close()
+	if err := startOfLine(file, after); err != nil {
+		return page, err
+	}
+	text, full := 0, false
+	end := after
+	r := &counted{r: io.LimitReader(file, m.pageRead)}
+	lines, err := messagesAt(r, func(s said, at int64) bool {
+		page.Turns = append(page.Turns, proto.Turn{Claude: s.claude, Text: s.text, Tools: s.tools})
+		text += len(s.text)
+		end = after + at
+		full = len(page.Turns) == m.pageTurns || text >= maxPageText
+		return !full
+	})
+	if err != nil {
+		return page, err
+	}
+	// The budget can end a message's line just before its newline, which
+	// leaves it whole but unended: it is the next page's first, which starts
+	// at that line.
+	if r.n == m.pageRead && end > after+lines {
+		page.Turns = page.Turns[:len(page.Turns)-1]
+		end, full = after+lines, false
+	}
+	// The read budget ran out, as in a long stretch of tool output: the next
+	// page goes on from the last whole line read. A line longer than the
+	// whole budget ends the conversation there.
+	if !full && r.n == m.pageRead {
+		end = max(end, after+lines)
+		full = end > after
+	}
+	if info, err := file.Stat(); err == nil && full && end < info.Size() {
+		page.Next = end
+	}
+	return page, nil
+}
+
+// startOfLine seeks file to at, which must be the start of one of its lines.
+func startOfLine(file *os.File, at int64) error {
+	bad := api.Errorf(proto.CodeInvalid, "that is not a place in the conversation")
+	if at == 0 {
+		return nil
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if at < 0 || at > info.Size() {
+		return bad
+	}
+	var before [1]byte
+	if _, err := file.ReadAt(before[:], at-1); err != nil || before[0] != '\n' {
+		return bad
+	}
+	_, err = file.Seek(at, io.SeekStart)
+	return err
 }
 
 var unsafeName = regexp.MustCompile(`[^\p{L}\p{N} _-]+`)

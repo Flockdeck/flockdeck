@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { StaleBehind, behindText, ignoredText, landFirst, orderText, shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
+import { StaleBehind, behindText, ignoredText, landFirst, orderText, shared, sharedText, stateText, takenBranches, treeName } from "../src/trees/model.ts";
 import { sizeText } from "../src/app/text.ts";
 import type { Session, Worktree } from "../../proto/ts/proto.ts";
 import { branchError } from "../src/sessions/model.ts";
@@ -100,6 +100,14 @@ test("the file tree answers the keys other trees do", () => {
   assert.equal(treeKey("Enter", file), undefined);
   // A row names its path, so Left can find the folder it is in.
   assert.match(render(h(TreeRow, { depth: 1, path: "src/a.ts", children: "a.ts" })), /data-path="src\/a.ts"/);
+});
+
+test("a worktree of a set is named by the set's folder and its repository, not as the repository itself", () => {
+  assert.equal(treeName({ path: "/o-login/libs/shared", repo: "libs/shared" }), "o-login/libs/shared");
+  assert.equal(treeName({ path: "C:\\o-login\\API\\", repo: "api" }), "o-login/api");
+  // A worktree of one repository made beside it, and the project's own, are named by their folder.
+  assert.equal(treeName({ path: "/o/api-login", repo: "api" }), "api-login");
+  assert.equal(treeName({ path: "/o-login", repo: "" }), "o-login");
 });
 
 test("a new worktree's branch name is checked against every branch", () => {

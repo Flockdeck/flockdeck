@@ -111,6 +111,17 @@ export function ignoredText(i: IgnoredFiles): string {
   return `It also deletes ${files}, that git does not keep${some}: ${i.paths.map(visible).join(", ")}.`;
 }
 
+/**
+ * A worktree's name: its folder's, but for one in a worktree set, whose
+ * folder is named for its repository, the set's folder and the repository,
+ * so that it does not read as the repository itself.
+ */
+export function treeName(w: Pick<Worktree, "path" | "repo">): string {
+  const path = w.path.replaceAll("\\", "/").replace(/\/+$/, "");
+  if (!w.repo || !folderKey(path).endsWith("/" + folderKey(w.repo))) return checkoutName({ checkout: w.path });
+  return checkoutName({ checkout: path.slice(0, -w.repo.length - 1) }) + "/" + visible(w.repo);
+}
+
 /** The project's own worktrees, past the main one and any whose folder is gone. */
 export const ownTrees = (list: WorktreeList) => list.worktrees.filter((w) => !w.main && !w.prunable);
 

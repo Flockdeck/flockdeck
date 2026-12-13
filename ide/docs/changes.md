@@ -8,6 +8,78 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.16 (13 December 2026)
+
+Sessions:
+
+- A session whose Claude Code ends unexpectedly, as a crash or a killed
+  process does, starts again by itself, resuming its conversation, and its
+  notice says why. One that keeps ending is left stopped after three starts
+  in ten minutes, and says so. Ending Claude Code with /exit leaves the
+  session stopped, as before.
+- While Flockdeck starts sessions again after a restart, each session about
+  to start again says "starting again", in place of the terminal on the desk and the phone,
+  and is listed with the working sessions on the desk and the phone, in
+  place of offering Resume.
+- A session in a folder reached through a symbolic link resumes its
+  conversation, and Earlier, Read and search find that folder's
+  conversations.
+- The Sessions list can group sessions by state as well as by project:
+  Waiting first, the one that has waited longest at the top, pinned or not,
+  then Working, Idle and Finished, each with pinned sessions first. Each row then names its project, and the choice is
+  kept in the window.
+- Filtering the Sessions list matches a project's name, so typing it shows
+  that project's sessions.
+- Needs you names the project and folder of each waiting session, so two
+  sessions with the same name in different projects are told apart.
+- Restarting a session that is waiting for an answer says the question goes
+  unanswered, where it said Claude was working.
+- In a browser, the tab's title starts with how many sessions are waiting,
+  such as (2) Flockdeck.
+- Read opens an earlier conversation in a tab without resuming it: what you
+  and Claude said, under a heading for each turn, with the tools Claude
+  used. A long conversation loads a page at a time as you scroll. Resume,
+  Fork and Export are at the top, and Open session once a session holds it.
+  Read is in Earlier, in its search results and in Session info.
+- Session info's earlier conversations have Fork and Export as well as
+  Resume.
+- A waiting session's row says how long it has waited, such as "waiting:
+  question, 4 min ago", as Needs you does. The rows and Needs you move on
+  together.
+- Next session (Alt+Shift+J) goes through the sessions in the list's order
+  when it is grouped by state.
+- The Sessions button, Next waiting, the tab's title and the app's badge
+  show the same number of waiting sessions. A session of a closed project
+  counts, and Next waiting reaches it once no other session waits.
+- Fold all and Unfold all fold every group of the Sessions list at once.
+- On the desktop, Interrupt is dimmed while Claude is not working, and says
+  so.
+
+Worktrees:
+
+- In a folder of repositories, New session and the phone's Start can tick
+  other repositories under Also work in. The session starts with one branch
+  in each, in a worktree set, and each repository's branch is reviewed and
+  merged on its own.
+- A worktree in a worktree set is named by the set's folder and its
+  repository in Worktrees, in Review on the phone and in what removing it
+  asks and says, so it does not read as the repository itself.
+- A session's worktrees in a set are listed in the order of their
+  repositories' paths, as a helper's are.
+
+Phone:
+
+- Read in Start's Earlier opens a conversation over the list, a page at a
+  time, with Resume, Fork and Export, as on the desk. A Watch device is not
+  offered it.
+- With several projects listed together, each session's line starts with
+  its project's name, such as "orchard: asked a question".
+- The phone's Sessions tab counts waiting sessions as the desk does,
+  including one in a closed project, and its waited times move with the
+  desk's.
+
+## v1.0.15 (13 December 2026)
+
 Sessions:
 
 - After installing Claude Code with its installer, Check again finds it

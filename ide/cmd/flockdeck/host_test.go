@@ -23,13 +23,15 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// freshState points the host's state directory at a new folder.
+// freshState points the host's state directory, and the home folder where
+// Claude Code keeps its conversations, at a new folder.
 func freshState(t *testing.T) {
 	t.Helper()
 	fresh := t.TempDir()
-	for _, v := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
+	for _, v := range []string{"APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "HOME", "USERPROFILE"} {
 		t.Setenv(v, fresh)
 	}
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(fresh, ".claude"))
 }
 
 // testHost is a host serving in this process until the test ends.
@@ -85,6 +87,48 @@ type testClient struct {
 	id       uint64
 	waiting  map[uint64]chan proto.Response
 	received atomic.Int64
+	// streams keeps what each stream sent, for a test that reads streams;
+	// nil, they are only counted.
+	streams map[uint32]*keptStream
+}
+
+// keptStream is what a stream sent, and whether it has ended.
+type keptStream struct {
+	data  []byte
+	ended chan struct{}
+}
+
+// keepStreams makes c keep what every stream sends from now on.
+func (c *testClient) keepStreams() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.streams = map[uint32]*keptStream{}
+}
+
+// kept is stream id's own, made on first use.
+func (c *testClient) kept(id uint32) *keptStream {
+	k := c.streams[id]
+	if k == nil {
+		k = &keptStream{ended: make(chan struct{})}
+		c.streams[id] = k
+	}
+	return k
+}
+
+// stream waits for stream id to end and returns what it sent.
+func (c *testClient) stream(t *testing.T, id uint32) []byte {
+	t.Helper()
+	c.mu.Lock()
+	k := c.kept(id)
+	c.mu.Unlock()
+	select {
+	case <-k.ended:
+	case <-time.After(time.Minute):
+		t.Fatalf("stream %d did not end", id)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return k.data
 }
 
 func (h *testHost) dial(t *testing.T) *testClient {
@@ -124,8 +168,25 @@ func (c *testClient) read() {
 		}
 		switch f.Type {
 		case proto.FrameData:
+			c.mu.Lock()
+			if c.streams != nil {
+				k := c.kept(f.Stream)
+				k.data = append(k.data, f.Payload...)
+			}
+			c.mu.Unlock()
 			w, _ := proto.Window(f.Stream, uint32(len(f.Payload))).Encode()
 			_ = c.ws.Write(c.ctx, websocket.MessageBinary, w)
+		case proto.FrameClose, proto.FrameReset:
+			c.mu.Lock()
+			if c.streams != nil {
+				k := c.kept(f.Stream)
+				select {
+				case <-k.ended:
+				default:
+					close(k.ended)
+				}
+			}
+			c.mu.Unlock()
 		case proto.FrameControl:
 			var r proto.Response
 			if json.Unmarshal(f.Payload, &r) != nil || r.ID == 0 {

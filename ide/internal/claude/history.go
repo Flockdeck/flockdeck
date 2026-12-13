@@ -54,13 +54,34 @@ func slug(cwd string) (string, bool) {
 	return string(b), false
 }
 
-// conversationDirs are the folders that hold cwd's conversations.
+// conversationDirs are the folders that hold cwd's conversations. Claude Code
+// names the folder after the directory it runs in with links resolved, so a
+// folder reached through a symbolic link (on macOS, anything under /var or
+// /tmp) has its conversations under the resolved path's name, and any kept
+// under the link's own name are found too.
 func conversationDirs(cwd string) []string {
 	root := projectsDir()
-	name, cut := slug(cwd)
 	if root == "" {
 		return nil
 	}
+	cwds := []string{cwd}
+	if real, err := filepath.EvalSymlinks(cwd); err == nil && real != cwd {
+		cwds = []string{real, cwd}
+	}
+	var out []string
+	for _, dir := range cwds {
+		for _, d := range namedDirs(root, dir) {
+			if !slices.Contains(out, d) {
+				out = append(out, d)
+			}
+		}
+	}
+	return out
+}
+
+// namedDirs are the folders under root named for the directory cwd.
+func namedDirs(root, cwd string) []string {
+	name, cut := slug(cwd)
 	if !cut {
 		return []string{filepath.Join(root, name)}
 	}

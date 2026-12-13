@@ -4,10 +4,9 @@ import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { checkoutName } from "../sessions/model.ts";
 import { useTrees } from "./actions.ts";
 import { NewWorktree } from "./NewWorktree.tsx";
-import { StaleBehind, behindText, landFirstText, orderOf, orderText, overlapText, shared, sharedFilesText, sharedText, sharedTitle, stateText } from "./model.ts";
+import { StaleBehind, behindText, landFirstText, orderOf, orderText, overlapText, shared, sharedFilesText, sharedText, sharedTitle, stateText, treeName } from "./model.ts";
 import { visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
@@ -88,7 +87,7 @@ export function Trees() {
             const sharedFiles = sharedFilesText(overlaps, w.path);
             return (
               <tr key={w.path} onContextMenu={(e) => menu.open(e, rowItems(w))}>
-                <td title={visible(w.path)}>{checkoutName({ checkout: w.path })}</td>
+                <td title={visible(w.path)}>{treeName(w)}</td>
                 <td>{visible(w.branch)}</td>
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>
                 <td>

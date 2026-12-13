@@ -22,6 +22,7 @@ import { Controls } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { Cards } from "../src/phone/cards/Cards.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
+import { reason, roster } from "../src/phone/sessions/groups.ts";
 import type { Device } from "../../proto/ts/proto.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
@@ -99,6 +100,36 @@ test("on the phone, a session with no process offers Resume and nothing to type 
   assert.match(html, /This session is not running/);
   assert.match(html, />Resume</);
   assert.doesNotMatch(html, /Type to Claude|Attach photo/);
+  app.dispose();
+});
+
+test("a session the host is starting again says so on the desk and the phone, with no Resume to press, and is listed as working", async () => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(project.id, "Kept", { state: "unknown", termId: undefined, resuming: true });
+  const stopped = host.addSession(project.id, "Stopped", { state: "exited", termId: "t2", resuming: true });
+  (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
+  const app = deskController(createClient(host.connect), memoryStorage());
+  await settle();
+  for (const html of [
+    render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id }))),
+    render(h(App.Provider, { value: app }, h(PhoneTerminal, { session: { ...s, termId: undefined } }))),
+  ]) {
+    assert.match(html, /Flockdeck is starting this session again\. It resumes its conversation\./);
+    assert.doesNotMatch(html, />Resume<|not running/);
+    // What cannot be done until it runs says why.
+    if (/Interrupt/.test(html)) assert.match(html, /title="The session is starting again"/);
+  }
+  assert.match(render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id }))), /starting again/);
+  // One whose Claude Code ended unexpectedly, while the host waits to start it again.
+  for (const html of [render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: stopped.id }))), render(h(App.Provider, { value: app }, h(PhoneTerminal, { session: stopped })))]) {
+    assert.doesNotMatch(html, /Claude exited|>Resume</);
+  }
+  assert.deepEqual(
+    roster([s]).map((g) => g.title),
+    ["Working"],
+  );
+  assert.equal(reason(s, "orchard"), "starting again");
   app.dispose();
 });
 

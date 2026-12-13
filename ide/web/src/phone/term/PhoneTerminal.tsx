@@ -6,6 +6,7 @@ import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
 import { end, pin, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
+import { resumingText } from "../../sessions/model.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import { SizedElsewhere } from "../../term/SizedElsewhere.tsx";
@@ -70,7 +71,7 @@ export function PhoneTerminal(p: { session: Session; notice?: ComponentChildren 
     <div class="phone-term">
       {error && <Placeholder>{error}</Placeholder>}
       {asking && timedOut && <p class="phone-term-expired">The card timed out after 10 minutes. Claude is still asking here.</p>}
-      {p.session.state === "exited" && id && !app.watchOnly && (
+      {p.session.state === "exited" && id && !p.session.resuming && !app.watchOnly && (
         <div class="phone-term-ended">
           <span>Claude exited. The conversation is saved.</span>
           <Button onClick={() => restart(app, p.session)}>Resume</Button>
@@ -85,11 +86,12 @@ export function PhoneTerminal(p: { session: Session; notice?: ComponentChildren 
           {elsewhere && <SizedElsewhere held={held} canType={!app.readOnly} />}
         </>
       ) : (
-        // A session kept across a host restart has no process until resumed,
-        // and nothing to type into.
+        // A session kept across a host restart has no process until the host
+        // starts it again, or, when it does not, until resumed, and nothing to
+        // type into.
         <div class="phone-term-ended">
-          <span>This session is not running. The conversation is saved.</span>
-          {!app.watchOnly && <Button onClick={() => restart(app, p.session)}>Resume</Button>}
+          <span>{p.session.resuming ? resumingText : "This session is not running. The conversation is saved."}</span>
+          {!app.watchOnly && !p.session.resuming && <Button onClick={() => restart(app, p.session)}>Resume</Button>}
         </div>
       )}
       {p.notice}

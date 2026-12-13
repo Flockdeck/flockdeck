@@ -2,8 +2,9 @@
 // with an amber slot when one waits for the user, a cyan slot while one works,
 // and a hollow grey slot when nothing runs. The three files (public/icon*.svg)
 // differ only in the slot. Added to the home screen, the app's icon also
-// carries the number of sessions waiting.
+// carries the number of sessions waiting, and the page's title starts with it.
 import type { Session } from "../../../proto/ts/proto.ts";
+import { waitingCount } from "../sessions/model.ts";
 
 export type Mark = "waiting" | "working" | "idle";
 
@@ -33,11 +34,28 @@ export function followBadge(sessions: SessionStore, badger: Badger | undefined =
   if (!badger?.setAppBadge) return () => {};
   let shown = -1;
   const update = () => {
-    const n = sessions.get().sessions?.filter((s) => s.state === "waiting").length ?? 0;
+    const n = waitingCount(sessions.get().sessions);
     if (n === shown) return;
     shown = n;
     // A browser that refuses, as one does for a page not installed, changes nothing.
     void (n > 0 ? badger.setAppBadge!(n) : (badger.clearAppBadge?.() ?? badger.setAppBadge!(0))).catch(() => {});
+  };
+  update();
+  return sessions.subscribe(update);
+}
+
+/** The page's title: how many sessions wait, before the app's name, so a browser tab or window list shows it. */
+export const titleFor = (sessions: readonly Pick<Session, "state">[] | undefined): string => {
+  const n = waitingCount(sessions);
+  return n > 0 ? `(${n}) Flockdeck` : "Flockdeck";
+};
+
+/** Keeps the page's title at the number of sessions waiting; returns the unsubscribe. */
+export function followTitle(sessions: SessionStore, doc: { title: string } | undefined = globalThis.document): () => void {
+  if (!doc) return () => {};
+  const update = () => {
+    const title = titleFor(sessions.get().sessions);
+    if (doc.title !== title) doc.title = title;
   };
   update();
   return sessions.subscribe(update);

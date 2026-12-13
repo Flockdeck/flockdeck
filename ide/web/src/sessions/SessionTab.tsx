@@ -7,8 +7,8 @@ import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
-import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd } from "./actions.ts";
-import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, stateLine } from "./model.ts";
+import { attachToSession, end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
+import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, resumingText, stateLine } from "./model.ts";
 import { EditedFiles } from "./EditedFiles.tsx";
 import { QueueForm, QueuedLine } from "./Queue.tsx";
 import { plural, visible } from "../app/text.ts";
@@ -73,7 +73,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <OwnerButton small variant="link" hint="Typed into the session once Claude waits at its prompt" onClick={() => setQueueing(!queueing)}>
             Queue prompt
           </OwnerButton>
-          <OwnerButton small variant="link" hint="Sends Esc to Claude, which stops its turn" disabledReason={whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
+          <OwnerButton small variant="link" hint="Sends Esc to Claude, which stops its turn" disabledReason={whyNoInterrupt(s)} onClick={() => void sendEscape(app, s)}>
             Interrupt
           </OwnerButton>
           <OwnerButton
@@ -102,16 +102,19 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       {s.termId ? (
         <TerminalView key={s.termId} id={s.termId} kind="claude" name={visible(s.name)} />
       ) : (
-        // A session kept across a host restart has no process until restarted.
+        // A session kept across a host restart has no process until the host
+        // starts it again, or, when it does not, until resumed.
         <div class="centre">
-          <span class="muted">This session is not running. The conversation is saved.</span>
-          <OwnerButton variant="primary" onClick={() => restart(app, s)}>
-            Resume
-          </OwnerButton>
+          <span class="muted">{s.resuming ? resumingText : "This session is not running. The conversation is saved."}</span>
+          {!s.resuming && (
+            <OwnerButton variant="primary" onClick={() => restart(app, s)}>
+              Resume
+            </OwnerButton>
+          )}
         </div>
       )}
-      {/* With no terminal, the place of the terminal already offers Resume. */}
-      {s.state === "exited" && s.termId && (
+      {/* With no terminal, the place of the terminal already offers Resume. One the host starts again needs nothing. */}
+      {s.state === "exited" && s.termId && !s.resuming && (
         <Banner tone="error" title="Claude exited">
           <span>The conversation is saved. The running turn is lost.</span>
           <OwnerButton small onClick={() => restart(app, s)}>
@@ -200,13 +203,24 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
           <tbody>
             {earlier.map((c) => (
               <tr key={c.conversationId}>
-                <td>{c.title}</td>
+                <td>{visible(c.title)}</td>
                 <td>{projects.find((p) => p.id === s.projectId)?.name}</td>
                 <td>{day(new Date(c.updatedAt))}</td>
                 <td>
-                  <OwnerButton small onClick={() => void resume(app, s.projectId, c.conversationId)}>
+                  <div class="actions">
+                  <OwnerButton small variant="link" label={`Read ${visible(c.title)}`} onClick={() => readConversation(app, s.projectId, c)}>
+                    Read
+                  </OwnerButton>
+                  <OwnerButton small label={`Resume ${visible(c.title)}`} onClick={() => void resume(app, s.projectId, c.conversationId)}>
                     Resume
                   </OwnerButton>
+                  <OwnerButton small variant="link" label={`Fork ${visible(c.title)}`} onClick={() => void resume(app, s.projectId, c.conversationId, true)}>
+                    Fork
+                  </OwnerButton>
+                  <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, s.projectId, c.conversationId)}>
+                    Export
+                  </OwnerButton>
+                  </div>
                 </td>
               </tr>
             ))}

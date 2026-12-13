@@ -513,6 +513,32 @@ type TranscriptResult struct {
 	Name   string `json:"name"`
 }
 
+// TurnsParams asks for a page of a conversation's messages, from After, the
+// place an earlier page gave as Next. Zero is the start.
+type TurnsParams struct {
+	ProjectID      string `json:"projectId"`
+	ConversationID string `json:"conversationId"`
+	After          int64  `json:"after,omitempty"`
+}
+
+// Turn is one message of a conversation: who said it, its text, and the
+// tools Claude used in it.
+type Turn struct {
+	Claude bool     `json:"claude,omitempty"`
+	Text   string   `json:"text"`
+	Tools  []string `json:"tools,omitempty"`
+}
+
+// TurnsPage answers sessions.turns: the conversation's title and when it was
+// last written, and a page of its messages in order. Next is where the next
+// page starts; it is left out after the last page.
+type TurnsPage struct {
+	Title     string `json:"title"`
+	UpdatedAt string `json:"updatedAt"`
+	Turns     []Turn `json:"turns"`
+	Next      int64  `json:"next,omitempty"`
+}
+
 // EarlierList answers sessions.listEarlier.
 type EarlierList struct {
 	Conversations []EarlierConversation `json:"conversations"`
@@ -1644,6 +1670,9 @@ type ReviewFile struct {
 
 // MaxReviewFiles is the most files a review diff lists.
 const MaxReviewFiles = 1000
+
+// MaxSetRepos is the most repositories a worktree set is made in.
+const MaxSetRepos = 8
 
 // MaxConflictRegions is the most regions a merge preview gives.
 const MaxConflictRegions = 50

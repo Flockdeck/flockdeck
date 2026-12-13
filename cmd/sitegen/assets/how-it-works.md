@@ -21,8 +21,10 @@ Sessions working at the same time never edit the same files.
 
 **Sessions** lists every session with its state: working, waiting or
 finished. **Next waiting**, at the top, shows how many sessions wait for you
-and opens the next of them. **Needs you** lists only the
-sessions waiting for an answer, each with what it is waiting for.
+and opens the next of them. With many sessions, group them by project or by
+state, and filter them by state or by name. **Needs you** lists only the
+sessions waiting for an answer, each with its project and what it is waiting
+for.
 
 ## Answer a prompt from the desktop or your phone
 

@@ -255,7 +255,7 @@ func TestRemoteIsDescribedAsAnAddOnNotATunnel(t *testing.T) {
 	_, pages := generate(t)
 	banned := []string{"from anywhere", "remote access", "no ports", "no port ", "vpn", "tunnel", "terminal traffic", "reaches only flockdeck", "no remote control", "no shell access",
 		"remote desktop", "remote support", "remote assistance", "remote-assistance", "bypass"}
-	for _, name := range []string{"index.html", "how-it-works.html", "trust.html", "privacy.html", "refunds.html", "terms.html"} {
+	for _, name := range []string{"index.html", "how-it-works.html", "trust.html", "security.html", "privacy.html", "refunds.html", "terms.html"} {
 		l := strings.ToLower(strings.Join(strings.Fields(pages[name]), " "))
 		if name == "terms.html" {
 			// The one negating sentence.
@@ -348,6 +348,31 @@ func TestHowItWorksWalksTheWorkflowAndEveryPageLinksIt(t *testing.T) {
 		}
 		if n := strings.Count(html, `href="how-it-works.html"`); n < 2 {
 			t.Errorf("%s links How it works %d times, want the header and the footer", name, n)
+		}
+	}
+}
+
+// The security page covers each part of how Flockdeck keeps work safe, and
+// every page links it from its footer, where teams weighing Flockdeck look.
+func TestSecurityPageCoversEachPartAndEveryPageLinksIt(t *testing.T) {
+	_, pages := generate(t)
+	page := strings.Join(strings.Fields(pages["security.html"]), " ")
+	for _, section := range []string{
+		"Sessions run on your computer",
+		"Pairing a phone or browser",
+		"Keys that stay in the browser",
+		"Owner and Watch",
+		"What the relay carries",
+		"Signed updates",
+		"Source available",
+	} {
+		if !strings.Contains(page, ">"+section+"</h2>") {
+			t.Errorf("security.html has no section %q", section)
+		}
+	}
+	for name, html := range pages {
+		if strings.HasSuffix(name, ".html") && !strings.Contains(html, `href="security.html"`) {
+			t.Errorf("%s does not link the security page", name)
 		}
 	}
 }

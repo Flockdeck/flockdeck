@@ -7,6 +7,8 @@ export type Tab =
   | { kind: "session"; sessionId: string }
   | { kind: "sessionInfo"; sessionId: string }
   | { kind: "branchSummary"; sessionId: string }
+  /** An earlier conversation, read only; title names the tab until it loads. */
+  | { kind: "conversation"; projectId: string; conversationId: string; title?: string }
   | { kind: "newSession"; checkout?: string }
   | { kind: "projects" }
   | { kind: "signin" }
@@ -109,6 +111,8 @@ export function tabId(t: Tab): string {
       return `${t.kind}:${t.sessionId}`;
     case "pane":
       return `${t.kind}:${t.pane}`;
+    case "conversation":
+      return `${t.kind}:${t.projectId}:${t.conversationId}`;
     case "external":
       return `${t.kind}:${t.path}`;
     default:
@@ -148,7 +152,7 @@ export function focusTab(l: Layout, group: number, index: number): Layout {
 
 // Sessions keep to one side and files to the other, when there is room.
 const side = (t: Tab): "session" | "file" =>
-  t.kind === "session" || t.kind === "sessionInfo" || t.kind === "branchSummary" || t.kind === "newSession" || t.kind === "signin" ? "session" : "file";
+  t.kind === "session" || t.kind === "sessionInfo" || t.kind === "branchSummary" || t.kind === "conversation" || t.kind === "newSession" || t.kind === "signin" ? "session" : "file";
 
 /** Opens a tab, or focuses it where it already is. */
 export function openTab(l: Layout, tab: Tab, allowed = maxGroups): Layout {

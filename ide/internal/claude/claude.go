@@ -160,6 +160,11 @@ type session struct {
 	// said is whether something was said in the session's conversation, so
 	// that Claude has stored it and a launch that finds it gone says so.
 	said bool
+	// launchNotice is the notice its next launch starts with.
+	launchNotice string
+	// revived is when the host last started it again after its Claude Code
+	// ended unexpectedly, oldest first, within reviveWindow.
+	revived []time.Time
 }
 
 // saved is a session as sessions.json keeps it. Live says it had a process
@@ -195,9 +200,14 @@ type Manager struct {
 	// searchRead and exportRead are how many bytes of transcripts one search
 	// and one export read at most.
 	searchRead, exportRead int64
-	going                  time.Duration
-	again                  time.Duration // how long StartAgain waits for one session to start
-	clock                  func() time.Time
+	// pageTurns and pageRead are how many messages one page of a
+	// conversation holds at most, and how many bytes reading it reads.
+	pageTurns   int
+	pageRead    int64
+	going       time.Duration
+	again       time.Duration // how long StartAgain waits for one session to start
+	reviveAfter time.Duration // how long after an unexpected end a session is started again
+	clock       func() time.Time
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -210,7 +220,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, going: goingFor, again: startAgainWait, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -270,6 +280,7 @@ var validID = id.Valid
 func (s *session) view() proto.Session {
 	x := s.Session
 	x.FilesTouched = slices.Clone(x.FilesTouched)
+	x.Resuming = s.resume && !s.projectGone
 	return x
 }
 
@@ -488,6 +499,7 @@ func (m *Manager) watch(s *session, t Terminal) {
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
 	s.agents, s.shells = nil, 0
 	s.exitedAt = m.clock()
+	m.revive(s, t, code)
 	m.tell(s)
 	m.changed(s)
 	m.save()
@@ -539,6 +551,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 	srv.Handle("sessions.search", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionSearchParams) (proto.SessionSearchResult, error) {
 		return m.Search(ctx, p.ProjectID, p.Query)
+	}))
+	srv.Handle("sessions.turns", api.Func(func(_ context.Context, _ *api.Conn, p proto.TurnsParams) (proto.TurnsPage, error) {
+		return m.Turns(p.ProjectID, p.ConversationID, p.After)
 	}))
 	srv.Handle("sessions.transcript", api.Func(func(ctx context.Context, c *api.Conn, p proto.TranscriptParams) (proto.TranscriptResult, error) {
 		name, text, err := m.Transcript(p.ProjectID, p.ConversationID)

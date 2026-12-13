@@ -7,6 +7,7 @@ import { isScratch } from "../scratch/model.ts";
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 
 export function dot(s: Session): Dot {
+  if (s.resuming) return "working";
   if (s.state === "exited") return "failed";
   if (s.state === "starting") return "working";
   return s.state;
@@ -16,8 +17,12 @@ const time = (iso: string) => clock(new Date(iso));
 
 const kinds: Record<WaitKind, string> = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper", startup: "a startup prompt in its pane" };
 
+/** What a session about to be started again by the host says in place of its terminal. */
+export const resumingText = "Flockdeck is starting this session again. It resumes its conversation.";
+
 /** The state in words. The dot is never the only way it is told. */
 export function stateLine(s: Session): string {
+  if (s.resuming) return "starting again";
   switch (s.state) {
     case "waiting": {
       const what = s.waitingFor === "permission" && s.tool ? s.tool : s.waitingFor ? kinds[s.waitingFor] : "";
@@ -86,6 +91,14 @@ export const pinnedFirst = <T extends Pick<Session, "pinned">>(list: readonly T[
 export const waiting = (sessions: Session[]) =>
   sessions.filter((s) => s.state === "waiting").sort((a, b) => a.stateSince.localeCompare(b.stateSince));
 
+/**
+ * How many sessions wait for you: the one count the Sessions button, Next
+ * waiting, the page's title and the app's badge all show. A session of a
+ * closed project counts, since opening it offers to reopen its folder.
+ */
+export const waitingCount = (sessions: readonly Pick<Session, "state">[] | undefined): number =>
+  sessions?.filter((s) => s.state === "waiting").length ?? 0;
+
 /** What a notice says of a waiting session. */
 export const waitingText = (s: Session) =>
   `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
@@ -107,15 +120,48 @@ export function sessionGroups<P extends { id: string }>(sessions: readonly Sessi
   return projects.map((p) => ({ p, list: pinnedFirst(sessions.filter((s) => s.projectId === p.id)) })).filter((g) => g.list.length > 0);
 }
 
+/** How the Sessions list groups its sessions: by project, or by state. */
+export type Grouping = "project" | "state";
+
+/** The state groups, in the order the list shows them: what needs you first. */
+export const stateGroupNames = { waiting: "Waiting", working: "Working", idle: "Idle", finished: "Finished" } as const;
+export type StateGroup = keyof typeof stateGroupNames;
+
+/** The state group a session is in: an idle or unknown one is Idle. */
+export const stateGroupOf = (s: Pick<Session, "state"> & Partial<Pick<Session, "resuming">>): StateGroup => filterOf(s) ?? "idle";
+
+/**
+ * The sessions of the open projects by state, the groups that have any.
+ * Waiting sessions are the one that has waited longest first, pinned or not,
+ * as Needs you and Next waiting go through them; the other groups have their
+ * pinned sessions first.
+ */
+export function stateGroups(sessions: readonly Session[], projects: readonly { id: string }[]): { state: StateGroup; list: Session[] }[] {
+  const open = sessions.filter((s) => projects.some((p) => p.id === s.projectId));
+  return (Object.keys(stateGroupNames) as StateGroup[])
+    .map((state) => {
+      const list = open.filter((s) => stateGroupOf(s) === state);
+      return { state, list: state === "waiting" ? waiting(list) : pinnedFirst(list) };
+    })
+    .filter((g) => g.list.length > 0);
+}
+
+/** The sessions of the open projects in the Sessions list's order, as grouped. */
+export const listOrder = (sessions: readonly Session[], projects: readonly { id: string }[], grouping: Grouping): Session[] =>
+  (grouping === "state" ? stateGroups(sessions, projects) : sessionGroups(sessions, projects)).flatMap((g) => withHelpers(g.list).map((r) => r.s));
+
 /** The next or previous session of the open projects, as the Sessions list orders them. */
-export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1) =>
-  stepThrough(sessionGroups(sessions, projects).flatMap((g) => withHelpers(g.list).map((r) => r.s)), current, step);
+export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1, grouping: Grouping = "project") =>
+  stepThrough(listOrder(sessions, projects, grouping), current, step);
 
 /** The prompt queued once text is asked for: after what was queued already, which is kept. */
 export const askText = (queued: string | undefined, text: string) => (queued ? `${queued}\n\n${text.trim()}` : text.trim());
 
 /** A queued prompt waits for Claude's prompt, so it helps while Claude is not at it: starting, working or asking. */
 export const queueHelps = (s: Pick<Session, "state">) => s.state !== "idle" && s.state !== "finished";
+
+/** How often waited times move, on the desk's rows, Needs you and the phone's list alike. */
+export const waitedEvery = 10_000;
 
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
@@ -248,16 +294,20 @@ export function mayMoveGit(old: Session | undefined, now: Session, projectId: st
 /** The states the Sessions list can show alone. */
 export type StateFilter = "all" | "waiting" | "working" | "finished";
 
-/** Which of the list's state filters a session is under: an idle or unknown one is under All only. */
-export function filterOf(s: Pick<Session, "state">): Exclude<StateFilter, "all"> | undefined {
+/**
+ * Which of the list's state filters a session is under: an idle or unknown
+ * one is under All only. One starting again is working, as its dot and the
+ * phone's list say, though its last process has exited.
+ */
+export function filterOf(s: Pick<Session, "state"> & Partial<Pick<Session, "resuming">>): Exclude<StateFilter, "all"> | undefined {
   if (s.state === "waiting") return "waiting";
-  if (s.state === "working" || s.state === "starting") return "working";
+  if (s.state === "working" || s.state === "starting" || s.resuming) return "working";
   if (s.state === "finished" || s.state === "exited") return "finished";
   return undefined;
 }
 
 /** How many sessions each state filter shows. */
-export function stateCounts(sessions: readonly Pick<Session, "state">[]): Record<StateFilter, number> {
+export function stateCounts(sessions: readonly (Pick<Session, "state"> & Partial<Pick<Session, "resuming">>)[]): Record<StateFilter, number> {
   const n = { all: sessions.length, waiting: 0, working: 0, finished: 0 };
   for (const s of sessions) {
     const f = filterOf(s);
@@ -266,9 +316,9 @@ export function stateCounts(sessions: readonly Pick<Session, "state">[]): Record
   return n;
 }
 
-/** Whether every word of query is in the session's name, folder or state line, case aside. */
-export function sessionMatches(s: Session, query: string): boolean {
-  const text = `${s.name} ${checkoutName(s)} ${stateLine(s)}`.toLowerCase();
+/** Whether every word of query is in the session's name, folder, state line or project's name, case aside. */
+export function sessionMatches(s: Session, query: string, project = ""): boolean {
+  const text = `${s.name} ${checkoutName(s)} ${stateLine(s)} ${project}`.toLowerCase();
   return query
     .toLowerCase()
     .split(/\s+/)

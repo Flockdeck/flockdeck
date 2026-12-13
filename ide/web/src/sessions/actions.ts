@@ -22,13 +22,19 @@ export function restart(app: Controller, s: Session): void {
     dialog: {
       kind: "confirm",
       title: `Restart "${s.name}"?`,
-      text: "Claude is working. The current turn will be lost. The conversation resumes.",
+      text: restartText(s),
       action: "Restart",
       busy: "Restarting...",
       run,
     },
   });
 }
+
+/** What restarting a session that is busy loses. */
+export const restartText = (s: Pick<Session, "state">) =>
+  s.state === "waiting"
+    ? "Claude is waiting for your answer. The question goes unanswered and the current turn will be lost. The conversation resumes."
+    : "Claude is working. The current turn will be lost. The conversation resumes.";
 
 /** Why the session cannot be ended, or undefined. */
 export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "Claude has exited" : undefined);
@@ -137,14 +143,19 @@ export function exportTranscript(app: Controller, projectId: string, conversatio
   });
 }
 
-/** Opens an earlier conversation, or with fork a new session on a copy of it. */
-export async function resume(app: Controller, projectId: string, conversationId: string, fork = false): Promise<void> {
+/** Opens an earlier conversation in a tab to read, without resuming it. */
+export function readConversation(app: Pick<Controller, "open">, projectId: string, c: { conversationId: string; title: string }): void {
+  app.open({ kind: "conversation", projectId, conversationId: c.conversationId, title: c.title });
+}
+
+/** Opens an earlier conversation, or with fork a new session on a copy of it, then opens the session with open. */
+export async function resume(app: Controller, projectId: string, conversationId: string, fork = false, open = (id: string) => app.openSession(id)): Promise<void> {
   await app.attempt(() =>
     startOrAsk(app, async (startAnyway) => {
       const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, startAnyway, ...termSize });
       app.keepSession(s);
       await app.loadSessions();
-      app.openSession(s.id);
+      open(s.id);
     }),
   );
 }
@@ -161,7 +172,11 @@ export async function upload(app: Controller, projectId: string, file: File, ses
 
 /** Why an image cannot be attached to the session now, or undefined. */
 export const whyNoAttach = (s: Session): string | undefined =>
-  whyNoEnd(s) ?? (!s.termId ? "The session is not running" : undefined);
+  whyNoEnd(s) ?? (!s.termId ? (s.resuming ? "The session is starting again" : "The session is not running") : undefined);
+
+/** Why Interrupt would do nothing now, or undefined: Esc stops a turn or answers a prompt, and an idle Claude has neither. */
+export const whyNoInterrupt = (s: Session): string | undefined =>
+  whyNoAttach(s) ?? (s.state === "idle" || s.state === "finished" ? "Claude is not working" : undefined);
 
 /** The path is pasted into the terminal's input, not sent. */
 export async function attachToSession(app: Controller, s: Session, file: File): Promise<void> {
@@ -236,7 +251,7 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
         : []),
     // Opens the form in the session's header, which a queued prompt is typed in.
     { label: "Queue prompt...", run: () => (app.openSession(s.id), app.store.set({ queueing: s.id })), disabled, owner: true },
-    { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
+    { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoInterrupt(s), owner: true },
     { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
     { label: "Export transcript", run: () => void exportTranscript(app, s.projectId, s.conversationId), disabled, owner: true },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },

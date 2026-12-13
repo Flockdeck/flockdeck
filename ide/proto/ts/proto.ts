@@ -27,6 +27,7 @@ export const MaxIgnoredWalk = 20000;
 export const MaxIgnoredPaths = 5;
 export const MaxConflictRegions = 50;
 export const MaxReviewFiles = 1000;
+export const MaxSetRepos = 8;
 export const TermReplaySize = 524288;
 export const DigestFrom = 1024;
 
@@ -1731,6 +1732,7 @@ export interface Session {
   queued?: string;
   worktrees?: string[];
   notice?: string;
+  resuming?: boolean;
 }
 
 export interface SessionExited {
@@ -2141,6 +2143,25 @@ export interface TreeResult {
   truncated: boolean;
 }
 
+export interface Turn {
+  claude?: boolean;
+  text: string;
+  tools?: string[];
+}
+
+export interface TurnsPage {
+  title: string;
+  updatedAt: string;
+  turns: Turn[];
+  next?: number;
+}
+
+export interface TurnsParams {
+  projectId: string;
+  conversationId: string;
+  after?: number;
+}
+
 export interface UndoHunkParams extends CheckoutParams {
   path: string;
   into: string;
@@ -2315,6 +2336,7 @@ export interface Methods {
   "sessions.listEarlier": { params: ProjectParams; result: EarlierList };
   "sessions.search": { params: SessionSearchParams; result: SessionSearchResult };
   "sessions.transcript": { params: TranscriptParams; result: TranscriptResult };
+  "sessions.turns": { params: TurnsParams; result: TurnsPage };
   "sessions.rename": { params: RenameParams; result: Session };
   "sessions.pin": { params: SessionPinParams; result: Session };
   "sessions.queue": { params: SessionQueueParams; result: Session };
@@ -2584,6 +2606,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "sessions.listEarlier": "owner",
   "sessions.search": "owner",
   "sessions.transcript": "owner",
+  "sessions.turns": "owner",
   "sessions.rename": "owner",
   "sessions.pin": "owner",
   "sessions.queue": "owner",

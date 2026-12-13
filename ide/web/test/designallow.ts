@@ -59,6 +59,7 @@ export const allowedDesign: string[] = [
   "settings/settings.css min-width 110px",
   "settings/settings.css min-width 220px",
   "settings/settings.css width 180px",
+  "sessions/conversation.css contain-intrinsic-size 64px",
   "styles/controls.css background 20px",
   "styles/controls.css background 6.5px",
   "styles/controls.css background 6px",

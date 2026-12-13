@@ -297,7 +297,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 		Dir:  s.Checkout,
 		Argv: append([]string{exe}, m.args(l)...),
 		Env:  env,
-		Cols: cols, Rows: rows, Title: s.Name,
+		Cols: cols, Rows: rows, Title: s.Name, Owned: true,
 	})
 	if err != nil {
 		m.o.Log.Printf("claude: start: %v", err)
@@ -309,7 +309,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
 	s.cards, s.resume, s.exitedAt = cards, false, time.Time{}
-	s.Notice = ""
+	s.Notice, s.launchNotice = s.launchNotice, ""
 	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)
@@ -368,7 +368,9 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 		if dir, err = vcs.NewWorktreeSet(ctx, dir, p.Repos, p.NewBranch); err != nil {
 			return none, err
 		}
-		for _, r := range p.Repos {
+		// In the order of the repositories' paths, as a helper's are listed,
+		// so that every view of the set names the same one first.
+		for _, r := range slices.Sorted(slices.Values(p.Repos)) {
 			members = append(members, vcs.SetMember(dir, r))
 		}
 	case p.NewBranch != "":
