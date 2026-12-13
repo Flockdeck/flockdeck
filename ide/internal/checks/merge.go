@@ -58,13 +58,9 @@ func (r *Runner) Gate(ctx context.Context, projectID, from, into, commit string)
 	return "", passed, nil
 }
 
-// preview is the merge preview of from into into, after the gate; with diffs,
-// the branch's diff and the work not committed yet too.
-func (r *Runner) preview(ctx context.Context, projectID, from, into string, diffs bool) (proto.MergeState, error) {
-	read := vcs.MergeSummary
-	if diffs {
-		read = vcs.MergePreview
-	}
+// preview is the merge preview of from into into as read reads it, after
+// the gate: vcs.MergeSummary, or a preview with its diffs.
+func (r *Runner) preview(ctx context.Context, projectID, from, into string, read func(ctx context.Context, from, into string) (proto.MergeState, error)) (proto.MergeState, error) {
 	s, err := read(ctx, from, into)
 	if err != nil {
 		return s, err
@@ -82,7 +78,7 @@ func (r *Runner) preview(ctx context.Context, projectID, from, into string, diff
 
 // Merge merges, after the gate.
 func (r *Runner) Merge(ctx context.Context, projectID, from, into, commit, intoCommit string, fastForward bool) (proto.MergeResult, error) {
-	s, err := r.preview(ctx, projectID, from, into, false)
+	s, err := r.preview(ctx, projectID, from, into, vcs.MergeSummary)
 	switch {
 	case err != nil:
 		return proto.MergeResult{}, err
@@ -110,7 +106,14 @@ func RegisterMerge(srv *api.Server, r *Runner, resolve func(proto.CheckoutParams
 		if err != nil {
 			return proto.MergeState{}, err
 		}
-		return r.preview(ctx, p.ProjectID, from, into, !p.Summary)
+		read := vcs.MergePreview
+		switch {
+		case p.Summary:
+			read = vcs.MergeSummary
+		case p.IgnoreSpace:
+			read = vcs.MergePreviewIgnoringSpace
+		}
+		return r.preview(ctx, p.ProjectID, from, into, read)
 	}))
 	srv.Handle("vcs.merge", api.Func(func(ctx context.Context, _ *api.Conn, p proto.MergeParams) (proto.MergeResult, error) {
 		from, into, err := dirs(p.CheckoutParams)

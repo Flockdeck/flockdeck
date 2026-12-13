@@ -218,6 +218,10 @@ export function askTarget(sessions: readonly Session[], projectId: string, check
   return running.find((s) => s.parentId) ?? running[0] ?? here.at(-1);
 }
 
+/** What a session is asked to do about a branch that would conflict with into in files. */
+export const resolvePrompt = (into: string, files: readonly string[]): string =>
+  `Merging this branch into ${into} would conflict in ${files.join(", ")}. Rebase this branch onto ${into} here in this worktree, resolve each conflict keeping what both sides meant, run the tests, and commit, so the branch merges cleanly.`;
+
 /** Why changes cannot be asked of s now, if they cannot. */
 export function whyNotAsk(s: { name: string; ended: boolean } | undefined): string | undefined {
   if (!s) return "No session works in this worktree";

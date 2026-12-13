@@ -391,6 +391,49 @@ func TestABranchRemovedWithItsTreeIsAudited(t *testing.T) {
 	}
 }
 
+// A session's work that is not wanted is discarded: its tree goes with
+// work not merged or not committed, and its branch with it, unmerged, and
+// the audit log says where the branch was. A tree a session runs in, or
+// the project folder, stays.
+func TestATreesWorkIsDiscardedWithItsBranch(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "mine.txt", "x\n")
+	commitAll(t, path, "topic work")
+	write(t, path, "draft.txt", "not committed\n")
+	tip := git(t, path, "rev-parse", "HEAD")
+	var audit []string
+	srv := api.New(api.Options{})
+	inUse := true
+	RegisterWorktrees(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, func(string) bool { return inUse }, &Removals{},
+		func(_ context.Context, action, target string) { audit = append(audit, action+": "+target) })
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	discard := proto.WorktreeRemoveParams{ProjectID: "p", Path: path, Discard: true}
+	if e := c.Call("vcs.worktrees.remove", discard, nil); e == nil || !strings.Contains(e.Error(), "a session is running in it") {
+		t.Fatalf("discarded a tree a session runs in: %v", e)
+	}
+	if e := c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: work, Discard: true}, nil); e == nil {
+		t.Fatal("discarded the project folder")
+	}
+	inUse = false
+	if e := c.Call("vcs.worktrees.remove", discard, nil); e != nil {
+		t.Fatal(e)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the folder is still there")
+	}
+	if strings.Contains(git(t, work, "branch", "--list", "topic"), "topic") {
+		t.Fatal("the branch is still there")
+	}
+	if want := "discard branch: topic at " + tip + " in " + work; len(audit) != 1 || audit[0] != want {
+		t.Fatalf("audit %q, want %q", audit, want)
+	}
+}
+
 // removeErr is the error of a RemoveWorktree call.
 func removeErr(_ string, _ proto.BranchDeleted, err error) error { return err }
 

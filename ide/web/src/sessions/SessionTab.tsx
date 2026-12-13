@@ -260,7 +260,13 @@ export function SessionBranch({ sessionId }: { sessionId: string }) {
   return (
     <div class="page">
       <h2 class="page-title">{branchTitle(s)}</h2>
-      <BranchSummaryView projectId={s.projectId} checkout={s.checkout} links={links} level={3} />
+      <BranchSummaryView
+        projectId={s.projectId}
+        checkout={s.checkout}
+        links={links}
+        level={3}
+        showFile={app.watchOnly ? undefined : (path) => go(() => app.showReview(s.checkout, path))()}
+      />
       <EditedFiles session={s} level={3} show={(f) => go(() => showDiff(app, s, f))()} />
     </div>
   );

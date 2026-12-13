@@ -16,7 +16,7 @@ function useReview<T>(checkout: string, skip: boolean, name: string, read: (at: 
   const picked = useAppPick("projectId", "projects");
   const projectId = project ?? picked.projectId;
   const at = { projectId: projectId!, checkout };
-  return useLoad(() => read(at), [projectId, checkout], {
+  return useLoad(() => read(at), [projectId, checkout, name], {
     skip: skip || !projectId,
     share: `${name}\n${projectId}\n${checkout}`,
     paused,
@@ -48,9 +48,11 @@ export function useBranchSummary(checkout: string, opts: Opts = {}) {
 }
 
 /** Merging is the Owner's, so a watcher reads nothing. */
-export function useMerge(checkout: string, opts: Opts = {}) {
+/** With ignoreSpace, changes of whitespace alone are left out of the diffs. */
+export function useMerge(checkout: string, opts: Opts & { ignoreSpace?: boolean } = {}) {
   const app = useApp();
-  return useReview<MergeState>(checkout, app.watchOnly, "vcs.mergePreview", (at) => app.transport.call("vcs.mergePreview", at), opts);
+  const space = opts.ignoreSpace ? { ignoreSpace: true } : {};
+  return useReview<MergeState>(checkout, app.watchOnly, opts.ignoreSpace ? "vcs.mergePreview ignoreSpace" : "vcs.mergePreview", (at) => app.transport.call("vcs.mergePreview", { ...at, ...space }), opts);
 }
 
 /**

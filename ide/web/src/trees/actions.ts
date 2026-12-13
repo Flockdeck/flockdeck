@@ -8,7 +8,7 @@ import { useStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { checkoutName } from "../sessions/model.ts";
-import { ignoredText, treeName } from "./model.ts";
+import { discardText, ignoredText, treeName } from "./model.ts";
 import { confirmWhileRunning, runningIn } from "./running.ts";
 
 /** The project's branch names, for the worktree actions, which are an owner's: none until read. */
@@ -64,6 +64,15 @@ export function treeActions(app: Controller, c: TreeContext) {
   const repoOf = (w: Worktree) => (w.repo ? { repo: w.repo } : {});
   const rebaseBlocked = (w: Worktree) => why ?? (w.dirty ? "Commit or stash its changes first" : undefined);
   const removeBlocked = (w: Worktree) => why ?? (w.kept ? `Kept: ${w.kept}` : undefined);
+  /** Whether w holds work a removal would keep it for, which Discard throws away instead. */
+  const discards = (w: Worktree) => isBranch(w) && (w.kept === "not merged" || w.kept === "uncommitted work");
+
+  /** w as the host lists it now: a merge or a commit since the list was read changes what keeps it. */
+  const fresh = (w: Worktree): Promise<Worktree> =>
+    app.transport.call("vcs.worktrees.list", { projectId, ...repoOf(w) }).then(
+      (l) => l.worktrees.find((x) => x.path === w.path) ?? w,
+      () => w,
+    );
 
   // Its tabs close with it, and unsaved text in them would go too.
   const unsavedIn = (trees: Worktree[]) => {
@@ -102,15 +111,19 @@ export function treeActions(app: Controller, c: TreeContext) {
    * Removes a worktree whose branch was just merged, with the branch, when
    * the merge's confirmation asked to. What keeps it is said instead.
    */
-  const removeAfterMerge = async (w: Worktree) => {
+  const removeAfterMerge = async (listed: Worktree) => {
+    const w = await fresh(listed);
     const kept = removeBlocked(w) ?? unsavedIn([w]);
     if (kept) return c.fail(`${treeName(w)} was not removed. ${kept}`);
     await removeIt(w, w.branch !== "")();
   };
 
-  const remove = async (w: Worktree) => {
-    const unsaved = unsavedIn([w]);
+  const remove = async (listed: Worktree) => {
+    const unsaved = unsavedIn([listed]);
     if (unsaved) return c.fail(unsaved);
+    const w = await fresh(listed);
+    // Its work may have changed since the list was read.
+    if (w.kept) return c.fail(`${treeName(w)} is kept: ${w.kept}.`);
     const ignored = await ignoredIn(w);
     // A merged branch is done with: it goes with its folder unless kept.
     const withBranch = !!w.merged && w.branch !== "";
@@ -129,6 +142,48 @@ export function treeActions(app: Controller, c: TreeContext) {
       },
     });
   };
+
+  /**
+   * Throws away a session's work: ends the sessions running in w, then
+   * deletes its folder and its branch, merged or not, after one confirmation
+   * that says what goes.
+   */
+  const discard = async (listed: Worktree) => {
+    const unsaved = unsavedIn([listed]);
+    if (unsaved) return c.fail(unsaved);
+    const w = await fresh(listed);
+    const ignored = await ignoredIn(w);
+    const running = here(w, app.state.sessions ?? []);
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Discard the work in ${treeName(w)}?`,
+        text: discardText(w, projectBranch(w), running.map((s) => s.name), ignored),
+        action: "Discard work",
+        busy: "Discarding...",
+        danger: true,
+        run: async () => {
+          // Those started since the dialog opened end too.
+          for (const s of here(w, app.state.sessions ?? [])) await app.transport.call("sessions.end", { id: s.id });
+          try {
+            await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, discard: true });
+            app.say(`Discarded ${treeName(w)}${w.branch ? ` and its branch ${visible(w.branch)}` : ""}.`);
+          } finally {
+            await closeRemoved([w]);
+          }
+        },
+      },
+    });
+  };
+
+  /**
+   * How a row offers to take w away: Remove for one done with, or Discard
+   * work for one whose work would keep it, as on every row and merge card.
+   */
+  const removal = (w: Worktree): { label: string; blocked: string | undefined; run: () => void } =>
+    discards(w)
+      ? { label: "Discard work...", blocked: why, run: () => void discard(w) }
+      : { label: "Remove...", blocked: removeBlocked(w), run: () => void remove(w) };
 
   // A session running in the tree has its files moved under it, so that
   // takes a second confirmation.
@@ -208,5 +263,5 @@ export function treeActions(app: Controller, c: TreeContext) {
     });
   };
 
-  return { projectId, list, branches, stale, prune, merged, removeMerged, nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove, removeAfterMerge };
+  return { projectId, list, branches, stale, prune, merged, removeMerged, nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove, removeAfterMerge, discards, discard, removal };
 }

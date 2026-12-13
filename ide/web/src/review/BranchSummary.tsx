@@ -13,8 +13,11 @@ import "./review.css";
 
 export type SummaryLink = { label: string; run: () => void };
 
-/** level is that of its section headings: one below the page's title. */
-export function BranchSummaryView(p: { projectId: string; checkout: string; links: SummaryLink[]; level: 2 | 3 }) {
+/**
+ * level is that of its section headings: one below the page's title. With
+ * showFile, each file's name opens its diff in the review of the branch.
+ */
+export function BranchSummaryView(p: { projectId: string; checkout: string; links: SummaryLink[]; level: 2 | 3; showFile?: ((path: string) => void) | undefined }) {
   const H = p.level === 2 ? "h2" : "h3";
   const { value: s, error } = useBranchSummary(p.checkout, { project: p.projectId });
   const checks = useChecks(p.checkout, { project: p.projectId }).value;
@@ -29,7 +32,15 @@ export function BranchSummaryView(p: { projectId: string; checkout: string; link
       <dl class="facts">
         {s.files.map((f) => (
           <Fragment key={f.path}>
-            <dt>{visible(f.path)}</dt>
+            <dt>
+              {p.showFile ? (
+                <Button small variant="link" label={`Show the diff of ${visible(f.path)}`} onClick={() => p.showFile!(f.path)}>
+                  {visible(f.path)}
+                </Button>
+              ) : (
+                visible(f.path)
+              )}
+            </dt>
             <dd>{fileStatText(f)}</dd>
           </Fragment>
         ))}

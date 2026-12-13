@@ -256,6 +256,12 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
         set={set}
         onBranch={(w) => showBranch(branchOf.id, set, w)}
         review={(checkout, f) => review({ ...branchOf, checkout }, f)}
+        reviewDiff={(checkout, file) =>
+          app.toSessionFolder(branchOf, () => {
+            app.store.set({ focusReview: checkout, focusReviewFile: file });
+            nav.set({ tab: "review", screen: undefined, reviewFile: undefined });
+          })
+        }
         onBack={() => nav.set({ screen: undefined })}
       />
     );

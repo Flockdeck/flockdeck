@@ -171,7 +171,7 @@ function ReviewFileView(p: {
   const hunks = useMemo(() => (f ? hunksOf(f) : []), [f]);
   return (
     <section>
-      <div class="diff-hunk diff-file-head" tabIndex={-1}>
+      <div class="diff-hunk diff-file-head" tabIndex={-1} data-review-file={rf.path}>
         <span class="grow">{rf.from ? `${visible(rf.from)} → ${visible(rf.path)}` : visible(rf.path)}</span>
         <span class="muted diff-file-stat">{fileStatText(rf)}</span>
         {p.viewed?.changed && <span class="review-changed">Changed since viewed</span>}
@@ -255,11 +255,24 @@ function moveInDiff(e: KeyboardEvent) {
   }
 }
 
+/** Where the device keeps whether the review hides changes of whitespace alone. */
+export const ignoreSpaceKey = "flockdeck.review.ignoreSpace";
+
+/** What hiding whitespace leaves out and turns off. */
+export const ignoreSpaceText = "Files changed only in whitespace are not listed. Show whitespace to undo a change or comment on a line.";
+
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
   const { projectId, width } = useAppPick("panes", "projectId", "conn", "width");
-  const { value: merge, error } = useMerge(checkout);
+  // Hiding whitespace is the reader's choice, kept for every review on this device.
+  const [ignoreSpace, setIgnoreSpace] = useState(() => app.storage.getItem(ignoreSpaceKey) === "1");
+  const hideSpace = (on: boolean) => {
+    setIgnoreSpace(on);
+    if (on) app.storage.setItem(ignoreSpaceKey, "1");
+    else app.storage.removeItem(ignoreSpaceKey);
+  };
+  const { value: merge, error } = useMerge(checkout, { ignoreSpace });
   const key = viewedKey(projectId ?? "", checkout);
   const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
   const [said, setSaid] = useState("");
@@ -282,11 +295,15 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const commenting = useCommenting(checkout, lines);
   const rows = useRef<HTMLDivElement>(null);
   // Opened to review: the first change takes the focus, else the diff.
+  // Opened at a file, as from the branch's summary, that file's name does.
   const focusing = useAppPick("focusReview").focusReview === checkout;
   useEffect(() => {
     if (!focusing || !merge || !rows.current) return;
-    app.store.set({ focusReview: undefined });
-    (rows.current.querySelector<HTMLElement>('[tabindex="0"]') ?? rows.current).focus();
+    const file = app.state.focusReviewFile;
+    app.store.set({ focusReview: undefined, focusReviewFile: undefined });
+    const head = file ? [...rows.current.querySelectorAll<HTMLElement>("[data-review-file]")].find((e) => e.dataset.reviewFile === file) : undefined;
+    head?.scrollIntoView?.({ block: "start" });
+    (head ?? rows.current.querySelector<HTMLElement>('[tabindex="0"]') ?? rows.current).focus();
   }, [focusing, !!merge]);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
@@ -304,6 +321,11 @@ export function BranchDiff({ checkout }: { checkout: string }) {
         )}
         <CommentsBar />
         <Announce text={said} />
+        <div class="review-space">
+          <Checkbox label="Hide whitespace changes" checked={ignoreSpace} onChange={hideSpace} />
+          {/* Its hunks are not the branch's own, so none is undone or commented on from them. */}
+          {ignoreSpace && <span class="muted">{ignoreSpaceText}</span>}
+        </div>
         {files.length > 1 && (
           <div class="review-viewed muted">
             {viewedText(viewed, files)}
@@ -333,7 +355,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                   checkout={checkout}
                   topAt={merge.commit}
                   viewed={f ? { on: isViewed(viewed, f), changed: changedSinceViewed(viewed, f), set: (on) => mark(f, on) } : undefined}
-                  undo={app.whyReadOnly ? undefined : (hunk) => askUndoHunk(app, projectId!, checkout, merge, rf.path, hunk)}
+                  undo={app.whyReadOnly || ignoreSpace ? undefined : (hunk) => askUndoHunk(app, projectId!, checkout, merge, rf.path, hunk)}
                 />
               );
             })}

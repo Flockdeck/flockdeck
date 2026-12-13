@@ -1380,6 +1380,11 @@ type WorktreeRemoveParams struct {
 	// DeleteBranch deletes the tree's branch too, once the folder is
 	// removed, and only as merged.
 	DeleteBranch bool `json:"deleteBranch,omitempty"`
+	// Discard removes a tree whose work is not merged or not committed, and
+	// deletes its branch whatever it holds: a session's work thrown away. The
+	// branch's last commit is written to the audit log, so it can be found
+	// again. A tree a session runs in, or kept for any other reason, stays.
+	Discard bool `json:"discard,omitempty"`
 }
 
 // PruneResult is how many records of missing folders were dropped.
@@ -1609,6 +1614,10 @@ const (
 type MergePreviewParams struct {
 	CheckoutParams
 	Summary bool `json:"summary,omitempty"`
+	// IgnoreSpace leaves changes of whitespace alone out of the diffs, and
+	// the files changed only in whitespace out of their lists. Their hunks
+	// are then not the branch's, so a client offers no undo on them.
+	IgnoreSpace bool `json:"ignoreSpace,omitempty"`
 }
 
 // MergeState answers vcs.mergePreview: what merging a checkout's branch into
