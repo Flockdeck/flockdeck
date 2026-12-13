@@ -172,7 +172,7 @@ export async function upload(app: Controller, projectId: string, file: File, ses
 
 /** Why an image cannot be attached to the session now, or undefined. */
 export const whyNoAttach = (s: Session): string | undefined =>
-  whyNoEnd(s) ?? (!s.termId ? "The session is not running" : undefined);
+  whyNoEnd(s) ?? (!s.termId ? (s.resuming ? "The session is starting again" : "The session is not running") : undefined);
 
 /** Why Interrupt would do nothing now, or undefined: Esc stops a turn or answers a prompt, and an idle Claude has neither. */
 export const whyNoInterrupt = (s: Session): string | undefined =>

@@ -10,6 +10,15 @@ Flockdeck/flockdeck.
 
 Sessions:
 
+- A session whose Claude Code ends unexpectedly, as a crash or a killed
+  process does, starts again by itself, resuming its conversation, and its
+  notice says why. One that keeps ending is left stopped after three starts
+  in ten minutes, and says so. Ending Claude Code with /exit leaves the
+  session stopped, as before.
+- While Flockdeck starts sessions again after a restart, each one waiting
+  says "starting again", in place of the terminal on the desk and the phone,
+  and is listed with the working sessions on the phone, in place of offering
+  Resume.
 - The Sessions list can group sessions by state as well as by project:
   Waiting first, the one that has waited longest at the top, then Working,
   Idle and Finished. Each row then names its project, and the choice is

@@ -8,7 +8,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
-import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, stateLine } from "./model.ts";
+import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, resumingText, stateLine } from "./model.ts";
 import { EditedFiles } from "./EditedFiles.tsx";
 import { QueueForm, QueuedLine } from "./Queue.tsx";
 import { plural, visible } from "../app/text.ts";
@@ -102,16 +102,19 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       {s.termId ? (
         <TerminalView key={s.termId} id={s.termId} kind="claude" name={visible(s.name)} />
       ) : (
-        // A session kept across a host restart has no process until restarted.
+        // A session kept across a host restart has no process until the host
+        // starts it again, or, when it does not, until resumed.
         <div class="centre">
-          <span class="muted">This session is not running. The conversation is saved.</span>
-          <OwnerButton variant="primary" onClick={() => restart(app, s)}>
-            Resume
-          </OwnerButton>
+          <span class="muted">{s.resuming ? resumingText : "This session is not running. The conversation is saved."}</span>
+          {!s.resuming && (
+            <OwnerButton variant="primary" onClick={() => restart(app, s)}>
+              Resume
+            </OwnerButton>
+          )}
         </div>
       )}
-      {/* With no terminal, the place of the terminal already offers Resume. */}
-      {s.state === "exited" && s.termId && (
+      {/* With no terminal, the place of the terminal already offers Resume. One the host starts again needs nothing. */}
+      {s.state === "exited" && s.termId && !s.resuming && (
         <Banner tone="error" title="Claude exited">
           <span>The conversation is saved. The running turn is lost.</span>
           <OwnerButton small onClick={() => restart(app, s)}>

@@ -26,7 +26,7 @@ func TestAFolderOfRepositoriesWorksFromOpeningToRemovingASet(t *testing.T) {
 		t.Skip("drives a host through a whole multi-repository flow")
 	}
 	freshState(t)
-	buildOnPath(t, map[string]string{"./testdata/spawnclaude": "claude"})
+	buildOnPath(t, map[string]string{"./testdata/fakeclaude": "claude"})
 	reply := filepath.Join(t.TempDir(), "spawned")
 	t.Setenv("SPAWN_REPLY", reply)
 	t.Setenv("SPAWN_ARGS", `{"task":"log in","worktree":"login","repos":["web","api"]}`)

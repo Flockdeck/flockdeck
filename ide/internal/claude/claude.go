@@ -160,6 +160,9 @@ type session struct {
 	// said is whether something was said in the session's conversation, so
 	// that Claude has stored it and a launch that finds it gone says so.
 	said bool
+	// revived is when the host last started it again after its Claude Code
+	// ended unexpectedly, oldest first, within reviveWindow.
+	revived []time.Time
 }
 
 // saved is a session as sessions.json keeps it. Live says it had a process
@@ -201,6 +204,7 @@ type Manager struct {
 	pageRead  int64
 	going                  time.Duration
 	again                  time.Duration // how long StartAgain waits for one session to start
+	reviveAfter            time.Duration // how long after an unexpected end a session is started again
 	clock                  func() time.Time
 }
 
@@ -214,7 +218,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -274,6 +278,7 @@ var validID = id.Valid
 func (s *session) view() proto.Session {
 	x := s.Session
 	x.FilesTouched = slices.Clone(x.FilesTouched)
+	x.Resuming = s.resume && !s.projectGone
 	return x
 }
 
@@ -492,6 +497,7 @@ func (m *Manager) watch(s *session, t Terminal) {
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
 	s.agents, s.shells = nil, 0
 	s.exitedAt = m.clock()
+	m.revive(s, t, code)
 	m.tell(s)
 	m.changed(s)
 	m.save()

@@ -105,8 +105,13 @@ type Session struct {
 	// set's folder. Each is reviewed and merged on its own.
 	Worktrees []string `json:"worktrees,omitempty"`
 	// Notice says in a sentence why the host did not start the session again
-	// when it started, or why its last launch began a new conversation.
+	// when it started, why its last launch began a new conversation, or that
+	// the host started it again after its Claude Code ended unexpectedly.
 	Notice string `json:"notice,omitempty"`
+	// Resuming says the host is about to start the session again, resuming
+	// its conversation, as it does with each session that was running when
+	// the last host stopped.
+	Resuming bool `json:"resuming,omitempty"`
 }
 
 // Outcome is what became of a pending request.
