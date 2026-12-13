@@ -128,19 +128,20 @@ export const stateGroupNames = { waiting: "Waiting", working: "Working", idle: "
 export type StateGroup = keyof typeof stateGroupNames;
 
 /** The state group a session is in: an idle or unknown one is Idle. */
-export const stateGroupOf = (s: Pick<Session, "state">): StateGroup => filterOf(s) ?? "idle";
+export const stateGroupOf = (s: Pick<Session, "state"> & Partial<Pick<Session, "resuming">>): StateGroup => filterOf(s) ?? "idle";
 
 /**
- * The sessions of the open projects by state, the groups that have any, each
- * with its pinned sessions first. Waiting sessions are the one that has
- * waited longest first, as Needs you and Next waiting go through them.
+ * The sessions of the open projects by state, the groups that have any.
+ * Waiting sessions are the one that has waited longest first, pinned or not,
+ * as Needs you and Next waiting go through them; the other groups have their
+ * pinned sessions first.
  */
 export function stateGroups(sessions: readonly Session[], projects: readonly { id: string }[]): { state: StateGroup; list: Session[] }[] {
   const open = sessions.filter((s) => projects.some((p) => p.id === s.projectId));
   return (Object.keys(stateGroupNames) as StateGroup[])
     .map((state) => {
       const list = open.filter((s) => stateGroupOf(s) === state);
-      return { state, list: pinnedFirst(state === "waiting" ? waiting(list) : list) };
+      return { state, list: state === "waiting" ? waiting(list) : pinnedFirst(list) };
     })
     .filter((g) => g.list.length > 0);
 }
@@ -293,16 +294,20 @@ export function mayMoveGit(old: Session | undefined, now: Session, projectId: st
 /** The states the Sessions list can show alone. */
 export type StateFilter = "all" | "waiting" | "working" | "finished";
 
-/** Which of the list's state filters a session is under: an idle or unknown one is under All only. */
-export function filterOf(s: Pick<Session, "state">): Exclude<StateFilter, "all"> | undefined {
+/**
+ * Which of the list's state filters a session is under: an idle or unknown
+ * one is under All only. One starting again is working, as its dot and the
+ * phone's list say, though its last process has exited.
+ */
+export function filterOf(s: Pick<Session, "state"> & Partial<Pick<Session, "resuming">>): Exclude<StateFilter, "all"> | undefined {
   if (s.state === "waiting") return "waiting";
-  if (s.state === "working" || s.state === "starting") return "working";
+  if (s.state === "working" || s.state === "starting" || s.resuming) return "working";
   if (s.state === "finished" || s.state === "exited") return "finished";
   return undefined;
 }
 
 /** How many sessions each state filter shows. */
-export function stateCounts(sessions: readonly Pick<Session, "state">[]): Record<StateFilter, number> {
+export function stateCounts(sessions: readonly (Pick<Session, "state"> & Partial<Pick<Session, "resuming">>)[]): Record<StateFilter, number> {
   const n = { all: sessions.length, waiting: 0, working: 0, finished: 0 };
   for (const s of sessions) {
     const f = filterOf(s);

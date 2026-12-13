@@ -2,7 +2,7 @@
 // several: New worktree, New session and the phone's Start ask it the same way.
 // A session can also be given the other repositories it works in, for one
 // branch in each: a worktree set.
-import { useState } from "preact/hooks";
+import { useEffect, useId, useState } from "preact/hooks";
 import { MaxSetRepos, type Repo } from "../../../proto/ts/proto.ts";
 import { useAppPick } from "../app/ctx.ts";
 import { Checkbox, Select } from "../controls/index.ts";
@@ -43,6 +43,11 @@ export interface SetChoice {
 /** The others ticked, none at first; the one chosen is never among them. */
 export function useSetChoice(choice: RepoChoice): SetChoice {
   const [ticked, setTicked] = useState<string[]>([]);
+  // A repository chosen as the session's own is no longer one of the others,
+  // and stays unticked if another is chosen after.
+  useEffect(() => {
+    if (ticked.includes(choice.repo)) setTicked((list) => list.filter((r) => r !== choice.repo));
+  }, [choice.repo]);
   const also = (choice.repos ?? []).map((r) => r.path).filter((r) => r !== choice.repo && ticked.includes(r));
   return { also, tick: (repo, on) => setTicked((list) => (on ? [...list, repo] : list.filter((r) => r !== repo))) };
 }
@@ -53,11 +58,12 @@ export const setParam = (choice: RepoChoice, set: SetChoice): { repo?: string; r
 
 /** A box for each other repository, drawn only when there is a choice. */
 export function SetPicks({ choice, set }: { choice: RepoChoice; set: SetChoice }) {
+  const hint = useId();
   if (!choice.repos) return null;
   const others = choice.repos.filter((r) => r.path !== choice.repo);
   const full = set.also.length + 1 >= MaxSetRepos;
   return (
-    <div class="field" role="group" aria-label="Also work in">
+    <div class="field" role="group" aria-label="Also work in" aria-describedby={hint}>
       <span class="field-label">Also work in</span>
       {others.map((r) => {
         const on = set.also.includes(r.path);
@@ -71,7 +77,7 @@ export function SetPicks({ choice, set }: { choice: RepoChoice; set: SetChoice }
           />
         );
       })}
-      <span class="muted hint">Each one ticked gets the same branch in its own worktree, reviewed and merged on its own.</span>
+      <span class="muted hint" id={hint}>Each one ticked gets the same branch in its own worktree, reviewed and merged on its own.</span>
     </div>
   );
 }
