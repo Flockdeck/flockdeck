@@ -9,7 +9,7 @@ import { Loading, StateDot, useMenu } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { endFinished, exportTranscript, resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateLine, waiting, withHelpers, type StateFilter } from "./model.ts";
+import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waiting, withHelpers, type Grouping, type StateFilter } from "./model.ts";
 import { parseJSON, type Storage } from "../app/storage.ts";
 import { plural } from "../app/text.ts";
 import { day } from "../app/time.ts";
@@ -28,7 +28,7 @@ interface RowHandlers {
 }
 
 /** A session's row. Drawn again only when its own props or its forecast change, not for another session's event. */
-const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; depth?: number; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
+const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; depth?: number; where?: string; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
   const app = useApp();
   const s = p.session;
   const clashes = useSelect(app.forecast.store, (f) => {
@@ -56,7 +56,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
         {s.name}
         {s.pinned && <span class="muted"> (pinned)</span>}
       </span>
-      <span class="list-line">{checkoutName(s)}</span>
+      <span class="list-line">{whereLine(p.where, checkoutName(s))}</span>
       <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" ? "list-line is-bad" : "list-line"}>
         {stateLine(s)}
         {p.parent ? `, started by ${p.parent}` : ""}
@@ -80,6 +80,9 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
     </button>
   );
 });
+
+/** Where a session works: its folder, after its project's name when the list does not group by project. */
+export const whereLine = (project: string | undefined, folder: string) => (project && project !== folder ? `${project}, ${folder}` : folder);
 
 function Earlier() {
   const app = useApp();
@@ -222,6 +225,17 @@ const filterLabels: Record<StateFilter, string> = { all: "All", waiting: "Waitin
 export const filterFrom = 5;
 
 const foldedKey = "flockdeck.sessionsFolded";
+const groupingKey = "flockdeck.sessionsGrouping";
+
+/** How the list groups its sessions, kept in this window. */
+function useGrouping(storage: Storage): [Grouping, (g: Grouping) => void] {
+  const [grouping, setGrouping] = useState<Grouping>(() => (storage.getItem(groupingKey) === "state" ? "state" : "project"));
+  const set = (g: Grouping) => {
+    setGrouping(g);
+    storage.setItem(groupingKey, g);
+  };
+  return [grouping, set];
+}
 
 /** The projects whose sessions the list shows folded, kept in this window. */
 function useFolded(storage: Storage): [ReadonlySet<string>, (id: string) => void] {
@@ -239,8 +253,9 @@ function useFolded(storage: Storage): [ReadonlySet<string>, (id: string) => void
 }
 
 /** A project's heading, which folds its sessions: its name, how many it has, and how many wait. */
-function GroupHead(p: { id: string; name: string; list: readonly Session[]; folded: boolean; onToggle: (id: string) => void }) {
-  const waits = p.list.filter((s) => s.state === "waiting").length;
+function GroupHead(p: { id: string; name: string; list: readonly Session[]; folded: boolean; onToggle: (id: string) => void; byState: boolean }) {
+  // A state's heading is its state already.
+  const waits = p.byState ? 0 : p.list.filter((s) => s.state === "waiting").length;
   return (
     <h3 class="group-head session-group-head">
       <button type="button" class="session-fold" aria-expanded={!p.folded} onClick={() => p.onToggle(p.id)}>
@@ -265,16 +280,21 @@ export function SessionsTool() {
   const [filter, setFilter] = useState<StateFilter>("all");
   const [query, setQuery] = useState("");
   const [folded, toggleFold] = useFolded(app.storage);
+  const [grouping, setGrouping] = useGrouping(app.storage);
   const menu = useMenu();
   const current = app.activeTab();
   const currentId = current?.kind === "session" ? current.sessionId : undefined;
   const all = sessions ?? [];
   // The filter and search narrow every group; a group they empty is left out.
   const narrowing = filter !== "all" || query.trim() !== "";
-  const shown = (s: Session) => (filter === "all" || filterOf(s) === filter) && sessionMatches(s, query);
-  const groups = sessionGroups(all, projects)
-    .map((g) => ({ ...g, list: g.list.filter(shown) }))
-    .filter((g) => g.list.length > 0);
+  const projectName = (s: Session) => projects.find((p) => p.id === s.projectId)?.name;
+  const shown = (s: Session) => (filter === "all" || filterOf(s) === filter) && sessionMatches(s, query, projectName(s));
+  // Each group is a heading that folds: a project's id, or a state's.
+  const grouped =
+    grouping === "state"
+      ? stateGroups(all, projects).map((g) => ({ id: `state:${g.state}`, name: stateGroupNames[g.state], list: g.list }))
+      : sessionGroups(all, projects).map((g) => ({ id: g.p.id, name: g.p.name, list: g.list }));
+  const groups = grouped.map((g) => ({ ...g, list: g.list.filter(shown) })).filter((g) => g.list.length > 0);
   const others = otherFolders(all, listed)
     .map((g) => ({ ...g, list: g.list.filter(shown) }))
     .filter((g) => g.list.length > 0);
@@ -287,8 +307,10 @@ export function SessionsTool() {
   const on = useCurrent<RowHandlers>({ open: (id) => app.openSession(id), menu: (e, s) => menu.open(e, sessionMenu(app, s)) });
   const names = new Map((sessions ?? []).map((s) => [s.id, s.name]));
   const offline = conn.status !== "connected";
+  // Grouped by state, a row names its project when more than one is open.
+  const where = (s: Session) => (grouping === "state" && projects.length > 1 ? projectName(s) : undefined);
   const row = ({ s, depth }: { s: Session; depth: number }) => (
-    <SessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} offline={offline} selected={s.id === currentId} on={on} />
+    <SessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} where={where(s)} offline={offline} selected={s.id === currentId} on={on} />
   );
   const rows = (list: readonly Session[]) => withHelpers(list).map(row);
   return (
@@ -309,13 +331,22 @@ export function SessionsTool() {
           ]}
         />
       </div>
-      {view === "open" && (all.length >= filterFrom || narrowing) && (
+      {view === "open" && (all.length >= filterFrom || narrowing || grouping === "state") && (
         <div class="tool-bar session-filter">
           <Segmented
             label="Show"
             value={filter}
             onChange={setFilter}
             options={(["all", "waiting", "working", "finished"] as const).map((f) => ({ value: f, label: `${filterLabels[f]} ${counts[f]}` }))}
+          />
+          <Segmented
+            label="Group by"
+            value={grouping}
+            onChange={setGrouping}
+            options={[
+              { value: "project", label: "Project" },
+              { value: "state", label: "State" },
+            ]}
           />
           <div class="session-filter-row">
             <Input label="Filter sessions" query value={query} onInput={setQuery} />
@@ -342,9 +373,9 @@ export function SessionsTool() {
         ) : (
           <>
             {groups.map((g) => (
-              <div key={g.p.id}>
-                <GroupHead id={g.p.id} name={g.p.name} list={g.list} folded={folded.has(g.p.id)} onToggle={toggleFold} />
-                {!folded.has(g.p.id) && rows(g.list)}
+              <div key={g.id}>
+                <GroupHead id={g.id} name={g.name} list={g.list} folded={folded.has(g.id)} onToggle={toggleFold} byState={grouping === "state"} />
+                {!folded.has(g.id) && rows(g.list)}
               </div>
             ))}
             {others.length > 0 && (
@@ -396,7 +427,7 @@ const RequestCard = lazy(() => import("../phone/cards/Cards.tsx").then((m) => m.
 export function NeedsYou() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions = [], conn, requests } = useAppPick("sessions", "conn", "requests");
+  const { sessions = [], conn, requests, projects = [] } = useAppPick("sessions", "conn", "requests", "projects");
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 10_000);
@@ -418,6 +449,7 @@ export function NeedsYou() {
             return (
               <div class={i === 0 ? "card card-waiting" : "card"} key={s.id}>
                 <b>{s.name}</b>
+                <div class="needs-line muted">{whereLine(projects.find((p) => p.id === s.projectId)?.name, checkoutName(s))}</div>
                 <div class="needs-line">
                   {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
                 </div>

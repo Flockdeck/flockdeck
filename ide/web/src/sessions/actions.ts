@@ -22,13 +22,19 @@ export function restart(app: Controller, s: Session): void {
     dialog: {
       kind: "confirm",
       title: `Restart "${s.name}"?`,
-      text: "Claude is working. The current turn will be lost. The conversation resumes.",
+      text: restartText(s),
       action: "Restart",
       busy: "Restarting...",
       run,
     },
   });
 }
+
+/** What restarting a session that is busy loses. */
+export const restartText = (s: Pick<Session, "state">) =>
+  s.state === "waiting"
+    ? "Claude is waiting for your answer. The question goes unanswered and the current turn will be lost. The conversation resumes."
+    : "Claude is working. The current turn will be lost. The conversation resumes.";
 
 /** Why the session cannot be ended, or undefined. */
 export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "Claude has exited" : undefined);

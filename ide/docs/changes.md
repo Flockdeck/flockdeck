@@ -8,6 +8,21 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Sessions:
+
+- The Sessions list can group sessions by state as well as by project:
+  Waiting first, the one that has waited longest at the top, then Working,
+  Idle and Finished. Each row then names its project, and the choice is
+  kept in the window.
+- Filtering the Sessions list matches a project's name, so typing it shows
+  that project's sessions.
+- Needs you names the project and folder of each waiting session, so two
+  sessions with the same name in different projects are told apart.
+- Restarting a session that is waiting for an answer says the question goes
+  unanswered, where it said Claude was working.
+- In a browser, the tab's title starts with how many sessions are waiting,
+  such as (2) Flockdeck.
+
 ## v1.0.15 (13 December 2026)
 
 Sessions:
