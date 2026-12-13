@@ -107,6 +107,31 @@ export function sessionGroups<P extends { id: string }>(sessions: readonly Sessi
   return projects.map((p) => ({ p, list: pinnedFirst(sessions.filter((s) => s.projectId === p.id)) })).filter((g) => g.list.length > 0);
 }
 
+/** How the Sessions list groups its sessions: by project, or by state. */
+export type Grouping = "project" | "state";
+
+/** The state groups, in the order the list shows them: what needs you first. */
+export const stateGroupNames = { waiting: "Waiting", working: "Working", idle: "Idle", finished: "Finished" } as const;
+export type StateGroup = keyof typeof stateGroupNames;
+
+/** The state group a session is in: an idle or unknown one is Idle. */
+export const stateGroupOf = (s: Pick<Session, "state">): StateGroup => filterOf(s) ?? "idle";
+
+/**
+ * The sessions of the open projects by state, the groups that have any, each
+ * with its pinned sessions first. Waiting sessions are the one that has
+ * waited longest first, as Needs you and Next waiting go through them.
+ */
+export function stateGroups(sessions: readonly Session[], projects: readonly { id: string }[]): { state: StateGroup; list: Session[] }[] {
+  const open = sessions.filter((s) => projects.some((p) => p.id === s.projectId));
+  return (Object.keys(stateGroupNames) as StateGroup[])
+    .map((state) => {
+      const list = open.filter((s) => stateGroupOf(s) === state);
+      return { state, list: pinnedFirst(state === "waiting" ? waiting(list) : list) };
+    })
+    .filter((g) => g.list.length > 0);
+}
+
 /** The next or previous session of the open projects, as the Sessions list orders them. */
 export const nextSession = (sessions: readonly Session[], projects: readonly { id: string }[], current: string | undefined, step: 1 | -1) =>
   stepThrough(sessionGroups(sessions, projects).flatMap((g) => withHelpers(g.list).map((r) => r.s)), current, step);
@@ -266,9 +291,9 @@ export function stateCounts(sessions: readonly Pick<Session, "state">[]): Record
   return n;
 }
 
-/** Whether every word of query is in the session's name, folder or state line, case aside. */
-export function sessionMatches(s: Session, query: string): boolean {
-  const text = `${s.name} ${checkoutName(s)} ${stateLine(s)}`.toLowerCase();
+/** Whether every word of query is in the session's name, folder, state line or project's name, case aside. */
+export function sessionMatches(s: Session, query: string, project = ""): boolean {
+  const text = `${s.name} ${checkoutName(s)} ${stateLine(s)} ${project}`.toLowerCase();
   return query
     .toLowerCase()
     .split(/\s+/)
