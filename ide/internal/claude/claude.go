@@ -200,12 +200,12 @@ type Manager struct {
 	searchRead, exportRead int64
 	// pageTurns and pageRead are how many messages one page of a
 	// conversation holds at most, and how many bytes reading it reads.
-	pageTurns int
-	pageRead  int64
-	going                  time.Duration
-	again                  time.Duration // how long StartAgain waits for one session to start
-	reviveAfter            time.Duration // how long after an unexpected end a session is started again
-	clock                  func() time.Time
+	pageTurns   int
+	pageRead    int64
+	going       time.Duration
+	again       time.Duration // how long StartAgain waits for one session to start
+	reviveAfter time.Duration // how long after an unexpected end a session is started again
+	clock       func() time.Time
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
