@@ -997,8 +997,9 @@ func TestClaudeIsFoundInTheInstallersFolderOffThePath(t *testing.T) {
 // Repos with a new branch starts the session in a worktree set of the project
 // folder, and the session counts as running in each of the set's worktrees,
 // which keeps them from removal; a session in the project folder does not
-// keep a worktree made inside it. The session names the set's worktrees, in
-// the order the repositories were named, and still does after a restart.
+// keep a worktree made inside it. The session names the set's worktrees in
+// the order of the repositories' paths, as a helper's are, whatever order they
+// were named in, and still does after a restart.
 func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 	f := newFixture(t)
 	root := gittest.MultiRepo(t)
@@ -1012,7 +1013,7 @@ func TestASessionInAWorktreeSetRunsInEachOfItsWorktrees(t *testing.T) {
 		t.Error("a session in the project folder keeps a worktree inside it")
 	}
 
-	s := f.start(t, proto.SessionStartParams{NewBranch: "login", Repos: []string{"api", "web"}})
+	s := f.start(t, proto.SessionStartParams{NewBranch: "login", Repos: []string{"web", "api"}})
 	if s.Checkout != root+"-login" || f.terms.started[1].spec.Dir != s.Checkout {
 		t.Fatalf("started in %q", s.Checkout)
 	}

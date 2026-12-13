@@ -101,7 +101,7 @@ type Session struct {
 	// waits at its prompt.
 	Queued string `json:"queued,omitempty"`
 	// Worktrees are the worktrees of a session started in a worktree set,
-	// one per repository in the order they were named; Checkout is the
+	// one per repository in the order of their paths; Checkout is the
 	// set's folder. Each is reviewed and merged on its own.
 	Worktrees []string `json:"worktrees,omitempty"`
 	// Notice says in a sentence why the host did not start the session again

@@ -8,7 +8,7 @@ import { useStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { checkoutName } from "../sessions/model.ts";
-import { ignoredText } from "./model.ts";
+import { ignoredText, treeName } from "./model.ts";
 import { confirmWhileRunning, runningIn } from "./running.ts";
 
 /** The project's branch names, for the worktree actions, which are an owner's: none until read. */
@@ -92,7 +92,7 @@ export function treeActions(app: Controller, c: TreeContext) {
     try {
       await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });
       // The row goes without a word otherwise, as a screen reader hears it.
-      app.say(`Removed ${checkoutName({ checkout: w.path })}${deleteBranch ? ` and its branch ${visible(w.branch)}` : ""}.`);
+      app.say(`Removed ${treeName(w)}${deleteBranch ? ` and its branch ${visible(w.branch)}` : ""}.`);
     } finally {
       await closeRemoved([w]);
     }
@@ -104,7 +104,7 @@ export function treeActions(app: Controller, c: TreeContext) {
    */
   const removeAfterMerge = async (w: Worktree) => {
     const kept = removeBlocked(w) ?? unsavedIn([w]);
-    if (kept) return c.fail(`${checkoutName({ checkout: w.path })} was not removed. ${kept}`);
+    if (kept) return c.fail(`${treeName(w)} was not removed. ${kept}`);
     await removeIt(w, w.branch !== "")();
   };
 
@@ -117,7 +117,7 @@ export function treeActions(app: Controller, c: TreeContext) {
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: `Remove ${checkoutName({ checkout: w.path })}?`,
+        title: `Remove ${treeName(w)}?`,
         text: withBranch
           ? `Deletes the folder ${visible(w.path)} and branch ${visible(w.branch)}, which is merged, so its commits stay.${ignored ? ` ${ignored}` : ""}`
           : `Deletes the folder ${visible(w.path)}.${ignored ? ` ${ignored}` : ""}`,
@@ -133,7 +133,7 @@ export function treeActions(app: Controller, c: TreeContext) {
   // A session running in the tree has its files moved under it, so that
   // takes a second confirmation.
   const rebase = (w: Worktree) => {
-    const name = checkoutName({ checkout: w.path });
+    const name = treeName(w);
     const to = onto(w);
     confirmWhileRunning(app, {
       projectId,
@@ -182,13 +182,13 @@ export function treeActions(app: Controller, c: TreeContext) {
     const trees = merged;
     const unsaved = unsavedIn(trees);
     if (unsaved) return c.fail(unsaved);
-    const ignored = (await Promise.all(trees.map(ignoredIn))).map((text, i) => text && `${checkoutName({ checkout: trees[i]!.path })}: ${text}`).filter(Boolean);
+    const ignored = (await Promise.all(trees.map(ignoredIn))).map((text, i) => text && `${treeName(trees[i]!)}: ${text}`).filter(Boolean);
     const n = plural(trees.length, "merged worktree");
     app.store.set({
       dialog: {
         kind: "confirm",
         title: `Remove ${n}?`,
-        text: `Deletes the folders and their branches, which are merged, so their commits stay: ${trees.map((w) => `${checkoutName({ checkout: w.path })} (${visible(w.branch)})`).join(", ")}.${ignored.length ? ` ${ignored.join(" ")}` : ""}`,
+        text: `Deletes the folders and their branches, which are merged, so their commits stay: ${trees.map((w) => `${treeName(w)} (${visible(w.branch)})`).join(", ")}.${ignored.length ? ` ${ignored.join(" ")}` : ""}`,
         action: "Remove all",
         busy: "Removing...",
         danger: true,
@@ -197,7 +197,7 @@ export function treeActions(app: Controller, c: TreeContext) {
           // One at a time: each repository's git takes one change at a time.
           for (const w of trees) {
             await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, deleteBranch: true }).catch((e: Error) => {
-              kept.push(`${checkoutName({ checkout: w.path })}: ${e.message}`);
+              kept.push(`${treeName(w)}: ${e.message}`);
             });
           }
           await closeRemoved(trees);

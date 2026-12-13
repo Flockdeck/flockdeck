@@ -13,8 +13,7 @@ import { useChecks } from "../../review/use.ts";
 import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
 import { changeMark, counts, diffLines, diffsToRead, namesChange } from "./diffLines.ts";
-import { checkoutName } from "../../sessions/model.ts";
-import { StaleBehind, behindText, landFirstText, orderOf, orderText, ownTrees, stateText, toMerge, toMergeText } from "../../trees/model.ts";
+import { StaleBehind, behindText, landFirstText, orderOf, orderText, ownTrees, stateText, toMerge, toMergeText, treeName } from "../../trees/model.ts";
 import { useStore } from "../../app/store.ts";
 import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
@@ -163,7 +162,7 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
           const order = orderOf(act.list, w.path);
           return (
             <div key={w.path} class="phone-summary phone-tree">
-              <b>{checkoutName({ checkout: w.path })}</b>
+              <b>{treeName(w)}</b>
               <span class="muted">{stateText(w)}</span>
               {behind && <span class={w.behind! >= StaleBehind ? "is-waiting" : "muted"}>{behind}</span>}
               {order && <span class={order.clean ? "muted" : "is-waiting"}>{orderText(order, act.nameOf, act.projectBranch(w))}</span>}
