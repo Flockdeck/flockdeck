@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,11 +103,20 @@ func TestRunningSessionsAreStartedAgainAfterTheHostRestarts(t *testing.T) {
 	}
 
 	again, terms := f.reopen(t)
+	// Until they start, those to start again say so, and the others do not.
+	for _, s := range again.List() {
+		if want := s.ID == lead.ID || s.ID == helper.ID; s.Resuming != want {
+			t.Errorf("%s reads as about to start again: %v", s.Name, s.Resuming)
+		}
+	}
 	again.StartAgain(context.Background())
 	if got := startedIDs(terms); !slices.Equal(got, []string{lead.ID, helper.ID}) {
 		t.Fatalf("started %v again, want %v", got, []string{lead.ID, helper.ID})
 	}
 	for _, s := range again.List() {
+		if s.Resuming {
+			t.Errorf("%s still reads as about to start again once started", s.Name)
+		}
 		if s.ID == helper.ID && (s.ParentID != lead.ID || s.State != proto.StateStarting) {
 			t.Errorf("the helper came back as %+v", s)
 		}
@@ -548,5 +558,82 @@ func TestASessionWhoseConversationIsGoneSaysItStartedFresh(t *testing.T) {
 				t.Errorf("after a prompt it still says %q", got)
 			}
 		})
+	}
+}
+
+// A session whose Claude Code ends unexpectedly once it has begun reads as
+// about to start again, then starts again resuming its conversation and says
+// why; one that keeps ending is left stopped after reviveLimit starts, saying
+// so. One whose Claude Code the user ends, with exit code 0, stays stopped, and
+// so does one that ends before it begins, which starting again would not mend.
+func TestASessionWhoseClaudeEndsUnexpectedlyIsStartedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.reviveAfter = 50 * time.Millisecond
+	end := func(n, code int) {
+		t.Helper()
+		term := f.terms.started[n]
+		term.code = code
+		term.Close()
+	}
+	s := f.start(t, proto.SessionStartParams{Name: "crashes"})
+	for i := range reviveLimit {
+		started(t, f.Manager, s.ID)
+		end(i, 1)
+		waitFor(t, "the session to read as starting again", func() bool { return f.get(t, s.ID).Resuming })
+		waitFor(t, "the session to start again", func() bool { return len(f.terms.started) == i+2 })
+		waitFor(t, "the notice", func() bool { return strings.Contains(f.get(t, s.ID).Notice, "started it again") })
+		if got := f.get(t, s.ID); got.Resuming || got.State != proto.StateStarting {
+			t.Fatalf("started again as %+v", got)
+		}
+	}
+	started(t, f.Manager, s.ID)
+	end(reviveLimit, 1)
+	f.waitState(t, s.ID, proto.StateExited)
+	time.Sleep(200 * time.Millisecond)
+	if got := f.get(t, s.ID); len(f.terms.started) != reviveLimit+1 || got.Resuming || !strings.Contains(got.Notice, "left this session stopped") {
+		t.Fatalf("after %d unexpected ends, %d launches and %+v", reviveLimit+1, len(f.terms.started), got)
+	}
+
+	for _, c := range []struct {
+		name  string
+		begun bool
+		code  int
+	}{{"ended by /exit", true, 0}, {"ended before it began", false, 1}} {
+		x := f.start(t, proto.SessionStartParams{Name: c.name})
+		n := len(f.terms.started) - 1
+		if c.begun {
+			started(t, f.Manager, x.ID)
+		}
+		end(n, c.code)
+		f.waitState(t, x.ID, proto.StateExited)
+		time.Sleep(200 * time.Millisecond)
+		if got := f.get(t, x.ID); len(f.terms.started) != n+1 || got.Resuming {
+			t.Errorf("%s: started again, or reads as about to: %+v", c.name, got)
+		}
+	}
+}
+
+// A session ended, or started by hand, while it waits to start again after an
+// unexpected end is not started a second time.
+func TestASessionEndedOrRestartedWhileItWaitsIsNotStartedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.reviveAfter = 100 * time.Millisecond
+	ended := f.start(t, proto.SessionStartParams{Name: "ended"})
+	byHand := f.start(t, proto.SessionStartParams{Name: "by hand"})
+	for i, id := range []string{ended.ID, byHand.ID} {
+		started(t, f.Manager, id)
+		f.terms.started[i].code = 1
+		f.terms.started[i].Close()
+		waitFor(t, "the session to read as starting again", func() bool { return f.get(t, id).Resuming })
+	}
+	if err := f.End(ended.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Restart(context.Background(), byHand.ID); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if len(f.terms.started) != 3 {
+		t.Errorf("%d launches, want the two first and the one by hand", len(f.terms.started))
 	}
 }

@@ -1732,6 +1732,7 @@ export interface Session {
   queued?: string;
   worktrees?: string[];
   notice?: string;
+  resuming?: boolean;
 }
 
 export interface SessionExited {

@@ -7,6 +7,7 @@ import { isScratch } from "../scratch/model.ts";
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 
 export function dot(s: Session): Dot {
+  if (s.resuming) return "working";
   if (s.state === "exited") return "failed";
   if (s.state === "starting") return "working";
   return s.state;
@@ -16,8 +17,12 @@ const time = (iso: string) => clock(new Date(iso));
 
 const kinds: Record<WaitKind, string> = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper", startup: "a startup prompt in its pane" };
 
+/** What a session about to be started again by the host says in place of its terminal. */
+export const resumingText = "Flockdeck is starting this session again. It resumes its conversation.";
+
 /** The state in words. The dot is never the only way it is told. */
 export function stateLine(s: Session): string {
+  if (s.resuming) return "starting again";
   switch (s.state) {
     case "waiting": {
       const what = s.waitingFor === "permission" && s.tool ? s.tool : s.waitingFor ? kinds[s.waitingFor] : "";
