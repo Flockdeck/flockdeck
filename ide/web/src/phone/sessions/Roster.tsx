@@ -2,10 +2,10 @@ import { useContext, useEffect, useState } from "preact/hooks";
 import { Loading, StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
-import { ago, dot } from "../../sessions/model.ts";
+import { ago, dot, waitedEvery } from "../../sessions/model.ts";
 import { useNow } from "../../app/now.ts";
 import { raiseText } from "../../devices/model.ts";
-import { reason, roster, usageLine } from "./groups.ts";
+import { cardLine, roster, usageLine } from "./groups.ts";
 import { useStore } from "../../app/store.ts";
 import { clashText, sessionClashes } from "../../trees/forecast.ts";
 import { useTeam } from "../../team/state.ts";
@@ -34,7 +34,9 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
   const filter = projects.some((x) => x.id === only) ? only : undefined;
   const groups = roster(sessions ?? [], filter);
   // How long each in Needs you has waited, kept current while one does.
-  const now = useNow(groups[0]?.title === "Needs you");
+  const now = useNow(groups[0]?.title === "Needs you", waitedEvery);
+  // With every project's sessions listed, each row names its project.
+  const several = projects.length > 1 && !filter;
   // A session that changes state moves to another group. A tap that lands
   // just after is held: it was meant for the row that was there. A key
   // press is not, as it acts on the row that has the focus.
@@ -98,7 +100,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
                     {s.pinned && <span class="muted"> (pinned)</span>}
                   </b>
                   <span class="muted">
-                    {reason(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests)}
+                    {cardLine(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests, several)}
                     {g.title === "Needs you" && `, ${ago(s.stateSince, now)} ago`}
                   </span>
                   {sessionClashes(forecast, s).length > 0 && <span class="muted">{clashText(sessionClashes(forecast, s))}</span>}

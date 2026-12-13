@@ -1,5 +1,7 @@
-// An earlier conversation, read in a tab without resuming it: what you and
-// Claude said, a page at a time, with Resume, Fork and Export.
+// An earlier conversation, read without resuming it, in a desk tab or a phone
+// screen: what you and Claude said, a page at a time, with Resume, Fork and
+// Export. Only an owner may read it.
+import "./conversation.css";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Turn } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText, Placeholder } from "../controls/index.ts";
@@ -29,6 +31,13 @@ export const usedLine = (tools: readonly string[] | undefined) => (tools?.length
 
 export function ConversationTab(p: { projectId: string; conversationId: string }) {
   const app = useApp();
+  return <ConversationView {...p} open={(id) => app.openSession(id)} />;
+}
+
+/** The conversation, opening a session it resumes, or that holds it, with open. On the phone its buttons are full size. */
+export function ConversationView(p: { projectId: string; conversationId: string; open: (sessionId: string) => void; phone?: boolean }) {
+  const app = useApp();
+  const small = !p.phone;
   const { sessions, conn } = useAppPick("sessions", "conn");
   const [pages, setPages] = useState<Pages>();
   const [error, setError] = useState<string>();
@@ -64,26 +73,26 @@ export function ConversationTab(p: { projectId: string; conversationId: string }
   if (!pages) return error ? <ErrorText>{error}</ErrorText> : <Loading text="Loading the conversation..." />;
   const heads = speakerChanges(pages.turns);
   return (
-    <div class="page conversation">
+    <div class={(p.phone ? "phone-page" : "page") + " conversation"}>
       <div class="conversation-head">
         <h2 class="page-title grow ellipsis">{visible(pages.title)}</h2>
         <span class="muted">{day(new Date(pages.updatedAt))}</span>
         {held ? (
-          <Button small onClick={() => app.openSession(held.id)}>
+          <Button small={small} onClick={() => p.open(held.id)}>
             Open session
           </Button>
         ) : (
           <>
-            <OwnerButton small onClick={() => void resume(app, p.projectId, p.conversationId)}>
+            <OwnerButton small={small} onClick={() => void resume(app, p.projectId, p.conversationId, false, p.open)}>
               Resume
             </OwnerButton>
             {/* A new session on a copy: the conversation itself is left as it was. */}
-            <OwnerButton small variant="link" onClick={() => void resume(app, p.projectId, p.conversationId, true)}>
+            <OwnerButton small={small} variant="link" onClick={() => void resume(app, p.projectId, p.conversationId, true, p.open)}>
               Fork
             </OwnerButton>
           </>
         )}
-        <OwnerButton small variant="link" onClick={() => void exportTranscript(app, p.projectId, p.conversationId)}>
+        <OwnerButton small={small} variant="link" onClick={() => void exportTranscript(app, p.projectId, p.conversationId)}>
           Export
         </OwnerButton>
       </div>

@@ -1804,35 +1804,3 @@ button.status-item.is-offscreen {
 .lsp-completion-detail {
   color: var(--mu);
 }
-/* An earlier conversation read in a tab: a heading for each speaker's turn,
-   and turns off screen left unlaid until scrolled to, so a long one stays quick. */
-.conversation-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s-8);
-}
-.conversation-turns {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-.conversation-turn {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
-  padding: var(--s-4) 0;
-}
-.conversation-who {
-  font-size: var(--fs-body);
-  margin-top: var(--s-12);
-}
-.conversation-turn.is-claude .conversation-who {
-  color: var(--mu);
-}
-.conversation-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-width: 80ch;
-}
-.conversation-end {
-  padding: var(--s-8) 0;
-}

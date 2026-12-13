@@ -13,6 +13,8 @@ export type Screen =
   | { kind: "branch"; sessionId: string; worktree?: string; worktrees?: string[] }
   | { kind: "team" }
   | { kind: "whatsNew" }
+  /** An earlier conversation, read over Start; title heads it until it loads. */
+  | { kind: "conversation"; projectId: string; conversationId: string; title: string }
   | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
 
 export interface Nav {

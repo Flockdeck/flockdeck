@@ -9,7 +9,7 @@ import { Loading, StateDot, useMenu } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { endFinished, exportTranscript, readConversation, resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
+import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
 import { parseJSON, type Storage } from "../app/storage.ts";
 import { plural } from "../app/text.ts";
 import { day } from "../app/time.ts";
@@ -89,9 +89,6 @@ function Waited(p: { since: string }) {
   const now = useNow(true, waitedEvery);
   return <>, for {ago(p.since, now)}</>;
 }
-
-/** How often the waited times move: Needs you and the rows tick together. */
-const waitedEvery = 10_000;
 
 /** Where a session works: its folder, after its project's name when the list does not group by project. */
 export const whereLine = (project: string | undefined, folder: string) => (project && project !== folder ? `${project}, ${folder}` : folder);
