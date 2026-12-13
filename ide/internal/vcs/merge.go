@@ -318,6 +318,7 @@ func mergeMessage(ctx context.Context, dir string) string {
 // in s, with ignoreSpace, leaving out changes of whitespace alone.
 func readDiffs(ctx context.Context, from, span string, s *proto.MergeState, ignoreSpace bool) error {
 	var err error
+	// reads no working tree: branch is read over span, a range of commits.
 	branch, worktree := branchDiffArgs, worktreeDiffArgs
 	if ignoreSpace {
 		branch, worktree = slices.Concat(branch, spaceFlags), slices.Concat(worktree, spaceFlags)
