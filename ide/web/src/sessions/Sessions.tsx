@@ -8,8 +8,8 @@ import { visible } from "../app/text.ts";
 import { Loading, StateDot, useMenu } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
-import { endFinished, exportTranscript, resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waiting, withHelpers, type Grouping, type StateFilter } from "./model.ts";
+import { endFinished, exportTranscript, readConversation, resume, sessionMenu } from "./actions.ts";
+import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
 import { parseJSON, type Storage } from "../app/storage.ts";
 import { plural } from "../app/text.ts";
 import { day } from "../app/time.ts";
@@ -21,6 +21,8 @@ import { clashText, sessionClashes } from "../trees/forecast.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { lazy } from "../app/lazy.tsx";
 import { ownerOnly } from "../devices/model.ts";
+import { useNow } from "../app/now.ts";
+import { keepGrouping, readGrouping } from "./grouping.ts";
 
 interface RowHandlers {
   open(id: string): void;
@@ -59,6 +61,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       <span class="list-line">{whereLine(p.where, checkoutName(s))}</span>
       <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" ? "list-line is-bad" : "list-line"}>
         {stateLine(s)}
+        {s.state === "waiting" && <Waited since={s.stateSince} />}
         {p.parent ? `, started by ${p.parent}` : ""}
         {p.offline ? " (last seen)" : ""}
       </span>
@@ -80,6 +83,15 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
     </button>
   );
 });
+
+/** How long a session has waited, on the clock all rows share, so a row is drawn again only as its own time moves. */
+function Waited(p: { since: string }) {
+  const now = useNow(true, waitedEvery);
+  return <>, for {ago(p.since, now)}</>;
+}
+
+/** How often the waited times move: Needs you and the rows tick together. */
+const waitedEvery = 10_000;
 
 /** Where a session works: its folder, after its project's name when the list does not group by project. */
 export const whereLine = (project: string | undefined, folder: string) => (project && project !== folder ? `${project}, ${folder}` : folder);
@@ -130,6 +142,9 @@ function Earlier() {
             <div class="list-title">{c.title}</div>
             <div class="list-line">{day(new Date(c.updatedAt))}</div>
           </div>
+          <OwnerButton small variant="link" label={`Read ${visible(c.title)}`} onClick={() => readConversation(app, projectId!, c)}>
+            Read
+          </OwnerButton>
           <OwnerButton small label={`Resume ${visible(c.title)}`} onClick={() => void open(c.conversationId, false)}>
             Resume
           </OwnerButton>
@@ -173,6 +188,9 @@ function Found(p: { projectId: string; found: Search; open: (conversationId: str
               </div>
             ))}
           </div>
+          <OwnerButton small variant="link" label={`Read ${visible(c.title)}`} onClick={() => readConversation(app, p.projectId, c)}>
+            Read
+          </OwnerButton>
           {c.sessionId ? (
             <Button small label={`Open ${visible(c.title)}`} onClick={() => app.openSession(c.sessionId!)}>
               Open
@@ -225,31 +243,37 @@ const filterLabels: Record<StateFilter, string> = { all: "All", waiting: "Waitin
 export const filterFrom = 5;
 
 const foldedKey = "flockdeck.sessionsFolded";
-const groupingKey = "flockdeck.sessionsGrouping";
-
 /** How the list groups its sessions, kept in this window. */
 function useGrouping(storage: Storage): [Grouping, (g: Grouping) => void] {
-  const [grouping, setGrouping] = useState<Grouping>(() => (storage.getItem(groupingKey) === "state" ? "state" : "project"));
+  const [grouping, setGrouping] = useState<Grouping>(() => readGrouping(storage));
   const set = (g: Grouping) => {
     setGrouping(g);
-    storage.setItem(groupingKey, g);
+    keepGrouping(storage, g);
   };
   return [grouping, set];
 }
 
 /** The projects whose sessions the list shows folded, kept in this window. */
-function useFolded(storage: Storage): [ReadonlySet<string>, (id: string) => void] {
+function useFolded(storage: Storage): [ReadonlySet<string>, (id: string) => void, (ids: readonly string[], fold: boolean) => void] {
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => {
     const kept = parseJSON(storage.getItem(foldedKey));
     return new Set(Array.isArray(kept) ? kept.filter((x): x is string => typeof x === "string") : []);
   });
-  const toggle = (id: string) => {
-    const next = new Set(folded);
-    if (!next.delete(id)) next.add(id);
+  const keep = (next: Set<string>) => {
     setFolded(next);
     storage.setItem(foldedKey, JSON.stringify([...next]));
   };
-  return [folded, toggle];
+  const toggle = (id: string) => {
+    const next = new Set(folded);
+    if (!next.delete(id)) next.add(id);
+    keep(next);
+  };
+  const setAll = (ids: readonly string[], fold: boolean) => {
+    const next = new Set(folded);
+    for (const id of ids) fold ? next.add(id) : next.delete(id);
+    keep(next);
+  };
+  return [folded, toggle, setAll];
 }
 
 /** A project's heading, which folds its sessions: its name, how many it has, and how many wait. */
@@ -279,7 +303,7 @@ export function SessionsTool() {
   const [view, setView] = useState<"open" | "earlier">("open");
   const [filter, setFilter] = useState<StateFilter>("all");
   const [query, setQuery] = useState("");
-  const [folded, toggleFold] = useFolded(app.storage);
+  const [folded, toggleFold, foldAll] = useFolded(app.storage);
   const [grouping, setGrouping] = useGrouping(app.storage);
   const menu = useMenu();
   const current = app.activeTab();
@@ -295,11 +319,12 @@ export function SessionsTool() {
       ? stateGroups(all, projects).map((g) => ({ id: `state:${g.state}`, name: stateGroupNames[g.state], list: g.list }))
       : sessionGroups(all, projects).map((g) => ({ id: g.p.id, name: g.p.name, list: g.list }));
   const groups = grouped.map((g) => ({ ...g, list: g.list.filter(shown) })).filter((g) => g.list.length > 0);
+  const allFolded = groups.length > 0 && groups.every((g) => folded.has(g.id));
   const others = otherFolders(all, listed)
     .map((g) => ({ ...g, list: g.list.filter(shown) }))
     .filter((g) => g.list.length > 0);
   const counts = stateCounts(all);
-  const waitingNow = app.reachableWaiting().length;
+  const waitingNow = waitingCount(all);
   const finished = endable([...groups.flatMap((g) => g.list), ...others.flatMap((g) => g.list)]);
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);
@@ -351,6 +376,11 @@ export function SessionsTool() {
           <div class="session-filter-row">
             <Input label="Filter sessions" query value={query} onInput={setQuery} />
             <Announce text={narrowing && sessions ? shownText(groups.reduce((n, g) => n + g.list.length, 0) + others.reduce((n, g) => n + g.list.length, 0)) : ""} />
+            {groups.length > 1 && (
+              <Button small variant="link" onClick={() => foldAll(groups.map((g) => g.id), !allFolded)}>
+                {allFolded ? "Unfold all" : "Fold all"}
+              </Button>
+            )}
             {finished.length > 0 && (
               <OwnerButton small variant="link" label={`End ${plural(finished.length, "finished session")}...`} onClick={() => endFinished(app, finished)}>
                 End finished...
@@ -428,12 +458,8 @@ export function NeedsYou() {
   const keys = useKeys();
   const app = useApp();
   const { sessions = [], conn, requests, projects = [] } = useAppPick("sessions", "conn", "requests", "projects");
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 10_000);
-    return () => clearInterval(t);
-  }, []);
   const list = waiting(sessions);
+  const now = useNow(list.length > 0, waitedEvery);
   const lastSeen = conn.status === "disconnected" ? conn.lastSeen : undefined;
   return (
     <>
@@ -451,7 +477,7 @@ export function NeedsYou() {
                 <b>{s.name}</b>
                 <div class="needs-line muted">{whereLine(projects.find((p) => p.id === s.projectId)?.name, checkoutName(s))}</div>
                 <div class="needs-line">
-                  {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
+                  {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime() ?? now)} ago
                 </div>
                 {ask && (
                   <div class="cards needs-ask">

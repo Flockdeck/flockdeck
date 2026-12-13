@@ -74,6 +74,8 @@ export function tabTitle(app: Controller, tab: Tab): TabTitle {
       return { title: "Session info" };
     case "branchSummary":
       return { title: "On its branch" };
+    case "conversation":
+      return { title: tab.title ? visible(tab.title) : "Conversation" };
     case "newSession":
       return { title: "New session" };
     case "projects":

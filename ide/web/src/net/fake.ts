@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -284,6 +284,9 @@ export class FakeHost {
   earlier: { conversationId: string; title: string; updatedAt: string }[] = [];
   /** What was said in each conversation, by its id, for sessions.search and sessions.transcript. */
   transcripts = new Map<string, string>();
+  /** The messages of each conversation, by its id, for sessions.turns, read pageTurns at a time. */
+  turns = new Map<string, Turn[]>();
+  pageTurns = 200;
   pushError: string | undefined;
   /** A setting that makes a push need confirmation. */
   pushRisk: string | undefined;
@@ -1293,6 +1296,14 @@ export class FakeHost {
         const text = this.transcripts.get(p.conversationId);
         if (text === undefined) throw new HostError("not_found", "that conversation is not stored");
         return { stream: this.#download(link, text, after), size: utf8(text).length, name: `${p.conversationId}.md` };
+      }
+      case "sessions.turns": {
+        const all = this.turns.get(p.conversationId);
+        if (all === undefined) throw new HostError("not_found", "that conversation is not stored");
+        const from = p.after ?? 0;
+        const next = from + this.pageTurns;
+        const c = this.earlier.find((x) => x.conversationId === p.conversationId);
+        return { title: c?.title ?? "Conversation", updatedAt: c?.updatedAt ?? new Date().toISOString(), turns: all.slice(from, next), ...(next < all.length && { next }) };
       }
       case "sessions.search": {
         const q = String(p.query).trim().toLowerCase();

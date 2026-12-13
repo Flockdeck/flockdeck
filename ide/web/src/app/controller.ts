@@ -28,6 +28,7 @@ import { createStore, type Store } from "./store.ts";
 import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
+import { readGrouping } from "../sessions/grouping.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
@@ -1760,7 +1761,10 @@ export class Controller {
 
   nextWaiting(step: 1 | -1): void {
     const tab = this.activeTab();
-    const next = nextWaiting(this.reachableWaiting(), tab?.kind === "session" ? tab.sessionId : undefined, step);
+    // One of a closed project comes once none of the open ones waits: opening
+    // it offers to reopen its folder. Gone through with the others, it would
+    // be the next one every time, as its tab never opens.
+    const next = nextWaiting(this.reachableWaiting(), tab?.kind === "session" ? tab.sessionId : undefined, step) ?? waiting(this.state.sessions ?? [])[0];
     // A key or button that seems to do nothing says why.
     if (next) this.openSession(next.id);
     else this.say("No session is waiting.");
@@ -1779,7 +1783,7 @@ export class Controller {
   /** Opens the next or previous session of the open projects, in the Sessions list's order. */
   nextSession(step: 1 | -1): void {
     const tab = this.activeTab();
-    const next = nextSession(this.state.sessions ?? [], this.state.projects ?? [], tab?.kind === "session" ? tab.sessionId : undefined, step);
+    const next = nextSession(this.state.sessions ?? [], this.state.projects ?? [], tab?.kind === "session" ? tab.sessionId : undefined, step, readGrouping(this.storage));
     if (next) this.openSession(next.id);
     else this.say("No session is open.");
   }

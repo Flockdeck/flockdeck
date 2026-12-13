@@ -10,7 +10,7 @@ import type { IconName } from "../controls/Icon.tsx";
 import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { useSelect } from "./store.ts";
-import { waiting } from "../sessions/model.ts";
+import { waitingCount } from "../sessions/model.ts";
 import { stripeSpot, type PaneId, type StripeGroup, type StripeSide } from "../dock/model.ts";
 
 interface Entry {
@@ -33,7 +33,7 @@ export function Stripe({ side }: { side: StripeSide }) {
   const { dockView, panes } = useAppPick("panes", "dockView", "layout");
   const on = (p: PaneId) => app.paneShown(p);
   // The count, not the sessions: most session events leave it as it was.
-  const count = useSelect(app.store, (s) => (s.projectId ? waiting(s.sessions ?? []).length : 0));
+  const count = useSelect(app.store, (s) => waitingCount(s.sessions));
   const keys = useKeys();
   const front = app.activeTab()?.kind;
   // With no project, only what is the host's works: the rest says to open one.

@@ -7,7 +7,7 @@ import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
-import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd } from "./actions.ts";
+import { attachToSession, end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
 import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, stateLine } from "./model.ts";
 import { EditedFiles } from "./EditedFiles.tsx";
 import { QueueForm, QueuedLine } from "./Queue.tsx";
@@ -73,7 +73,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <OwnerButton small variant="link" hint="Typed into the session once Claude waits at its prompt" onClick={() => setQueueing(!queueing)}>
             Queue prompt
           </OwnerButton>
-          <OwnerButton small variant="link" hint="Sends Esc to Claude, which stops its turn" disabledReason={whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
+          <OwnerButton small variant="link" hint="Sends Esc to Claude, which stops its turn" disabledReason={whyNoInterrupt(s)} onClick={() => void sendEscape(app, s)}>
             Interrupt
           </OwnerButton>
           <OwnerButton
@@ -200,13 +200,24 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
           <tbody>
             {earlier.map((c) => (
               <tr key={c.conversationId}>
-                <td>{c.title}</td>
+                <td>{visible(c.title)}</td>
                 <td>{projects.find((p) => p.id === s.projectId)?.name}</td>
                 <td>{day(new Date(c.updatedAt))}</td>
                 <td>
-                  <OwnerButton small onClick={() => void resume(app, s.projectId, c.conversationId)}>
+                  <div class="actions">
+                  <OwnerButton small variant="link" label={`Read ${visible(c.title)}`} onClick={() => readConversation(app, s.projectId, c)}>
+                    Read
+                  </OwnerButton>
+                  <OwnerButton small label={`Resume ${visible(c.title)}`} onClick={() => void resume(app, s.projectId, c.conversationId)}>
                     Resume
                   </OwnerButton>
+                  <OwnerButton small variant="link" label={`Fork ${visible(c.title)}`} onClick={() => void resume(app, s.projectId, c.conversationId, true)}>
+                    Fork
+                  </OwnerButton>
+                  <OwnerButton small variant="link" label={`Export ${visible(c.title)}`} onClick={() => void exportTranscript(app, s.projectId, c.conversationId)}>
+                    Export
+                  </OwnerButton>
+                  </div>
                 </td>
               </tr>
             ))}
