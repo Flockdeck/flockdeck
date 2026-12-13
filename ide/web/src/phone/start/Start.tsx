@@ -15,7 +15,7 @@ import { searching, useSearch } from "../../sessions/search.ts";
 import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
-import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
+import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { draftKey, useDraft } from "../app/draft.ts";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
@@ -77,6 +77,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   // In a project folder that holds repositories, which one a new worktree is of.
   const choice = useRepoChoice();
   const { repo } = choice;
+  const set = useSetChoice(choice);
   const starting = useAction(withDetail);
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
@@ -122,7 +123,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
           effort: effort || undefined,
           roleId: role || undefined,
           newBranch: newBranch ? branch : undefined,
-          ...(newBranch ? repoParam(repo) : {}),
+          ...(newBranch ? setParam(choice, set) : {}),
           images: images.length ? images.map((i) => i.path) : undefined,
           // The terminal screen sets the real size.
           ...termSize,
@@ -187,6 +188,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       </details>
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <RepoSelect choice={choice} />}
+      {newBranch && <SetPicks choice={choice} set={set} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       {/* Kept at the bottom of the screen, where the thumb is, also with the keyboard up. */}
       <div class="phone-start-go">

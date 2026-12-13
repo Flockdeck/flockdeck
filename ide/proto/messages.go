@@ -1645,6 +1645,9 @@ type ReviewFile struct {
 // MaxReviewFiles is the most files a review diff lists.
 const MaxReviewFiles = 1000
 
+// MaxSetRepos is the most repositories a worktree set is made in.
+const MaxSetRepos = 8
+
 // MaxConflictRegions is the most regions a merge preview gives.
 const MaxConflictRegions = 50
 

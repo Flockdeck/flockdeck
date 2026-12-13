@@ -368,7 +368,9 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 		if dir, err = vcs.NewWorktreeSet(ctx, dir, p.Repos, p.NewBranch); err != nil {
 			return none, err
 		}
-		for _, r := range p.Repos {
+		// In the order of the repositories' paths, as a helper's are listed,
+		// so that every view of the set names the same one first.
+		for _, r := range slices.Sorted(slices.Values(p.Repos)) {
 			members = append(members, vcs.SetMember(dir, r))
 		}
 	case p.NewBranch != "":

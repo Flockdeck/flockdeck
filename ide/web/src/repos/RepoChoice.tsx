@@ -1,9 +1,11 @@
 // Which repository a new worktree is of, in a project folder that holds
 // several: New worktree, New session and the phone's Start ask it the same way.
+// A session can also be given the other repositories it works in, for one
+// branch in each: a worktree set.
 import { useState } from "preact/hooks";
-import type { Repo } from "../../../proto/ts/proto.ts";
+import { MaxSetRepos, type Repo } from "../../../proto/ts/proto.ts";
 import { useAppPick } from "../app/ctx.ts";
-import { Select } from "../controls/index.ts";
+import { Checkbox, Select } from "../controls/index.ts";
 import { chosenRepo, repoLabel, severalRepos } from "./repos.ts";
 
 export interface RepoChoice {
@@ -30,3 +32,46 @@ export function RepoSelect({ choice }: { choice: RepoChoice }) {
 
 /** What a request says of the repository chosen. */
 export const repoParam = (repo: string): { repo?: string } => (repo ? { repo } : {});
+
+/** The repositories a session works in besides the one chosen, each given the same new branch. */
+export interface SetChoice {
+  /** The others ticked, in the order of the list. */
+  also: string[];
+  tick: (repo: string, on: boolean) => void;
+}
+
+/** The others ticked, none at first; the one chosen is never among them. */
+export function useSetChoice(choice: RepoChoice): SetChoice {
+  const [ticked, setTicked] = useState<string[]>([]);
+  const also = (choice.repos ?? []).map((r) => r.path).filter((r) => r !== choice.repo && ticked.includes(r));
+  return { also, tick: (repo, on) => setTicked((list) => (on ? [...list, repo] : list.filter((r) => r !== repo))) };
+}
+
+/** What sessions.start says of the repositories: one, or with others ticked, all of them for a worktree set. */
+export const setParam = (choice: RepoChoice, set: SetChoice): { repo?: string; repos?: string[] } =>
+  set.also.length ? { repos: [choice.repo, ...set.also] } : repoParam(choice.repo);
+
+/** A box for each other repository, drawn only when there is a choice. */
+export function SetPicks({ choice, set }: { choice: RepoChoice; set: SetChoice }) {
+  if (!choice.repos) return null;
+  const others = choice.repos.filter((r) => r.path !== choice.repo);
+  const full = set.also.length + 1 >= MaxSetRepos;
+  return (
+    <div class="field" role="group" aria-label="Also work in">
+      <span class="field-label">Also work in</span>
+      {others.map((r) => {
+        const on = set.also.includes(r.path);
+        return (
+          <Checkbox
+            key={r.path}
+            label={repoLabel(r)}
+            checked={on}
+            disabledReason={!on && full ? `A worktree set holds at most ${MaxSetRepos} repositories.` : undefined}
+            onChange={(v) => set.tick(r.path, v)}
+          />
+        );
+      })}
+      <span class="muted hint">Each one ticked gets the same branch in its own worktree, reviewed and merged on its own.</span>
+    </div>
+  );
+}

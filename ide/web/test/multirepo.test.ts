@@ -10,6 +10,7 @@ import { EditorArea } from "../src/app/EditorArea.tsx";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewWorktree } from "../src/trees/NewWorktree.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
 import { ReviewTool } from "../src/review/Review.tsx";
 import { treeActions } from "../src/trees/actions.ts";
@@ -246,6 +247,30 @@ test("a session started in a new worktree is started in the repository chosen", 
   const branches = x.host.calls.filter((c) => c.method === "vcs.branches").at(-1)!.params as { repo?: string };
   assert.equal(branches.repo, "libs/shared", "the new branch is checked against that repository's");
 });
+
+for (const where of ["desk", "phone"] as const) {
+  test(`on the ${where}, a session ticked to work in other repositories too is started in a worktree set of them`, { timeout: 20000 }, async (t) => {
+    const x = await folderOfRepos();
+    t.after(x.done);
+    x.app.setRepo("api");
+    await x.app.refreshStatus();
+    const form = where === "desk" ? h(NewSession, { checkout: undefined }) : h(Start, { onStarted: () => {} });
+    const view = await mount(h(App.Provider, { value: x.app }, form));
+    t.after(() => view.unmount());
+    const group = () => view.root.querySelector("[role=group][aria-label='Also work in']");
+    await until(() => !!group());
+    const box = (repo: string) => [...group()!.querySelectorAll("label")].find((l) => l.textContent?.startsWith(repo))!.querySelector("input")!;
+    assert.deepEqual([...group()!.querySelectorAll("label")].map((l) => l.textContent), ["libs/shared \u00b7 topic", "web \u00b7 main"], "the one chosen is not offered again");
+    await settled(() => box("web").click());
+    await settled(() => box("libs/shared").click());
+    await settled(() => box("libs/shared").click());
+    await settled(() => button(view.root, "Start session").click());
+    await until(() => x.host.calls.some((c) => c.method === "sessions.start"));
+    const started = x.host.calls.find((c) => c.method === "sessions.start")!.params as { repo?: string; repos?: string[]; newBranch?: string };
+    assert.deepEqual({ repo: started.repo, repos: started.repos }, { repo: undefined, repos: ["api", "web"] });
+    assert.ok(started.newBranch);
+  });
+}
 
 test("the phone's Review groups every repository's changes and commits to each", { timeout: 20000 }, async (t) => {
   const x = await folderOfRepos();

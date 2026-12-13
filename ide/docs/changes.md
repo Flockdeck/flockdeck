@@ -23,6 +23,18 @@ Sessions:
 - In a browser, the tab's title starts with how many sessions are waiting,
   such as (2) Flockdeck.
 
+Worktrees:
+
+- In a folder of repositories, New session and the phone's Start can tick
+  other repositories under Also work in. The session starts with one branch
+  in each, in a worktree set, and each repository's branch is reviewed and
+  merged on its own.
+- A worktree in a worktree set is named by the set's folder and its
+  repository in Worktrees, in Review on the phone and in what removing it
+  asks and says, so it does not read as the repository itself.
+- A session's worktrees in a set are listed in the order of their
+  repositories' paths, as a helper's are.
+
 ## v1.0.15 (13 December 2026)
 
 Sessions:
