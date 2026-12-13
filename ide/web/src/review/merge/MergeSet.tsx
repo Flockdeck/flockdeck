@@ -36,7 +36,7 @@ export function setBlocked(members: readonly SetMerge[]): string | undefined {
 /** What merging all said: those merged, the one it stopped at and why, and those after it, not merged. */
 export function setMergedText(merged: readonly string[], stopped?: { name: string; why: string }, after: readonly string[] = []): string {
   const done = merged.length ? `Merged ${merged.map(visible).join(", ")}.` : "";
-  const stop = stopped ? `Stopped at ${visible(stopped.name)}: ${ended(stopped.why)}${merged.length ? "" : " Nothing was merged."}` : "";
+  const stop = stopped ? `Stopped at ${visible(stopped.name)}: ${ended(stopped.why)}${merged.length || after.length ? "" : " Nothing was merged."}` : "";
   const left = stopped && after.length ? `${nameList(after.map(visible), 4)} ${after.length === 1 ? "was" : "were"} not merged.` : "";
   return [done, stop, left].filter(Boolean).join(" ");
 }

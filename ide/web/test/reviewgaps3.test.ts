@@ -249,7 +249,8 @@ test("a worktree set merges at once only when none of it is blocked or would con
   assert.match(setBlocked([{ ...api, merge: state({ conflicts: ["a.ts"] }) }, web])!, /^api: Will conflict with main in a\.ts\. Merge it on its own card/);
   assert.equal(setMergedText(["api", "web"]), "Merged api, web.");
   assert.equal(setMergedText(["api"], { name: "web", why: "1 check failed." }), "Merged api. Stopped at web: 1 check failed.");
-  assert.equal(setMergedText([], { name: "api", why: "1 check failed" }, ["web", "docs"]), "Stopped at api: 1 check failed. Nothing was merged. web and docs were not merged.");
+  assert.equal(setMergedText([], { name: "api", why: "1 check failed" }, ["web", "docs"]), "Stopped at api: 1 check failed. web and docs were not merged.");
+  assert.equal(setMergedText([], { name: "api", why: "1 check failed" }), "Stopped at api: 1 check failed. Nothing was merged.");
   assert.match(setBlocked([{ ...web, merge: state({ blocked: "1 check failed." }) }])!, /^web cannot be merged: 1 check failed\. Merge/, "one full stop");
 });
 
@@ -293,7 +294,7 @@ test("Merge all on a worktree set's card merges each repository's branch after o
 
   // One that conflicts all the same stops it: its files are listed with Open, the first opens, and those after are named.
   host.merges[set.web] = { ...host.merges[set.web]!, conflicts: [] };
-  host.stopOn = ["web/app.ts"];
+  host.stopOn = ["api/app.ts"];
   const third = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: set.api }), h(Dialogs, {})]));
   t.after(() => third.unmount());
   await until(() => has(third.root, "Merge all..."));
@@ -301,8 +302,8 @@ test("Merge all on a worktree set's card merges each repository's branch after o
   await until(() => !!third.root.querySelector(".dialog"));
   await settled(() => button(third.root, "Merge all").click());
   await until(() => third.root.textContent!.includes("Stopped at api: the merge has 1 conflicting file, left in its project folder to resolve. web was not merged."));
-  assert.deepEqual([...third.root.querySelectorAll(".merge-conflicts li")].map((li) => li.textContent), ["web/app.tsOpen"]);
-  assert.ok(JSON.stringify(app.state.layout).includes('"path":"web/app.ts"'), "the conflict opens");
+  assert.deepEqual([...third.root.querySelectorAll(".merge-conflicts li")].map((li) => li.textContent), ["api/app.tsOpen"]);
+  assert.ok(JSON.stringify(app.state.layout).includes('"path":"api/app.ts"'), "the conflict opens");
   assert.equal(app.state.checkout, "");
 });
 
