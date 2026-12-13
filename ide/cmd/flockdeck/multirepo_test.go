@@ -293,7 +293,14 @@ func TestAFolderOfRepositoriesWorksFromOpeningToRemovingASet(t *testing.T) {
 }
 
 // samePath reports whether two paths name one folder, as git and the host
-// may spell it differently on Windows.
+// may spell it differently on Windows, and a process's working folder is the
+// one a symbolic link leads to (on macOS, /private/var for /var).
 func samePath(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	resolved := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	return strings.EqualFold(resolved(a), resolved(b))
 }

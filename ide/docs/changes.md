@@ -21,6 +21,9 @@ Sessions:
   to start again says "starting again", in place of the terminal on the desk and the phone,
   and is listed with the working sessions on the desk and the phone, in
   place of offering Resume.
+- A session in a folder reached through a symbolic link resumes its
+  conversation, and Earlier, Read and search find that folder's
+  conversations.
 - The Sessions list can group sessions by state as well as by project:
   Waiting first, the one that has waited longest at the top, pinned or not,
   then Working, Idle and Finished, each with pinned sessions first. Each row then names its project, and the choice is

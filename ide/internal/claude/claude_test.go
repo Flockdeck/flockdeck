@@ -89,7 +89,13 @@ type fixture struct {
 // terminals are fake, and its version is cached.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{terms: &fakeTerms{}, root: t.TempDir(), claude: t.TempDir()}
+	return newFixtureAt(t, t.TempDir())
+}
+
+// newFixtureAt is newFixture with its project in root.
+func newFixtureAt(t *testing.T, root string) *fixture {
+	t.Helper()
+	f := &fixture{terms: &fakeTerms{}, root: root, claude: t.TempDir()}
 	t.Setenv("CLAUDE_CONFIG_DIR", f.claude)
 	exe := filepath.Join(t.TempDir(), "claude")
 	if runtime.GOOS == "windows" {

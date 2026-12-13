@@ -266,3 +266,49 @@ func TestAForkRunsInTheModeItsSessionIsIn(t *testing.T) {
 		t.Fatalf("the restarted fork ran in %q", got)
 	}
 }
+
+// A project reached through a symbolic link has its conversations where
+// Claude Code keeps them, under the resolved folder's name, and those under
+// the link's own name are found as well, each listed once.
+func TestAProjectReachedThroughALinkResumesItsConversations(t *testing.T) {
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	f := newFixtureAt(t, link)
+	for dir, ids := range map[string][]string{real: {"aaaa", "bbbb"}, link: {"bbbb", "cccc"}} {
+		name, _ := slug(dir)
+		folder := filepath.Join(f.claude, "projects", name)
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range ids {
+			body := `{"type":"user","message":{"content":"Talk ` + id + `"}}` + "\n"
+			if err := os.WriteFile(filepath.Join(folder, id+".jsonl"), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	list, err := f.Earlier("p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, c := range list.Conversations {
+		ids = append(ids, c.ConversationID)
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"aaaa", "bbbb", "cccc"}) {
+		t.Errorf("listed %q", ids)
+	}
+	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"}); err != nil {
+		t.Fatal(err)
+	}
+	if argv := f.terms.started[0].spec.Argv; !slices.Equal(argv[1:3], []string{"--resume", "aaaa"}) {
+		t.Errorf("started with %q", argv)
+	}
+}
