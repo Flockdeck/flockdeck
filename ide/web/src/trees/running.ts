@@ -3,10 +3,26 @@
 // when the first is confirmed so one started meanwhile still counts.
 import type { Session } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
+import { folderKey } from "../repos/repos.ts";
+
+/**
+ * Whether s works in the folder dir, as the host counts it: started in dir or
+ * a folder under it, or in a worktree set that holds dir. "" is the project
+ * folder, which only a session started there is in.
+ */
+export function worksIn(s: Pick<Session, "checkout" | "worktrees">, dir: string): boolean {
+  if (s.checkout === dir) return true;
+  if (!s.checkout || !dir) return false;
+  const at = folderKey(s.checkout);
+  const d = folderKey(dir);
+  if (at === d || at.startsWith(d + "/")) return true;
+  // A session in a worktree set runs in each of its worktrees.
+  return !!s.worktrees?.length && d.startsWith(at + "/");
+}
 
 /** The sessions of projectId running in checkout. */
 export const runningIn = (sessions: Session[], projectId: string, checkout: string) =>
-  sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === checkout);
+  sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && worksIn(s, checkout));
 
 /** "Moves is" or "2 sessions are". */
 const whoIs = (running: Session[]) => (running.length === 1 ? `${running[0]!.name} is` : `${running.length} sessions are`);

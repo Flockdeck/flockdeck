@@ -151,6 +151,8 @@ export class FakeHost {
     ],
     files: [{ path: "src/field.ts", added: 12, removed: 3 }],
   };
+  /** What vcs.mergePreview and vcs.merge use for a checkout named here, in place of merge. */
+  merges: Record<string, MergeState> = {};
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
   team: TeamState = { helpers: [], pending: [] };
   /** What helpers returned, by the session that started them, as team.results gives it. */
@@ -1440,14 +1442,16 @@ export class FakeHost {
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
         this.ahead = 0;
         return { output: "" };
-      case "vcs.mergePreview":
-        if (p.summary) return { ...this.merge, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
+      case "vcs.mergePreview": {
+        const merge = this.merges[p.checkout] ?? this.merge;
+        if (p.summary) return { ...merge, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
         // A test that gives only the diff text has its files listed from it, as the host lists them.
         return {
-          ...this.merge,
-          diffFiles: this.merge.diffFiles.length ? this.merge.diffFiles : listed(this.merge.diff),
-          uncommittedFiles: this.merge.uncommittedFiles.length ? this.merge.uncommittedFiles : listed(this.merge.uncommitted),
+          ...merge,
+          diffFiles: merge.diffFiles.length ? merge.diffFiles : listed(merge.diff),
+          uncommittedFiles: merge.uncommittedFiles.length ? merge.uncommittedFiles : listed(merge.uncommitted),
         };
+      }
       case "vcs.undoHunk":
         return {};
       case "review.comments":
@@ -1475,15 +1479,17 @@ export class FakeHost {
         if (method !== "review.comments") after.push(() => this.emit("review.changed", { projectId: p.projectId, checkout }));
         return { comments: this.comments.filter((x) => x.checkout === checkout).map(({ checkout: _, ...c }) => c) };
       }
-      case "vcs.merge":
-        if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
-        if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);
+      case "vcs.merge": {
+        const merge = this.merges[p.checkout] ?? this.merge;
+        if (p.commit !== merge.commit || p.intoCommit !== merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
+        if (merge.blocked) throw new HostError("conflict", merge.blocked);
         if (this.stopOn.length > 0) {
-          this.merging = "Merge branch '" + this.merge.branch + "'";
+          this.merging = "Merge branch '" + merge.branch + "'";
           return { conflicts: this.#stop(p.projectId) };
         }
-        if (p.fastForward && !this.merge.fastForward) throw new HostError("conflict", `${this.merge.into} has moved on since the branch started`);
-        return { commit: p.fastForward ? this.merge.commit : "9b01e44" };
+        if (p.fastForward && !merge.fastForward) throw new HostError("conflict", `${merge.into} has moved on since the branch started`);
+        return { commit: p.fastForward ? merge.commit : "9b01e44" };
+      }
       case "vcs.abort":
         this.merging = undefined;
         this.operation = undefined;
@@ -1638,9 +1644,13 @@ export class FakeHost {
         return this.ignored;
       case "vcs.worktrees.remove": {
         const gone = this.worktrees.find((w) => w.path === p.path);
-        if (gone?.kept) throw new HostError("conflict", "this working tree is kept: " + gone.kept);
+        // Discarding throws away the work that would keep it, as the host does, but nothing else.
+        if (p.discard && gone && !gone.made) throw new HostError("conflict", "this working tree was not made by Flockdeck, so its work is not discarded; remove it with git");
+        const work = p.discard && (gone?.kept === "not merged" || gone?.kept === "uncommitted work");
+        if (gone?.kept && !work) throw new HostError("conflict", "this working tree is kept: " + gone.kept);
+        if (p.discard && this.sessions.some((s) => s.checkout === p.path && s.state !== "exited")) throw new HostError("conflict", "this working tree is kept: a session is running in it");
         this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
-        if (p.deleteBranch && gone) this.branches = this.branches.filter((b) => b !== gone.branch);
+        if ((p.deleteBranch || p.discard) && gone) this.branches = this.branches.filter((b) => b !== gone.branch);
         return {};
       }
       case "vcs.worktrees.prune": {

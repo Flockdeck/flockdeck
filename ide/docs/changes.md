@@ -8,6 +8,31 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Review and merge:
+
+- A worktree Flockdeck made that is kept for its work, commits not merged
+  or changes not committed, can be discarded from its merge card, its row in Worktrees and
+  the phone's Review. The confirmation names the branch, counts the commits
+  and files that go, says the work is deleted, and names the sessions that
+  end first. Discarding is the owner's. A worktree made by hand is never
+  discarded, as its branch may live on.
+- A merge card that predicts conflicts offers to ask the session that made
+  the branch to resolve them: it queues a prompt to rebase onto the branch
+  merged into and resolve the conflicts in its own worktree.
+- Removing a worktree after its merge reads it again first, so a merge just
+  made no longer leaves it kept as not merged.
+- After a merge that conflicts, the merge card lists each conflicting file
+  with Open.
+- The review diff can hide whitespace changes. Files changed only in
+  whitespace are then not listed, and undo and line comments wait until
+  whitespace is shown again. The choice is kept on the device.
+- A worktree set's merge card has Merge all, which merges each repository's
+  branch into its own project folder after one confirmation, and stops at
+  the first that fails. A set with a branch that is blocked or would
+  conflict is merged card by card.
+- The files in a branch's summary, on the desk and the phone, open the
+  review diff at that file.
+
 ## v1.0.16 (13 December 2026)
 
 Sessions:

@@ -3,7 +3,7 @@
 import { Loading } from "../../app/bits.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
-import { Announce, Card, ErrorText, Status } from "../../controls/index.ts";
+import { Announce, Button, Card, ErrorText, Status } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useSelect } from "../../app/store.ts";
 import { refocus } from "../../controls/opener.ts";
@@ -12,13 +12,14 @@ import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../mode
 import { useChecks, useMergeSummary } from "../use.ts";
 import { useOnScreen } from "../../app/onscreen.ts";
 import { ConflictRegions } from "./Regions.tsx";
-import { AskForChanges } from "./AskForChanges.tsx";
+import { AskForChanges, AskToResolve } from "./AskForChanges.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { useTreesWith } from "../../trees/actions.ts";
-import { setOthers, setText } from "../../trees/model.ts";
+import { setMembers, setOthers, setText } from "../../trees/model.ts";
+import { MergeSet } from "./MergeSet.tsx";
 import { folderKey, sameCheckout } from "../../repos/repos.ts";
 import { endInFolder } from "../../sessions/actions.ts";
 import { isMac } from "../../app/ctx.ts";
@@ -46,6 +47,8 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   const { value: merge, error, setError, again: read } = useMergeSummary(checkout, { paused: away });
   const checks = useChecks(checkout, { paused: away }).value;
   const [done, setDone] = useState<string>();
+  // The files a merge from this card left in conflict in the project folder, each a way to resolve it.
+  const [conflicted, setConflicted] = useState<string[]>([]);
   // Merged from this card: what is left is the worktree and its sessions.
   const [merged, setMerged] = useState(false);
   // Once merged, the sessions still running in the folder are the next thing
@@ -60,6 +63,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   );
   // The rest of the worktree set this worktree is in, merged on their own.
   const others = useSelect(app.store, (st) => setOthers(st.sessions ?? [], checkout).join("\n"));
+  const members = others ? setMembers(app.state.sessions ?? [], checkout) : [];
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
   const asked = useRef(false);
@@ -102,6 +106,13 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   const removable = act && tree && !tree.main ? tree : undefined;
   const removeKey = removeAfterMergeKey(projectId ?? "");
 
+  // A merge left these in conflict in the project folder: they are listed, and the first opens.
+  const showConflicts = (paths: string[]) => {
+    setConflicted(paths);
+    app.setCheckout("");
+    open({ kind: "conflict", path: paths[0]!, checkout: "" });
+  };
+
   const confirm = () => {
     const shown = merge;
     asked.current = true;
@@ -121,11 +132,9 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         return;
       }
       await read();
-      const conflict = result.conflicts?.[0];
-      if (conflict) {
-        setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
-        app.setCheckout("");
-        open({ kind: "conflict", path: conflict.path, checkout: "" });
+      if (result.conflicts?.length) {
+        setDone(`The merge has ${plural(result.conflicts.length, "conflicting file")}. Resolve ${result.conflicts.length === 1 ? "it" : "them"} in the project folder, then commit.`);
+        showConflicts(result.conflicts.map((c) => c.path));
       } else {
         setDone(fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`);
         setMerged(true);
@@ -162,6 +171,15 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
           </span>
         )}
         {others && <span class="muted">{setText(others.split("\n"))}</span>}
+        {members.length > 1 && !done && <MergeSet
+            projectId={projectId!}
+            members={members}
+            done={(m) => {
+              setDone(m.text);
+              if (m.conflicts?.length) showConflicts(m.conflicts);
+              void read();
+            }}
+          />}
         {checks && <span class="muted">Checks: {mergeChecksText(checks, merge.commit)}</span>}
         {/* After a merge there is nothing left to merge, which is no news. */}
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}
@@ -170,6 +188,18 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         {warning && <ErrorText as="span">{warning}</ErrorText>}
         {warning && !done && <ConflictRegions merge={merge} />}
         <Status as="span" text={done} />
+        {conflicted.length > 0 && (
+          <ul class="merge-conflicts" aria-label="Conflicting files">
+            {conflicted.map((path) => (
+              <li key={path}>
+                <span class="grow ellipsis">{visible(path)}</span>
+                <Button small variant="link" label={`Open ${visible(path)}`} onClick={() => open({ kind: "conflict", path, checkout: "" })}>
+                  Open
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">
           <OwnerButton variant={merged ? undefined : "primary"} disabledReason={merge.blocked} onClick={confirm}>
@@ -181,6 +211,8 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
               Rebase onto {visible(act.onto(tree))}...
             </OwnerButton>
           )}
+          {/* The session that made the branch can resolve the conflicts in its own worktree. */}
+          {warning && !done && <AskToResolve checkout={checkout} into={merge.into} files={merge.conflicts ?? []} />}
           {!done && <AskForChanges checkout={checkout} />}
           {running.length > 0 && (
             <OwnerButton label={running.length === 1 ? `End session ${running[0]!.name}` : undefined} onClick={() => endInFolder(app, running)}>
@@ -188,8 +220,15 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
             </OwnerButton>
           )}
           {act && tree && (tree.merged || merged) && (
-            <OwnerButton disabledReason={act.removeBlocked(tree)} onClick={() => void act.remove(tree)}>
+            // Merged here, the list read before says it is not merged yet: removing reads it again.
+            <OwnerButton disabledReason={merged ? app.whyReadOnly : act.removeBlocked(tree)} onClick={() => void act.remove(tree)}>
               Remove worktree...
+            </OwnerButton>
+          )}
+          {/* Work that is not wanted goes without merging. */}
+          {act && tree && !merged && !tree.merged && act.discards(tree) && (
+            <OwnerButton variant="danger" onClick={() => void act.discard(tree)}>
+              Discard work...
             </OwnerButton>
           )}
         </div>

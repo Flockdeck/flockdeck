@@ -254,3 +254,22 @@
   margin: var(--s-8) var(--s-8) var(--s-4);
   font-size: inherit;
 }
+/* The files a merge left in conflict, each with Open. */
+.merge-conflicts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.merge-conflicts li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+/* Hide whitespace changes, and what hiding them turns off. */
+.review-space {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-8);
+}

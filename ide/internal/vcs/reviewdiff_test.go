@@ -252,3 +252,41 @@ func TestTheStateFolderIsLeftOutFromASubfolderCheckout(t *testing.T) {
 		t.Fatalf("files %+v\n%s", s.DiffFiles, s.Diff)
 	}
 }
+
+// A review that hides whitespace changes leaves out the files changed only in
+// whitespace, committed or not, and pairs each file left with its own hunks.
+func TestAReviewCanLeaveOutChangesOfWhitespaceAlone(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "b.txt", "x = 1\ny = 2\n")
+	commitAll(t, main, "b")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "a.txt", "  one  \n")
+	write(t, side, "b.txt", "x  =  1\ny = 3\n")
+	commitAll(t, side, "agent")
+	write(t, side, "old name.txt", "moved\n\tfile\nkeeps\nits\nlines\n")
+
+	full, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := MergePreviewIgnoringSpace(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full.DiffFiles) != 2 || len(full.UncommittedFiles) != 1 {
+		t.Fatalf("all of them %+v / %+v", full.DiffFiles, full.UncommittedFiles)
+	}
+	if len(s.DiffFiles) != 1 || s.DiffFiles[0].Path != "b.txt" || s.DiffFiles[0].Added != 1 || len(s.UncommittedFiles) != 0 {
+		t.Fatalf("files %+v / %+v", s.DiffFiles, s.UncommittedFiles)
+	}
+	if !strings.Contains(full.Diff, "+  one  ") || strings.Contains(s.Diff, "one") {
+		t.Fatalf("a whitespace change is shown:\n%s", s.Diff)
+	}
+	if !strings.Contains(s.Diff, "+y = 3") || strings.Contains(s.Diff, "+x  =  1") {
+		t.Fatalf("b.txt's real change, not its spacing:\n%s", s.Diff)
+	}
+	if strings.Contains(s.Uncommitted, "file") || !strings.Contains(full.Uncommitted, "file") {
+		t.Fatalf("uncommitted:\n%s", s.Uncommitted)
+	}
+}

@@ -32,7 +32,32 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 	if err := gitx.AddNewBranch(root, path, branch); err != nil {
 		return "", gitFailed(err)
 	}
+	markMade(path)
 	return path, nil
+}
+
+// madeMark is the file Flockdeck leaves in the folder git keeps for a
+// worktree Flockdeck made, inside the repository's .git/worktrees: outside
+// the checkout, and gone with git's record of the worktree.
+const madeMark = "flockdeck-made"
+
+// markMade marks the worktree at path as Flockdeck's. Unmarked, it is only
+// treated as one made by hand, whose work is never discarded, so a failure
+// is let go.
+func markMade(path string) {
+	if dir, ok := gitx.GitDirFile(path); ok {
+		_ = os.WriteFile(filepath.Join(dir, madeMark), nil, 0o600)
+	}
+}
+
+// madeByFlockdeck says whether the worktree at path is one Flockdeck made.
+func madeByFlockdeck(path string) bool {
+	dir, ok := gitx.GitDirFile(path)
+	if !ok {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(dir, madeMark))
+	return err == nil
 }
 
 // SetMember is the worktree of repository repo, a path from the project
@@ -102,6 +127,9 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 			}
 			return "", failed
 		}
+	}
+	for i := range dirs {
+		markMade(member(i))
 	}
 	return set, nil
 }

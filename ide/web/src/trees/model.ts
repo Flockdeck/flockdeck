@@ -112,6 +112,26 @@ export function ignoredText(i: IgnoredFiles): string {
 }
 
 /**
+ * What discarding a worktree's work deletes, said before it goes: its
+ * folder, its branch with the commits not merged into, and its work not
+ * committed, and which running sessions end first.
+ */
+export function discardText(w: Pick<Worktree, "path" | "branch" | "ahead" | "dirty">, into: string, running: readonly string[], ignored: string): string {
+  const work = [
+    w.ahead ? `${plural(w.ahead, "commit")} not merged${into ? ` into ${visible(into)}` : ""}` : "",
+    w.dirty ? `${plural(w.dirty, "file")} not committed` : "",
+  ].filter(Boolean);
+  const what = w.branch ? `the folder ${visible(w.path)} and its branch ${visible(w.branch)}` : `the folder ${visible(w.path)}`;
+  return [
+    `Deletes ${what}${work.length ? `, with ${work.join(" and ")}` : ""}. The work is deleted, not merged.`,
+    running.length ? `${nameList(running.map(visible), 3)} ${running.length === 1 ? "is" : "are"} ended first.` : "",
+    ignored,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
  * A worktree's name: its folder's, but for one in a worktree set, whose
  * folder is named for its repository, the set's folder and the repository,
  * so that it does not read as the repository itself.
@@ -138,11 +158,23 @@ export const toMergeText = (n: number) => `${plural(n, "branch", "branches")} to
  */
 export function setOthers(sessions: readonly Pick<Session, "checkout" | "worktrees">[], checkout: string): string[] {
   const key = folderKey(checkout);
+  return setMembers(sessions, checkout)
+    .filter((m) => folderKey(m.path) !== key)
+    .map((m) => m.name);
+}
+
+/**
+ * Every worktree of the set that the worktree at checkout belongs to, its own
+ * included, with each one's name from the set's folder; none for a worktree
+ * in no set.
+ */
+export function setMembers(sessions: readonly Pick<Session, "checkout" | "worktrees">[], checkout: string): { path: string; name: string }[] {
+  const key = folderKey(checkout);
   const s = sessions.find((s) => s.worktrees?.some((w) => folderKey(w) === key));
   if (!s) return [];
   const slashed = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "");
   const set = slashed(s.checkout);
-  return s.worktrees!.filter((w) => folderKey(w) !== key).map((w) => slashed(w).slice(set.length + 1) || w);
+  return s.worktrees!.map((path) => ({ path, name: slashed(path).slice(set.length + 1) || path }));
 }
 
 /** What a merge card says of the rest of a worktree set, or undefined for no set. */

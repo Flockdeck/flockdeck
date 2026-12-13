@@ -7,17 +7,43 @@ import { useSelect } from "../../app/store.ts";
 import { useAction } from "../../app/action.ts";
 import { Button, ErrorText, TextArea } from "../../controls/index.ts";
 import { OwnerButton } from "../../app/owner.tsx";
-import { askTarget, whyNotAsk } from "../model.ts";
+import { askTarget, resolvePrompt, whyNotAsk } from "../model.ts";
 import { queueAfter } from "../../sessions/actions.ts";
 
-export function AskForChanges({ checkout }: { checkout: string }) {
+/** The session to ask about checkout's branch, as much of it as asking shows, so another session's change does not draw it again. */
+function useAskTarget(checkout: string) {
   const app = useApp();
-  // Only what it shows of the session to ask, so another session's change
-  // does not draw it again.
-  const target = useSelect(app.store, (st) => {
+  return useSelect(app.store, (st) => {
     const s = askTarget(st.sessions ?? [], st.projectId ?? "", checkout);
     return s && { id: s.id, name: s.name, queued: s.queued, state: s.state, ended: s.state === "exited" };
   });
+}
+
+/**
+ * Asks the session that made a branch which would conflict to rebase it onto
+ * what it merges into and resolve the conflicts in its own worktree, so the
+ * project folder is never left mid-merge.
+ */
+export function AskToResolve({ checkout, into, files }: { checkout: string; into: string; files: readonly string[] }) {
+  const app = useApp();
+  const target = useAskTarget(checkout);
+  const action = useAction();
+  return (
+    <>
+      <OwnerButton
+        disabledReason={whyNotAsk(target) ?? (action.busy ? "Sending..." : undefined)}
+        onClick={() => void action.run(async () => app.say(await queueAfter(app, target!, resolvePrompt(into, files))))}
+      >
+        {target ? `Ask ${target.name} to resolve them` : "Ask the session to resolve them"}
+      </OwnerButton>
+      {action.error && <ErrorText as="span">{action.error}</ErrorText>}
+    </>
+  );
+}
+
+export function AskForChanges({ checkout }: { checkout: string }) {
+  const app = useApp();
+  const target = useAskTarget(checkout);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const action = useAction();

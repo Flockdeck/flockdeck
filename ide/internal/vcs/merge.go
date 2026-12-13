@@ -45,16 +45,24 @@ func at(ctx context.Context, dir string) (branch, commit string, err error) {
 // with the branch's diff and the work not committed yet. Blocked is set when
 // git alone says it cannot be done.
 func MergePreview(ctx context.Context, from, into string) (proto.MergeState, error) {
-	return mergePreview(ctx, from, into, true)
+	return mergePreview(ctx, from, into, true, false)
+}
+
+// MergePreviewIgnoringSpace is MergePreview with changes of whitespace alone
+// left out of its diffs, as git diff --ignore-all-space leaves them: a file
+// changed only in whitespace is not listed. Its hunks are not the branch's,
+// so none of them can be undone.
+func MergePreviewIgnoringSpace(ctx context.Context, from, into string) (proto.MergeState, error) {
+	return mergePreview(ctx, from, into, true, true)
 }
 
 // MergeSummary is MergePreview without the diffs: their lists are empty, and
 // git is not asked for them.
 func MergeSummary(ctx context.Context, from, into string) (proto.MergeState, error) {
-	return mergePreview(ctx, from, into, false)
+	return mergePreview(ctx, from, into, false, false)
 }
 
-func mergePreview(ctx context.Context, from, into string, diffs bool) (proto.MergeState, error) {
+func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace bool) (proto.MergeState, error) {
 	s := proto.MergeState{DiffFiles: []proto.ReviewFile{}, UncommittedFiles: []proto.ReviewFile{}}
 	var err error
 	if s.Branch, s.Commit, err = at(ctx, from); err != nil {
@@ -99,7 +107,7 @@ func mergePreview(ctx context.Context, from, into string, diffs bool) (proto.Mer
 		}
 	}
 	if diffs {
-		if err := readDiffs(ctx, from, span, &s); err != nil {
+		if err := readDiffs(ctx, from, span, &s, ignoreSpace); err != nil {
 			return s, err
 		}
 	}
@@ -149,6 +157,9 @@ var branchDiffArgs = slices.Concat(diffGlobals, []string{diffCommits}, reviewFla
 // worktreeDiffArgs are branchDiffArgs for a commit against the agent's
 // working tree, through diff-index so the agent's index is left alone.
 var worktreeDiffArgs = slices.Concat(diffGlobals, []string{diffWorktree}, reviewFlags)
+
+// spaceFlags leave out changes of whitespace alone, for a review that hides them.
+var spaceFlags = []string{"--ignore-all-space"}
 
 var (
 	diffGlobals = []string{"-c", "diff.relative=false", "--no-optional-locks"}
@@ -304,11 +315,16 @@ func mergeMessage(ctx context.Context, dir string) string {
 }
 
 // readDiffs puts the branch's diff over span, and the work not committed yet,
-// in s.
-func readDiffs(ctx context.Context, from, span string, s *proto.MergeState) error {
+// in s, with ignoreSpace, leaving out changes of whitespace alone.
+func readDiffs(ctx context.Context, from, span string, s *proto.MergeState, ignoreSpace bool) error {
 	var err error
+	// reads no working tree: branch is read over span, a range of commits.
+	branch, worktree := branchDiffArgs, worktreeDiffArgs
+	if ignoreSpace {
+		branch, worktree = slices.Concat(branch, spaceFlags), slices.Concat(worktree, spaceFlags)
+	}
 	// reads no working tree: span is a range of commits.
-	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, branchDiffArgs, span); err != nil {
+	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, branch, span); err != nil {
 		return err
 	}
 	// The agent's work not committed yet, read from the working tree, which
@@ -317,7 +333,7 @@ func readDiffs(ctx context.Context, from, span string, s *proto.MergeState) erro
 	if err := gitx.UnsafeReadConfig(ctx, from); err != nil {
 		s.UncommittedHidden = "Work not committed yet is not shown: " + err.Error() + "."
 		s.UncommittedFiles = []proto.ReviewFile{}
-	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, worktreeDiffArgs, s.Commit); err != nil {
+	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, worktree, s.Commit); err != nil {
 		return err
 	}
 	return nil

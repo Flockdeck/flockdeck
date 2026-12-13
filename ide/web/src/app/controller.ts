@@ -180,6 +180,8 @@ export interface State {
   queueing?: string | undefined;
   /** The checkout whose review diff takes the focus once it is drawn, once. */
   focusReview?: string | undefined;
+  /** The file of that diff that takes the focus in place of its first change, by its path from the top of the repository. */
+  focusReviewFile?: string | undefined;
   /** Work typed for a new session, carried to the team tab's task by Start a team instead, once. */
   teamTask?: string | undefined;
   /** The helper the team tab picks when it opens, from the Team tool window, once. */
@@ -1634,9 +1636,9 @@ export class Controller {
   }
 
   /** Checks in the tool window, the branch's diff, and the merge beside it. */
-  /** The review of checkout: its diff, focused, with Confirm merge beside it and the Review tool window. */
-  showReview(checkout: string): void {
-    this.store.set({ reviewCheckout: checkout, focusReview: checkout });
+  /** The review of checkout: its diff, focused at file if given, with Confirm merge beside it and the Review tool window. */
+  showReview(checkout: string, file?: string): void {
+    this.store.set({ reviewCheckout: checkout, focusReview: checkout, focusReviewFile: file });
     const merge: Tab = { kind: "merge", checkout };
     if (!find(this.state.layout, tabId(merge))) {
       this.open(merge);

@@ -33,7 +33,7 @@ import { Histories, type HistoryView } from "../files/Histories.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 import { RepoPicker } from "../../repos/RepoPicker.tsx";
 import { PhoneAllChanges } from "./AllChanges.tsx";
-import { severalRepos } from "../../repos/repos.ts";
+import { folderKey, severalRepos } from "../../repos/repos.ts";
 
 /** show: a changed file whose diff is open to start with. */
 export function Review(p: { onOpen: (path: string) => void; show?: string | undefined }) {
@@ -126,6 +126,14 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
   const trees = act ? ownTrees(act.list) : [];
   // A merged branch has nothing left to merge, but its worktree can be removed.
   const merging = act ? toMerge(act.list) : [];
+  // Sent to a file of a branch's diff, as from its summary: that branch's diff opens, and focuses the file.
+  const { focusReview } = useAppPick("focusReview");
+  const focused = focusReview ? merging.find((w) => folderKey(w.path) === folderKey(focusReview)) : undefined;
+  useEffect(() => {
+    if (!focused) return;
+    if (focusReview !== focused.path) app.store.set({ focusReview: focused.path });
+    setDiffOf(focused.path);
+  }, [focused?.path]);
   // The desk's count of the project's checks, quiet where it has none.
   const line = checks?.present && checks.checks.length > 0 ? checkCounts(checks) : undefined;
   return (
@@ -172,8 +180,8 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
                     Rebase onto {visible(act.onto(w))}
                   </Button>
                 )}
-                <Button variant="danger" disabledReason={act.removeBlocked(w)} onClick={() => (setError(undefined), void act.remove(w))}>
-                  Remove...
+                <Button variant="danger" disabledReason={act.removal(w).blocked} onClick={() => (setError(undefined), act.removal(w).run())}>
+                  {act.removal(w).label}
                 </Button>
               </div>
             </div>

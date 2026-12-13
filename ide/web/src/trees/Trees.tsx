@@ -26,7 +26,7 @@ export function Trees() {
   const { list, act } = trees;
   if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;
   const error = action.error ?? trees.error;
-  const { nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove } = act;
+  const { nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, rebase, removal } = act;
   // What a row offers, for its buttons and its menu alike. A merged, clean
   // branch with nothing running in it is there to be removed, not opened.
   const opensSession = (w: Worktree) => !w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0);
@@ -44,7 +44,7 @@ export function Trees() {
     ...(w.prunable ? [] : [{ label: "Git log", run: () => app.open({ kind: "gitLog", checkout: checkoutOf(w) }) }]),
     ...(rebases(w) ? [{ label: `Rebase onto ${visible(onto(w))}...`, disabled: !!rebaseBlocked(w), run: () => rebase(w) }] : []),
     copyItem("Copy path", w.path, (t) => app.say(t)),
-    ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!removeBlocked(w), run: () => void remove(w) }] : []),
+    ...(isBranch(w) ? [{ label: removal(w).label, danger: true, separated: true, disabled: !!removal(w).blocked, run: removal(w).run }] : []),
   ];
 
   return (
@@ -125,8 +125,8 @@ export function Trees() {
                     </Button>
                   )}
                   {isBranch(w) && (
-                    <Button small variant="danger" disabledReason={removeBlocked(w)} onClick={() => void remove(w)}>
-                      Remove...
+                    <Button small variant="danger" disabledReason={removal(w).blocked} onClick={removal(w).run}>
+                      {removal(w).label}
                     </Button>
                   )}
                 </td>

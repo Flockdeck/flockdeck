@@ -1205,6 +1205,7 @@ export interface MergeParams extends CheckoutParams {
 
 export interface MergePreviewParams extends CheckoutParams {
   summary?: boolean;
+  ignoreSpace?: boolean;
 }
 
 export interface MergeResult {
@@ -2225,6 +2226,7 @@ export interface Worktree {
   merged?: boolean;
   prunable?: boolean;
   kept?: string;
+  made?: boolean;
   behind?: number;
   ahead?: number;
 }
@@ -2252,6 +2254,7 @@ export interface WorktreeList {
 export interface WorktreeRemoveParams extends RepoParams {
   path: string;
   deleteBranch?: boolean;
+  discard?: boolean;
 }
 
 export interface WriteParams extends PathParams {
