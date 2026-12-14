@@ -64,8 +64,11 @@ func TestOpenedFilesWaitInABoundedQueue(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if h.max != 1 {
-		t.Errorf("%d files were kept at once", h.max)
+	h.mu.Lock()
+	most := h.max
+	h.mu.Unlock()
+	if most != 1 {
+		t.Errorf("%d files were kept at once", most)
 	}
 	if !o.add("/work", "later.txt") {
 		t.Error("a file opened once the queue drained was refused")
