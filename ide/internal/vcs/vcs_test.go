@@ -13,12 +13,17 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx/gitxtest"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
 var git = gittest.Run
 
-func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+func TestMain(m *testing.M) {
+	code := testiso.Main(m)
+	template.Remove()
+	os.Exit(code)
+}
 
 var ctx = context.Background()
 
@@ -33,28 +38,33 @@ func write(t testing.TB, dir, name, text string) {
 	}
 }
 
-func setup(t *testing.T, dir string) {
+func setup(t testing.TB, dir string) {
 	t.Helper()
 	git(t, dir, "config", "user.name", "Test")
 	git(t, dir, "config", "user.email", "test@example.invalid")
 	git(t, dir, "config", "core.autocrlf", "false")
 }
 
-// repos returns a checkout with one commit, and the bare remote it was pushed
-// to.
-func repos(t *testing.T) (work, remote string) {
-	t.Helper()
-	remote, work = t.TempDir(), t.TempDir()
-	git(t, remote, "init", "--bare", "--initial-branch=main")
-	git(t, work, "init", "--initial-branch=main")
+// template is the checkout and remote repos copies for each test.
+var template = gitxtest.NewTemplate(func(t testing.TB, root string) {
+	remote, work := filepath.Join(root, "remote"), filepath.Join(root, "work")
+	git(t, root, "init", "--bare", "--initial-branch=main", remote)
+	git(t, root, "init", "--initial-branch=main", work)
 	setup(t, work)
 	write(t, work, "a.txt", "one\n")
 	write(t, work, "old name.txt", "moved\nfile\nkeeps\nits\nlines\n")
 	git(t, work, "add", "-A")
 	git(t, work, "commit", "-m", "first")
-	git(t, work, "remote", "add", "origin", remote)
+	git(t, work, "remote", "add", "origin", filepath.ToSlash(remote))
 	git(t, work, "push", "-u", "origin", "main")
-	return work, remote
+})
+
+// repos returns a checkout with one commit, and the bare remote it was pushed
+// to.
+func repos(t *testing.T) (work, remote string) {
+	t.Helper()
+	root := template.Copy(t)
+	return filepath.Join(root, "work"), filepath.Join(root, "remote")
 }
 
 func status(t *testing.T, dir string) proto.StatusResult {
@@ -111,6 +121,7 @@ func code(t *testing.T, err error, want proto.Code) *proto.Error {
 }
 
 func TestStatusAndDiff(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	st := status(t, work)
 	if st.Checkout.Branch != "main" || st.Checkout.Dirty || st.Head != git(t, work, "rev-parse", "HEAD") || st.Changes == nil || st.Checkout.ProjectID != "p" {
@@ -152,6 +163,7 @@ func TestStatusAndDiff(t *testing.T) {
 
 // Diff and Revert check their paths; TestCheckPathTable has the full list.
 func TestPathsMayNotLeaveTheCheckout(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	for _, p := range []string{"../x", "/etc/passwd", ".git/config"} {
 		_, err := Diff(ctx, work, p, SinceCommit)
@@ -161,6 +173,7 @@ func TestPathsMayNotLeaveTheCheckout(t *testing.T) {
 }
 
 func TestCommitOnlyTheChosenPaths(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "two\n")
 	write(t, work, "new.txt", "new\n")
@@ -193,6 +206,7 @@ func TestCommitOnlyTheChosenPaths(t *testing.T) {
 }
 
 func TestCommitOfALineEndingChangeSaysThereIsNothing(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "config", "core.autocrlf", "true")
 	write(t, work, "a.txt", "one\n")
@@ -213,6 +227,7 @@ func TestCommitOfALineEndingChangeSaysThereIsNothing(t *testing.T) {
 }
 
 func TestStageAndStagedDeletion(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "two\n")
 	if err := Stage(ctx, work, []string{"a.txt"}); err != nil {
@@ -230,6 +245,7 @@ func TestStageAndStagedDeletion(t *testing.T) {
 }
 
 func TestRevert(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "two\n")
 	write(t, work, "untracked.txt", "x\n")
@@ -248,6 +264,7 @@ func TestRevert(t *testing.T) {
 
 // Reverting the untracked files of a new folder used to leave the folder.
 func TestRevertOfNewFilesTakesTheirEmptyFolders(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "new/deep/x.txt", "x\n")
 	write(t, work, "new/y.txt", "y\n")
@@ -266,6 +283,7 @@ func TestRevertOfNewFilesTakesTheirEmptyFolders(t *testing.T) {
 }
 
 func TestSubfolderCheckout(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "sub/in.txt", "1\n")
 	write(t, work, "a.txt", "outside\n")
@@ -282,6 +300,7 @@ func TestSubfolderCheckout(t *testing.T) {
 }
 
 func TestPushRejectedThenPull(t *testing.T) {
+	t.Parallel()
 	work, remote := repos(t)
 	other := t.TempDir()
 	git(t, other, "clone", remote, ".")
@@ -325,6 +344,7 @@ func TestPushRejectedThenPull(t *testing.T) {
 }
 
 func TestHookFailureCarriesItsOutput(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, ".git/hooks/pre-commit", "#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8; do echo line $i >&2; done\nexit 1\n")
 	if runtime.GOOS != "windows" {
@@ -338,6 +358,7 @@ func TestHookFailureCarriesItsOutput(t *testing.T) {
 }
 
 func TestNotARepositoryAndNoRemote(t *testing.T) {
+	t.Parallel()
 	_, err := Status(ctx, "p", t.TempDir())
 	code(t, err, proto.CodeNotFound)
 	dir := t.TempDir()
@@ -358,6 +379,7 @@ func TestNotARepositoryAndNoRemote(t *testing.T) {
 // Unstage takes what is staged back out of the index and leaves the working
 // tree as it is.
 func TestUnstage(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "two\n")
 	git(t, work, "add", "a.txt")
@@ -387,6 +409,7 @@ func TestUnstage(t *testing.T) {
 }
 
 func TestUnstageBeforeTheFirstCommit(t *testing.T) {
+	t.Parallel()
 	work := t.TempDir()
 	git(t, work, "init", "--initial-branch=main")
 	setup(t, work)
@@ -399,6 +422,7 @@ func TestUnstageBeforeTheFirstCommit(t *testing.T) {
 }
 
 func TestAConflictedFileIsNotUnstaged(t *testing.T) {
+	t.Parallel()
 	work := conflicted(t)
 	code(t, Unstage(ctx, work, []string{"a.txt"}), proto.CodeConflict)
 }
@@ -406,6 +430,7 @@ func TestAConflictedFileIsNotUnstaged(t *testing.T) {
 // Reverting a new file took the folder it was in whenever that was left
 // empty, also one in the last commit whose files had been deleted.
 func TestRevertKeepsATrackedFolderLeftEmpty(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "src/keep.txt", "k\n")
 	git(t, work, "add", "-A")

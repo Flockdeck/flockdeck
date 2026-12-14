@@ -8,6 +8,7 @@ import (
 
 // Each side lists the commits the other does not have, newest first.
 func TestCompareBranchesListsWhatEachSideHasAlone(t *testing.T) {
+	t.Parallel()
 	work, _ := several(t)
 	write(t, work, "main.txt", "main\n")
 	commitAll(t, work, "main's own")
@@ -36,6 +37,7 @@ func TestCompareBranchesListsWhatEachSideHasAlone(t *testing.T) {
 }
 
 func TestCompareBranchesRefusesWhatIsNotARef(t *testing.T) {
+	t.Parallel()
 	work, _ := several(t)
 	for _, ref := range []string{"--all", "main..other", "missing"} {
 		if _, err := CompareBranches(ctx, work, "main", ref); err == nil {

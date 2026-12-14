@@ -22,6 +22,7 @@ func caseBlind(t *testing.T, dir string) bool {
 // --only refused it as an alias of the old name, so the index is committed,
 // and only when nothing else is staged.
 func TestACaseOnlyRenameIsCommitted(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	if !caseBlind(t, work) {
 		t.Skip("the file system tells names apart by case")

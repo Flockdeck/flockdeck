@@ -34,6 +34,7 @@ func step(id string, action proto.RebaseAction, message ...string) proto.RebaseS
 // One rebase reorders, rewords, squashes, fixes up and drops, and leaves the
 // branch's files and the working tree as they should be.
 func TestAnInteractiveRebaseReordersRewordsSquashesAndDrops(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	onto, c := fiveCommits(t, work)
 	res, err := rebase(work, onto, c[4],
@@ -86,6 +87,7 @@ func TestARewordedMessageIsNeverRun(t *testing.T) {
 // Two commits that change the same lines, swapped, stop for the conflict as a
 // rebase; an abort puts the branch back.
 func TestAReorderThatConflictsStopsAndIsAborted(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	onto := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "two\n")
@@ -108,6 +110,7 @@ func TestAReorderThatConflictsStopsAndIsAborted(t *testing.T) {
 }
 
 func TestAnInteractiveRebaseIsRefused(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	onto, c := fiveCommits(t, work)
 	all := func(action proto.RebaseAction) []proto.RebaseStep {
@@ -165,6 +168,7 @@ func TestAnInteractiveRebaseIsRefused(t *testing.T) {
 // its post-rewrite hook after the rebase. A repository gpg.program is refused
 // before the rebase starts, so the commit cannot sign with it.
 func TestARewordRunsNoRepositoryHooksOrSigningProgram(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	onto, c := fiveCommits(t, work)
 	marks := t.TempDir()
@@ -211,6 +215,7 @@ func TestARewordRunsNoRepositoryHooksOrSigningProgram(t *testing.T) {
 // agent started or one that came in with the repository, is not continued;
 // it can still be aborted.
 func TestContinueRefusesACommandTheHostDidNotWrite(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	head := git(t, work, "rev-parse", "HEAD")
 	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
@@ -251,6 +256,7 @@ func TestContinueRefusesACommandTheHostDidNotWrite(t *testing.T) {
 // A todo list too long to read whole is refused, not checked as far as it
 // was read, which would miss a command after the cut.
 func TestContinueRefusesATodoListTooLongToCheck(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	head := git(t, work, "rev-parse", "HEAD")
 	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
@@ -277,6 +283,7 @@ func TestContinueRefusesATodoListTooLongToCheck(t *testing.T) {
 // The host's own todo, with the amend that sets a new message, goes on after
 // a stop for conflicts.
 func TestARewordThatStopsForAConflictIsContinued(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	onto := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "two\n")
@@ -309,6 +316,7 @@ func TestARewordThatStopsForAConflictIsContinued(t *testing.T) {
 // git merge-<name>, and so as an alias of that name: one that is not git's own
 // is not continued.
 func TestContinueRefusesAStrategyThatIsNotGits(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
 	// A redirection, which needs no program on PATH.

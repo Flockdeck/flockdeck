@@ -29,6 +29,7 @@ func diverge(t *testing.T, work, remote, file, mine string) {
 // A branch that has moved on is pulled only once a merge or rebase is asked
 // for; each catches up with what was pushed.
 func TestAPullMergesOrRebasesWhenAsked(t *testing.T) {
+	t.Parallel()
 	work, remote := repos(t)
 	diverge(t, work, remote, "theirs.txt", "mine.txt")
 	_, err := Pull(ctx, work, "")
@@ -55,6 +56,7 @@ func TestAPullMergesOrRebasesWhenAsked(t *testing.T) {
 // A pull that conflicts stops with the files to resolve and the operation
 // under way, its blocks holding what both started from.
 func TestAPullThatConflictsStops(t *testing.T) {
+	t.Parallel()
 	work, remote := repos(t)
 	diverge(t, work, remote, "a.txt", "a.txt")
 	res, err := Pull(ctx, work, proto.PullRebase)
@@ -85,6 +87,7 @@ func TestAPullThatConflictsStops(t *testing.T) {
 // Every pull, a fast-forward too, is refused where the repository's own
 // settings name a filter git would run as it writes the files.
 func TestEveryPullPassesTheWriteGate(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []proto.PullMode{"", proto.PullMerge, proto.PullRebase} {
 		t.Run(string(mode)+"pull", func(t *testing.T) {
 			work, remote := repos(t)
@@ -111,6 +114,7 @@ func (k keptMode) PullMode(string) proto.PullMode { return proto.PullMode(k) }
 // A pull that names no mode uses the one the project keeps on the host, so
 // every device pulls the same way.
 func TestAPullUsesTheProjectsKeptMode(t *testing.T) {
+	t.Parallel()
 	work, remote := repos(t)
 	diverge(t, work, remote, "theirs.txt", "mine.txt")
 	srv := api.New(api.Options{})

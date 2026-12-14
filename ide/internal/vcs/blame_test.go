@@ -14,6 +14,7 @@ import (
 )
 
 func TestBlameNamesTheCommitOfEachLine(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	first := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "one\ntwo\nthree\n")
@@ -46,6 +47,7 @@ func TestBlameNamesTheCommitOfEachLine(t *testing.T) {
 }
 
 func TestBlameOfAnUntrackedFileHasNoCommits(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "new.txt", "fresh\n")
 	b, err := Blame(ctx, work, "new.txt")
@@ -64,6 +66,7 @@ func TestBlameStopsAtItsTimeLimit(t *testing.T) {
 }
 
 func TestBlameKeepsUnderItsRangeLimit(t *testing.T) {
+	t.Parallel()
 	var out string
 	ids := []string{"1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"}
 	for line := 1; line <= maxBlameRanges+5; line++ {
@@ -80,6 +83,7 @@ func TestBlameKeepsUnderItsRangeLimit(t *testing.T) {
 // configuration names: a textconv driver, a clean filter, or an ignore-revs
 // file read back into an error.
 func TestBlameRunsNothingTheRepositoryNames(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
 	write(t, work, ".gitattributes", "*.txt diff=x\n")
@@ -109,6 +113,7 @@ func TestBlameRunsNothingTheRepositoryNames(t *testing.T) {
 }
 
 func TestBlameDoesNotQuoteTheIgnoreRevsFile(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	secret := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(secret, []byte("SECRET-TOKEN\n"), 0o600); err != nil {
@@ -125,6 +130,7 @@ func TestBlameDoesNotQuoteTheIgnoreRevsFile(t *testing.T) {
 }
 
 func TestBlameRefusesAFileTooLargeToRead(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "big.txt", strings.Repeat("x\n", proto.MaxFileSize/2+1))
 	commitAll(t, work, "big")
@@ -134,6 +140,7 @@ func TestBlameRefusesAFileTooLargeToRead(t *testing.T) {
 
 // A repository of SHA-256 objects names commits with 64 hex characters.
 func TestBlameReadsSHA256Ids(t *testing.T) {
+	t.Parallel()
 	work := t.TempDir()
 	git(t, work, "init", "--object-format=sha256", "--initial-branch=main")
 	setup(t, work)

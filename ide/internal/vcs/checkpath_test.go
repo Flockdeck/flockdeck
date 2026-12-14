@@ -10,6 +10,7 @@ import (
 
 // checkPath is the one gate for client paths that reach git as pathspecs.
 func TestCheckPathTable(t *testing.T) {
+	t.Parallel()
 	bad := []string{
 		"", ".", "..", "../x", "a/../../x", "/etc/passwd", `a\b`, "a//b", "./a", "a/./b", "x\x00y",
 		".git", ".git/config", ".GIT/config", "x/.Git/config", ".git./config", ".git /config", ".git...",
@@ -38,6 +39,7 @@ func TestCheckPathTable(t *testing.T) {
 // A branch name that git would read as an option, or cannot hold, is refused
 // before any worktree is made.
 func TestNewWorktreeRefusesBadBranchNames(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	for _, b := range []string{

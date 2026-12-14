@@ -31,6 +31,7 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 	defer os.RemoveAll(dir)
+	defer repoTemplate.Remove()
 	global := filepath.Join(dir, "gitconfig")
 	// Nothing may go on writing into a repository after the test that made it has
 	// ended, so git's automatic gc and maintenance, which can detach and run in the

@@ -14,6 +14,7 @@ import (
 )
 
 func TestWorktreesAreRemovedOnlyCleanAndMerged(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -58,6 +59,7 @@ func TestWorktreesAreRemovedOnlyCleanAndMerged(t *testing.T) {
 }
 
 func TestOverlapOfSharedFilesAndConflictingLines(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	write(t, work, "shared.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n")
@@ -99,6 +101,7 @@ func TestOverlapOfSharedFilesAndConflictingLines(t *testing.T) {
 // "merged" is read from git each time: a commit made outside the IDE in a
 // merged tree makes it not merged again.
 func TestMergedFollowsACommitMadeOutside(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -131,6 +134,7 @@ func TestMergedFollowsACommitMadeOutside(t *testing.T) {
 // A commit made outside the IDE, in any working tree, is reported so that the
 // Worktrees list is read again.
 func TestRefWatcherSeesACommitMadeOutside(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -174,6 +178,7 @@ func TestRefWatcherSeesACommitMadeOutside(t *testing.T) {
 // A repository that keeps its refs in reftable has no refs/heads to look at:
 // its tables.list is what changes.
 func TestRefFilesSeeAReftableUpdate(t *testing.T) {
+	t.Parallel()
 	common := t.TempDir()
 	write(t, common, "HEAD", "ref: refs/heads/.invalid\n")
 	write(t, common, "reftable/tables.list", "0x01-0x01.ref\n")
@@ -187,6 +192,7 @@ func TestRefFilesSeeAReftableUpdate(t *testing.T) {
 // A project that was closed used to be polled, and reported as changed, for as
 // long as the host ran.
 func TestRefWatcherDropsAClosedProject(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	var got []string
 	open := true
@@ -210,6 +216,7 @@ func TestRefWatcherDropsAClosedProject(t *testing.T) {
 // Those that keep something for a working tree hear of its removal, and only
 // once git has removed it.
 func TestRemovalsHearOfARemovedTree(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -277,6 +284,7 @@ func TestTheIgnoredFilesOfATreeAreCountedBeforeItIsRemoved(t *testing.T) {
 // A tree tells how far its branch is behind the project folder's commit, and
 // how far ahead, so a session working on an old base can be seen.
 func TestATreeCountsCommitsBehindAndAheadOfTheProject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -306,6 +314,7 @@ func TestATreeCountsCommitsBehindAndAheadOfTheProject(t *testing.T) {
 // and put it back: an agent working in the tree would find its edits gone
 // for the length of the rebase, or in conflict after it.
 func TestARebaseOverUncommittedWorkIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -338,6 +347,7 @@ func TestARebaseOverUncommittedWorkIsRefused(t *testing.T) {
 // would stop the branch going is asked first, so the folder is not removed
 // and the branch left behind.
 func TestATreeIsRemovedWithItsBranch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -371,6 +381,7 @@ func TestATreeIsRemovedWithItsBranch(t *testing.T) {
 // A branch deleted with its worktree is in the audit log, as one deleted
 // from Branches is.
 func TestABranchRemovedWithItsTreeIsAudited(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -396,6 +407,7 @@ func TestABranchRemovedWithItsTreeIsAudited(t *testing.T) {
 // the audit log says where the branch was. A tree a session runs in, or
 // the project folder, stays.
 func TestATreesWorkIsDiscardedWithItsBranch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -438,6 +450,7 @@ func TestATreesWorkIsDiscardedWithItsBranch(t *testing.T) {
 // branch that lives on, is refused and keeps its branch. One Flockdeck made
 // on no branch is discarded, and its commit is written to the audit log.
 func TestOnlyATreeFlockdeckMadeIsDiscarded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	byHand := filepath.Join(t.TempDir(), "release")
@@ -486,6 +499,7 @@ func removeErr(_ string, _ proto.BranchDeleted, err error) error { return err }
 // The merge order says which branch merges into the project's cleanly now,
 // and which branches that merge cleanly now would conflict once it lands.
 func TestTheMergeOrderSaysWhatEachLandingBreaks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	write(t, work, "shared.txt", "one\ntwo\nthree\n")
@@ -540,6 +554,7 @@ func TestTheMergeOrderSaysWhatEachLandingBreaks(t *testing.T) {
 // When the folder goes but git keeps the branch, those that keep something
 // for the folder still hear it went, and no branch delete is audited.
 func TestAFolderRemovedWhoseBranchStaysIsStillReported(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")

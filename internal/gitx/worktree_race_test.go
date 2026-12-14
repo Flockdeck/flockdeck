@@ -16,6 +16,7 @@ import (
 // .git/worktrees/<name>/commondir" and made nothing, about once in a few
 // hundred fan-outs.
 func TestWorktreesAddedAtTheSameTimeDoNotFailEachOther(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	const rounds, together = 15, 6
 	for round := range rounds {
@@ -41,6 +42,7 @@ func TestWorktreesAddedAtTheSameTimeDoNotFailEachOther(t *testing.T) {
 // TestALostWorktreeRaceIsToldFromAnyOtherFailure checks what is retried: git's
 // own words for reading another worktree's record, and nothing else.
 func TestALostWorktreeRaceIsToldFromAnyOtherFailure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		err  error
 		want bool

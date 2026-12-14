@@ -65,6 +65,7 @@ func (g *gated) waiting() (front, back int) {
 }
 
 func TestAReadForTheScreenGoesBeforeASweepThatWaitedLonger(t *testing.T) {
+	t.Parallel()
 	g := newGate(1)
 	leave, _ := g.enter(context.Background(), false)
 	order := make(chan string, 2)
@@ -88,6 +89,7 @@ func TestAReadForTheScreenGoesBeforeASweepThatWaitedLonger(t *testing.T) {
 }
 
 func TestBackgroundWorkHoldsAtMostHalfThePlaces(t *testing.T) {
+	t.Parallel()
 	g := newGate(4)
 	bg := Background(context.Background())
 	for range 2 {

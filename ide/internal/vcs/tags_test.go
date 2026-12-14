@@ -10,6 +10,7 @@ import (
 // Tags are made on a commit, listed with the commit they name, sent to the
 // remote and deleted there and here.
 func TestTagsAreMadeListedPushedAndDeleted(t *testing.T) {
+	t.Parallel()
 	work, remote := repos(t)
 	first := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "b.txt", "b\n")
@@ -59,6 +60,7 @@ func TestTagsAreMadeListedPushedAndDeleted(t *testing.T) {
 }
 
 func TestATagIsRefused(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	head := git(t, work, "rev-parse", "HEAD")
 	git(t, work, "branch", "v1")

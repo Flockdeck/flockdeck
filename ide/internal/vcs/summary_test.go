@@ -6,6 +6,7 @@ import (
 )
 
 func TestBranchSummaryListsOnlyTheBranchsCommitsAndFiles(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, "main-only.txt", "m\n")
 	git(t, main, "add", "main-only.txt")
@@ -31,6 +32,7 @@ func TestBranchSummaryListsOnlyTheBranchsCommitsAndFiles(t *testing.T) {
 }
 
 func TestBranchSummaryOfTheProjectsOwnCheckoutIsEmpty(t *testing.T) {
+	t.Parallel()
 	main, _ := branched(t)
 	s, err := BranchSummary(ctx, main, main, 10)
 	if err != nil || s.Total != 0 || len(s.Commits) != 0 || len(s.Files) != 0 {
@@ -41,6 +43,7 @@ func TestBranchSummaryOfTheProjectsOwnCheckoutIsEmpty(t *testing.T) {
 // A repository's diff.relative would name the files from a subfolder checkout;
 // the summary names them from the top, as the branch diff does.
 func TestBranchSummaryNamesFilesFromTheTopWhateverDiffRelativeSays(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, side, "sub/c.txt", "c\n")
 	git(t, side, "add", ".")

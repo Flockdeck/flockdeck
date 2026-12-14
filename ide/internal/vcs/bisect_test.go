@@ -13,6 +13,7 @@ import (
 // the first bad commit, and ends back where it started. Continue refuses it,
 // and it is not taken for a rebase.
 func TestABisectFindsTheFirstBadCommit(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	good := git(t, work, "rev-parse", "HEAD")
 	var ids []string
@@ -62,6 +63,7 @@ func TestABisectFindsTheFirstBadCommit(t *testing.T) {
 // one, or another operation under way; marking with no bisect, or with terms
 // the repository wrote, is refused too.
 func TestABisectIsRefused(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	first := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "two\n")
@@ -102,6 +104,7 @@ func TestABisectIsRefused(t *testing.T) {
 // Ending a bisect never hands git the text of BISECT_START: "-f" there is
 // refused, and the changes in the working tree stay.
 func TestEndingABisectDoesNotTakeItsStartPointOnTrust(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	first := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "two\n")
@@ -131,6 +134,7 @@ func TestEndingABisectDoesNotTakeItsStartPointOnTrust(t *testing.T) {
 // A commit made while a bisect is under way takes the files chosen, as any
 // commit does; only a merge, cherry-pick or revert is committed whole.
 func TestACommitDuringABisectTakesOnlyTheFilesChosen(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	first := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "two\n")

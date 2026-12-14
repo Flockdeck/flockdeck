@@ -11,6 +11,7 @@ import (
 
 // A revert adds a commit that undoes one from the log.
 func TestARevertUndoesOneCommit(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "b.txt", "b\n")
 	added := commitAll(t, work, "add b")
@@ -27,6 +28,7 @@ func TestARevertUndoesOneCommit(t *testing.T) {
 // A revert that conflicts stops for the conflict view with git's message
 // ready, and an abort puts the branch back.
 func TestAConflictedRevertStopsAndIsAborted(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "first\n")
 	first := commitAll(t, work, "first")
@@ -54,6 +56,7 @@ func TestAConflictedRevertStopsAndIsAborted(t *testing.T) {
 // A reset moves the branch back and leaves the working tree: soft keeps the
 // undone commits' changes staged, mixed leaves them unstaged.
 func TestAResetMovesTheBranchAndKeepsTheFiles(t *testing.T) {
+	t.Parallel()
 	for mode, want := range map[proto.ResetMode]string{proto.ResetSoft: "A. b.txt", proto.ResetMixed: "?? b.txt"} {
 		work, _ := repos(t)
 		base := git(t, work, "rev-parse", "HEAD")
@@ -73,6 +76,7 @@ func TestAResetMovesTheBranchAndKeepsTheFiles(t *testing.T) {
 }
 
 func TestAResetIsRefused(t *testing.T) {
+	t.Parallel()
 	work, tip := diverged(t, "ours\n", "theirs\n")
 	head := git(t, work, "rev-parse", "HEAD")
 	base := git(t, work, "rev-parse", "HEAD~1")
@@ -89,6 +93,7 @@ func TestAResetIsRefused(t *testing.T) {
 // preview says first what goes: the commits, those nothing else holds, and
 // the files with uncommitted changes.
 func TestAHardResetDropsWhatThePreviewNames(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	base := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "b.txt", "b\n")

@@ -41,6 +41,7 @@ func numbered(n int, swap map[int]string) string {
 // Whole files, untracked ones too, and single hunks go on a shelf, come out
 // of the working tree, and come back as they were.
 func TestShelveAndUnshelveFilesAndHunks(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "big.txt", numbered(30, nil))
 	commitAll(t, work, "big")
@@ -93,6 +94,7 @@ func TestShelveAndUnshelveFilesAndHunks(t *testing.T) {
 // ways, its conflicts marked, and kept; one that cannot be merged at all
 // changes nothing.
 func TestUnshelveKeepsTheShelfOnConflict(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	store := OpenShelves(t.TempDir())
 	at := proto.CheckoutParams{ProjectID: shelfProject}
@@ -132,6 +134,7 @@ func TestUnshelveKeepsTheShelfOnConflict(t *testing.T) {
 
 // What cannot be shelved is refused before anything changes.
 func TestShelveRefusals(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	store := OpenShelves(t.TempDir())
 	at := proto.CheckoutParams{ProjectID: shelfProject}
@@ -163,6 +166,7 @@ func TestShelveRefusals(t *testing.T) {
 // A file reached through a link (a junction on Windows, which git lists the
 // files behind as untracked) is not read onto a shelf.
 func TestShelveDoesNotReadThroughALink(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	outside := t.TempDir()
 	write(t, outside, "secret.txt", "outside\n")
@@ -182,6 +186,7 @@ func TestShelveDoesNotReadThroughALink(t *testing.T) {
 
 // A folder swapped for a link since a shelf was made is not written through.
 func TestUnshelveDoesNotWriteThroughALink(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	store := OpenShelves(t.TempDir())
 	write(t, work, "sub/a.txt", "new\n")
@@ -209,6 +214,7 @@ func TestUnshelveDoesNotWriteThroughALink(t *testing.T) {
 // Repositories whose names differ in more than letter case keep apart
 // shelves, on a file system that ignores case too.
 func TestShelvesOfReposNamedAlikeButForCaseStayApart(t *testing.T) {
+	t.Parallel()
 	store := OpenShelves(t.TempDir())
 	// Their names in base64, "YWFh" and "YWFH", differ only in case.
 	for _, repo := range []string{"aaa", "aaG"} {
@@ -234,6 +240,7 @@ func TestShelvesOfReposNamedAlikeButForCaseStayApart(t *testing.T) {
 // Each repository of a project has its own shelves, kept under the store's
 // folder whatever its path, and a project no longer kept takes them along.
 func TestShelvesArePerRepository(t *testing.T) {
+	t.Parallel()
 	state := t.TempDir()
 	store := OpenShelves(state)
 	for _, repo := range []string{"", "lib", "../../out"} {
@@ -262,6 +269,7 @@ func TestShelvesArePerRepository(t *testing.T) {
 // In a checkout that is a subfolder of its repository, paths are the
 // checkout's.
 func TestShelveInASubfolder(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "sub/s.txt", "one\n")
 	commitAll(t, work, "sub")
@@ -280,6 +288,7 @@ func TestShelveInASubfolder(t *testing.T) {
 // The methods are an Owner's, as the stash's are, and what they change is
 // kept in local history first.
 func TestShelfMethodsAreAnOwnersAndKeepFilesFirst(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	srv := api.New(api.Options{})
 	h := &gitHistory{before: map[string]string{}}
@@ -313,6 +322,7 @@ func TestShelfMethodsAreAnOwnersAndKeepFilesFirst(t *testing.T) {
 // A folder of repositories keeps each one's shelves apart, and a
 // repository's worktrees share its shelves.
 func TestShelvesFollowTheRepository(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, r := range []string{"app", "lib"} {
 		dir := filepath.Join(root, r)
@@ -339,6 +349,7 @@ func TestShelvesFollowTheRepository(t *testing.T) {
 // it merges, so the edits were never merged and a clean merge was staged and
 // its shelf kept.
 func TestUnshelveMergesWithWhatChangedSince(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		commit   bool   // whether the change since is committed or left unstaged
@@ -396,6 +407,7 @@ func TestUnshelveMergesWithWhatChangedSince(t *testing.T) {
 // kept under its old path, and the first shelf call in the renamed one takes
 // them, known by the repository's first commit. Another repository does not.
 func TestShelvesFollowARenamedRepository(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, r := range []string{"app", "lib"} {
 		dir := filepath.Join(root, r)

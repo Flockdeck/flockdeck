@@ -13,6 +13,7 @@ import (
 // background, so a repository unpacked from an archive had its command run
 // before anybody had looked at it.
 func TestGitRunsNoFsmonitorCommandARepositoryNames(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	marker := filepath.Join(repo, "fsmonitor-ran.log")
 	gitRun(t, repo, "config", "core.fsmonitor", "echo ran >> fsmonitor-ran.log")

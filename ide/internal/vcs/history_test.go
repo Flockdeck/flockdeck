@@ -37,6 +37,7 @@ func (h *gitHistory) Git(dir string, rels []string) func() {
 // A revert tells the history first, while the file still holds the change it
 // throws away, and again once git has put the file back.
 func TestARevertIsKeptInTheHistory(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "mine\n")
 	srv := api.New(api.Options{})
@@ -57,6 +58,7 @@ func TestARevertIsKeptInTheHistory(t *testing.T) {
 // A reverted hunk throws away lines of a file just as a revert of the file
 // does, so the file is kept first. Staging a hunk changes no file.
 func TestARevertedHunkIsKeptInTheHistory(t *testing.T) {
+	t.Parallel()
 	if !slices.Equal(named(proto.HunkParams{PathParams: proto.PathParams{Path: "a.txt"}, Action: proto.HunkRevert}), []string{"a.txt"}) {
 		t.Error("a hunk revert does not name its file")
 	}
@@ -68,6 +70,7 @@ func TestARevertedHunkIsKeptInTheHistory(t *testing.T) {
 // vcs.log and vcs.show name the session that made a commit when the history
 // knows it, and leave it out when not.
 func TestCommitsNameTheSessionThatMadeThem(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "b.txt", "b\n")
 	mine := commitAll(t, work, "by a session")

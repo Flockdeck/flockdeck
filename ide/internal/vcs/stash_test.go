@@ -25,6 +25,7 @@ func stashes(t *testing.T, dir string) []proto.Stash {
 // popped, which drops the stash, or applied, which keeps it. Untracked files
 // go only when asked for.
 func TestChangesAreStashedAndBroughtBack(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	code(t, Stash(ctx, work, "", false, nil), proto.CodeConflict)
 	write(t, work, "new.txt", "untracked\n")
@@ -78,6 +79,7 @@ func ids(list []proto.Stash) []string {
 
 // A pop that conflicts leaves the conflict to resolve and keeps the stash.
 func TestAConflictedPopKeepsTheStash(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "stashed\n")
 	if err := Stash(ctx, work, "", false, nil); err != nil {
@@ -98,6 +100,7 @@ func TestAConflictedPopKeepsTheStash(t *testing.T) {
 // A checkout that is a subfolder of its repository stashes its own changes
 // and leaves the rest of the repository's alone.
 func TestASubfolderStashesOnlyItsOwnChanges(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "sub/s.txt", "one\n")
 	commitAll(t, work, "sub")
@@ -115,6 +118,7 @@ func TestASubfolderStashesOnlyItsOwnChanges(t *testing.T) {
 // change: those with changes and those that differ on the other branch. A
 // watch device is not told what is under way beyond a merge.
 func TestASwitchKeepsWhatItWritesOverAndWatchersSeeNothingNew(t *testing.T) {
+	t.Parallel()
 	work, _ := diverged(t, "", "theirs\n")
 	write(t, work, "c.txt", "mine\n")
 	srv := api.New(api.Options{})
@@ -151,6 +155,7 @@ func TestASwitchKeepsWhatItWritesOverAndWatchersSeeNothingNew(t *testing.T) {
 // Only the files named are put aside; a path outside the checkout or one
 // with nothing to stash is refused.
 func TestStashOfPickedFiles(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "changed a\n")
 	write(t, work, "old name.txt", "changed b\n")
@@ -168,6 +173,7 @@ func TestStashOfPickedFiles(t *testing.T) {
 // A stash applied to a new branch made at the commit it was made on, which
 // it is dropped from; a bad name or a stash that is gone is refused.
 func TestStashToANewBranch(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	base := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "stashed\n")

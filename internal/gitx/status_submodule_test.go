@@ -13,6 +13,7 @@ import (
 // repository around it. A submodule moved to another commit is the outer
 // repository's change, and both still count that.
 func TestStatusLeavesWorkInsideASubmoduleOut(t *testing.T) {
+	t.Parallel()
 	inner := newRepo(t)
 	outer := newRepo(t)
 	add := exec.Command("git", "-c", "protocol.file.allow=always",

@@ -28,6 +28,7 @@ func swapForLink(t *testing.T, work, text string) string {
 // made through a folder swapped for a link: git for Windows follows a
 // junction as if it were a folder, and writes the file behind it.
 func TestGitWritesDoNotGoThroughALink(t *testing.T) {
+	t.Parallel()
 	t.Run("revert", func(t *testing.T) {
 		work, _ := repos(t)
 		write(t, work, "sub/a.txt", "one\n")
@@ -105,6 +106,7 @@ func TestGitWritesDoNotGoThroughALink(t *testing.T) {
 // A hard link in the checkout to one of Flockdeck's own files is not shown
 // in a diff, though git lists it as a new file.
 func TestAHardLinkToAStateFileHasNoDiff(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	state := t.TempDir()
 	write(t, state, "keys.json", "secret\n")

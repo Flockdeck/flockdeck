@@ -8,6 +8,7 @@ import (
 // A submodule side is written to the index by its id, which must be a whole
 // object id of SHA-1 or SHA-256, not a prefix git would have to look up.
 func TestASubmoduleSideIsTakenOnlyByAFullID(t *testing.T) {
+	t.Parallel()
 	for id, want := range map[string]bool{
 		strings.Repeat("a", 40): true,
 		strings.Repeat("0", 64): true,

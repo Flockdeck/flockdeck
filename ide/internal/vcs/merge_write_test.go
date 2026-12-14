@@ -30,6 +30,7 @@ func contents(t *testing.T, path string) string {
 // The file is replaced, never rewritten in place, so that a failed write cannot
 // truncate it. A second link to the old file shows which happened.
 func TestRenamingMarkersReplacesTheFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write(t, dir, "a.txt", marker)
 	path, old := filepath.Join(dir, "a.txt"), filepath.Join(dir, "old")
@@ -56,6 +57,7 @@ func TestRenamingMarkersReplacesTheFile(t *testing.T) {
 }
 
 func TestRenamingMarkersStaysInTheCheckout(t *testing.T) {
+	t.Parallel()
 	dir, outside := t.TempDir(), t.TempDir()
 	write(t, outside, "a.txt", marker)
 	linkFolder(t, filepath.Join(dir, "sub"), outside)
@@ -66,6 +68,7 @@ func TestRenamingMarkersStaysInTheCheckout(t *testing.T) {
 }
 
 func TestOnlyALargeMergeDiffIsCut(t *testing.T) {
+	t.Parallel()
 	_, side := branched(t)
 	if text, cut, err := branchDiff(ctx, side, "HEAD~1...HEAD", 8); err != nil || !cut || text != "" {
 		t.Fatalf("%q %v %v", text, cut, err)
@@ -79,6 +82,7 @@ func TestOnlyALargeMergeDiffIsCut(t *testing.T) {
 // The merge preview names the branch's last commit without checking its
 // signature: with log.showSignature set, git would run gpg.program.
 func TestThePreviewChecksNoSignature(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	side := filepath.Join(t.TempDir(), "side")
 	git(t, main, "worktree", "add", "-q", "-b", "side", side)

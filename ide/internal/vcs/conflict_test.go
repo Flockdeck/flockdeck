@@ -31,6 +31,7 @@ func conflicted(t *testing.T) string {
 }
 
 func TestConflictsAreListedAndResolved(t *testing.T) {
+	t.Parallel()
 	work := conflicted(t)
 	list, err := Conflicts(ctx, work)
 	if err != nil || len(list.Files) != 2 || list.Files[0].Path != "a.txt" || !list.Files[0].Theirs || list.Files[1].Theirs {
@@ -61,6 +62,7 @@ func TestConflictsAreListedAndResolved(t *testing.T) {
 }
 
 func TestTakeOneSideWhole(t *testing.T) {
+	t.Parallel()
 	work := conflicted(t)
 	if err := Resolve(ctx, work, "a.txt", "theirs"); err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 // On Windows git skips a path longer than 260 characters unless told it may
 // use long paths, so such a file was missing from the changes.
 func TestStatusListsAFileOnALongPath(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("the limit is Windows'")
 	}

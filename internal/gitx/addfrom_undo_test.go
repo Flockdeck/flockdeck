@@ -11,6 +11,7 @@ import (
 // add. The call did not make that branch, so it must not be deleted as the
 // leftover of its own attempt.
 func TestABranchMadeByAnotherIsNotUndone(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	gitRun(t, repo, "branch", "taken")
 	tip := strings.TrimSpace(gitRun(t, repo, "rev-parse", "taken"))

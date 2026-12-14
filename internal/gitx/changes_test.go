@@ -639,6 +639,7 @@ func TestFetchOnABranchTrackingALocalOneReachesTheRemote(t *testing.T) {
 // failure that does not name it (a hook's rejection, no identity) was
 // retried and then reported as another git command using the repository.
 func TestAnotherFailureIsNotReportedAsTheLock(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	lock := filepath.Join(repo, ".git", "index.lock")
 	if err := os.WriteFile(lock, nil, 0o600); err != nil {
