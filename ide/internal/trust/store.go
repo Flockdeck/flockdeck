@@ -75,7 +75,8 @@ type device struct {
 	LastSeen     time.Time  `json:"lastSeen,omitzero"`
 	RoleRaisedAt time.Time  `json:"roleRaisedAt,omitzero"`
 	// CodeCheckedAt is when the safety code of a device paired by email was
-	// compared at the computer, as it was made an Owner.
+	// compared at the computer: confirmed as it is, or as it was made an
+	// Owner. Until then it is listed as added by email.
 	CodeCheckedAt time.Time `json:"codeCheckedAt,omitzero"`
 	AddedBy       string    `json:"addedBy"`
 	VerifiedBy    string    `json:"verifiedBy,omitempty"`
@@ -88,7 +89,7 @@ func (d *device) verified() bool { return !d.VerifiedAt.IsZero() }
 
 // codeChecked reports whether someone at the computer has compared the
 // device's safety code: as it was verified, for a device paired by link, and
-// as it was made an Owner, for one paired by email.
+// by Confirm or as it was made an Owner, for one paired by email.
 func (d *device) codeChecked() bool { return d.AddedBy != Email || !d.CodeCheckedAt.IsZero() }
 
 func (d *device) keys() secure.PublicKeys {
@@ -111,7 +112,7 @@ const (
 	NoticePending  = "pending"
 	NoticeVerified = "verified"
 	NoticeRole     = "role"
-	NoticeEmail    = "email" // a device paired by email
+	NoticeEmail    = proto.DeviceNoticeEmail // a device paired by email
 )
 
 type listData struct {
@@ -146,6 +147,8 @@ type Options struct {
 	Log     *log.Logger
 	// Changed is told after the list or the notices change.
 	Changed func()
+	// EmailPaired is told after a device was added by email.
+	EmailPaired func()
 	// LinkTTL is for tests; zero means 10 minutes.
 	LinkTTL time.Duration
 	// SecretTimeout is for tests; zero means 10 seconds.
@@ -279,6 +282,13 @@ func (s *Store) now() time.Time {
 func (s *Store) OnChange(f func()) {
 	s.relayV.Lock()
 	s.o.Changed = f
+	s.relayV.Unlock()
+}
+
+// OnEmailPaired sets what is told after a device is added by email.
+func (s *Store) OnEmailPaired(f func()) {
+	s.relayV.Lock()
+	s.o.EmailPaired = f
 	s.relayV.Unlock()
 }
 

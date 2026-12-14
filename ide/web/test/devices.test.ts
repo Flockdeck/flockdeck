@@ -8,7 +8,8 @@ import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { Grant } from "../src/devices/Grant.tsx";
-import { compareThenOwner, grantReady, timeLeft } from "../src/devices/model.ts";
+import { addedByEmail, compareThenOwner, grantReady, timeLeft } from "../src/devices/model.ts";
+import { DevicesButton } from "../src/devices/DevicesButton.tsx";
 import { DevicesPage } from "../src/devices/Devices.tsx";
 import { qrPath } from "../src/devices/QRCode.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -238,4 +239,42 @@ test("a device paired by email is made an Owner at the computer only with the fi
   await settled(() => button(view.root, "Grant access").click());
   await until(() => host.devices[0]!.role === "owner");
   assert.equal(host.devices[0]!.needsCode, undefined, "the code counts as compared");
+});
+
+test("a device paired by email is listed as added by email until it is confirmed at the computer, and stays Watch", async (t) => {
+  const host = new FakeHost();
+  const d = host.emailDevice("Pixel");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  host.local = false;
+  await assert.rejects(app.transport.call("devices.confirm", { id: d.id, fingerprint: d.fingerprint }), /at the computer/);
+  host.local = true;
+
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes(`(${addedByEmail})`));
+  await settled(() => button(view.root, "Confirm...").click());
+  await until(() => view.root.querySelector(".dialog h2")?.textContent === `Confirm "Pixel"?`);
+  assert.match(view.root.querySelector(".dialog")!.textContent!, /24680/, "its safety code is shown to compare");
+  await settled(() => button(view.root, "Confirm").click());
+  assert.equal(host.devices[0]!.needsCode, true, "nothing is confirmed before the box is ticked");
+  await settled(() => view.root.querySelector<HTMLInputElement>('.dialog input[type="checkbox"]')!.click());
+  await settled(() => button(view.root, "Confirm").click());
+  await until(() => host.devices[0]!.needsCode === undefined);
+  assert.equal(host.devices[0]!.role, "watch");
+  await until(() => !view.root.textContent?.includes(`(${addedByEmail})`));
+});
+
+test("the notice of a device added by email offers Remove, which asks to revoke that device", async (t) => {
+  const host = new FakeHost();
+  host.emailDevice("Pixel");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesButton, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes("Pixel was added by email."));
+  await settled(() => button(view.root, "Remove...").click());
+  await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "Pixel"?`);
 });

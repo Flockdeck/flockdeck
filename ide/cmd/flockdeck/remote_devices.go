@@ -156,6 +156,7 @@ func noticeText(n trust.Notice, names map[string]string) string {
 		trust.NoticePending:  "paired and is waiting",
 		trust.NoticeVerified: "was verified",
 		trust.NoticeRole:     "was made an Owner",
+		trust.NoticeEmail:    "was added by email",
 	}[n.Kind]
 	return fmt.Sprintf("%s: %q %s (by %s)", n.At.Local().Format("2 Jan 15:04"), n.Device, what, by)
 }

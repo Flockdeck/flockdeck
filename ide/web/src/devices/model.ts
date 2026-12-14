@@ -50,6 +50,9 @@ export const emailPairingText = (on: boolean, machine: string): string =>
 /** What raising a device paired by email is called, and why only the computer can. */
 export const compareThenOwner = "Compare codes, then make Owner";
 export const ownerAtComputer = "A device paired by email is made an Owner at the computer";
+export const confirmAtComputer = "A device paired by email is confirmed at the computer";
+/** How a device paired by email is marked until its safety code is compared at the computer. */
+export const addedByEmail = "added by email";
 
 /** Why a device cannot turn on a setting only the host's own computer turns on: pairing by email, starting at sign-in. */
 export const turnOnAtComputer = "Turn this on at the computer";
@@ -131,7 +134,7 @@ export function noticeText(n: DeviceNotice, devices: readonly Device[]): string 
   const by = who(n.by, devices);
   if (n.kind === "pending") return `${name} paired and is waiting to be verified.`;
   if (n.kind === "verified") return `${name} was verified by ${by}.`;
-  if (n.kind === "email") return `${name} paired by email, as Watch.`;
+  if (n.kind === "email") return `${name} was added by email.`;
   return `${name} was given a higher role by ${by}.`;
 }
 

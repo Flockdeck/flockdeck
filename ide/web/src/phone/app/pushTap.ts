@@ -1,7 +1,7 @@
 // A tap on a push notification. The push carries nothing, so the phone shows
 // what needs you: the one session waiting, a helper that has just finished,
 // or the list.
-import type { Session } from "../../../../proto/ts/proto.ts";
+import type { Device, Session } from "../../../../proto/ts/proto.ts";
 
 export const tapMessage = "flockdeck-push-tap";
 /** The service worker asks each window which client it shows, with a port
@@ -40,18 +40,21 @@ export function tapOf(data: unknown): Tap | undefined {
 /** Whether a tap is for the machine this window shows. A tap that names none is. */
 export const tapIsFor = (tap: Tap, machine: string | undefined) => !tap.machine || !machine || tap.machine === machine;
 
-/** What a tap opens: a session, a helper's branch, or the team. */
-export type TapTarget = { kind: "session" | "branch"; sessionId: string } | { kind: "team" };
+/** What a tap opens: a session, a helper's branch, the team, or the devices. */
+export type TapTarget = { kind: "session" | "branch"; sessionId: string } | { kind: "team" } | { kind: "devices" };
 
 /** How recently a helper finished for a tap to be about it. */
 const justFinished = 15 * 60_000;
 
 /**
- * What a tap opens: the only session waiting; with none waiting, the helper
- * that finished in the last few minutes, on its branch, or the team when
- * several did; else nothing, for the list.
+ * What a tap opens: the devices, when one was added by email in the last few
+ * minutes and is not confirmed, so that it can be removed; else the only
+ * session waiting; with none waiting, the helper that finished in the last
+ * few minutes, on its branch, or the team when several did; else nothing,
+ * for the list.
  */
-export function tapTarget(sessions: readonly Session[], now = Date.now()): TapTarget | undefined {
+export function tapTarget(sessions: readonly Session[], now = Date.now(), devices: readonly Device[] = []): TapTarget | undefined {
+  if (devices.some((d) => d.needsCode && now - Date.parse(d.addedAt) < justFinished)) return { kind: "devices" };
   const waiting = sessions.filter((s) => s.state === "waiting");
   if (waiting.length === 1) return { kind: "session", sessionId: waiting[0]!.id };
   if (waiting.length > 1) return undefined;

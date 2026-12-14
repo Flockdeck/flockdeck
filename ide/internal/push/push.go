@@ -91,6 +91,9 @@ const (
 	// Flockdeck, which asks whether to continue locally or wait: a push
 	// carries nothing, so it cannot offer the choice itself.
 	limited
+	// emailPaired is a device added by email, told to every Owner device
+	// whatever its switches say, so that it can be removed at once.
+	emailPaired
 )
 
 // Service watches the sessions and notifies.
@@ -187,9 +190,13 @@ func (s *Service) Observe(event string, data any) {
 	}
 }
 
+// EmailPaired tells the Owner devices that a device was added by email. The
+// push carries nothing, as every push; the device shows the notice on a tap.
+func (s *Service) EmailPaired() { s.notify(emailPaired, "") }
+
 func wants(k proto.PushKinds, what kind) bool {
 	return what == waiting && k.Waiting || what == finished && k.Finished || what == failed && k.Error ||
-		what == helperDone && (k.HelpersOn() || k.Finished) || what == limited && k.LimitedOn()
+		what == helperDone && (k.HelpersOn() || k.Finished) || what == limited && k.LimitedOn() || what == emailPaired
 }
 
 // notify has each device that wants this kind told about session. A device
@@ -207,7 +214,7 @@ func (s *Service) notify(what kind, session string) {
 	relay, now := s.relay, s.now()
 	for _, d := range s.devices.PushDevices() {
 		k := told{d.ID, what}
-		if !wants(d.Sub.Kinds, what) || s.busy[k] || what == waiting && s.shownLocked(session, d.ID) {
+		if !wants(d.Sub.Kinds, what) || s.busy[k] || what == waiting && s.shownLocked(session, d.ID) || what == emailPaired && !s.devices.IsOwner(d.ID) {
 			continue
 		}
 		s.busy[k] = true

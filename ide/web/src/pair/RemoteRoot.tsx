@@ -22,7 +22,7 @@ import { SafetyCode } from "../devices/Code.tsx";
 import { HomeScreenHint } from "../phone/pair/hint.tsx";
 import { CodeStep, sameNameText } from "./CodeStep.tsx";
 import { parseEmailFragment, parseFragment, parseLink, type PairLink } from "./link.ts";
-import { askForLink, emailRelayText, linkSentText, openEmailLink, type EmailPairing, type EmailState } from "./emailpair.ts";
+import { askForLink, emailRelayText, linkSentText, machineCode, openEmailLink, unconfirmedText, type EmailPairing, type EmailState } from "./emailpair.ts";
 import { enrolPasskey } from "./passkey.ts";
 import { Adaptive } from "../phone/app/Adaptive.tsx";
 import { onPushTap, tapIsFor, type Tap } from "../phone/app/pushTap.ts";
@@ -128,6 +128,7 @@ export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming
             const machine = await remote.vault.machine(id);
             if (machine) open(machine);
           }}
+          onConfirm={(id) => remote.vault.confirm(id)}
         />
       );
     case "pairing":
@@ -159,6 +160,7 @@ function Machines(p: {
   const [pasted, setPasted] = useState("");
   const [error, setError] = useState<string>();
   const [forgetting, setForgetting] = useState<Machine>();
+  const [comparing, setComparing] = useState<{ machine: Machine; code: string[] }>();
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
       ([machines, pending]) => (setHeld({ machines, pending }), machines),
@@ -190,8 +192,25 @@ function Machines(p: {
             Open {m.name}
           </Button>
           <Button onClick={() => setForgetting(m)}>Forget {m.name}</Button>
+          {m.unconfirmed && (
+            <>
+              <p class="is-waiting">{unconfirmedText}</p>
+              <Button onClick={() => void machineCode(p.remote, m).then((code) => setComparing({ machine: m, code }))}>Compare the safety code</Button>
+            </>
+          )}
         </div>
       ))}
+      {comparing && (
+        <Banner tone="info" title={`The safety code for ${comparing.machine.name}`}>
+          <SafetyCode code={comparing.code} />
+          <div class="remote-actions">
+            <Button variant="primary" onClick={() => void p.remote.vault.confirm(comparing.machine.id).then(() => (setComparing(undefined), load()))}>
+              The codes match
+            </Button>
+            <Button onClick={() => setComparing(undefined)}>Cancel</Button>
+          </div>
+        </Banner>
+      )}
       {held?.pending
         // One already matched may have been verified while the page was away.
         .filter((m) => m.matched || !m.expiresAt || Date.parse(m.expiresAt) > Date.now())
@@ -256,8 +275,9 @@ function EmailLink({ remote }: { remote: Remote }) {
 }
 
 /** Pairing by an emailed link: each desktop it names, and its safety code. */
-export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void; onOpen: (id: string) => Promise<void> }) {
+export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void; onOpen: (id: string) => Promise<void>; onConfirm: (id: string) => Promise<void> }) {
   const [state, setState] = useState<EmailState>(p.pairing.state);
+  const [confirmed, setConfirmed] = useState<string[]>([]);
   useEffect(() => {
     const off = p.pairing.watch(setState);
     setState(p.pairing.state);
@@ -294,6 +314,15 @@ export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void
             {d.state.step === "known" && <p class="muted">Already paired with this device.</p>}
             {d.state.step === "done" && d.state.sameName && <Banner tone="warning" title={sameNameText(d.name)} />}
             {d.state.step === "done" && <SafetyCode code={d.state.code} />}
+            {d.state.step === "done" &&
+              (confirmed.includes(d.state.id) ? (
+                <p class="muted">Confirmed.</p>
+              ) : (
+                <>
+                  <p class="is-waiting">{unconfirmedText}</p>
+                  <Button onClick={() => void p.onConfirm(id!).then(() => setConfirmed((was) => [...was, id!]))}>The codes match</Button>
+                </>
+              ))}
             {id && (
               <Button variant="primary" onClick={() => void p.onOpen(id)}>
                 Open {d.name}

@@ -55,6 +55,8 @@ func TestAFreshMachineTakesAnEmailPairedDeviceAsWatch(t *testing.T) {
 	if !f.s.EmailPairing() {
 		t.Fatal("email pairing is off on a fresh machine")
 	}
+	told := 0
+	f.s.OnEmailPaired(func() { told++ })
 	dev := identity(t)
 	p := f.dialEmailPair(dev, dev.Fingerprint())
 	if p.c == nil {
@@ -77,6 +79,9 @@ func TestAFreshMachineTakesAnEmailPairedDeviceAsWatch(t *testing.T) {
 	}
 	if n := f.s.Notices(); len(n) != 1 || n[0].Kind != NoticeEmail {
 		t.Errorf("notices %+v, want one for a device paired by email", n)
+	}
+	if told != 1 {
+		t.Errorf("the push was told of %d devices added by email, want 1", told)
 	}
 	if len(f.s.Routes()) != 1 {
 		t.Errorf("routes %v, want the device's", f.s.Routes())
@@ -335,5 +340,46 @@ func TestAnEmailPairedDeviceBecomesOwnerOnlyWithItsCodeComparedHere(t *testing.T
 	}
 	if err := f.s.SetRole(id, proto.RoleOwner, owner, ""); err != nil {
 		t.Errorf("an Owner device raising it again: %v", err)
+	}
+}
+
+// A device paired by email is listed as such until the person at this
+// computer confirms it with the fingerprint of the code compared there. It
+// stays Watch, and no Owner device can confirm it.
+func TestAnEmailPairedDeviceIsConfirmedOnlyWithItsCodeComparedHere(t *testing.T) {
+	f := setup(t)
+	_, owner := f.device("laptop", proto.RoleOwner)
+	dev := identity(t)
+	id := f.emailPaired(dev)
+	listed := func() Info {
+		list, _ := f.s.List()
+		for _, d := range list {
+			if d.ID == id {
+				return d
+			}
+		}
+		t.Fatal("not listed")
+		return Info{}
+	}
+	fp := dev.Fingerprint()
+	code := b64.EncodeToString(fp[:])
+	if err := f.s.Confirm(id, owner, code); !errors.Is(err, ErrConfirmAtComputer) {
+		t.Errorf("an Owner device confirming it: %v, want ErrConfirmAtComputer", err)
+	}
+	other := identity(t).Fingerprint()
+	if err := f.s.Confirm(id, Shell, b64.EncodeToString(other[:])); !errors.Is(err, ErrCodeUnchecked) {
+		t.Errorf("this computer with another device's code: %v, want ErrCodeUnchecked", err)
+	}
+	if !listed().NeedsCode {
+		t.Fatal("confirmed without its code")
+	}
+	if err := f.s.Confirm(id, Shell, code); err != nil {
+		t.Fatalf("this computer with the device's code: %v", err)
+	}
+	if d := listed(); d.NeedsCode || d.Role != proto.RoleWatch {
+		t.Errorf("after confirming: needs code %v, role %s; want confirmed and Watch", d.NeedsCode, d.Role)
+	}
+	if err := f.s.Confirm(id, Shell, code); err != nil {
+		t.Errorf("confirming again: %v", err)
 	}
 }

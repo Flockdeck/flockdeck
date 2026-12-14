@@ -227,6 +227,7 @@ var Methods = []Method{
 	watch("devices.list", Empty{}, DeviceList{}),
 	owner("devices.rename", RenameParams{}, Empty{}),
 	owner("devices.setRole", SetRoleParams{}, Empty{}),
+	owner("devices.confirm", ConfirmParams{}, Empty{}),
 	owner("devices.revoke", IDParams{}, RevokeResult{}),
 	owner("devices.startPairing", StartPairingParams{}, PairingLink{}),
 	owner("devices.verify", VerifyParams{}, Empty{}),

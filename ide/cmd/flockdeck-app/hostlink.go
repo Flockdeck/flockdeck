@@ -58,6 +58,15 @@ func (h *hostLink) follow(ctx context.Context, page string) {
 	h.updater.HostVersion(c.HostVersion())
 	defer h.desk.Disconnected()
 	go h.followAutostart(ctx, c)
+	changed := make(chan struct{}, 1)
+	changed <- struct{}{}
+	c.OnDevicesChanged(func() {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
+	go h.followDevices(ctx, c, changed)
 	if err := c.Sessions(ctx, h.desk.Sessions); err != nil && ctx.Err() == nil {
 		log.Printf("tray: %v", err)
 	}
@@ -89,6 +98,25 @@ func (h *hostLink) followAutostart(ctx context.Context, c *desk.Client) {
 		case <-c.Done():
 			return
 		case <-tick.C:
+		}
+	}
+}
+
+// followDevices reads the device notices each time changed has a mark, the
+// first at once, until the connection ends. A host without remote access has
+// no list, and shows nothing.
+func (h *hostLink) followDevices(ctx context.Context, c *desk.Client, changed <-chan struct{}) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.Done():
+			return
+		case <-changed:
+		}
+		var l proto.DeviceList
+		if err := c.Call(ctx, "devices.list", proto.Empty{}, &l); err == nil {
+			h.desk.DeviceNotices(l.Notices)
 		}
 	}
 }
