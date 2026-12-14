@@ -377,6 +377,7 @@ test("Search docked as a pane stays open on a choice and keeps its query; the po
   app.movePane("search", { at: "right", half: 0 });
   const view = await mount(h(App.Provider, { value: app }, [h(DockArea, { area: "right" }), h(PaneLayer, {})]));
   t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('[data-pane="search"] input[role=combobox]'));
   const pane = view.root.querySelector('[data-pane="search"]')!;
   assert.ok(pane.querySelector('[aria-label="Options for Search"]'), "a pane head, to drag it by and for its Options");
   const input = pane.querySelector<HTMLInputElement>("input[role=combobox]")!;

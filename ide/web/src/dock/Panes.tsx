@@ -15,7 +15,7 @@ import { FileTree } from "../files/Tree.tsx";
 import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
 import { Dock } from "../term/TerminalView.tsx";
 import { ChangesTool, DebugDock, ReplaceTab, ResultsDock, ReviewTool, RunsTab, SettingsTab, StructureTool, TeamTool, TestsDock, Trees } from "../app/views.ts";
-import { SearchPane } from "../search/CommandBox.tsx";
+import { lazy } from "../app/lazy.tsx";
 import { PaneHosts } from "./hosts.ts";
 import { dropBox, dropPlace, floatRect, occupant, paneNames, placeLabel, samePlace, type Area, type Box, type PaneId, type Place, type Rect } from "./model.ts";
 import { paneOfTab } from "./tabs.ts";
@@ -23,6 +23,9 @@ import { moveAndFocus, PaneContext } from "./Options.tsx";
 import { floatKeys, floatSaid, keyedRect, stopFloatKeys } from "./floatKeys.ts";
 import { Status } from "../controls/index.ts";
 import "./panes.css";
+
+// The search pane is the command box docked, loaded when it first shows.
+const SearchPane = lazy(() => import("../search/CommandBox.tsx").then((m) => m.SearchPane));
 
 // The tool windows' widths in px until dragged, as before panes could move.
 const sideWidths: Partial<Record<PaneId, number>> = { review: 300, changes: 300, sessions: 320 };
