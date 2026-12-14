@@ -218,6 +218,7 @@ type Manager struct {
 	stats    sampler
 	requests []*request // oldest first; memory only
 	screens  screenBudget
+	titles   titles
 
 	goos  string
 	hold  time.Duration
