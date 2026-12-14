@@ -1,7 +1,8 @@
 // What a keyboard and a screen reader meet on the desk: names, roles, the
 // Tab stop of a strip, live regions that are there before their words, and
 // the caret that stops blinking when less motion is asked for.
-import { after, mock, test } from "node:test";
+import { mount, settled, window, until, button } from "./dom.ts";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { Fragment, h } from "preact";
 import { render } from "preact-render-to-string";
@@ -9,7 +10,7 @@ import { act } from "preact/test-utils";
 import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { EditorArea } from "../src/app/EditorArea.tsx";
-import { Toast } from "../src/app/Overlays.tsx";
+import { Toast, Dialogs } from "../src/app/Overlays.tsx";
 import { Splitter, useMenu } from "../src/app/bits.tsx";
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { announce, Announcer } from "../src/app/announce.tsx";
@@ -22,9 +23,12 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Over } from "../src/pair/RemoteRoot.tsx";
 import { announcedText } from "../src/testing/tests.ts";
-import { mount, settled, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { SettingsTab, searchText } from "../src/settings/Settings.tsx";
+import { SessionsTool, foundText, shownText } from "../src/sessions/Sessions.tsx";
+import { inputName } from "../src/term/Terminal.tsx";
+import { MergeCard, mergeStateText } from "../src/review/merge/MergeCard.tsx";
+import { ruleOf } from "./webfiles.ts";
+import { Trees } from "../src/trees/Trees.tsx";
 
 const active = (): Element | null => window.document.activeElement as unknown as Element | null;
 
@@ -195,4 +199,136 @@ test("a run that ends and a test run's start and end are read, from regions ther
   assert.equal(regions()[1], "Tests running");
   await settled(() => app.desk.tests.store.set({ summary: { state: "passed", counts: { ...counts, passed: 3, running: 0 } } as never }));
   assert.equal(regions()[1], "3 passed");
+});
+
+const type = (field: HTMLInputElement, text: string) =>
+  settled(() => {
+    field.value = text;
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+
+test("a settings search says how many pages and settings it found, from a region there before it", { timeout: 20000 }, async (t) => {
+  assert.equal(searchText("zzzz ", []), 'No settings match "zzzz".');
+  assert.equal(searchText("reset", [{ matched: ["Reset layout"] }]), "1 page, 1 setting. Enter opens the first.");
+  assert.equal(searchText("general", [{ matched: [] }]), "1 page. Enter opens the first.");
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
+  t.after(() => view.unmount());
+  const region = view.root.querySelector('.settings-side [role="status"]')!;
+  assert.equal(region.textContent, "");
+  await type(view.root.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!, "reset layout");
+  assert.ok(view.root.querySelector('.settings-side [role="status"]') === region, "the same region, there before");
+  assert.equal(region.textContent, "1 page, 1 setting. Enter opens the first.");
+});
+
+test("filtering the sessions says how many are left, and a conversation search what it found", { timeout: 20000 }, async (t) => {
+  assert.equal(shownText(0), "No sessions match.");
+  assert.equal(shownText(2), "2 sessions shown.");
+  assert.equal(foundText({ result: undefined, error: undefined } as never), "");
+  assert.equal(foundText({ result: { matches: [] }, error: undefined } as never), "No conversation says that.");
+  assert.equal(foundText({ result: { matches: [{}, {}, {}] }, error: undefined } as never), "3 conversations found.");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  for (const name of ["Fix login", "Docs", "Tests", "Lint", "Release", "Search"]) host.addSession(p.id, name);
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) >= 6);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  const label = () => [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Filter sessions");
+  await until(() => !!label());
+  const field = window.document.getElementById(label()!.getAttribute("for")!) as unknown as HTMLInputElement;
+  const region = () => view.root.querySelector('.session-filter [role="status"]')!;
+  assert.equal(region().textContent, "");
+  await type(field!, "fix");
+  assert.equal(region().textContent, "1 session shown.");
+  await type(field!, "nothing like it");
+  assert.equal(region().textContent, "No sessions match.");
+});
+
+test("a terminal's input is named by what it is the terminal of", () => {
+  assert.equal(inputName("Fix login"), "Fix login, terminal input");
+  assert.equal(inputName(undefined), "Terminal input");
+});
+
+test("a merge card reads out why it is blocked, or that it would conflict, from a region there before", { timeout: 20000 }, async (t) => {
+  assert.equal(mergeStateText(undefined, undefined), "");
+  assert.equal(mergeStateText("checks are running", undefined), "Blocked: checks are running");
+  assert.equal(mergeStateText("checks are running", "Merging would conflict in 1 file"), "Blocked: checks are running. Merging would conflict in 1 file");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/work/orchard-wt/side" })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('.merge-card [role="status"]'));
+  const region = view.root.querySelector('.merge-card [role="status"]')!;
+  assert.equal(region.textContent, "");
+  host.merge = { ...host.merge, blocked: "checks are running" };
+  host.emit("vcs.changed", { projectId: p.id, checkout: "/work/orchard-wt/side" });
+  await until(() => region.textContent === "Blocked: checks are running");
+});
+
+test("the focus ring is white on every selected fill, where blue would not stand out", () => {
+  for (const selector of [".tree-row.is-selected:focus-visible", ".change.is-selected:focus-visible", ".command-row.is-selected:focus-visible", ".debug-frames button.on:focus-visible", '.settings-nav button[aria-current="page"]:focus-visible', ".diff-num.is-picked:focus-visible"])
+    assert.match(ruleOf("src/styles/base.css", selector), /outline-color: var\(--tx-hi\)/, selector);
+});
+
+async function treesPage(t: { after: (f: () => unknown) => void }) {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.worktrees.push({ path: "/work/orchard-wt/moves", branch: "moves", merged: true }, { path: "/work/orchard-wt/next", branch: "next", ahead: 1 });
+  host.branches.push("moves", "next");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, [h(Trees, {}), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => host.calls.some((c) => c.method === "vcs.branches") && view.root.textContent!.includes("moves"));
+  await settled();
+  const row = (branch: string) => [...view.root.querySelectorAll<HTMLElement>("tbody tr")].find((e) => e.textContent!.includes(branch));
+  const dialog = () => view.root.querySelector<HTMLElement>("[role=dialog]");
+  return { host, app, view, row, dialog };
+}
+
+test("removing a worktree from its row's button gives the focus to the next control, not the page", { timeout: 20000 }, async (t) => {
+  const { view, row, dialog } = await treesPage(t);
+  const remove = button(row("moves")!, "Remove...");
+  remove.focus();
+  await settled(() => remove.click());
+  await until(() => !!dialog());
+  await settled(() => button(dialog()!, "Remove with branch").click());
+  await until(() => !row("moves") && !dialog());
+  const doc = view.root.ownerDocument;
+  await until(() => doc.activeElement !== doc.body);
+  assert.ok(row("next")!.contains(doc.activeElement), "the focus went to the next row");
+});
+
+test("removing a worktree and making one, from its button or Enter in the name, say so when done", { timeout: 20000 }, async (t) => {
+  const { app, view, row, dialog } = await treesPage(t);
+  const said = () => (app.state.toast as { text?: string } | undefined)?.text ?? "";
+  await settled(() => button(row("moves")!, "Remove...").click());
+  await until(() => !!dialog());
+  await settled(() => button(dialog()!, "Remove with branch").click());
+  await until(() => said() === "Removed moves and its branch moves.");
+  const field = view.root.querySelector<HTMLInputElement>("input[aria-label='New branch name']")!;
+  await settled(() => {
+    field.value = "docs";
+    field.dispatchEvent(new (view.root.ownerDocument.defaultView as unknown as typeof globalThis).Event("input", { bubbles: true }));
+  });
+  await settled(() => button(view.root, "Create worktree").click());
+  await until(() => said() === "Made a worktree on the new branch docs.");
+  // Enter in the field sends its form.
+  await settled(() => {
+    field.value = "notes";
+    field.dispatchEvent(new (view.root.ownerDocument.defaultView as unknown as typeof globalThis).Event("input", { bubbles: true }));
+  });
+  await settled(() => field.form!.requestSubmit());
+  await until(() => said() === "Made a worktree on the new branch notes.");
 });

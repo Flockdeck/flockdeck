@@ -1,6 +1,7 @@
 // The phone brought up to the desk's Sessions: an earlier conversation read a
 // page at a time, by an owner only, and rows that name their project when
 // several projects are listed together.
+import { button, mount, settled, until, window } from "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
@@ -16,7 +17,6 @@ import { cardLine } from "../src/phone/sessions/groups.ts";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Reader } from "../src/phone/start/Reader.tsx";
 import type { Session } from "../../proto/ts/proto.ts";
-import { button, mount, settled, until } from "./dom.ts";
 
 const turns = [{ text: "Add a Retry button" }, { claude: true, text: "I'll read the form.", tools: ["Read"] }, { text: "Thanks" }];
 
@@ -101,4 +101,28 @@ test("a Watch device is not shown a conversation, and nothing of it is read", { 
   await settled();
   assert.ok(!view.root.querySelector(".conversation-turn"));
   assert.ok(!host.calls.some((c) => c.method === "sessions.turns"));
+});
+
+test("Back from a conversation read on the phone returns to Earlier, on the row it was read from", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  host.earlier.push({ conversationId: "c-a", title: "First", updatedAt: "2026-12-01T10:00:00Z" }, { conversationId: "c-b", title: "Second", updatedAt: "2026-12-02T10:00:00Z" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => !!app.state.projectId);
+  const nav = createNav();
+  const show = () => mount(h(App.Provider, { value: app }, h(PhoneNav.Provider, { value: nav }, h(Start, { onStarted: () => {} }))));
+  const first = await show();
+  await settled(() => button(first.root, "Earlier").click());
+  await until(() => first.root.querySelectorAll(".phone-earlier").length === 2);
+  await settled(() => button(first.root.querySelectorAll<HTMLElement>(".phone-earlier")[1]!, "Read").click());
+  assert.equal(nav.get().screen?.kind, "conversation");
+  // The reader replaces Start, then Back closes it.
+  first.unmount();
+  nav.set({ screen: undefined });
+  const again = await show();
+  t.after(() => again.unmount());
+  await until(() => again.root.querySelectorAll(".phone-earlier").length === 2);
+  assert.equal(button(again.root, "Earlier").getAttribute("aria-pressed"), "true");
+  await until(() => window.document.activeElement?.getAttribute("aria-label") === "Read Second");
 });
