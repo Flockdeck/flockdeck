@@ -1,12 +1,13 @@
 // Starting a session, or resuming one, on the phone.
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
-import type { ConversationMatch, EarlierConversation } from "../../../../proto/ts/proto.ts";
+import type { ConversationMatch, EarlierConversation, SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { exportTranscript } from "../../sessions/actions.ts";
 import { useImageUploads } from "../../sessions/images.ts";
+import { useStartPreview } from "../../sessions/preview.ts";
 import { startOrAsk } from "../../sessions/memory.ts";
 import { branchError, efforts, imageTypes, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
@@ -105,28 +106,29 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const newBranch = git && worktree;
   const branch = typed ?? nextSessionBranch(branches);
   const bad = newBranch ? branchError(branch, branches) : undefined;
-  const blocked = startBlocked({ readOnly: app.readOnly, projectId, uploading: uploads.uploading, branchError: bad });
+  const params = (): SessionStartParams => ({
+    projectId: projectId!,
+    checkout: "",
+    prompt: prompt || undefined,
+    model: model || undefined,
+    provider: provider.id || undefined,
+    permissionMode: mode || undefined,
+    effort: effort || undefined,
+    roleId: role || undefined,
+    newBranch: newBranch ? branch : undefined,
+    ...(newBranch ? setParam(choice, set) : {}),
+    images: images.length ? images.map((i) => i.path) : undefined,
+    // The terminal screen sets the real size.
+    ...termSize,
+  });
+  const preview = useStartPreview(projectId ? params() : undefined);
+  const blocked = startBlocked({ readOnly: app.readOnly, projectId, uploading: uploads.uploading, branchError: bad, refused: preview?.note });
 
   const start = () => {
     if (blocked || starting.busy) return;
     void starting.run(async () => {
       await startOrAsk(app, async (startAnyway) => {
-        const s = await app.transport.call("sessions.start", {
-          projectId: projectId!,
-          checkout: "",
-          prompt: prompt || undefined,
-          model: model || undefined,
-          provider: provider.id || undefined,
-          permissionMode: mode || undefined,
-          effort: effort || undefined,
-          roleId: role || undefined,
-          newBranch: newBranch ? branch : undefined,
-          ...(newBranch ? setParam(choice, set) : {}),
-          images: images.length ? images.map((i) => i.path) : undefined,
-          // The terminal screen sets the real size.
-          ...termSize,
-          startAnyway,
-        });
+        const s = await app.transport.call("sessions.start", { ...params(), startAnyway });
         // Listed first, so it opens even if reading the list again fails.
         app.keepSession(s);
         setPrompt("");

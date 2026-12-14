@@ -6,6 +6,7 @@ import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorT
 import { isMac, useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { useImageUploads } from "../images.ts";
+import { useStartPreview } from "../preview.ts";
 import { startOrAsk } from "../memory.ts";
 import { branchError, checkoutName, efforts, imageTypes, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
@@ -39,9 +40,6 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [prompt, setPrompt] = useState("");
   const uploads = useImageUploads(projectId);
   const images = uploads.images;
-  const [command, setCommand] = useState<string>();
-  // Why the host would refuse to start it, such as a Claude Code too old for the effort.
-  const [note, setNote] = useState<string>();
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<HostError>();
   const [showOutput, setShowOutput] = useState(false);
@@ -81,26 +79,13 @@ export function NewSession(p: { checkout?: string | undefined }) {
     ...termSize,
   });
 
-  // The host builds the command, so what is shown is what runs.
-  useEffect(() => {
-    if (!projectId || app.readOnly) return;
-    let current = true;
-    const t = setTimeout(() => {
-      app.transport.call("sessions.preview", params()).then(
-        (r) => current && (setCommand(r.command), setNote(r.note)),
-        () => current && (setCommand(undefined), setNote(undefined)),
-      );
-    }, 300);
-    return () => {
-      current = false;
-      clearTimeout(t);
-    };
-  }, [projectId, checkout, p.checkout, name, prompt, model, providerId, roleId, mode, effort, worktree, branch, repo, set.also.join("\n"), images, conn.status]);
+  const preview = useStartPreview(projectId ? params() : undefined);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   // The key that starts it from anywhere in the form, said where it helps.
   const startKey = `${isMac() ? "Cmd" : "Ctrl"}+Enter`;
-  const why = app.whyReadOnly ?? (uploads.uploading ? "Waiting for the image to upload" : bad);
+  // A refusal the host can tell before Start is pressed, such as a Claude Code too old for the effort.
+  const why = app.whyReadOnly ?? (uploads.uploading ? "Waiting for the image to upload" : (bad ?? preview?.note));
 
   const start = async () => {
     if (why || starting) return;
@@ -233,11 +218,10 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </span>
       )}
       {uploads.problem && <ErrorText as="span">{uploads.problem}</ErrorText>}
-      {command && (
+      {preview && (
         <div class="field">
           <span class="field-label">Command</span>
-          <pre class="runs">{command}</pre>
-          {note && <ErrorText as="span">{note}</ErrorText>}
+          <pre class="runs">{preview.command}</pre>
         </div>
       )}
       <div class="actions">

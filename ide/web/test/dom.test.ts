@@ -857,16 +857,31 @@ test("push is turned off at the host even where the browser cannot push", { time
 
 // Start refused an effort level on an older Claude Code, after the form had
 // shown the command as if it would run.
-test("the new session form says beside the command why a start would be refused", { timeout: 20000 }, async (t) => {
-  const host = new FakeHost();
-  const p = host.addProject("orchard", "/work/orchard");
-  host.previewNote = "An effort level needs Claude Code 2.1.341 or later.";
-  const app = deskController(createClient(host.connect), memoryStorage());
-  t.after(() => app.dispose());
-  await until(() => !!app.state.sessions);
-  app.switchProject(p.id);
-  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: "/work/orchard" })));
-  t.after(() => view.unmount());
-  await until(() => !!view.root.querySelector("pre.runs"));
-  await until(() => view.root.querySelector(".field-error")?.textContent === host.previewNote);
-});
+for (const where of ["desk", "phone"] as const) {
+  test(`on the ${where}, a start the host would refuse dims Start with why, beside it`, { timeout: 20000 }, async (t) => {
+    const { Start } = await import("../src/phone/start/Start.tsx");
+    const host = new FakeHost();
+    const p = host.addProject("orchard", "/work/orchard");
+    host.previewNote = "An effort level needs Claude Code 2.1.341 or later.";
+    const app = deskController(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await until(() => !!app.state.sessions);
+    app.switchProject(p.id);
+    const form = where === "desk" ? h(NewSession, { checkout: "/work/orchard" }) : h(Start, { onStarted: () => {} });
+    const view = await mount(h(App.Provider, { value: app }, form));
+    t.after(() => view.unmount());
+    const start = () => [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Start session")!;
+    await until(() => start()?.getAttribute("aria-disabled") === "true");
+    assert.equal(start().parentElement!.textContent!.includes(host.previewNote), true, "said beside Start");
+    await settled(() => start().click());
+    assert.ok(!host.calls.some((c) => c.method === "sessions.start"), "nothing is started");
+    host.previewNote = undefined;
+    // Changing a field reads the preview again.
+    const first = view.root.querySelector<HTMLTextAreaElement>("textarea")!;
+    await settled(() => {
+      first.value = "Fix the login";
+      first.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await until(() => start().getAttribute("aria-disabled") !== "true");
+  });
+}
