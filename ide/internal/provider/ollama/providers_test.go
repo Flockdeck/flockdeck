@@ -73,7 +73,7 @@ func TestTheDownloadButtonMakesAMissingModelReady(t *testing.T) {
 		coded.Message != model+" is not downloaded. Download it on the Providers page in Settings." {
 		t.Fatalf("Prepare = %v", err)
 	}
-	if st := a.Status(a.p); st.ID != a.p.ID || st.State != proto.ProviderRefused {
+	if st := a.Status(a.p); st.ID != a.p.ID || st.State != proto.ProviderRefused || st.Code != proto.ProviderModelMissing {
 		t.Errorf("status = %+v, want refused", st)
 	}
 

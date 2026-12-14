@@ -191,3 +191,125 @@ func TestTheStatusNamesAProjectsProvider(t *testing.T) {
 		t.Errorf("on Anthropic: %+v", st)
 	}
 }
+
+// fakeLimits counts what it is told and resets at a set time.
+type fakeLimits struct {
+	hits    []proto.LimitReason
+	cleared int
+	resets  int64
+}
+
+func (f *fakeLimits) Hit(r proto.LimitReason) { f.hits = append(f.hits, r) }
+func (f *fakeLimits) Clear()                  { f.cleared++ }
+func (f *fakeLimits) State() proto.Limits {
+	if len(f.hits) == 0 {
+		return proto.Limits{}
+	}
+	return proto.Limits{Limited: true, Reason: f.hits[len(f.hits)-1], ResetsAt: f.resets}
+}
+
+// A turn on Anthropic that ends on a rate, usage or billing limit leaves the
+// session limited, with the reset time when known; any other failure ends
+// the turn as before, and a session on another provider is never limited.
+func TestATurnThatRanOutLeavesTheSessionLimited(t *testing.T) {
+	cases := []struct {
+		payload  string
+		provider string
+		state    proto.SessionState
+		reason   proto.LimitReason
+	}{
+		{`{"hook_event_name":"StopFailure","error":"rate_limit","error_details":"429 Too Many Requests"}`, "", proto.StateLimited, proto.LimitRate},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "", proto.StateLimited, proto.LimitBilling},
+		{`{"hook_event_name":"StopFailure","error":"server_error"}`, "", proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"authentication_failed"}`, "", proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "local", proto.StateFinished, ""},
+	}
+	for _, c := range cases {
+		f := newFixture(t)
+		limits := &fakeLimits{resets: 1765738800}
+		f.o.Providers, f.o.Limits = &fakeProviders{}, limits
+		s := f.start(t, proto.SessionStartParams{Provider: c.provider})
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+		e, err := parse([]byte(c.payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+		got := f.get(t, s.ID)
+		if got.State != c.state {
+			t.Errorf("%s on %q: state %s, want %s", c.payload, c.provider, got.State, c.state)
+		}
+		if c.reason == "" {
+			if got.Limit != nil || len(limits.hits) != 0 {
+				t.Errorf("%s on %q: limit %+v, told %v", c.payload, c.provider, got.Limit, limits.hits)
+			}
+			continue
+		}
+		if got.Limit == nil || got.Limit.Reason != c.reason || got.Limit.ResetsAt != limits.resets || len(limits.hits) != 1 {
+			t.Errorf("%s: limit %+v, told %v", c.payload, got.Limit, limits.hits)
+		}
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "again"})
+		f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
+		if got := f.get(t, s.ID); got.Limit != nil || got.State != proto.StateFinished || limits.cleared != 1 {
+			t.Errorf("after a turn that ended well: %+v, cleared %d", got, limits.cleared)
+		}
+	}
+}
+
+// Continue locally starts the session again on the provider with --resume,
+// the provider's model and its server, and marks it as moved; moving back
+// resumes it on Anthropic with the project's model and no mark.
+func TestContinueLocallyResumesTheConversationOnTheProvider(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("ANTHROPIC_API_KEY", "from-the-host")
+	providers := &fakeProviders{}
+	f.o.Providers, f.o.Limits = providers, &fakeLimits{}
+	f.o.Projects = projectOn{oneProject{f.root}, proto.Project{Model: "opus"}}
+	s := f.start(t, proto.SessionStartParams{})
+	f.conversations(t, [2]string{s.ConversationID, `{"type":"user","message":{"content":"go"}}`})
+	f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	f.Apply(s.ID, s.LaunchID, Event{Name: "StopFailure", Error: "rate_limit"})
+
+	moved, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Provider != "local" || moved.Model != "qwen" || moved.MovedFrom != provider.DefaultID || moved.Limit != nil || moved.State == proto.StateLimited {
+		t.Fatalf("moved: %+v", moved)
+	}
+	spec := f.terms.started[1].spec
+	if i := slices.Index(spec.Argv, "--resume"); i < 0 || spec.Argv[i+1] != s.ConversationID {
+		t.Errorf("argv %v does not resume the conversation", spec.Argv)
+	}
+	if i := slices.Index(spec.Argv, "--model"); i < 0 || spec.Argv[i+1] != "qwen" {
+		t.Errorf("argv %v", spec.Argv)
+	}
+	if envOf(spec.Env, "ANTHROPIC_BASE_URL") != local.BaseURL || envOf(spec.Env, "ANTHROPIC_API_KEY") != "" {
+		t.Errorf("env %v", spec.Env)
+	}
+
+	back, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: provider.DefaultID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Provider != provider.DefaultID || back.Model != "opus" || back.MovedFrom != "" {
+		t.Fatalf("back: %+v", back)
+	}
+	spec = f.terms.started[2].spec
+	if i := slices.Index(spec.Argv, "--resume"); i < 0 || spec.Argv[i+1] != s.ConversationID {
+		t.Errorf("argv %v does not resume the conversation", spec.Argv)
+	}
+	if envOf(spec.Env, "ANTHROPIC_BASE_URL") != "" || envOf(spec.Env, "ANTHROPIC_API_KEY") != "from-the-host" {
+		t.Errorf("env %v", spec.Env)
+	}
+	if prepared, released := providers.counts(); prepared != 1 || released != 1 {
+		t.Errorf("the local server: prepared %d, released %d", prepared, released)
+	}
+
+	if _, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "gone"}); err == nil {
+		t.Error("moved to a provider there is not")
+	}
+	if got := f.get(t, s.ID); got.Provider != provider.DefaultID {
+		t.Errorf("a refused move changed the session: %+v", got)
+	}
+}

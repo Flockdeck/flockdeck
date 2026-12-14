@@ -121,7 +121,7 @@ func refusal(p provider.Provider, err error) error {
 // view is a status as the API carries it.
 func view(id string, s Status) proto.ProviderStatus {
 	return proto.ProviderStatus{
-		ID: id, State: proto.ProviderState(s.State), VRAM: int64(s.VRAM), Reason: s.Reason, Warning: s.Warning,
+		ID: id, State: proto.ProviderState(s.State), VRAM: int64(s.VRAM), Reason: s.Reason, Code: proto.ProviderCode(s.Code), Warning: s.Warning,
 		Completed: s.Completed, Total: s.Total,
 	}
 }

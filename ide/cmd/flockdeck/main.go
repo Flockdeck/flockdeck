@@ -31,6 +31,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/hostctl"
 	"github.com/jmwri/flockdeck/ide/internal/hostlog"
 	"github.com/jmwri/flockdeck/ide/internal/keys"
+	"github.com/jmwri/flockdeck/ide/internal/limit"
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/memguard"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
@@ -308,7 +309,18 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// Before devices.Close: a push that ends reads and may change the list.
 	defer pushes.Close()
 	push.Register(host, pushes)
-	book, err := meter.Open(dir, host.Broadcast)
+	// Whether Anthropic has run out: a turn that ended on a limit, or a
+	// status line window at 100%.
+	limits := limit.New(limit.Options{Changed: func(l proto.Limits) {
+		host.Broadcast("limits.changed", l)
+	}})
+	limit.Register(host, limits)
+	book, err := meter.Open(dir, func(event string, data any) {
+		host.Broadcast(event, data)
+		if u, ok := data.(proto.Usage); ok {
+			limits.Windows(u.Windows)
+		}
+	})
 	if err != nil {
 		return fail(err)
 	}
@@ -344,6 +356,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Team:      team,
 		Keys:      apiKeys.Env,
 		Providers: providers,
+		Limits:    limits,
 		StateDir:  dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
 		Log: logger, Status: book, History: local,

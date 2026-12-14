@@ -97,6 +97,17 @@ type Options struct {
 	// Providers gives the provider a session runs on and readies its server.
 	// It may be nil: every session then runs on Anthropic.
 	Providers Providers
+	// Limits is told when a turn on Anthropic ends on a limit, or ends well.
+	// It may be nil.
+	Limits Limits
+}
+
+// Limits keeps whether the Anthropic sign-in has run out. Its methods are
+// called with the manager locked and must not call back into it.
+type Limits interface {
+	Hit(reason proto.LimitReason)
+	Clear()
+	State() proto.Limits
 }
 
 // Memory says whether starting another session would leave the computer
@@ -517,6 +528,9 @@ func (m *Manager) watch(s *session, t Terminal) {
 // Register adds the session and request methods to srv.
 func Register(srv *api.Server, m *Manager) {
 	registerRequests(srv, m)
+	srv.Handle("sessions.moveTo", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionMoveParams) (proto.Session, error) {
+		return m.MoveTo(ctx, p)
+	}))
 	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ClaudeStatusParams) (proto.ClaudeStatus, error) {
 		return m.Account(ctx, p.ProjectID), nil
 	}))

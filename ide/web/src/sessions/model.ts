@@ -3,6 +3,7 @@ import type { Session, SessionStats, WaitKind } from "../../../proto/ts/proto.ts
 import { plural, visible } from "../app/text.ts";
 import { clock } from "../app/time.ts";
 import { isScratch } from "../scratch/model.ts";
+import { resetText } from "../limits/model.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 
@@ -10,6 +11,8 @@ export function dot(s: Session): Dot {
   if (s.resuming) return "working";
   if (s.state === "exited") return "failed";
   if (s.state === "starting") return "working";
+  // It waits for the person to choose: continue locally or wait.
+  if (s.state === "limited") return "waiting";
   return s.state;
 }
 
@@ -36,6 +39,8 @@ export function stateLine(s: Session): string {
       return `unknown since ${time(s.stateSince)}`;
     case "exited":
       return "exited";
+    case "limited":
+      return s.limit?.resetsAt ? `out of Claude usage until ${resetText(s.limit.resetsAt)}` : "out of Claude usage";
     default:
       return s.state;
   }
@@ -300,7 +305,7 @@ export type StateFilter = "all" | "waiting" | "working" | "finished";
  * phone's list say, though its last process has exited.
  */
 export function filterOf(s: Pick<Session, "state"> & Partial<Pick<Session, "resuming">>): Exclude<StateFilter, "all"> | undefined {
-  if (s.state === "waiting") return "waiting";
+  if (s.state === "waiting" || s.state === "limited") return "waiting";
   if (s.state === "working" || s.state === "starting" || s.resuming) return "working";
   if (s.state === "finished" || s.state === "exited") return "finished";
   return undefined;

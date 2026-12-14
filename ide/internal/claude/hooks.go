@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -44,6 +45,8 @@ type Event struct {
 	Interrupted    bool   `json:"is_interrupt"`
 	AgentID        string `json:"agent_id"`
 	LastMessage    string `json:"last_assistant_message"`
+	// Error is what a StopFailure ended on, such as rate_limit.
+	Error          string `json:"error"`
 	BackgroundTask []struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
@@ -71,7 +74,7 @@ func parse(payload []byte) (Event, error) {
 	}
 	e.rawInput = whole.ToolInput
 	for _, s := range []*string{&e.Name, &e.SessionID, &e.Source, &e.Trigger, &e.Prompt, &e.ToolName,
-		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID, &e.PermissionMode, &e.ToolUseID} {
+		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID, &e.PermissionMode, &e.ToolUseID, &e.Error} {
 		*s = api.Clip(*s, maxString)
 	}
 	return e, nil
@@ -190,6 +193,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	if !s.follow(e) {
 		return s
 	}
+	m.noteLimit(s, e)
 	switch e.Name {
 	case "UserPromptSubmit", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PermissionDenied", "Stop", "StopFailure":
 		s.deskRan = false
@@ -207,7 +211,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	// The mode too, which the next host starts the session again in.
 	if after.ConversationID != before.ConversationID || after.Name != before.Name || after.Mode != before.Mode ||
 		len(after.FilesTouched) != len(before.FilesTouched) || prompted && s.prompt == "" && s.images == nil ||
-		said != s.said || after.Notice != before.Notice {
+		said != s.said || after.Notice != before.Notice || after.State == proto.StateLimited && before.State != proto.StateLimited {
 		m.save()
 	}
 	m.tell(s)
@@ -249,6 +253,7 @@ func (s *session) follow(e Event) bool {
 		s.final = ""
 		s.prompt, s.images = "", nil
 		s.said, s.Notice = true, ""
+		s.Limit = nil
 		if !s.named && shorten(e.Prompt) != "" {
 			s.Name, s.named = shorten(e.Prompt), true
 		}
@@ -287,7 +292,12 @@ func (s *session) follow(e Event) bool {
 			s.final = e.LastMessage
 		}
 		s.stopBackground(e)
-		if s.Background == 0 {
+		if reason := limitOf(e); reason != "" && provider.IsDefaultID(s.Provider) {
+			// What a session on another provider runs into is that
+			// server's, and Continue locally would not help.
+			s.rest(proto.StateLimited)
+			s.Limit = &proto.SessionLimit{Reason: reason}
+		} else if s.Background == 0 {
 			s.rest(proto.StateFinished)
 		} else {
 			s.rest(proto.StateIdle)
@@ -313,10 +323,43 @@ func (s *session) follow(e Event) bool {
 	return true
 }
 
+// limitOf is the limit a StopFailure ended on, or "" for another failure.
+// Claude Code names the error (code.claude.com/docs/en/hooks, StopFailure):
+// rate_limit covers rate and usage limits, billing_error the account's
+// credit.
+func limitOf(e Event) proto.LimitReason {
+	if e.Name != "StopFailure" {
+		return ""
+	}
+	switch e.Error {
+	case "rate_limit":
+		return proto.LimitRate
+	case "billing_error":
+		return proto.LimitBilling
+	}
+	return ""
+}
+
+// noteLimit tells the limits what a turn on Anthropic ended on, and gives a
+// session that ran out the reset time when it is known. The caller holds
+// m.mu.
+func (m *Manager) noteLimit(s *session, e Event) {
+	if m.o.Limits == nil || !provider.IsDefaultID(s.Provider) {
+		return
+	}
+	switch {
+	case s.State == proto.StateLimited && limitOf(e) != "":
+		m.o.Limits.Hit(s.Limit.Reason)
+		s.Limit.ResetsAt = m.o.Limits.State().ResetsAt
+	case e.Name == "Stop":
+		m.o.Limits.Clear()
+	}
+}
+
 func same(a, b proto.Session) bool {
 	return a.State == b.State && a.WaitingFor == b.WaitingFor && a.Tool == b.Tool && a.Name == b.Name &&
 		a.Background == b.Background && a.ConversationID == b.ConversationID &&
-		len(a.FilesTouched) == len(b.FilesTouched) && a.Notice == b.Notice
+		len(a.FilesTouched) == len(b.FilesTouched) && a.Notice == b.Notice && a.Limit == b.Limit && a.MovedFrom == b.MovedFrom
 }
 
 // touch records a file a tool changed, relative to the checkout when inside.

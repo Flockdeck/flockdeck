@@ -13,6 +13,8 @@ import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { ModelField } from "../../providers/ModelField.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
+import { limitTitle } from "../../limits/model.ts";
+import { useLimits } from "../../limits/state.ts";
 import { effectiveProvider, isAnthropic, providerName, providerOptions } from "../../providers/model.ts";
 import { useProviders } from "../../providers/state.ts";
 
@@ -33,6 +35,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [roleId, setRole] = useState("");
   const roles = useRoles([], app.readOnly) ?? [];
   const providers = useProviders();
+  const limits = useLimits();
   const [providerId, setProviderId] = useState("");
   const role = roles.find((r) => r.id === roleId);
   // What an empty choice runs on, and what the session will run on.
@@ -159,6 +162,11 @@ export function NewSession(p: { checkout?: string | undefined }) {
       }}
     >
       {!failure && <ClaudeBlockerBanner provider={local ? providerName(providers, runsOn) : ""} />}
+      {!failure && !local && limits?.limited && (
+        <Banner tone="warning" title={limitTitle(limits)}>
+          <span>A session on Anthropic would stop at its first prompt. {providers.length > 1 ? "Choose another provider under Options, or wait." : "Add a provider in Settings to run on another model meanwhile."}</span>
+        </Banner>
+      )}
       {failure && (
         <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
           <span>{failure.message}</span>

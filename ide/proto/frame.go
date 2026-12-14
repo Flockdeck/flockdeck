@@ -15,9 +15,11 @@ import (
 //   - 2: providers: the providers methods, settings.setProvider, the
 //     provider.status event, and the provider of a session, role and
 //     project.
+//   - 3: limits: the limited session state, limits.get and the
+//     limits.changed event, sessions.moveTo, and the limited push kind.
 const (
 	Major = 1
-	Minor = 2
+	Minor = 3
 )
 
 // How a local client connects.

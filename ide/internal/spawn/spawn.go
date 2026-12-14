@@ -648,6 +648,17 @@ func Register(srv *api.Server, t *Team, record func(ctx context.Context, action,
 		return roles(), nil
 	}))
 	srv.Handle("team.roles.save", api.Func(func(ctx context.Context, _ *api.Conn, p proto.AgentRole) (proto.RoleList, error) {
+		// A role names a provider there is, by id; Anthropic is none.
+		if p.Provider != "" {
+			on, err := t.provider(p.Provider)
+			if err != nil {
+				return proto.RoleList{}, api.Errorf(proto.CodeInvalid, "there is no provider %q; choose one in Settings, Providers", p.Provider)
+			}
+			p.Provider = on.ID
+			if on.IsDefault() {
+				p.Provider = ""
+			}
+		}
 		if err := t.roles.Save(p); err != nil {
 			return proto.RoleList{}, err
 		}

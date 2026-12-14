@@ -11,6 +11,7 @@ const since = {
   typedAnswers: 1,
   memoryAsk: 1,
   providers: 2,
+  limits: 3,
 } as const;
 
 export type HostFeature = keyof typeof since;

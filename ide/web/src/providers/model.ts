@@ -84,7 +84,7 @@ export function statusText(st: ProviderStatus | undefined): string {
 }
 
 /** Whether a status says the model is missing, so a download is the next step. */
-export const needsDownload = (st: ProviderStatus | undefined) => st?.state === "refused" && /not downloaded/.test(st.reason ?? "");
+export const needsDownload = (st: ProviderStatus | undefined) => st?.state === "refused" && st.code === "model_missing";
 
 /** What a provider's row says it runs on. */
 export function providerLine(p: Provider): string {

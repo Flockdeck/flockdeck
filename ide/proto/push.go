@@ -9,15 +9,21 @@ type PushKinds struct {
 	// as in a subscription from before there was one, it is on; turned off,
 	// it is stored as false.
 	Helpers *bool `json:"helpers,omitempty"`
+	// Limited is a session that ran out of Anthropic usage, to continue on
+	// another provider or wait. Missing, it is on, as Helpers is.
+	Limited *bool `json:"limited,omitempty"`
 }
 
 // HelpersOn says whether k wants a helper finishing.
 func (k PushKinds) HelpersOn() bool { return k.Helpers == nil || *k.Helpers }
 
+// LimitedOn says whether k wants a session that ran out.
+func (k PushKinds) LimitedOn() bool { return k.Limited == nil || *k.Limited }
+
 // Said is k with every kind given, as a device's switches show it.
 func (k PushKinds) Said() PushKinds {
-	on := k.HelpersOn()
-	k.Helpers = &on
+	helpers, limited := k.HelpersOn(), k.LimitedOn()
+	k.Helpers, k.Limited = &helpers, &limited
 	return k
 }
 

@@ -30,6 +30,15 @@ Providers:
 - A provider that a project or role names can't be removed until they
   name another one. Sessions on another provider don't need Claude Code
   signed in to Anthropic.
+- A session whose turn stops because Claude's usage limit or credit has
+  run out shows that, with the reset time when Flockdeck knows it. It
+  offers Continue locally, which starts the session again on another
+  provider and resumes its conversation, and Wait. Nothing moves on its
+  own. Once the limit resets, Sessions offers to move those sessions back
+  to Anthropic.
+- New session warns before starting on Anthropic while its limit is
+  reached. A status line window at 100% counts as well.
+- Push has a new kind, Out of Claude usage, on by default.
 
 ## v1.0.17 (14 December 2026)
 

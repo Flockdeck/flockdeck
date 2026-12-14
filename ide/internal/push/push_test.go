@@ -356,3 +356,29 @@ func TestHelperDoneOffIsKept(t *testing.T) {
 		t.Fatalf("an old subscription shows %+v", k)
 	}
 }
+
+// A session that runs out is pushed to a device that subscribed before the
+// kind existed, and not to one that turned it off; a turn that merely
+// finishes is not pushed as one.
+func TestASessionThatRanOutIsPushed(t *testing.T) {
+	s, relay, _, now := service(proto.PushKinds{Waiting: true})
+	s.Observe("session.changed", proto.Session{ID: "a", State: proto.StateWorking})
+	s.Observe("session.changed", proto.Session{ID: "a", State: proto.StateLimited, Limit: &proto.SessionLimit{Reason: proto.LimitRate}})
+	s.Wait()
+	if relay.count() != 1 {
+		t.Fatalf("a session that ran out: sent %d, want 1", relay.count())
+	}
+
+	off := false
+	s, relay, _, now = service(proto.PushKinds{Waiting: true, Limited: &off})
+	*now = now.Add(time.Hour)
+	s.Observe("session.changed", proto.Session{ID: "a", State: proto.StateWorking})
+	s.Observe("session.changed", proto.Session{ID: "a", State: proto.StateLimited})
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatalf("pushed with the kind off: %d", relay.count())
+	}
+	if k := (proto.PushKinds{}).Said(); k.Limited == nil || !*k.Limited {
+		t.Fatalf("an old subscription shows %+v", k)
+	}
+}

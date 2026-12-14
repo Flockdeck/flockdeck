@@ -20,6 +20,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -1078,5 +1079,32 @@ func TestAHelperInSeveralRepositoriesGetsAWorktreeSet(t *testing.T) {
 	nine := slices.Repeat([]string{"api", "web", "libs/shared"}, 3)
 	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x", Worktree: "many", Repos: nine}); err == nil || !strings.Contains(err.Error(), "at most 8") {
 		t.Errorf("nine repositories named: %v", err)
+	}
+}
+
+// A role names a provider there is, kept by its id; Anthropic is kept as
+// none, and a provider there is not is refused.
+func TestARoleNamesAProviderThereIs(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), false)
+	team.providers = oneLocal{}
+	srv := api.New(api.Options{})
+	Register(srv, team, func(context.Context, string, string) {})
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+
+	if e := c.Call("team.roles.save", proto.AgentRole{Name: "Checker", Provider: "gone"}, nil); e == nil || !strings.Contains(e.Message, `there is no provider "gone"`) {
+		t.Fatalf("saved a role on a provider there is not: %v", e)
+	}
+	var list proto.RoleList
+	if e := c.Call("team.roles.save", proto.AgentRole{Name: "Checker", Provider: "Local"}, &list); e != nil {
+		t.Fatal(e)
+	}
+	if r := list.Roles[len(list.Roles)-1]; r.Name != "Checker" || r.Provider != "local" {
+		t.Errorf("saved %+v, want the provider's id", r)
+	}
+	if e := c.Call("team.roles.save", proto.AgentRole{Name: "Prober", Provider: provider.DefaultID}, &list); e != nil {
+		t.Fatal(e)
+	}
+	if r := list.Roles[len(list.Roles)-1]; r.Provider != "" {
+		t.Errorf("Anthropic kept as %q", r.Provider)
 	}
 }
