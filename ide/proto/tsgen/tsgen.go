@@ -61,6 +61,13 @@ func Generate() ([]byte, error) {
 		}
 		fmt.Fprintf(&b, "export const %s: readonly string[] = [%s];\n", c.name, strings.Join(quoted, ", "))
 	}
+	// Each action named, so that the page that labels them must label every one.
+	quoted := make([]string, len(proto.AuditActions))
+	for i, v := range proto.AuditActions {
+		quoted[i] = fmt.Sprintf("%q", v)
+	}
+	fmt.Fprintf(&b, "export const AuditActions = [%s] as const;\n", strings.Join(quoted, ", "))
+	b.WriteString("export type AuditAction = (typeof AuditActions)[number];\n")
 	b.WriteString("\n")
 
 	for _, e := range proto.Enums {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matches, revocable, whatText, whenText } from "../src/settings/audit.ts";
+import { actions, matches, revocable, whatText, whenText } from "../src/settings/audit.ts";
+import { AuditActions } from "../../proto/ts/proto.ts";
 
 const line = { time: "2026-12-03T09:58:00Z", deviceId: "d1", action: "verify", target: "Phone", outcome: "ok" };
 
@@ -38,4 +39,14 @@ test("merges and restarts are worded for people", () => {
   assert.equal(e("key_set", "ANTHROPIC_API_KEY"), "Saved the API key ANTHROPIC_API_KEY");
   assert.equal(e("remove desktop", "lab-02"), "Removed lab-02 from the account");
   assert.equal(e("join code", ""), "Made a join code for another desktop");
+});
+
+test("the filters offer every action the host writes, and each line says it in words", () => {
+  assert.deepEqual(actions.slice(1).map((a) => a.value), [...AuditActions]);
+  assert.ok(actions.find((a) => a.value === "provider_set")?.label, "provider changes can be filtered for");
+  const e = (action: string, target: string) => whatText({ time: "", deviceId: "d", action, target, outcome: "ok" });
+  assert.equal(e("provider_set", "Local"), "Saved the provider Local");
+  assert.equal(e("provider_pull", "Local"), "Downloaded the model of Local");
+  // A line from an older host keeps its own words.
+  assert.equal(e("something new", "x"), "something new x");
 });

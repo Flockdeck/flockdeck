@@ -288,6 +288,28 @@ type DeviceNotice struct {
 	At       string `json:"at"`
 }
 
+// AuditActions are the actions the audit log records, in the order the audit
+// log page offers them as filters. Every action the host writes is listed: a
+// test reads each call that writes one.
+var AuditActions = []string{
+	// Devices and remote access.
+	"pair_link", "pair", "email_pairing", "verify", "role", "revoke", "connect", "refused", "expire",
+	"enable", "disable", "remote on", "remote off",
+	// The account and its desktops.
+	"billing link", "join code", "remove desktop", "delete account",
+	// Flockdeck itself.
+	"update", "restart", "quit", "autostart_on", "autostart_off",
+	// Merges, branches and worktrees.
+	"merge", "checks_allow", "delete branch", "discard branch", "discard detached tree",
+	// Keys and providers.
+	"key_set", "key_remove", "provider_set", "provider_remove", "provider_pull",
+	// Roles and helpers.
+	"role_save", "role_delete", "spawn_ask", "spawn_unasked", "spawn_allow", "spawn_refuse",
+	// Runs, tests and the debugger.
+	"run save", "run delete", "run start", "tests start", "tests start with coverage",
+	"debug start", "debug stop", "debug set variable", "debug breakpoints",
+}
+
 // AuditEntry is one line of the audit log.
 type AuditEntry struct {
 	Time     string `json:"time"`
