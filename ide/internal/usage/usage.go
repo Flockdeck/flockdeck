@@ -35,6 +35,10 @@ const forgetFor = 5 * time.Second
 // One sign-in per host: the limits are its own.
 const account = "claude"
 
+// publishEvery is the least time between two usage.changed events. A
+// session's status line reports several times a second while Claude writes.
+const publishEvery = time.Second
+
 // windows are the limits Claude Code reports, in the order they are listed.
 var windows = []string{"five_hour", "seven_day"}
 
@@ -43,6 +47,8 @@ type Book struct {
 	path      string
 	broadcast func(string, any)
 	now       func() time.Time
+	// after runs a late publish; tests replace it.
+	after func(time.Duration, func())
 
 	mu      sync.Mutex
 	enabled bool
@@ -53,6 +59,10 @@ type Book struct {
 	model map[string]string
 	order []string    // sessions that have reported
 	last  proto.Usage // as last broadcast
+	// sentAt is when last went out, and late says a publish is waiting for
+	// publishEvery to pass since then.
+	sentAt time.Time
+	late   bool
 	// kept are the limits as the last forgotten session saw them, shown
 	// while no session still known reports any: they are the sign-in's.
 	kept []proto.UsageWindow
@@ -67,6 +77,7 @@ func Open(dir string, broadcast func(string, any)) (*Book, error) {
 		broadcast = func(string, any) {}
 	}
 	b := &Book{path: filepath.Join(dir, "usage.json"), broadcast: broadcast, now: time.Now,
+		after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 		spend: spend.NewBook(), context: map[string]int{}, model: map[string]string{}}
 	var saved struct {
 		StatusLine bool `json:"statusLine"`
@@ -223,7 +234,8 @@ func (b *Book) view() proto.Usage {
 			s.ContextPercent = &pct
 		}
 		if v := b.spend.Pane(id, b.now()); v != nil {
-			s.CostUSD = v.USD
+			// In cents, as it is shown: a change below one is no change.
+			s.CostUSD = math.Round(v.USD*100) / 100
 			for _, w := range v.Windows {
 				if !seen[w.Name] {
 					seen[w.Name] = true
@@ -247,13 +259,27 @@ func (b *Book) view() proto.Usage {
 	return u
 }
 
-// publish tells clients when what they show has changed. The caller holds b.mu,
-// so the events go out in order; broadcast must not block.
+// publish tells clients when what they show has changed, at most once each
+// publishEvery: a change sooner goes out once that has passed, as the view is
+// then. The caller holds b.mu, so the events go out in order; broadcast must
+// not block.
 func (b *Book) publish() {
-	if u := b.view(); !reflect.DeepEqual(u, b.last) {
-		b.last = u
-		b.broadcast("usage.changed", u)
+	u := b.view()
+	if b.late || reflect.DeepEqual(u, b.last) {
+		return
 	}
+	if wait := publishEvery - b.now().Sub(b.sentAt); wait > 0 {
+		b.late = true
+		b.after(wait, func() {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			b.late = false
+			b.publish()
+		})
+		return
+	}
+	b.last, b.sentAt = u, b.now()
+	b.broadcast("usage.changed", u)
 }
 
 // Get is what there is to show now. A window that has reset is gone from it.
