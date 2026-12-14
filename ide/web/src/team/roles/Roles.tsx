@@ -1,12 +1,14 @@
 // The roles table and the dialog that makes or changes one.
 import { useState } from "preact/hooks";
-import type { AgentRole } from "../../../../proto/ts/proto.ts";
+import type { AgentRole, Provider } from "../../../../proto/ts/proto.ts";
 import { Button, Checkbox, Dialog, Input, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { modelOptions } from "../../sessions/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
+import { isAnthropic, providerName, providerOptions } from "../../providers/model.ts";
+import { useProviders } from "../../providers/state.ts";
 
 const blank: AgentRole = { id: "", name: "", maySpawn: false, briefing: "" };
 
@@ -14,6 +16,7 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
   const app = useApp();
   const [role, setRole] = useState(p.role);
   const saving = useAction();
+  const providers = useProviders();
   const set = (patch: Partial<AgentRole>) => setRole((r) => ({ ...r, ...patch }));
   const save = () => saving.run(async () => p.done((await app.transport.call("team.roles.save", role)).roles));
   const remove = () => {
@@ -53,16 +56,33 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
       }
     >
       <Input label="Name" value={role.name} onInput={(name) => set({ name })} error={saving.error} />
-      <Select label="Model" value={role.model ?? ""} options={modelOptions(role.model)} onInput={(model) => set({ model: model || undefined })} />
+      {providers.length > 1 && (
+        <Select
+          label="Provider"
+          value={role.provider ?? ""}
+          options={providerOptions(providers, "The project's")}
+          onInput={(provider) => set({ provider: provider || undefined })}
+        />
+      )}
+      {isAnthropic(role.provider) ? (
+        <Select label="Model" value={role.model ?? ""} options={modelOptions(role.model)} onInput={(model) => set({ model: model || undefined })} />
+      ) : (
+        <p class="muted">Sessions of this role run the model {providerName(providers, role.provider)} is set to.</p>
+      )}
       <Checkbox label="Can start helpers" checked={role.maySpawn} onChange={(maySpawn) => set({ maySpawn })} />
       <TextArea label="Briefing" value={role.briefing} onInput={(briefing) => set({ briefing })} />
     </Dialog>
   );
 }
 
+/** What a role's sessions run on, in its row. */
+const roleRuns = (r: AgentRole, providers: readonly Pick<Provider, "id" | "name">[]) =>
+  isAnthropic(r.provider) ? (r.model || "default") + (r.provider ? ", Anthropic" : "") : providerName(providers, r.provider);
+
 export function Roles() {
   const app = useApp();
   useAppPick("conn");
+  const providers = useProviders();
   const list = useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles), [], { skip: app.watchOnly });
   const roles = list.value;
   const [editing, setEditing] = useState<AgentRole>();
@@ -76,7 +96,7 @@ export function Roles() {
           <thead>
             <tr>
               <th>Role</th>
-              <th>Model</th>
+              <th>Runs on</th>
               <th>Can start helpers</th>
               <th>Briefing</th>
               <th>
@@ -88,7 +108,7 @@ export function Roles() {
             {roles.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}</td>
-                <td>{r.model || "default"}</td>
+                <td>{roleRuns(r, providers)}</td>
                 <td>{r.maySpawn ? "yes" : "no"}</td>
                 <td class="ellipsis" title={r.briefing}>
                   {r.briefing.split("\n")[0]}

@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -137,6 +137,12 @@ export class FakeHost {
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
   keys: Key[] = [];
+  /** The user's providers, after the built-in one; tokens kept apart, as the host keeps them out of every reply. */
+  providers: Provider[] = [];
+  providerTokens = new Map<string, string>();
+  /** Providers whose server does not answer: a test or start on one is refused. */
+  unreachable = new Set<string>();
+  providerModels: string[] = ["qwen3-coder", "glm-4.7-flash"];
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
   roles: AgentRole[] = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
   summary: BranchSummary = {
@@ -346,6 +352,23 @@ export class FakeHost {
     this.projects.push(p);
     this.files.set(p.id, new Map(Object.entries(files).map(([k, v]) => [k, { text: v, version: 1 }])));
     return p;
+  }
+
+  providerList(): { providers: Provider[]; presets: ProviderPreset[] } {
+    return {
+      providers: [{ id: "anthropic", name: "Anthropic", kind: "anthropic" }, ...this.providers],
+      presets: [
+        { id: "ollama", name: "Local (Ollama)", provider: { id: "", name: "Local (Ollama)", kind: "ollama", contextLength: 65536, kvCacheType: "q8_0", parallel: 1, idleTimeout: "10m", port: 11435 } },
+        { id: "service", name: "Anthropic-compatible service", provider: { id: "", name: "Anthropic-compatible service", kind: "custom" } },
+      ],
+    };
+  }
+
+  /** Refuses a provider that is gone or whose server does not answer, as a start or a test on it is. */
+  checkProvider(id: string): void {
+    const x = this.providers.find((q) => q.id === id);
+    if (!x) throw new HostError("not_found", "that provider is gone; choose another");
+    if (this.unreachable.has(id)) throw new HostError("unavailable", `${x.name} is not reachable at ${x.baseUrl ?? "its address"}. Check that its server is running.`);
   }
 
   addSession(projectId: string, name: string, extra: Partial<Session> = {}): Session {
@@ -650,6 +673,7 @@ export class FakeHost {
       };
     };
     if (this.minor < 1 && (method === "term.rename" || method === "lsp.external")) throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 2 && (method.startsWith("providers.") || method === "settings.setProvider")) throw new HostError("invalid", `unknown method ${method}`);
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
@@ -1256,6 +1280,34 @@ export class FakeHost {
         x.spawnUnasked = !p.ask;
         return { ...x };
       }
+      case "providers.list":
+        return this.providerList();
+      case "providers.set": {
+        const v: Provider = { ...p.provider };
+        if (!v.name.trim() || !v.model) throw new HostError("invalid", "name the model the server runs");
+        if (this.providers.some((x) => x.id !== v.id && x.name.toLowerCase() === v.name.toLowerCase())) throw new HostError("conflict", "a provider with that name already exists");
+        if (!v.id) v.id = `pr${this.providers.length + 1}`;
+        if (p.token) this.providerTokens.set(v.id, p.token);
+        if (p.clearToken) this.providerTokens.delete(v.id);
+        v.hasToken = this.providerTokens.has(v.id);
+        this.providers = this.providers.some((x) => x.id === v.id) ? this.providers.map((x) => (x.id === v.id ? v : x)) : [...this.providers, v];
+        return this.providerList();
+      }
+      case "providers.remove":
+        this.providers = this.providers.filter((x) => x.id !== p.id);
+        return this.providerList();
+      case "providers.test":
+        this.checkProvider(p.id);
+        return {};
+      case "providers.models":
+        this.checkProvider(p.id);
+        return { models: this.providerModels };
+      case "settings.setProvider": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        if (p.provider && p.provider !== "anthropic") x.provider = p.provider;
+        else delete x.provider;
+        return { ...x };
+      }
       case "keys.list":
         return { keys: this.keys };
       case "keys.set":
@@ -1274,9 +1326,12 @@ export class FakeHost {
       case "sessions.start": {
         if (this.lowMemory && !p.startAnyway) throw new HostError("low_memory", this.lowMemory);
         if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "a branch with this name already exists");
+        // Before the branch is made, as the host refuses a provider that is not ready.
+        const provider = p.provider || this.roles.find((r) => r.id === p.roleId)?.provider || this.projects.find((x) => x.id === p.projectId)?.provider || "anthropic";
+        if (provider !== "anthropic") this.checkProvider(provider);
         if (p.newBranch) this.branches.push(p.newBranch);
         return this.addSession(p.projectId, p.name || p.prompt?.slice(0, 40) || "New session", {
-          state: p.prompt ? "working" : "idle", model: p.model, permissionMode: p.permissionMode,
+          state: p.prompt ? "working" : "idle", model: p.model || this.providers.find((x) => x.id === provider)?.model, permissionMode: p.permissionMode, provider,
         });
       }
       case "sessions.resume": {

@@ -23,6 +23,7 @@ import { lazy } from "../app/lazy.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { useNow } from "../app/now.ts";
 import { keepGrouping, readGrouping } from "./grouping.ts";
+import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 
 interface RowHandlers {
   open(id: string): void;
@@ -56,6 +57,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       <StateDot state={dot(s)} />
       <span class="list-title">
         {s.name}
+        <ProviderBadge id={s.provider} />
         {s.pinned && <span class="muted"> (pinned)</span>}
       </span>
       <span class="list-line">{whereLine(p.where, checkoutName(s))}</span>

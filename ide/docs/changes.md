@@ -8,6 +8,21 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Providers:
+
+- Settings has a Providers page. A provider is a server Claude Code runs
+  against in place of Anthropic: an Anthropic-compatible service, or a
+  local Ollama. Its token is kept on the host and not shown again, and
+  Test says whether the server answers.
+- A new session, a role and a project can each name a provider. The
+  session's choice comes first, then the role's, then the project's. On
+  another provider the model is typed by name, with the models its server
+  lists offered as you type. A session on a server that does not answer is
+  refused with the reason.
+- Sessions on another provider show its name in the Sessions list and the
+  session's header. A session that starts a helper can name the provider
+  it runs on.
+
 ## v1.0.17 (14 December 2026)
 
 Review and merge:

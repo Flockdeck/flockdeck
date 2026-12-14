@@ -1,0 +1,67 @@
+// What the window says about providers: the servers sessions run on.
+import type { EnvPair, Provider, ProviderKind } from "../../../proto/ts/proto.ts";
+
+/** The built-in provider's id: Claude Code as it is set up on the computer. */
+export const anthropicId = "anthropic";
+
+/** Whether id names the built-in provider, as none does. */
+export const isAnthropic = (id: string | undefined) => !id || id === anthropicId;
+
+export const kindNames: Record<ProviderKind, string> = {
+  anthropic: "Anthropic",
+  custom: "Anthropic-compatible service",
+  ollama: "Local (Ollama)",
+};
+
+/** A provider's name, by id; one this window does not know is still not Anthropic. */
+export function providerName(list: readonly Pick<Provider, "id" | "name">[] | undefined, id: string | undefined): string {
+  if (isAnthropic(id)) return "Anthropic";
+  return list?.find((p) => p.id === id)?.name ?? "another provider";
+}
+
+/**
+ * The choices of a provider picker. inherit, when given, is the empty choice
+ * that leaves it to what comes next (the role, the project), named with what
+ * that is now.
+ */
+export function providerOptions(list: readonly Pick<Provider, "id" | "name">[], inherit?: string): { value: string; label: string }[] {
+  const own = list.map((p) => ({ value: p.id, label: p.name }));
+  return inherit === undefined ? own : [{ value: "", label: inherit }, ...own];
+}
+
+/**
+ * The provider a new session runs on: the one chosen for it, else its
+ * role's, else its project's, else Anthropic, as the host picks it.
+ */
+export const effectiveProvider = (...named: (string | undefined)[]): string => named.find((id) => !!id) ?? anthropicId;
+
+/** A provider's extra variables as lines of NAME=value, for editing. */
+export const envText = (env: readonly EnvPair[] | undefined) => (env ?? []).map((e) => `${e.name}=${e.value}`).join("\n");
+
+/** Names a provider may set beside Claude's own; the host checks them again. */
+const extraNames = ["MAX_THINKING_TOKENS", "API_TIMEOUT_MS", "DISABLE_TELEMETRY"];
+
+/** The variables typed as lines of NAME=value, or why they cannot be kept. Blank lines are skipped. */
+export function parseEnv(text: string): { env: EnvPair[] } | { error: string } {
+  const env: EnvPair[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const at = line.indexOf("=");
+    const name = at < 0 ? line : line.slice(0, at).trim();
+    const value = at < 0 ? "" : line.slice(at + 1).trim();
+    if (!/^(ANTHROPIC|CLAUDE_CODE)_[A-Z0-9_]+$/.test(name) && !extraNames.includes(name))
+      return { error: `${name} cannot be set. A variable starts with ANTHROPIC_ or CLAUDE_CODE_, or is one of ${extraNames.join(", ")}.` };
+    if (/_(TOKEN|KEY|SECRET)$/.test(name)) return { error: `Put the token in the Token field, not in ${name}.` };
+    if (!value) return { error: `${name} needs a value.` };
+    if (env.some((e) => e.name === name)) return { error: `${name} is set twice.` };
+    env.push({ name, value });
+  }
+  return { env };
+}
+
+/** What a provider's row says it runs on. */
+export function providerLine(p: Provider): string {
+  const where = p.kind === "ollama" ? `Ollama on port ${p.port}` : p.baseUrl;
+  return [kindNames[p.kind], where, p.model].filter(Boolean).join(", ");
+}

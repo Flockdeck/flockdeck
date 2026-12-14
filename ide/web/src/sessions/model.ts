@@ -232,8 +232,8 @@ const modeHints: Record<string, string> = {
 
 /** What the closed Options line says: the choices that are not the
  * defaults, or "defaults". */
-export function optionsLine(o: { model: string; role?: string; mode: string; effort: string }): string {
-  const set = [o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
+export function optionsLine(o: { model: string; provider?: string | undefined; role?: string | undefined; mode: string; effort: string }): string {
+  const set = [o.provider && `on ${o.provider}`, o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
   return set.length ? set.join(", ") : "defaults";
 }
 

@@ -110,6 +110,12 @@ function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly SpawnReque
         <dd class="spawn-task">{ask.task}</dd>
         <dt>Worktree</dt>
         <dd>{ask.worktree ? `new, ${visible(ask.worktree)}${ask.repos?.length ? ` of ${ask.repos.map(visible).join(", ")}` : ""}` : "shares this folder"}</dd>
+        {ask.provider && (
+          <>
+            <dt>Provider</dt>
+            <dd>{visible(ask.provider)}</dd>
+          </>
+        )}
         <dt>Model</dt>
         <dd>{ask.model || "Claude's own default"}</dd>
         <dt>Role</dt>

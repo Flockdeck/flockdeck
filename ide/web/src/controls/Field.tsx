@@ -43,11 +43,27 @@ function shared(id: string, p: Common) {
   };
 }
 
-export function Input(p: Common & { query?: boolean }) {
+/**
+ * A text field. secret hides what is typed, for a key or token; suggestions
+ * are offered as it is typed, and anything else may still be typed.
+ */
+export function Input(p: Common & { query?: boolean; secret?: boolean; suggestions?: readonly string[] }) {
   const id = useId();
+  const list = p.suggestions?.length ? id + "-list" : undefined;
   return (
     <Labelled id={id} label={p.label} error={p.error} hint={p.hint}>
-      <input type="text" class={p.query ? "input input-query" : "input"} {...shared(id, p)} />
+      {p.secret ? (
+        <input type="password" autocomplete="off" class="input" {...shared(id, p)} />
+      ) : (
+        <input type="text" list={list} class={p.query ? "input input-query" : "input"} {...shared(id, p)} />
+      )}
+      {list && (
+        <datalist id={list}>
+          {p.suggestions!.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      )}
     </Labelled>
   );
 }

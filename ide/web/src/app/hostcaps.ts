@@ -10,6 +10,7 @@ const since = {
   externalFiles: 1,
   typedAnswers: 1,
   memoryAsk: 1,
+  providers: 2,
 } as const;
 
 export type HostFeature = keyof typeof since;
@@ -32,6 +33,7 @@ export function hostHas(app: Connected, feature: HostFeature): boolean {
 const doing = {
   externalFiles: "read files outside the project",
   typedAnswers: "answer in your own words",
+  providers: "run sessions on another provider",
 } satisfies Partial<Record<HostFeature, string>>;
 
 /** Why the host cannot do what feature needs, or undefined when it can. */
