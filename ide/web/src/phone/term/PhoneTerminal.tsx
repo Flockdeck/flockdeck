@@ -5,7 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
-import { end, pin, rename, restart, sendEscape, whyNoAttach, whyNoEnd } from "../../sessions/actions.ts";
+import { end, pin, rename, restart, sendEscape, whyNoAttach, whyNoEnd, whyNoInterrupt } from "../../sessions/actions.ts";
 import { resumingText } from "../../sessions/model.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
@@ -47,9 +47,9 @@ export function PhoneTerminal(p: { session: Session; notice?: ComponentChildren 
   const timedOut = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "timedOut";
   const sessionTools = !app.watchOnly && (
     <>
-      {/* The desk's Interrupt: Esc to Claude, which stops its turn. */}
+      {/* The desk's Interrupt: Esc to Claude, which stops its turn, dimmed as there while Claude is not working. */}
       {!whyNoAttach(p.session) && (
-        <OwnerButton variant="link" onClick={() => void sendEscape(app, p.session)}>
+        <OwnerButton variant="link" disabledReason={whyNoInterrupt(p.session)} onClick={() => void sendEscape(app, p.session)}>
           Interrupt
         </OwnerButton>
       )}

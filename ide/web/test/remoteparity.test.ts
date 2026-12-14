@@ -119,4 +119,28 @@ test("the phone's session tools have Interrupt, which sends Esc to the session's
   await until(() => !!interrupt());
   await settled(() => interrupt()!.click());
   await until(() => host.terminals.get(s.termId!)!.input === "\x1b");
+  // As on the desk, it is dimmed with why while Claude is not working.
+  await settled(() => host.setSession(s.id, { state: "idle" }));
+  const idle = app.state.sessions!.find((x) => x.id === s.id)!;
+  const again = await mount(h(App.Provider, { value: app }, h(PhoneTerminal, { session: idle })));
+  t.after(() => again.unmount());
+  const dimmed = [...again.root.querySelectorAll("button")].find((b) => b.textContent === "Interrupt")!;
+  assert.equal(dimmed.getAttribute("aria-disabled"), "true");
+  assert.match(again.root.textContent!, /Claude is not working/);
+});
+
+test("the phone's Attach photo says Uploading... until the photo is in Claude's input", { timeout: 20000 }, async (t) => {
+  const { PhoneTerminal } = await import("../src/phone/term/PhoneTerminal.tsx");
+  const { host, s, app } = await phoneWithSession(t);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTerminal, { session: s })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("input[type=file]"));
+  host.holding.add("sessions.attachImage");
+  const picker = view.root.querySelector<HTMLInputElement>("input[type=file]")!;
+  Object.defineProperty(picker, "files", { configurable: true, value: [new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" })] });
+  await settled(() => picker.dispatchEvent(new window.Event("change", { bubbles: true }) as unknown as Event));
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Uploading..."));
+  await settled(() => host.release());
+  await until(() => host.terminals.get(s.termId!)!.input.includes("/tmp/images/shot.png"));
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Attach photo"));
 });

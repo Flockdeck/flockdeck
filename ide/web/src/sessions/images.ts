@@ -1,9 +1,10 @@
-// Images attached to a session about to start, for the desk's New session and
-// the phone's Start alike: each is uploaded as it is picked, and the session
-// starts only once they are all there.
+// Images for a session, on the desk and the phone alike: those attached to a
+// session about to start, each uploaded as it is picked, the session starting
+// only once they are all there; and one sent to a running session.
 import { useState } from "preact/hooks";
+import type { Session } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
-import { upload } from "./actions.ts";
+import { attachToSession, upload } from "./actions.ts";
 
 export interface Attached {
   name: string;
@@ -33,6 +34,19 @@ export function useImageUploads(projectId: string | undefined) {
         }
         setUploading((n) => n - 1);
       }
+    },
+  };
+}
+
+/** An image sent to a running session, and whether it is still on its way: over the relay that takes a while. */
+export function useSessionAttach() {
+  const app = useApp();
+  const [attaching, setAttaching] = useState(false);
+  return {
+    attaching,
+    attach(session: Session, file: File) {
+      setAttaching(true);
+      void attachToSession(app, session, file).finally(() => setAttaching(false));
     },
   };
 }

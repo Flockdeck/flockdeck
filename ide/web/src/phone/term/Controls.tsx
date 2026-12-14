@@ -6,7 +6,7 @@ import type { Session } from "../../../../proto/ts/proto.ts";
 import { copyOrSay } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
-import { attachToSession } from "../../sessions/actions.ts";
+import { useSessionAttach } from "../../sessions/images.ts";
 import { imageTypes, queueHelps } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
 import { queuePrompt } from "../../sessions/actions.ts";
@@ -53,6 +53,7 @@ export function Controls(p: {
   tools?: ComponentChildren;
 }) {
   const app = useApp();
+  const photo = useSessionAttach();
   const { conn } = useAppPick("conn");
   const { t } = p;
   const picker = useRef<HTMLInputElement>(null);
@@ -256,7 +257,7 @@ export function Controls(p: {
         )}
         {!app.watchOnly && (
           <>
-            <Button variant="link" onClick={() => picker.current?.click()}>
+            <Button variant="link" busyLabel={photo.attaching ? "Uploading..." : undefined} onClick={() => picker.current?.click()}>
               Attach photo
             </Button>
             <input
@@ -267,7 +268,7 @@ export function Controls(p: {
               onChange={(e) => {
                 const file = e.currentTarget.files?.[0];
                 e.currentTarget.value = "";
-                if (file) void attachToSession(app, p.session, file);
+                if (file) photo.attach(p.session, file);
               }}
             />
           </>
