@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { useRoles } from "../../team/state.ts";
 import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
-import { useApp, useAppPick } from "../../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { useImageUploads } from "../images.ts";
 import { startOrAsk } from "../memory.ts";
@@ -98,6 +98,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
   }, [projectId, checkout, p.checkout, name, prompt, model, providerId, roleId, mode, effort, worktree, branch, repo, set.also.join("\n"), images, conn.status]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
+  // The key that starts it from anywhere in the form, said where it helps.
+  const startKey = `${isMac() ? "Cmd" : "Ctrl"}+Enter`;
   const why = app.whyReadOnly ?? (uploads.uploading ? "Waiting for the image to upload" : bad);
 
   const start = async () => {
@@ -181,7 +183,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       {worktree && <RepoSelect choice={choice} />}
       {worktree && <SetPicks choice={choice} set={set} />}
       {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
-      <TextArea label="First message" value={prompt} onInput={setPrompt} hint="Optional. Left empty, Claude starts and waits for you in its terminal." />
+      <TextArea label="First message" value={prompt} onInput={setPrompt} hint={`Optional. Left empty, Claude starts and waits for you in its terminal. ${startKey} starts the session.`} />
       {/* Closed, so a first session needs only Start; the line says what is set. */}
       <details class="new-options">
         <summary>
@@ -239,7 +241,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </div>
       )}
       <div class="actions">
-        <Button submit variant="primary" disabledReason={starting ? undefined : why} busyLabel={starting ? "Starting..." : undefined}>
+        <Button submit variant="primary" hint={startKey} disabledReason={starting ? undefined : why} busyLabel={starting ? "Starting..." : undefined}>
           Start session
         </Button>
         <Button variant="link" onClick={() => app.startTeamWith(prompt)}>
