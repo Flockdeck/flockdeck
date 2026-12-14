@@ -7,11 +7,13 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -381,5 +383,50 @@ func TestHostIdentityOnDisk(t *testing.T) {
 		if b, _ := os.ReadFile(file); len(b) == SeedSize {
 			t.Error(name, "was replaced")
 		}
+	}
+}
+
+// countedConn counts the writes made to a connection.
+type countedConn struct {
+	net.Conn
+	writes atomic.Int32
+}
+
+func (c *countedConn) Write(b []byte) (int, error) {
+	c.writes.Add(1)
+	return c.Conn.Write(b)
+}
+
+// Messages written together share writes under TLS, a TLS record each 16 KiB,
+// which over a tunnel is one relay message each, and arrive in order.
+func TestMessagesWrittenTogetherShareWrites(t *testing.T) {
+	f := setup(t)
+	f.list.add(f.device.Public(), true, proto.RoleOwner)
+	d, h := pipe(t)
+	counted := &countedConn{Conn: h}
+	ch := accept(f.h, counted)
+	dc, _, err := Dial(context.Background(), d, f.device, f.host.Public(), Timing{})
+	a := <-ch
+	if err != nil || a.err != nil {
+		t.Fatal(err, a.err)
+	}
+	defer dc.Close()
+	msgs := make([][]byte, 20)
+	for i := range msgs {
+		msgs[i] = []byte(fmt.Sprintf(`{"event":"session.changed","n":%d}`, i))
+	}
+	before := counted.writes.Load()
+	ctx := context.Background()
+	if err := a.conn.WriteAll(ctx, msgs); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range msgs {
+		got, err := dc.Read(ctx)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("message %d: %q %v", i, got, err)
+		}
+	}
+	if n := counted.writes.Load() - before; n != 2 {
+		t.Errorf("20 messages took %d writes, want 2: 20 KiB of padded records is two TLS records", n)
 	}
 }

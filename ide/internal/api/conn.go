@@ -180,9 +180,48 @@ func (c *Conn) Role() proto.Role { return c.role }
 // Context ends when the connection does.
 func (c *Conn) Context() context.Context { return c.ctx }
 
+// maxBatch bounds what one write to a batching transport takes.
+const maxBatch = 64 << 10
+
+// WritesAll is a transport that can send several messages in one write, as a
+// tunnel does, where each write is a relay message.
+type WritesAll interface {
+	WriteAll(ctx context.Context, msgs [][]byte) error
+}
+
 func (c *Conn) write() {
+	batch, _ := c.t.(WritesAll)
 	for {
-		c.mu.Lock()
+		msgs := c.next(batch != nil)
+		if msgs == nil {
+			select {
+			case <-c.wake:
+				continue
+			case <-c.ctx.Done():
+				return
+			}
+		}
+		var err error
+		if len(msgs) == 1 {
+			err = c.t.Write(c.ctx, msgs[0])
+		} else {
+			err = batch.WriteAll(c.ctx, msgs)
+		}
+		if err != nil {
+			c.drop()
+			return
+		}
+	}
+}
+
+// next takes the next message to write, control frames first, or with many
+// those queued up to maxBatch.
+func (c *Conn) next(many bool) [][]byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var msgs [][]byte
+	size := 0
+	for size < maxBatch && (many || len(msgs) == 0) {
 		var msg []byte
 		switch {
 		case len(c.control) > 0:
@@ -196,21 +235,13 @@ func (c *Conn) write() {
 				close(c.space)
 				c.space = nil
 			}
+		default:
+			return msgs
 		}
-		c.mu.Unlock()
-		if msg == nil {
-			select {
-			case <-c.wake:
-				continue
-			case <-c.ctx.Done():
-				return
-			}
-		}
-		if err := c.t.Write(c.ctx, msg); err != nil {
-			c.drop()
-			return
-		}
+		msgs = append(msgs, msg)
+		size += len(msg)
 	}
+	return msgs
 }
 
 // drop ends the connection without waiting for its socket to close: a
