@@ -5,7 +5,7 @@ import { useRoles } from "../../team/state.ts";
 import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
-import { upload } from "../actions.ts";
+import { useImageUploads } from "../images.ts";
 import { startOrAsk } from "../memory.ts";
 import { branchError, checkoutName, efforts, imageTypes, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
@@ -37,8 +37,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [images, setImages] = useState<{ name: string; path: string }[]>([]);
-  const [imageProblem, setImageProblem] = useState<string>();
+  const uploads = useImageUploads(projectId);
+  const images = uploads.images;
   const [command, setCommand] = useState<string>();
   // Why the host would refuse to start it, such as a Claude Code too old for the effort.
   const [note, setNote] = useState<string>();
@@ -98,7 +98,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   }, [projectId, checkout, p.checkout, name, prompt, model, providerId, roleId, mode, effort, worktree, branch, repo, set.also.join("\n"), images, conn.status]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
-  const why = app.whyReadOnly ?? bad;
+  const why = app.whyReadOnly ?? (uploads.uploading ? "Waiting for the image to upload" : bad);
 
   const start = async () => {
     if (why || starting) return;
@@ -119,18 +119,6 @@ export function NewSession(p: { checkout?: string | undefined }) {
       // A failed launch keeps the worktree; its output names it.
       setFailure(err);
       setStarting(false);
-    }
-  };
-
-  const attach = async (files: File[]) => {
-    setImageProblem(undefined);
-    for (const f of files) {
-      try {
-        const path = await upload(app, projectId!, f);
-        setImages((list) => [...list, { name: f.name, path }]);
-      } catch (e) {
-        setImageProblem((e as Error).message);
-      }
     }
   };
 
@@ -218,7 +206,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         {images.map((i) => (
           <span class="attachment" key={i.path}>
             {i.name}
-            <button type="button" class="icon-btn" aria-label={"Remove " + i.name} onClick={() => setImages(images.filter((x) => x !== i))}>
+            <button type="button" class="icon-btn" aria-label={"Remove " + i.name} onClick={() => uploads.remove(i)}>
               ×
             </button>
           </span>
@@ -233,11 +221,16 @@ export function NewSession(p: { checkout?: string | undefined }) {
             // Copied before the field is cleared, so the same file can be picked again.
             const picked = [...(e.currentTarget.files ?? [])];
             e.currentTarget.value = "";
-            void attach(picked);
+            void uploads.attach(picked);
           }}
         />
       </div>
-      {imageProblem && <ErrorText as="span">{imageProblem}</ErrorText>}
+      {uploads.uploading && (
+        <span class="muted" role="status">
+          Uploading...
+        </span>
+      )}
+      {uploads.problem && <ErrorText as="span">{uploads.problem}</ErrorText>}
       {command && (
         <div class="field">
           <span class="field-label">Command</span>

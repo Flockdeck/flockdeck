@@ -364,3 +364,26 @@ test("Start session says why it cannot start, to a screen reader too; Start a te
   assert.equal(app.state.teamTask, undefined, "taken once");
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
 });
+
+test("Start session waits for an attached image to upload, so the session starts with it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions && !!app.project);
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("textarea"));
+  const start = () => [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Start session")!;
+  host.holding.add("sessions.attachImage");
+  const picker = view.root.querySelector<HTMLInputElement>("input[type=file]")!;
+  Object.defineProperty(picker, "files", { configurable: true, value: [new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" })] });
+  await settled(() => picker.dispatchEvent(new Event("change", { bubbles: true })));
+  await until(() => start().getAttribute("aria-disabled") === "true");
+  assert.match(view.root.textContent!, /Waiting for the image to upload/);
+  await settled(() => host.release());
+  await until(() => start().getAttribute("aria-disabled") !== "true");
+  await settled(() => start().click());
+  await until(() => host.calls.some((c) => c.method === "sessions.start"));
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.start")!.params.images, ["/tmp/images/shot.png"]);
+});

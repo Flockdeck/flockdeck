@@ -35,6 +35,8 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const picker = useRef<HTMLInputElement>(null);
   const queueing = useAppPick("queueing").queueing === sessionId;
   const setQueueing = (on: boolean) => app.store.set({ queueing: on ? sessionId : undefined });
+  // Over the relay an image takes a while: the button says so until it is in the input.
+  const [attaching, setAttaching] = useState(false);
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
@@ -85,6 +87,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             small
             variant="link"
             disabledReason={whyNoAttach(s)}
+            busyLabel={attaching ? "Uploading..." : undefined}
             onClick={() => picker.current?.click()}
           >
             Attach image
@@ -96,7 +99,10 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             accept={imageTypes.join(",")}
             onChange={(e) => {
               const f = e.currentTarget.files?.[0];
-              if (f) void attachToSession(app, s, f);
+              if (f) {
+                setAttaching(true);
+                void attachToSession(app, s, f).finally(() => setAttaching(false));
+              }
               e.currentTarget.value = "";
             }}
           />
