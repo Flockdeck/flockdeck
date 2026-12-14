@@ -14,6 +14,7 @@ import { useMoved } from "../app/hold.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { offerPutOff } from "./offer.ts";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
+import { MoveBackNotice } from "../../limits/MoveBackNotice.tsx";
 
 type Offer = typeof import("./PushOffer.tsx").PushOffer;
 
@@ -50,6 +51,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
   return (
     <>
       {PushOffer && machine && <PushOffer machine={machine} />}
+      <MoveBackNotice sessions={sessions} />
       {projects.length > 1 && (
         <div class="phone-filter" role="group" aria-label="Project">
           {[{ id: undefined, name: "All" }, ...projects].map((x) => (

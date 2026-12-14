@@ -22,6 +22,7 @@ import { createNav } from "../app/nav.ts";
 import { useSelect } from "../../app/store.ts";
 import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
+import { LimitWarning } from "../../limits/LimitWarning.tsx";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -168,6 +169,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   return (
     <>
       <ClaudeBlockerBanner here={false} provider={provider.localName ?? ""} />
+      <LimitWarning onAnthropic={!provider.local} canChoose={provider.providers.length > 1} addWhere="More" />
       <TextArea label="First message" value={prompt} onInput={setPrompt} />
       <div class="phone-actions">
         <Button onClick={() => camera.current?.click()}>Camera</Button>

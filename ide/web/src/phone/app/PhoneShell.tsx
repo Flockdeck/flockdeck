@@ -19,9 +19,10 @@ import { useStore, type Store } from "../../app/store.ts";
 import { Announce, Button } from "../../controls/index.ts";
 import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
-import { branchTitle, checkoutName, editedPath, waitingCount } from "../../sessions/model.ts";
+import { branchTitle, checkoutName, editedPath, stateLine, waitingCount } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
+import { LimitNotice } from "../../limits/LimitNotice.tsx";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
@@ -227,13 +228,18 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
         notice={
           // On the page before a card arrives, so a screen reader reads it,
           // and above the keys, where the thumb is.
+          <>
           <div class="phone-asking" role="status">
+            {open.state === "limited" && <p class="muted">{stateLine(open)}</p>}
             {asked > 0 && (
               <Button variant="primary" onClick={() => setCards(true)}>
                 {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
               </Button>
             )}
           </div>
+          {/* Apart from the status, whose text is read out as it changes, not its buttons. */}
+          <LimitNotice session={open} add={{ where: "More", open: () => nav.set({ tab: "more", screen: undefined }) }} />
+          </>
         }
       />
     );

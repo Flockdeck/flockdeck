@@ -10,7 +10,11 @@ import { OwnerButton } from "../app/owner.tsx";
 import { useProviders } from "../providers/state.ts";
 import { continueChoices, limitTitle } from "./model.ts";
 
-export function LimitNotice(p: { session: Session }) {
+/**
+ * add: where providers are added in this layout, and the way there; the desk's
+ * Settings when left out.
+ */
+export function LimitNotice(p: { session: Session; add?: { where: string; open: () => void } }) {
   const app = useApp();
   const providers = useProviders();
   const { list, first } = continueChoices(providers, app.project?.provider);
@@ -19,19 +23,20 @@ export function LimitNotice(p: { session: Session }) {
   const moving = useAction();
   const s = p.session;
   if (s.state !== "limited" || waiting || app.watchOnly) return null;
+  const add = p.add ?? { where: "Settings", open: () => app.openSettings("providers") };
   const to = chosen ?? first;
   const name = list.find((x) => x.id === to)?.name;
   return (
     <Banner tone="warning" title={limitTitle({ reason: s.limit?.reason, resetsAt: s.limit?.resetsAt })}>
       {list.length === 0 ? (
-        <span>Add a provider in Settings to continue this session on another model meanwhile.</span>
+        <span>Add a provider in {add.where} to continue this session on another model meanwhile.</span>
       ) : (
         <span>Continue on another provider meanwhile? The session starts again there and resumes its conversation.</span>
       )}
       {list.length > 1 && <Select label="Continue on" value={to ?? ""} options={list.map((x) => ({ value: x.id, label: x.name }))} onInput={setChosen} />}
       <div class="actions">
         {list.length === 0 ? (
-          <Button small variant="primary" onClick={() => app.openSettings("providers")}>
+          <Button small variant="primary" onClick={add.open}>
             Add a provider
           </Button>
         ) : (
