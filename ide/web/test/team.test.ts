@@ -8,7 +8,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { TeamTab, TeamTool, readAnswersPrompt } from "../src/team/TeamTab.tsx";
-import { SpawnAsk } from "../src/team/SpawnAsk.tsx";
+import { SpawnAsk } from "../src/team/SpawnQuestion.tsx";
 import assert from "node:assert/strict";
 import type { Helper, Session, TeamState } from "../../proto/ts/proto.ts";
 import type { Transport } from "../src/net/transport.ts";
@@ -35,7 +35,8 @@ test("a helper in a worktree set has a Review for each repository's worktree, an
   const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(TeamTab, {}), h(SpawnAsk, {}))));
   t.after(() => view.unmount());
   await until(() => view.root.querySelectorAll(".team-node").length === 2);
-  assert.match(view.root.textContent!, /new, login of api, web/);
+  // The question's code loads the first time one comes.
+  await until(() => /new, login of api, web/.test(view.root.textContent!));
   const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.textContent!.includes("login"))!;
   await settled(() => node.click());
   const buttons = [...view.root.querySelectorAll("button")].map((b) => b.textContent);

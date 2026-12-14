@@ -6,7 +6,7 @@ import { Button, Dialog, ErrorText, Input, Select, TextArea } from "../controls/
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { ModelField } from "./ModelField.tsx";
-import { envText, kindNames, parseEnv, sameServer } from "./model.ts";
+import { envText, kindNames, parseEnv, sameServer } from "./setup.ts";
 
 const cacheTypes = ["q8_0", "f16", "q4_0"].map((t) => ({ value: t, label: t }));
 

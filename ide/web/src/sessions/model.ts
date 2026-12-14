@@ -3,7 +3,7 @@ import type { Session, SessionStats, WaitKind } from "../../../proto/ts/proto.ts
 import { plural, visible } from "../app/text.ts";
 import { clock } from "../app/time.ts";
 import { isScratch } from "../scratch/model.ts";
-import { resetText } from "../limits/model.ts";
+import { resetText } from "../limits/text.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 

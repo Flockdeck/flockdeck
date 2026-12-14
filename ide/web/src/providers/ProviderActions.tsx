@@ -10,8 +10,8 @@ import { whyHostCannot } from "../app/hostcaps.ts";
 import type { Loaded } from "../app/load.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
-import { needsDownload } from "./model.ts";
-import { useProviderStatus } from "./state.ts";
+import { needsDownload } from "./setup.ts";
+import { useProviderStatus } from "./status.ts";
 
 /** Why providers cannot be listed or changed from this window, or undefined. */
 export function whyNoProviders(app: Controller): string | undefined {

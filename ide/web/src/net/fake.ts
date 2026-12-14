@@ -12,7 +12,7 @@ import { canonicalDigest, makePatch } from "./patch.ts";
 import { FakeDebug } from "./fakedebug.ts";
 import { FakeTests } from "./faketests.ts";
 import { branchFiles } from "../review/model.ts";
-import { sameServer } from "../providers/model.ts";
+import { sameServer } from "../providers/setup.ts";
 
 /** The files of a diff, with their counts, none cut. */
 const listed = (diff: string): ReviewFile[] =>

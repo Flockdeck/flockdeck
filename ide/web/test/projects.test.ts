@@ -77,6 +77,8 @@ test("the first screen says what blocks sessions, Claude Code missing or signed 
     t.after(() => first.unmount());
     await until(() => host.claudeAsked === 1);
     await settled();
+    // The banner's code loads the first time something blocks sessions.
+    if (said) await until(() => banner(first.root).startsWith(said));
     assert.equal(banner(first.root).startsWith(said), true, banner(first.root));
     if (!said) assert.equal(first.root.querySelector(".banner"), null);
     // Missing: where to install it, and no sign-in that would fail. Signed out: Sign in.

@@ -26,7 +26,7 @@ import { inDesktopWindow } from "../devices/model.ts";
 import { Offline } from "../devices/Offline.tsx";
 import { RemoteChip, Sealed, ViewOnly } from "../devices/Remote.tsx";
 import { checkoutName } from "../sessions/model.ts";
-import { SpawnAsk } from "../team/SpawnAsk.tsx";
+import { SpawnAsk } from "../team/SpawnQuestion.tsx";
 import { UsageButton } from "../usage/Usage.tsx";
 import { plural, visible } from "./text.ts";
 import { useSelect, useStore } from "./store.ts";

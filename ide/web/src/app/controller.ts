@@ -7,7 +7,7 @@ import { addNotice, type Notice } from "../notify/recent.ts";
 import { hostHas } from "./hostcaps.ts";
 import { shared } from "./reads.ts";
 import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
-import { limitedText } from "../limits/model.ts";
+import { limitedText } from "../limits/text.ts";
 import type { TodoScope } from "../todo/model.ts";
 import { offer, storedSeen } from "../whatsnew/model.ts";
 import type { Answered } from "../phone/cards/model.ts";

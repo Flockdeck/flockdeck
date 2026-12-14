@@ -14,7 +14,7 @@ import { Announcer } from "../../app/announce.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import type { HistoryView } from "../files/Histories.tsx";
-import { SpawnAsk } from "../../team/SpawnAsk.tsx";
+import { SpawnAsk } from "../../team/SpawnQuestion.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Announce, Button } from "../../controls/index.ts";
 import { refocus } from "../../controls/opener.ts";
