@@ -9,9 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
 // freshState points the host's state directory, and the home folder where
@@ -61,20 +60,15 @@ func serveHere(t *testing.T) *testHost {
 	return &testHost{addr: page.Host, token: strings.TrimPrefix(page.Fragment, proto.TokenFragment+"=")}
 }
 
-// buildOnPath builds each Go command in srcs under the name it maps to, in a
-// folder put first on PATH.
+// buildOnPath builds each Go command in srcs under the name it maps to, and
+// puts the folders that hold them first on PATH.
 func buildOnPath(t *testing.T, srcs map[string]string) {
 	t.Helper()
-	bin := t.TempDir()
+	path := os.Getenv("PATH")
 	for src, name := range srcs {
-		if runtime.GOOS == "windows" {
-			name += ".exe"
-		}
-		if out, err := exec.Command("go", "build", "-o", filepath.Join(bin, name), src).CombinedOutput(); err != nil {
-			t.Fatal(string(out))
-		}
+		path = filepath.Dir(testiso.Program(t, src, name)) + string(os.PathListSeparator) + path
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", path)
 }
 
 // testClient is a window: it reads everything it is sent, gives stream

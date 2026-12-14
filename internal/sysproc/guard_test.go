@@ -24,6 +24,7 @@ var exempt = map[string]string{
 	"ide/build/appsmoke/launch.go:Start":              "a CI harness that runs the built host and desktop app, never shipped",
 	"ide/build/winres/main.go:main":                   "a build tool run from a terminal, never shipped",
 	"ide/cmd/flockdeck/restart_windows.go:startAgain": "the restarted host keeps the console it has, so that Ctrl+C still reaches it",
+	"internal/testiso/program.go:buildProgram":        "a test helper that runs go build for a test, never shipped (sysproc's own tests import testiso)",
 }
 
 // Every console program Flockdeck starts in the background opens a terminal

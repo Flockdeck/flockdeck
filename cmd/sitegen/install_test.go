@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/internal/selfupdate"
+	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
 // releases stands in for everywhere the install scripts download from, under
@@ -1062,59 +1063,18 @@ func TestSitegenWantsTheReleaseAndItsChecksums(t *testing.T) {
 
 // Moving the pinned install on to whatever is newest.
 
-// updateStubSource stands in for the release the scripts install, in the
-// tests that exercise their own step of moving it on to something newer:
-// given "update" as its argument it acts as FAKE_UPDATE_MODE says, recording
-// that in the file FAKE_UPDATE_MARKER names, and otherwise prints a line so
-// a test that ran it by mistake is easy to tell from one that read its bytes.
-// It has to be a real, runnable program, unlike installArchive's plain text,
-// because these tests run what the script installs rather than only read it.
-const updateStubSource = `package main
-
-import (
-	"fmt"
-	"os"
-)
-
-func main() {
-	if len(os.Args) > 1 && os.Args[1] == "update" {
-		mode := os.Getenv("FAKE_UPDATE_MODE")
-		if marker := os.Getenv("FAKE_UPDATE_MARKER"); marker != "" {
-			os.WriteFile(marker, []byte(mode), 0o644)
-		}
-		if mode == "fail" {
-			fmt.Fprintln(os.Stderr, "flockdeck update: simulated failure")
-			os.Exit(1)
-		}
-		fmt.Println("flockdeck: updated to vFAKE. It will be in use from the next start.")
-		return
-	}
-	fmt.Println("flockdeck update stub")
-}
-`
-
-// buildUpdateStub compiles updateStubSource for this machine and returns the
-// program's bytes.
+// buildUpdateStub returns the bytes of testdata/updatestub, built for this
+// machine once per run. The stub stands in for the release the scripts
+// install, in the tests that exercise their own step of moving it on to
+// something newer: given "update" as its argument it acts as FAKE_UPDATE_MODE
+// says, recording that in the file FAKE_UPDATE_MARKER names, and otherwise
+// prints a line so a test that ran it by mistake is easy to tell from one that
+// read its bytes. It has to be a real, runnable program, unlike
+// installArchive's plain text, because these tests run what the script
+// installs rather than only read it.
 func buildUpdateStub(t *testing.T) []byte {
 	t.Helper()
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("no go toolchain to build the update stub with")
-	}
-	dir := t.TempDir()
-	src := filepath.Join(dir, "stub.go")
-	if err := os.WriteFile(src, []byte(updateStubSource), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(dir, "stub")
-	if runtime.GOOS == "windows" {
-		out += ".exe"
-	}
-	cmd := exec.Command(goBin, "build", "-o", out, src)
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build the update stub: %v\n%s", err, b)
-	}
-	b, err := os.ReadFile(out)
+	b, err := os.ReadFile(testiso.Program(t, "./testdata/updatestub", "stub"))
 	if err != nil {
 		t.Fatal(err)
 	}
