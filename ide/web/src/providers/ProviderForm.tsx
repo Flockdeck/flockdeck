@@ -1,0 +1,102 @@
+// The form that adds a provider from a preset or changes one. The token is
+// typed but never shown back.
+import { useState } from "preact/hooks";
+import type { Provider, ProviderList } from "../../../proto/ts/proto.ts";
+import { Button, Dialog, ErrorText, Input, Select, TextArea } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
+import { useApp } from "../app/ctx.ts";
+import { ModelField } from "./ModelField.tsx";
+import { envText, kindNames, parseEnv } from "./model.ts";
+
+const cacheTypes = ["q8_0", "f16", "q4_0"].map((t) => ({ value: t, label: t }));
+
+/** A whole number typed in a text field, or undefined for one that is not. */
+const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : undefined);
+
+/** done gets the list the host returns after a save, or nothing on Cancel. */
+export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList) => void }) {
+  const app = useApp();
+  const [v, setV] = useState(p.start);
+  const [token, setToken] = useState("");
+  const [clearToken, setClearToken] = useState(false);
+  const [env, setEnv] = useState(envText(p.start.env));
+  const [numbers, setNumbers] = useState({
+    contextLength: String(p.start.contextLength ?? ""),
+    parallel: String(p.start.parallel ?? ""),
+    port: String(p.start.port ?? ""),
+  });
+  const saving = useAction();
+  const set = (patch: Partial<Provider>) => setV((x) => ({ ...x, ...patch }));
+  const ollama = v.kind === "ollama";
+  const parsed = parseEnv(env);
+  const badNumber = ollama && Object.values(numbers).some((n) => whole(n) === undefined) ? "Context length, parallel requests and port are whole numbers" : undefined;
+  const why = saving.busy
+    ? "Saving..."
+    : !v.name.trim()
+      ? "Name the provider"
+      : !v.model?.trim()
+        ? "Name the model"
+        : !ollama && !v.baseUrl?.trim()
+          ? "Give the server's address"
+          : "error" in parsed
+            ? parsed.error
+            : badNumber;
+  const save = () =>
+    saving.run(async () => {
+      if ("error" in parsed) return;
+      const provider: Provider = {
+        ...v,
+        env: parsed.env,
+        ...(ollama ? { contextLength: whole(numbers.contextLength), parallel: whole(numbers.parallel), port: whole(numbers.port) } : {}),
+      };
+      p.done(await app.transport.call("providers.set", { provider, token: token || undefined, clearToken: clearToken || undefined }));
+    });
+  return (
+    <Dialog
+      title={p.start.id ? `Edit ${p.start.name}` : `Add ${kindNames[v.kind]}`}
+      onCancel={() => p.done()}
+      wide
+      actions={
+        <>
+          <Button variant="primary" disabledReason={why} onClick={() => void save()}>
+            {saving.busy ? "Saving..." : "Save"}
+          </Button>
+          <Button onClick={() => p.done()}>Cancel</Button>
+        </>
+      }
+    >
+      <Input label="Name" value={v.name} onInput={(name) => set({ name })} />
+      {!ollama && <Input label="Address" value={v.baseUrl ?? ""} onInput={(baseUrl) => set({ baseUrl })} hint="Without /v1, such as http://127.0.0.1:8080. Claude Code adds the rest." />}
+      <ModelField providerId={p.start.id || undefined} value={v.model ?? ""} onInput={(model) => set({ model })} hint="The model id the server knows, such as qwen3-coder." />
+      {!ollama && (
+        <>
+          <Input
+            label="Token"
+            secret
+            value={token}
+            onInput={(t) => (setToken(t), setClearToken(false))}
+            hint={p.start.hasToken ? "A token is kept. Leave this empty to keep it." : "Optional. Sent to the server as a bearer token."}
+          />
+          {p.start.hasToken && !token && (
+            <Button small variant="link" pressed={clearToken} onClick={() => setClearToken(!clearToken)}>
+              {clearToken ? "The token will be removed" : "Remove the kept token"}
+            </Button>
+          )}
+          <Input label="Models address" value={v.modelsUrl ?? ""} onInput={(modelsUrl) => set({ modelsUrl })} hint="Optional. Where the server lists its models, when not at /v1/models." />
+        </>
+      )}
+      {ollama && (
+        <>
+          <Input label="Context length" value={numbers.contextLength} onInput={(contextLength) => setNumbers((n) => ({ ...n, contextLength }))} hint="Tokens. Claude Code needs about 64k." />
+          <Select label="KV cache type" value={v.kvCacheType ?? "q8_0"} options={cacheTypes} onInput={(kvCacheType) => set({ kvCacheType })} />
+          <Input label="Parallel requests" value={numbers.parallel} onInput={(parallel) => setNumbers((n) => ({ ...n, parallel }))} hint="Each one holds its own cache in GPU memory." />
+          <Input label="Stop the server after" value={v.idleTimeout ?? ""} onInput={(idleTimeout) => set({ idleTimeout })} hint="Idle time after the last session, such as 10m." />
+          <Input label="Port" value={numbers.port} onInput={(port) => setNumbers((n) => ({ ...n, port }))} hint="Flockdeck's own Ollama server, apart from the Ollama app's." />
+        </>
+      )}
+      <TextArea label="Other variables" value={env} onInput={setEnv} rows={3} hint="One NAME=value a line, added to Claude Code's environment." error={"error" in parsed ? parsed.error : undefined} />
+      <span class="muted">Stored on {app.machine}. The token is not shown again.</span>
+      {saving.error && <ErrorText>{saving.error}</ErrorText>}
+    </Dialog>
+  );
+}

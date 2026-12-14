@@ -7,14 +7,12 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
 import { startOrAsk } from "../memory.ts";
-import { branchError, checkoutName, efforts, imageTypes, models, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
+import { branchError, checkoutName, efforts, imageTypes, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
-import { ModelField } from "../../providers/ModelField.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
-import { effectiveProvider, isAnthropic, providerName, providerOptions } from "../../providers/model.ts";
-import { useProviders } from "../../providers/state.ts";
+import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
@@ -32,18 +30,9 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [model, setModel] = useState("");
   const [roleId, setRole] = useState("");
   const roles = useRoles([], app.readOnly) ?? [];
-  const providers = useProviders();
-  const [providerId, setProviderId] = useState("");
   const role = roles.find((r) => r.id === roleId);
-  // What an empty choice runs on, and what the session will run on.
-  const inherited = effectiveProvider(role?.provider, app.project?.provider);
-  const runsOn = effectiveProvider(providerId, inherited);
-  const local = !isAnthropic(runsOn);
-  // Claude's model names mean nothing to another server, and its ids nothing to Claude.
-  const chooseProvider = (id: string) => {
-    if (effectiveProvider(id, inherited) !== runsOn) setModel("");
-    setProviderId(id);
-  };
+  const provider = useProviderChoice(role?.provider, () => setModel(""));
+  const providerId = provider.id;
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -158,7 +147,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         }
       }}
     >
-      {!failure && <ClaudeBlockerBanner provider={local ? providerName(providers, runsOn) : ""} />}
+      {!failure && <ClaudeBlockerBanner provider={provider.localName ?? ""} />}
       {failure && (
         <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
           <span>{failure.message}</span>
@@ -206,7 +195,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       {/* Closed, so a first session needs only Start; the line says what is set. */}
       <details class="new-options">
         <summary>
-          Options <span class="muted">{optionsLine({ model, provider: local ? providerName(providers, runsOn) : undefined, role: role?.name, mode, effort })}</span>
+          Options <span class="muted">{optionsLine({ model, provider: provider.localName, role: role?.name, mode, effort })}</span>
         </summary>
         <Input label="Name" value={name} onInput={setName} />
         <div class="role-row">
@@ -215,23 +204,11 @@ export function NewSession(p: { checkout?: string | undefined }) {
             Edit roles
           </Button>
         </div>
-        {providers.length > 1 && (
-          <Select
-            label="Provider"
-            value={providerId}
-            options={providerOptions(providers, `${providerName(providers, inherited)} (default)`)}
-            onInput={chooseProvider}
-          />
-        )}
-        {local ? (
-          <ModelField providerId={runsOn} value={model} onInput={setModel} hint={`Empty runs the model ${providerName(providers, runsOn)} is set to.`} />
-        ) : (
-          <Select label="Model" value={model} options={models} onInput={setModel} />
-        )}
+        <ProviderModelFields choice={provider} model={model} onModel={setModel} />
         <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} hint={modeHint(mode)} />
         <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
       </details>
-      <ProviderStatusLine provider={providers.find((x) => x.id === runsOn)} named />
+      <ProviderStatusLine provider={provider.runsOnProvider} named />
       <div class="actions">
         <Button small onClick={() => picker.current?.click()}>
           Attach image
