@@ -83,6 +83,17 @@ type fixture struct {
 	terms        *fakeTerms
 	root, claude string
 	events       []string
+	// hosts are the managers opened since on the same state, as later hosts.
+	hosts []*Manager
+}
+
+// written has every manager on the fixture's state write what it has still
+// to write, as a host does when it stops, so that the next one reads it.
+func (f *fixture) written() {
+	f.flush()
+	for _, m := range f.hosts {
+		m.flush()
+	}
 }
 
 // newFixture has a manager whose claude is a file that is never run: the
@@ -114,6 +125,8 @@ func newFixtureAt(t *testing.T, root string) *fixture {
 		t.Fatal(err)
 	}
 	m.version.exe, m.version.stamp, m.version.version = exe, stampOf(exe), "2.1.337 (Claude Code)"
+	// Before the state folder is removed: a write may still be due.
+	t.Cleanup(m.flush)
 	f.Manager = m
 	return f
 }
@@ -339,6 +352,7 @@ func TestOnlyALiveLaunchIsACallerOrRunsInAFolder(t *testing.T) {
 	// After a restart of the host a session is listed with no launch and no
 	// state until it is started again; an empty launch is no caller.
 	live := f.start(t, proto.SessionStartParams{Name: "two"})
+	f.written()
 	again, err := New(f.o)
 	if err != nil {
 		t.Fatal(err)
@@ -366,6 +380,7 @@ func TestExitEndAndRestartOfTheHost(t *testing.T) {
 	}
 	second := f.start(t, proto.SessionStartParams{Name: "two"})
 
+	f.written()
 	again, err := New(f.o)
 	if err != nil {
 		t.Fatal(err)
@@ -742,6 +757,7 @@ func TestAPinIsToldAndKept(t *testing.T) {
 	if !slices.Contains(f.events, "session.changed") {
 		t.Errorf("events %v", f.events)
 	}
+	f.written()
 	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
 	if err != nil {
 		t.Fatal(err)
@@ -751,6 +767,28 @@ func TestAPinIsToldAndKept(t *testing.T) {
 	}
 	if _, err := f.Pin("gone", true); err == nil {
 		t.Error("pinned a session that is not there")
+	}
+}
+
+// A change is written a moment later, with the others made meanwhile, not as
+// it happens under the lock; a stop writes what is still waiting.
+func TestAStopWritesTheChangesStillWaiting(t *testing.T) {
+	f := newFixture(t)
+	f.saveEvery = time.Hour
+	s := f.start(t, proto.SessionStartParams{})
+	if _, err := f.Pin(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(f.savedPath()); err == nil {
+		t.Fatal("sessions.json was written at once")
+	}
+	f.Stop()
+	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 1 || !got[0].Pinned {
+		t.Errorf("after the stop %+v", got)
 	}
 }
 

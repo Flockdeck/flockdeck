@@ -104,6 +104,7 @@ func TestAQueuedPromptIsKeptAndHasALimit(t *testing.T) {
 	if _, err := f.Queue(s.ID, "after the restart"); err != nil {
 		t.Fatal(err)
 	}
+	f.written()
 	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
 	if err != nil {
 		t.Fatal(err)
