@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus, type Limits
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type DeviceNotice, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus, type Limits
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -94,6 +94,8 @@ export class FakeHost {
   autostart = true;
   /** Whether the host takes devices paired by email. */
   emailPairing = true;
+  /** The device notices the host keeps, as devices.list gives them. */
+  deviceNotices: DeviceNotice[] = [];
   /** What host.doctor finds. */
   /** The release the host runs, as hello gives it, and its notes. */
   version = "fake";
@@ -194,6 +196,7 @@ export class FakeHost {
   emailDevice(name: string): Device {
     const d: Device = { id: "d" + (this.devices.length + 1), name, role: "watch", addedBy: "email", addedAt: new Date().toISOString(), safetyCode: ["24680", "13579"], fingerprint: "f" + name, needsCode: true };
     this.devices.push(d);
+    this.deviceNotices.push({ id: "n" + (this.deviceNotices.length + 1), kind: "email", deviceId: d.id, device: name, by: "email", at: d.addedAt });
     this.emit("device.changed", d);
     return d;
   }
@@ -1111,7 +1114,18 @@ export class FakeHost {
       case "devices.startPairing":
         return { url: "https://app.example/pair#1.r.s.f", expiresAt: new Date(Date.now() + this.pairingFor).toISOString(), qr: this.qrOf("https://app.example/pair#1.r.s.f") };
       case "devices.list":
-        return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [], emailPairing: this.emailPairing };
+        return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: this.deviceNotices, emailPairing: this.emailPairing };
+      case "devices.confirm": {
+        // As the host's trust.Store.Confirm: only at the computer, with the
+        // fingerprint listed beside the code compared.
+        const d = this.devices.find((x) => x.id === p.id && !x.pending);
+        if (!d) throw new HostError("not_found", "no such device");
+        if (!this.local) throw new HostError("forbidden", "a device paired by email is confirmed at the computer, after comparing its safety code");
+        if (p.fingerprint !== d.fingerprint) throw new HostError("forbidden", "compare the device's safety code, then make it an Owner");
+        delete d.needsCode;
+        this.emit("device.changed", d);
+        return {};
+      }
       case "devices.setRole": {
         // As the host's trust.Store.SetRole: a device paired by email whose code
         // nobody compared is made an Owner only at the computer, with the

@@ -6,11 +6,11 @@ import type { Device } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { Banner, Button, Dialog, Input, Placeholder, ErrorText, Switch } from "../controls/index.ts";
+import { Banner, Button, Checkbox, Dialog, Input, Placeholder, ErrorText, Switch } from "../controls/index.ts";
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { cascade, compareThenOwner, deviceName, emailPairingText, ownerAtComputer, ownerOnly, turnOnAtComputer, who } from "./model.ts";
+import { addedByEmail, cascade, compareThenOwner, confirmAtComputer, deviceName, emailPairingText, ownerAtComputer, ownerOnly, turnOnAtComputer, who } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 
 export type Asked =
@@ -18,6 +18,7 @@ export type Asked =
   | { kind: "rename"; device: Device; name: string }
   | { kind: "code"; device: Device }
   | { kind: "lower"; device: Device }
+  | { kind: "confirm"; device: Device; ticked: boolean }
   | GrantAsk;
 
 export const when = (at: string | undefined) => (at ? new Date(at).toLocaleString() : "never");
@@ -160,6 +161,34 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
     );
   }
 
+  if (asked.kind === "confirm") {
+    // The host takes back the fingerprint listed with the code compared.
+    const confirm = () => run(async () => void (await app.transport.call("devices.confirm", { id: d.id, fingerprint: d.fingerprint })));
+    return (
+      <Dialog
+        key="confirm"
+        title={`Confirm "${deviceName(d)}"?`}
+        onCancel={cancel}
+        actions={
+          <>
+            <Button variant="primary" disabledReason={asked.ticked ? undefined : "Tick the box first"} busyLabel={busy ? "Confirming..." : undefined} onClick={() => void confirm()}>
+              Confirm
+            </Button>
+            <Button initialFocus onClick={cancel}>
+              Cancel
+            </Button>
+          </>
+        }
+      >
+        <p>It was added by email. That device must show this safety code:</p>
+        <SafetyCode code={d.safetyCode} />
+        <Checkbox label="The codes match" checked={asked.ticked} onChange={(v) => onAsk({ ...asked, ticked: v })} />
+        <p>It stays a Watch device. If the codes differ, revoke it.</p>
+        {failed}
+      </Dialog>
+    );
+  }
+
   if (asked.kind === "rename") {
     const name = asked.name.trim();
     const save = () => {
@@ -212,6 +241,11 @@ export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a:
           {d.role === "owner" ? "Make Watch..." : byEmail ? `${compareThenOwner}...` : "Make Owner..."}
         </Button>
       )}
+      {byEmail && (
+        <Button small disabledReason={remote ? confirmAtComputer : undefined} onClick={() => onAsk({ kind: "confirm", device: d, ticked: false })}>
+          Confirm...
+        </Button>
+      )}
       <Button small onClick={() => onAsk({ kind: "rename", device: d, name: deviceName(d) })}>
         Rename...
       </Button>
@@ -222,9 +256,10 @@ export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a:
   );
 }
 
-export function Devices({ onClose }: { onClose: () => void }) {
+/** The list in a dialog, opening on asked when the caller has a dialog in mind. */
+export function Devices({ onClose, asked: first }: { onClose: () => void; asked?: Asked }) {
   const devs = useDevices();
-  const [asked, setAsked] = useState<Asked>();
+  const [asked, setAsked] = useState<Asked | undefined>(first);
 
   if (asked) return <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />;
 
@@ -290,6 +325,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
                 <td>
                   {deviceName(d)}
                   {d.id === list.self && <span class="muted"> (this device)</span>}
+                  {d.needsCode && <span class="is-waiting"> ({addedByEmail})</span>}
                 </td>
                 <td>{d.role === "owner" ? "Owner" : "Watch"}</td>
                 <td>

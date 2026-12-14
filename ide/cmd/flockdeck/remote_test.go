@@ -162,3 +162,13 @@ func TestRemoteRoleComparesAnEmailDevicesCodeOnlyAtATerminal(t *testing.T) {
 		}
 	}
 }
+
+// Every kind of notice the host keeps says what happened at the shell.
+func TestEveryNoticeSaysWhatHappened(t *testing.T) {
+	for _, kind := range []string{trust.NoticePending, trust.NoticeVerified, trust.NoticeRole, trust.NoticeEmail} {
+		got := noticeText(trust.Notice{Kind: kind, Device: "Pixel", By: trust.Email}, nil)
+		if strings.Contains(got, `"Pixel"  (by`) || strings.Contains(got, `"Pixel" (by`) {
+			t.Errorf("%s: %q says nothing of what happened", kind, got)
+		}
+	}
+}

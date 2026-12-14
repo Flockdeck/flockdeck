@@ -78,6 +78,16 @@ const text = (v: unknown): string => {
   return v;
 };
 
+/** The safety code of a machine this device is paired with, as both ends show it. */
+export async function machineCode(remote: Remote, m: Machine): Promise<string[]> {
+  const mine = remote.secure.publicKeys(await remote.vault.open(m.seed), m.edPublic);
+  return remote.secure.safetyCode(m.host, mine);
+}
+
+/** What a machine paired by email and not yet confirmed says, in the list and after pairing. */
+export const unconfirmedText =
+  "Not confirmed. Check that the desktop lists this device with the same safety code in Settings > Devices, then confirm it here.";
+
 /** Opens the emailed link code and pairs with every desktop it names. */
 export function openEmailLink(remote: Remote, code: string, deviceName: string): EmailPairing {
   const listeners = new Set<(s: EmailState) => void>();
@@ -136,6 +146,7 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
         host: { mldsa: channel.host.mldsa, ed25519: channel.host.ed25519 },
         routeId: text(pending!.routeId),
         token: await remote.vault.seal(new TextEncoder().encode(routeToken)),
+        unconfirmed: true,
       };
       if (!decode(await channel.read()).verified) return { step: "failed" };
       await remote.vault.promote(record);

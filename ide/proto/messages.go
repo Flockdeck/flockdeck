@@ -1256,6 +1256,14 @@ type VerifyParams struct {
 	Grant       *GrantProof `json:"grant,omitempty"`
 }
 
+// ConfirmParams confirms a device paired by email at the computer.
+// Fingerprint is the device's, as listed with the safety code the person
+// compared.
+type ConfirmParams struct {
+	ID          string `json:"id"`
+	Fingerprint string `json:"fingerprint"`
+}
+
 // SetRoleParams changes a role. Only a raise needs proof.
 type SetRoleParams struct {
 	ID    string      `json:"id"`

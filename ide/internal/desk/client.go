@@ -31,6 +31,27 @@ type Client struct {
 	done    chan struct{}
 
 	hello proto.HelloResult
+
+	// devicesChanged is told of device.changed, while Sessions runs.
+	devicesChanged func()
+}
+
+// OnDevicesChanged has Sessions call f when the host's device list or its
+// notices change, and after an event was dropped. f runs on Sessions' own
+// goroutine, so it must not wait on the connection.
+func (c *Client) OnDevicesChanged(f func()) {
+	c.mu.Lock()
+	c.devicesChanged = f
+	c.mu.Unlock()
+}
+
+func (c *Client) devices() {
+	c.mu.Lock()
+	f := c.devicesChanged
+	c.mu.Unlock()
+	if f != nil {
+		f()
+	}
 }
 
 // eventBuffer is how many events wait for a slow reader before one is
@@ -230,6 +251,7 @@ func (c *Client) Sessions(ctx context.Context, changed func([]proto.Session)) er
 			if err := list(); err != nil {
 				return err
 			}
+			c.devices()
 			changed(all())
 		case n, ok := <-c.events:
 			if !ok {
@@ -251,6 +273,9 @@ func (c *Client) Sessions(ctx context.Context, changed func([]proto.Session)) er
 				if err := list(); err != nil {
 					return err
 				}
+			case "device.changed":
+				c.devices()
+				continue
 			default:
 				continue
 			}

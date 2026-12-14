@@ -34,7 +34,7 @@ import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/ops.ts";
-import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
+import { onPushTap, tapIsFor, tapTarget, type TapTarget } from "./pushTap.ts";
 import { roster } from "../sessions/groups.ts";
 import { followBack } from "./back.ts";
 import { visible } from "../../app/text.ts";
@@ -138,12 +138,19 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   useEffect(() => {
     if (!tapped || !sessions) return;
     setTapped(false);
-    const target = tapTarget(sessions);
-    if (target?.kind === "session") openSession(target.sessionId);
+    // A Watch device, or a host without remote, has no devices to show.
+    void app.transport.call("devices.list", {}).then(
+      (l) => go(tapTarget(sessions, Date.now(), l.devices ?? [])),
+      () => go(tapTarget(sessions)),
+    );
+  }, [tapped, sessions]);
+  const go = (target: TapTarget | undefined) => {
+    if (target?.kind === "devices") nav.set({ tab: "more", screen: undefined });
+    else if (target?.kind === "session") openSession(target.sessionId);
     else if (target?.kind === "branch") showBranch(target.sessionId);
     else if (target?.kind === "team") showTeam();
     else nav.set({ tab: "sessions", screen: undefined });
-  }, [tapped, sessions]);
+  };
   const cards = screen?.kind === "session" && screen.cards === true;
   const setCards = (on: boolean) => open && nav.set({ screen: { kind: "session", sessionId: open.id, cards: on } });
   const asked = open ? openCount(requests, open.id) : 0;

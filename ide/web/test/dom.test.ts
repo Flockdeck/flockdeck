@@ -600,7 +600,7 @@ test("a pairing that reached another machine, or a desktop that did not pair by 
   t.after(() => wrong.unmount());
   assert.match(wrong.root.textContent!, /Nothing was sent\. Make a new link on your desktop/);
   const email: EmailPairing = { state: { step: "desktops", desktops: [{ name: "build-01", state: { step: "failed" } }] }, watch: () => () => {}, stop() {} };
-  const failed = await mount(h(EmailPairingView, { pairing: email, onLeave: () => {}, onOpen: async () => {} }));
+  const failed = await mount(h(EmailPairingView, { pairing: email, onLeave: () => {}, onOpen: async () => {}, onConfirm: async () => {} }));
   t.after(() => failed.unmount());
   assert.match(failed.root.textContent!, /This desktop did not pair\. Check that Flockdeck is running on it, then ask for a new link\./);
 });
@@ -663,8 +663,8 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   assert.equal(current(), "Files");
   // The page is open when the notification is tapped.
   await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
-  // The tab counts the sessions that wait.
-  assert.equal(current(), "Sessions 2 waiting");
+  // The tab counts the sessions that wait. The tap reads the devices first.
+  await until(() => current() === "Sessions 2 waiting");
   assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
 });
 
@@ -869,4 +869,20 @@ test("the new session form says beside the command why a start would be refused"
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector("pre.runs"));
   await until(() => view.root.querySelector(".field-error")?.textContent === host.previewNote);
+});
+
+test("a desktop paired by email is unconfirmed on this device until the codes are said to match", async (t) => {
+  const email: EmailPairing = {
+    state: { step: "desktops", desktops: [{ name: "build-01", state: { step: "done", id: "m1", code: ["11111", "22222"], sameName: false } }] },
+    watch: () => () => {},
+    stop() {},
+  };
+  const confirmed: string[] = [];
+  const view = await mount(h(EmailPairingView, { pairing: email, onLeave: () => {}, onOpen: async () => {}, onConfirm: async (id: string) => void confirmed.push(id) }));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent!, /Not confirmed\./);
+  await settled(() => button(view.root, "The codes match").click());
+  await until(() => view.root.textContent!.includes("Confirmed."));
+  assert.deepEqual(confirmed, ["m1"]);
+  assert.doesNotMatch(view.root.textContent!, /Not confirmed/);
 });

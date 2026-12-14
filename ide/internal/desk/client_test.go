@@ -180,3 +180,32 @@ func TestAClientThatLostAnEventReadsTheListAgain(t *testing.T) {
 		}
 	}
 }
+
+// A change of the device list is passed on while the sessions are followed,
+// and leaves the sessions as they are.
+func TestClientPassesOnAChangeOfTheDevices(t *testing.T) {
+	host := newFakeHost(t, proto.Session{ID: "a", State: proto.StateWorking})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := Dial(ctx, host.page, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	devices := make(chan struct{}, 4)
+	c.OnDevicesChanged(func() { devices <- struct{}{} })
+	got := make(chan []proto.Session, 8)
+	go func() { _ = c.Sessions(ctx, func(s []proto.Session) { got <- s }) }()
+	<-got
+	host.srv.Broadcast("device.changed", proto.Device{SafetyCode: []string{}})
+	select {
+	case <-devices:
+	case <-ctx.Done():
+		t.Fatal("the change of the devices was not passed on")
+	}
+	select {
+	case s := <-got:
+		t.Errorf("the sessions were sent again: %+v", s)
+	default:
+	}
+}

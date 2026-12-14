@@ -25,6 +25,7 @@ import (
 // before it closes the store.
 func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Server, mux *http.ServeMux, terms *term.Manager, pushes *push.Service, logger *log.Logger) (stop func()) {
 	store.OnChange(func() { srv.Broadcast("device.changed", proto.Device{SafetyCode: []string{}}) })
+	store.OnEmailPaired(pushes.EmailPaired)
 	identity := func() (*secure.Identity, error) { return secure.LoadHostIdentity(dir) }
 	trust.Register(srv, store, func() secure.PublicKeys {
 		id, err := identity()

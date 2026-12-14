@@ -347,6 +347,11 @@ export interface CompareBranchesResult {
   moreB?: boolean;
 }
 
+export interface ConfirmParams {
+  id: string;
+  fingerprint: string;
+}
+
 export interface ConflictFile {
   path: string;
   ours: boolean;
@@ -2549,6 +2554,7 @@ export interface Methods {
   "devices.list": { params: Empty; result: DeviceList };
   "devices.rename": { params: RenameParams; result: Empty };
   "devices.setRole": { params: SetRoleParams; result: Empty };
+  "devices.confirm": { params: ConfirmParams; result: Empty };
   "devices.revoke": { params: IDParams; result: RevokeResult };
   "devices.startPairing": { params: StartPairingParams; result: PairingLink };
   "devices.verify": { params: VerifyParams; result: Empty };
@@ -2832,6 +2838,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "devices.list": "watch",
   "devices.rename": "owner",
   "devices.setRole": "owner",
+  "devices.confirm": "owner",
   "devices.revoke": "owner",
   "devices.startPairing": "owner",
   "devices.verify": "owner",

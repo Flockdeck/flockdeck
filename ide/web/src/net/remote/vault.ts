@@ -37,6 +37,11 @@ export interface Machine extends Identity {
   token: Sealed;
   /** While pending: whether the user has chosen "It matches". */
   matched?: boolean;
+  /**
+   * Paired by email, whose safety code has not been compared on this device:
+   * the relay joined the connection the host's keys came from (channel.md 5.7).
+   */
+  unconfirmed?: boolean;
   expiresAt?: string;
 }
 
@@ -62,6 +67,8 @@ export interface Vault {
   /** The pairing is verified and matched: it becomes the stored pin. */
   promote(m: Machine): Promise<void>;
   dropPending(id: string): Promise<void>;
+  /** The person compared a machine's safety code: it is no longer unconfirmed. */
+  confirm(id: string): Promise<void>;
   /** "Forget this machine", which is the only thing that removes a pin. */
   forget(id: string): Promise<void>;
   /** Keeps the binding secret of a pairing by email, for the tab the emailed link opens. */
@@ -117,6 +124,12 @@ export function createVault(db: KeyValue, subtle: SubtleCrypto = crypto.subtle):
       await db.delete("pending", m.id);
     },
     dropPending: (id) => db.delete("pending", id),
+    async confirm(id) {
+      const m = (await db.get("machines", id)) as Machine | undefined;
+      if (!m?.unconfirmed) return;
+      const { unconfirmed: _, ...pin } = m;
+      await db.put("machines", id, pin);
+    },
     async forget(id) {
       await db.delete("machines", id);
       await db.delete("pending", id);

@@ -272,16 +272,20 @@ type Device struct {
 	// Fingerprint names both public keys; devices.verify takes it back.
 	Fingerprint string `json:"fingerprint"`
 	// NeedsCode is set for a device paired by email whose safety code has not
-	// been compared: it is made an Owner only at the computer, with the
+	// been compared: it is listed as added by email until it is confirmed
+	// (devices.confirm) or made an Owner, both only at the computer, with the
 	// fingerprint of the code compared.
 	NeedsCode bool `json:"needsCode,omitempty"`
 }
+
+// DeviceNoticeEmail is the kind of notice of a device added by email.
+const DeviceNoticeEmail = "email"
 
 // DeviceNotice records a new pending device, a verified one or a role raise.
 // Each client shows it until its user dismisses it there.
 type DeviceNotice struct {
 	ID       string `json:"id"`
-	Kind     string `json:"kind"` // pending, verified or role
+	Kind     string `json:"kind"` // pending, verified, role or DeviceNoticeEmail
 	DeviceID string `json:"deviceId"`
 	Device   string `json:"device"` // its name then
 	By       string `json:"by"`     // "shell" or a device id
