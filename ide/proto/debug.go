@@ -227,6 +227,10 @@ const (
 	DebugEnded    = "ended"
 )
 
+// OwnersOnly keeps debug.state to Owner connections, as the debug methods
+// are.
+func (DebugState) OwnersOnly() bool { return true }
+
 // DebugState is where a session is. debug.status gives it in full: a stopped
 // one says which thread stopped, why (breakpoint, step, pause, exception) and
 // where; an ended one, the program's exit code if it exited, and any error

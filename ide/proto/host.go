@@ -128,6 +128,10 @@ type AccountDeleted struct {
 	Desktops int `json:"desktops"`
 }
 
+// OwnersOnly keeps host.update to Owner connections, as host.updateStatus
+// is.
+func (UpdateStatus) OwnersOnly() bool { return true }
+
 // UpdateStatus answers host.updateStatus and the update methods.
 type UpdateStatus struct {
 	Current string `json:"current"`

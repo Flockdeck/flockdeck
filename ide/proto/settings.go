@@ -24,6 +24,10 @@ type Settings struct {
 	MemoryAsk bool `json:"memoryAsk"`
 }
 
+// OwnersOnly keeps settings.changed to Owner connections, as settings.get
+// is.
+func (Settings) OwnersOnly() bool { return true }
+
 // DebugSettings are where the host finds a debug adapter it does not come
 // with.
 type DebugSettings struct {

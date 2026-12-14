@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -336,5 +340,39 @@ func TestTheSettingsV1014WroteLoad(t *testing.T) {
 	again, _ := open(t, dir)
 	if got, _ := again.Get(); !kept(got) || got.MemoryAsk {
 		t.Errorf("after a change and a restart: %+v", got)
+	}
+}
+
+// A change goes to the Owner windows as settings.changed; a Watch device,
+// which cannot read the settings, hears nothing of them.
+func TestAChangeIsNotSentToAWatchDevice(t *testing.T) {
+	p, err := files.OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := api.New(api.Options{})
+	Register(srv, p)
+	heard := func(c *apitest.Client) *int {
+		n := new(int)
+		c.OnFrame = func(f proto.Frame) {
+			var e proto.Notification
+			if json.Unmarshal(f.Payload, &e) == nil && e.Event == "settings.changed" {
+				*n++
+			}
+		}
+		return n
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	ownerHeard, watchHeard := heard(owner), heard(watch)
+	accent := "#56c2a8"
+	if e := owner.Call("settings.set", proto.SettingsPatch{Accent: &accent}, nil); e != nil {
+		t.Fatal(e)
+	}
+	// A call answered after the event means it has been read.
+	_ = owner.Call("hello", proto.HelloParams{Major: proto.Major}, nil)
+	_ = watch.Call("hello", proto.HelloParams{Major: proto.Major}, nil)
+	if *ownerHeard != 1 || *watchHeard != 0 {
+		t.Errorf("the Owner heard %d changes and the Watch device %d", *ownerHeard, *watchHeard)
 	}
 }
