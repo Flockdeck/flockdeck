@@ -1,9 +1,11 @@
 // Window state and the actions that change it.
 import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
-import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage, WhatsNew } from "../../../proto/ts/proto.ts";
+import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage, WhatsNew, ProviderList } from "../../../proto/ts/proto.ts";
 import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
+import { hostHas } from "./hostcaps.ts";
+import { shared } from "./reads.ts";
 import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
 import { limitedText } from "../limits/model.ts";
 import type { TodoScope } from "../todo/model.ts";
@@ -171,6 +173,12 @@ export interface State {
   cursor: Cursor | undefined;
   /** Undefined from a host without usage. */
   usage: Usage | undefined;
+  /**
+   * The providers and presets, one list for every view, kept by the host's
+   * providers.changed events. Undefined until read, on a watch-only device
+   * and from a host without providers.
+   */
+  providers: ProviderList | undefined;
   /** The host's settings; the defaults until it has said. */
   settings: Settings;
   /** The section the settings tab shows. */
@@ -281,7 +289,7 @@ export class Controller {
       reviewCheckout: "",
       dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
-      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
+      cursor: undefined, usage: undefined, providers: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
     // Each notice shown is kept for the Notifications dialog.
@@ -325,6 +333,7 @@ export class Controller {
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
+      transport.on("providers.changed", (providers) => this.store.set({ providers })),
       transport.on("request.opened", (r) => this.#requests.changed(r)),
       transport.on("request.changed", (r) => this.#requests.changed(r)),
       transport.on("session.exited", (e) => void this.#exited(e.id)),
@@ -561,12 +570,25 @@ export class Controller {
           (usage) => this.store.set({ usage }),
           () => this.store.set({ usage: undefined }),
         ),
+        // A view that shows the list says why it could not be read.
+        this.readProviders().catch(() => undefined),
         // Only an owner may read them; a watcher keeps the defaults.
         this.watchOnly ? undefined : this.#settings.read(),
         this.#desk?.connected(),
         this.#requests.load(),
       ]);
     });
+  }
+
+  /**
+   * Reads the providers again. A watch-only device and a host older than
+   * providers have none to read. A read that fails keeps the last list and
+   * rejects, for a view that says why.
+   */
+  async readProviders(): Promise<void> {
+    if (this.watchOnly || !hostHas(this, "providers")) return;
+    // Views that ask at once share the one call.
+    this.store.set({ providers: await shared(this.transport, "providers.list", () => this.transport.call("providers.list", {})) });
   }
 
   async setStatusLine(on: boolean): Promise<void> {

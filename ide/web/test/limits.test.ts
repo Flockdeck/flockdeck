@@ -103,6 +103,8 @@ test("New session warns before starting on Anthropic while it has run out, and n
   const { host, app, p, done } = await fakeDesk();
   t.after(done);
   host.providers = [service];
+  // The window read the list as it connected; it reads the one set here.
+  await app.readProviders();
   host.limits = { limited: true, reason: "rate_limit" };
   app.store.set({ projects: host.projects, projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));

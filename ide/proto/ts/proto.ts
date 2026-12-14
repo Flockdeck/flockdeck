@@ -2623,6 +2623,7 @@ export interface Events {
   "team.changed": TeamState;
   "usage.changed": Usage;
   "provider.status": ProviderStatus;
+  "providers.changed": ProviderList;
   "limits.changed": Limits;
   "device.changed": Device;
   "settings.changed": Settings;

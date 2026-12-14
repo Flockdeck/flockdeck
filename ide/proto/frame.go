@@ -16,7 +16,8 @@ import (
 //     provider.status event, and the provider of a session, role and
 //     project.
 //   - 3: limits: the limited session state, limits.get and the
-//     limits.changed event, sessions.moveTo, and the limited push kind.
+//     limits.changed event, sessions.moveTo, the limited push kind, and
+//     the providers.changed event.
 const (
 	Major = 1
 	Minor = 3

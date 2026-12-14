@@ -1322,6 +1322,7 @@ export class FakeHost {
         if (p.clearToken) this.providerTokens.delete(v.id);
         v.hasToken = this.providerTokens.has(v.id);
         this.providers = this.providers.some((x) => x.id === v.id) ? this.providers.map((x) => (x.id === v.id ? v : x)) : [...this.providers, v];
+        after.push(() => this.emit("providers.changed", this.providerList()));
         return this.providerList();
       }
       case "providers.remove": {
@@ -1329,6 +1330,7 @@ export class FakeHost {
         const x = this.providers.find((q) => q.id === p.id);
         if (x && named.length) throw new HostError("conflict", `${x.name} is used by ${named.join(" and ")}. Choose another provider for ${named.length === 1 ? "it" : "them"} first.`);
         this.providers = this.providers.filter((q) => q.id !== p.id);
+        after.push(() => this.emit("providers.changed", this.providerList()));
         return this.providerList();
       }
       case "providers.status":

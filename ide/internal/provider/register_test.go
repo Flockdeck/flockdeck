@@ -2,6 +2,8 @@ package provider_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -64,5 +66,52 @@ func TestTheProvidersMethods(t *testing.T) {
 	}
 	if got := strings.Join(audit, ", "); got != "provider_set Service, provider_set Local, provider_pull Local, provider_remove Service" {
 		t.Errorf("audit: %s", got)
+	}
+}
+
+// Each change goes to the Owner windows as providers.changed, so every view
+// shows the same list; a Watch window hears nothing of the providers.
+func TestAChangeIsSentToTheOwnerWindows(t *testing.T) {
+	s := open(t, t.TempDir())
+	srv := api.New(api.Options{})
+	provider.Register(srv, s, projectDefaults{}, func(context.Context, string, string) {})
+	heard := func(c *apitest.Client) *[]proto.ProviderList {
+		var got []proto.ProviderList
+		c.OnFrame = func(f proto.Frame) {
+			var n proto.Notification
+			if json.Unmarshal(f.Payload, &n) == nil && n.Event == "providers.changed" {
+				var l proto.ProviderList
+				if err := json.Unmarshal(n.Data, &l); err == nil {
+					got = append(got, l)
+				}
+			}
+		}
+		return &got
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	ownerHeard, watchHeard := heard(owner), heard(watch)
+
+	var list proto.ProviderList
+	if e := owner.Call("providers.set", proto.ProviderSetParams{Provider: service("https://example.test"), Token: secret}, &list); e != nil {
+		t.Fatal(e)
+	}
+	if e := owner.Call("providers.remove", proto.IDParams{ID: list.Providers[1].ID}, nil); e != nil {
+		t.Fatal(e)
+	}
+	// A call answered after the events means they have been read.
+	_ = watch.Call("hello", proto.HelloParams{Major: proto.Major}, nil)
+	if got := *ownerHeard; len(got) != 2 || len(got[0].Providers) != 2 || len(got[1].Providers) != 1 {
+		t.Errorf("the owner heard %+v", got)
+	}
+	for _, l := range *ownerHeard {
+		for _, p := range l.Providers {
+			if p.HasToken && strings.Contains(fmt.Sprint(l), secret) {
+				t.Error("the token went out with the event")
+			}
+		}
+	}
+	if len(*watchHeard) != 0 {
+		t.Errorf("a Watch window heard %+v", *watchHeard)
 	}
 }

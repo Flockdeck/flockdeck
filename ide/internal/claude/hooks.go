@@ -245,7 +245,13 @@ func (s *session) follow(e Event) bool {
 	switch e.Name {
 	case "SessionStart":
 		// It also follows a compaction, which may be in the middle of a turn.
-		if e.Source != "compact" {
+		// A session started again while it has run out is still out until
+		// it is moved or a prompt is sent.
+		switch {
+		case e.Source == "compact":
+		case s.Limit != nil:
+			s.rest(proto.StateLimited)
+		default:
 			s.rest(proto.StateIdle)
 		}
 		if validID(e.SessionID) {

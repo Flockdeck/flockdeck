@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -328,5 +329,52 @@ func TestContinueLocallyResumesTheConversationOnTheProvider(t *testing.T) {
 	}
 	if got := f.get(t, s.ID); got.Provider != provider.DefaultID {
 		t.Errorf("a refused move changed the session: %+v", got)
+	}
+}
+
+// A session that ran out is still out after the host restarts, until the
+// reset passes, and stays so once started again; where it moved from is
+// kept, so the way back is still offered.
+func TestALimitOutlastsARestartUntilItResets(t *testing.T) {
+	f := newFixture(t)
+	noKeyInTheEnvironment(t)
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{resets: time.Now().Add(time.Hour).Unix()}
+	out := f.start(t, proto.SessionStartParams{})
+	f.Apply(out.ID, out.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	f.Apply(out.ID, out.LaunchID, Event{Name: "StopFailure", Error: "rate_limit"})
+	passed := f.start(t, proto.SessionStartParams{})
+	f.Apply(passed.ID, passed.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	f.o.Limits = &fakeLimits{resets: time.Now().Add(-time.Minute).Unix()}
+	f.Apply(passed.ID, passed.LaunchID, Event{Name: "StopFailure", Error: "rate_limit"})
+	moved := f.start(t, proto.SessionStartParams{})
+	f.mu.Lock()
+	f.sessions[2].MovedFrom, f.sessions[2].Provider = provider.DefaultID, "local"
+	f.save()
+	f.mu.Unlock()
+
+	m, _ := f.reopen(t)
+	got := sessionOf(t, m, out.ID)
+	if got.State != proto.StateLimited || got.Limit == nil || got.Limit.Reason != proto.LimitRate {
+		t.Errorf("after the restart: %+v", got)
+	}
+	if got := sessionOf(t, m, passed.ID); got.State == proto.StateLimited || got.Limit != nil {
+		t.Errorf("a limit that has reset came back: %+v", got)
+	}
+	if got := sessionOf(t, m, moved.ID); got.MovedFrom != provider.DefaultID || got.Provider != "local" {
+		t.Errorf("where it moved from was lost: %+v", got)
+	}
+
+	f.Manager = m
+	if _, err := m.Restart(context.Background(), out.ID); err != nil {
+		t.Fatal(err)
+	}
+	s := sessionOf(t, m, out.ID)
+	m.Apply(s.ID, s.LaunchID, Event{Name: "SessionStart", Source: "resume", SessionID: s.ConversationID})
+	if got := sessionOf(t, m, out.ID); got.State != proto.StateLimited {
+		t.Errorf("started again: %s", got.State)
+	}
+	m.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "again"})
+	if got := sessionOf(t, m, out.ID); got.State != proto.StateWorking || got.Limit != nil {
+		t.Errorf("after a prompt: %+v", got)
 	}
 }

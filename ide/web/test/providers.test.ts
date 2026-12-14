@@ -7,6 +7,7 @@ import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
 import { ProviderSettings } from "../src/providers/ProviderSettings.tsx";
+import { useProviders } from "../src/providers/state.ts";
 import { effectiveProvider, parseEnv, providerName, statusText } from "../src/providers/model.ts";
 import { claudeBlocker } from "../src/claude/blocker.ts";
 import { fakeDesk } from "./fakedesk.ts";
@@ -84,6 +85,8 @@ test("a new session on another provider takes a model by name, and one whose ser
   const { host, app, p, done } = await fakeDesk();
   t.after(done);
   host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
+  // The window read the list as it connected; it reads the one set here.
+  await app.readProviders();
   app.store.set({ projects: host.projects, projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
   t.after(() => view.unmount());
@@ -149,6 +152,8 @@ test("a local model is downloaded only on a click, and the page follows the down
   const { host, app, done } = await fakeDesk();
   t.after(done);
   host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
+  // The window read the list as it connected; it reads the one set here.
+  await app.readProviders();
   host.providerStates.set("loc", { id: "loc", state: "refused", code: "model_missing", reason: "the model is not downloaded: qwen3:30b" });
   const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
   t.after(() => view.unmount());
@@ -169,6 +174,8 @@ test("a provider a project names is not removed, and the refusal names the proje
   const { host, app, p, done } = await fakeDesk();
   t.after(done);
   host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
+  // The window read the list as it connected; it reads the one set here.
+  await app.readProviders();
   host.projects.find((x) => x.id === p.id)!.provider = "loc";
   const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
   t.after(() => view.unmount());
@@ -191,6 +198,8 @@ test("a signed-out Claude Code blocks only sessions on Anthropic", async (t) => 
   t.after(done);
   host.signedIn = false;
   host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
+  // The window read the list as it connected; it reads the one set here.
+  await app.readProviders();
   host.projects.find((x) => x.id === p.id)!.provider = "loc";
   app.store.set({ projects: host.projects, projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
@@ -201,4 +210,22 @@ test("a signed-out Claude Code blocks only sessions on Anthropic", async (t) => 
   assert.ok(!view.root.textContent!.includes("isn't signed in"), "no sign-in asked for the project's provider");
   await type(field<HTMLSelectElement>(view.root, "Provider"), "anthropic");
   await until(() => view.root.textContent!.includes("Claude Code isn't signed in"));
+});
+
+test("every view shows the one provider list, read once, and a change made in another window reaches them all", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  const Names = () => h("p", { class: "names" }, useProviders().map((x) => x.name).join(", "));
+  const view = await mount(h(App.Provider, { value: app }, h("div", null, h(Names, null), h(Names, null), h(ProviderSettings, null))));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("tbody tr"));
+  await settled();
+  assert.equal(host.calls.filter((c) => c.method === "providers.list").length, 1, "one read for every view");
+
+  // Another window adds one: the host tells this window, which reads nothing.
+  host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
+  await settled(() => host.emit("providers.changed", host.providerList()));
+  await until(() => [...view.root.querySelectorAll(".names")].every((n) => n.textContent === "Anthropic, Local"));
+  await until(() => view.root.textContent!.includes("http://127.0.0.1:8080"));
+  assert.equal(host.calls.filter((c) => c.method === "providers.list").length, 1);
 });

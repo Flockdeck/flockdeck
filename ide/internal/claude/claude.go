@@ -234,7 +234,8 @@ type Manager struct {
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
-// "unknown" and with no process. StartAgain starts those that were running,
+// "unknown" and with no process, or "limited" with the limit it ran into
+// while that has not reset. StartAgain starts those that were running,
 // and SweepUploads deletes their old uploads.
 func New(o Options) (*Manager, error) {
 	if o.Log == nil {
@@ -258,6 +259,12 @@ func New(o Options) (*Manager, error) {
 			continue
 		}
 		s.State, s.StateSince = proto.StateUnknown, now()
+		if s.Limit != nil && s.Limit.ResetsAt > 0 && time.Unix(s.Limit.ResetsAt, 0).Before(m.clock()) {
+			s.Limit = nil
+		}
+		if s.Limit != nil {
+			s.State = proto.StateLimited
+		}
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}

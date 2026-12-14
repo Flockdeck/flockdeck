@@ -1540,6 +1540,10 @@ type ProviderStatus struct {
 	Total     int64         `json:"total,omitempty"`
 }
 
+// OwnersOnly keeps providers.changed to Owner connections, as the
+// providers methods are.
+func (ProviderList) OwnersOnly() bool { return true }
+
 // OwnersOnly keeps provider.status to Owner connections, as the providers
 // methods are.
 func (ProviderStatus) OwnersOnly() bool { return true }

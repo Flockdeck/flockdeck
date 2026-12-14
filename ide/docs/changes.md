@@ -43,6 +43,12 @@ Providers:
   what ran out and when it resets. Desktop notices say so too.
 - On an API key a rate limit is a short 429, not a used-up limit, so the
   session is not marked as out of usage.
+- The phone shows a session that ran out, offers Continue locally and
+  Wait, warns on Start, and offers the way back once the limit resets.
+- A session that ran out is still marked so after Flockdeck restarts,
+  until the limit resets.
+- Every window shows the same provider list, and a change made in one
+  reaches the others.
 
 ## v1.0.17 (14 December 2026)
 

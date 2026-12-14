@@ -13,7 +13,9 @@ type Projects interface {
 }
 
 // Register adds the providers methods and settings.setProvider. record writes
-// a change to the audit log, by the provider's name only.
+// a change to the audit log, by the provider's name only. Each change is
+// sent to the Owner windows as providers.changed, so every view shows the
+// same list.
 func Register(srv *api.Server, s *Service, projects Projects, record func(ctx context.Context, action, target string)) {
 	srv.Handle("providers.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.ProviderList, error) {
 		return s.List(), nil
@@ -24,7 +26,9 @@ func Register(srv *api.Server, s *Service, projects Projects, record func(ctx co
 			return proto.ProviderList{}, err
 		}
 		record(ctx, "provider_set", kept.Name)
-		return s.List(), nil
+		list := s.List()
+		srv.Broadcast("providers.changed", list)
+		return list, nil
 	}))
 	srv.Handle("providers.remove", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.ProviderList, error) {
 		gone, err := s.Remove(p.ID)
@@ -32,7 +36,9 @@ func Register(srv *api.Server, s *Service, projects Projects, record func(ctx co
 			return proto.ProviderList{}, err
 		}
 		record(ctx, "provider_remove", gone.Name)
-		return s.List(), nil
+		list := s.List()
+		srv.Broadcast("providers.changed", list)
+		return list, nil
 	}))
 	srv.Handle("providers.test", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		return proto.Empty{}, s.Test(ctx, p.ID)
