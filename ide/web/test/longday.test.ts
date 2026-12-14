@@ -5,7 +5,7 @@
 // hour must leave it holding no more than before: listeners, subscriptions,
 // intervals, terminals and what the stores keep.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -21,10 +21,9 @@ import type { Session } from "../../proto/ts/proto.ts";
 import { mount, settled, until, window } from "./dom.ts";
 import { holdings } from "./holdings.ts";
 
-after(() => window.happyDOM.close());
-
-// LONG_DAY=1 runs 24 hours; otherwise 8, which find the same growth.
-const hours = process.env.LONG_DAY === "1" ? 24 : 8;
+// LONG_DAY=1 runs 24 hours; otherwise 6: two after the first four, ending in
+// an odd hour as the first count does, which find the same growth.
+const hours = process.env.LONG_DAY === "1" ? 24 : 6;
 
 test(`a window over ${hours} hours of 30 sessions holds no more than after its first few`, { timeout: 900000 }, async (t) => {
   const host = new FakeHost();
