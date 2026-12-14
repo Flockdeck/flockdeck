@@ -264,6 +264,8 @@ var Methods = []Method{
 	owner("providers.remove", IDParams{}, ProviderList{}),
 	owner("providers.test", IDParams{}, Empty{}),
 	owner("providers.models", IDParams{}, ProviderModels{}),
+	owner("providers.status", IDParams{}, ProviderStatus{}),
+	owner("providers.pull", IDParams{}, Empty{}),
 	owner("claude.status", ClaudeStatusParams{}, ClaudeStatus{}),
 
 	owner("host.status", Empty{}, HostStatus{}),
@@ -308,6 +310,7 @@ var Events = []Event{
 	{"tests.changed", TestSummary{}},
 	{"team.changed", TeamState{}},
 	{"usage.changed", Usage{}},
+	{"provider.status", ProviderStatus{}},
 	{"device.changed", Device{}},
 	{"settings.changed", Settings{}},
 	{"templates.changed", Empty{}},
@@ -340,4 +343,5 @@ var Enums = []any{
 	[]RebaseAction{RebasePick, RebaseReword, RebaseSquash, RebaseFixup, RebaseDrop},
 	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
 	[]ProviderKind{ProviderAnthropic, ProviderCustom, ProviderOllama},
+	[]ProviderState{ProviderStopped, ProviderStarting, ProviderDownloading, ProviderLoading, ProviderReady, ProviderRefused},
 }

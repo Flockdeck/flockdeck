@@ -22,6 +22,14 @@ Providers:
 - Sessions on another provider show its name in the Sessions list and the
   session's header. A session that starts a helper can name the provider
   it runs on.
+- Flockdeck runs Ollama for a local provider on a port of its own, loads
+  the model only when it fits in GPU memory, and stops the server once its
+  sessions have ended and it has been idle a while. The Providers page and
+  New session show what the server is doing, and Download model fetches
+  the model when you click it.
+- A provider that a project or role names can't be removed until they
+  name another one. Sessions on another provider don't need Claude Code
+  signed in to Anthropic.
 
 ## v1.0.17 (14 December 2026)
 

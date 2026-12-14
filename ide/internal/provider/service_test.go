@@ -23,11 +23,49 @@ const secret = "sk-test-0123456789abcdefghijkl"
 
 func open(t *testing.T, dir string) *provider.Service {
 	t.Helper()
-	s, err := provider.New(filestore.In(dir), httpprobe.New(), provider.OllamaNotBuilt{})
+	return openWith(t, provider.Options{Store: filestore.In(dir)})
+}
+
+// openWith opens a service with o, with an HTTP probe and a fake Ollama
+// runtime unless o has its own.
+func openWith(t *testing.T, o provider.Options) *provider.Service {
+	t.Helper()
+	if o.Probe == nil {
+		o.Probe = httpprobe.New()
+	}
+	if o.Ollama == nil {
+		o.Ollama = &fakeOllama{}
+	}
+	s, err := provider.New(o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// fakeOllama is a runtime that runs servers: it is ready once something has
+// been downloaded, and says it is not otherwise.
+type fakeOllama struct{ downloaded []string }
+
+func (f *fakeOllama) Prepare(_ context.Context, p provider.Provider) (string, error) {
+	if len(f.downloaded) == 0 {
+		return "", &proto.Error{Code: proto.CodeUnavailable, Message: p.Model + " is not downloaded"}
+	}
+	return p.Address(), nil
+}
+
+func (f *fakeOllama) Release(provider.Provider) {}
+
+func (f *fakeOllama) Status(p provider.Provider) proto.ProviderStatus {
+	if len(f.downloaded) == 0 {
+		return proto.ProviderStatus{State: proto.ProviderRefused, Reason: p.Model + " is not downloaded"}
+	}
+	return proto.ProviderStatus{State: proto.ProviderReady, VRAM: 18 << 30}
+}
+
+func (f *fakeOllama) Download(p provider.Provider) error {
+	f.downloaded = append(f.downloaded, p.Model)
+	return nil
 }
 
 func service(base string) proto.Provider {
@@ -130,18 +168,76 @@ func TestPrepareRefusesAServiceThatDoesNotAnswer(t *testing.T) {
 	}
 }
 
-func TestOllamaIsRefusedUntilFlockdeckCanRunIt(t *testing.T) {
-	s := open(t, t.TempDir())
-	p, err := s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}})
+// An Ollama provider goes through its runtime, which has a status and
+// downloads; a service has neither, and Anthropic needs nothing readied.
+func TestOllamaGoesThroughTheRuntimeThatRunsIt(t *testing.T) {
+	ollama := &fakeOllama{}
+	s := openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: ollama})
+	local, err := s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var coded *proto.Error
-	if _, err := s.Prepare(context.Background(), p); !errors.As(err, &coded) || coded.Message != "Ollama support is not built yet" {
-		t.Errorf("prepare: %v", err)
+	if _, err := s.Prepare(context.Background(), local); err == nil {
+		t.Fatal("prepared a model that is not downloaded")
+	}
+	if st, err := s.Status(local.ID); err != nil || st.ID != local.ID || st.State != proto.ProviderRefused {
+		t.Errorf("status before the download: %+v %v", st, err)
+	}
+	if err := s.Download(local.ID); err != nil || len(ollama.downloaded) != 1 || ollama.downloaded[0] != "qwen" {
+		t.Fatalf("download: %v %v", err, ollama.downloaded)
+	}
+	if base, err := s.Prepare(context.Background(), local); err != nil || base != "http://127.0.0.1:11435" {
+		t.Errorf("prepare after the download: %q %v", base, err)
+	}
+	if st, _ := s.Status(local.ID); st.State != proto.ProviderReady {
+		t.Errorf("status after the download: %+v", st)
+	}
+
+	svc, err := s.Set(proto.ProviderSetParams{Provider: service("https://example.test")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.Status(svc.ID); err != nil || st.State != "" {
+		t.Errorf("a service has a state: %+v %v", st, err)
+	}
+	if err := s.Download(svc.ID); err == nil {
+		t.Error("downloaded a service's model")
 	}
 	if base, err := s.Prepare(context.Background(), provider.Anthropic()); base != "" || err != nil {
 		t.Errorf("Anthropic: %q %v", base, err)
+	}
+}
+
+// A provider a project or role names can't be removed, and the refusal says
+// which use it.
+func TestAProviderInUseIsNotRemoved(t *testing.T) {
+	var named []string
+	s := openWith(t, provider.Options{Store: filestore.In(t.TempDir()), NamedBy: func(string) []string { return named }})
+	p, err := s.Set(proto.ProviderSetParams{Provider: service("https://example.test")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	named = []string{"the project orchard", "the role Reviewer"}
+	var coded *proto.Error
+	if _, err := s.Remove(p.ID); !errors.As(err, &coded) || coded.Code != proto.CodeConflict ||
+		coded.Message != "Service is used by the project orchard and the role Reviewer. Choose another provider for them first." {
+		t.Fatalf("remove in use: %v", err)
+	}
+	if _, err := s.Find(p.ID); err != nil {
+		t.Fatal("the refused removal removed it")
+	}
+	named = nil
+	if _, err := s.Remove(p.ID); err != nil {
+		t.Fatalf("remove once free: %v", err)
+	}
+}
+
+func TestNamedByListsTheProjectsAndRolesOnAProvider(t *testing.T) {
+	got := provider.NamedBy("local",
+		[]proto.Project{{Name: "orchard", Provider: "local"}, {Name: "other", Provider: ""}},
+		[]proto.AgentRole{{Name: "Reviewer", Provider: "local"}, {Name: "Tester", Provider: "svc"}})
+	if strings.Join(got, "; ") != "the project orchard; the role Reviewer" {
+		t.Errorf("NamedBy = %q", got)
 	}
 }
 

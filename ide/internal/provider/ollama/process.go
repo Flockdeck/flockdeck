@@ -32,10 +32,10 @@ func Find() (string, error) {
 	return "", ErrNotInstalled
 }
 
-// systemMemory is Memory read from the operating system.
-type systemMemory struct{}
+// SystemMemory is Memory read from the operating system.
+type SystemMemory struct{}
 
-func (systemMemory) Free() (uint64, error) { return procstat.Free() }
+func (SystemMemory) Free() (uint64, error) { return procstat.Free() }
 
 // stopGrace is how long a stopped server and the runners it started are
 // given to be gone.

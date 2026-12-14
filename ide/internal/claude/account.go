@@ -10,19 +10,27 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // Account says which claude is installed and whether it is signed in, for
 // the project projectID ("" for none), whose saved keys count as well as the
-// host's own.
+// host's own. It names the project's provider when that is not Anthropic,
+// whose sessions need no sign-in.
 func (m *Manager) Account(ctx context.Context, projectID string) proto.ClaudeStatus {
 	var saved []string
 	if m.o.Keys != nil && projectID != "" {
 		saved = m.o.Keys(projectID)
 	}
-	return account(ctx, m.o.Program, m.goos, saved)
+	st := account(ctx, m.o.Program, m.goos, saved)
+	if projectID != "" {
+		if p, _, err := provider.Choose(m.findProvider, provider.Choice{}, provider.Choice{}, m.projectChoice(projectID)); err == nil && !p.IsDefault() {
+			st.Provider = p.Name
+		}
+	}
+	return st
 }
 
 // Inspect is Account for the claude found on PATH, without a Manager. It

@@ -175,3 +175,19 @@ func TestAStartIsRefusedWhenTheProviderIsNotReady(t *testing.T) {
 		t.Error("a session started on a provider that is gone")
 	}
 }
+
+// The status names a project's provider when it is not Anthropic, so a
+// signed-out claude does not block its sessions; another project still needs
+// the sign-in.
+func TestTheStatusNamesAProjectsProvider(t *testing.T) {
+	f := newFixture(t)
+	f.o.Providers = &fakeProviders{}
+	f.o.Projects = projectOn{oneProject{f.root}, proto.Project{Provider: "local"}}
+	if st := f.Account(context.Background(), "p"); st.Provider != local.Name {
+		t.Errorf("on the project's provider: %+v", st)
+	}
+	f.o.Projects = projectOn{oneProject{f.root}, proto.Project{}}
+	if st := f.Account(context.Background(), "p"); st.Provider != "" {
+		t.Errorf("on Anthropic: %+v", st)
+	}
+}

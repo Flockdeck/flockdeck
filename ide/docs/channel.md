@@ -474,9 +474,11 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `keys.remove` | Owner | |
 | `providers.list` | Owner | The built-in Anthropic provider first, then the user's, and the presets to add one from. A provider's token is never sent: `hasToken` says whether one is kept |
 | `providers.set` | Owner | Adds a provider, or changes the one with the id given. An empty token keeps the one kept, unless `clearToken` |
-| `providers.remove` | Owner | Sessions running on it keep running |
+| `providers.remove` | Owner | Sessions running on it keep running. Refused while a project or role names it, with their names |
 | `providers.test` | Owner | Makes the provider's server ready as a session start would, and lets it go: an error says why a session on it would be refused |
 | `providers.models` | Owner | The model ids the provider's server lists, read by the host |
+| `providers.status` | Owner | Where the server Flockdeck runs for an Ollama provider is: stopped, starting, downloading (with bytes done of total), loading, ready (with the GPU memory the model uses) or refused (with the reason), and a warning when the Ollama app has a model loaded too. Another provider has no state |
+| `providers.pull` | Owner | Starts downloading an Ollama provider's model and returns; `provider.status` events, which go to Owner connections only, follow the download. Only the Download button calls it |
 | `claude.status` | Owner | |
 | `host.status` | Owner | |
 | `host.updateStatus` | Owner | |

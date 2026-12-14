@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -221,6 +222,12 @@ func TestMissingModelIsDownloadedOnlyByPull(t *testing.T) {
 	if st := r.rt.Status(r.spec.ID); st.State != Stopped {
 		t.Errorf("status after the download = %+v, want stopped", st)
 	}
+	r.mu.Lock()
+	downloading := slices.Contains(r.changes, Downloading)
+	r.mu.Unlock()
+	if !downloading {
+		t.Error("the download was never reported as downloading")
+	}
 	r.timers.last(t) // the server Pull started stops when idle
 
 	r.mustPrepare()
@@ -234,6 +241,9 @@ func TestPullFailureIsReported(t *testing.T) {
 	err := r.rt.Pull(context.Background(), r.spec, nil)
 	if err == nil || !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("Pull = %v, want the server's error", err)
+	}
+	if st := r.rt.Status(r.spec.ID); st.State != Refused || !strings.Contains(st.Reason, "disk full") {
+		t.Errorf("status = %+v, want refused with the reason", st)
 	}
 }
 

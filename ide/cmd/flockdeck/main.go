@@ -36,6 +36,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/provider/filestore"
 	"github.com/jmwri/flockdeck/ide/internal/provider/httpprobe"
+	"github.com/jmwri/flockdeck/ide/internal/provider/ollama"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/runs"
@@ -317,16 +318,24 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	keys.Register(host, apiKeys, func(id string) error { _, err := projects.Get(id); return err }, devices.Record)
-	// Flockdeck does not run Ollama yet; a provider of that kind says so.
-	providers, err := provider.New(filestore.In(dir), httpprobe.New(), provider.OllamaNotBuilt{})
-	if err != nil {
-		return fail(err)
-	}
-	provider.Register(host, providers, projects, devices.Record)
 	roles, err := spawn.OpenRoles(dir)
 	if err != nil {
 		return fail(err)
 	}
+	// Flockdeck runs the Ollama server of a local provider itself, on a port
+	// of its own, and stops it as the host stops.
+	ollamaServers := ollama.ForProviders(ollama.Options{
+		Program: ollama.Find, Memory: ollama.SystemMemory{}, TrayURL: "http://127.0.0.1:11434", LoadTimeout: 10 * time.Minute,
+	}, func(st proto.ProviderStatus) { host.Broadcast("provider.status", st) }, logger)
+	defer ollamaServers.Close()
+	providers, err := provider.New(provider.Options{
+		Store: filestore.In(dir), Probe: httpprobe.New(), Ollama: ollamaServers,
+		NamedBy: func(id string) []string { return provider.NamedBy(id, projects.List(), roles.List()) },
+	})
+	if err != nil {
+		return fail(err)
+	}
+	provider.Register(host, providers, projects, devices.Record)
 	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy, Providers: providers})
 	if err != nil {
 		return fail(err)

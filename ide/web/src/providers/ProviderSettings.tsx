@@ -9,8 +9,9 @@ import { whyHostCannot } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { ModelField } from "./ModelField.tsx";
-import { envText, isAnthropic, kindNames, parseEnv, providerLine } from "./model.ts";
-import { useProviderList } from "./state.ts";
+import { envText, isAnthropic, kindNames, needsDownload, parseEnv, providerLine } from "./model.ts";
+import { ProviderStatusLine } from "./ProviderStatusLine.tsx";
+import { useProviderList, useProviderStatus } from "./state.ts";
 
 const cacheTypes = ["q8_0", "f16", "q4_0"].map((t) => ({ value: t, label: t }));
 
@@ -104,6 +105,34 @@ function ProviderDialog(p: { start: Provider; done: (list?: ProviderList) => voi
   );
 }
 
+/**
+ * Downloads an Ollama provider's model, only when clicked: a model is many
+ * gigabytes. The status line shows the download as it goes.
+ */
+function DownloadButton(p: { provider: Provider }) {
+  const app = useApp();
+  const status = useProviderStatus(p.provider);
+  const pulling = useAction();
+  if (p.provider.kind !== "ollama") return null;
+  const st = status.value;
+  const downloading = st?.state === "downloading";
+  const busy = pulling.busy || downloading;
+  return (
+    <>
+      <OwnerButton
+        small
+        variant={needsDownload(st) ? "primary" : undefined}
+        busyLabel={busy ? "Downloading..." : undefined}
+        onClick={() => void pulling.run(() => app.transport.call("providers.pull", { id: p.provider.id }))}
+        label={`Download ${p.provider.model} for ${p.provider.name}`}
+      >
+        Download model
+      </OwnerButton>
+      {pulling.error && <ErrorText>{pulling.error}</ErrorText>}
+    </>
+  );
+}
+
 /** A preset as the form starts with it. */
 const fromPreset = (preset: ProviderPreset): Provider => ({ ...preset.provider, id: "" });
 
@@ -137,7 +166,7 @@ export function ProviderSettings() {
       dialog: {
         kind: "confirm",
         title: `Remove ${x.name}?`,
-        text: "Sessions running on it keep running. A project or role that names it cannot start a session until you choose another provider for it.",
+        text: "Sessions running on it keep running.",
         action: "Remove",
         busy: "Removing...",
         danger: true,
@@ -153,7 +182,7 @@ export function ProviderSettings() {
           <tr>
             <th>Provider</th>
             <th>Runs</th>
-            <th>Test</th>
+            <th>Status</th>
             <th>
               <span class="sr">Actions</span>
             </th>
@@ -164,13 +193,17 @@ export function ProviderSettings() {
             <tr key={x.id}>
               <td>{x.name}</td>
               <td>{isAnthropic(x.id) ? "Claude Code as it is set up on " + app.machine : providerLine(x)}</td>
-              <td>{tested[x.id] ?? ""}</td>
+              <td>
+                <ProviderStatusLine provider={x} />
+                {tested[x.id] ?? ""}
+              </td>
               <td class="table-actions">
                 {!isAnthropic(x.id) && (
                   <>
                     <OwnerButton small busyLabel={testing.busy === x.id ? "Testing..." : undefined} onClick={() => void test(x)} label={`Test ${x.name}`}>
                       Test
                     </OwnerButton>
+                    <DownloadButton provider={x} />
                     <OwnerButton small onClick={() => setEditing(x)} label={`Edit ${x.name}`}>
                       Edit
                     </OwnerButton>

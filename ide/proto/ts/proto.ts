@@ -57,6 +57,7 @@ export type PullMode = "merge" | "rebase";
 export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
 export type AuthorKind = "" | "you" | "session" | "git";
 export type ProviderKind = "anthropic" | "custom" | "ollama";
+export type ProviderState = "stopped" | "starting" | "downloading" | "loading" | "ready" | "refused";
 
 export interface AccountDeleted {
   desktops: number;
@@ -289,6 +290,7 @@ export interface ClaudeStatus {
   version?: string;
   signedIn?: boolean;
   apiKey?: boolean;
+  provider?: string;
 }
 
 export interface ClaudeStatusParams {
@@ -1379,6 +1381,16 @@ export interface ProviderSetParams {
   provider: Provider;
   token?: string;
   clearToken?: boolean;
+}
+
+export interface ProviderStatus {
+  id: string;
+  state?: ProviderState;
+  vram?: number;
+  reason?: string;
+  warning?: string;
+  completed?: number;
+  total?: number;
 }
 
 export interface PruneResult {
@@ -2549,6 +2561,8 @@ export interface Methods {
   "providers.remove": { params: IDParams; result: ProviderList };
   "providers.test": { params: IDParams; result: Empty };
   "providers.models": { params: IDParams; result: ProviderModels };
+  "providers.status": { params: IDParams; result: ProviderStatus };
+  "providers.pull": { params: IDParams; result: Empty };
   "claude.status": { params: ClaudeStatusParams; result: ClaudeStatus };
   "host.status": { params: Empty; result: HostStatus };
   "host.updateStatus": { params: Empty; result: UpdateStatus };
@@ -2584,6 +2598,7 @@ export interface Events {
   "tests.changed": TestSummary;
   "team.changed": TeamState;
   "usage.changed": Usage;
+  "provider.status": ProviderStatus;
   "device.changed": Device;
   "settings.changed": Settings;
   "templates.changed": Empty;
@@ -2825,6 +2840,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "providers.remove": "owner",
   "providers.test": "owner",
   "providers.models": "owner",
+  "providers.status": "owner",
+  "providers.pull": "owner",
   "claude.status": "owner",
   "host.status": "owner",
   "host.updateStatus": "owner",

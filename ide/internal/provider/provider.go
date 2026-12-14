@@ -182,6 +182,23 @@ func Choose(find func(id string) (Provider, error), session, role, project Choic
 	return p, cmp.Or(role.Model, project.Model), nil
 }
 
+// NamedBy is the projects and roles that name the provider with id as
+// theirs, as a person reads them.
+func NamedBy(id string, projects []proto.Project, roles []proto.AgentRole) []string {
+	var names []string
+	for _, p := range projects {
+		if p.Provider == id {
+			names = append(names, "the project "+p.Name)
+		}
+	}
+	for _, r := range roles {
+		if r.Provider == id {
+			names = append(names, "the role "+r.Name)
+		}
+	}
+	return names
+}
+
 // ValidModel says whether a string can be a model's name, or is empty.
 func ValidModel(m string) bool {
 	return len(m) <= 100 && !strings.HasPrefix(m, "-") && strings.IndexFunc(m, func(c rune) bool {

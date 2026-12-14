@@ -20,6 +20,17 @@ type Runtime interface {
 	Release(p Provider)
 }
 
+// Server is a runtime that runs the provider's server itself, so it has a
+// status and can download the provider's model.
+type Server interface {
+	Runtime
+	// Status is where p's server is now.
+	Status(p Provider) proto.ProviderStatus
+	// Download starts downloading p's model and returns once it has
+	// started; the status says how it goes.
+	Download(p Provider) error
+}
+
 // Store keeps the providers the user added.
 type Store interface {
 	Load() ([]Provider, error)
@@ -46,23 +57,38 @@ type Service struct {
 	store    Store
 	probe    Probe
 	runtimes map[proto.ProviderKind]Runtime
+	namedBy  func(id string) []string
 
 	mu   sync.Mutex
 	list []Provider // the user's, without the built-in one
 }
 
-// New reads the providers in store. ollama runs the servers of Ollama
-// providers; a service's server is only checked for an answer.
-func New(store Store, probe Probe, ollama Runtime) (*Service, error) {
-	list, err := store.Load()
+// Options configures a Service.
+type Options struct {
+	Store Store
+	Probe Probe
+	// Ollama runs the servers of Ollama providers; a service's server is
+	// only checked for an answer.
+	Ollama Runtime
+	// NamedBy is what names the provider with id as its own, such as "the
+	// project orchard", which keeps it from being removed. It may be nil.
+	NamedBy func(id string) []string
+}
+
+// New reads the providers in the store.
+func New(o Options) (*Service, error) {
+	list, err := o.Store.Load()
 	if err != nil {
 		return nil, err
 	}
+	if o.NamedBy == nil {
+		o.NamedBy = func(string) []string { return nil }
+	}
 	return &Service{
-		store: store, probe: probe, list: list,
+		store: o.Store, probe: o.Probe, list: list, namedBy: o.NamedBy,
 		runtimes: map[proto.ProviderKind]Runtime{
-			proto.ProviderCustom: reachable{probe},
-			proto.ProviderOllama: ollama,
+			proto.ProviderCustom: reachable{o.Probe},
+			proto.ProviderOllama: o.Ollama,
 		},
 	}, nil
 }
@@ -159,8 +185,10 @@ func (s *Service) Set(params proto.ProviderSetParams) (Provider, error) {
 	return p, nil
 }
 
-// Remove forgets a provider. Sessions running on it keep running.
+// Remove forgets a provider no project or role names. Sessions running on
+// it keep running.
 func (s *Service) Remove(id string) (Provider, error) {
+	names := s.namedBy(id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.index(id)
@@ -168,7 +196,22 @@ func (s *Service) Remove(id string) (Provider, error) {
 		return Provider{}, api.Errorf(proto.CodeNotFound, "that provider is gone")
 	}
 	gone := s.list[i]
+	if len(names) > 0 {
+		them := "them"
+		if len(names) == 1 {
+			them = "it"
+		}
+		return Provider{}, api.Errorf(proto.CodeConflict, "%s is used by %s. Choose another provider for %s first.", gone.Name, joinNames(names), them)
+	}
 	return gone, s.save(slices.Delete(slices.Clone(s.list), i, i+1))
+}
+
+// joinNames is "a", "a and b" or "a, b and c".
+func joinNames(names []string) string {
+	if len(names) == 1 {
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // save writes list and keeps it only if that worked. The caller holds s.mu.
@@ -210,6 +253,35 @@ func (s *Service) Test(ctx context.Context, id string) error {
 	return nil
 }
 
+// Status is where the server Flockdeck runs for the provider with id is. A
+// provider whose server Flockdeck does not run has no state.
+func (s *Service) Status(id string) (proto.ProviderStatus, error) {
+	p, err := s.Find(id)
+	if err != nil {
+		return proto.ProviderStatus{}, err
+	}
+	if server, ok := s.runtimes[p.Kind].(Server); ok {
+		st := server.Status(p)
+		st.ID = p.ID
+		return st, nil
+	}
+	return proto.ProviderStatus{ID: p.ID}, nil
+}
+
+// Download starts downloading the model of the provider with id, whose
+// server Flockdeck runs.
+func (s *Service) Download(id string) error {
+	p, err := s.Find(id)
+	if err != nil {
+		return err
+	}
+	server, ok := s.runtimes[p.Kind].(Server)
+	if !ok {
+		return api.Errorf(proto.CodeInvalid, "%s's models are downloaded on its own server", p.Name)
+	}
+	return server.Download(p)
+}
+
 // Models is the model ids the server of the provider with id lists. The
 // built-in provider's are chosen by name.
 func (s *Service) Models(ctx context.Context, id string) ([]string, error) {
@@ -249,12 +321,3 @@ func unreachable(p Provider, err error) error {
 		Detail:  err.Error(),
 	}
 }
-
-// OllamaNotBuilt is the Ollama runtime until Flockdeck can run Ollama.
-type OllamaNotBuilt struct{}
-
-func (OllamaNotBuilt) Prepare(context.Context, Provider) (string, error) {
-	return "", api.Errorf(proto.CodeUnavailable, "Ollama support is not built yet")
-}
-
-func (OllamaNotBuilt) Release(Provider) {}

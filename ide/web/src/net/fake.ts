@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -143,6 +143,8 @@ export class FakeHost {
   /** Providers whose server does not answer: a test or start on one is refused. */
   unreachable = new Set<string>();
   providerModels: string[] = ["qwen3-coder", "glm-4.7-flash"];
+  /** Where the server of each Ollama provider is; one not here is stopped. */
+  providerStates = new Map<string, ProviderStatus>();
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
   roles: AgentRole[] = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
   summary: BranchSummary = {
@@ -362,6 +364,25 @@ export class FakeHost {
         { id: "service", name: "Anthropic-compatible service", provider: { id: "", name: "Anthropic-compatible service", kind: "custom" } },
       ],
     };
+  }
+
+  /** Sets an Ollama provider's status and tells the windows, as the host does when its server changes. */
+  setProviderStatus(st: ProviderStatus): void {
+    this.providerStates.set(st.id, st);
+    this.emit("provider.status", st);
+  }
+
+  /** What providers.status says of the provider with id. */
+  providerStatus(id: string): ProviderStatus {
+    const x = this.providers.find((q) => q.id === id);
+    if (!x) throw new HostError("not_found", "that provider is gone");
+    if (x.kind !== "ollama") return { id };
+    return this.providerStates.get(id) ?? { id, state: "stopped" };
+  }
+
+  /** The projects and roles that name the provider with id, which keep it from being removed. */
+  providerNamedBy(id: string): string[] {
+    return [...this.projects.filter((x) => x.provider === id).map((x) => `the project ${x.name}`), ...this.roles.filter((r) => r.provider === id).map((r) => `the role ${r.name}`)];
   }
 
   /** Refuses a provider that is gone or whose server does not answer, as a start or a test on it is. */
@@ -1222,6 +1243,7 @@ export class FakeHost {
           version: "2.1.300",
           signedIn: this.signedIn,
           apiKey: this.apiKey || this.keys.some((k) => k.projectId === p.projectId && k.name === "ANTHROPIC_API_KEY"),
+          provider: this.providers.find((x) => x.id === this.projects.find((q) => q.id === p.projectId)?.provider)?.name,
         };
       case "checks.get":
         return this.checks;
@@ -1293,9 +1315,23 @@ export class FakeHost {
         this.providers = this.providers.some((x) => x.id === v.id) ? this.providers.map((x) => (x.id === v.id ? v : x)) : [...this.providers, v];
         return this.providerList();
       }
-      case "providers.remove":
-        this.providers = this.providers.filter((x) => x.id !== p.id);
+      case "providers.remove": {
+        const named = this.providerNamedBy(p.id);
+        const x = this.providers.find((q) => q.id === p.id);
+        if (x && named.length) throw new HostError("conflict", `${x.name} is used by ${named.join(" and ")}. Choose another provider for ${named.length === 1 ? "it" : "them"} first.`);
+        this.providers = this.providers.filter((q) => q.id !== p.id);
         return this.providerList();
+      }
+      case "providers.status":
+        return this.providerStatus(p.id);
+      case "providers.pull": {
+        const x = this.providers.find((q) => q.id === p.id);
+        if (!x) throw new HostError("not_found", "that provider is gone");
+        if (x.kind !== "ollama") throw new HostError("invalid", `${x.name}'s models are downloaded on its own server`);
+        if (this.providerStatus(p.id).state === "downloading") throw new HostError("conflict", `${x.model} is already being downloaded`);
+        after.push(() => this.setProviderStatus({ id: p.id, state: "downloading", completed: 0, total: 0 }));
+        return {};
+      }
       case "providers.test":
         this.checkProvider(p.id);
         return {};

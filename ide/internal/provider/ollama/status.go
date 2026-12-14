@@ -10,6 +10,9 @@ const (
 	Starting State = "starting"
 	Loading  State = "loading"
 	Ready    State = "ready"
+	// Downloading means Pull is fetching the model; Completed and Total
+	// say how far it has got.
+	Downloading State = "downloading"
 	// Refused means the last Prepare failed; Reason says why.
 	Refused State = "refused"
 )
@@ -24,6 +27,9 @@ type Status struct {
 	// Warning is something the user should know that did not stop the
 	// server, such as the Ollama app having a model of its own loaded.
 	Warning string
+	// Completed and Total are the bytes of the current download step, while
+	// Downloading; zero for a step with no size.
+	Completed, Total int64
 }
 
 // Errors Prepare returns that the caller may act on.

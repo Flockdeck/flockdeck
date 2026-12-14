@@ -12,6 +12,7 @@ import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { ModelField } from "../../providers/ModelField.tsx";
+import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { effectiveProvider, isAnthropic, providerName, providerOptions } from "../../providers/model.ts";
 import { useProviders } from "../../providers/state.ts";
 
@@ -157,7 +158,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         }
       }}
     >
-      {!failure && <ClaudeBlockerBanner />}
+      {!failure && <ClaudeBlockerBanner provider={local ? providerName(providers, runsOn) : ""} />}
       {failure && (
         <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
           <span>{failure.message}</span>
@@ -230,6 +231,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} hint={modeHint(mode)} />
         <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
       </details>
+      <ProviderStatusLine provider={providers.find((x) => x.id === runsOn)} named />
       <div class="actions">
         <Button small onClick={() => picker.current?.click()}>
           Attach image

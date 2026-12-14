@@ -1489,6 +1489,38 @@ type ProviderModels struct {
 	Models []string `json:"models"`
 }
 
+// ProviderState is where the server Flockdeck runs for a provider is.
+type ProviderState string
+
+// Provider states. Only a provider whose server Flockdeck runs has one.
+const (
+	ProviderStopped     ProviderState = "stopped"
+	ProviderStarting    ProviderState = "starting"
+	ProviderDownloading ProviderState = "downloading"
+	ProviderLoading     ProviderState = "loading"
+	ProviderReady       ProviderState = "ready"
+	ProviderRefused     ProviderState = "refused"
+)
+
+// ProviderStatus answers providers.status and travels with
+// provider.status. State is empty for a provider whose server Flockdeck does
+// not run. VRAM is the GPU memory the loaded model uses, while ready; Reason
+// is why it was refused; Warning is something to know that did not stop it.
+// Completed and Total are the bytes of the download step, while downloading.
+type ProviderStatus struct {
+	ID        string        `json:"id"`
+	State     ProviderState `json:"state,omitempty"`
+	VRAM      int64         `json:"vram,omitempty"`
+	Reason    string        `json:"reason,omitempty"`
+	Warning   string        `json:"warning,omitempty"`
+	Completed int64         `json:"completed,omitempty"`
+	Total     int64         `json:"total,omitempty"`
+}
+
+// OwnersOnly keeps provider.status to Owner connections, as the providers
+// methods are.
+func (ProviderStatus) OwnersOnly() bool { return true }
+
 // ProviderParams sets a project's default provider; empty is Anthropic.
 type ProviderParams struct {
 	ProjectID string `json:"projectId"`
@@ -1504,6 +1536,9 @@ type ClaudeStatus struct {
 	Version   string `json:"version,omitempty"`
 	SignedIn  *bool  `json:"signedIn,omitempty"`
 	APIKey    bool   `json:"apiKey,omitempty"`
+	// Provider is the name of the provider the project's sessions start on,
+	// when it is not Anthropic: they need no Anthropic sign-in.
+	Provider string `json:"provider,omitempty"`
 }
 
 // ClaudeStatusParams names the project a status is for, whose saved keys

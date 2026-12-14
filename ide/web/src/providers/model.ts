@@ -1,5 +1,6 @@
 // What the window says about providers: the servers sessions run on.
-import type { EnvPair, Provider, ProviderKind } from "../../../proto/ts/proto.ts";
+import type { EnvPair, Provider, ProviderKind, ProviderStatus } from "../../../proto/ts/proto.ts";
+import { sizeText } from "../app/text.ts";
 
 /** The built-in provider's id: Claude Code as it is set up on the computer. */
 export const anthropicId = "anthropic";
@@ -59,6 +60,31 @@ export function parseEnv(text: string): { env: EnvPair[] } | { error: string } {
   }
   return { env };
 }
+
+/**
+ * What the server Flockdeck runs for a provider is doing, as a line of text;
+ * empty for a provider whose server Flockdeck does not run.
+ */
+export function statusText(st: ProviderStatus | undefined): string {
+  switch (st?.state) {
+    case "stopped":
+      return "Stopped. It starts with the first session.";
+    case "starting":
+      return "Starting Ollama...";
+    case "downloading":
+      return st.total ? `Downloading the model: ${sizeText(st.completed ?? 0)} of ${sizeText(st.total)}` : "Downloading the model...";
+    case "loading":
+      return "Loading the model into GPU memory...";
+    case "ready":
+      return st.vram ? `Ready, using ${sizeText(st.vram)} of GPU memory` : "Ready";
+    case "refused":
+      return `Not running: ${st.reason || "it stopped"}`;
+  }
+  return "";
+}
+
+/** Whether a status says the model is missing, so a download is the next step. */
+export const needsDownload = (st: ProviderStatus | undefined) => st?.state === "refused" && /not downloaded/.test(st.reason ?? "");
 
 /** What a provider's row says it runs on. */
 export function providerLine(p: Provider): string {

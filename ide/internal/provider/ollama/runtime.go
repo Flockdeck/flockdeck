@@ -45,7 +45,8 @@ type Options struct {
 	AfterFunc func(time.Duration, func()) Timer
 	// StartTimeout bounds the wait for the server to answer. Default 30 s.
 	StartTimeout time.Duration
-	// LoadTimeout bounds loading the model. Default 5 minutes.
+	// LoadTimeout bounds loading the model. Default 10 minutes, for the
+	// first load of a big model from disk.
 	LoadTimeout time.Duration
 	// Changed, if set, is called with a provider's new status whenever it
 	// changes. It must not call back into the Runtime.
@@ -59,7 +60,7 @@ const (
 	defaultMemoryFloor  = 6 << 30
 	defaultTrayURL      = "http://127.0.0.1:11434"
 	defaultStartTimeout = 30 * time.Second
-	defaultLoadTimeout  = 5 * time.Minute
+	defaultLoadTimeout  = 10 * time.Minute
 	// pollInterval is how often a starting server is asked for its version.
 	pollInterval = 100 * time.Millisecond
 	// trayTimeout bounds the check of the Ollama app's server, which is
@@ -85,7 +86,7 @@ func New(opts Options) *Runtime {
 		opts.Program = Find
 	}
 	if opts.Memory == nil {
-		opts.Memory = systemMemory{}
+		opts.Memory = SystemMemory{}
 	}
 	if opts.MemoryFloor == 0 {
 		opts.MemoryFloor = defaultMemoryFloor
@@ -172,7 +173,8 @@ func (r *Runtime) Release(spec Spec) {
 }
 
 // Pull downloads the provider's model, starting the server if it is not
-// running, and passes the download's progress to progress as it comes.
+// running, and passes the download's progress to progress as it comes. The
+// status is Downloading meanwhile, with the progress in whole percent steps.
 func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgress)) error {
 	s, err := r.server(spec)
 	if err != nil {
@@ -187,15 +189,39 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 		s.fail(err)
 		return err
 	}
-	err = s.api().pull(ctx, spec.Model, progress)
 	s.mu.Lock()
-	if !s.loaded {
+	before := s.status
+	s.setLocked(Status{State: Downloading})
+	s.mu.Unlock()
+	err = s.api().pull(ctx, spec.Model, func(p PullProgress) {
+		s.mu.Lock()
+		// A status per percent, not per line Ollama sends.
+		if p.Total > 0 && s.status.Total == p.Total && percent(s.status.Completed, p.Total) == percent(p.Completed, p.Total) {
+			s.mu.Unlock()
+		} else {
+			s.setLocked(Status{State: Downloading, Completed: p.Completed, Total: p.Total})
+			s.mu.Unlock()
+		}
+		if progress != nil {
+			progress(p)
+		}
+	})
+	s.mu.Lock()
+	switch {
+	case s.loaded:
+		// Sessions use the server; it is as it was.
+		s.setLocked(before)
+	case err != nil:
+		s.setLocked(Status{State: Refused, Reason: fmt.Sprintf("The download of %s failed: %v", spec.Model, err)})
+	default:
 		// Running, but with no model loaded until a session asks.
 		s.setLocked(Status{State: Stopped})
 	}
 	s.mu.Unlock()
 	return err
 }
+
+func percent(done, total int64) int64 { return done * 100 / total }
 
 // Status returns the provider's status. A provider never prepared is
 // Stopped.

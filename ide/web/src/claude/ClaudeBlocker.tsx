@@ -7,15 +7,19 @@ import { useAction } from "../app/action.ts";
 import { setupURL } from "../sessions/model.ts";
 import { claudeBlocker } from "./blocker.ts";
 
-/** here: this window can run the sign-in, which the phone layout cannot. */
-export function ClaudeBlockerBanner(p: { here?: boolean }) {
+/**
+ * here: this window can run the sign-in, which the phone layout cannot.
+ * provider: the provider the session to start runs on, "" for Anthropic;
+ * left out, the project's.
+ */
+export function ClaudeBlockerBanner(p: { here?: boolean; provider?: string }) {
   const here = p.here ?? true;
   const app = useApp();
   // A key saved for a project counts for that project, so a switch asks again.
   const { conn, claude, projectId } = useAppPick("conn", "claude", "projectId");
   useEffect(() => void app.checkClaude(), [conn.status, projectId]);
   const checking = useAction();
-  const b = claudeBlocker(claude, app.machine, here);
+  const b = claudeBlocker(claude, app.machine, here, p.provider ?? claude?.provider ?? "");
   if (!b || app.watchOnly) return null;
   const again = (
     <Button small busyLabel={checking.busy ? "Checking..." : undefined} onClick={() => void checking.run(() => app.checkClaude(true))}>

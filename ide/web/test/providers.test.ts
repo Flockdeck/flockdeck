@@ -7,7 +7,8 @@ import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
 import { ProviderSettings } from "../src/providers/ProviderSettings.tsx";
-import { effectiveProvider, parseEnv, providerName } from "../src/providers/model.ts";
+import { effectiveProvider, parseEnv, providerName, statusText } from "../src/providers/model.ts";
+import { claudeBlocker } from "../src/claude/blocker.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { deskController } from "./deskapp.ts";
 import { createClient } from "../src/net/client.ts";
@@ -134,4 +135,70 @@ test("a host from before providers offers none, and says to update it", async (t
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes("Update Flockdeck on"));
   assert.ok(!host.calls.some((c) => c.method === "providers.list"));
+});
+
+test("a local provider's status says what its server is doing, with how far a download has got", () => {
+  assert.equal(statusText(undefined), "", "a service has no server of Flockdeck's");
+  assert.equal(statusText({ id: "loc" }), "");
+  assert.equal(statusText({ id: "loc", state: "downloading", completed: 1 * 2 ** 30, total: 4 * 2 ** 30 }), "Downloading the model: 1.0 GB of 4.0 GB");
+  assert.equal(statusText({ id: "loc", state: "ready", vram: 18 * 2 ** 30 }), "Ready, using 18.0 GB of GPU memory");
+  assert.equal(statusText({ id: "loc", state: "refused", reason: "Ollama is not installed" }), "Not running: Ollama is not installed");
+});
+
+test("a local model is downloaded only on a click, and the page follows the download and the load", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
+  host.providerStates.set("loc", { id: "loc", state: "refused", reason: "the model is not downloaded: qwen3:30b" });
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Not running: the model is not downloaded"));
+  assert.ok(!host.calls.some((c) => c.method === "providers.pull"), "nothing is downloaded unasked");
+
+  await settled(() => button(view.root, "Download model").click());
+  await until(() => host.calls.some((c) => c.method === "providers.pull" && c.params.id === "loc"));
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Downloading..."));
+  await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 2 * 2 ** 30, total: 8 * 2 ** 30 }));
+  await until(() => view.root.textContent!.includes("Downloading the model: 2.0 GB of 8.0 GB"));
+  await settled(() => host.setProviderStatus({ id: "loc", state: "ready", vram: 18 * 2 ** 30, warning: "The Ollama app has llama3 loaded as well." }));
+  await until(() => view.root.textContent!.includes("Ready, using 18.0 GB of GPU memory"));
+  assert.ok(view.root.textContent!.includes("The Ollama app has llama3 loaded as well."));
+});
+
+test("a provider a project names is not removed, and the refusal names the project", async (t) => {
+  const { host, app, p, done } = await fakeDesk();
+  t.after(done);
+  host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
+  host.projects.find((x) => x.id === p.id)!.provider = "loc";
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("http://127.0.0.1:8080"));
+  await settled(() => button(view.root, "Remove...").click());
+  const dialog = app.state.dialog;
+  assert.ok(dialog?.kind === "confirm");
+  await assert.rejects(dialog.run(), /Local is used by the project orchard\. Choose another provider for it first\./);
+  assert.equal(host.providers.length, 1);
+});
+
+test("a signed-out Claude Code blocks only sessions on Anthropic", async (t) => {
+  const out = { installed: true, version: "2.1.300", signedIn: false };
+  assert.equal(claudeBlocker({ ...out, provider: "Local" }, "box"), undefined, "the project runs on Local");
+  assert.equal(claudeBlocker({ ...out, provider: "Local" }, "box", true, "")?.kind, "signin", "this session is on Anthropic");
+  assert.equal(claudeBlocker(out, "box", true, "Local"), undefined, "this session is on Local");
+  assert.equal(claudeBlocker({ installed: false, provider: "Local" }, "box")?.kind, "install", "every provider runs Claude Code");
+
+  const { host, app, p, done } = await fakeDesk();
+  t.after(done);
+  host.signedIn = false;
+  host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
+  host.projects.find((x) => x.id === p.id)!.provider = "loc";
+  app.store.set({ projects: host.projects, projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("label")].some((l) => l.textContent === "Provider"));
+  await until(() => host.calls.some((c) => c.method === "claude.status"));
+  await settled();
+  assert.ok(!view.root.textContent!.includes("isn't signed in"), "no sign-in asked for the project's provider");
+  await type(field<HTMLSelectElement>(view.root, "Provider"), "anthropic");
+  await until(() => view.root.textContent!.includes("Claude Code isn't signed in"));
 });

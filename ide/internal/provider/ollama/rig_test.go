@@ -54,8 +54,10 @@ type fakeConfig struct {
 // rig is a Runtime whose ollama is the fake, with a test clock for the idle
 // stop, a fake memory reading and a fake Ollama app server.
 type rig struct {
-	t      *testing.T
-	cfg    fakeConfig
+	t   *testing.T
+	cfg fakeConfig
+	// opts made rt, without its Changed.
+	opts   Options
 	rt     *Runtime
 	spec   Spec
 	timers *timers
@@ -104,18 +106,20 @@ func newRig(t *testing.T, change func(*fakeConfig)) *rig {
 	}
 	t.Setenv("FLOCKDECK_FAKE_OLLAMA", "1")
 	t.Setenv("FAKE_OLLAMA_CONFIG", config)
-	r.rt = New(Options{
+	r.opts = Options{
 		Program:      func() (string, error) { return program, nil },
 		Memory:       r.memory,
 		TrayURL:      r.tray.srv.URL,
 		AfterFunc:    r.timers.after,
 		StartTimeout: 30 * time.Second,
-		Changed: func(_ string, s Status) {
-			r.mu.Lock()
-			r.changes = append(r.changes, s.State)
-			r.mu.Unlock()
-		},
-	})
+	}
+	opts := r.opts
+	opts.Changed = func(_ string, s Status) {
+		r.mu.Lock()
+		r.changes = append(r.changes, s.State)
+		r.mu.Unlock()
+	}
+	r.rt = New(opts)
 	t.Cleanup(r.rt.Close)
 	return r
 }

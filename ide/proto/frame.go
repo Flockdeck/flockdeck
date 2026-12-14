@@ -12,8 +12,9 @@ import (
 //
 //   - 1: term.rename, lsp.external, an answer's Typed, and CodeLowMemory
 //     with StartAnyway.
-//   - 2: providers: the providers methods, settings.setProvider, and the
-//     provider of a session, role and project.
+//   - 2: providers: the providers methods, settings.setProvider, the
+//     provider.status event, and the provider of a session, role and
+//     project.
 const (
 	Major = 1
 	Minor = 2

@@ -41,6 +41,17 @@ func Register(srv *api.Server, s *Service, projects Projects, record func(ctx co
 		models, err := s.Models(ctx, p.ID)
 		return proto.ProviderModels{Models: models}, err
 	}))
+	srv.Handle("providers.status", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.ProviderStatus, error) {
+		return s.Status(p.ID)
+	}))
+	srv.Handle("providers.pull", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
+		if err := s.Download(p.ID); err != nil {
+			return proto.Empty{}, err
+		}
+		found, _ := s.Find(p.ID)
+		record(ctx, "provider_pull", found.Name)
+		return proto.Empty{}, nil
+	}))
 	srv.Handle("settings.setProvider", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProviderParams) (proto.Project, error) {
 		if _, err := s.Find(p.Provider); err != nil {
 			return proto.Project{}, err
