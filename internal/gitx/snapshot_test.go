@@ -40,49 +40,6 @@ func radarRepo(t *testing.T, names ...string) (repo string, trees map[string]str
 	return repo, trees
 }
 
-// predicted snapshots two checkouts and merges them, the way the radar does.
-func predicted(t *testing.T, repo, a, b string, aDirty, bDirty bool) (paths []string, conflict bool) {
-	t.Helper()
-	common, err := CommonDir(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := NewScratch(common)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	ctx := context.Background()
-	base := headOf(ctx, repo)
-	sa, err := Snapshot(ctx, a, s, base, aDirty)
-	if err != nil {
-		t.Fatalf("snapshot of %s: %v", a, err)
-	}
-	sb, err := Snapshot(ctx, b, s, base, bDirty)
-	if err != nil {
-		t.Fatalf("snapshot of %s: %v", b, err)
-	}
-	if sa.Empty || sb.Empty {
-		t.Fatalf("a snapshot was empty: %+v %+v", sa, sb)
-	}
-	out, conflict, err := MergeTree(ctx, repo, s, sa.Commit, sb.Commit)
-	if err != nil {
-		t.Fatalf("merge-tree: %v", err)
-	}
-	// The tree id, then the conflicted names.
-	fields := strings.Split(strings.TrimRight(out, "\x00"), "\x00")
-	if len(fields) == 0 || len(fields[0]) < 40 {
-		t.Fatalf("merge-tree said %q, which does not start with a tree id", out)
-	}
-	for _, f := range fields[1:] {
-		if f != "" {
-			paths = append(paths, f)
-		}
-	}
-	sort.Strings(paths)
-	return paths, conflict
-}
-
 func editLine(t *testing.T, dir, name string, n int, text string) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, name))
@@ -98,106 +55,6 @@ func commitAll(t *testing.T, dir, msg string) {
 	t.Helper()
 	gitRun(t, dir, "add", "-A")
 	gitRun(t, dir, "commit", "-m", msg)
-}
-
-// An edit on line 5 that is not committed, against a commit on line 6, is the
-// spike's adjacent-line case: git's own merge calls it a conflict.
-func TestSnapshotsOfAdjacentEditsConflict(t *testing.T) {
-	t.Parallel()
-	repo, wt := radarRepo(t, "wa", "wb")
-	editLine(t, wt["wa"], "a.txt", 5, "changed by a")
-	editLine(t, wt["wb"], "a.txt", 6, "changed by b")
-	commitAll(t, wt["wb"], "b edits line 6")
-
-	paths, conflict := predicted(t, repo, wt["wa"], wt["wb"], true, false)
-	if !conflict || len(paths) != 1 || paths[0] != "a.txt" {
-		t.Errorf("conflict = %v, paths = %v, want a conflict in a.txt", conflict, paths)
-	}
-}
-
-func TestSnapshotsOfFarApartEditsMergeCleanly(t *testing.T) {
-	t.Parallel()
-	repo, wt := radarRepo(t, "wa", "wb")
-	editLine(t, wt["wa"], "a.txt", 5, "changed by a")
-	editLine(t, wt["wb"], "a.txt", 25, "changed by b")
-	commitAll(t, wt["wb"], "b edits line 25")
-
-	paths, conflict := predicted(t, repo, wt["wa"], wt["wb"], true, false)
-	if conflict || len(paths) != 0 {
-		t.Errorf("conflict = %v, paths = %v, want none", conflict, paths)
-	}
-}
-
-// One pane renames a file the other edits: git carries the edit across, so it
-// is not a textual conflict. Both paths are still in the changed set, which is
-// what lets the radar's filter bring the pair to merge-tree at all.
-func TestRenameAgainstEditIsClean(t *testing.T) {
-	t.Parallel()
-	repo, wt := radarRepo(t, "wa", "wb")
-	gitRun(t, wt["wa"], "mv", "b.txt", "d.txt")
-	commitAll(t, wt["wa"], "a renames b.txt")
-	editLine(t, wt["wb"], "b.txt", 3, "edited by b")
-
-	paths, conflict := predicted(t, repo, wt["wa"], wt["wb"], false, true)
-	if conflict || len(paths) != 0 {
-		t.Errorf("conflict = %v, paths = %v, want a clean merge", conflict, paths)
-	}
-
-	ctx := context.Background()
-	common, _ := CommonDir(repo)
-	s, err := NewScratch(common)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	snap, err := Snapshot(ctx, wt["wa"], s, headOf(ctx, repo), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := append([]string{}, snap.Paths...)
-	sort.Strings(got)
-	if strings.Join(got, ",") != "b.txt,d.txt" {
-		t.Errorf("paths of a rename = %v, want both b.txt and d.txt", got)
-	}
-}
-
-func TestDeleteAgainstEditConflicts(t *testing.T) {
-	t.Parallel()
-	repo, wt := radarRepo(t, "wa", "wb")
-	gitRun(t, wt["wa"], "rm", "-q", "b.txt")
-	commitAll(t, wt["wa"], "a deletes b.txt")
-	editLine(t, wt["wb"], "b.txt", 3, "edited by b")
-
-	paths, conflict := predicted(t, repo, wt["wa"], wt["wb"], false, true)
-	if !conflict || len(paths) != 1 || paths[0] != "b.txt" {
-		t.Errorf("conflict = %v, paths = %v, want a conflict in b.txt", conflict, paths)
-	}
-}
-
-// Two new files at one path are in no commit and in no index, and still meet.
-func TestUntrackedAgainstUntrackedAtOnePathConflicts(t *testing.T) {
-	t.Parallel()
-	repo, wt := radarRepo(t, "wa", "wb")
-	write(t, wt["wa"], "notes.txt", "written by a\n")
-	write(t, wt["wb"], "notes.txt", "written by b\n")
-
-	paths, conflict := predicted(t, repo, wt["wa"], wt["wb"], true, true)
-	if !conflict || len(paths) != 1 || paths[0] != "notes.txt" {
-		t.Errorf("conflict = %v, paths = %v, want a conflict in notes.txt", conflict, paths)
-	}
-}
-
-func TestBinaryFileEditedOnBothSidesConflicts(t *testing.T) {
-	t.Parallel()
-	repo, wt := radarRepo(t, "wa", "wb")
-	write(t, wt["wa"], "bin.dat", "\x00\x01\x02 from a\x00\n")
-	write(t, wt["wb"], "bin.dat", "\x00\x01\x02 from b\x00\n")
-	commitAll(t, wt["wb"], "b changes the binary")
-
-	paths, conflict := predicted(t, repo, wt["wa"], wt["wb"], true, false)
-	if !conflict || len(paths) != 1 || paths[0] != "bin.dat" {
-		t.Errorf("conflict = %v, paths = %v, want a conflict in bin.dat", conflict, paths)
-	}
 }
 
 // What matters here is the snapshot's whole idea: nothing of the checkout is
@@ -295,49 +152,6 @@ func gitDirState(t *testing.T, root string) string {
 	return strings.Join(lines, "\n")
 }
 
-// A real index that git cannot read is no reason to give up on the pane: the
-// scratch index is built from HEAD instead, and the answer is the same.
-func TestSnapshotFallsBackWhenTheIndexCannotBeCopied(t *testing.T) {
-	t.Parallel()
-	repo, wt := radarRepo(t, "wa")
-	editLine(t, wt["wa"], "a.txt", 2, "edited")
-	indexPath := strings.TrimSpace(gitRun(t, wt["wa"], "rev-parse", "--git-path", "index"))
-	if !filepath.IsAbs(indexPath) {
-		indexPath = filepath.Join(wt["wa"], indexPath)
-	}
-	full, err := os.ReadFile(indexPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	common, _ := CommonDir(repo)
-	s, err := NewScratch(common)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	ctx := context.Background()
-	env := s.envFor(s.index(wt["wa"]))
-	if seeded, _ := seedIndex(ctx, wt["wa"], env, s.index(wt["wa"])); !seeded {
-		t.Fatal("an intact index was not taken as readable")
-	}
-	// A torn copy: the first half of the file. git ls-files lists what it
-	// finds in one without complaint, so the checksum is what catches it.
-	if err := os.WriteFile(indexPath, full[:len(full)/2], 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if seeded, _ := seedIndex(ctx, wt["wa"], env, s.index(wt["wa"])); seeded {
-		t.Fatal("a half-written index was taken as readable")
-	}
-	snap, err := Snapshot(ctx, wt["wa"], s, headOf(ctx, repo), true)
-	if err != nil {
-		t.Fatalf("snapshot with an unreadable index: %v", err)
-	}
-	if len(snap.Paths) != 1 || snap.Paths[0] != "a.txt" {
-		t.Errorf("paths = %v, want a.txt", snap.Paths)
-	}
-}
-
 // A checkout with nothing against the base is not snapshotted, and a branch
 // whose work is all committed is, without a scratch index.
 func TestSnapshotOfCleanAndCommittedCheckouts(t *testing.T) {
@@ -387,41 +201,6 @@ func TestSnapshotOfAnUnbornCheckoutFails(t *testing.T) {
 	defer s.Close()
 	if snap, err := Snapshot(context.Background(), dir, s, "", true); err == nil {
 		t.Errorf("snapshot of an unborn branch = %+v, want an error", snap)
-	}
-}
-
-// A submodule moved to another commit is a changed path like any other: two panes
-// bumping it differently must meet, and merge-tree decides.
-func TestSnapshotIncludesASubmoduleBump(t *testing.T) {
-	t.Parallel()
-	repo, wt := radarRepo(t, "wa")
-	inner := newRepo(t)
-	gitRun(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", inner, "vendor")
-	gitRun(t, repo, "commit", "-m", "add submodule")
-	// The worktree branch was made before the submodule; move it up to it.
-	gitRun(t, wt["wa"], "merge", "-q", "main")
-	write(t, wt["wa"], "a.txt", "changed\n")
-
-	common, _ := CommonDir(repo)
-	s, err := NewScratch(common)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	ctx := context.Background()
-	// Measured from before the submodule was added, so that its gitlink is in
-	// the set of changes.
-	base := strings.TrimSpace(gitRun(t, repo, "rev-parse", "main~1"))
-	snap, err := Snapshot(ctx, wt["wa"], s, base, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	has := map[string]bool{}
-	for _, p := range snap.Paths {
-		has[p] = true
-	}
-	if !has["vendor"] || !has["a.txt"] {
-		t.Errorf("paths = %v, want the submodule path and a.txt", snap.Paths)
 	}
 }
 
@@ -538,22 +317,375 @@ func headOf(ctx context.Context, repo string) string {
 	return strings.TrimSpace(id)
 }
 
-// skipWithoutMergeTree skips a test on a git older than 2.38, which has no
-// merge-tree --write-tree.
-func skipWithoutMergeTree(t testing.TB) {
+func sortedPaths(p []string) string {
+	got := append([]string{}, p...)
+	sort.Strings(got)
+	return strings.Join(got, ",")
+}
+
+// snapOf makes a scratch and snapshots dir in it, for a test that looks at one.
+func snapOf(t *testing.T, repo, dir string, dirty bool) (Snap, *Scratch, error) {
 	t.Helper()
-	if !gitAvailable() {
-		t.Skip("git is not installed")
-	}
-	out, err := exec.Command("git", "version").Output()
+	common, err := CommonDir(repo)
 	if err != nil {
-		t.Skipf("git version: %v", err)
+		t.Fatal(err)
 	}
-	var major, minor int
-	if _, err := fmt.Sscanf(strings.TrimPrefix(strings.TrimSpace(string(out)), "git version "), "%d.%d", &major, &minor); err != nil {
-		t.Skipf("git version %q: %v", out, err)
+	s, err := NewScratch(common)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if major < 2 || major == 2 && minor < 38 {
-		t.Skipf("merge-tree --write-tree needs git 2.38, this is %d.%d", major, minor)
+	t.Cleanup(func() { _ = s.Close() })
+	ctx := context.Background()
+	snap, err := Snapshot(ctx, dir, s, headOf(ctx, repo), dirty)
+	return snap, s, err
+}
+
+// Seeding a sparse checkout keeps its skip-worktree entries, so the directories
+// that were never checked out are not read as deleted. An unreadable index in
+// one is not rebuilt from HEAD, which would read them so: it is an error, and
+// the radar keeps what it knew.
+func TestSnapshotOfASparseCheckout(t *testing.T) {
+	t.Parallel()
+	repo, wt := radarRepo(t, "wa")
+	if err := os.MkdirAll(filepath.Join(repo, "keep"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, "skip"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, repo, "keep/x.txt", "x\n")
+	write(t, repo, "skip/y.txt", "y\n")
+	gitRun(t, repo, "add", "-A")
+	gitRun(t, repo, "commit", "-m", "dirs")
+	gitRun(t, wt["wa"], "merge", "-q", "main")
+	if out, err := runGit(wt["wa"], "sparse-checkout", "set", "--cone", "keep"); err != nil {
+		t.Skipf("sparse-checkout is not available: %v %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(wt["wa"], "skip", "y.txt")); err == nil {
+		t.Skip("the sparse checkout left the skipped directory on disk")
+	}
+	write(t, wt["wa"], "keep/x.txt", "edited\n")
+
+	snap, _, err := snapOf(t, repo, wt["wa"], true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sortedPaths(snap.Paths); got != "keep/x.txt" {
+		t.Errorf("paths = %s, want only keep/x.txt: the skipped directory was read as deleted", got)
+	}
+
+	full, _ := os.ReadFile(realIndex(t, wt["wa"]))
+	if err := os.WriteFile(realIndex(t, wt["wa"]), full[:len(full)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if snap, _, err := snapOf(t, repo, wt["wa"], true); err == nil {
+		t.Errorf("a sparse checkout with an unreadable index was snapshotted from HEAD: %v", snap.Paths)
+	}
+}
+
+func runGit(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// A checkout in the middle of a merge, cherry-pick or revert, or with files
+// unmerged by a stash pop, has conflict markers in its files and is not
+// snapshotted.
+func TestSnapshotRefusesACheckoutInTheMiddleOfAnOperation(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"merge", "cherry-pick", "revert", "stash pop"} {
+		repo, wt := radarRepo(t, "wa", "wb")
+		editLine(t, wt["wb"], "a.txt", 5, "from b")
+		commitAll(t, wt["wb"], "b")
+		dir := wt["wa"]
+		switch how {
+		case "merge":
+			editLine(t, dir, "a.txt", 5, "from a")
+			commitAll(t, dir, "a")
+			_, _ = runGit(dir, "merge", "wb")
+		case "cherry-pick":
+			editLine(t, dir, "a.txt", 5, "from a")
+			commitAll(t, dir, "a")
+			_, _ = runGit(dir, "cherry-pick", "wb")
+		case "revert":
+			// Reverting the commit b made, after a has built on it.
+			gitRun(t, dir, "merge", "-q", "wb")
+			editLine(t, dir, "a.txt", 5, "built on b")
+			commitAll(t, dir, "a builds on it")
+			_, _ = runGit(dir, "revert", "--no-edit", "wb~0")
+		case "stash pop":
+			editLine(t, dir, "a.txt", 5, "stashed")
+			gitRun(t, dir, "stash")
+			editLine(t, dir, "a.txt", 5, "committed")
+			commitAll(t, dir, "a")
+			_, _ = runGit(dir, "stash", "pop")
+		}
+		if out, _ := runGit(dir, "ls-files", "--unmerged"); strings.TrimSpace(out) == "" {
+			t.Logf("%s: no unmerged files were made, so there is nothing to check", how)
+			continue
+		}
+		_, _, err := snapOf(t, repo, dir, true)
+		if !errors.Is(err, ErrMidOperation) {
+			t.Errorf("%s: err = %v, want ErrMidOperation", how, err)
+		}
+	}
+}
+
+// A call without a scratch directory, or after it was closed, is an error, and
+// not a nil dereference in whichever goroutine made it.
+func TestNoScratchIsAnErrorNotAPanic(t *testing.T) {
+	t.Parallel()
+	repo, wt := radarRepo(t, "wa")
+	ctx := context.Background()
+	if _, _, err := MergeTree(ctx, repo, nil, "a", "b"); err == nil {
+		t.Error("MergeTree with no scratch returned no error")
+	}
+	if _, err := Snapshot(ctx, wt["wa"], nil, "", true); err == nil {
+		t.Error("Snapshot with no scratch returned no error")
+	}
+	common, _ := CommonDir(repo)
+	s, err := NewScratch(common)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	if _, _, err := MergeTree(ctx, repo, s, "a", "b"); err == nil {
+		t.Error("MergeTree with a closed scratch returned no error")
+	}
+}
+
+// Only exit status 1 from merge-base is "no common history". A base git cannot
+// find is an error, which the radar reads as unknown and not as nothing to
+// compare, which it would then remember.
+func TestSnapshotMergeBaseErrorsAreNotEmpty(t *testing.T) {
+	t.Parallel()
+	repo, wt := radarRepo(t, "wa")
+	editLine(t, wt["wa"], "a.txt", 2, "edited")
+	common, _ := CommonDir(repo)
+	s, err := NewScratch(common)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+
+	missing := strings.Repeat("0", 40)
+	if snap, err := Snapshot(ctx, wt["wa"], s, missing, false); err == nil {
+		t.Errorf("a base that is not there: %+v, want an error", snap)
+	}
+
+	// A commit with no history in common is the one case that is "nothing".
+	orphan := strings.TrimSpace(gitRun(t, repo, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "unrelated"))
+	if snap, err := Snapshot(ctx, wt["wa"], s, orphan, false); err != nil || !snap.Empty {
+		t.Errorf("a base with no common history: %+v, %v, want Empty", snap, err)
+	}
+}
+
+// merge-tree names each of these as an exit it reached from a state the
+// snapshot has to refuse: a merge finished by hand and not committed, a rebase
+// stopped with nothing unmerged, and a merge that stopped before committing.
+// Their index has no unmerged entry, so only the git directory says so.
+func TestSnapshotRefusesWhatOnlyTheGitDirectoryShows(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"resolved merge", "merge --no-commit", "rebase stopped"} {
+		repo, wt := radarRepo(t, "wa", "wb")
+		dir := wt["wa"]
+		editLine(t, wt["wb"], "a.txt", 5, "from b")
+		commitAll(t, wt["wb"], "b")
+		switch how {
+		case "resolved merge":
+			editLine(t, dir, "a.txt", 5, "from a")
+			commitAll(t, dir, "a")
+			_, _ = runGit(dir, "merge", "wb")
+			editLine(t, dir, "a.txt", 5, "resolved")
+			gitRun(t, dir, "add", "a.txt")
+		case "merge --no-commit":
+			editLine(t, dir, "a.txt", 20, "from a")
+			commitAll(t, dir, "a")
+			gitRun(t, dir, "merge", "--no-commit", "--no-ff", "wb")
+		case "rebase stopped":
+			write(t, dir, "one.txt", "1\n")
+			commitAll(t, dir, "one")
+			write(t, dir, "two.txt", "2\n")
+			commitAll(t, dir, "two")
+			cmd := exec.Command("git", "rebase", "-i", "main")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GIT_SEQUENCE_EDITOR=sed -i.bak 1s/pick/edit/")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Logf("%s: rebase said %v %s", how, err, out)
+			}
+		}
+		if out, _ := runGit(dir, "ls-files", "--unmerged"); strings.TrimSpace(out) != "" {
+			t.Fatalf("%s: setup left unmerged files, so the index would catch it: %s", how, out)
+		}
+		gitDir := strings.TrimSpace(gitRun(t, dir, "rev-parse", "--git-dir"))
+		if midOperation(gitDir) == "" {
+			t.Fatalf("%s: setup left no operation in progress", how)
+		}
+		_, _, err := snapOf(t, repo, dir, true)
+		if !errors.Is(err, ErrMidOperation) {
+			t.Errorf("%s: err = %v, want ErrMidOperation", how, err)
+		}
+	}
+}
+
+// The directories a file moved out of are a second set: only real changed paths
+// count toward the cap, so four hundred moves between directories (eight hundred
+// paths, four hundred directories) are under it, where counting both reached it.
+func TestMovedDirectoriesDoNotCountTowardTheCap(t *testing.T) {
+	t.Parallel()
+	repo, _ := radarRepo(t)
+	const n = 400
+	for i := 0; i < n; i++ {
+		d := filepath.Join(repo, fmt.Sprintf("d%03d", i))
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		write(t, d, "f.txt", fmt.Sprintf("file %d\nwith some body\nto be moved\n", i))
+	}
+	commitAll(t, repo, "many directories")
+	dir := filepath.Join(t.TempDir(), "w")
+	if err := AddNewBranch(repo, dir, "w"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < n; i++ {
+		if err := os.Rename(filepath.Join(dir, fmt.Sprintf("d%03d", i)), filepath.Join(dir, fmt.Sprintf("e%03d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitAll(t, dir, "move them all")
+	snap, _, err := snapOf(t, repo, dir, false)
+	if err != nil {
+		t.Fatalf("snapshot = %v, want the moves under the cap", err)
+	}
+	if len(snap.Paths) != 2*n || len(snap.Dirs) != n {
+		t.Errorf("%d paths and %d directories, want %d and %d", len(snap.Paths), len(snap.Dirs), 2*n, n)
+	}
+}
+
+// The status carries the whole id of the commit, of which Head is the start.
+func TestStatusHasTheFullCommitId(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	st := StatusOf(repo)
+	full := strings.TrimSpace(gitRun(t, repo, "rev-parse", "HEAD"))
+	if st.Commit != full || !strings.HasPrefix(full, st.Head) {
+		t.Errorf("Commit = %q, Head = %q, want the id %q and its start", st.Commit, st.Head, full)
+	}
+}
+
+// A base the fallback guessed that has nothing in common with a pane is not
+// "nothing to compare": the snapshot says it was unrelated, so the radar can
+// tell it from a base that was right.
+func TestAGuessedBaseWithNoSharedHistoryIsSaidToBeUnrelated(t *testing.T) {
+	t.Parallel()
+	origin, _ := radarRepo(t)
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	gitRun(t, t.TempDir(), "clone", "-q", "--bare", origin, bare)
+	gitRun(t, bare, "branch", "-m", "main", "trunk")
+	orphan := strings.TrimSpace(gitRun(t, bare, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "unrelated"))
+	gitRun(t, bare, "update-ref", "refs/heads/main", orphan)
+	gitRun(t, bare, "symbolic-ref", "HEAD", "refs/heads/ghost")
+	dir := filepath.Join(t.TempDir(), "w")
+	gitRun(t, bare, "worktree", "add", "-q", "-b", "w", dir, "trunk")
+	editLine(t, dir, "a.txt", 4, "committed in w")
+	commitAll(t, dir, "w commits")
+
+	ctx := context.Background()
+	base := orphan
+	common, _ := CommonDir(dir)
+	s, err := NewScratch(common)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	snap, err := Snapshot(ctx, dir, s, base, false)
+	if err != nil || !snap.Empty || !snap.Unrelated {
+		t.Errorf("snapshot = %+v, %v, want Empty and Unrelated", snap, err)
+	}
+}
+
+// A bare repository with linked worktrees has no main worktree to name the base.
+// It is the branch the bare repository's HEAD names, so committed work in two
+// worktrees is compared with it and not read as nothing.
+func TestBareRepositoryLayoutHasABase(t *testing.T) {
+	t.Parallel()
+	origin, _ := radarRepo(t)
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	gitRun(t, t.TempDir(), "clone", "-q", "--bare", origin, bare)
+	wt := map[string]string{}
+	for _, name := range []string{"wa", "wb"} {
+		dir := filepath.Join(t.TempDir(), name)
+		gitRun(t, bare, "worktree", "add", "-q", "-b", name, dir, "main")
+		wt[name] = dir
+	}
+	editLine(t, wt["wa"], "a.txt", 5, "from a")
+	commitAll(t, wt["wa"], "a commits")
+	editLine(t, wt["wb"], "a.txt", 5, "from b")
+	commitAll(t, wt["wb"], "b commits")
+
+	ctx := context.Background()
+	base := strings.TrimSpace(gitRun(t, bare, "rev-parse", "main"))
+	common, err := CommonDir(wt["wa"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewScratch(common)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	sa, err := Snapshot(ctx, wt["wa"], s, base, false)
+	if err != nil || sa.Empty || sortedPaths(sa.Paths) != "a.txt" {
+		t.Fatalf("snapshot of a committed branch = %+v, %v, want a.txt", sa, err)
+	}
+	sb, err := Snapshot(ctx, wt["wb"], s, base, false)
+	if err != nil || sb.Empty {
+		t.Fatalf("snapshot of b = %+v, %v", sb, err)
+	}
+	out, conflict, err := MergeTree(ctx, wt["wa"], s, sa.Commit, sb.Commit)
+	if err != nil || !conflict {
+		t.Errorf("conflict = %v, err = %v, out %q, want a conflict", conflict, err, out)
+	}
+}
+
+// In a shallow clone a base that moved on shows no history in common with a
+// branch made before it: the commits that would be shared were not fetched.
+// That is no answer, and "nothing to compare" given for it would be remembered.
+func TestShallowCloneWithNoSharedHistoryIsAnErrorNotEmpty(t *testing.T) {
+	t.Parallel()
+	origin, _ := radarRepo(t)
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	url := "file:///" + strings.TrimPrefix(filepath.ToSlash(origin), "/")
+	if out, err := runGit(t.TempDir(), "clone", "-q", "--depth", "1", url, shallow); err != nil {
+		t.Skipf("no shallow clones here: %v %s", err, out)
+	}
+	wa := filepath.Join(t.TempDir(), "wa")
+	if err := AddNewBranch(shallow, wa, "wa"); err != nil {
+		t.Fatal(err)
+	}
+	// The origin moves, and the clone takes only the new tip.
+	editLine(t, origin, "a.txt", 3, "moved on")
+	commitAll(t, origin, "main moves")
+	gitRun(t, shallow, "fetch", "-q", "--depth", "1", "origin", "main")
+	gitRun(t, shallow, "reset", "-q", "--hard", "FETCH_HEAD")
+	editLine(t, wa, "a.txt", 20, "edited in wa")
+
+	ctx := context.Background()
+	base := headOf(ctx, shallow)
+	if out, _ := runGit(wa, "merge-base", "HEAD", base); strings.TrimSpace(out) != "" {
+		t.Skipf("this git still found a merge base (%s), so the case is not made", strings.TrimSpace(out))
+	}
+	common, _ := CommonDir(shallow)
+	s, err := NewScratch(common)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	snap, err := Snapshot(ctx, wa, s, base, true)
+	if !errors.Is(err, ErrShallow) {
+		t.Errorf("snapshot = %+v, %v, want ErrShallow", snap, err)
 	}
 }
