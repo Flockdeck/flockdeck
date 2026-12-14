@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,5 +134,24 @@ func TestAProviderIsCheckedBeforeItIsKept(t *testing.T) {
 	}
 	if got.Address() != "http://127.0.0.1:11435" || got.ModelsAt(got.Address()) != "http://127.0.0.1:11435/api/tags" {
 		t.Errorf("ollama address %s", got.Address())
+	}
+}
+
+// A session on another provider always has ANTHROPIC_AUTH_TOKEN, in its
+// environment and its settings file, a placeholder when the provider has no
+// token. Claude Code takes it before an apiKeyHelper the user set up, so the
+// helper's key never goes to that server. The default provider adds none.
+func TestASessionOnAProviderAlwaysHasItsOwnToken(t *testing.T) {
+	p := Provider{ID: "x", Name: "X", Kind: proto.ProviderCustom, BaseURL: "https://example.test", Model: "m"}
+	env := SettingsEnv(p, p.BaseURL, p.Model)
+	if env["ANTHROPIC_AUTH_TOKEN"] != placeholderToken || !slices.Contains(ClaudeEnv(p, p.BaseURL, p.Model), "ANTHROPIC_AUTH_TOKEN="+placeholderToken) {
+		t.Errorf("no token: settings %q", env["ANTHROPIC_AUTH_TOKEN"])
+	}
+	p.Token = "sk-x"
+	if got := SettingsEnv(p, p.BaseURL, p.Model)["ANTHROPIC_AUTH_TOKEN"]; got != "sk-x" {
+		t.Errorf("with a token: %q", got)
+	}
+	if SettingsEnv(Anthropic(), "", "opus") != nil {
+		t.Error("Anthropic's settings set env")
 	}
 }
