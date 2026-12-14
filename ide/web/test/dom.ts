@@ -2,11 +2,15 @@
 // rendering to a string does not run. Import it before the components: it
 // puts happy-dom's window on the global object. Tests that do not import it
 // run without a DOM, as before.
+import { after } from "node:test";
 import { Window } from "happy-dom";
 import { h, render, type ComponentChildren } from "preact";
 import { act } from "preact/test-utils";
 
 export const window = new Window({ url: "http://localhost/" });
+// Closing the page ends its timers and observers, which would otherwise keep
+// the test process alive after its last test.
+after(() => window.happyDOM.close());
 
 const names = [
   "window", "document", "navigator", "location", "history", "localStorage", "sessionStorage",

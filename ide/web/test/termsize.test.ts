@@ -1,7 +1,7 @@
 // Which window sizes a terminal: the one that typed last. The others are told
 // the size and fit it, and send none of their own.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
 import { deskController } from "./deskapp.ts";
@@ -10,11 +10,9 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fitFont, minFontSize } from "../src/term/fit.ts";
 import { terminal } from "../src/term/terminals.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 import { h } from "preact";
 import { SizedElsewhere } from "../src/term/SizedElsewhere.tsx";
-
-after(() => window.happyDOM.close());
 
 test("a window that did not size a terminal shrinks its text to the columns, down to a size that can be read", () => {
   // 100 columns fit at 14 px; the PTY has 80, 100 and 200.

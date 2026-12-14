@@ -1,7 +1,7 @@
-// What a user of several sessions has to find, order and drive them: pins,
-// keys to switch, what each changed, prompts queued for later, and the
-// transcripts to search and export.
-import "./dom.ts";
+// The Sessions list and Needs you: sessions grouped and ordered by state,
+// pins, keys to switch, what each changed, prompts queued for later, earlier
+// conversations read, searched and exported, and how long each has waited.
+import { button, mount, settled, until, window } from "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
@@ -10,17 +10,22 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { SessionsTool } from "../src/sessions/Sessions.tsx";
-import { sessionMenu } from "../src/sessions/actions.ts";
+import { SessionsTool, NeedsYou, whereLine } from "../src/sessions/Sessions.tsx";
+import { sessionMenu, restartText } from "../src/sessions/actions.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
-import { SessionBranch, SessionTab } from "../src/sessions/SessionTab.tsx";
+import { SessionBranch, SessionTab, SessionInfo } from "../src/sessions/SessionTab.tsx";
 import { QueueForm, QueuedLine } from "../src/sessions/Queue.tsx";
-import { button, mount, settled, until } from "./dom.ts";
-import { NeedsYou } from "../src/sessions/Sessions.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { TeamTab } from "../src/team/TeamTab.tsx";
+import { sessionMatches, stateGroups, listOrder, waitingCount, filterOf, stateCounts } from "../src/sessions/model.ts";
+import { followTitle, titleFor } from "../src/app/favicon.ts";
+import { createStore } from "../src/app/store.ts";
+import type { Session } from "../../proto/ts/proto.ts";
+import { ConversationTab, speakerChanges, usedLine } from "../src/sessions/Conversation.tsx";
+import { keepGrouping } from "../src/sessions/grouping.ts";
+import { tick, timersRunning } from "../src/app/now.ts";
 
 test("a pinned session is listed first on the desk and the phone, and every device is told", async (t) => {
   const host = new FakeHost();
@@ -363,4 +368,326 @@ test("Start session says why it cannot start, to a screen reader too; Start a te
   await until(() => team.value === "Split the billing page into its parts");
   assert.equal(app.state.teamTask, undefined, "taken once");
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
+});
+
+const session = (id: string, extra: Partial<Session>): Session =>
+  ({ id, name: id, projectId: "p1", checkout: "/o", state: "idle", stateSince: "2026-12-13T10:00:00Z", ...extra }) as Session;
+
+test("grouped by state, what needs you comes first, longest waiting first even when pinned, other pinned sessions first, and closed projects are left out", () => {
+  const list = [
+    session("idle", {}),
+    // Pinned, but waiting keeps the order sessions started waiting in.
+    session("late", { state: "waiting", stateSince: "2026-12-13T10:05:00Z", pinned: true }),
+    session("early", { state: "waiting", stateSince: "2026-12-13T10:01:00Z" }),
+    session("busy", { state: "working" }),
+    session("pinned", { state: "working", pinned: true }),
+    session("done", { state: "exited" }),
+    session("unknown", { state: "unknown" }),
+    session("closed", { state: "waiting", projectId: "gone" }),
+  ];
+  const groups = stateGroups(list, [{ id: "p1" }]);
+  assert.deepEqual(
+    groups.map((g) => [g.state, g.list.map((s) => s.id)]),
+    [
+      ["waiting", ["early", "late"]],
+      ["working", ["pinned", "busy"]],
+      ["idle", ["idle", "unknown"]],
+      ["finished", ["done"]],
+    ],
+  );
+});
+
+test("the session filter matches the project's name, and a row names its project only where it adds something", () => {
+  const s = session("Fix login", { checkout: "/work/orchard-fix" });
+  assert.ok(sessionMatches(s, "orchard", "orchard"));
+  assert.ok(!sessionMatches(s, "lemons", "orchard"));
+  assert.ok(sessionMatches(s, "fix lemons", "lemons"));
+  assert.equal(whereLine("orchard", "orchard-fix"), "orchard, orchard-fix");
+  assert.equal(whereLine("orchard", "orchard"), "orchard");
+  assert.equal(whereLine(undefined, "orchard-fix"), "orchard-fix");
+});
+
+test("Group by State lists every open project's sessions under their state, names each row's project, and is kept", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("lemons", "/work/lemons");
+  host.addSession(a.id, "Fix login", { state: "waiting", waitingFor: "question" });
+  host.addSession(b.id, "Docs", { state: "working" });
+  host.addSession(b.id, "Tests", { state: "waiting", waitingFor: "plan" });
+  for (const name of ["Lint", "Release"]) host.addSession(a.id, name);
+  const storage = memoryStorage();
+  const app = deskController(createClient(host.connect), storage);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) >= 5 && (app.state.projects?.length ?? 0) >= 2);
+  await settled(() => app.switchProject(a.id));
+  const show = async () => {
+    const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+    t.after(() => view.unmount());
+    await until(() => view.root.querySelectorAll(".session-row").length === 5);
+    return view;
+  };
+  const heads = (root: Element) => [...root.querySelectorAll(".session-fold .grow")].map((x) => x.textContent);
+  const view = await show();
+  assert.deepEqual(heads(view.root), ["orchard", "lemons"]);
+  const byState = [...view.root.querySelectorAll<HTMLButtonElement>('[aria-label="Group by"] button')].find((x) => x.textContent === "State")!;
+  await settled(() => byState.click());
+  assert.deepEqual(heads(view.root), ["Waiting", "Working", "Idle"]);
+  const rows = [...view.root.querySelectorAll(".session-row")].map((r) => r.querySelector(".list-title")!.textContent + ": " + r.querySelectorAll(".list-line")[0]!.textContent);
+  assert.deepEqual(rows.slice(0, 3), ["Fix login: orchard", "Tests: lemons", "Docs: lemons"]);
+  // A state's heading does not count its waiting sessions again.
+  assert.equal(view.root.querySelector(".session-group-count")!.textContent, "2");
+  // Filtering by a project's name keeps that project's sessions.
+  const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Filter sessions")!;
+  const field = window.document.getElementById(label.getAttribute("for")!) as unknown as HTMLInputElement;
+  await settled(() => {
+    field.value = "lemons";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  assert.deepEqual([...view.root.querySelectorAll(".session-row .list-title")].map((x) => x.textContent), ["Tests", "Docs"]);
+  view.unmount();
+  const again = await show();
+  assert.deepEqual(heads(again.root), ["Waiting", "Working", "Idle"], "the grouping is kept in this window");
+});
+
+test("Needs you says which project and folder each waiting session works in", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("lemons", "/work/lemons");
+  host.addSession(a.id, "Session 1", { state: "waiting", waitingFor: "question", checkout: "/work/orchard-wt/session-1" });
+  host.addSession(b.id, "Session 1", { state: "waiting", waitingFor: "plan" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2 && (app.state.projects?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(NeedsYou, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".card").length === 2);
+  const where = [...view.root.querySelectorAll(".card")].map((c) => c.querySelector(".needs-line")!.textContent);
+  assert.deepEqual(where.sort(), ["lemons", "orchard, session-1"]);
+});
+
+test("restarting a session says what it loses: an unanswered question when it waits, the turn when it works", () => {
+  assert.match(restartText({ state: "waiting" }), /^Claude is waiting for your answer\. The question goes unanswered/);
+  assert.match(restartText({ state: "working" }), /^Claude is working\./);
+});
+
+test("the page's title starts with how many sessions wait, for a browser tab or window list", () => {
+  assert.equal(titleFor(undefined), "Flockdeck");
+  assert.equal(titleFor([{ state: "working" }]), "Flockdeck");
+  assert.equal(titleFor([{ state: "waiting" }, { state: "idle" }, { state: "waiting" }]), "(2) Flockdeck");
+  const store = createStore<{ sessions: { state: Session["state"] }[] | undefined }>({ sessions: undefined });
+  const doc = { title: "Flockdeck" };
+  const off = followTitle(store, doc);
+  store.set({ sessions: [{ state: "waiting" }] });
+  assert.equal(doc.title, "(1) Flockdeck");
+  store.set({ sessions: [{ state: "idle" }] });
+  assert.equal(doc.title, "Flockdeck");
+  off();
+  store.set({ sessions: [{ state: "waiting" }] });
+  assert.equal(doc.title, "Flockdeck", "not once stopped");
+});
+
+const turns = [
+  { text: "Add a Retry button" },
+  { claude: true, text: "I'll read the form.", tools: ["Read"] },
+  { claude: true, tools: ["Edit"], text: "" },
+  { claude: true, text: "Done." },
+  { text: "Thanks" },
+];
+
+test("a conversation's messages are headed where the speaker changes, with the tools Claude used", () => {
+  assert.deepEqual(speakerChanges(turns), [true, true, false, false, true]);
+  assert.equal(usedLine(["Read", "Edit"]), "Used Read, Edit.");
+  assert.equal(usedLine(undefined), "");
+});
+
+test("Read opens an earlier conversation in a tab, a page at a time, with Resume, Fork and Export", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  host.turns.set("c-old", turns);
+  host.pageTurns = 3;
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled(() => app.switchProject(p.id));
+  const list = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => list.unmount());
+  await settled(() => button(list.root, "Earlier").click());
+  await until(() => !!list.root.querySelector(".earlier"));
+  await settled(() => button(list.root.querySelector(".earlier")!, "Read").click());
+  assert.deepEqual(app.activeTab(), { kind: "conversation", projectId: p.id, conversationId: "c-old", title: "Upload form" });
+
+  const view = await mount(h(App.Provider, { value: app }, h(ConversationTab, { projectId: p.id, conversationId: "c-old" })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".conversation-turn").length === 3);
+  assert.equal(view.root.querySelector(".page-title")!.textContent, "Upload form");
+  assert.deepEqual([...view.root.querySelectorAll(".conversation-who")].map((x) => x.textContent), ["You", "Claude"]);
+  assert.equal(view.root.querySelector(".conversation-tools")!.textContent, "Used Read.");
+  // The next page comes when asked for, and the last leaves nothing to ask.
+  await settled(() => button(view.root, "More").click());
+  await until(() => view.root.querySelectorAll(".conversation-turn").length === 5);
+  assert.deepEqual([...view.root.querySelectorAll(".conversation-who")].map((x) => x.textContent), ["You", "Claude", "You"]);
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "More"));
+  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.turns").map((c) => c.params.after), [undefined, 3]);
+
+  await settled(() => button(view.root, "Fork").click());
+  await until(() => host.calls.some((c) => c.method === "sessions.resume"));
+  assert.equal(host.calls.find((c) => c.method === "sessions.resume")!.params.fork, true);
+  await settled(() => button(view.root, "Resume").click());
+  // Once a session holds it, the tab opens that session instead.
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Open session"));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Resume"));
+});
+
+test("a conversation that is not stored says so in its tab", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(ConversationTab, { projectId: p.id, conversationId: "none" })));
+  t.after(() => view.unmount());
+  await until(() => /not stored/.test(view.root.textContent!));
+});
+
+test("Session info's earlier conversations can be read, resumed, forked and exported", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Login");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionInfo, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("tbody tr"));
+  const row = view.root.querySelector<HTMLElement>("tbody tr")!;
+  assert.deepEqual([...row.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), ["Read Upload form", "Resume Upload form", "Fork Upload form", "Export Upload form"]);
+  await settled(() => button(row, "Read").click());
+  assert.equal(app.activeTab()?.kind, "conversation");
+});
+
+test("views at the same pace share one timer, which stops with the last of them", () => {
+  const before = timersRunning();
+  const a = tick(12_345, () => {});
+  const b = tick(12_345, () => {});
+  assert.equal(timersRunning(), before + 1);
+  a();
+  assert.equal(timersRunning(), before + 1);
+  b();
+  assert.equal(timersRunning(), before);
+});
+
+test("a waiting session's row says how long it has waited", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Builder", { state: "waiting", waitingFor: "question", stateSince: new Date(Date.now() - 4 * 60_000).toISOString() });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".list-line.is-waiting"));
+  assert.equal(view.root.querySelector(".list-line.is-waiting")!.textContent, "waiting: question, 4 min ago");
+});
+
+test("Next session goes through the list in its grouped order", { timeout: 20000 }, async (t) => {
+  const list = [session("a", {}), session("b", { state: "waiting" }), session("c", { state: "working" })];
+  assert.deepEqual(listOrder(list, [{ id: "p1" }], "project").map((s) => s.id), ["a", "b", "c"]);
+  assert.deepEqual(listOrder(list, [{ id: "p1" }], "state").map((s) => s.id), ["b", "c", "a"]);
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Idle");
+  const waits = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question" });
+  const storage = memoryStorage();
+  keepGrouping(storage, "state");
+  const app = deskController(createClient(host.connect), storage);
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions?.length === 2);
+  await settled(() => app.switchProject(p.id));
+  await settled(() => app.nextSession(1));
+  assert.deepEqual(app.activeTab(), { kind: "session", sessionId: waits.id });
+});
+
+test("one waiting count: Next waiting counts a closed project's session too, and reaches it once no open one waits", { timeout: 20000 }, async (t) => {
+  assert.equal(waitingCount(undefined), 0);
+  assert.equal(waitingCount([{ state: "waiting" }, { state: "idle" }, { state: "waiting" }]), 2);
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Builder", { state: "working" });
+  host.addSession("closed", "Elsewhere", { state: "waiting", waitingFor: "question" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions?.length === 2);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => /^Next waiting 1/.test(b.textContent!)));
+  await settled(() => app.nextWaiting(1));
+  await until(() => host.calls.some((c) => c.method === "projects.closed") && !!app.state.toast);
+  assert.match(app.state.toast!.text, /Elsewhere/);
+});
+
+test("Fold all folds every group and Unfold all opens them again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("lemons", "/work/lemons");
+  for (const name of ["One", "Two", "Three"]) host.addSession(a.id, name);
+  for (const name of ["Four", "Five"]) host.addSession(b.id, name);
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions?.length === 5 && app.state.projects?.length === 2);
+  await settled(() => app.switchProject(a.id));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".session-row").length === 5);
+  await settled(() => button(view.root, "Fold all").click());
+  assert.equal(view.root.querySelectorAll(".session-row").length, 0);
+  assert.deepEqual([...view.root.querySelectorAll(".session-fold")].map((x) => x.getAttribute("aria-expanded")), ["false", "false"]);
+  await settled(() => button(view.root, "Unfold all").click());
+  assert.equal(view.root.querySelectorAll(".session-row").length, 5);
+});
+
+test("Interrupt is dimmed with a reason while Claude is not working, in the header and the menu", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Builder");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  const interrupt = () => button(view.root, "Interrupt");
+  await until(() => !!view.root.querySelector(".session-head"));
+  assert.equal(interrupt().getAttribute("aria-disabled"), "true");
+  assert.equal(interrupt().title, "Claude is not working");
+  assert.ok(sessionMenu(app, app.state.sessions![0]!).find((m) => m.label === "Interrupt")!.disabled);
+  host.setSession(s.id, { state: "working" });
+  await until(() => interrupt().getAttribute("aria-disabled") === null);
+  assert.ok(!sessionMenu(app, app.state.sessions![0]!).find((m) => m.label === "Interrupt")!.disabled);
+});
+
+test("a session starting again is working in the desk's filter, counts and state groups, as on the phone", () => {
+  const again = session("again", { state: "exited", resuming: true });
+  assert.equal(filterOf(again), "working");
+  assert.deepEqual(stateCounts([again, session("gone", { state: "exited" })]), { all: 2, waiting: 0, working: 1, finished: 1 });
+  assert.deepEqual(stateGroups([again], [{ id: "p1" }]).map((g) => g.state), ["working"]);
+});
+
+test("a conversation whose first page fails offers Try again, and the desk's turns scroll from the keyboard", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.turns.set("c-old", [{ text: "Hello" }]);
+  host.failing.add("sessions.turns");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(ConversationTab, { projectId: p.id, conversationId: "c-old" })));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Try again"));
+  host.failing.delete("sessions.turns");
+  await settled(() => button(view.root, "Try again").click());
+  await until(() => view.root.querySelectorAll(".conversation-turn").length === 1);
+  const turns = view.root.querySelector(".conversation-turns")!;
+  assert.equal(turns.getAttribute("tabindex"), "0");
+  assert.equal(turns.getAttribute("aria-label"), "What was said");
 });

@@ -2,7 +2,7 @@
 // a folder's files with deleted ones, the places it opens from, the phone's
 // file view, and its limits in the settings.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -17,8 +17,6 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Role } from "../../proto/ts/proto.ts";
 import { button, mount, settled, window, isOff } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 async function rig(t: { after(f: () => unknown): void }, role: Role = "owner") {
   const host = new FakeHost();

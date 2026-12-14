@@ -150,7 +150,7 @@ test("removing a worktree says which ignored files go with it, and how much", ()
 });
 
 test("the remove dialog of a worktree names its ignored files", async (t) => {
-  const { mount, settled, until, window } = await import("./dom.ts");
+  const { mount, settled, until } = await import("./dom.ts");
   const { App } = await import("../src/app/ctx.ts");
   const { Trees } = await import("../src/trees/Trees.tsx");
   const { Dialogs } = await import("../src/app/Overlays.tsx");
@@ -165,7 +165,6 @@ test("the remove dialog of a worktree names its ignored files", async (t) => {
   t.after(async () => {
     await view.unmount();
     app.dispose();
-    window.happyDOM.close();
   });
   await until(() => view.root.textContent!.includes("moves"));
   const row = [...view.root.querySelectorAll<HTMLElement>("tbody tr")].find((e) => e.textContent!.includes("moves"))!;
@@ -184,7 +183,7 @@ test("a worktree says how far behind the project's branch it is, and is stale fa
 });
 
 async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, running = false, branches: string[] = []) {
-  const { mount, settled, until, window } = await import("./dom.ts");
+  const { mount, settled, until } = await import("./dom.ts");
   const { App } = await import("../src/app/ctx.ts");
   const { Trees } = await import("../src/trees/Trees.tsx");
   const { Dialogs } = await import("../src/app/Overlays.tsx");
@@ -200,7 +199,6 @@ async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, r
   t.after(async () => {
     await view.unmount();
     app.dispose();
-    window.happyDOM.close();
   });
   await until(() => view.root.textContent!.includes(tree.branch));
   const row = [...view.root.querySelectorAll<HTMLElement>("tbody tr")].find((e) => e.textContent!.includes(tree.branch))!;

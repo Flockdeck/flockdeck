@@ -1,6 +1,6 @@
 // Imported first: it gives the components below a DOM.
 import { button, clipboard, mount, settled, until, window, isOff } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { h } from "preact";
 import { unreachableText } from "../src/devices/model.ts";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
@@ -33,8 +33,6 @@ import { Search } from "../src/phone/files/Search.tsx";
 import { useState } from "preact/hooks";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
-
-after(() => window.happyDOM.close());
 
 /** A phone's controls under a fake terminal, on a host with one working session. */
 async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner", send?: (d: string) => Promise<unknown>, extra: Partial<Session> = {}) {

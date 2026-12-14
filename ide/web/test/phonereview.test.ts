@@ -2,7 +2,7 @@
 // text that survives the browser reloading the page, a phone on its side, and
 // the page added to the home screen.
 import { button, mount, settled, until, window } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { h } from "preact";
@@ -19,8 +19,6 @@ import { draftKey } from "../src/phone/app/draft.ts";
 import { backEntry, followBack } from "../src/phone/app/back.ts";
 import { createNav } from "../src/phone/app/nav.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
-
-after(() => window.happyDOM.close());
 
 const ask = (host: FakeHost, id: string, sessionId: string, openedAt: string) => {
   const r = { id, sessionId, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt, outcome: "open" } as const;

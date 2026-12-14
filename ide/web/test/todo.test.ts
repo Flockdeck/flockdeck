@@ -1,7 +1,7 @@
 // The TODO view: the items by file, opening one, and searching again when
 // files change.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
@@ -11,9 +11,7 @@ import { inScope, todoWords } from "../src/todo/model.ts";
 import { byFile } from "../src/files/byfile.ts";
 import { focusResultsSoon } from "../src/app/dockfocus.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 test("items are grouped by file, files and lines in order, and the words are split at spaces and commas", () => {
   const hit = (path: string, line: number) => ({ path, line, col: 1, text: "" });

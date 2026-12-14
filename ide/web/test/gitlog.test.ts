@@ -1,6 +1,6 @@
 // The log, a commit's files and the ways to open them.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -17,8 +17,6 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Role } from "../../proto/ts/proto.ts";
 import { button, clipboard, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 const commit = (n: number) => ({
   id: String(n).repeat(40).slice(0, 40),

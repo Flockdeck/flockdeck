@@ -1,7 +1,7 @@
 // Components in a browser DOM (happy-dom): what needs effects, events and
 // re-renders to show.
 import "./dom.ts";
-import { after, test, mock } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -38,8 +38,6 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
 import { button, isOff, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 /** Waits, letting renders and effects run, until ok() holds. */
 test("a notice held when it went does not hold the next one", { timeout: 20000 }, async (t) => {

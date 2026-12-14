@@ -1,6 +1,6 @@
 // Replace in files: what is picked, and the tab that previews and replaces.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { ReplacePreview } from "../../proto/ts/proto.ts";
@@ -12,9 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { picksOf } from "../src/search/picks.ts";
 import { ReplaceTab } from "../src/search/Replace.tsx";
-import { button, mount, settled, until, window, isOff } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled, until, isOff } from "./dom.ts";
 
 test("the matches picked are all but those taken out, in files with no unsaved edits", () => {
   const m = { line: 1, col: 1, before: "", text: "a", after: "", with: "b" };

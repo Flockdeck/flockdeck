@@ -1,6 +1,6 @@
 // A floating pane moved and sized from the keyboard, as its head and corner
 // do under the pointer.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -10,9 +10,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Floats, PaneLayer } from "../src/dock/Panes.tsx";
 import { floatSaid, keyedRect } from "../src/dock/floatKeys.ts";
-import { settled, mount, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { settled, mount, until } from "./dom.ts";
 
 const win = { w: 1000, h: 800 };
 const r = { x: 100, y: 100, w: 400, h: 300 };

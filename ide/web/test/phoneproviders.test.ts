@@ -1,8 +1,8 @@
 // The phone brought up to the desk's providers: a session started on one from
 // Start, the provider marked on the rows and the open session, and, for an
 // Owner, the providers themselves in More.
-import { button, isOff, mount, settled, until, window } from "./dom.ts";
-import { after, test } from "node:test";
+import { button, isOff, mount, settled, until } from "./dom.ts";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { Role } from "../../proto/ts/proto.ts";
@@ -19,8 +19,6 @@ import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Team } from "../src/phone/team/Team.tsx";
 import { ProviderBadge } from "../src/providers/ProviderBadge.tsx";
-
-after(() => window.happyDOM.close());
 
 const local = { id: "loc", name: "Local", kind: "custom" as const, baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" };
 const ollama = { id: "oll", name: "Ollama", kind: "ollama" as const, model: "qwen3:30b", port: 11435 };

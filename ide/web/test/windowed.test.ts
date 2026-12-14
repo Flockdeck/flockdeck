@@ -2,7 +2,7 @@
 // 10,000 files and Changes with 10,000 changed files. happy-dom has no layout,
 // so these tests give the scrollers a height and the rows a size.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -18,8 +18,6 @@ import { FakeHost } from "../src/net/fake.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { mount, settled, until, window } from "./dom.ts";
 import { measureAsync } from "./renders.ts";
-
-after(() => window.happyDOM.close());
 
 const rowHeight = 28;
 const viewHeight = 560; // 20 rows

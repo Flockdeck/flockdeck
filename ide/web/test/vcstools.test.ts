@@ -2,7 +2,7 @@
 // and a folder's log, ignore, partial stash and stash to a branch, comparing
 // the working tree with a branch, patches, and bisect.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -19,9 +19,7 @@ import { ignorePath, ignoreLine, withIgnored } from "../src/files/ignore.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { button, isOff, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, isOff, mount, settled, until } from "./dom.ts";
 
 async function setup(t: { after(f: () => unknown): void }, files: Record<string, string> = { "a.txt": "a\n" }) {
   const host = new FakeHost();

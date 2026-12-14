@@ -1,7 +1,7 @@
 // A project folder that holds several git repositories: git works on the one
 // picked, or the one that holds the file open, and each feature names it.
-import "./dom.ts";
-import { after, test } from "node:test";
+import { button, mount, settled, until, window } from "./dom.ts";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
@@ -20,9 +20,8 @@ import type { Repo, StatusResult, WorktreeList } from "../../proto/ts/proto.ts";
 import { createStore } from "../src/app/store.ts";
 import { RepoReads, repoChanges, type RepoReadsState, type RepoReadsWindow } from "../src/repos/reads.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { useState } from "preact/hooks";
+import { useSetChoice, type RepoChoice, type SetChoice } from "../src/repos/RepoChoice.tsx";
 
 const repos: Repo[] = [
   { path: "api", branch: "main" },
@@ -637,4 +636,28 @@ test("a file's tab is marked as in conflict from the status of the repository th
   await until(() => typeof x.app.state.status === "object" && x.app.state.status.checkout.path === "/o/web");
   await settled();
   assert.equal(marked().length, 1);
+});
+
+test("a repository ticked for a worktree set and then chosen as the session's own is unticked for good", async (t) => {
+  let set: SetChoice | undefined;
+  let choose: (repo: string) => void = () => {};
+  const repos = [
+    { path: "api", branch: "main" },
+    { path: "web", branch: "main" },
+    { path: "docs", branch: "main" },
+  ];
+  const Probe = () => {
+    const [repo, setRepo] = useState("api");
+    choose = setRepo;
+    const choice: RepoChoice = { repos, repo, pick: setRepo };
+    set = useSetChoice(choice);
+    return null;
+  };
+  const view = await mount(h(Probe, {}));
+  t.after(() => view.unmount());
+  await settled(() => set!.tick("web", true));
+  assert.deepEqual(set!.also, ["web"]);
+  await settled(() => choose("web"));
+  await settled(() => choose("api"));
+  assert.deepEqual(set!.also, [], "web stays unticked once it was the chosen one");
 });

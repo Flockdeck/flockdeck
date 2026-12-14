@@ -1,15 +1,12 @@
 // Completion from a language server, in a browser DOM for the editor view.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { CompletionContext, type Completion } from "@codemirror/autocomplete";
 import { completionSource, type Intelligence } from "../src/editor/lsp/extension.ts";
 import type { LSPCompletion, LSPCompletionDoc, LSPPosition } from "../../proto/ts/proto.ts";
-import { window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 test("completion offers the server's labels and writes each one's text", async () => {
   const asked: LSPPosition[] = [];

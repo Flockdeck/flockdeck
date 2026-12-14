@@ -1,5 +1,5 @@
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
@@ -12,9 +12,7 @@ import { Dialogs } from "../src/app/Overlays.tsx";
 import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { button, mount, settled, until, window, isOff } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled, until, isOff } from "./dom.ts";
 
 const text = "a\r\n<<<<<<< HEAD\r\nmine\r\n||||||| base\r\nold\r\n=======\r\nyours\r\n>>>>>>> other\r\nb\r\n<<<<<<< HEAD\r\n=======\r\ny2\r\n>>>>>>> other\r\n";
 

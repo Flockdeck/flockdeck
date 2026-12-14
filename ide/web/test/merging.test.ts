@@ -68,14 +68,11 @@ test("a merge preview lists where it would conflict, with what each branch has t
   assert.equal(regionsTitle(state({ regions })), "Where it conflicts: 3 regions in 2 files");
   assert.equal(regionsTitle(state({ regions: regions.slice(0, 1) })), "Where it conflicts: 1 region");
 
-  const { mount, window } = await import("./dom.ts");
+  const { mount } = await import("./dom.ts");
   const { h } = await import("preact");
   const { ConflictRegions } = await import("../src/review/merge/Regions.tsx");
   const view = await mount(h(ConflictRegions, { merge: state({ regions }) }));
-  t.after(async () => {
-    await view.unmount();
-    window.happyDOM.close();
-  });
+  t.after(() => view.unmount());
   const shown = [...view.root.querySelectorAll(".conflict-region")].map((e) => e.textContent);
   assert.deepEqual(shown, [
     "ten.txt, line 3main hasthree on main\nside hasthree on the side\n",
@@ -88,21 +85,18 @@ test("a merge preview lists where it would conflict, with what each branch has t
 });
 
 test("a conflict region's text shows its control and bidi characters spelled out", async (t) => {
-  const { mount, window } = await import("./dom.ts");
+  const { mount } = await import("./dom.ts");
   const { h } = await import("preact");
   const { ConflictRegions } = await import("../src/review/merge/Regions.tsx");
   const regions = [{ path: "a.ts", line: 1, ours: "ok \u202Ereversed\n", theirs: "bell\u0007\n" }];
   const view = await mount(h(ConflictRegions, { merge: state({ regions }) }));
-  t.after(async () => {
-    await view.unmount();
-    window.happyDOM.close();
-  });
+  t.after(() => view.unmount());
   const pres = [...view.root.querySelectorAll(".conflict-region pre")].map((p) => p.textContent);
   assert.deepEqual(pres, ["ok \\u{202e}reversed\n", "bell\\u{7}\n"]);
 });
 
 test("with no conflict left, the merge under way has Commit merge, which commits it with git's message", async (t) => {
-  const { mount, settled, until, window, button } = await import("./dom.ts");
+  const { mount, settled, until, button } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
   const { OperationCard } = await import("../src/changes/OperationCard.tsx");
@@ -122,10 +116,7 @@ test("with no conflict left, the merge under way has Commit merge, which commits
   t.after(() => stuck.unmount());
   assert.ok(![...stuck.root.querySelectorAll("button")].some((b) => b.textContent === "Commit merge"), "not while a file conflicts");
   const ready = await card([]);
-  t.after(async () => {
-    await ready.unmount();
-    window.happyDOM.close();
-  });
+  t.after(() => ready.unmount());
   await settled(() => button(ready.root, "Commit merge").click());
   await until(() => host.calls.some((c) => c.method === "vcs.commit"));
   const sent = host.calls.find((c) => c.method === "vcs.commit")!.params as { paths: string[]; message: string };

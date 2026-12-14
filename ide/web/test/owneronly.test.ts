@@ -1,8 +1,8 @@
 // What a Watch device sees of what only an Owner can do: one phrase
 // everywhere, actions left out, and controls that show state disabled with
 // the phrase as their reason.
-import { mount, until, window } from "./dom.ts";
-import { after, test } from "node:test";
+import { mount, until } from "./dom.ts";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,8 +17,6 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
 import { ProjectsTab } from "../src/projects/ProjectsTab.tsx";
-
-after(() => window.happyDOM.close());
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sources(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));

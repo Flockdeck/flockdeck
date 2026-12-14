@@ -5,7 +5,7 @@
 // hour must leave it holding no more than before: listeners, subscriptions,
 // intervals, terminals and what the stores keep.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -20,8 +20,6 @@ import { keptHidden } from "../src/term/terminals.ts";
 import type { Session } from "../../proto/ts/proto.ts";
 import { mount, settled, until, window } from "./dom.ts";
 import { holdings } from "./holdings.ts";
-
-after(() => window.happyDOM.close());
 
 // LONG_DAY=1 runs 24 hours; otherwise 8, which find the same growth.
 const hours = process.env.LONG_DAY === "1" ? 24 : 8;
@@ -91,6 +89,9 @@ test(`a window over ${hours} hours of 30 sessions holds no more than after its f
   assert.equal(first.terminals, keptHidden);
   for (let n = warm; n < hours; n++) await hour(n);
   const last = measure();
+  // Each terminal holds listeners of its own: with fewer held at the end, the
+  // ones a view leaked would be hidden. After 6 or 7 hours there are fewer.
+  assert.equal(last.terminals, keptHidden, "the last count holds as many terminals as the first");
   t.diagnostic(`after ${warm} hours: ${JSON.stringify(first)}`);
   t.diagnostic(`after ${hours}: ${JSON.stringify(last)}`);
   for (const [kind, n] of Object.entries(last)) {

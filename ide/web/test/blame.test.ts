@@ -1,7 +1,7 @@
 // The annotate gutter: which commit each line is from, kept right while the
 // file is edited.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorState, Text } from "@codemirror/state";
@@ -14,10 +14,8 @@ import { FileTab } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { BlameResult, CommitInfo } from "../../proto/ts/proto.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 import { ruleOf } from "./webfiles.ts";
-
-after(() => window.happyDOM.close());
 
 const info = (id: string, subject: string): CommitInfo => ({ id: id.repeat(40), parents: [], author: "Ada", email: "a@x", date: "2026-03-02T10:00:00Z", subject });
 // Lines 1-2 from commit a, line 3 from b, line 4 not committed.

@@ -1,6 +1,6 @@
 // Staging, unstaging and reverting one hunk of a diff, or lines picked in it.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -11,9 +11,7 @@ import { changedKeys, hunkActions, pickRange, pickedByHunk, sideBySide, sidesOf 
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Change } from "../../proto/ts/proto.ts";
-import { button, mount, settled, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled } from "./dom.ts";
 
 const change = (index: string, worktree: string, more: Partial<Change> = {}): Change => ({ path: "a.txt", index, worktree, conflict: false, ...more });
 

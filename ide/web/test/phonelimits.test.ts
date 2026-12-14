@@ -3,7 +3,7 @@
 // continue it locally or wait, the way back once the limit resets, and the
 // warning before starting on Anthropic.
 import { button, mount, settled, until, window } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { Provider, Session } from "../../proto/ts/proto.ts";
@@ -16,8 +16,6 @@ import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
-
-after(() => window.happyDOM.close());
 
 const local: Provider = { id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 };
 // Later today, so the line says the time alone.

@@ -1,6 +1,6 @@
 // Imported first: it gives the components below a DOM.
 import { mount, settled, until, window } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
@@ -14,8 +14,6 @@ import type { Helper, Session, TeamState } from "../../proto/ts/proto.ts";
 import type { Transport } from "../src/net/transport.ts";
 import { finishedBranches, nextFinished, nodeLine, tree, worktreeName, type Node } from "../src/team/model.ts";
 import { followTeam } from "../src/team/state.ts";
-
-after(() => window.happyDOM.close());
 
 const session = (id: string, patch: Partial<Session> = {}) => ({ id, projectId: "p", name: id, state: "idle", ...patch }) as Session;
 const helper = (sessionId: string, parentId: string, patch: Partial<Helper> = {}): Helper => ({ sessionId, parentId, name: sessionId, state: "working", finished: false, readByParent: false, ...patch });

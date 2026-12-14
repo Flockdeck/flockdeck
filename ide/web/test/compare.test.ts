@@ -1,6 +1,6 @@
 // A file at a branch or commit beside the working copy.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -16,9 +16,7 @@ import { locationTab, type Tab } from "../src/app/layout.ts";
 import { ExternalTab } from "../src/editor/ExternalTab.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled, until } from "./dom.ts";
 
 const text = (t: string): Side => ({ kind: "text", text: t });
 const missing: Side = { kind: "missing" };

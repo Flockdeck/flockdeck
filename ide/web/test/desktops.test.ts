@@ -1,7 +1,7 @@
 // Settings > Remote and account, drawn against the fake host: the desktops on
 // the account and the join code.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -12,8 +12,6 @@ import { FakeHost } from "../src/net/fake.ts";
 import { Remote } from "../src/settings/Remote.tsx";
 import { qrPath } from "../src/devices/QRCode.tsx";
 import { button, mount, settled, window, isOff } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 async function open(t: { after(f: () => void): void }, host = new FakeHost()) {
   const app = deskController(createClient(host.connect), memoryStorage());

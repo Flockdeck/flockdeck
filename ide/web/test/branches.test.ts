@@ -1,7 +1,7 @@
 // The Branches popup, cherry-pick, revert and reset from the git log, the
 // stash, and the card for an operation under way.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h, render } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -17,9 +17,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { rebaseRange } from "../src/gitlog/rebaseplan.ts";
 import type { Role } from "../../proto/ts/proto.ts";
-import { button, mount, settled, until, window, isOff } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled, until, isOff } from "./dom.ts";
 
 const id = "a".repeat(40);
 

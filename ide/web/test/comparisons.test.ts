@@ -1,7 +1,7 @@
 // Comparing two files, a file with the clipboard, and two folders, and the
 // history of a file's lines.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorState } from "@codemirror/state";
@@ -22,9 +22,7 @@ import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { MaxFileSize } from "../../proto/ts/proto.ts";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 const text = (t: string): Side => ({ kind: "text", text: t });
 

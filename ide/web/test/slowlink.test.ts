@@ -2,7 +2,7 @@
 // host through the relay: each round trip there costs tens to hundreds of ms,
 // so what the first screen waits on is counted in round trips.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
 import { deskController } from "./deskapp.ts";
@@ -14,11 +14,9 @@ import { App } from "../src/app/ctx.ts";
 import { ReviewTool } from "../src/review/Review.tsx";
 import { Review as PhoneReview } from "../src/phone/review/Review.tsx";
 import { MergeCard } from "../src/review/merge/MergeCard.tsx";
-import { mount, until, window } from "./dom.ts";
+import { mount, until } from "./dom.ts";
 import { slowLink } from "./latency.ts";
 import { fileKey } from "../src/files/buffers.ts";
-
-after(() => window.happyDOM.close());
 
 const oneWay = 75;
 

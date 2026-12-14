@@ -1,6 +1,6 @@
 // What a screen reader meets on the phone: where the focus goes between
 // screens, and the live regions that read out what arrives.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
@@ -10,8 +10,6 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 async function phone(t: { after(f: () => unknown): void }) {
   window.happyDOM.setURL("http://localhost/phone");
