@@ -88,19 +88,21 @@ type Session struct {
 	Effort         string `json:"effort,omitempty"` // --effort it was started with
 	// ForkOf is the conversation a fork was copied from, for as long as
 	// the copy may not be stored yet.
-	ForkOf       string       `json:"forkOf,omitempty"`
-	ParentID     string       `json:"parentId,omitempty"`
-	State        SessionState `json:"state"`
-	WaitingFor   WaitKind     `json:"waitingFor,omitempty"`
-	ExitCode     *int         `json:"exitCode,omitempty"`
-	StateSince   string       `json:"stateSince"`
-	Tool         string       `json:"tool,omitempty"`
-	Background   int          `json:"background"`
-	StartedBy    string       `json:"startedBy"`
-	LaunchID     string       `json:"launchId"`
-	PID          int          `json:"pid,omitempty"`
-	TermID       string       `json:"termId,omitempty"` // terminal the CLI runs in
-	FilesTouched []string     `json:"filesTouched"`     // from hook events
+	ForkOf     string       `json:"forkOf,omitempty"`
+	ParentID   string       `json:"parentId,omitempty"`
+	State      SessionState `json:"state"`
+	WaitingFor WaitKind     `json:"waitingFor,omitempty"`
+	ExitCode   *int         `json:"exitCode,omitempty"`
+	StateSince string       `json:"stateSince"`
+	Tool       string       `json:"tool,omitempty"`
+	Background int          `json:"background"`
+	StartedBy  string       `json:"startedBy"`
+	LaunchID   string       `json:"launchId"`
+	PID        int          `json:"pid,omitempty"`
+	TermID     string       `json:"termId,omitempty"` // terminal the CLI runs in
+	// FilesTouched is from hook events. It only grows, so session.changed
+	// leaves it out while it is as it was in the last one.
+	FilesTouched []string `json:"filesTouched,omitempty"`
 	// Mode is the permission mode the session is in now, as its last hook
 	// said; PermissionMode is the one it was started with.
 	Mode string `json:"mode,omitempty"`

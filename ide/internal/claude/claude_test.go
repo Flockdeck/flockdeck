@@ -792,6 +792,35 @@ func TestAStopWritesTheChangesStillWaiting(t *testing.T) {
 	}
 }
 
+// The files a session touched only grow, so session.changed carries them
+// only when there are more.
+func TestTheFilesTouchedGoOutOnlyWhenTheyGrow(t *testing.T) {
+	f := newFixture(t)
+	var sent []proto.Session
+	f.o.Broadcast = func(e string, data any) {
+		if s, ok := data.(proto.Session); ok && e == "session.changed" {
+			sent = append(sent, s)
+		}
+	}
+	team := &fakeTeam{}
+	f.o.Team = team
+	s := f.start(t, proto.SessionStartParams{})
+	edit := Event{Name: "PostToolUse", ToolName: "Edit", ToolInput: input{FilePath: filepath.Join(f.root, "a.go")}}
+	f.Apply(s.ID, s.LaunchID, Event{Name: "PreToolUse", ToolName: "Edit"})
+	f.Apply(s.ID, s.LaunchID, edit)
+	f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
+	if len(sent) < 3 {
+		t.Fatalf("sent %d changes", len(sent))
+	}
+	last := sent[len(sent)-3:]
+	if last[0].FilesTouched != nil || !slices.Equal(last[1].FilesTouched, []string{"a.go"}) || last[2].FilesTouched != nil {
+		t.Errorf("files sent: %q, %q, %q", last[0].FilesTouched, last[1].FilesTouched, last[2].FilesTouched)
+	}
+	if got := f.get(t, s.ID).FilesTouched; !slices.Equal(got, []string{"a.go"}) {
+		t.Errorf("the session lists %q", got)
+	}
+}
+
 // The New session form shows the preview as the command that will run.
 func TestThePreviewTakesTheRolesModel(t *testing.T) {
 	f := newFixture(t)

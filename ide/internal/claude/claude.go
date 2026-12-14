@@ -142,6 +142,8 @@ type Team interface {
 type session struct {
 	proto.Session
 	term Terminal
+	// filesSent is how many of FilesTouched the last session.changed carried.
+	filesSent int
 	// agents are the subagents running, by id; shells is the background count
 	// of the last Stop, which covers what the events do not.
 	agents  map[string]bool
@@ -374,8 +376,15 @@ var validID = id.Valid
 
 // view is a copy of a session safe to hand out. The caller holds m.mu.
 func (s *session) view() proto.Session {
+	x := s.brief()
+	x.FilesTouched = slices.Clone(s.FilesTouched)
+	return x
+}
+
+// brief is view without the files touched, for those that do not read them.
+func (s *session) brief() proto.Session {
 	x := s.Session
-	x.FilesTouched = slices.Clone(x.FilesTouched)
+	x.FilesTouched = nil
 	x.Resuming = s.resume && !s.projectGone
 	return x
 }
@@ -388,7 +397,13 @@ func (m *Manager) changed(s *session) {
 		s.Queued = ""
 		m.save()
 	}
-	m.o.Broadcast("session.changed", s.view())
+	// The files touched only grow: the devices keep the list they have
+	// until it is longer.
+	x := s.brief()
+	if len(s.FilesTouched) != s.filesSent {
+		x.FilesTouched, s.filesSent = slices.Clone(s.FilesTouched), len(s.FilesTouched)
+	}
+	m.o.Broadcast("session.changed", x)
 	m.typeQueued(s)
 }
 
@@ -413,7 +428,7 @@ func (m *Manager) find(id string) (*session, error) {
 // tell passes a session's state to the team. The caller holds m.mu.
 func (m *Manager) tell(s *session) {
 	if m.o.Team != nil {
-		m.o.Team.Event(s.view(), s.final)
+		m.o.Team.Event(s.brief(), s.final)
 	}
 }
 

@@ -1800,7 +1800,7 @@ export interface Session {
   launchId: string;
   pid?: number;
   termId?: string;
-  filesTouched: string[];
+  filesTouched?: string[];
   mode?: string;
   pinned?: boolean;
   queued?: string;

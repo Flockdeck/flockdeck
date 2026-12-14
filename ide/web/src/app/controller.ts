@@ -625,8 +625,10 @@ export class Controller {
     if (this.state.toast?.sessionId === id) this.#noticeStillWaiting();
   }
 
-  #session(s: Session): void {
-    const old = this.state.sessions?.find((x) => x.id === s.id);
+  #session(changed: Session): void {
+    const old = this.state.sessions?.find((x) => x.id === changed.id);
+    // The host leaves the files touched out while they are as they were.
+    const s = changed.filesTouched || !old ? changed : { ...changed, filesTouched: old.filesTouched };
     this.store.set((state) => ({
       sessions: old ? state.sessions!.map((x) => (x.id === s.id ? s : x)) : [...(state.sessions ?? []), s],
     }));
