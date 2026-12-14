@@ -13,7 +13,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // The server gets Flockdeck's settings in place of any the host's
@@ -384,5 +386,55 @@ func TestChangedSettingsNeedTheServerFree(t *testing.T) {
 	}
 	if n := r.starts(); n != 2 {
 		t.Errorf("the server was started %d times, want 2", n)
+	}
+}
+
+// A download holds the server only while it starts: a start meanwhile is
+// refused at once as downloading, and Close does not wait for the download.
+func TestADownloadDoesNotHoldStartsOrClose(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil })
+	going, finish := make(chan struct{}), make(chan struct{})
+	pulled := make(chan error, 1)
+	go func() {
+		var once sync.Once
+		pulled <- r.rt.Pull(context.Background(), r.spec, func(PullProgress) {
+			once.Do(func() { close(going); <-finish })
+		})
+	}()
+	<-going
+	started := time.Now()
+	if _, err := r.prepare(); !errors.Is(err, ErrDownloading) {
+		t.Errorf("Prepare during the download = %v, want ErrDownloading", err)
+	}
+	r.rt.Close()
+	if waited := time.Since(started); waited > 5*time.Second {
+		t.Errorf("Prepare and Close waited %s for the download", waited)
+	}
+	if r.answering() {
+		t.Error("Close left the server running")
+	}
+	close(finish)
+	select {
+	case <-pulled:
+	case <-time.After(10 * time.Second):
+		t.Error("the download did not end after Close")
+	}
+}
+
+// A start waiting for the server gives up when its context ends.
+func TestAStartWaitingForTheServerGivesUp(t *testing.T) {
+	r := newRig(t, nil)
+	s, err := r.rt.server(r.spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.lock(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer s.unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := r.rt.Prepare(ctx, r.spec); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Prepare = %v, want it to give up", err)
 	}
 }

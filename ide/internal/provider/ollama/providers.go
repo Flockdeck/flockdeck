@@ -112,6 +112,8 @@ func refusal(p provider.Provider, err error) error {
 	switch {
 	case errors.Is(err, ErrNotInstalled):
 		return hostapi.Errorf(proto.CodeUnavailable, "Ollama is not installed on this computer. Install it, then start the session again.")
+	case errors.Is(err, ErrDownloading):
+		return hostapi.Errorf(proto.CodeUnavailable, "%s is being downloaded. Start the session again once the download is done.", p.Model)
 	case errors.Is(err, ErrModelMissing):
 		return hostapi.Errorf(proto.CodeUnavailable, "%s is not downloaded. Download it on the Providers page in Settings.", p.Model)
 	}

@@ -75,6 +75,11 @@ const (
 type Runtime struct {
 	opts Options
 
+	// ctx ends when Close is called, and with it every start, load and
+	// download under way.
+	ctx    context.Context
+	cancel context.CancelFunc
+
 	mu      sync.Mutex
 	servers map[string]*server
 	closed  bool
@@ -106,7 +111,15 @@ func New(opts Options) *Runtime {
 	if opts.Client == nil {
 		opts.Client = &http.Client{}
 	}
-	return &Runtime{opts: opts, servers: map[string]*server{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Runtime{opts: opts, ctx: ctx, cancel: cancel, servers: map[string]*server{}}
+}
+
+// bound is ctx, ended also by Close.
+func (r *Runtime) bound(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(r.ctx, cancel)
+	return ctx, func() { stop(); cancel() }
 }
 
 // server is one provider's Ollama server.
@@ -114,9 +127,10 @@ type server struct {
 	rt *Runtime
 	id string
 
-	// prep is held while the server is started, loaded, pulled into or
-	// stopped, so those never overlap. Release does not take it.
-	prep sync.Mutex
+	// prep is held while the server is started, loaded or stopped, so
+	// those never overlap; lock takes it. A download holds it only to start
+	// the server. Release does not take it.
+	prep chan struct{}
 
 	mu     sync.Mutex
 	spec   Spec
@@ -128,18 +142,43 @@ type server struct {
 	// whenever a pending stop is cancelled.
 	idleGen int
 	status  Status
+	// pulling says a download is under way: nothing may stop or restart
+	// the server meanwhile.
+	pulling bool
 }
+
+// lock takes prep, or gives up when ctx ends first.
+func (s *server) lock(ctx context.Context) error {
+	select {
+	case s.prep <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *server) unlock() { <-s.prep }
 
 // Prepare readies the provider's server for one more session and returns
 // the base URL `claude` should use. Each successful Prepare must be matched
 // by a Release.
 func (r *Runtime) Prepare(ctx context.Context, spec Spec) (string, error) {
+	ctx, cancel := r.bound(ctx)
+	defer cancel()
 	s, err := r.server(spec)
 	if err != nil {
 		return "", err
 	}
-	s.prep.Lock()
-	defer s.prep.Unlock()
+	if err := s.lock(ctx); err != nil {
+		return "", err
+	}
+	defer s.unlock()
+	s.mu.Lock()
+	pulling := s.pulling
+	s.mu.Unlock()
+	if pulling {
+		return "", fmt.Errorf("%w: %s", ErrDownloading, spec.Model)
+	}
 	s.cancelIdle()
 	if err := s.bringUp(ctx, spec.withDefaults()); err != nil {
 		s.fail(err)
@@ -176,23 +215,43 @@ func (r *Runtime) Release(spec Spec) {
 // running, and passes the download's progress to progress as it comes. The
 // status is Downloading meanwhile, with the progress in whole percent steps.
 func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgress)) error {
+	ctx, cancel := r.bound(ctx)
+	defer cancel()
 	s, err := r.server(spec)
 	if err != nil {
 		return err
 	}
-	s.prep.Lock()
-	defer s.prep.Unlock()
+	if err := s.lock(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	pulling := s.pulling
+	s.mu.Unlock()
+	if pulling {
+		s.unlock()
+		return fmt.Errorf("%w: %s", ErrDownloading, spec.Model)
+	}
 	s.cancelIdle()
-	defer s.idleIfUnused()
 	spec = spec.withDefaults()
 	if err := s.start(ctx, spec); err != nil {
 		s.fail(err)
+		s.unlock()
 		return err
 	}
 	s.mu.Lock()
 	before := s.status
+	s.pulling = true
 	s.setLocked(Status{State: Downloading})
 	s.mu.Unlock()
+	// Starts wait for nothing while the model downloads: they are refused
+	// at once, and nothing stops the server until the download ends.
+	s.unlock()
+	defer func() {
+		s.mu.Lock()
+		s.pulling = false
+		s.mu.Unlock()
+		s.idleIfUnused()
+	}()
 	err = s.api().pull(ctx, spec.Model, func(p PullProgress) {
 		s.mu.Lock()
 		// A status per percent, not per line Ollama sends.
@@ -247,11 +306,14 @@ func (r *Runtime) Close() {
 		servers = append(servers, s)
 	}
 	r.mu.Unlock()
+	// Whatever is starting, loading or downloading gives up first, so
+	// nothing here waits for it.
+	r.cancel()
 	for _, s := range servers {
-		s.prep.Lock()
+		_ = s.lock(context.Background())
 		s.cancelIdle()
 		s.stop()
-		s.prep.Unlock()
+		s.unlock()
 	}
 }
 
@@ -280,7 +342,7 @@ func (r *Runtime) server(spec Spec) (*server, error) {
 	}
 	s := r.servers[spec.ID]
 	if s == nil {
-		s = &server{rt: r, id: spec.ID, spec: spec.withDefaults(), status: Status{State: Stopped}}
+		s = &server{rt: r, id: spec.ID, spec: spec.withDefaults(), status: Status{State: Stopped}, prep: make(chan struct{}, 1)}
 		r.servers[spec.ID] = s
 	}
 	return s, nil
@@ -527,10 +589,10 @@ func (s *server) scheduleIdleLocked() {
 // idleStop stops the server if nothing has used it since the stop was
 // scheduled.
 func (s *server) idleStop(gen int) {
-	s.prep.Lock()
-	defer s.prep.Unlock()
+	_ = s.lock(context.Background())
+	defer s.unlock()
 	s.mu.Lock()
-	current := gen == s.idleGen && s.refs == 0
+	current := gen == s.idleGen && s.refs == 0 && !s.pulling
 	if current {
 		s.idle = nil
 	}

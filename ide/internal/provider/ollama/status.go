@@ -66,4 +66,7 @@ var (
 	ErrModelMissing = errors.New("the model is not downloaded")
 	ErrNoGPUFit     = errors.New("This model doesn't fit in GPU memory at this context length")
 	ErrLowMemory    = errors.New("not enough free memory to load a model")
+	// ErrDownloading means the model is being downloaded, and a session can
+	// start once that ends.
+	ErrDownloading = errors.New("the model is being downloaded")
 )
