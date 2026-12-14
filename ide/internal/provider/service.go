@@ -142,7 +142,8 @@ func (s *Service) index(id string) int {
 }
 
 // Set adds the provider in params, when it has no id, or changes the one with
-// its id. An empty token keeps the one kept unless ClearToken.
+// its id. An empty token keeps the one kept, unless ClearToken or the change
+// sends requests to another server: the token was given for the old one.
 func (s *Service) Set(params proto.ProviderSetParams) (Provider, error) {
 	v := params.Provider
 	if IsDefaultID(v.ID) && v.ID != "" {
@@ -174,7 +175,7 @@ func (s *Service) Set(params proto.ProviderSetParams) (Provider, error) {
 	case i < 0:
 		return Provider{}, api.Errorf(proto.CodeNotFound, "that provider is gone")
 	default:
-		if p.Token == "" && !params.ClearToken {
+		if p.Token == "" && !params.ClearToken && sameServer(list[i], p) {
 			p.Token = list[i].Token
 		}
 		list[i] = p

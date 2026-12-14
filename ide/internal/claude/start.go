@@ -71,8 +71,10 @@ func (m *Manager) writeMCP(id string) error {
 
 // writeSettings writes the file passed with --settings. Its hooks hold no
 // secret: a command line can be read by other users, so the token is in the
-// environment.
-func (m *Manager) writeSettings(id string, cards, spawns bool) error {
+// environment. env is the provider's, set there too so that the user's own
+// settings cannot replace it; the file is the user's only, as the providers
+// file is.
+func (m *Manager) writeSettings(id string, cards, spawns bool, env map[string]string) error {
 	type hook struct {
 		Type    string   `json:"type"`
 		Command string   `json:"command"`
@@ -102,6 +104,9 @@ func (m *Manager) writeSettings(id string, cards, spawns bool) error {
 		permissions["allow"] = []string{"mcp__flockdeck__spawn", "mcp__flockdeck__wait", "mcp__flockdeck__result"}
 	}
 	settings := map[string]any{"hooks": hooks, "permissions": permissions}
+	if env != nil {
+		settings["env"] = env
+	}
 	if m.o.Status != nil && m.o.Status.Enabled() {
 		settings["statusLine"] = m.statusLineSetting(id)
 	}
@@ -276,7 +281,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	cards := m.offersCards()
 	role, _ := m.role(s.RoleID)
 	l.role = s.RoleID
-	if err := m.writeSettings(s.ID, cards, role.MaySpawn); err != nil {
+	if err := m.writeSettings(s.ID, cards, role.MaySpawn, l.on.settingsEnv(l.model)); err != nil {
 		return err
 	}
 	if role.MaySpawn {

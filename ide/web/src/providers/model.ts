@@ -53,7 +53,7 @@ export function parseEnv(text: string): { env: EnvPair[] } | { error: string } {
     const value = at < 0 ? "" : line.slice(at + 1).trim();
     if (!/^(ANTHROPIC|CLAUDE_CODE)_[A-Z0-9_]+$/.test(name) && !extraNames.includes(name))
       return { error: `${name} cannot be set. A variable starts with ANTHROPIC_ or CLAUDE_CODE_, or is one of ${extraNames.join(", ")}.` };
-    if (/_(TOKEN|KEY|SECRET)$/.test(name)) return { error: `Put the token in the Token field, not in ${name}.` };
+    if (/_(TOKEN|KEY|SECRET)$/.test(name) || name === "ANTHROPIC_CUSTOM_HEADERS") return { error: `Put the token in the Token field, not in ${name}.` };
     if (!value) return { error: `${name} needs a value.` };
     if (env.some((e) => e.name === name)) return { error: `${name} is set twice.` };
     env.push({ name, value });
@@ -90,4 +90,23 @@ export const needsDownload = (st: ProviderStatus | undefined) => st?.state === "
 export function providerLine(p: Provider): string {
   const where = p.kind === "ollama" ? `Ollama on port ${p.port}` : p.baseUrl;
   return [kindNames[p.kind], where, p.model].filter(Boolean).join(", ");
+}
+
+/** The scheme, host and port of an address, or the text when it is not one. */
+function origin(address: string | undefined): string {
+  try {
+    return new URL(address ?? "").origin;
+  } catch {
+    return address ?? "";
+  }
+}
+
+/**
+ * Whether b sends its requests where a does, as the host judges whether a
+ * kept token stays: the same kind, and the same scheme, host and port for
+ * its address and for where it lists its models.
+ */
+export function sameServer(a: Provider, b: Provider): boolean {
+  const models = (p: Provider) => origin(p.modelsUrl || p.baseUrl);
+  return a.kind === b.kind && origin(a.baseUrl) === origin(b.baseUrl) && models(a) === models(b);
 }

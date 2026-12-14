@@ -39,7 +39,7 @@ test("a provider's variables are Claude's own or the few allowed, once each, wit
       { name: "CLAUDE_CODE_MAX_OUTPUT_TOKENS", value: "8000" },
     ],
   });
-  for (const bad of ["PATH=/tmp", "ANTHROPIC_API_KEY=k", "DISABLE_TELEMETRY", "API_TIMEOUT_MS=1\nAPI_TIMEOUT_MS=2"]) assert.ok("error" in parseEnv(bad), bad);
+  for (const bad of ["PATH=/tmp", "ANTHROPIC_API_KEY=k", "ANTHROPIC_CUSTOM_HEADERS=x-api-key: k", "DISABLE_TELEMETRY", "API_TIMEOUT_MS=1\nAPI_TIMEOUT_MS=2"]) assert.ok("error" in parseEnv(bad), bad);
 });
 
 test("a session runs on the provider chosen for it, else its role's, else its project's, else Anthropic", () => {
@@ -79,6 +79,28 @@ test("a service is added from its preset, its token is kept on the host, and a t
   host.unreachable.delete(saved.id);
   await settled(() => button(view.root, "Test").click());
   await until(() => view.root.textContent!.includes("Reachable"));
+});
+
+test("an edit that sends a provider to another server says the kept token goes, and the host drops it", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.providers = [{ id: "svc", name: "Service", kind: "custom", baseUrl: "https://example.test", model: "qwen", hasToken: true }];
+  host.providerTokens.set("svc", "sk-kept");
+  await app.readProviders();
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("tbody tr"));
+  await settled(() => button(view.root, "Edit").click());
+  await until(() => document.body.textContent!.includes("A token is kept"));
+  const dialog = document.body;
+  await type(field(dialog, "Address"), "https://example.test/api");
+  assert.ok(dialog.textContent!.includes("A token is kept"), "a path on the same server keeps it");
+  await type(field(dialog, "Address"), "https://elsewhere.test");
+  assert.ok(dialog.textContent!.includes("so the kept token is removed"));
+  assert.ok(!dialog.textContent!.includes("Remove the kept token"));
+  await settled(() => button(dialog, "Save").click());
+  await until(() => host.providers[0]!.baseUrl === "https://elsewhere.test");
+  assert.equal(host.providerTokens.has("svc"), false);
 });
 
 test("a new session on another provider takes a model by name, and one whose server is down is refused with the reason", async (t) => {

@@ -2,7 +2,9 @@ package claude
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -17,7 +19,7 @@ import (
 // the one before; a session on another provider loses Anthropic's sign-in
 // wherever it was set, on Windows whatever its case.
 func TestLaunchEnvLayersAndSignsOutOfAnthropic(t *testing.T) {
-	host := []string{"ANTHROPIC_API_KEY=host", "CLAUDE_CODE_OAUTH_TOKEN=o", "ANTHROPIC_BASE_URL=host", "PATH=x", "LAYER=host"}
+	host := []string{"ANTHROPIC_API_KEY=host", "CLAUDE_CODE_OAUTH_TOKEN=o", "ANTHROPIC_BASE_URL=host", "PATH=x", "LAYER=host", "ANTHROPIC_CUSTOM_HEADERS=x-api-key: host"}
 	keys := []string{"ANTHROPIC_BASE_URL=keys", "ANTHROPIC_API_KEY=keys", "CLAUDE_CODE_USE_BEDROCK=1", "LAYER=keys"}
 	prov := []string{"ANTHROPIC_BASE_URL=prov", "LAYER=prov"}
 	find := func(env []string, name string) []string {
@@ -134,6 +136,20 @@ func TestASessionRunsOnItsProvider(t *testing.T) {
 		envOf(spec.Env, "ANTHROPIC_AUTH_TOKEN") != local.Token || envOf(spec.Env, "ANTHROPIC_API_KEY") != "" {
 		t.Errorf("env %v", spec.Env)
 	}
+	// The settings file sets the same, over the user's settings, and empties
+	// the ways of signing in to Anthropic.
+	var settings struct{ Env map[string]string }
+	if b, err := os.ReadFile(f.settingsPath(s.ID)); err != nil || json.Unmarshal(b, &settings) != nil {
+		t.Fatal(err)
+	}
+	if e := settings.Env; e["ANTHROPIC_BASE_URL"] != local.BaseURL || e["ANTHROPIC_AUTH_TOKEN"] != local.Token || e["ANTHROPIC_MODEL"] != "qwen" {
+		t.Errorf("settings env %v", e)
+	}
+	for _, name := range provider.AccountVars() {
+		if v, ok := settings.Env[name]; !ok || v != "" {
+			t.Errorf("settings env %s = %q, set: %v", name, v, ok)
+		}
+	}
 	if _, err := f.Restart(context.Background(), s.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -155,6 +171,10 @@ func TestASessionRunsOnItsProvider(t *testing.T) {
 	spec = f.terms.started[2].spec
 	if s.Provider != provider.DefaultID || s.Model != "haiku" || envOf(spec.Env, "ANTHROPIC_API_KEY") != "from-the-host" {
 		t.Errorf("on Anthropic: %+v", s)
+	}
+	settings.Env = nil
+	if b, err := os.ReadFile(f.settingsPath(s.ID)); err != nil || json.Unmarshal(b, &settings) != nil || settings.Env != nil {
+		t.Errorf("on Anthropic the settings set env %v (%v)", settings.Env, err)
 	}
 }
 

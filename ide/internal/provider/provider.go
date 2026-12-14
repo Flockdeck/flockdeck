@@ -106,9 +106,10 @@ func Presets() []proto.ProviderPreset {
 	}
 }
 
-// accountVars are how Claude Code signs in to Anthropic. A session on another
-// provider runs without them, so the real key never reaches that server.
-var accountVars = []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"}
+// accountVars are how Claude Code signs in to Anthropic, custom headers
+// included, as they often carry a key. A session on another provider runs
+// without them, so the real key never reaches that server.
+var accountVars = []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_CUSTOM_HEADERS"}
 
 // AccountVars is the variables a session on a provider other than Anthropic
 // is started without.
@@ -151,6 +152,27 @@ func ClaudeEnv(p Provider, base, model string) []string {
 	}
 	for _, e := range p.Env {
 		set(e.Name, e.Value)
+	}
+	return env
+}
+
+// SettingsEnv is ClaudeEnv as the env of claude's --settings file, with
+// Claude Code's ways of signing in to Anthropic set empty. Claude Code puts
+// a settings file's env over the process's, and --settings outranks the
+// user's and the project's settings, so neither can send the session to
+// another server or add an Anthropic key to it. The default provider adds
+// nothing.
+func SettingsEnv(p Provider, base, model string) map[string]string {
+	if p.IsDefault() {
+		return nil
+	}
+	env := map[string]string{}
+	for _, name := range accountVars {
+		env[name] = ""
+	}
+	for _, kv := range ClaudeEnv(p, base, model) {
+		name, value, _ := strings.Cut(kv, "=")
+		env[name] = value
 	}
 	return env
 }
@@ -216,8 +238,12 @@ const (
 var extraNames = []string{"MAX_THINKING_TOKENS", "API_TIMEOUT_MS", "DISABLE_TELEMETRY"}
 
 // secretSuffixes mark a variable that holds a secret, which belongs in the
-// token, the one value the API never returns.
-var secretSuffixes = []string{"_TOKEN", "_KEY", "_SECRET"}
+// token, the one value the API never returns. secretNames are others that
+// may hold one.
+var (
+	secretSuffixes = []string{"_TOKEN", "_KEY", "_SECRET"}
+	secretNames    = []string{"ANTHROPIC_CUSTOM_HEADERS"}
+)
 
 var kvCacheTypes = []string{"f16", "q8_0", "q4_0"}
 
@@ -299,7 +325,7 @@ func checkEnv(env []proto.EnvPair) error {
 		switch {
 		case !keys.ValidName(e.Name) && !slices.Contains(extraNames, e.Name):
 			return api.Errorf(proto.CodeInvalid, "%s cannot be set: a variable starts with ANTHROPIC_ or CLAUDE_CODE_, or is one of %s", visible(e.Name), strings.Join(extraNames, ", "))
-		case slices.ContainsFunc(secretSuffixes, func(s string) bool { return strings.HasSuffix(e.Name, s) }):
+		case slices.Contains(secretNames, e.Name) || slices.ContainsFunc(secretSuffixes, func(s string) bool { return strings.HasSuffix(e.Name, s) }):
 			return api.Errorf(proto.CodeInvalid, "put the token in the Token field, not in %s", e.Name)
 		case seen[e.Name]:
 			return api.Errorf(proto.CodeInvalid, "%s is set twice", e.Name)
@@ -315,9 +341,27 @@ func oneLine(v string) bool {
 	return len(v) <= maxValue && strings.IndexFunc(v, unicode.IsControl) < 0
 }
 
+// webURL says whether s is an http or https URL with a host, and with no
+// user, query or fragment, which would show in errors and in the list.
 func webURL(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil &&
+		u.RawQuery == "" && !strings.ContainsAny(s, "?#")
+}
+
+// sameServer says whether b sends its requests, and so its token, where a
+// does: the same kind, and the same scheme, host and port for its address
+// and for where it lists models.
+func sameServer(a, b Provider) bool {
+	origin := func(s string) string {
+		u, err := url.Parse(s)
+		if err != nil {
+			return s
+		}
+		return u.Scheme + "://" + u.Host
+	}
+	return a.Kind == b.Kind && origin(a.Address()) == origin(b.Address()) &&
+		origin(a.ModelsAt(a.Address())) == origin(b.ModelsAt(b.Address()))
 }
 
 // visible quotes a name the user typed, so an invisible character shows.

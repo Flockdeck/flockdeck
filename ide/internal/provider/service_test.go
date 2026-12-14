@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/provider/filestore"
 	"github.com/jmwri/flockdeck/ide/internal/provider/httpprobe"
@@ -103,6 +104,57 @@ func TestAProvidersTokenGoesInAndNeverComesOut(t *testing.T) {
 	}
 	if kept, _ := again.Find(added.ID); kept.Token != "" {
 		t.Error("the token was not cleared")
+	}
+}
+
+// A kept token was given for one server: an edit that sends requests
+// elsewhere, by its address, its models address or its kind, drops it
+// unless the token is given again. A change of path on the same server
+// keeps it.
+func TestAKeptTokenIsNotSentToAnotherServer(t *testing.T) {
+	s := open(t, t.TempDir())
+	add := func() proto.Provider {
+		t.Helper()
+		v := service("https://example.test")
+		v.Name = id.New(6)
+		p, err := s.Set(proto.ProviderSetParams{Provider: v, Token: secret})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.View()
+	}
+	tokenAfter := func(change func(*proto.Provider), token string) string {
+		t.Helper()
+		v := add()
+		change(&v)
+		p, err := s.Set(proto.ProviderSetParams{Provider: v, Token: token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Token
+	}
+	for name, change := range map[string]func(*proto.Provider){
+		"another host":            func(v *proto.Provider) { v.BaseURL = "https://elsewhere.test" },
+		"another port":            func(v *proto.Provider) { v.BaseURL = "https://example.test:8443" },
+		"plain http":              func(v *proto.Provider) { v.BaseURL = "http://example.test" },
+		"models listed elsewhere": func(v *proto.Provider) { v.ModelsURL = "https://elsewhere.test/models" },
+		"another kind":            func(v *proto.Provider) { v.Kind, v.BaseURL = proto.ProviderOllama, "" },
+	} {
+		if got := tokenAfter(change, ""); got != "" {
+			t.Errorf("%s: the token was kept", name)
+		}
+		if got := tokenAfter(change, "new-token"); got != "new-token" {
+			t.Errorf("%s: the token given again was not kept: %q", name, got)
+		}
+	}
+	for name, change := range map[string]func(*proto.Provider){
+		"another path":            func(v *proto.Provider) { v.BaseURL = "https://example.test/api" },
+		"models on the same host": func(v *proto.Provider) { v.ModelsURL = "https://example.test/models" },
+		"another model":           func(v *proto.Provider) { v.Model = "qwen-big" },
+	} {
+		if got := tokenAfter(change, ""); got != secret {
+			t.Errorf("%s: the token was dropped", name)
+		}
 	}
 }
 

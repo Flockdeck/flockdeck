@@ -12,6 +12,7 @@ import { canonicalDigest, makePatch } from "./patch.ts";
 import { FakeDebug } from "./fakedebug.ts";
 import { FakeTests } from "./faketests.ts";
 import { branchFiles } from "../review/model.ts";
+import { sameServer } from "../providers/model.ts";
 
 /** The files of a diff, with their counts, none cut. */
 const listed = (diff: string): ReviewFile[] =>
@@ -1318,8 +1319,9 @@ export class FakeHost {
         if (!v.name.trim() || !v.model) throw new HostError("invalid", "name the model the server runs");
         if (this.providers.some((x) => x.id !== v.id && x.name.toLowerCase() === v.name.toLowerCase())) throw new HostError("conflict", "a provider with that name already exists");
         if (!v.id) v.id = `pr${this.providers.length + 1}`;
+        const before = this.providers.find((x) => x.id === v.id);
         if (p.token) this.providerTokens.set(v.id, p.token);
-        if (p.clearToken) this.providerTokens.delete(v.id);
+        else if (p.clearToken || (before && !sameServer(before, v))) this.providerTokens.delete(v.id);
         v.hasToken = this.providerTokens.has(v.id);
         this.providers = this.providers.some((x) => x.id === v.id) ? this.providers.map((x) => (x.id === v.id ? v : x)) : [...this.providers, v];
         after.push(() => this.emit("providers.changed", this.providerList()));

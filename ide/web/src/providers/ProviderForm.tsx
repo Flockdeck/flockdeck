@@ -6,7 +6,7 @@ import { Button, Dialog, ErrorText, Input, Select, TextArea } from "../controls/
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { ModelField } from "./ModelField.tsx";
-import { envText, kindNames, parseEnv } from "./model.ts";
+import { envText, kindNames, parseEnv, sameServer } from "./model.ts";
 
 const cacheTypes = ["q8_0", "f16", "q4_0"].map((t) => ({ value: t, label: t }));
 
@@ -28,6 +28,8 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
   const saving = useAction();
   const set = (patch: Partial<Provider>) => setV((x) => ({ ...x, ...patch }));
   const ollama = v.kind === "ollama";
+  // The host drops a kept token when the requests would go to another server.
+  const kept = p.start.hasToken && sameServer(p.start, v);
   const parsed = parseEnv(env);
   const badNumber = ollama && Object.values(numbers).some((n) => whole(n) === undefined) ? "Context length, parallel requests and port are whole numbers" : undefined;
   const why = saving.busy
@@ -75,9 +77,15 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
             secret
             value={token}
             onInput={(t) => (setToken(t), setClearToken(false))}
-            hint={p.start.hasToken ? "A token is kept. Leave this empty to keep it." : "Optional. Sent to the server as a bearer token."}
+            hint={
+              kept
+                ? "A token is kept. Leave this empty to keep it."
+                : p.start.hasToken
+                  ? "The address is on another server now, so the kept token is removed. Enter it again to keep using it."
+                  : "Optional. Sent to the server as a bearer token."
+            }
           />
-          {p.start.hasToken && !token && (
+          {kept && !token && (
             <Button small variant="link" pressed={clearToken} onClick={() => setClearToken(!clearToken)}>
               {clearToken ? "The token will be removed" : "Remove the kept token"}
             </Button>

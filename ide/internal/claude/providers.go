@@ -30,6 +30,11 @@ type onProvider struct {
 // env is what the provider adds to claude's environment for model.
 func (o onProvider) env(model string) []string { return provider.ClaudeEnv(o.p, o.base, model) }
 
+// settingsEnv is the same for claude's --settings file.
+func (o onProvider) settingsEnv(model string) map[string]string {
+	return provider.SettingsEnv(o.p, o.base, model)
+}
+
 // findProvider is the provider with id; with no providers, only Anthropic.
 func (m *Manager) findProvider(id string) (provider.Provider, error) {
 	if m.o.Providers != nil {

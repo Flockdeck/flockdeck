@@ -94,15 +94,19 @@ func TestAProviderIsCheckedBeforeItIsKept(t *testing.T) {
 	ollama := Provider{Name: "O", Kind: proto.ProviderOllama, Model: "qwen"}
 	with := func(p Provider, change func(*Provider)) Provider { change(&p); return p }
 	refused := map[string]Provider{
-		"no model":            with(service, func(p *Provider) { p.Model = "" }),
-		"model as an option":  with(service, func(p *Provider) { p.Model = "--dangerously-skip-permissions" }),
-		"no address":          with(service, func(p *Provider) { p.BaseURL = "" }),
-		"address not http":    with(service, func(p *Provider) { p.BaseURL = "file:///etc" }),
-		"address with /v1":    with(service, func(p *Provider) { p.BaseURL = "https://example.test/v1/" }),
-		"hidden name":         with(service, func(p *Provider) { p.Name = "S‮" }),
-		"PATH":                with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "PATH", Value: "x"}} }),
-		"a loader's variable": with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "LD_PRELOAD", Value: "x"}} }),
-		"a secret in env":     with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "ANTHROPIC_API_KEY", Value: "x"}} }),
+		"no model":                         with(service, func(p *Provider) { p.Model = "" }),
+		"model as an option":               with(service, func(p *Provider) { p.Model = "--dangerously-skip-permissions" }),
+		"no address":                       with(service, func(p *Provider) { p.BaseURL = "" }),
+		"address not http":                 with(service, func(p *Provider) { p.BaseURL = "file:///etc" }),
+		"address with /v1":                 with(service, func(p *Provider) { p.BaseURL = "https://example.test/v1/" }),
+		"hidden name":                      with(service, func(p *Provider) { p.Name = "S‮" }),
+		"PATH":                             with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "PATH", Value: "x"}} }),
+		"a loader's variable":              with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "LD_PRELOAD", Value: "x"}} }),
+		"a secret in env":                  with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "ANTHROPIC_API_KEY", Value: "x"}} }),
+		"custom headers":                   with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "ANTHROPIC_CUSTOM_HEADERS", Value: "x-api-key: k"}} }),
+		"a query in the address":           with(service, func(p *Provider) { p.BaseURL = "https://example.test/?key=k" }),
+		"a fragment in the models address": with(service, func(p *Provider) { p.ModelsURL = "https://example.test/models#k" }),
+		"an empty query":                   with(service, func(p *Provider) { p.ModelsURL = "https://example.test/models?" }),
 		"a variable twice": with(service, func(p *Provider) {
 			p.Env = []proto.EnvPair{{Name: "API_TIMEOUT_MS", Value: "1"}, {Name: "API_TIMEOUT_MS", Value: "2"}}
 		}),
