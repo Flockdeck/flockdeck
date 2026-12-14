@@ -35,7 +35,6 @@ func (*blockedHistory) Changed(string, []string) {}
 // work per read: the files wait in a queue of fixed length, one is kept at a
 // time, and what does not fit is not kept.
 func TestOpenedFilesWaitInABoundedQueue(t *testing.T) {
-	t.Parallel()
 	h := &blockedHistory{release: make(chan struct{})}
 	before := runtime.NumGoroutine()
 	o := newOpened(h)
