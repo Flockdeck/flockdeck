@@ -44,6 +44,11 @@ test("merges and restarts are worded for people", () => {
 test("the filters offer every action the host writes, and each line says it in words", () => {
   assert.deepEqual(actions.slice(1).map((a) => a.value), [...AuditActions]);
   assert.ok(actions.find((a) => a.value === "provider_set")?.label, "provider changes can be filtered for");
+  // Each under its kind, as the host groups them; All events under none.
+  assert.equal(actions[0]!.group, undefined);
+  assert.equal(actions.find((a) => a.value === "provider_set")?.group, "Keys and providers");
+  assert.equal(actions.find((a) => a.value === "pair")?.group, "Devices");
+  assert.ok(actions.slice(1).every((a) => a.group), "every action has a kind");
   const e = (action: string, target: string) => whatText({ time: "", deviceId: "d", action, target, outcome: "ok" });
   assert.equal(e("provider_set", "Local"), "Saved the provider Local");
   assert.equal(e("provider_pull", "Local"), "Downloaded the model of Local");

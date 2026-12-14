@@ -1,5 +1,7 @@
 // What the audit log page says about a line of the log.
 import type { AuditAction, AuditEntry, Device } from "../../../proto/ts/proto.ts";
+import { AuditGroups, type AuditGroupName } from "../../../proto/ts/audit.ts";
+import type { SelectOption } from "../controls/index.ts";
 import { versionName } from "../app/text.ts";
 import { clock, day } from "../app/time.ts";
 
@@ -55,8 +57,22 @@ const filterNames: Record<AuditAction, string> = {
   "debug breakpoints": "Breakpoints set",
 };
 
-/** The audit log's filters: every event, then each action in the order named above, the host's. */
-export const actions = [{ value: "", label: "All events" }, ...Object.entries(filterNames).map(([value, label]) => ({ value, label }))];
+// The name of each kind of action, as the host groups them.
+const groupNames: Record<AuditGroupName, string> = {
+  devices: "Devices",
+  account: "Account",
+  flockdeck: "Flockdeck",
+  git: "Git",
+  "keys and providers": "Keys and providers",
+  "roles and helpers": "Roles and helpers",
+  "runs and debugging": "Runs and debugging",
+};
+
+/** The audit log's filters: every event, then each action under its kind, in the host's order. */
+export const actions: SelectOption[] = [
+  { value: "", label: "All events" },
+  ...AuditGroups.flatMap((g) => g.actions.map((a) => ({ value: a, label: filterNames[a], group: groupNames[g.name] }))),
+];
 
 export function whatText(e: AuditEntry): string {
   const t = e.target;

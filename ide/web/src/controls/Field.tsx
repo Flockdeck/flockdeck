@@ -77,16 +77,36 @@ export function TextArea(p: Common & { rows?: number }) {
   );
 }
 
-export function Select(p: Common & { options: { value: string; label: string }[] }) {
+/** One choice of a Select. Choices with a group are listed under its name, in the order the groups first come. */
+export interface SelectOption {
+  value: string;
+  label: string;
+  group?: string;
+}
+
+/** The choices of a select, those of a group under its name. */
+export function Options(p: { options: SelectOption[]; value: string }) {
+  const option = (o: SelectOption) => (
+    <option key={o.value} value={o.value} selected={o.value === p.value}>
+      {o.label}
+    </option>
+  );
+  return (
+    <>
+      {[...new Set(p.options.map((o) => o.group))].map((group) => {
+        const list = p.options.filter((o) => o.group === group).map(option);
+        return group === undefined ? list : <optgroup key={group} label={group}>{list}</optgroup>;
+      })}
+    </>
+  );
+}
+
+export function Select(p: Common & { options: SelectOption[] }) {
   const id = useId();
   return (
     <Labelled id={id} label={p.label} error={p.error} hint={p.hint}>
       <select class="input" {...shared(id, p)}>
-        {p.options.map((o) => (
-          <option key={o.value} value={o.value} selected={o.value === p.value}>
-            {o.label}
-          </option>
-        ))}
+        <Options options={p.options} value={p.value} />
       </select>
     </Labelled>
   );

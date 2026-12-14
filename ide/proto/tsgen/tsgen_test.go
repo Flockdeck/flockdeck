@@ -14,6 +14,16 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
+func TestGeneratedAuditActionsAreCurrent(t *testing.T) {
+	got, err := os.ReadFile(filepath.Join("..", "ts", "audit.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(GenerateAudit()) {
+		t.Error("ide/proto/ts/audit.ts differs from proto.AuditGroups; run `go generate ./ide/proto`")
+	}
+}
+
 func TestGeneratedTypeScriptIsCurrent(t *testing.T) {
 	want, err := Generate()
 	if err != nil {

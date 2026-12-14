@@ -4,7 +4,7 @@ import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { Button } from "../src/controls/Button.tsx";
 import { Chip, StripeButton } from "../src/controls/Buttons.tsx";
-import { Input } from "../src/controls/Field.tsx";
+import { Input, Select } from "../src/controls/Field.tsx";
 import { Tab } from "../src/controls/Rows.tsx";
 import { RemoteConfirm } from "../src/settings/RemoteConfirm.tsx";
 
@@ -48,4 +48,15 @@ test("a remote access confirmation focuses Cancel, not the action", () => {
   const html = render(h(RemoteConfirm, { title: "Turn remote access off?", action: "Turn off", variant: "primary-danger", onConfirm: () => {}, onCancel: () => {}, children: "x" }));
   assert.match(html, /data-initial-focus[^>]*>Cancel</);
   assert.equal(html.match(/data-initial-focus/g)?.length, 1);
+});
+
+test("a select lists choices that share a group under its name, and the others on their own", () => {
+  const html = render(
+    h(Select, {
+      label: "Events",
+      value: "b",
+      options: [{ value: "", label: "All" }, { value: "a", label: "A", group: "First" }, { value: "b", label: "B", group: "First" }, { value: "c", label: "C", group: "Second" }],
+    }),
+  );
+  assert.match(html, /<select[^>]*><option value>All<\/option><optgroup label="First"><option value="a">A<\/option><option value="b" selected>B<\/option><\/optgroup><optgroup label="Second"><option value="c">C<\/option><\/optgroup><\/select>/);
 });
