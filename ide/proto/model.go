@@ -301,7 +301,7 @@ var AuditGroups = []struct {
 	Name    string
 	Actions []string
 }{
-	{"devices", []string{"pair_link", "pair", "email_pairing", "verify", "role", "revoke", "connect", "refused", "expire", "enable", "disable", "remote on", "remote off"}},
+	{"devices", []string{"pair_link", "pair", "email_pairing", "verify", "confirm", "role", "revoke", "connect", "refused", "expire", "enable", "disable", "remote on", "remote off"}},
 	{"account", []string{"billing link", "join code", "remove desktop", "delete account"}},
 	{"flockdeck", []string{"update", "restart", "quit", "autostart_on", "autostart_off"}},
 	{"git", []string{"merge", "checks_allow", "delete branch", "discard branch", "discard detached tree"}},
