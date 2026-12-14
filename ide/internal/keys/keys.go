@@ -22,6 +22,10 @@ import (
 // can set one.
 var name = regexp.MustCompile(`^(ANTHROPIC|CLAUDE_CODE)_[A-Z0-9_]{1,80}$`)
 
+// ValidName says whether n can name a saved key: one of Claude's own
+// variables.
+func ValidName(n string) bool { return name.MatchString(n) }
+
 const (
 	maxValue = 4 << 10
 	maxKeys  = 200
@@ -87,7 +91,7 @@ func (s *Store) List() proto.KeyList {
 func (s *Store) Set(n, projectID, value string) error {
 	value = strings.TrimSpace(value)
 	switch {
-	case !name.MatchString(n):
+	case !ValidName(n):
 		return api.Errorf(proto.CodeInvalid, "the name must start with ANTHROPIC_ or CLAUDE_CODE_, then use capitals, digits or _")
 	case value == "" || len(value) > maxValue || strings.IndexFunc(value, unicode.IsControl) >= 0:
 		return api.Errorf(proto.CodeInvalid, "a key is one line of at most %d KB", maxValue>>10)

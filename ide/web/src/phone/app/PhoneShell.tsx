@@ -14,13 +14,15 @@ import { Announcer } from "../../app/announce.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import type { HistoryView } from "../files/Histories.tsx";
-import { SpawnAsk } from "../../team/SpawnAsk.tsx";
+import { SpawnAsk } from "../../team/SpawnQuestion.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Announce, Button } from "../../controls/index.ts";
 import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
-import { branchTitle, checkoutName, editedPath, waitingCount } from "../../sessions/model.ts";
+import { branchTitle, checkoutName, editedPath, stateLine, waitingCount } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
+import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
+import { LimitNotice } from "../../limits/LimitNotice.tsx";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
@@ -226,13 +228,18 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
         notice={
           // On the page before a card arrives, so a screen reader reads it,
           // and above the keys, where the thumb is.
+          <>
           <div class="phone-asking" role="status">
+            {open.state === "limited" && <p class="muted">{stateLine(open)}</p>}
             {asked > 0 && (
               <Button variant="primary" onClick={() => setCards(true)}>
                 {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
               </Button>
             )}
           </div>
+          {/* Apart from the status, whose text is read out as it changes, not its buttons. */}
+          <LimitNotice session={open} add={{ where: "More", open: () => nav.set({ tab: "more", screen: undefined }) }} />
+          </>
         }
       />
     );
@@ -291,7 +298,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? (screen?.kind === "conversation" ? visible(screen.title) : undefined) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waitingCount(sessions)}>
+    <Frame nav={nav} badge={everConnected && open ? <ProviderBadge id={open.provider} /> : undefined} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? (screen?.kind === "conversation" ? visible(screen.title) : undefined) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waitingCount(sessions)}>
       <ViewOnly />
       {over && <Unreachable over />}
       <Announce text={back} />
@@ -330,7 +337,7 @@ function NewToken() {
 }
 
 /** The status line, the title, the screen and the tab bar. */
-export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; waiting?: number; children: ComponentChildren }) {
+export function Frame(p: { nav: Store<Nav>; title: string; badge?: ComponentChildren; offline?: boolean; waiting?: number; children: ComponentChildren }) {
   const remote = useContext(RemoteContext);
   const { tab, screen } = useStore(p.nav);
   // From any tab, the sessions that need an answer are counted on Sessions.
@@ -354,6 +361,8 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
         <h1 ref={heading} tabIndex={-1}>
           {p.title}
         </h1>
+        {/* Beside the title, not in it: the heading is what a screen reader announces. */}
+        {p.badge}
       </header>
       <main class="phone-body">{p.children}</main>
       <nav class="phone-tabs" aria-label="Sections">

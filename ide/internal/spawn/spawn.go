@@ -4,6 +4,7 @@
 package spawn
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
@@ -81,7 +83,9 @@ type child struct {
 	lastEvent time.Time
 	state     proto.SessionState
 	waiting   proto.WaitKind
-	finish    int // counts finishes, so that an old one is not stored late
+	// limit is what a limited helper ran into.
+	limit  *proto.SessionLimit
+	finish int // counts finishes, so that an old one is not stored late
 }
 
 type ask struct {
@@ -100,6 +104,7 @@ type Team struct {
 	sessions  Sessions
 	checkout  Checkout
 	made      func(ids []string, session string)
+	providers Providers
 
 	mu       sync.Mutex
 	children map[string]*child
@@ -124,6 +129,14 @@ type Options struct {
 	// Made is told the commits a helper with a worktree of its own made, with
 	// its name. It may be nil.
 	Made func(ids []string, session string)
+	// Providers finds the provider a helper is asked to run on. It may be
+	// nil: helpers then run on Anthropic.
+	Providers Providers
+}
+
+// Providers finds a provider by its id or name.
+type Providers interface {
+	Lookup(idOrName string) (provider.Provider, error)
 }
 
 // Open reads the stored results.
@@ -139,7 +152,7 @@ func Open(o Options) (*Team, error) {
 	}
 	t := &Team{
 		dir: filepath.Join(o.StateDir, "results"), roles: o.Roles, project: o.Project,
-		broadcast: o.Broadcast, log: o.Log, checkout: o.Checkout, made: o.Made, children: map[string]*child{}, starting: map[string]int{},
+		broadcast: o.Broadcast, log: o.Log, checkout: o.Checkout, made: o.Made, providers: o.Providers, children: map[string]*child{}, starting: map[string]int{},
 		moved: make(chan struct{}), now: time.Now, askFor: askFor,
 	}
 	if err := os.MkdirAll(t.dir, 0o700); err != nil {
@@ -253,8 +266,11 @@ func (t *Team) Tree() proto.TeamState {
 // status is what a parent is told a helper is doing.
 func (t *Team) status(c *child) string {
 	state := t.stateOf(c)
-	if state == proto.StateWaiting && c.waiting == proto.WaitStartup {
+	switch {
+	case state == proto.StateWaiting && c.waiting == proto.WaitStartup:
 		return "waiting on a startup prompt in its pane"
+	case state == proto.StateLimited:
+		return limitText(c.limit)
 	}
 	return string(state)
 }
@@ -278,9 +294,11 @@ func (t *Team) Event(s proto.Session, final string) {
 	}
 	c.lastEvent = t.now()
 	was, waiting, name := c.state, c.waiting, c.Name
-	c.state, c.waiting, c.Name = s.State, s.WaitingFor, s.Name
+	c.state, c.waiting, c.Name, c.limit = s.State, s.WaitingFor, s.Name, s.Limit
 	switch {
-	case s.State == proto.StateFinished && was != proto.StateFinished:
+	// A helper that ran out of Claude usage has stopped as well: its parent
+	// is told, with what it did so far, so it can have it moved or wait.
+	case (s.State == proto.StateFinished || s.State == proto.StateLimited) && was != s.State:
 		if len(final) > maxAnswer {
 			final = strings.ToValidUTF8(final[:maxAnswer], "") + "\n[cut]"
 		}
@@ -342,7 +360,10 @@ type SpawnArgs struct {
 	// for a worktree set.
 	Repos []string `json:"repos"`
 	Model string   `json:"model"`
-	Role  string   `json:"role"`
+	// Provider is a provider's id or name; empty is the role's, or else the
+	// one this session runs on.
+	Provider string `json:"provider"`
+	Role     string `json:"role"`
 }
 
 // Spawn starts a helper of the calling session and returns its id.
@@ -361,18 +382,19 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	if a.Task == "" || len(a.Task) > maxTask {
 		return "", fmt.Errorf("a task is 1 to %d KB of text", maxTask>>10)
 	}
-	if a.Model == "" {
-		a.Model = role.Model
+	on, err := t.provider(cmp.Or(a.Provider, role.Provider, parent.Provider))
+	if err != nil {
+		return "", err
 	}
-	// Otherwise the helper runs on what its parent runs on, not Claude's default.
+	a.Provider = on.ID
 	if a.Model == "" {
-		a.Model = parent.Model
+		a.Model = helperModel(on, role, parent)
 	}
 	// What the user is shown must be what runs.
 	if api.Hidden(a.Task, "\n\r\t") || api.Hidden(a.Worktree, "") || len(a.Worktree) > 200 || slices.ContainsFunc(a.Repos, func(r string) bool { return api.Hidden(r, "") || len(r) > 400 }) {
 		return "", errors.New("the task, branch or repository name contains invisible characters")
 	}
-	if !ValidModel(a.Model) {
+	if !provider.ValidModel(a.Model) {
 		return "", errors.New("that is not a model name")
 	}
 	project, err := t.project(parent.ProjectID)
@@ -393,7 +415,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		t.mu.Unlock()
 	}()
 	if !project.SpawnUnasked {
-		if err := t.approve(ctx, parent, a); err != nil {
+		if err := t.approve(ctx, parent, a, on); err != nil {
 			return "", err
 		}
 	}
@@ -427,7 +449,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	}
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: at,
-		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, Repos: set, RoleID: role.ID, Cols: helperCols, Rows: helperRows,
+		Prompt:         a.Task, Model: a.Model, Provider: a.Provider, NewBranch: a.Worktree, Repos: set, RoleID: role.ID, Cols: helperCols, Rows: helperRows,
 		// A helper may do no more unasked than the session that started it,
 		// and thinks as hard as it does.
 		PermissionMode: modeNow(parent), Effort: parent.Effort,
@@ -448,6 +470,32 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	t.save(c)
 	t.changed()
 	return s.ID, nil
+}
+
+// provider is the provider with this id or name; empty is Anthropic.
+func (t *Team) provider(idOrName string) (provider.Provider, error) {
+	if provider.IsDefaultID(idOrName) || t.providers == nil {
+		if !provider.IsDefaultID(idOrName) {
+			return provider.Provider{}, fmt.Errorf("there is no provider %q", idOrName)
+		}
+		return provider.Anthropic(), nil
+	}
+	return t.providers.Lookup(idOrName)
+}
+
+// helperModel is the model of a helper on provider on when the spawn named
+// none. A helper on its parent's provider runs what its parent runs, not the
+// provider's or Claude's default; on Anthropic a role's model comes first.
+// On another provider an empty model leaves the provider's own.
+func helperModel(on provider.Provider, role proto.AgentRole, parent proto.Session) string {
+	parentsModel := ""
+	if on.ID == cmp.Or(parent.Provider, provider.DefaultID) {
+		parentsModel = parent.Model
+	}
+	if on.IsDefault() {
+		return cmp.Or(role.Model, parentsModel)
+	}
+	return parentsModel
 }
 
 // modeNow is the permission mode the session is in, or was started in when no
@@ -505,13 +553,22 @@ func (t *Team) running() map[string]bool {
 }
 
 // approve asks the user, and refuses when nobody answers in time.
-func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs) error {
+func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs, on provider.Provider) error {
 	q := &ask{
 		SpawnRequest: proto.SpawnRequest{
 			ID: id.New(8), ParentID: parent.ID, Parent: parent.Name, ProjectID: parent.ProjectID,
 			Task: a.Task, Worktree: a.Worktree, Repos: a.Repos, Model: a.Model, Role: a.Role, Mode: modeNow(parent),
 		},
 		answer: make(chan bool, 1),
+	}
+	// The user is shown the provider when it is not Anthropic, with the
+	// model it will run, and when it is not the parent's, so a helper of a
+	// session on a local model never moves to paid Anthropic unseen.
+	if !on.IsDefault() || on.ID != cmp.Or(parent.Provider, provider.DefaultID) {
+		q.Provider = on.Name
+	}
+	if !on.IsDefault() {
+		q.Model = cmp.Or(a.Model, on.Model)
 	}
 	t.mu.Lock()
 	t.asks = append(t.asks, q)
@@ -602,6 +659,17 @@ func Register(srv *api.Server, t *Team, record func(ctx context.Context, action,
 		return roles(), nil
 	}))
 	srv.Handle("team.roles.save", api.Func(func(ctx context.Context, _ *api.Conn, p proto.AgentRole) (proto.RoleList, error) {
+		// A role names a provider there is, by id; Anthropic is none.
+		if p.Provider != "" {
+			on, err := t.provider(p.Provider)
+			if err != nil {
+				return proto.RoleList{}, api.Errorf(proto.CodeInvalid, "there is no provider %q; choose one in Settings, Providers", p.Provider)
+			}
+			p.Provider = on.ID
+			if on.IsDefault() {
+				p.Provider = ""
+			}
+		}
 		if err := t.roles.Save(p); err != nil {
 			return proto.RoleList{}, err
 		}

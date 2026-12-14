@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus, type Limits
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -12,6 +12,7 @@ import { canonicalDigest, makePatch } from "./patch.ts";
 import { FakeDebug } from "./fakedebug.ts";
 import { FakeTests } from "./faketests.ts";
 import { branchFiles } from "../review/model.ts";
+import { sameServer } from "../providers/setup.ts";
 
 /** The files of a diff, with their counts, none cut. */
 const listed = (diff: string): ReviewFile[] =>
@@ -137,6 +138,16 @@ export class FakeHost {
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
   keys: Key[] = [];
+  /** The user's providers, after the built-in one; tokens kept apart, as the host keeps them out of every reply. */
+  providers: Provider[] = [];
+  providerTokens = new Map<string, string>();
+  /** Providers whose server does not answer: a test or start on one is refused. */
+  unreachable = new Set<string>();
+  providerModels: string[] = ["qwen3-coder", "glm-4.7-flash"];
+  /** Whether the Anthropic sign-in has run out, as limits.get says. */
+  limits: Limits = { limited: false };
+  /** Where the server of each Ollama provider is; one not here is stopped. */
+  providerStates = new Map<string, ProviderStatus>();
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
   roles: AgentRole[] = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
   summary: BranchSummary = {
@@ -346,6 +357,48 @@ export class FakeHost {
     this.projects.push(p);
     this.files.set(p.id, new Map(Object.entries(files).map(([k, v]) => [k, { text: v, version: 1 }])));
     return p;
+  }
+
+  providerList(): { providers: Provider[]; presets: ProviderPreset[] } {
+    return {
+      providers: [{ id: "anthropic", name: "Anthropic", kind: "anthropic" }, ...this.providers],
+      presets: [
+        { id: "ollama", name: "Local (Ollama)", provider: { id: "", name: "Local (Ollama)", kind: "ollama", contextLength: 65536, kvCacheType: "q8_0", parallel: 1, idleTimeout: "10m", port: 11435 } },
+        { id: "service", name: "Anthropic-compatible service", provider: { id: "", name: "Anthropic-compatible service", kind: "custom" } },
+      ],
+    };
+  }
+
+  /** Sets the sign-in's limit and tells the windows, as the host does. */
+  setLimits(l: Limits): void {
+    this.limits = l;
+    this.emit("limits.changed", l);
+  }
+
+  /** Sets an Ollama provider's status and tells the windows, as the host does when its server changes. */
+  setProviderStatus(st: ProviderStatus): void {
+    this.providerStates.set(st.id, st);
+    this.emit("provider.status", st);
+  }
+
+  /** What providers.status says of the provider with id. */
+  providerStatus(id: string): ProviderStatus {
+    const x = this.providers.find((q) => q.id === id);
+    if (!x) throw new HostError("not_found", "that provider is gone");
+    if (x.kind !== "ollama") return { id };
+    return this.providerStates.get(id) ?? { id, state: "stopped" };
+  }
+
+  /** The projects and roles that name the provider with id, which keep it from being removed. */
+  providerNamedBy(id: string): string[] {
+    return [...this.projects.filter((x) => x.provider === id).map((x) => `the project ${x.name}`), ...this.roles.filter((r) => r.provider === id).map((r) => `the role ${r.name}`)];
+  }
+
+  /** Refuses a provider that is gone or whose server does not answer, as a start or a test on it is. */
+  checkProvider(id: string): void {
+    const x = this.providers.find((q) => q.id === id);
+    if (!x) throw new HostError("not_found", "that provider is gone; choose another");
+    if (this.unreachable.has(id)) throw new HostError("unavailable", `${x.name} is not reachable at ${x.baseUrl ?? "its address"}. Check that its server is running.`);
   }
 
   addSession(projectId: string, name: string, extra: Partial<Session> = {}): Session {
@@ -650,6 +703,8 @@ export class FakeHost {
       };
     };
     if (this.minor < 1 && (method === "term.rename" || method === "lsp.external")) throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 2 && (method.startsWith("providers.") || method === "settings.setProvider")) throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 3 && (method === "limits.get" || method === "sessions.moveTo")) throw new HostError("invalid", `unknown method ${method}`);
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
@@ -1198,6 +1253,7 @@ export class FakeHost {
           version: "2.1.300",
           signedIn: this.signedIn,
           apiKey: this.apiKey || this.keys.some((k) => k.projectId === p.projectId && k.name === "ANTHROPIC_API_KEY"),
+          provider: this.providers.find((x) => x.id === this.projects.find((q) => q.id === p.projectId)?.provider)?.name,
         };
       case "checks.get":
         return this.checks;
@@ -1256,6 +1312,51 @@ export class FakeHost {
         x.spawnUnasked = !p.ask;
         return { ...x };
       }
+      case "providers.list":
+        return this.providerList();
+      case "providers.set": {
+        const v: Provider = { ...p.provider };
+        if (!v.name.trim() || !v.model) throw new HostError("invalid", "name the model the server runs");
+        if (this.providers.some((x) => x.id !== v.id && x.name.toLowerCase() === v.name.toLowerCase())) throw new HostError("conflict", "a provider with that name already exists");
+        if (!v.id) v.id = `pr${this.providers.length + 1}`;
+        const before = this.providers.find((x) => x.id === v.id);
+        if (p.token) this.providerTokens.set(v.id, p.token);
+        else if (p.clearToken || (before && !sameServer(before, v))) this.providerTokens.delete(v.id);
+        v.hasToken = this.providerTokens.has(v.id);
+        this.providers = this.providers.some((x) => x.id === v.id) ? this.providers.map((x) => (x.id === v.id ? v : x)) : [...this.providers, v];
+        after.push(() => this.emit("providers.changed", this.providerList()));
+        return this.providerList();
+      }
+      case "providers.remove": {
+        const named = this.providerNamedBy(p.id);
+        const x = this.providers.find((q) => q.id === p.id);
+        if (x && named.length) throw new HostError("conflict", `${x.name} is used by ${named.join(" and ")}. Choose another provider for ${named.length === 1 ? "it" : "them"} first.`);
+        this.providers = this.providers.filter((q) => q.id !== p.id);
+        after.push(() => this.emit("providers.changed", this.providerList()));
+        return this.providerList();
+      }
+      case "providers.status":
+        return this.providerStatus(p.id);
+      case "providers.pull": {
+        const x = this.providers.find((q) => q.id === p.id);
+        if (!x) throw new HostError("not_found", "that provider is gone");
+        if (x.kind !== "ollama") throw new HostError("invalid", `${x.name}'s models are downloaded on its own server`);
+        if (this.providerStatus(p.id).state === "downloading") throw new HostError("conflict", `${x.model} is already being downloaded`);
+        after.push(() => this.setProviderStatus({ id: p.id, state: "downloading", completed: 0, total: 0 }));
+        return {};
+      }
+      case "providers.test":
+        this.checkProvider(p.id);
+        return {};
+      case "providers.models":
+        this.checkProvider(p.id);
+        return { models: this.providerModels };
+      case "settings.setProvider": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        if (p.provider && p.provider !== "anthropic") x.provider = p.provider;
+        else delete x.provider;
+        return { ...x };
+      }
       case "keys.list":
         return { keys: this.keys };
       case "keys.set":
@@ -1274,9 +1375,12 @@ export class FakeHost {
       case "sessions.start": {
         if (this.lowMemory && !p.startAnyway) throw new HostError("low_memory", this.lowMemory);
         if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "a branch with this name already exists");
+        // Before the branch is made, as the host refuses a provider that is not ready.
+        const provider = p.provider || this.roles.find((r) => r.id === p.roleId)?.provider || this.projects.find((x) => x.id === p.projectId)?.provider || "anthropic";
+        if (provider !== "anthropic") this.checkProvider(provider);
         if (p.newBranch) this.branches.push(p.newBranch);
         return this.addSession(p.projectId, p.name || p.prompt?.slice(0, 40) || "New session", {
-          state: p.prompt ? "working" : "idle", model: p.model, permissionMode: p.permissionMode,
+          state: p.prompt ? "working" : "idle", model: p.model || this.providers.find((x) => x.id === provider)?.model, permissionMode: p.permissionMode, provider,
         });
       }
       case "sessions.resume": {
@@ -1330,6 +1434,19 @@ export class FakeHost {
       case "sessions.restart":
         Object.assign(session(), { state: "idle", exitCode: undefined });
         return session();
+      case "sessions.moveTo": {
+        const s = session();
+        const to = p.provider === "anthropic" ? { id: "anthropic", model: undefined as string | undefined } : this.providers.find((x) => x.id === p.provider);
+        if (!to) throw new HostError("not_found", "that provider is gone; choose another");
+        if (to.id !== "anthropic") this.checkProvider(to.id);
+        const leaving = (s.provider ?? "anthropic") === "anthropic" && (s.state === "limited" || this.limits.limited);
+        const movedFrom = to.id === "anthropic" ? undefined : leaving ? "anthropic" : s.movedFrom;
+        Object.assign(s, { provider: to.id, model: to.model, state: "starting", limit: undefined, movedFrom });
+        after.push(() => this.emit("session.changed", { ...s }));
+        return { ...s };
+      }
+      case "limits.get":
+        return this.limits;
       case "sessions.end": {
         const s = session();
         this.sessions = this.sessions.filter((x) => x !== s);

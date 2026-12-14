@@ -1,0 +1,106 @@
+// What can be done to a provider, wherever providers are listed: test it,
+// download an Ollama provider's model, remove it, add one from a preset.
+import { useState } from "preact/hooks";
+import type { Provider, ProviderList, ProviderPreset } from "../../../proto/ts/proto.ts";
+import { ErrorText, Select } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
+import type { Controller } from "../app/controller.ts";
+import { useApp } from "../app/ctx.ts";
+import { whyHostCannot } from "../app/hostcaps.ts";
+import type { Loaded } from "../app/load.ts";
+import { OwnerButton } from "../app/owner.tsx";
+import { ownerOnly } from "../devices/model.ts";
+import { needsDownload } from "./setup.ts";
+import { useProviderStatus } from "./status.ts";
+
+/** Why providers cannot be listed or changed from this window, or undefined. */
+export function whyNoProviders(app: Controller): string | undefined {
+  if (app.watchOnly) return `${ownerOnly}.`;
+  return whyHostCannot(app, "providers");
+}
+
+/**
+ * Downloads an Ollama provider's model, only when clicked: a model is many
+ * gigabytes. The status line shows the download as it goes.
+ */
+export function DownloadButton(p: { provider: Provider }) {
+  const app = useApp();
+  const status = useProviderStatus(p.provider);
+  const pulling = useAction();
+  if (p.provider.kind !== "ollama") return null;
+  const st = status.value;
+  const downloading = st?.state === "downloading";
+  const busy = pulling.busy || downloading;
+  return (
+    <>
+      <OwnerButton
+        small
+        variant={needsDownload(st) ? "primary" : undefined}
+        busyLabel={busy ? "Downloading..." : undefined}
+        onClick={() => void pulling.run(() => app.transport.call("providers.pull", { id: p.provider.id }))}
+        label={`Download ${p.provider.model} for ${p.provider.name}`}
+      >
+        Download model
+      </OwnerButton>
+      {pulling.error && <ErrorText>{pulling.error}</ErrorText>}
+    </>
+  );
+}
+
+/**
+ * Test, with what the last test of each provider said: "Reachable" or why
+ * not. busy is the id of the provider being tested.
+ */
+export function useProviderTests() {
+  const app = useApp();
+  const [tested, setTested] = useState<Record<string, string>>({});
+  const testing = useAction<string>();
+  const test = (x: Provider) =>
+    testing.run(async () => {
+      setTested((t) => ({ ...t, [x.id]: "" }));
+      try {
+        await app.transport.call("providers.test", { id: x.id });
+        setTested((t) => ({ ...t, [x.id]: "Reachable" }));
+      } catch (e) {
+        setTested((t) => ({ ...t, [x.id]: (e as Error).message }));
+      }
+    }, x.id);
+  return { tested, busy: testing.busy, test };
+}
+
+/** Asks before removing x. A refusal (a project or role still names it) shows in the confirmation. */
+export function askRemove(app: Controller, list: Loaded<ProviderList>, x: Provider) {
+  app.store.set({
+    dialog: {
+      kind: "confirm",
+      title: `Remove ${x.name}?`,
+      text: "Sessions running on it keep running.",
+      action: "Remove",
+      busy: "Removing...",
+      danger: true,
+      run: async () => list.set(await app.transport.call("providers.remove", { id: x.id })),
+    },
+  });
+}
+
+/** A preset as the form starts with it. */
+export const fromPreset = (preset: ProviderPreset): Provider => ({ ...preset.provider, id: "" });
+
+/** Choose a kind of provider, then Add opens the form for it. */
+export function AddProvider(p: { presets: readonly ProviderPreset[]; onAdd: (start: Provider) => void }) {
+  const [preset, setPreset] = useState("");
+  return (
+    <div class="actions">
+      <Select label="Add" value={preset} options={[{ value: "", label: "Choose a kind" }, ...p.presets.map((x) => ({ value: x.id, label: x.name }))]} onInput={setPreset} />
+      <OwnerButton
+        disabledReason={preset ? undefined : "Choose a kind of provider"}
+        onClick={() => {
+          const found = p.presets.find((x) => x.id === preset);
+          if (found) p.onAdd(fromPreset(found));
+        }}
+      >
+        Add provider...
+      </OwnerButton>
+    </div>
+  );
+}

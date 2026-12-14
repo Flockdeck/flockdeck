@@ -1,0 +1,495 @@
+package claude
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/provider"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// The layers go host, project keys, provider, Flockdeck's own, each replacing
+// the one before; a session on another provider loses Anthropic's sign-in
+// wherever it was set, on Windows whatever its case.
+func TestLaunchEnvLayersAndSignsOutOfAnthropic(t *testing.T) {
+	host := []string{"ANTHROPIC_API_KEY=host", "CLAUDE_CODE_OAUTH_TOKEN=o", "ANTHROPIC_BASE_URL=host", "PATH=x", "LAYER=host", "ANTHROPIC_CUSTOM_HEADERS=x-api-key: host"}
+	keys := []string{"ANTHROPIC_BASE_URL=keys", "ANTHROPIC_API_KEY=keys", "CLAUDE_CODE_USE_BEDROCK=1", "LAYER=keys"}
+	prov := []string{"ANTHROPIC_BASE_URL=prov", "LAYER=prov"}
+	find := func(env []string, name string) []string {
+		return slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return !strings.HasPrefix(strings.ToUpper(kv), name+"=") })
+	}
+
+	env := launchEnv("linux", host, keys, nil, false, "LAYER=own")
+	if got := find(env, "ANTHROPIC_API_KEY"); !slices.Equal(got, []string{"ANTHROPIC_API_KEY=keys"}) {
+		t.Errorf("on Anthropic the project's key is used: %v", got)
+	}
+	if got := find(env, "LAYER"); !slices.Equal(got, []string{"LAYER=own"}) {
+		t.Errorf("Flockdeck's own come last: %v", got)
+	}
+
+	env = launchEnv("linux", host, keys, prov, true, "LAYER=own")
+	if got := find(env, "ANTHROPIC_BASE_URL"); !slices.Equal(got, []string{"ANTHROPIC_BASE_URL=prov"}) {
+		t.Errorf("the provider's address: %v", got)
+	}
+	for _, name := range provider.AccountVars() {
+		if got := find(env, name); len(got) > 0 {
+			t.Errorf("%v reached a session on another provider", got)
+		}
+	}
+	if !slices.Contains(env, "PATH=x") {
+		t.Error("the host's environment was dropped")
+	}
+
+	env = launchEnv("windows", []string{"Anthropic_Api_Key=h", "Claude_Code_Use_Vertex=1"}, nil, prov, true)
+	if got := find(env, "ANTHROPIC_API_KEY"); len(got) > 0 || len(find(env, "CLAUDE_CODE_USE_VERTEX")) > 0 {
+		t.Errorf("windows: %v", env)
+	}
+}
+
+// fakeProviders has one service, "local", and counts what it readies.
+type fakeProviders struct {
+	mu                 sync.Mutex
+	prepared, released int
+	refuse             error
+	// exclusive refuses a Prepare while a launch holds the server, as
+	// Ollama does once its settings changed.
+	exclusive bool
+}
+
+var local = provider.Provider{ID: "local", Name: "Local", Kind: proto.ProviderCustom, BaseURL: "http://127.0.0.1:9", Model: "qwen", Token: "local-token"}
+
+func (f *fakeProviders) Find(id string) (provider.Provider, error) {
+	switch {
+	case provider.IsDefaultID(id):
+		return provider.Anthropic(), nil
+	case id == local.ID:
+		return local, nil
+	}
+	return provider.Provider{}, errors.New("that provider is gone")
+}
+
+func (f *fakeProviders) Prepare(context.Context, provider.Provider) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuse != nil {
+		return "", f.refuse
+	}
+	if f.exclusive && f.prepared > f.released {
+		return "", errors.New("end its sessions to use the new settings")
+	}
+	f.prepared++
+	return local.BaseURL, nil
+}
+
+func (f *fakeProviders) Release(provider.Provider) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.released++
+}
+
+func (f *fakeProviders) counts() (int, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.prepared, f.released
+}
+
+type projectOn struct {
+	oneProject
+	project proto.Project
+}
+
+func (p projectOn) Get(id string) (proto.Project, error) {
+	x := p.project
+	x.ID, x.Root = id, p.root
+	return x, nil
+}
+
+func envOf(spec []string, name string) string {
+	for _, kv := range spec {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// A session on the project's provider runs the provider's model on its
+// server, without the Anthropic key, holds the server for each launch and
+// lets it go when it ends.
+func TestASessionRunsOnItsProvider(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("ANTHROPIC_API_KEY", "from-the-host")
+	providers := &fakeProviders{}
+	f.o.Providers = providers
+	f.o.Projects = projectOn{oneProject{f.root}, proto.Project{Provider: "local", Model: "haiku"}}
+
+	s := f.start(t, proto.SessionStartParams{})
+	spec := f.terms.started[0].spec
+	if s.Provider != "local" || s.Model != "qwen" {
+		t.Fatalf("session %s on %q", s.Model, s.Provider)
+	}
+	if i := slices.Index(spec.Argv, "--model"); i < 0 || spec.Argv[i+1] != "qwen" {
+		t.Errorf("argv %v", spec.Argv)
+	}
+	if envOf(spec.Env, "ANTHROPIC_BASE_URL") != local.BaseURL || envOf(spec.Env, "ANTHROPIC_MODEL") != "qwen" ||
+		envOf(spec.Env, "ANTHROPIC_AUTH_TOKEN") != local.Token || envOf(spec.Env, "ANTHROPIC_API_KEY") != "" {
+		t.Errorf("env %v", spec.Env)
+	}
+	// The settings file sets the same, over the user's settings, and empties
+	// the ways of signing in to Anthropic.
+	var settings struct{ Env map[string]string }
+	if b, err := os.ReadFile(f.settingsPath(s.ID)); err != nil || json.Unmarshal(b, &settings) != nil {
+		t.Fatal(err)
+	}
+	if e := settings.Env; e["ANTHROPIC_BASE_URL"] != local.BaseURL || e["ANTHROPIC_AUTH_TOKEN"] != local.Token || e["ANTHROPIC_MODEL"] != "qwen" {
+		t.Errorf("settings env %v", e)
+	}
+	for _, name := range provider.AccountVars() {
+		if v, ok := settings.Env[name]; !ok || v != "" {
+			t.Errorf("settings env %s = %q, set: %v", name, v, ok)
+		}
+	}
+	if _, err := f.Restart(context.Background(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if prepared, released := providers.counts(); prepared != 2 || released != 1 {
+		t.Errorf("after a restart: prepared %d, released %d", prepared, released)
+	}
+	if envOf(f.terms.started[1].spec.Env, "ANTHROPIC_BASE_URL") != local.BaseURL {
+		t.Error("the restart left the provider")
+	}
+	if err := f.End(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if prepared, released := providers.counts(); prepared != released {
+		t.Errorf("after the end: prepared %d, released %d", prepared, released)
+	}
+
+	// Anthropic named for the session wins over the project's provider.
+	s = f.start(t, proto.SessionStartParams{Provider: provider.DefaultID})
+	spec = f.terms.started[2].spec
+	if s.Provider != provider.DefaultID || s.Model != "haiku" || envOf(spec.Env, "ANTHROPIC_API_KEY") != "from-the-host" {
+		t.Errorf("on Anthropic: %+v", s)
+	}
+	settings.Env = nil
+	if b, err := os.ReadFile(f.settingsPath(s.ID)); err != nil || json.Unmarshal(b, &settings) != nil || settings.Env != nil {
+		t.Errorf("on Anthropic the settings set env %v (%v)", settings.Env, err)
+	}
+}
+
+// A restart on the provider the session holds lets go of it first, so a
+// server whose settings changed can restart; one that then fails leaves the
+// session ended, not running on the old settings. A move to another provider
+// keeps the old launch until the new one is ready.
+func TestARestartLetsGoOfItsServerBeforeReadyingIt(t *testing.T) {
+	f := newFixture(t)
+	providers := &fakeProviders{}
+	f.o.Providers = providers
+	s := f.start(t, proto.SessionStartParams{Provider: "local"})
+	providers.mu.Lock()
+	providers.exclusive = true
+	providers.mu.Unlock()
+	if _, err := f.Restart(context.Background(), s.ID); err != nil {
+		t.Fatalf("restart on the only session: %v", err)
+	}
+	if prepared, released := providers.counts(); prepared != 2 || released != 1 {
+		t.Errorf("prepared %d, released %d", prepared, released)
+	}
+
+	providers.mu.Lock()
+	providers.refuse = errors.New("Ollama did not start")
+	providers.mu.Unlock()
+	if _, err := f.Restart(context.Background(), s.ID); err == nil {
+		t.Fatal("the restart worked on a server that did not start")
+	}
+	if got := f.get(t, s.ID); got.State != proto.StateUnknown || got.PID != 0 {
+		t.Errorf("after a failed restart: %s pid %d", got.State, got.PID)
+	}
+	if prepared, released := providers.counts(); prepared != released {
+		t.Errorf("a failed restart holds the server: prepared %d, released %d", prepared, released)
+	}
+
+	providers.mu.Lock()
+	providers.refuse, providers.exclusive = nil, false
+	providers.mu.Unlock()
+	on := f.start(t, proto.SessionStartParams{})
+	before := len(f.terms.started)
+	providers.mu.Lock()
+	providers.refuse = errors.New("not reachable")
+	providers.mu.Unlock()
+	if _, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: on.ID, Provider: "local"}); err == nil {
+		t.Fatal("moved to a server that is not reachable")
+	}
+	if got := f.get(t, on.ID); got.Provider != provider.DefaultID || got.PID == 0 || len(f.terms.started) != before {
+		t.Errorf("a failed move ended the session: %+v", got)
+	}
+}
+
+// A provider whose server cannot be made ready refuses the start with its
+// reason, before anything is started or made.
+func TestAStartIsRefusedWhenTheProviderIsNotReady(t *testing.T) {
+	f := newFixture(t)
+	providers := &fakeProviders{refuse: &proto.Error{Code: proto.CodeUnavailable, Message: "Local is not reachable at http://127.0.0.1:9."}}
+	f.o.Providers = providers
+	_, err := f.Start(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Provider: "local", NewBranch: "try"})
+	var coded *proto.Error
+	if !errors.As(err, &coded) || coded.Message != "Local is not reachable at http://127.0.0.1:9." {
+		t.Fatalf("start: %v", err)
+	}
+	if len(f.terms.started) != 0 || len(f.List()) != 0 {
+		t.Errorf("started %d, listed %d", len(f.terms.started), len(f.List()))
+	}
+	if _, err := f.Start(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Provider: "removed"}); err == nil {
+		t.Error("a session started on a provider that is gone")
+	}
+}
+
+// The status names a project's provider when it is not Anthropic, so a
+// signed-out claude does not block its sessions; another project still needs
+// the sign-in.
+func TestTheStatusNamesAProjectsProvider(t *testing.T) {
+	f := newFixture(t)
+	f.o.Providers = &fakeProviders{}
+	f.o.Projects = projectOn{oneProject{f.root}, proto.Project{Provider: "local"}}
+	if st := f.Account(context.Background(), "p"); st.Provider != local.Name {
+		t.Errorf("on the project's provider: %+v", st)
+	}
+	f.o.Projects = projectOn{oneProject{f.root}, proto.Project{}}
+	if st := f.Account(context.Background(), "p"); st.Provider != "" {
+		t.Errorf("on Anthropic: %+v", st)
+	}
+}
+
+// fakeLimits counts what it is told and resets at a set time.
+type fakeLimits struct {
+	hits    []proto.LimitReason
+	cleared int
+	resets  int64
+	// full is a status line window at 100%.
+	full bool
+}
+
+func (f *fakeLimits) Hit(r proto.LimitReason) { f.hits = append(f.hits, r) }
+func (f *fakeLimits) Clear()                  { f.cleared++ }
+func (f *fakeLimits) Restore(r proto.LimitReason, resetsAt int64) {
+	f.hits, f.resets = append(f.hits, r), resetsAt
+}
+func (f *fakeLimits) State() proto.Limits {
+	if len(f.hits) == 0 {
+		if f.full {
+			return proto.Limits{Limited: true, Reason: proto.LimitUsage, ResetsAt: f.resets}
+		}
+		return proto.Limits{}
+	}
+	return proto.Limits{Limited: true, Reason: f.hits[len(f.hits)-1], ResetsAt: f.resets}
+}
+
+// A turn on Anthropic that ends on a rate, usage or billing limit leaves the
+// session limited, with the reset time when known; any other failure ends
+// the turn as before, and a session on another provider is never limited.
+// On an API key a rate limit is a 429 that passes, unless the status line
+// has shown a window at 100%; running out of credit limits either way.
+func TestATurnThatRanOutLeavesTheSessionLimited(t *testing.T) {
+	cases := []struct {
+		payload  string
+		provider string
+		key      bool // the launch signs in with an API key
+		full     bool // a status line window is at 100%
+		state    proto.SessionState
+		reason   proto.LimitReason
+	}{
+		{`{"hook_event_name":"StopFailure","error":"rate_limit","error_details":"429 Too Many Requests"}`, "", false, false, proto.StateLimited, proto.LimitRate},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "", false, false, proto.StateLimited, proto.LimitBilling},
+		{`{"hook_event_name":"StopFailure","error":"server_error"}`, "", false, false, proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"authentication_failed"}`, "", false, false, proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "local", false, false, proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "", true, false, proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "", true, true, proto.StateLimited, proto.LimitRate},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "", true, false, proto.StateLimited, proto.LimitBilling},
+	}
+	for _, c := range cases {
+		f := newFixture(t)
+		noKeyInTheEnvironment(t)
+		if c.key {
+			t.Setenv("ANTHROPIC_API_KEY", "sk-test")
+		}
+		limits := &fakeLimits{resets: 1765738800, full: c.full}
+		f.o.Providers, f.o.Limits = &fakeProviders{}, limits
+		s := f.start(t, proto.SessionStartParams{Provider: c.provider})
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+		e, err := parse([]byte(c.payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+		got := f.get(t, s.ID)
+		if got.State != c.state {
+			t.Errorf("%s on %q, key %v, window full %v: state %s, want %s", c.payload, c.provider, c.key, c.full, got.State, c.state)
+		}
+		if c.reason == "" {
+			if got.Limit != nil || len(limits.hits) != 0 {
+				t.Errorf("%s on %q: limit %+v, told %v", c.payload, c.provider, got.Limit, limits.hits)
+			}
+			if c.key {
+				f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "again"})
+				f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
+				if limits.cleared != 0 {
+					t.Error("a turn on a key that ended well cleared the subscription's limit")
+				}
+			}
+			continue
+		}
+		// A launch on a key neither sets nor clears the subscription's
+		// limit, and its credit has no reset time.
+		told, cleared, resets := 1, 1, limits.resets
+		if c.key {
+			told, cleared = 0, 0
+			if c.reason == proto.LimitBilling {
+				resets = 0
+			}
+		}
+		if got.Limit == nil || got.Limit.Reason != c.reason || got.Limit.ResetsAt != resets || len(limits.hits) != told {
+			t.Errorf("%s, key %v: limit %+v, told %v", c.payload, c.key, got.Limit, limits.hits)
+		}
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "again"})
+		f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
+		if got := f.get(t, s.ID); got.Limit != nil || got.State != proto.StateFinished || limits.cleared != cleared {
+			t.Errorf("after a turn that ended well, key %v: %+v, cleared %d", c.key, got, limits.cleared)
+		}
+	}
+}
+
+// Continue locally starts the session again on the provider with --resume,
+// the provider's model and its server, and marks it as moved; moving back
+// resumes it on Anthropic with the project's model and no mark.
+func TestContinueLocallyResumesTheConversationOnTheProvider(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("ANTHROPIC_API_KEY", "from-the-host")
+	providers := &fakeProviders{}
+	f.o.Providers, f.o.Limits = providers, &fakeLimits{}
+	f.o.Projects = projectOn{oneProject{f.root}, proto.Project{Model: "opus"}}
+	s := f.start(t, proto.SessionStartParams{})
+	f.conversations(t, [2]string{s.ConversationID, `{"type":"user","message":{"content":"go"}}`})
+	f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	// On the host's key, so credit is what runs out.
+	f.Apply(s.ID, s.LaunchID, Event{Name: "StopFailure", Error: "billing_error"})
+
+	moved, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Provider != "local" || moved.Model != "qwen" || moved.MovedFrom != provider.DefaultID || moved.Limit != nil || moved.State == proto.StateLimited {
+		t.Fatalf("moved: %+v", moved)
+	}
+	spec := f.terms.started[1].spec
+	if i := slices.Index(spec.Argv, "--resume"); i < 0 || spec.Argv[i+1] != s.ConversationID {
+		t.Errorf("argv %v does not resume the conversation", spec.Argv)
+	}
+	if i := slices.Index(spec.Argv, "--model"); i < 0 || spec.Argv[i+1] != "qwen" {
+		t.Errorf("argv %v", spec.Argv)
+	}
+	if envOf(spec.Env, "ANTHROPIC_BASE_URL") != local.BaseURL || envOf(spec.Env, "ANTHROPIC_API_KEY") != "" {
+		t.Errorf("env %v", spec.Env)
+	}
+
+	back, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: provider.DefaultID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Provider != provider.DefaultID || back.Model != "opus" || back.MovedFrom != "" {
+		t.Fatalf("back: %+v", back)
+	}
+	spec = f.terms.started[2].spec
+	if i := slices.Index(spec.Argv, "--resume"); i < 0 || spec.Argv[i+1] != s.ConversationID {
+		t.Errorf("argv %v does not resume the conversation", spec.Argv)
+	}
+	if envOf(spec.Env, "ANTHROPIC_BASE_URL") != "" || envOf(spec.Env, "ANTHROPIC_API_KEY") != "from-the-host" {
+		t.Errorf("env %v", spec.Env)
+	}
+	if prepared, released := providers.counts(); prepared != 1 || released != 1 {
+		t.Errorf("the local server: prepared %d, released %d", prepared, released)
+	}
+
+	if _, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "gone"}); err == nil {
+		t.Error("moved to a provider there is not")
+	}
+	if got := f.get(t, s.ID); got.Provider != provider.DefaultID {
+		t.Errorf("a refused move changed the session: %+v", got)
+	}
+}
+
+// A session that ran out is still out after the host restarts, until the
+// reset passes, and stays so once started again; where it moved from is
+// kept, so the way back is still offered.
+func TestALimitOutlastsARestartUntilItResets(t *testing.T) {
+	f := newFixture(t)
+	noKeyInTheEnvironment(t)
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{resets: time.Now().Add(time.Hour).Unix()}
+	out := f.start(t, proto.SessionStartParams{})
+	f.Apply(out.ID, out.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	f.Apply(out.ID, out.LaunchID, Event{Name: "StopFailure", Error: "rate_limit"})
+	passed := f.start(t, proto.SessionStartParams{})
+	f.Apply(passed.ID, passed.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	f.o.Limits = &fakeLimits{resets: time.Now().Add(-time.Minute).Unix()}
+	f.Apply(passed.ID, passed.LaunchID, Event{Name: "StopFailure", Error: "rate_limit"})
+	moved := f.start(t, proto.SessionStartParams{})
+	f.mu.Lock()
+	f.sessions[2].MovedFrom, f.sessions[2].Provider = provider.DefaultID, "local"
+	f.save()
+	f.mu.Unlock()
+
+	seeded := &fakeLimits{}
+	f.o.Limits = seeded
+	m, _ := f.reopen(t)
+	got := sessionOf(t, m, out.ID)
+	if got.State != proto.StateLimited || got.Limit == nil || got.Limit.Reason != proto.LimitRate {
+		t.Errorf("after the restart: %+v", got)
+	}
+	// The limits say so too, with the session's reset time.
+	if !slices.Equal(seeded.hits, []proto.LimitReason{proto.LimitRate}) || seeded.resets != got.Limit.ResetsAt {
+		t.Errorf("the limits after the restart: %v until %d", seeded.hits, seeded.resets)
+	}
+	// One that ran out on an API key was not the subscription's.
+	m.mu.Lock()
+	for _, s := range m.sessions {
+		s.keyed = true
+	}
+	m.save()
+	m.mu.Unlock()
+	f.o.Limits = &fakeLimits{}
+	if keyed, _ := f.reopen(t); len(f.o.Limits.(*fakeLimits).hits) != 0 || sessionOf(t, keyed, out.ID).State != proto.StateLimited {
+		t.Errorf("a limit on a key reached the limits: %v", f.o.Limits.(*fakeLimits).hits)
+	}
+	m.mu.Lock()
+	for _, s := range m.sessions {
+		s.keyed = false
+	}
+	m.mu.Unlock()
+	if got := sessionOf(t, m, passed.ID); got.State == proto.StateLimited || got.Limit != nil {
+		t.Errorf("a limit that has reset came back: %+v", got)
+	}
+	if got := sessionOf(t, m, moved.ID); got.MovedFrom != provider.DefaultID || got.Provider != "local" {
+		t.Errorf("where it moved from was lost: %+v", got)
+	}
+
+	f.Manager = m
+	if _, err := m.Restart(context.Background(), out.ID); err != nil {
+		t.Fatal(err)
+	}
+	s := sessionOf(t, m, out.ID)
+	m.Apply(s.ID, s.LaunchID, Event{Name: "SessionStart", Source: "resume", SessionID: s.ConversationID})
+	if got := sessionOf(t, m, out.ID); got.State != proto.StateLimited {
+		t.Errorf("started again: %s", got.State)
+	}
+	m.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "again"})
+	if got := sessionOf(t, m, out.ID); got.State != proto.StateWorking || got.Limit != nil {
+		t.Errorf("after a prompt: %+v", got)
+	}
+}

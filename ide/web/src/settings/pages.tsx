@@ -77,7 +77,7 @@ export const pages: {
     label: "This project",
     page: lazy(() => import("./ProjectSettings.tsx").then((m) => m.ProjectSettings)),
     keptBy: "project",
-    settings: ["Model for new sessions", "Ask before a session starts a helper", "Reformat files with the language server when they are saved", "Run the latest tests again when a file is saved"],
+    settings: ["Provider for new sessions", "Model for new sessions", "Ask before a session starts a helper", "Reformat files with the language server when they are saved", "Run the latest tests again when a file is saved"],
     aliases: {
       "Reformat files with the language server when they are saved": ["format on save", "formatter"],
       "Run the latest tests again when a file is saved": ["rerun on save", "watch tests"],
@@ -99,6 +99,15 @@ export const pages: {
     page: lazy(() => import("./claude/ClaudeSettings.tsx").then((m) => m.ClaudeSettings)),
     keptBy: "host",
     settings: ["Sign-in", "Claude Code", "Install Claude Code", "Update Claude Code", "API keys"],
+  },
+  {
+    id: "providers",
+    label: "Providers",
+    page: lazy(() => import("../providers/ProviderSettings.tsx").then((m) => m.ProviderSettings)),
+    keptBy: "host",
+    allProjects: true,
+    settings: ["Providers", "Add provider", "Local (Ollama)", "Anthropic-compatible service", "Test"],
+    aliases: { Providers: ["local model", "Ollama", "base URL", "offline model", "self-hosted"] },
   },
   {
     id: "notifications",

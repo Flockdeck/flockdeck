@@ -8,6 +8,9 @@ type Project struct {
 	OpenedAt string `json:"openedAt"`
 	// Model is what this project's sessions start with when none is chosen.
 	Model string `json:"model,omitempty"`
+	// Provider is the id of the provider this project's sessions start on
+	// when neither the session nor its role names one; empty is Anthropic.
+	Provider string `json:"provider,omitempty"`
 	// SpawnUnasked lets this project's sessions start helpers without asking.
 	SpawnUnasked bool `json:"spawnUnasked,omitempty"`
 	// PullMode is how a pull brings in a branch that has moved on as well as
@@ -48,6 +51,9 @@ const (
 	StateFinished SessionState = "finished"
 	StateUnknown  SessionState = "unknown"
 	StateExited   SessionState = "exited"
+	// StateLimited is a session on Anthropic whose turn ended on a rate,
+	// usage or billing limit. Limit says which and when it resets.
+	StateLimited SessionState = "limited"
 )
 
 // WaitKind is what a waiting session waits for, and the kind of a pending
@@ -75,6 +81,9 @@ type Session struct {
 	Name           string `json:"name"`
 	RoleID         string `json:"roleId,omitempty"`
 	Model          string `json:"model,omitempty"`
+	// Provider is the id of the provider the session runs on. Sessions
+	// started before providers existed have none, which is Anthropic.
+	Provider       string `json:"provider,omitempty"`
 	PermissionMode string `json:"permissionMode,omitempty"`
 	Effort         string `json:"effort,omitempty"` // --effort it was started with
 	// ForkOf is the conversation a fork was copied from, for as long as
@@ -112,6 +121,40 @@ type Session struct {
 	// its conversation, as it does with each session that was running when
 	// the last host stopped.
 	Resuming bool `json:"resuming,omitempty"`
+	// Limit is the limit a limited session ran into.
+	Limit *SessionLimit `json:"limit,omitempty"`
+	// MovedFrom is the provider a session left when it ran out, Anthropic,
+	// so it can be moved back once the limit resets.
+	MovedFrom string `json:"movedFrom,omitempty"`
+}
+
+// LimitReason is what ran out.
+type LimitReason string
+
+// Limit reasons.
+const (
+	// LimitRate is a rate or usage limit a turn ran into.
+	LimitRate LimitReason = "rate_limit"
+	// LimitBilling is the account's credit or billing.
+	LimitBilling LimitReason = "billing"
+	// LimitUsage is a usage window the status line reported at 100%.
+	LimitUsage LimitReason = "usage"
+)
+
+// SessionLimit is the limit a session's turn ended on. ResetsAt is in Unix
+// seconds, zero when not known.
+type SessionLimit struct {
+	Reason   LimitReason `json:"reason"`
+	ResetsAt int64       `json:"resetsAt,omitempty"`
+}
+
+// Limits says whether the host's Anthropic sign-in has run out: answers
+// limits.get and travels with limits.changed. ResetsAt is in Unix seconds,
+// zero when not known.
+type Limits struct {
+	Limited  bool        `json:"limited"`
+	Reason   LimitReason `json:"reason,omitempty"`
+	ResetsAt int64       `json:"resetsAt,omitempty"`
 }
 
 // Outcome is what became of a pending request.
@@ -194,6 +237,7 @@ type AgentRole struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Model    string `json:"model,omitempty"`
+	Provider string `json:"provider,omitempty"` // a provider id; empty leaves it to the project
 	MaySpawn bool   `json:"maySpawn"`
 	Briefing string `json:"briefing"`
 }

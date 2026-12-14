@@ -8,6 +8,48 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Providers:
+
+- Settings has a Providers page. A provider is a server Claude Code runs
+  against in place of Anthropic: an Anthropic-compatible service, or a
+  local Ollama. Its token is kept on the host and not shown again, and
+  Test says whether the server answers.
+- A new session, a role and a project can each name a provider. The
+  session's choice comes first, then the role's, then the project's. On
+  another provider the model is typed by name, with the models its server
+  lists offered as you type. A session on a server that does not answer is
+  refused with the reason.
+- Sessions on another provider show its name in the Sessions list and the
+  session's header. A session that starts a helper can name the provider
+  it runs on.
+- Flockdeck runs Ollama for a local provider on a port of its own, loads
+  the model only when it fits in GPU memory, and stops the server once its
+  sessions have ended and it has been idle a while. The Providers page and
+  New session show what the server is doing, and Download model fetches
+  the model when you click it.
+- A provider that a project or role names can't be removed until they
+  name another one. Sessions on another provider don't need Claude Code
+  signed in to Anthropic.
+- A session whose turn stops because Claude's usage limit or credit has
+  run out shows that, with the reset time when Flockdeck knows it. It
+  offers Continue locally, which starts the session again on another
+  provider and resumes its conversation, and Wait. Nothing moves on its
+  own. Once the limit resets, Sessions offers to move those sessions back
+  to Anthropic.
+- New session warns before starting on Anthropic while its limit is
+  reached. A status line window at 100% counts as well.
+- Push has a new kind, Out of Claude usage, on by default.
+- A helper that runs out reports to the session that started it, with
+  what ran out and when it resets. Desktop notices say so too.
+- On an API key a rate limit is a short 429, not a used-up limit, so the
+  session is not marked as out of usage.
+- The phone shows a session that ran out, offers Continue locally and
+  Wait, warns on Start, and offers the way back once the limit resets.
+- A session that ran out is still marked so after Flockdeck restarts,
+  until the limit resets.
+- Every window shows the same provider list, and a change made in one
+  reaches the others.
+
 ## v1.0.17 (14 December 2026)
 
 Review and merge:

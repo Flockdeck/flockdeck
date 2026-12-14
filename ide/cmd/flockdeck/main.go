@@ -31,8 +31,13 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/hostctl"
 	"github.com/jmwri/flockdeck/ide/internal/hostlog"
 	"github.com/jmwri/flockdeck/ide/internal/keys"
+	"github.com/jmwri/flockdeck/ide/internal/limit"
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/memguard"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
+	"github.com/jmwri/flockdeck/ide/internal/provider/filestore"
+	"github.com/jmwri/flockdeck/ide/internal/provider/httpprobe"
+	"github.com/jmwri/flockdeck/ide/internal/provider/ollama"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/runs"
@@ -304,7 +309,18 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// Before devices.Close: a push that ends reads and may change the list.
 	defer pushes.Close()
 	push.Register(host, pushes)
-	book, err := meter.Open(dir, host.Broadcast)
+	// Whether Anthropic has run out: a turn that ended on a limit, or a
+	// status line window at 100%.
+	limits := limit.New(limit.Options{Changed: func(l proto.Limits) {
+		host.Broadcast("limits.changed", l)
+	}})
+	limit.Register(host, limits)
+	book, err := meter.Open(dir, func(event string, data any) {
+		host.Broadcast(event, data)
+		if u, ok := data.(proto.Usage); ok {
+			limits.Windows(u.Windows)
+		}
+	})
 	if err != nil {
 		return fail(err)
 	}
@@ -318,14 +334,30 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy})
+	// Flockdeck runs the Ollama server of a local provider itself, on a port
+	// of its own, and stops it as the host stops.
+	ollamaServers := ollama.ForProviders(ollama.Options{
+		Program: ollama.Find, Memory: ollama.SystemMemory{}, TrayURL: "http://127.0.0.1:11434", LoadTimeout: 10 * time.Minute,
+	}, func(st proto.ProviderStatus) { host.Broadcast("provider.status", st) }, logger)
+	defer ollamaServers.Close()
+	providers, err := provider.New(provider.Options{
+		Store: filestore.In(dir), Probe: httpprobe.New(), Ollama: ollamaServers,
+		NamedBy: func(id string) []string { return provider.NamedBy(id, projects.List(), roles.List()) },
+	})
+	if err != nil {
+		return fail(err)
+	}
+	provider.Register(host, providers, projects, devices.Record)
+	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy, Providers: providers})
 	if err != nil {
 		return fail(err)
 	}
 	sessions, err := claude.New(claude.Options{
-		Team:     team,
-		Keys:     apiKeys.Env,
-		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
+		Team:      team,
+		Keys:      apiKeys.Env,
+		Providers: providers,
+		Limits:    limits,
+		StateDir:  dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
 		Log: logger, Status: book, History: local,
 		// A setting that cannot be read asks, as it does by default.

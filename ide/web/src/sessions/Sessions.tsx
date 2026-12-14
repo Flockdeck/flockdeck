@@ -9,6 +9,7 @@ import { Loading, StateDot, useMenu } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { endFinished, exportTranscript, readConversation, resume, sessionMenu } from "./actions.ts";
+import { MoveBackNotice } from "../limits/MoveBackNotice.tsx";
 import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
 import { parseJSON, type Storage } from "../app/storage.ts";
 import { plural } from "../app/text.ts";
@@ -23,6 +24,7 @@ import { lazy } from "../app/lazy.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { useNow } from "../app/now.ts";
 import { keepGrouping, readGrouping } from "./grouping.ts";
+import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 
 interface RowHandlers {
   open(id: string): void;
@@ -56,6 +58,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       <StateDot state={dot(s)} />
       <span class="list-title">
         {s.name}
+        <ProviderBadge id={s.provider} />
         {s.pinned && <span class="muted"> (pinned)</span>}
       </span>
       <span class="list-line">{whereLine(p.where, checkoutName(s))}</span>
@@ -342,6 +345,7 @@ export function SessionsTool() {
           Next waiting {waitingNow} {keys("waitingNext")}
         </Button>
       </ToolHeader>
+      <MoveBackNotice sessions={sessions ?? []} />
       <div class="tool-bar tool-bar-start">
         <Segmented
           label="Which sessions"

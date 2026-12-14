@@ -1,6 +1,6 @@
 // The roster, ordered needs you, working, idle.
 import type { PendingRequest, Session, Usage } from "../../../../proto/ts/proto.ts";
-import { pinnedFirst, stateLine } from "../../sessions/model.ts";
+import { filterOf, pinnedFirst, stateLine } from "../../sessions/model.ts";
 import { totalCost } from "../../usage/model.ts";
 
 export interface Group {
@@ -8,8 +8,11 @@ export interface Group {
   sessions: Session[];
 }
 
-const groupOf = (s: Session): Group["title"] =>
-  s.state === "waiting" ? "Needs you" : s.state === "working" || s.state === "starting" || s.resuming ? "Working" : "Idle";
+// The desk's filters: a session out of Claude usage needs you, as a waiting one does.
+const groupOf = (s: Session): Group["title"] => {
+  const f = filterOf(s);
+  return f === "waiting" ? "Needs you" : f === "working" ? "Working" : "Idle";
+};
 
 /** The groups that have sessions. Needs you is oldest first, so the one that
  * has waited longest is on top; the others are newest first, pinned ones
@@ -47,7 +50,7 @@ export function reason(s: Session, project: string, requests: readonly PendingRe
     const tool = s.tool ?? "working";
     return s.background > 0 ? `${tool}, ${s.background} in background` : tool;
   }
-  if (s.resuming) return stateLine(s);
+  if (s.resuming || s.state === "limited") return stateLine(s);
   if (s.notice) return s.notice;
   if (s.state === "idle") return project;
   return stateLine(s);

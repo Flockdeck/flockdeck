@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
@@ -174,6 +175,22 @@ func environment(base []string, goos string, extra ...string) []string {
 		}
 	}
 	return append(env, extra...)
+}
+
+// launchEnv is a launch's environment: the host's, then the project's keys,
+// then the provider's, then Flockdeck's own variables, each replacing what the
+// one before set. A session on a provider other than Anthropic is started
+// without Claude Code's ways of signing in to Anthropic, wherever they were
+// set, so the real key never goes to that provider's server.
+func launchEnv(goos string, host, keys, providerEnv []string, signedOut bool, own ...string) []string {
+	env := environment(host, goos)
+	env = override(env, goos, keys)
+	env = override(env, goos, providerEnv)
+	if signedOut {
+		account := provider.AccountVars()
+		env = slices.DeleteFunc(env, func(kv string) bool { return slices.Contains(account, envName(kv, goos)) })
+	}
+	return override(env, goos, own)
 }
 
 // override sets variables in env, taking out what they replace.

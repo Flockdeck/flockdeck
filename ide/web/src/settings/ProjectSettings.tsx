@@ -4,12 +4,16 @@ import { Button, Placeholder, Select, Switch, ErrorText } from "../controls/inde
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { modelOptions } from "../sessions/model.ts";
+import { isAnthropic, providerName } from "../providers/model.ts";
+import { ProjectProviderSelect } from "../providers/ProjectProvider.tsx";
+import { useProviders } from "../providers/state.ts";
 
 export function ProjectSettings() {
   const app = useApp();
   useAppPick("projects", "projectId", "conn");
   const project = app.project;
   const saving = useAction();
+  const providers = useProviders();
   if (!project)
     return (
       <Placeholder>
@@ -22,16 +26,22 @@ export function ProjectSettings() {
       </Placeholder>
     );
   const save = (call: () => Promise<unknown>) => void saving.run(call);
+  const local = !isAnthropic(project.provider);
   return (
     <div class="settings-stack">
-      <Select
-        label="Model for new sessions"
-        hint={modelHint}
-        value={project.model ?? ""}
-        options={modelOptions(project.model)}
-        onInput={(model) => save(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: project.id, model })))}
-        disabled={app.readOnly}
-      />
+      <ProjectProviderSelect project={project} providers={providers} save={save} addHint="Add a local model or another service in Settings, Providers." />
+      {local ? (
+        <p class="muted">New sessions run the model {providerName(providers, project.provider)} is set to, unless a session names another.</p>
+      ) : (
+        <Select
+          label="Model for new sessions"
+          hint={modelHint}
+          value={project.model ?? ""}
+          options={modelOptions(project.model)}
+          onInput={(model) => save(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: project.id, model })))}
+          disabled={app.readOnly}
+        />
+      )}
       <Switch
         label="Ask before a session starts a helper"
         hint="Off, a manager session starts its helpers without asking you first."

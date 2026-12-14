@@ -1,0 +1,133 @@
+package ollama
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/provider"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// adapter is the rig's runtime as the provider package sees it, with every
+// status it reports.
+type adapter struct {
+	*Providers
+	p provider.Provider
+
+	mu      sync.Mutex
+	changes []proto.ProviderStatus
+}
+
+func newAdapter(r *rig) *adapter {
+	a := &adapter{p: provider.Provider{ID: r.spec.ID, Name: "Local", Kind: proto.ProviderOllama, Model: r.spec.Model, Port: r.spec.Port}}
+	a.Providers = ForProviders(r.opts, func(st proto.ProviderStatus) {
+		a.mu.Lock()
+		a.changes = append(a.changes, st)
+		a.mu.Unlock()
+	}, nil)
+	r.t.Cleanup(a.Close)
+	return a
+}
+
+// downloaded waits for the running download to end.
+func (a *adapter) downloaded(t *testing.T) {
+	t.Helper()
+	done := a.downloadDone(a.p.ID)
+	if done == nil {
+		t.Fatal("no download is running")
+	}
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the download did not end")
+	}
+}
+
+var _ provider.Server = (*Providers)(nil)
+
+func TestSpecOfCarriesTheProvidersSettings(t *testing.T) {
+	p := provider.Provider{
+		ID: "local", Kind: proto.ProviderOllama, Model: "qwen", ContextLength: 32768, KVCacheType: "f16",
+		Parallel: 2, IdleTimeout: "90s", Port: 11500,
+	}
+	want := Spec{ID: "local", Model: "qwen", ContextLength: 32768, KVCacheType: "f16", Parallel: 2, IdleTimeout: 90 * time.Second, Port: 11500}
+	if got := SpecOf(p); got != want {
+		t.Errorf("SpecOf = %+v, want %+v", got, want)
+	}
+}
+
+// A session start hears what to do about a missing model, and the click
+// downloads it while the status says how far it has got; then the session
+// starts and the status carries the model's GPU memory.
+func TestTheDownloadButtonMakesAMissingModelReady(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil })
+	a := newAdapter(r)
+
+	_, err := a.Prepare(context.Background(), a.p)
+	var coded *proto.Error
+	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable ||
+		coded.Message != model+" is not downloaded. Download it on the Providers page in Settings." {
+		t.Fatalf("Prepare = %v", err)
+	}
+	if st := a.Status(a.p); st.ID != a.p.ID || st.State != proto.ProviderRefused || st.Code != proto.ProviderModelMissing {
+		t.Errorf("status = %+v, want refused", st)
+	}
+
+	if err := a.Download(a.p); err != nil {
+		t.Fatal(err)
+	}
+	a.downloaded(t)
+	if st := a.Status(a.p); st.State != proto.ProviderStopped {
+		t.Errorf("status after the download = %+v, want stopped", st)
+	}
+	var progress bool
+	a.mu.Lock()
+	for _, c := range a.changes {
+		progress = progress || (c.State == proto.ProviderDownloading && c.Total == 100 && c.Completed == 100)
+	}
+	a.mu.Unlock()
+	if !progress {
+		t.Errorf("no downloading status with its progress: %+v", a.changes)
+	}
+
+	if _, err := a.Prepare(context.Background(), a.p); err != nil {
+		t.Fatalf("Prepare after the download: %v", err)
+	}
+	if st := a.Status(a.p); st.State != proto.ProviderReady || st.VRAM != 18*gb {
+		t.Errorf("status = %+v, want ready with its VRAM", st)
+	}
+	a.Release(a.p)
+}
+
+func TestASecondDownloadWaitsForTheFirst(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil })
+	a := newAdapter(r)
+	a.mu.Lock() // holds the first download at its first status
+	if err := a.Download(a.p); err != nil {
+		t.Fatal(err)
+	}
+	err := a.Download(a.p)
+	a.mu.Unlock()
+	if err == nil || !strings.Contains(err.Error(), "already being downloaded") {
+		t.Errorf("second Download = %v", err)
+	}
+	a.downloaded(t)
+	if err := a.Download(a.p); err != nil {
+		t.Fatalf("a download after the first ended: %v", err)
+	}
+	a.downloaded(t)
+}
+
+func TestOllamaNotInstalledSaysSo(t *testing.T) {
+	r := newRig(t, nil)
+	r.opts.Program = func() (string, error) { return "", ErrNotInstalled }
+	a := newAdapter(r)
+	_, err := a.Prepare(context.Background(), a.p)
+	if err == nil || !strings.Contains(err.Error(), "Ollama is not installed on this computer") {
+		t.Errorf("Prepare = %v", err)
+	}
+}

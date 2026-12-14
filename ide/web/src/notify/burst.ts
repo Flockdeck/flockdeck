@@ -6,7 +6,7 @@ import { nameList } from "../app/text.ts";
 export const burstMs = 8000;
 
 export interface Burst {
-  kind: "waiting" | "finished";
+  kind: "waiting" | "finished" | "limited";
   /** The sessions, oldest first. */
   ids: string[];
   names: string[];
@@ -26,7 +26,7 @@ export function joinBurst(last: Burst | undefined, kind: Burst["kind"], s: { id:
 
 /** What a notice of several says: "3 sessions are waiting: a, b and c". */
 export const burstText = (b: Burst): string =>
-  `${b.ids.length} sessions ${b.kind === "waiting" ? "are waiting" : "have finished"}: ${nameList(b.names)}`;
+  `${b.ids.length} sessions ${b.kind === "waiting" ? "are waiting" : b.kind === "limited" ? "are out of Claude usage" : "have finished"}: ${nameList(b.names)}`;
 
 /** Whether a system notification may show now: not again within a burst of the last. */
 export const mayAlert = (lastAlert: number | undefined, now: number): boolean => lastAlert === undefined || now - lastAlert >= burstMs;

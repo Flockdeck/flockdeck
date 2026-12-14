@@ -1,12 +1,11 @@
 // A helper that needs your yes. Later has the focus, and Esc is Later too, so
 // that typing meant for a terminal neither starts nor refuses one: both are
-// always chosen.
+// always chosen. SpawnQuestion.tsx shows the question when one comes.
 import type { SpawnRequest } from "../../../proto/ts/proto.ts";
 import { Button, Dialog } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppPick } from "../app/ctx.ts";
-import { sharedTeam, useTeam } from "./state.ts";
-import { useStore } from "../app/store.ts";
+import { useApp } from "../app/ctx.ts";
+import { sharedTeam } from "./state.ts";
 import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import type { Controller } from "../app/controller.ts";
@@ -78,7 +77,7 @@ export function AskRow({ ask, class: cls }: { ask: SpawnRequest; class?: string 
 }
 
 /** waiting: every helper this window has not put off, this one first. */
-function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly SpawnRequest[] }) {
+export function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly SpawnRequest[] }) {
   const app = useApp();
   const more = waiting.length - 1;
   const later = () => sharedTeam(app).putOff(ask.id);
@@ -110,6 +109,12 @@ function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly SpawnReque
         <dd class="spawn-task">{ask.task}</dd>
         <dt>Worktree</dt>
         <dd>{ask.worktree ? `new, ${visible(ask.worktree)}${ask.repos?.length ? ` of ${ask.repos.map(visible).join(", ")}` : ""}` : "shares this folder"}</dd>
+        {ask.provider && (
+          <>
+            <dt>Provider</dt>
+            <dd>{visible(ask.provider)}</dd>
+          </>
+        )}
         <dt>Model</dt>
         <dd>{ask.model || "Claude's own default"}</dd>
         <dt>Role</dt>
@@ -129,17 +134,4 @@ function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly SpawnReque
       {app.state.width !== "phone" && <p class="muted">To start helpers without being asked, turn off Ask before a session starts a helper in Settings, This project.</p>}
     </Dialog>
   );
-}
-
-export function SpawnAsk() {
-  const app = useApp();
-  const { dialog } = useAppPick("dialog", "conn");
-  const pending = useTeam()?.pending ?? [];
-  const { later } = useStore(sharedTeam(app).store);
-  // Those put off wait in Team, where they are answered.
-  const waiting = pending.filter((a) => !later.has(a.id));
-  const ask = waiting[0];
-  // One dialog at a time.
-  if (!ask || dialog || app.readOnly) return null;
-  return <Ask key={ask.id} ask={ask} waiting={waiting} />;
 }

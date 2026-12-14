@@ -5,10 +5,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -78,13 +78,6 @@ func (r *Roles) Find(idOrName string) (proto.AgentRole, bool) {
 	return r.list[i], true
 }
 
-// ValidModel says whether a string can be a model's name, or is empty.
-func ValidModel(m string) bool {
-	return len(m) <= 100 && !strings.HasPrefix(m, "-") && strings.IndexFunc(m, func(c rune) bool {
-		return !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune("-._:/[]@", c)
-	}) < 0
-}
-
 // Save changes the role with x's id, or adds x when it has none.
 func (r *Roles) Save(x proto.AgentRole) error {
 	x.Name = strings.TrimSpace(x.Name)
@@ -92,7 +85,7 @@ func (r *Roles) Save(x proto.AgentRole) error {
 	switch {
 	case x.Name == "" || len(x.Name) > 40 || api.Hidden(x.Name, ""):
 		return api.Errorf(proto.CodeInvalid, "a name is 1 to 40 visible characters on one line")
-	case !ValidModel(x.Model):
+	case !provider.ValidModel(x.Model):
 		return api.Errorf(proto.CodeInvalid, "that is not a model name")
 	case len(x.Briefing) > maxBriefing || strings.ContainsRune(x.Briefing, 0):
 		return api.Errorf(proto.CodeInvalid, "a briefing is at most %d KB", maxBriefing>>10)

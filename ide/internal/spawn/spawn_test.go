@@ -20,7 +20,9 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx/gitxtest"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -317,7 +319,8 @@ func TestMCPRefusesASessionIDThatIsNotAnID(t *testing.T) {
 }
 
 func TestToolsOverMCP(t *testing.T) {
-	team, _ := newTeam(t, t.TempDir(), true)
+	team, f := newTeam(t, t.TempDir(), true)
+	team.providers = oneLocal{}
 	srv := httptest.NewServer(team.Handler("secret"))
 	defer srv.Close()
 	run := func(token, launch, session string) []map[string]any {
@@ -326,7 +329,7 @@ func TestToolsOverMCP(t *testing.T) {
 		in := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"spawn","arguments":{"task":"x"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"spawn","arguments":{"task":"x","provider":"Local"}}}
 `
 		// The input stays open until every answer is read, as Claude's does.
 		inR, inW := io.Pipe()
@@ -353,6 +356,9 @@ func TestToolsOverMCP(t *testing.T) {
 	all := text(out[0]) + text(out[1]) + text(out[2])
 	if !strings.Contains(all, `"name":"spawn"`) || !strings.Contains(all, "Started helper c1") || !strings.Contains(all, "2025-06-18") {
 		t.Fatalf("%s", all)
+	}
+	if got := f.started[0].Provider; got != "local" {
+		t.Errorf("the provider argument started the helper on %q", got)
 	}
 	for _, bad := range [][3]string{{"wrong", "L", "lead"}, {"secret", "other", "lead"}, {"secret", "", "c1"}} {
 		out := run(bad[0], bad[1], bad[2])
@@ -448,6 +454,92 @@ func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 		got := f.started[len(f.started)-1]
 		if c.wantMode != "" && got.PermissionMode != c.wantMode || c.wantModel != "" && got.Model != c.wantModel || got.Effort != c.effort {
 			t.Errorf("%s: mode %q, model %q, effort %q", c.name, got.PermissionMode, got.Model, got.Effort)
+		}
+	}
+}
+
+// oneLocal has one provider besides Anthropic.
+type oneLocal struct{}
+
+func (oneLocal) Lookup(idOrName string) (provider.Provider, error) {
+	if idOrName == "local" || strings.EqualFold(idOrName, "Local") {
+		return provider.Provider{ID: "local", Name: "Local", Kind: proto.ProviderCustom, Model: "qwen"}, nil
+	}
+	if provider.IsDefaultID(idOrName) {
+		return provider.Anthropic(), nil
+	}
+	return provider.Provider{}, fmt.Errorf("there is no provider %q", idOrName)
+}
+
+// A helper runs on the provider asked for, else its role's, else its
+// parent's. It takes its parent's model only on its parent's provider: on
+// another, "opus" or a local model id would mean nothing.
+func TestAHelperRunsOnTheProviderAskedFor(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	team.providers = oneLocal{}
+	onAnthropic := lead
+	onAnthropic.Model = "haiku"
+	onLocal := lead
+	onLocal.Provider, onLocal.Model = "local", "qwen-big"
+	for _, c := range []struct {
+		name            string
+		parent          proto.Session
+		asked           string
+		provider, model string
+	}{
+		{name: "asked by name", parent: onAnthropic, asked: "Local", provider: "local"},
+		{name: "the parent's provider and model", parent: onLocal, provider: "local", model: "qwen-big"},
+		{name: "back to Anthropic", parent: onLocal, asked: "anthropic", provider: provider.DefaultID},
+		{name: "a parent from before providers", parent: onAnthropic, provider: provider.DefaultID, model: "haiku"},
+	} {
+		if _, err := team.Spawn(context.Background(), c.parent, SpawnArgs{Task: "x", Provider: c.asked}); err != nil {
+			t.Fatal(c.name, err)
+		}
+		got := f.started[len(f.started)-1]
+		if got.Provider != c.provider || got.Model != c.model {
+			t.Errorf("%s: on %q with %q", c.name, got.Provider, got.Model)
+		}
+	}
+	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x", Provider: "removed"}); err == nil {
+		t.Error("a helper started on a provider that is not there")
+	}
+}
+
+// The question names the helper's provider when it is not Anthropic, and
+// when it is not the parent's: a helper of a session on a local model that
+// would run on Anthropic says so.
+func TestTheQuestionNamesAProviderOtherThanTheParents(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), false)
+	team.providers = oneLocal{}
+	onLocal := lead
+	onLocal.Provider = "local"
+	for _, c := range []struct {
+		name   string
+		parent proto.Session
+		asked  string
+		shown  string
+	}{
+		{name: "on Anthropic, as its parent", parent: lead, shown: ""},
+		{name: "on the parent's local provider", parent: onLocal, shown: "Local"},
+		{name: "to a local provider", parent: lead, asked: "Local", shown: "Local"},
+		{name: "from a local provider to Anthropic", parent: onLocal, asked: "anthropic", shown: "Anthropic"},
+	} {
+		asked := make(chan proto.SpawnRequest, 1)
+		go func() {
+			for {
+				if p := team.Tree().Pending; len(p) == 1 {
+					asked <- p[0]
+					_ = team.Approve(p[0].ID, true)
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}()
+		if _, err := team.Spawn(context.Background(), c.parent, SpawnArgs{Task: "x", Provider: c.asked}); err != nil {
+			t.Fatal(c.name, err)
+		}
+		if q := <-asked; q.Provider != c.shown {
+			t.Errorf("%s: the question shows %q, want %q", c.name, q.Provider, c.shown)
 		}
 	}
 }
@@ -1026,5 +1118,61 @@ func TestAHelperInSeveralRepositoriesGetsAWorktreeSet(t *testing.T) {
 	nine := slices.Repeat([]string{"api", "web", "libs/shared"}, 3)
 	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x", Worktree: "many", Repos: nine}); err == nil || !strings.Contains(err.Error(), "at most 8") {
 		t.Errorf("nine repositories named: %v", err)
+	}
+}
+
+// A role names a provider there is, kept by its id; Anthropic is kept as
+// none, and a provider there is not is refused.
+func TestARoleNamesAProviderThereIs(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), false)
+	team.providers = oneLocal{}
+	srv := api.New(api.Options{})
+	Register(srv, team, func(context.Context, string, string) {})
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+
+	if e := c.Call("team.roles.save", proto.AgentRole{Name: "Checker", Provider: "gone"}, nil); e == nil || !strings.Contains(e.Message, `there is no provider "gone"`) {
+		t.Fatalf("saved a role on a provider there is not: %v", e)
+	}
+	var list proto.RoleList
+	if e := c.Call("team.roles.save", proto.AgentRole{Name: "Checker", Provider: "Local"}, &list); e != nil {
+		t.Fatal(e)
+	}
+	if r := list.Roles[len(list.Roles)-1]; r.Name != "Checker" || r.Provider != "local" {
+		t.Errorf("saved %+v, want the provider's id", r)
+	}
+	if e := c.Call("team.roles.save", proto.AgentRole{Name: "Prober", Provider: provider.DefaultID}, &list); e != nil {
+		t.Fatal(e)
+	}
+	if r := list.Roles[len(list.Roles)-1]; r.Provider != "" {
+		t.Errorf("Anthropic kept as %q", r.Provider)
+	}
+}
+
+// A helper that runs out of Claude usage is reported to its parent as a
+// finished one is, by wait, result and the handover, with what ran out and
+// when it resets, so the parent can have it moved or wait.
+func TestAHelperThatRanOutIsReportedWithItsLimit(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), true)
+	a := start(t, team, "a")
+	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateWorking}, "")
+	resets := time.Date(2026, 12, 14, 18, 0, 0, 0, time.UTC)
+	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateLimited,
+		Limit: &proto.SessionLimit{Reason: proto.LimitRate, ResetsAt: resets.Unix()}}, "API Error: Rate limit reached")
+	team.bg.Wait()
+	want := "limited: Claude's usage limit is reached, until 2026-12-14T18:00:00Z"
+	out, err := team.Wait(context.Background(), "lead", []string{a}, time.Minute)
+	if err != nil || !strings.Contains(out, want) || !strings.Contains(out, "API Error: Rate limit reached") {
+		t.Errorf("wait said %q %v", out, err)
+	}
+	if out, err := team.Result("lead", a); err != nil || !strings.Contains(out, want) {
+		t.Errorf("result said %q %v", out, err)
+	}
+
+	b := start(t, team, "b")
+	team.Event(proto.Session{ID: b, Name: "helper", State: proto.StateWorking}, "")
+	team.Event(proto.Session{ID: b, Name: "helper", State: proto.StateLimited, Limit: &proto.SessionLimit{Reason: proto.LimitBilling}}, "")
+	team.bg.Wait()
+	if out := team.Handover("lead"); !strings.Contains(out, "limited: Claude's credit has run out.") {
+		t.Errorf("handover said %q", out)
 	}
 }

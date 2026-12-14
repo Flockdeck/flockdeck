@@ -1,0 +1,20 @@
+// What the window says when Claude's usage has run out. Apart from the
+// rest of the limits code, as the first paint needs only these lines.
+import type { Limits, Session } from "../../../proto/ts/proto.ts";
+import { clock, day } from "../app/time.ts";
+
+/** A reset time in Unix seconds as people read it: 18:00 today, else with its day. */
+export function resetText(at: number, now = new Date()): string {
+  const when = new Date(at * 1000);
+  return when.toDateString() === now.toDateString() ? clock(when) : `${day(when)} ${clock(when)}`;
+}
+
+/** The headline of a limit: what ran out and, when known, until when. */
+export function limitTitle(l: Pick<Limits, "reason" | "resetsAt">, now = new Date()): string {
+  const what = l.reason === "billing" ? "Claude's credit has run out" : "Claude's usage limit is reached";
+  return l.resetsAt ? `${what} until ${resetText(l.resetsAt, now)}` : what;
+}
+
+/** What a notice says of a session that ran out. */
+export const limitedText = (s: Pick<Session, "name" | "limit">) =>
+  `${s.name} is out of Claude usage${s.limit?.resetsAt ? ` until ${resetText(s.limit.resetsAt)}` : ""}: continue it locally or wait`;

@@ -10,6 +10,7 @@ import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
 import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
 import { StateDot, Loading } from "../../app/bits.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
+import { Providers } from "./Providers.tsx";
 import "./more.css";
 import { day } from "../../app/time.ts";
 
@@ -74,6 +75,8 @@ export function More(p: { onWhatsNew: () => void }) {
       <div class="more-settings">
         <NotificationSettings />
       </div>
+
+      <Providers />
 
       <h2 class="phone-section">{app.machine}</h2>
       {owner && <UpdateRow />}

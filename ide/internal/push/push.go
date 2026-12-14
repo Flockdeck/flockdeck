@@ -87,6 +87,10 @@ const (
 	failed
 	// helperDone is a helper finishing: its work is there to review.
 	helperDone
+	// limited is a session that ran out of Anthropic usage. A tap opens
+	// Flockdeck, which asks whether to continue locally or wait: a push
+	// carries nothing, so it cannot offer the choice itself.
+	limited
 )
 
 // Service watches the sessions and notifies.
@@ -172,6 +176,8 @@ func (s *Service) Observe(event string, data any) {
 	switch {
 	case state == proto.StateWaiting:
 		s.notify(waiting, id)
+	case state == proto.StateLimited:
+		s.notify(limited, id)
 	case state == proto.StateFinished && parent != "":
 		s.notify(helperDone, id)
 	case state == proto.StateFinished:
@@ -183,7 +189,7 @@ func (s *Service) Observe(event string, data any) {
 
 func wants(k proto.PushKinds, what kind) bool {
 	return what == waiting && k.Waiting || what == finished && k.Finished || what == failed && k.Error ||
-		what == helperDone && (k.HelpersOn() || k.Finished)
+		what == helperDone && (k.HelpersOn() || k.Finished) || what == limited && k.LimitedOn()
 }
 
 // notify has each device that wants this kind told about session. A device

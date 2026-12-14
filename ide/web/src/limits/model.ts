@@ -1,0 +1,18 @@
+// Where a session that ran out of Claude usage can continue meanwhile, and
+// which sessions left Anthropic for that.
+import type { Provider, Session } from "../../../proto/ts/proto.ts";
+import { anthropicId, isAnthropic } from "../providers/model.ts";
+
+/**
+ * The providers a session can continue on, and the one offered first: its
+ * project's when that is another provider, else the first local one, else
+ * the first.
+ */
+export function continueChoices(providers: readonly Provider[], projectProvider: string | undefined): { list: Provider[]; first: string | undefined } {
+  const list = providers.filter((p) => !isAnthropic(p.id));
+  const first = list.find((p) => p.id === projectProvider) ?? list.find((p) => p.kind === "ollama") ?? list[0];
+  return { list, first: first?.id };
+}
+
+/** The sessions that left Anthropic when it ran out, to offer the way back once it has reset. */
+export const movedOff = (sessions: readonly Session[]) => sessions.filter((s) => s.movedFrom === anthropicId && s.state !== "exited");

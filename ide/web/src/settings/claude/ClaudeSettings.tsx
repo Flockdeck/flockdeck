@@ -1,5 +1,5 @@
 // Claude and API keys.
-import { useId, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import type { Key } from "../../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Placeholder, Select, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
@@ -20,7 +20,6 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
   const [project, setProject] = useState(p.replace?.projectId ?? projectId ?? "");
   const [value, setValue] = useState("");
   const saving = useAction();
-  const id = useId();
   const save = () => saving.run(async () => p.done((await app.transport.call("keys.set", { name, projectId: project, value })).keys));
   const why = saving.busy ? "Saving..." : !name || !value ? "Fill in the name and the key" : nameError(name);
   return (
@@ -37,12 +36,7 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
       }
     >
       <Input label="Name" value={name} onInput={setName} disabled={!!p.replace} error={nameError(name)} />
-      <div class="field">
-        <label class="field-label" for={id}>
-          Key
-        </label>
-        <input id={id} class="input" type="password" autocomplete="off" value={value} onInput={(e) => setValue(e.currentTarget.value)} />
-      </div>
+      <Input label="Key" secret value={value} onInput={setValue} />
       <Select
         label="Use for"
         value={project}

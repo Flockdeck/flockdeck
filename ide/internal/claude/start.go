@@ -15,6 +15,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/attach"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
@@ -70,8 +71,10 @@ func (m *Manager) writeMCP(id string) error {
 
 // writeSettings writes the file passed with --settings. Its hooks hold no
 // secret: a command line can be read by other users, so the token is in the
-// environment.
-func (m *Manager) writeSettings(id string, cards, spawns bool) error {
+// environment. env is the provider's, set there too so that the user's own
+// settings cannot replace it; the file is the user's only, as the providers
+// file is.
+func (m *Manager) writeSettings(id string, cards, spawns bool, env map[string]string) error {
 	type hook struct {
 		Type    string   `json:"type"`
 		Command string   `json:"command"`
@@ -101,6 +104,9 @@ func (m *Manager) writeSettings(id string, cards, spawns bool) error {
 		permissions["allow"] = []string{"mcp__flockdeck__spawn", "mcp__flockdeck__wait", "mcp__flockdeck__result"}
 	}
 	settings := map[string]any{"hooks": hooks, "permissions": permissions}
+	if env != nil {
+		settings["env"] = env
+	}
 	if m.o.Status != nil && m.o.Status.Enabled() {
 		settings["statusLine"] = m.statusLineSetting(id)
 	}
@@ -126,6 +132,7 @@ type launch struct {
 	prompt string
 	images []string
 	role   string
+	on     onProvider
 }
 
 // args is the only builder of claude's arguments, so the preview shows what is
@@ -169,7 +176,7 @@ func (m *Manager) args(l launch) []string {
 
 // check refuses params that would not make the command line they seem to.
 func (m *Manager) check(p proto.SessionStartParams) error {
-	if !spawn.ValidModel(p.Model) {
+	if !provider.ValidModel(p.Model) {
 		return api.Errorf(proto.CodeInvalid, "that is not a model name")
 	}
 	if p.PermissionMode != "" && !slices.Contains(permissionModes, p.PermissionMode) {
@@ -241,28 +248,22 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 	return res, nil
 }
 
-// withModel fills in the project's default model.
-func (m *Manager) withModel(p proto.SessionStartParams) proto.SessionStartParams {
-	if p.Model == "" {
-		if project, err := m.o.Projects.Get(p.ProjectID); err == nil {
-			p.Model = project.Model
-		}
-	}
-	return p
-}
-
-// prepare fills in the model as a start does, the role's before the
-// project's, and checks the params. Start and Preview share it, so that the
-// preview shows what runs.
+// prepare fills in the provider and model as a start does, from the
+// session's choice, the role's and the project's, and checks the params.
+// Start and Preview share it, so that the preview shows what runs.
 func (m *Manager) prepare(p proto.SessionStartParams) (proto.SessionStartParams, error) {
 	role, known := m.role(p.RoleID)
 	if p.RoleID != "" && !known {
 		return p, api.Errorf(proto.CodeInvalid, "there is no such role")
 	}
-	if p.Model == "" {
-		p.Model = role.Model
+	on, model, err := provider.Choose(m.findProvider,
+		provider.Choice{Provider: p.Provider, Model: p.Model},
+		provider.Choice{Provider: role.Provider, Model: role.Model},
+		m.projectChoice(p.ProjectID))
+	if err != nil {
+		return p, err
 	}
-	p = m.withModel(p)
+	p.Provider, p.Model = on.ID, model
 	return p, m.check(p)
 }
 
@@ -280,7 +281,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	cards := m.offersCards()
 	role, _ := m.role(s.RoleID)
 	l.role = s.RoleID
-	if err := m.writeSettings(s.ID, cards, role.MaySpawn); err != nil {
+	if err := m.writeSettings(s.ID, cards, role.MaySpawn, l.on.settingsEnv(l.model)); err != nil {
 		return err
 	}
 	if role.MaySpawn {
@@ -289,10 +290,12 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 		}
 	}
 	launchID := id.New(8)
-	env := environment(os.Environ(), m.goos, envToken+"="+m.hookToken, envLaunch+"="+launchID)
+	var keys []string
 	if m.o.Keys != nil {
-		env = override(env, m.goos, m.o.Keys(s.ProjectID))
+		keys = m.o.Keys(s.ProjectID)
 	}
+	env := launchEnv(m.goos, os.Environ(), keys, l.on.env(l.model), !l.on.p.IsDefault(),
+		envToken+"="+m.hookToken, envLaunch+"="+launchID)
 	t, err := m.o.Terminals.Start(term.Spec{
 		Dir:  s.Checkout,
 		Argv: append([]string{exe}, m.args(l)...),
@@ -304,6 +307,8 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 		return &proto.Error{Code: proto.CodeClaude, Message: "Claude could not be started", Detail: err.Error()}
 	}
 	s.term, s.TermID, s.PID, s.LaunchID = t, t.ID(), t.PID(), launchID
+	s.held = l.on
+	s.keyed = keyedLaunch(env, m.goos)
 	s.Mode = l.mode // until the launch says otherwise
 	s.begun = make(chan struct{})
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
@@ -348,6 +353,18 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if err != nil {
 		return none, err
 	}
+	// Before anything is made for the session, so that a server that is not
+	// there refuses the start and leaves nothing behind.
+	on, err := m.readyProvider(ctx, p.Provider)
+	if err != nil {
+		return none, err
+	}
+	started := false
+	defer func() {
+		if !started {
+			m.letGo(on)
+		}
+	}()
 	// Uploads are read where the session runs: those of the project's own
 	// checkout, the one asked for or the parent's are copied into a new
 	// worktree.
@@ -385,7 +402,7 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	id := newID()
 	s := &session{Session: proto.Session{
 		ID: id, ConversationID: id, ProjectID: p.ProjectID, Checkout: dir,
-		Model: p.Model, PermissionMode: p.PermissionMode, Effort: p.Effort, StartedBy: "user", FilesTouched: []string{},
+		Model: p.Model, Provider: p.Provider, PermissionMode: p.PermissionMode, Effort: p.Effort, StartedBy: "user", FilesTouched: []string{},
 		RoleID: p.RoleID, ParentID: parentID, Worktrees: members,
 	}, prompt: p.Prompt, images: p.Images}
 	if parentID != "" {
@@ -402,11 +419,12 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	err = m.run(s, exe, launch{id: id, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}, p.Cols, p.Rows)
+	err = m.run(s, exe, launch{id: id, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images, on: on}, p.Cols, p.Rows)
 	if err != nil {
 		m.removeSettings(id)
 		return none, keptWorktree(err, p.NewBranch, dir)
 	}
+	started = true
 	m.sessions = append(m.sessions, s)
 	m.save()
 	m.changed(s)
@@ -454,15 +472,36 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 		release()
 		return proto.Session{}, err
 	}
-	if old != nil {
-		_ = old.Close()
+	// The session was claimed, so its provider does not change meanwhile.
+	// On the provider it holds already, the launch before ends first: a
+	// server whose settings changed restarts only once nothing holds it.
+	// On another, it runs on until that one is ready.
+	m.mu.Lock()
+	first := s.held.prepared && s.held.p.ID == s.Provider
+	m.mu.Unlock()
+	if first {
+		m.endLaunch(s, old)
+		old = nil
 	}
+	on, err := m.readyProvider(ctx, s.Provider)
+	if err != nil {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		s.busy = false
+		if first {
+			s.term, s.TermID, s.PID = nil, "", 0
+			s.setState(proto.StateUnknown)
+			m.changed(s)
+		}
+		return proto.Session{}, err
+	}
+	m.endLaunch(s, old)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	defer func() { s.busy = false }()
 	// In the mode it was last in, which the user may have changed since the
 	// start: dropped from bypassPermissions, say.
-	l := launch{id: s.ID, model: s.Model, mode: cmp.Or(s.Mode, s.PermissionMode), effort: s.Effort}
+	l := launch{id: s.ID, model: s.Model, mode: cmp.Or(s.Mode, s.PermissionMode), effort: s.Effort, on: on}
 	switch {
 	case transcriptPath(s.Checkout, s.ConversationID) != "":
 		l.resume = s.ConversationID
@@ -481,6 +520,7 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 		l.prompt, l.images = s.prompt, s.images
 	}
 	if err := m.run(s, exe, l, cols, rows); err != nil {
+		m.letGo(on)
 		s.term, s.TermID, s.PID = nil, "", 0
 		s.setState(proto.StateUnknown)
 		m.changed(s)
@@ -492,6 +532,17 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 	m.save()
 	m.changed(s)
 	return s.view(), nil
+}
+
+// endLaunch closes a claimed session's process, if it has one, and lets go
+// of the provider that launch held. Close returns once the process is gone.
+func (m *Manager) endLaunch(s *session, old Terminal) {
+	if old != nil {
+		_ = old.Close()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.releaseHeld(s)
 }
 
 // fork starts a session on a copy of an earlier conversation. The copy's id is
@@ -519,21 +570,30 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 	if found.title == "" {
 		s.Name = "Fork"
 	}
-	// The copy runs as the session it is a copy of, when one is open, in the
-	// mode that session is in now, and otherwise on the project's model and
-	// default mode, as a new session would.
-	s.Model = m.withModel(proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: p.ProjectID}}).Model
+	// The copy runs as the session it is a copy of, when one is open, on its
+	// provider and in the mode that session is in now, and otherwise on the
+	// project's provider, model and default mode, as a new session would.
+	if s.Provider, s.Model, err = m.projectDefault(p.ProjectID); err != nil {
+		return none, err
+	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for _, x := range m.sessions {
 		if x.ConversationID == p.ConversationID && x.ProjectID == p.ProjectID {
-			s.Model, s.Effort, s.PermissionMode = x.Model, x.Effort, x.PermissionMode
+			s.Model, s.Provider, s.Effort, s.PermissionMode = x.Model, x.Provider, x.Effort, x.PermissionMode
 			if x.Mode != "" {
 				s.PermissionMode = x.Mode
 			}
 		}
 	}
-	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true, model: s.Model, mode: s.PermissionMode, effort: s.Effort}, p.Cols, p.Rows); err != nil {
+	m.mu.Unlock()
+	on, err := m.readyProvider(ctx, s.Provider)
+	if err != nil {
+		return none, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true, model: s.Model, mode: s.PermissionMode, effort: s.Effort, on: on}, p.Cols, p.Rows); err != nil {
+		m.letGo(on)
 		m.removeSettings(id)
 		return none, err
 	}
@@ -568,6 +628,50 @@ func (m *Manager) Restart(ctx context.Context, id string) (proto.Session, error)
 	}
 	// The client resizes the terminal once it has attached.
 	return m.restart(ctx, s, old, 0, 0)
+}
+
+// MoveTo starts a session again on another provider, resuming its
+// conversation: on a local one when Anthropic has run out, and back on
+// Anthropic once the limit resets. The model is the new provider's, as a
+// session started there would have, since a model named for one provider
+// means nothing to another. A session that leaves Anthropic while it has
+// run out is marked as moved, so it can be offered the way back.
+func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.Session, error) {
+	to, err := m.findProvider(p.Provider)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	s, old, err := m.claim(p.ID)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	m.mu.Lock()
+	was := s.Session
+	role, _ := m.role(s.RoleID)
+	_, model, err := provider.Choose(m.findProvider, provider.Choice{Provider: to.ID},
+		provider.Choice{Provider: role.Provider, Model: role.Model}, m.projectChoice(s.ProjectID))
+	if err != nil {
+		s.busy = false
+		m.mu.Unlock()
+		return proto.Session{}, err
+	}
+	ranOut := s.State == proto.StateLimited || m.o.Limits != nil && m.o.Limits.State().Limited
+	switch {
+	case to.IsDefault():
+		s.MovedFrom = ""
+	case provider.IsDefaultID(s.Provider) && ranOut:
+		s.MovedFrom = provider.DefaultID
+	}
+	s.Provider, s.Model, s.Limit = to.ID, model, nil
+	m.mu.Unlock()
+	moved, err := m.restart(ctx, s, old, 0, 0)
+	if err != nil {
+		m.mu.Lock()
+		s.Provider, s.Model, s.MovedFrom, s.Limit = was.Provider, was.Model, was.MovedFrom, was.Limit
+		m.changed(s)
+		m.mu.Unlock()
+	}
+	return moved, err
 }
 
 // Resume opens an earlier conversation. One that already has a running session
@@ -620,9 +724,21 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	if s.Name == "" {
 		s.Name = "Claude"
 	}
-	// On the project's model, as a new session would be: without --model a
-	// resumed conversation runs on Claude's default.
-	s.Model = m.withModel(proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: p.ProjectID}}).Model
+	// On the project's provider and model, as a new session would be: without
+	// --model a resumed conversation runs on Claude's default.
+	if s.Provider, s.Model, err = m.projectDefault(p.ProjectID); err != nil {
+		return none, err
+	}
+	on, err := m.readyProvider(ctx, s.Provider)
+	if err != nil {
+		return none, err
+	}
+	started := false
+	defer func() {
+		if !started {
+			m.letGo(on)
+		}
+	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if slices.ContainsFunc(m.sessions, func(x *session) bool {
@@ -635,10 +751,11 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	if _, err := m.find(s.ID); err == nil {
 		s.ID = newID()
 	}
-	if err := m.run(s, exe, launch{id: s.ID, resume: p.ConversationID, model: s.Model}, p.Cols, p.Rows); err != nil {
+	if err := m.run(s, exe, launch{id: s.ID, resume: p.ConversationID, model: s.Model, on: on}, p.Cols, p.Rows); err != nil {
 		m.removeSettings(s.ID)
 		return none, err
 	}
+	started = true
 	m.sessions = append(m.sessions, s)
 	m.save()
 	m.changed(s)

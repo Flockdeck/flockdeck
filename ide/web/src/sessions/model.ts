@@ -3,6 +3,7 @@ import type { Session, SessionStats, WaitKind } from "../../../proto/ts/proto.ts
 import { plural, visible } from "../app/text.ts";
 import { clock } from "../app/time.ts";
 import { isScratch } from "../scratch/model.ts";
+import { resetText } from "../limits/text.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 
@@ -10,6 +11,8 @@ export function dot(s: Session): Dot {
   if (s.resuming) return "working";
   if (s.state === "exited") return "failed";
   if (s.state === "starting") return "working";
+  // It waits for the person to choose: continue locally or wait.
+  if (s.state === "limited") return "waiting";
   return s.state;
 }
 
@@ -36,6 +39,8 @@ export function stateLine(s: Session): string {
       return `unknown since ${time(s.stateSince)}`;
     case "exited":
       return "exited";
+    case "limited":
+      return s.limit?.resetsAt ? `out of Claude usage until ${resetText(s.limit.resetsAt)}` : "out of Claude usage";
     default:
       return s.state;
   }
@@ -232,8 +237,8 @@ const modeHints: Record<string, string> = {
 
 /** What the closed Options line says: the choices that are not the
  * defaults, or "defaults". */
-export function optionsLine(o: { model: string; role?: string; mode: string; effort: string }): string {
-  const set = [o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
+export function optionsLine(o: { model: string; provider?: string | undefined; role?: string | undefined; mode: string; effort: string }): string {
+  const set = [o.provider && `on ${o.provider}`, o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
   return set.length ? set.join(", ") : "defaults";
 }
 
@@ -300,7 +305,7 @@ export type StateFilter = "all" | "waiting" | "working" | "finished";
  * phone's list say, though its last process has exited.
  */
 export function filterOf(s: Pick<Session, "state"> & Partial<Pick<Session, "resuming">>): Exclude<StateFilter, "all"> | undefined {
-  if (s.state === "waiting") return "waiting";
+  if (s.state === "waiting" || s.state === "limited") return "waiting";
   if (s.state === "working" || s.state === "starting" || s.resuming) return "working";
   if (s.state === "finished" || s.state === "exited") return "finished";
   return undefined;

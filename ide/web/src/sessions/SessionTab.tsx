@@ -7,6 +7,9 @@ import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
+import { ProviderBadge } from "../providers/ProviderBadge.tsx";
+import { providerName } from "../providers/model.ts";
+import { useProviders } from "../providers/state.ts";
 import { attachToSession, end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
 import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, resumingText, stateLine } from "./model.ts";
 import { EditedFiles } from "./EditedFiles.tsx";
@@ -17,6 +20,7 @@ import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 import { BranchSummaryView } from "../review/BranchSummary.tsx";
 import { OwnerButton } from "../app/owner.tsx";
+import { LimitNotice } from "../limits/LimitNotice.tsx";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppPick("sessions");
@@ -42,8 +46,9 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       <div class="session-head">
         <div class="session-line">
           <b class="ellipsis">{s.name}</b>
+          <ProviderBadge id={s.provider} />
           {/* Said as it changes, so that a session that starts waiting is heard. */}
-          <span role="status" class={"session-state " + (s.state === "waiting" ? "is-waiting" : "muted")}>
+          <span role="status" class={"session-state " + (s.state === "waiting" || s.state === "limited" ? "is-waiting" : "muted")}>
             {stateLine(s)}
           </span>
           <span class="grow" />
@@ -96,6 +101,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             }}
           />
         </div>
+        <LimitNotice session={s} />
         {queueing && <QueueForm session={s} onDone={() => setQueueing(false)} />}
         <QueuedLine session={s} />
       </div>
@@ -135,6 +141,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   const s = useSession(sessionId);
   const stats = useStats();
   const { projects = [], conn, usage: reported } = useAppPick("projects", "conn", "usage");
+  const providers = useProviders();
   const [earlier, setEarlier] = useState<EarlierConversation[]>([]);
   useEffect(() => {
     if (!s || app.readOnly) return;
@@ -155,6 +162,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
     ["Background work", s.background > 0 ? String(s.background) : "none"],
     ["Process", usage ? processLine(usage) : "not running"],
     ["Session id", s.id],
+    ["Provider", providerName(providers, s.provider)],
     ["Model and mode", modelLine(s.model, reported?.sessions.find((x) => x.id === sessionId)?.model, s.permissionMode)],
     ["Effort", s.effort ? `${s.effort} (set at start)` : "your setting"],
     ["Started", `by ${s.startedBy}`],

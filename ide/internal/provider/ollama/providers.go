@@ -1,0 +1,129 @@
+package ollama
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log"
+	"sync"
+	"time"
+
+	hostapi "github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// Providers is a Runtime as provider.Server: it runs the servers of the
+// host's Ollama providers.
+type Providers struct {
+	rt  *Runtime
+	log *log.Logger
+	// Downloads run on ctx, which Close cancels, and not on the request
+	// that started them: a download outlives the click.
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	mu sync.Mutex
+	// pulling has a channel per download running, closed when it ends.
+	pulling map[string]chan struct{}
+}
+
+// ForProviders returns a runtime for providers, made with opts. changed, if
+// set, hears each change of a provider's status, as the API carries it. A
+// nil logger discards.
+func ForProviders(opts Options, changed func(proto.ProviderStatus), logger *log.Logger) *Providers {
+	if changed != nil {
+		opts.Changed = func(id string, s Status) { changed(view(id, s)) }
+	}
+	if logger == nil {
+		logger = log.New(io.Discard, "", 0)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Providers{rt: New(opts), log: logger, ctx: ctx, cancel: cancel, pulling: map[string]chan struct{}{}}
+}
+
+// SpecOf is the part of an Ollama provider the runtime reads. The provider
+// was checked when it was kept, so its idle timeout parses.
+func SpecOf(p provider.Provider) Spec {
+	idle, _ := time.ParseDuration(p.IdleTimeout)
+	return Spec{
+		ID: p.ID, Model: p.Model, ContextLength: p.ContextLength, KVCacheType: p.KVCacheType,
+		Parallel: p.Parallel, IdleTimeout: idle, Port: p.Port,
+	}
+}
+
+// Prepare starts p's server and loads its model, or says why it cannot.
+func (a *Providers) Prepare(ctx context.Context, p provider.Provider) (string, error) {
+	base, err := a.rt.Prepare(ctx, SpecOf(p))
+	if err != nil {
+		return "", refusal(p, err)
+	}
+	return base, nil
+}
+
+// Release says one session on p has ended.
+func (a *Providers) Release(p provider.Provider) { a.rt.Release(SpecOf(p)) }
+
+// Status is where p's server is.
+func (a *Providers) Status(p provider.Provider) proto.ProviderStatus {
+	return view(p.ID, a.rt.Status(p.ID))
+}
+
+// Download starts downloading p's model and returns; the status says how it
+// goes. A second click while one runs is refused.
+func (a *Providers) Download(p provider.Provider) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pulling[p.ID] != nil {
+		return hostapi.Errorf(proto.CodeConflict, "%s is already being downloaded", p.Model)
+	}
+	done := make(chan struct{})
+	a.pulling[p.ID] = done
+	go func() {
+		defer func() {
+			a.mu.Lock()
+			delete(a.pulling, p.ID)
+			a.mu.Unlock()
+			close(done)
+		}()
+		if err := a.rt.Pull(a.ctx, SpecOf(p), nil); err != nil {
+			a.log.Printf("ollama: downloading %s for %s: %v", p.Model, p.Name, err)
+		}
+	}()
+	return nil
+}
+
+// downloadDone is closed when the download of the provider with id ends, or
+// is nil when none is running.
+func (a *Providers) downloadDone(id string) <-chan struct{} {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.pulling[id]
+}
+
+// Close ends downloads and stops every server, for the host's shutdown.
+func (a *Providers) Close() {
+	a.cancel()
+	a.rt.Close()
+}
+
+// refusal is what a session start says when p's server cannot be made ready.
+func refusal(p provider.Provider, err error) error {
+	switch {
+	case errors.Is(err, ErrNotInstalled):
+		return hostapi.Errorf(proto.CodeUnavailable, "Ollama is not installed on this computer. Install it, then start the session again.")
+	case errors.Is(err, ErrDownloading):
+		return hostapi.Errorf(proto.CodeUnavailable, "%s is being downloaded. Start the session again once the download is done.", p.Model)
+	case errors.Is(err, ErrModelMissing):
+		return hostapi.Errorf(proto.CodeUnavailable, "%s is not downloaded. Download it on the Providers page in Settings.", p.Model)
+	}
+	return &proto.Error{Code: proto.CodeUnavailable, Message: err.Error()}
+}
+
+// view is a status as the API carries it.
+func view(id string, s Status) proto.ProviderStatus {
+	return proto.ProviderStatus{
+		ID: id, State: proto.ProviderState(s.State), VRAM: int64(s.VRAM), Reason: s.Reason, Code: proto.ProviderCode(s.Code), Warning: s.Warning,
+		Completed: s.Completed, Total: s.Total,
+	}
+}

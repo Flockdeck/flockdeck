@@ -15,9 +15,11 @@ export interface ClaudeBlocker {
 
 /**
  * What blocks sessions on machine, or undefined when nothing is known to.
- * here: this window can run the sign-in; the phone cannot.
+ * here: this window can run the sign-in; the phone cannot. provider names
+ * the provider the sessions run on, "" for Anthropic; left out, it is the
+ * project's, as the status says. Only Anthropic needs the sign-in.
  */
-export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here = true): ClaudeBlocker | undefined {
+export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here = true, provider = s?.provider ?? ""): ClaudeBlocker | undefined {
   if (!s) return undefined;
   if (!s.installed)
     return {
@@ -25,7 +27,7 @@ export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here
       title: `Claude Code isn't installed on ${machine}`,
       text: `Sessions run Claude Code. Install it from ${setupURL}, then choose Check again.`,
     };
-  if (signedOut(s))
+  if (signedOut(s) && !provider)
     return {
       kind: "signin",
       title: `Claude Code isn't signed in on ${machine}`,

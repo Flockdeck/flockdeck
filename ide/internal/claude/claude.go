@@ -21,6 +21,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -94,6 +95,21 @@ type Options struct {
 	History History
 	// Memory is asked before a session the user starts. It may be nil.
 	Memory Memory
+	// Providers gives the provider a session runs on and readies its server.
+	// It may be nil: every session then runs on Anthropic.
+	Providers Providers
+	// Limits is told when a turn on Anthropic ends on a limit, or ends well.
+	// It may be nil.
+	Limits Limits
+}
+
+// Limits keeps whether the Anthropic sign-in has run out. Its methods are
+// called with the manager locked and must not call back into it.
+type Limits interface {
+	Hit(reason proto.LimitReason)
+	Restore(reason proto.LimitReason, resetsAt int64)
+	Clear()
+	State() proto.Limits
 }
 
 // Memory says whether starting another session would leave the computer
@@ -160,11 +176,20 @@ type session struct {
 	// said is whether something was said in the session's conversation, so
 	// that Claude has stored it and a launch that finds it gone says so.
 	said bool
+	// keyed says the launch signs in with an API key, a token for a gateway,
+	// a cloud provider or an apiKeyHelper rather than a subscription.
+	keyed bool
+	// ranOut says Anthropic was known to have run out as the event being
+	// applied came.
+	ranOut bool
 	// launchNotice is the notice its next launch starts with.
 	launchNotice string
 	// revived is when the host last started it again after its Claude Code
 	// ended unexpectedly, oldest first, within reviveWindow.
 	revived []time.Time
+	// held is the provider its running launch holds, to be released when
+	// that launch ends.
+	held onProvider
 }
 
 // saved is a session as sessions.json keeps it. Live says it had a process
@@ -176,6 +201,9 @@ type saved struct {
 	Prompt string   `json:"prompt,omitempty"`
 	Images []string `json:"images,omitempty"`
 	Said   bool     `json:"said,omitempty"`
+	// Keyed says its last launch signed in with an API key, so a limit it
+	// ran into was not the subscription's.
+	Keyed bool `json:"keyed,omitempty"`
 }
 
 // Manager holds the sessions.
@@ -211,7 +239,8 @@ type Manager struct {
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
-// "unknown" and with no process. StartAgain starts those that were running,
+// "unknown" and with no process, or "limited" with the limit it ran into
+// while that has not reset. StartAgain starts those that were running,
 // and SweepUploads deletes their old uploads.
 func New(o Options) (*Manager, error) {
 	if o.Log == nil {
@@ -235,12 +264,36 @@ func New(o Options) (*Manager, error) {
 			continue
 		}
 		s.State, s.StateSince = proto.StateUnknown, now()
+		if s.Limit != nil && s.Limit.ResetsAt > 0 && time.Unix(s.Limit.ResetsAt, 0).Before(m.clock()) {
+			s.Limit = nil
+		}
+		if s.Limit != nil {
+			s.State = proto.StateLimited
+		}
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed})
 	}
+	m.restoreLimit()
 	return m, nil
+}
+
+// restoreLimit tells the limits of the subscription's limit that sessions
+// restored as limited ran into, with the latest reset time among them.
+func (m *Manager) restoreLimit() {
+	if m.o.Limits == nil {
+		return
+	}
+	var last *proto.SessionLimit
+	for _, s := range m.sessions {
+		if s.Limit != nil && !s.keyed && provider.IsDefaultID(s.Provider) && (last == nil || s.Limit.ResetsAt > last.ResetsAt) {
+			last = s.Limit
+		}
+	}
+	if last != nil {
+		m.o.Limits.Restore(last.Reason, last.ResetsAt)
+	}
 }
 
 func (m *Manager) savedPath() string { return filepath.Join(m.o.StateDir, "sessions.json") }
@@ -253,7 +306,7 @@ func (m *Manager) save() {
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
-		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images, Said: s.said})
+		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images, Said: s.said, Keyed: s.keyed})
 	}
 	if err := statefile.Save(m.savedPath(), list); err != nil {
 		m.o.Log.Printf("claude: saving sessions: %v", err)
@@ -474,6 +527,7 @@ func (m *Manager) End(id string) error {
 	// helper would otherwise stay "working" in the tree.
 	s.setState(proto.StateExited)
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
+	m.releaseHeld(s)
 	m.tell(s)
 	m.sessions = slices.DeleteFunc(m.sessions, func(x *session) bool { return x == s })
 	m.removeSettings(s.ID)
@@ -499,6 +553,7 @@ func (m *Manager) watch(s *session, t Terminal) {
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
 	s.agents, s.shells = nil, 0
 	s.exitedAt = m.clock()
+	m.releaseHeld(s)
 	m.revive(s, t, code)
 	m.tell(s)
 	m.changed(s)
@@ -509,6 +564,9 @@ func (m *Manager) watch(s *session, t Terminal) {
 // Register adds the session and request methods to srv.
 func Register(srv *api.Server, m *Manager) {
 	registerRequests(srv, m)
+	srv.Handle("sessions.moveTo", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionMoveParams) (proto.Session, error) {
+		return m.MoveTo(ctx, p)
+	}))
 	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ClaudeStatusParams) (proto.ClaudeStatus, error) {
 		return m.Account(ctx, p.ProjectID), nil
 	}))

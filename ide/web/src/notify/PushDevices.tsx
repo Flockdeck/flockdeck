@@ -6,6 +6,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, Status, Switch } from "../controls/index.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
+import { hostHas } from "../app/hostcaps.ts";
 import { noPushText, pushBrowser, pushHere, pushPlace, unsubscribe } from "./push.ts";
 import { pushOn } from "./usePush.ts";
 const columns = [
@@ -13,6 +14,7 @@ const columns = [
   ["finished", "Finished"],
   ["helpers", "Helper done"],
   ["error", "Error"],
+  ["limited", "Out of Claude usage"],
 ] as const;
 
 export function PushDevices() {
@@ -52,6 +54,8 @@ export function PushDevices() {
       await pushHere(browser, pushOn(app), status.key, machine, app.storage);
     });
 
+  // An older host has no limited sessions to push.
+  const shown = columns.filter(([k]) => k !== "limited" || hostHas(app, "limits"));
   return (
     <>
       <h3>Push to devices</h3>
@@ -65,7 +69,7 @@ export function PushDevices() {
           <thead>
             <tr>
               <th>Device</th>
-              {columns.map(([, label]) => (
+              {shown.map(([, label]) => (
                 <th key={label}>{label}</th>
               ))}
               <th />
@@ -77,7 +81,7 @@ export function PushDevices() {
               return (
                 <tr key={d.id}>
                   <td>{d.name}</td>
-                  {columns.map(([k, label]) => (
+                  {shown.map(([k, label]) => (
                     <td key={k}>
                       <Switch
                         label={`${label} on ${d.name}`}
