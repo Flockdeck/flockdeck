@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
@@ -40,6 +41,7 @@ type testHost struct {
 
 func serveHere(t *testing.T) *testHost {
 	t.Helper()
+	waitForChildren(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	r, w := io.Pipe()
 	done := make(chan int, 1)
@@ -58,6 +60,47 @@ func serveHere(t *testing.T) *testHost {
 		t.Fatal(err)
 	}
 	return &testHost{addr: page.Host, token: strings.TrimPrefix(page.Fragment, proto.TokenFragment+"=")}
+}
+
+// waitForChildren makes the test wait, once the cleanups registered after it
+// have run, for the processes it started to exit, before its temporary folders
+// are removed. On Windows a file a process still holds open is only marked for
+// deletion, so a session's process or a shell still exiting left its folder
+// "not empty" when the test removed it.
+func waitForChildren(t *testing.T) {
+	t.Helper()
+	t.TempDir() // the folders are removed after this cleanup, which runs first
+	t.Cleanup(func() {
+		end := time.Now().Add(15 * time.Second)
+		for left := descendants(os.Getpid()); len(left) > 0; left = descendants(os.Getpid()) {
+			if time.Now().After(end) {
+				t.Logf("processes %v were still running when the test ended", left)
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
+}
+
+// descendants lists the running processes started by pid or one of its own.
+// It is empty where proctree.Parents knows no processes.
+func descendants(pid int) []int {
+	parents := proctree.Parents()
+	var out []int
+	for p := range parents {
+		for q, depth := p, 0; depth < 64; depth++ {
+			pp, ok := parents[q]
+			if !ok || pp == q {
+				break
+			}
+			if pp == pid {
+				out = append(out, p)
+				break
+			}
+			q = pp
+		}
+	}
+	return out
 }
 
 // buildOnPath builds each Go command in srcs under the name it maps to, and

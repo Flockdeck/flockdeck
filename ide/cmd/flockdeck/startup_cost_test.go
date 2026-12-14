@@ -135,9 +135,11 @@ type startupState struct {
 	projects, sessions, history int
 	multi                       int  // how many of the projects are folders of several repositories
 	uploads                     bool // each checkout holds an upload a month old
+	files                       int  // files in each repository; 0 is filesPerRepo
 }
 
-// reposPerFolder and filesPerRepo shape each project's checkouts.
+// reposPerFolder and filesPerRepo shape each project's checkouts, unless
+// startupState says how many files.
 const reposPerFolder, filesPerRepo = 4, 300
 
 // seed fills a new state directory, which serve then uses, and returns the
@@ -165,8 +167,12 @@ func (c startupState) seed(t *testing.T) (proto.Project, []string) {
 				repos = append(repos, filepath.Join(root, fmt.Sprintf("repo%d", r)))
 			}
 		}
+		files := c.files
+		if files == 0 {
+			files = filesPerRepo
+		}
 		for _, repo := range repos {
-			seedRepo(t, repo)
+			seedRepo(t, repo, files)
 		}
 		if i == 0 && c.multi > 0 {
 			first = repos
@@ -212,11 +218,11 @@ func (c startupState) seed(t *testing.T) (proto.Project, []string) {
 	return opened[0], first
 }
 
-// seedRepo makes a repository of filesPerRepo committed files, a few of them
+// seedRepo makes a repository of files committed files, a few of them
 // changed since.
-func seedRepo(t *testing.T, root string) {
+func seedRepo(t *testing.T, root string, files int) {
 	t.Helper()
-	for i := range filesPerRepo {
+	for i := range files {
 		mustWrite(t, filepath.Join(root, "src", fmt.Sprintf("d%02d", i%20), fmt.Sprintf("file%03d.ts", i)), fmt.Sprintf("export const n%d = %d;\n", i, i))
 	}
 	git := func(args ...string) {

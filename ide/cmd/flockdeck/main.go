@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -268,10 +269,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	history.Register(host, local, projects.Checkout)
 	watcher := files.Register(host, projects, local)
-	go watcher.Run(ctx)
+	// The watcher and the sweep write to the state folder, so the host waits
+	// for them to stop before it returns.
+	background, stopBackground := context.WithCancel(ctx)
+	var running sync.WaitGroup
+	defer running.Wait()
+	defer stopBackground()
+	running.Go(func() { watcher.Run(background) })
 	// The watcher sees the folders a client has open; a sweep finds a change
 	// made anywhere in an open checkout.
-	go local.SweepEach(ctx, watcher.Dirs)
+	running.Go(func() { local.SweepEach(background, watcher.Dirs) })
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	files.RegisterTodos(host, projects, func() []string { s, _ := prefs.Get(); return s.Todo })
 	hostctl.Register(host, version, hostLog)

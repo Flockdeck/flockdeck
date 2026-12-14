@@ -1,6 +1,7 @@
 package history
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -48,7 +49,7 @@ func BenchmarkManyReposSweepTenMinutes(b *testing.B) {
 			if err := os.WriteFile(path, fmt.Appendf(append([]byte(nil), was...), "// %d\n", round), 0o600); err != nil {
 				b.Fatal(err)
 			}
-			book.sweepDue([]string{root})
+			book.sweepDue(context.Background(), []string{root})
 			now = now.Add(sweepEvery)
 		}
 	}

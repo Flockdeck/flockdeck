@@ -2,6 +2,7 @@ package history
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -166,7 +167,7 @@ func TestAQuietCheckoutIsSweptLessOften(t *testing.T) {
 		var swept []int
 		for i := range n {
 			before := asked()
-			f.sweepDue([]string{dir})
+			f.sweepDue(context.Background(), []string{dir})
 			if asked() > before {
 				swept = append(swept, i)
 			}
@@ -190,7 +191,7 @@ func TestAQuietCheckoutIsSweptLessOften(t *testing.T) {
 	}
 	f.Git(dir, nil)()
 	f.now = f.now.Add(gitFor)
-	f.sweepDue(nil)
+	f.sweepDue(context.Background(), nil)
 	if len(f.plans) != 0 || len(f.swept) != 0 {
 		t.Error("a checkout no longer open keeps its plan")
 	}
@@ -351,7 +352,7 @@ func TestEachRepositoryOfAFolderIsSweptOnItsOwnPlan(t *testing.T) {
 				each(i)
 			}
 			a, w := asked("api"), asked("web")
-			f.sweepDue([]string{dir})
+			f.sweepDue(context.Background(), []string{dir})
 			if asked("api") > a {
 				api = append(api, i)
 			}
