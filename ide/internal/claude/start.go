@@ -303,6 +303,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	}
 	s.term, s.TermID, s.PID, s.LaunchID = t, t.ID(), t.PID(), launchID
 	s.held = l.on
+	s.keyed = keyedLaunch(env, m.goos)
 	s.Mode = l.mode // until the launch says otherwise
 	s.begun = make(chan struct{})
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
@@ -598,6 +599,50 @@ func (m *Manager) Restart(ctx context.Context, id string) (proto.Session, error)
 	}
 	// The client resizes the terminal once it has attached.
 	return m.restart(ctx, s, old, 0, 0)
+}
+
+// MoveTo starts a session again on another provider, resuming its
+// conversation: on a local one when Anthropic has run out, and back on
+// Anthropic once the limit resets. The model is the new provider's, as a
+// session started there would have, since a model named for one provider
+// means nothing to another. A session that leaves Anthropic while it has
+// run out is marked as moved, so it can be offered the way back.
+func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.Session, error) {
+	to, err := m.findProvider(p.Provider)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	s, old, err := m.claim(p.ID)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	m.mu.Lock()
+	was := s.Session
+	role, _ := m.role(s.RoleID)
+	_, model, err := provider.Choose(m.findProvider, provider.Choice{Provider: to.ID},
+		provider.Choice{Provider: role.Provider, Model: role.Model}, m.projectChoice(s.ProjectID))
+	if err != nil {
+		s.busy = false
+		m.mu.Unlock()
+		return proto.Session{}, err
+	}
+	ranOut := s.State == proto.StateLimited || m.o.Limits != nil && m.o.Limits.State().Limited
+	switch {
+	case to.IsDefault():
+		s.MovedFrom = ""
+	case provider.IsDefaultID(s.Provider) && ranOut:
+		s.MovedFrom = provider.DefaultID
+	}
+	s.Provider, s.Model, s.Limit = to.ID, model, nil
+	m.mu.Unlock()
+	moved, err := m.restart(ctx, s, old, 0, 0)
+	if err != nil {
+		m.mu.Lock()
+		s.Provider, s.Model, s.MovedFrom, s.Limit = was.Provider, was.Model, was.MovedFrom, was.Limit
+		m.changed(s)
+		m.mu.Unlock()
+	}
+	return moved, err
 }
 
 // Resume opens an earlier conversation. One that already has a running session

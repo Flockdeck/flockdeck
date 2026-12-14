@@ -20,6 +20,7 @@ import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 import { BranchSummaryView } from "../review/BranchSummary.tsx";
 import { OwnerButton } from "../app/owner.tsx";
+import { LimitNotice } from "../limits/LimitNotice.tsx";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppPick("sessions");
@@ -47,7 +48,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <b class="ellipsis">{s.name}</b>
           <ProviderBadge id={s.provider} />
           {/* Said as it changes, so that a session that starts waiting is heard. */}
-          <span role="status" class={"session-state " + (s.state === "waiting" ? "is-waiting" : "muted")}>
+          <span role="status" class={"session-state " + (s.state === "waiting" || s.state === "limited" ? "is-waiting" : "muted")}>
             {stateLine(s)}
           </span>
           <span class="grow" />
@@ -100,6 +101,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             }}
           />
         </div>
+        <LimitNotice session={s} />
         {queueing && <QueueForm session={s} onDone={() => setQueueing(false)} />}
         <QueuedLine session={s} />
       </div>

@@ -212,7 +212,7 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 		// Sessions use the server; it is as it was.
 		s.setLocked(before)
 	case err != nil:
-		s.setLocked(Status{State: Refused, Reason: fmt.Sprintf("The download of %s failed: %v", spec.Model, err)})
+		s.setLocked(Status{State: Refused, Code: CodePullFailed, Reason: fmt.Sprintf("The download of %s failed: %v", spec.Model, err)})
 	default:
 		// Running, but with no model loaded until a session asks.
 		s.setLocked(Status{State: Stopped})
@@ -475,7 +475,7 @@ func (s *server) fail(err error) {
 		return
 	}
 	s.stop()
-	s.set(Status{State: Refused, Reason: err.Error()})
+	s.set(Status{State: Refused, Reason: err.Error(), Code: codeOf(err)})
 }
 
 // stop ends the server now. The caller holds prep.

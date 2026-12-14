@@ -1,0 +1,99 @@
+package limit
+
+import (
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// clock is a test clock whose scheduled call runs only when the test says.
+type clock struct {
+	now   time.Time
+	at    time.Time
+	f     func()
+	calls []proto.Limits
+}
+
+type timer struct{ c *clock }
+
+func (t timer) Stop() bool { t.c.f = nil; return true }
+
+func newTracker() (*Tracker, *clock) {
+	c := &clock{now: time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC)}
+	t := New(Options{
+		Now:     func() time.Time { return c.now },
+		Changed: func(l proto.Limits) { c.calls = append(c.calls, l) },
+		AfterFunc: func(d time.Duration, f func()) Timer {
+			c.at, c.f = c.now.Add(d), f
+			return timer{c}
+		},
+	})
+	return t, c
+}
+
+// passTo moves the clock to at and runs the scheduled call if it is due.
+func (c *clock) passTo(at time.Time) {
+	c.now = at
+	if f := c.f; f != nil && !c.at.After(at) {
+		c.f = nil
+		f()
+	}
+}
+
+// A window at 100% limits the sign-in until it resets, and then it is free
+// again on its own; a window below 100% or one already past limits nothing.
+func TestAWindowAtAHundredLimitsUntilItResets(t *testing.T) {
+	tr, c := newTracker()
+	resets := c.now.Add(3 * time.Hour)
+	tr.Windows([]proto.UsageWindow{{Name: "five_hour", Percent: 99, ResetsAt: resets.Unix()}})
+	if l := tr.State(); l.Limited {
+		t.Fatalf("limited at 99%%: %+v", l)
+	}
+	tr.Windows([]proto.UsageWindow{{Name: "five_hour", Percent: 100, ResetsAt: c.now.Add(-time.Minute).Unix()}})
+	if l := tr.State(); l.Limited {
+		t.Fatalf("limited by a window that has reset: %+v", l)
+	}
+	tr.Windows([]proto.UsageWindow{
+		{Name: "five_hour", Percent: 100, ResetsAt: resets.Unix()},
+		{Name: "seven_day", Percent: 40, ResetsAt: c.now.Add(72 * time.Hour).Unix()},
+	})
+	want := proto.Limits{Limited: true, Reason: proto.LimitUsage, ResetsAt: resets.Unix()}
+	if l := tr.State(); l != want {
+		t.Fatalf("state = %+v, want %+v", l, want)
+	}
+	c.passTo(resets)
+	if l := tr.State(); l.Limited {
+		t.Fatalf("still limited after the reset: %+v", l)
+	}
+	if len(c.calls) != 2 || c.calls[0] != want || c.calls[1].Limited {
+		t.Errorf("told %+v", c.calls)
+	}
+}
+
+// A turn that ran into a limit limits the sign-in with no known reset until
+// a turn ends well, or until the status line says when it resets.
+func TestATurnThatRanOutLimitsUntilOneEndsWell(t *testing.T) {
+	tr, c := newTracker()
+	tr.Hit(proto.LimitRate)
+	if l := tr.State(); l != (proto.Limits{Limited: true, Reason: proto.LimitRate}) {
+		t.Fatalf("state = %+v", l)
+	}
+	tr.Clear()
+	if l := tr.State(); l.Limited {
+		t.Fatalf("limited after a turn ended well: %+v", l)
+	}
+
+	tr.Hit(proto.LimitRate)
+	resets := c.now.Add(2 * time.Hour)
+	tr.Windows([]proto.UsageWindow{{Name: "seven_day", Percent: 100, ResetsAt: resets.Unix()}})
+	if l := tr.State(); l != (proto.Limits{Limited: true, Reason: proto.LimitRate, ResetsAt: resets.Unix()}) {
+		t.Fatalf("state = %+v", l)
+	}
+	// Claude Code drops a window once it has reset.
+	tr.Windows(nil)
+	c.passTo(resets)
+	if l := tr.State(); l.Limited {
+		t.Fatalf("still limited after the reset: %+v", l)
+	}
+}

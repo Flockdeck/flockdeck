@@ -97,6 +97,17 @@ type Options struct {
 	// Providers gives the provider a session runs on and readies its server.
 	// It may be nil: every session then runs on Anthropic.
 	Providers Providers
+	// Limits is told when a turn on Anthropic ends on a limit, or ends well.
+	// It may be nil.
+	Limits Limits
+}
+
+// Limits keeps whether the Anthropic sign-in has run out. Its methods are
+// called with the manager locked and must not call back into it.
+type Limits interface {
+	Hit(reason proto.LimitReason)
+	Clear()
+	State() proto.Limits
 }
 
 // Memory says whether starting another session would leave the computer
@@ -163,6 +174,12 @@ type session struct {
 	// said is whether something was said in the session's conversation, so
 	// that Claude has stored it and a launch that finds it gone says so.
 	said bool
+	// keyed says the launch signs in with an API key, a token for a gateway,
+	// a cloud provider or an apiKeyHelper rather than a subscription.
+	keyed bool
+	// ranOut says Anthropic was known to have run out as the event being
+	// applied came.
+	ranOut bool
 	// launchNotice is the notice its next launch starts with.
 	launchNotice string
 	// revived is when the host last started it again after its Claude Code
@@ -517,6 +534,9 @@ func (m *Manager) watch(s *session, t Terminal) {
 // Register adds the session and request methods to srv.
 func Register(srv *api.Server, m *Manager) {
 	registerRequests(srv, m)
+	srv.Handle("sessions.moveTo", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionMoveParams) (proto.Session, error) {
+		return m.MoveTo(ctx, p)
+	}))
 	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ClaudeStatusParams) (proto.ClaudeStatus, error) {
 		return m.Account(ctx, p.ProjectID), nil
 	}))

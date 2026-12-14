@@ -149,7 +149,7 @@ test("a local model is downloaded only on a click, and the page follows the down
   const { host, app, done } = await fakeDesk();
   t.after(done);
   host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
-  host.providerStates.set("loc", { id: "loc", state: "refused", reason: "the model is not downloaded: qwen3:30b" });
+  host.providerStates.set("loc", { id: "loc", state: "refused", code: "model_missing", reason: "the model is not downloaded: qwen3:30b" });
   const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes("Not running: the model is not downloaded"));

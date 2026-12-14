@@ -1502,16 +1502,39 @@ const (
 	ProviderRefused     ProviderState = "refused"
 )
 
+// SessionMoveParams starts a session again on another provider, resuming
+// its conversation: on a local one when Anthropic has run out, and back on
+// Anthropic once the limit resets.
+type SessionMoveParams struct {
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+}
+
+// ProviderCode says which refusal a refused provider's status is, for the
+// ones a window offers a next step for: download the model, install Ollama.
+type ProviderCode string
+
+// Provider refusal codes. A refusal without one has no next step but its
+// reason.
+const (
+	ProviderNotInstalled ProviderCode = "not_installed"
+	ProviderModelMissing ProviderCode = "model_missing"
+	ProviderNoGPUFit     ProviderCode = "no_gpu_fit"
+	ProviderLowMemory    ProviderCode = "low_memory"
+	ProviderPullFailed   ProviderCode = "pull_failed"
+)
+
 // ProviderStatus answers providers.status and travels with
 // provider.status. State is empty for a provider whose server Flockdeck does
 // not run. VRAM is the GPU memory the loaded model uses, while ready; Reason
-// is why it was refused; Warning is something to know that did not stop it.
+// is why it was refused and Code which refusal it is; Warning is something to know that did not stop it.
 // Completed and Total are the bytes of the download step, while downloading.
 type ProviderStatus struct {
 	ID        string        `json:"id"`
 	State     ProviderState `json:"state,omitempty"`
 	VRAM      int64         `json:"vram,omitempty"`
 	Reason    string        `json:"reason,omitempty"`
+	Code      ProviderCode  `json:"code,omitempty"`
 	Warning   string        `json:"warning,omitempty"`
 	Completed int64         `json:"completed,omitempty"`
 	Total     int64         `json:"total,omitempty"`

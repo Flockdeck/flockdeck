@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus, type Limits
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -143,6 +143,8 @@ export class FakeHost {
   /** Providers whose server does not answer: a test or start on one is refused. */
   unreachable = new Set<string>();
   providerModels: string[] = ["qwen3-coder", "glm-4.7-flash"];
+  /** Whether the Anthropic sign-in has run out, as limits.get says. */
+  limits: Limits = { limited: false };
   /** Where the server of each Ollama provider is; one not here is stopped. */
   providerStates = new Map<string, ProviderStatus>();
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
@@ -364,6 +366,12 @@ export class FakeHost {
         { id: "service", name: "Anthropic-compatible service", provider: { id: "", name: "Anthropic-compatible service", kind: "custom" } },
       ],
     };
+  }
+
+  /** Sets the sign-in's limit and tells the windows, as the host does. */
+  setLimits(l: Limits): void {
+    this.limits = l;
+    this.emit("limits.changed", l);
   }
 
   /** Sets an Ollama provider's status and tells the windows, as the host does when its server changes. */
@@ -695,6 +703,7 @@ export class FakeHost {
     };
     if (this.minor < 1 && (method === "term.rename" || method === "lsp.external")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 2 && (method.startsWith("providers.") || method === "settings.setProvider")) throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 3 && (method === "limits.get" || method === "sessions.moveTo")) throw new HostError("invalid", `unknown method ${method}`);
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
@@ -1421,6 +1430,19 @@ export class FakeHost {
       case "sessions.restart":
         Object.assign(session(), { state: "idle", exitCode: undefined });
         return session();
+      case "sessions.moveTo": {
+        const s = session();
+        const to = p.provider === "anthropic" ? { id: "anthropic", model: undefined as string | undefined } : this.providers.find((x) => x.id === p.provider);
+        if (!to) throw new HostError("not_found", "that provider is gone; choose another");
+        if (to.id !== "anthropic") this.checkProvider(to.id);
+        const leaving = (s.provider ?? "anthropic") === "anthropic" && (s.state === "limited" || this.limits.limited);
+        const movedFrom = to.id === "anthropic" ? undefined : leaving ? "anthropic" : s.movedFrom;
+        Object.assign(s, { provider: to.id, model: to.model, state: "starting", limit: undefined, movedFrom });
+        after.push(() => this.emit("session.changed", { ...s }));
+        return { ...s };
+      }
+      case "limits.get":
+        return this.limits;
       case "sessions.end": {
         const s = session();
         this.sessions = this.sessions.filter((x) => x !== s);

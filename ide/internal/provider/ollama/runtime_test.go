@@ -141,6 +141,9 @@ func TestModelThatSpillsIntoRAMIsRefused(t *testing.T) {
 		t.Errorf("the model was not unloaded; requests:\n%s", r.requests())
 	}
 	r.assertRefused("doesn't fit in GPU memory")
+	if st := r.rt.Status(r.spec.ID); st.Code != CodeNoGPUFit {
+		t.Errorf("code = %q, want %q", st.Code, CodeNoGPUFit)
+	}
 }
 
 // Below the free memory floor nothing is loaded.
@@ -211,6 +214,9 @@ func TestMissingModelIsDownloadedOnlyByPull(t *testing.T) {
 		t.Error("Prepare tried to load a model it had been told is missing")
 	}
 	r.assertRefused(model)
+	if st := r.rt.Status(r.spec.ID); st.Code != CodeModelMissing {
+		t.Errorf("code = %q, want %q", st.Code, CodeModelMissing)
+	}
 
 	var progress []PullProgress
 	if err := r.rt.Pull(context.Background(), r.spec, func(p PullProgress) { progress = append(progress, p) }); err != nil {
@@ -242,7 +248,7 @@ func TestPullFailureIsReported(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("Pull = %v, want the server's error", err)
 	}
-	if st := r.rt.Status(r.spec.ID); st.State != Refused || !strings.Contains(st.Reason, "disk full") {
+	if st := r.rt.Status(r.spec.ID); st.State != Refused || st.Code != CodePullFailed || !strings.Contains(st.Reason, "disk full") {
 		t.Errorf("status = %+v, want refused with the reason", st)
 	}
 }

@@ -101,6 +101,8 @@ var Methods = []Method{
 	owner("sessions.pin", SessionPinParams{}, Session{}),
 	owner("sessions.queue", SessionQueueParams{}, Session{}),
 	owner("sessions.restart", IDParams{}, Session{}),
+	owner("sessions.moveTo", SessionMoveParams{}, Session{}),
+	owner("limits.get", Empty{}, Limits{}),
 	owner("sessions.end", IDParams{}, Empty{}),
 	owner("sessions.attachImage", AttachImageParams{}, AttachImageResult{}),
 	watch("sessions.stats", Empty{}, SessionStatsList{}),
@@ -311,6 +313,7 @@ var Events = []Event{
 	{"team.changed", TeamState{}},
 	{"usage.changed", Usage{}},
 	{"provider.status", ProviderStatus{}},
+	{"limits.changed", Limits{}},
 	{"device.changed", Device{}},
 	{"settings.changed", Settings{}},
 	{"templates.changed", Empty{}},
@@ -325,7 +328,8 @@ var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, AuditEntry
 var Enums = []any{
 	[]Code{CodeUnauthorized, CodeForbidden, CodeConflict, CodeNotFound, CodeInvalid, CodeTooLarge, CodeGit, CodeClaude, CodeUnavailable, CodeInternal, CodeLowMemory},
 	[]Role{RoleOwner, RoleWatch},
-	[]SessionState{StateStarting, StateWorking, StateWaiting, StateIdle, StateFinished, StateUnknown, StateExited},
+	[]SessionState{StateStarting, StateWorking, StateWaiting, StateIdle, StateFinished, StateUnknown, StateExited, StateLimited},
+	[]LimitReason{LimitRate, LimitBilling, LimitUsage},
 	[]WaitKind{WaitPermission, WaitQuestion, WaitPlan, WaitSpawn, WaitStartup},
 	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeTimedOut, OutcomeUnused, OutcomeUnknown},
 	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
@@ -343,5 +347,6 @@ var Enums = []any{
 	[]RebaseAction{RebasePick, RebaseReword, RebaseSquash, RebaseFixup, RebaseDrop},
 	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
 	[]ProviderKind{ProviderAnthropic, ProviderCustom, ProviderOllama},
+	[]ProviderCode{ProviderNotInstalled, ProviderModelMissing, ProviderNoGPUFit, ProviderLowMemory, ProviderPullFailed},
 	[]ProviderState{ProviderStopped, ProviderStarting, ProviderDownloading, ProviderLoading, ProviderReady, ProviderRefused},
 }

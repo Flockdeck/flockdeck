@@ -13,6 +13,7 @@ import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
+import { LimitWarning } from "../../limits/LimitWarning.tsx";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
@@ -148,6 +149,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       }}
     >
       {!failure && <ClaudeBlockerBanner provider={provider.localName ?? ""} />}
+      {!failure && <LimitWarning onAnthropic={!provider.local} canChoose={provider.providers.length > 1} addWhere="Settings" />}
       {failure && (
         <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
           <span>{failure.message}</span>

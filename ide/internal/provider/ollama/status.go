@@ -22,14 +22,41 @@ type Status struct {
 	State State
 	// VRAM is the GPU memory the loaded model uses, in bytes, when Ready.
 	VRAM uint64
-	// Reason is why the server was refused.
+	// Reason is why the server was refused, and Code which of the reasons
+	// the UI acts on it is.
 	Reason string
+	Code   Code
 	// Warning is something the user should know that did not stop the
 	// server, such as the Ollama app having a model of its own loaded.
 	Warning string
 	// Completed and Total are the bytes of the current download step, while
 	// Downloading; zero for a step with no size.
 	Completed, Total int64
+}
+
+// Code says which refusal a Refused status is, for the reasons the UI
+// offers a next step for. Other refusals have none.
+type Code string
+
+const (
+	CodeNotInstalled Code = "not_installed"
+	CodeModelMissing Code = "model_missing"
+	CodeNoGPUFit     Code = "no_gpu_fit"
+	CodeLowMemory    Code = "low_memory"
+	CodePullFailed   Code = "pull_failed"
+)
+
+// codeOf is the code of a refusal for err.
+func codeOf(err error) Code {
+	for _, c := range []struct {
+		err  error
+		code Code
+	}{{ErrNotInstalled, CodeNotInstalled}, {ErrModelMissing, CodeModelMissing}, {ErrNoGPUFit, CodeNoGPUFit}, {ErrLowMemory, CodeLowMemory}} {
+		if errors.Is(err, c.err) {
+			return c.code
+		}
+	}
+	return ""
 }
 
 // Errors Prepare returns that the caller may act on.
