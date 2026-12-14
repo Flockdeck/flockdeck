@@ -8,6 +8,8 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.17 (14 December 2026)
+
 Review and merge:
 
 - A worktree Flockdeck made that is kept for its work, commits not merged
