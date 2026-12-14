@@ -3,7 +3,7 @@
 import { render } from "preact";
 import { relayAsk, relayTunnels } from "../net/remote/relay.ts";
 import { loadSecure } from "../net/remote/secure.ts";
-import { createVault, indexedKeyValue } from "../net/remote/vault.ts";
+import { browserPersistence, createVault, indexedKeyValue } from "../net/remote/vault.ts";
 import { takeFragment } from "./link.ts";
 import { incomingLinks, RemoteRoot } from "./RemoteRoot.tsx";
 import { pushTapIn } from "../phone/app/pushTap.ts";
@@ -20,7 +20,9 @@ export async function startRemote(relay: string, root: HTMLElement): Promise<voi
   });
   root.textContent = "Loading...";
   try {
-    const remote = { secure: await loadSecure(), vault: createVault(indexedKeyValue()), tunnels: relayTunnels(relay), ask: relayAsk(relay) };
+    const remote = { secure: await loadSecure(), vault: createVault(indexedKeyValue(), browserPersistence()), tunnels: relayTunnels(relay), ask: relayAsk(relay) };
+    // A browser that may clear storage to free space would take the pins with it.
+    void remote.vault.keep();
     root.textContent = "";
     render(
       <>

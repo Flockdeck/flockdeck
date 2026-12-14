@@ -50,6 +50,11 @@ Providers:
 - Every window shows the same provider list, and a change made in one
   reaches the others.
 
+Remote:
+
+- The browser client asks the browser to keep its paired desktops, so the
+  browser does not clear them to free space.
+
 ## v1.0.17 (14 December 2026)
 
 Review and merge:

@@ -7,7 +7,7 @@ import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../src
 import { RelayError, relayAsk, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
 import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
-import { createVault, hostId, type KeyValue, type Machine } from "../src/net/remote/vault.ts";
+import { browserPersistence, createVault, hostId, type KeyValue, type Machine, type Persistence } from "../src/net/remote/vault.ts";
 import { parseEmailFragment, parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
 import { askForLink, emailLinkGone, emailRelayText, linkSentText, openEmailLink, type EmailPairing, type EmailState } from "../src/pair/emailpair.ts";
 import { emailPairedText } from "../src/pair/RemoteRoot.tsx";
@@ -860,4 +860,94 @@ test("leaving a pairing by email stops it: no request reaches a desktop and noth
 
 test("the note after asking for a link by email names the account as the email does", () => {
   assert.match(linkSentText, /a Flockdeck Remote account/);
+});
+
+/** A storage manager that records what it is asked. persisted says whether it keeps the page's storage already. */
+function fakePersistence(persisted: () => Promise<boolean>, persist: () => Promise<boolean> = async () => true) {
+  const asked: string[] = [];
+  const persistence: Persistence = {
+    persisted: () => (asked.push("persisted"), persisted()),
+    persist: () => (asked.push("persist"), persist()),
+  };
+  return { asked, persistence };
+}
+
+/** Lets what a vault started without waiting run to its end. */
+const drained = () => new Promise((r) => setTimeout(r, 0));
+
+/** Pairs by link to the end, over a vault with persistence in place of the rig's. */
+async function pairByLink(persistence: Persistence) {
+  const rig = pairingRig();
+  const p = startPairing({ ...rig.remote, vault: createVault(rig.db, persistence) }, link, "Work laptop");
+  await reach(p, "code");
+  rig.ch.say({ verified: { role: "watch" } });
+  await p.matches();
+  await reach(p, "done");
+  return rig;
+}
+
+test("a finished pairing, by link or by email, asks the browser to keep the desktops", async () => {
+  const byLink = fakePersistence(async () => false);
+  await pairByLink(byLink.persistence);
+  await drained();
+  assert.deepEqual(byLink.asked, ["persisted", "persist"]);
+
+  const byEmail = fakePersistence(async () => false);
+  const { remote, db } = emailRig();
+  const kept = { ...remote, vault: createVault(db, byEmail.persistence) };
+  await askForLink(kept, "sam@example.com");
+  const state = await settled(openEmailLink(kept, "fdm_code", "phone"));
+  assert.equal((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state.step, "done");
+  await drained();
+  assert.deepEqual(byEmail.asked, ["persisted", "persist"]);
+});
+
+test("a pairing finishes whatever the browser's storage manager does", async () => {
+  const never = () => new Promise<boolean>(() => {});
+  const managers: [string, Persistence][] = [
+    ["persisted rejects", fakePersistence(() => Promise.reject(new Error("no"))).persistence],
+    ["persist rejects", fakePersistence(async () => false, () => Promise.reject(new Error("no"))).persistence],
+    ["persist throws", fakePersistence(async () => false, () => { throw new TypeError("illegal invocation"); }).persistence],
+    ["persisted never answers", fakePersistence(never).persistence],
+    ["persist never answers", fakePersistence(async () => false, never).persistence],
+  ];
+  for (const [what, persistence] of managers) {
+    const rig = await pairByLink(persistence);
+    assert.equal((await rig.remote.vault.machines()).length, 1, what);
+  }
+});
+
+test("on load the browser is asked to keep the desktops only when some are paired and it may still clear them", async () => {
+  const cases: [string, number, boolean, string[]][] = [
+    ["paired, not kept", 1, false, ["persisted", "persist"]],
+    ["paired, kept already", 1, true, ["persisted"]],
+    ["nothing paired", 0, false, []],
+  ];
+  for (const [what, paired, persisted, asked] of cases) {
+    const db = memoryKeyValue();
+    for (let i = 0; i < paired; i++) await db.put("machines", `m${i}`, { id: `m${i}` });
+    const fake = fakePersistence(async () => persisted);
+    await createVault(db, fake.persistence).keep();
+    assert.deepEqual(fake.asked, asked, what);
+  }
+  // Storage closed to the page: the list says so, and keep adds nothing to it.
+  const closed: KeyValue = { ...memoryKeyValue(), all: () => Promise.reject(new Error("closed")) };
+  const fake = fakePersistence(async () => false);
+  await createVault(closed, fake.persistence).keep();
+  assert.deepEqual(fake.asked, []);
+});
+
+test("a browser without both storage manager calls has no persistence, and one with both is called as the browser requires", async () => {
+  for (const storage of [undefined, {}, { persist: async () => true }, { persisted: async () => false }]) {
+    assert.equal(browserPersistence(storage), undefined, JSON.stringify(storage));
+  }
+  const calls: string[] = [];
+  const storage = {
+    persisted(this: unknown) { calls.push(this === storage ? "persisted" : "unbound"); return Promise.resolve(false); },
+    persist(this: unknown) { calls.push(this === storage ? "persist" : "unbound"); return Promise.resolve(true); },
+  };
+  const found = browserPersistence(storage)!;
+  await found.persisted();
+  await found.persist();
+  assert.deepEqual(calls, ["persisted", "persist"], "called on the storage manager, as the browser requires");
 });
