@@ -107,14 +107,11 @@ func Presets() []proto.ProviderPreset {
 	}
 }
 
-// accountVars are how Claude Code signs in to Anthropic, custom headers
-// included, as they often carry a key. A session on another provider runs
-// without them, so the real key never reaches that server.
-var accountVars = []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_CUSTOM_HEADERS"}
-
 // AccountVars is the variables a session on a provider other than Anthropic
-// is started without.
-func AccountVars() []string { return slices.Clone(accountVars) }
+// is started without: Claude Code's ways of signing in to Anthropic, custom
+// headers included, as they often carry a key, so the real key never reaches
+// that server.
+func AccountVars() []string { return slices.Clone(proto.ProviderAccountEnv) }
 
 // placeholderToken is sent when a provider has no token: Claude Code needs
 // one to start without signing in, and a local server ignores it.
@@ -122,7 +119,8 @@ const placeholderToken = "flockdeck"
 
 // ClaudeEnv is the environment p gives claude, with its server at base and
 // model as the model every request asks for. p's own variables come last and
-// replace what they name. The default provider adds nothing.
+// replace what they name, which checkEnv keeps to tuning: none of them is in
+// proto.ProviderReservedEnv. The default provider adds nothing.
 func ClaudeEnv(p Provider, base, model string) []string {
 	if p.IsDefault() {
 		return nil
@@ -132,8 +130,8 @@ func ClaudeEnv(p Provider, base, model string) []string {
 		env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, name+"=") })
 		env = append(env, name+"="+value)
 	}
-	set("ANTHROPIC_BASE_URL", base)
-	set("ANTHROPIC_AUTH_TOKEN", cmp.Or(p.Token, placeholderToken))
+	set(proto.ProviderBaseURLEnv, base)
+	set(proto.ProviderTokenEnv, cmp.Or(p.Token, placeholderToken))
 	// Every model Claude Code may ask for, or a background or subagent call
 	// asks the server for a Claude model.
 	for _, name := range []string{
@@ -168,7 +166,7 @@ func SettingsEnv(p Provider, base, model string) map[string]string {
 		return nil
 	}
 	env := map[string]string{}
-	for _, name := range accountVars {
+	for _, name := range proto.ProviderAccountEnv {
 		env[name] = ""
 	}
 	for _, kv := range ClaudeEnv(p, base, model) {
@@ -234,9 +232,6 @@ const (
 	maxValue = 4 << 10
 	maxEnv   = 50
 )
-
-// extraNames may be set by a provider beside Claude's own variables.
-var extraNames = []string{"MAX_THINKING_TOKENS", "API_TIMEOUT_MS", "DISABLE_TELEMETRY"}
 
 // secretSuffixes mark a variable that holds a secret, which belongs in the
 // token, the one value the API never returns. secretNames are others that
@@ -316,7 +311,8 @@ func checkOllama(p Provider) (Provider, error) {
 
 // checkEnv keeps a provider's variables to Claude's own and the few others
 // that tune a session on a local model, so a provider cannot set PATH or a
-// loader's variable, and keeps secrets in the token.
+// loader's variable, keeps secrets in the token, and leaves where requests go
+// and how they sign in to the address and token.
 func checkEnv(env []proto.EnvPair) error {
 	if len(env) > maxEnv {
 		return api.Errorf(proto.CodeInvalid, "a provider sets at most %d variables", maxEnv)
@@ -324,10 +320,12 @@ func checkEnv(env []proto.EnvPair) error {
 	seen := map[string]bool{}
 	for _, e := range env {
 		switch {
-		case !keys.ValidName(e.Name) && !slices.Contains(extraNames, e.Name):
-			return api.Errorf(proto.CodeInvalid, "%s cannot be set: a variable starts with ANTHROPIC_ or CLAUDE_CODE_, or is one of %s", visible(e.Name), strings.Join(extraNames, ", "))
+		case !keys.ValidName(e.Name) && !slices.Contains(proto.ProviderExtraEnv, e.Name):
+			return api.Errorf(proto.CodeInvalid, "%s cannot be set: a variable starts with ANTHROPIC_ or CLAUDE_CODE_, or is one of %s", visible(e.Name), strings.Join(proto.ProviderExtraEnv, ", "))
 		case slices.Contains(secretNames, e.Name) || slices.ContainsFunc(secretSuffixes, func(s string) bool { return strings.HasSuffix(e.Name, s) }):
 			return api.Errorf(proto.CodeInvalid, "put the token in the Token field, not in %s", e.Name)
+		case slices.Contains(proto.ProviderReservedEnv, e.Name):
+			return api.Errorf(proto.CodeInvalid, "%s cannot be set: the address and Token fields say where requests go and how they sign in", e.Name)
 		case seen[e.Name]:
 			return api.Errorf(proto.CodeInvalid, "%s is set twice", e.Name)
 		case e.Value == "" || !oneLine(e.Value):
@@ -351,8 +349,10 @@ func webURL(s string) bool {
 }
 
 // sameServer says whether b sends its requests, and so its token, where a
-// does: the same kind, and the same scheme, host and port for its address
-// and for where it lists models.
+// does: the same kind, the same scheme, host and port for its address and for
+// where it lists models, and the same variables. checkEnv already refuses
+// those that move requests; comparing them all keeps a kept token from
+// following any variable a later Claude Code reads for that.
 func sameServer(a, b Provider) bool {
 	origin := func(s string) string {
 		u, err := url.Parse(s)
@@ -362,7 +362,7 @@ func sameServer(a, b Provider) bool {
 		return u.Scheme + "://" + u.Host
 	}
 	return a.Kind == b.Kind && origin(a.Address()) == origin(b.Address()) &&
-		origin(a.ModelsAt(a.Address())) == origin(b.ModelsAt(b.Address()))
+		origin(a.ModelsAt(a.Address())) == origin(b.ModelsAt(b.Address())) && slices.Equal(a.Env, b.Env)
 }
 
 // visible quotes a name the user typed, so an invisible character shows.

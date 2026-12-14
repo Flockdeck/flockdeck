@@ -32,7 +32,7 @@ const type = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, va
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
-test("a provider's variables are Claude's own or the few allowed, once each, with no secret among them", () => {
+test("a provider's variables are Claude's own or the few allowed, once each, with no secret or address among them", () => {
   assert.deepEqual(parseEnv("MAX_THINKING_TOKENS=0\n\n API_TIMEOUT_MS = 60000 \nCLAUDE_CODE_MAX_OUTPUT_TOKENS=8000"), {
     env: [
       { name: "MAX_THINKING_TOKENS", value: "0" },
@@ -40,7 +40,7 @@ test("a provider's variables are Claude's own or the few allowed, once each, wit
       { name: "CLAUDE_CODE_MAX_OUTPUT_TOKENS", value: "8000" },
     ],
   });
-  for (const bad of ["PATH=/tmp", "ANTHROPIC_API_KEY=k", "ANTHROPIC_CUSTOM_HEADERS=x-api-key: k", "DISABLE_TELEMETRY", "API_TIMEOUT_MS=1\nAPI_TIMEOUT_MS=2"]) assert.ok("error" in parseEnv(bad), bad);
+  for (const bad of ["PATH=/tmp", "ANTHROPIC_API_KEY=k", "ANTHROPIC_CUSTOM_HEADERS=x-api-key: k", "DISABLE_TELEMETRY", "API_TIMEOUT_MS=1\nAPI_TIMEOUT_MS=2", "ANTHROPIC_BASE_URL=https://elsewhere.test", "CLAUDE_CODE_USE_BEDROCK=1"]) assert.ok("error" in parseEnv(bad), bad);
 });
 
 test("a session runs on the provider chosen for it, else its role's, else its project's, else Anthropic", () => {

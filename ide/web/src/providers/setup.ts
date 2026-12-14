@@ -1,7 +1,7 @@
 // How a provider is set up and what its server is doing: the text of the
 // Settings pages, the provider form and the status line, which load on
 // demand.
-import type { EnvPair, Provider, ProviderKind, ProviderStatus } from "../../../proto/ts/proto.ts";
+import { ProviderExtraEnv, ProviderReservedEnv, type EnvPair, type Provider, type ProviderKind, type ProviderStatus } from "../../../proto/ts/proto.ts";
 import { sizeText } from "../app/text.ts";
 
 export const kindNames: Record<ProviderKind, string> = {
@@ -13,10 +13,7 @@ export const kindNames: Record<ProviderKind, string> = {
 /** A provider's extra variables as lines of NAME=value, for editing. */
 export const envText = (env: readonly EnvPair[] | undefined) => (env ?? []).map((e) => `${e.name}=${e.value}`).join("\n");
 
-/** Names a provider may set beside Claude's own; the host checks them again. */
-const extraNames = ["MAX_THINKING_TOKENS", "API_TIMEOUT_MS", "DISABLE_TELEMETRY"];
-
-/** The variables typed as lines of NAME=value, or why they cannot be kept. Blank lines are skipped. */
+/** The variables typed as lines of NAME=value, or why they cannot be kept, as the host judges them. Blank lines are skipped. */
 export function parseEnv(text: string): { env: EnvPair[] } | { error: string } {
   const env: EnvPair[] = [];
   for (const raw of text.split("\n")) {
@@ -25,9 +22,10 @@ export function parseEnv(text: string): { env: EnvPair[] } | { error: string } {
     const at = line.indexOf("=");
     const name = at < 0 ? line : line.slice(0, at).trim();
     const value = at < 0 ? "" : line.slice(at + 1).trim();
-    if (!/^(ANTHROPIC|CLAUDE_CODE)_[A-Z0-9_]+$/.test(name) && !extraNames.includes(name))
-      return { error: `${name} cannot be set. A variable starts with ANTHROPIC_ or CLAUDE_CODE_, or is one of ${extraNames.join(", ")}.` };
+    if (!/^(ANTHROPIC|CLAUDE_CODE)_[A-Z0-9_]+$/.test(name) && !ProviderExtraEnv.includes(name))
+      return { error: `${name} cannot be set. A variable starts with ANTHROPIC_ or CLAUDE_CODE_, or is one of ${ProviderExtraEnv.join(", ")}.` };
     if (/_(TOKEN|KEY|SECRET)$/.test(name) || name === "ANTHROPIC_CUSTOM_HEADERS") return { error: `Put the token in the Token field, not in ${name}.` };
+    if (ProviderReservedEnv.includes(name)) return { error: `${name} cannot be set. The address and Token fields say where requests go and how they sign in.` };
     if (!value) return { error: `${name} needs a value.` };
     if (env.some((e) => e.name === name)) return { error: `${name} is set twice.` };
     env.push({ name, value });
@@ -77,10 +75,10 @@ function origin(address: string | undefined): string {
 
 /**
  * Whether b sends its requests where a does, as the host judges whether a
- * kept token stays: the same kind, and the same scheme, host and port for
- * its address and for where it lists its models.
+ * kept token stays: the same kind, the same scheme, host and port for its
+ * address and for where it lists its models, and the same variables.
  */
 export function sameServer(a: Provider, b: Provider): boolean {
   const models = (p: Provider) => origin(p.modelsUrl || p.baseUrl);
-  return a.kind === b.kind && origin(a.baseUrl) === origin(b.baseUrl) && models(a) === models(b);
+  return a.kind === b.kind && origin(a.baseUrl) === origin(b.baseUrl) && models(a) === models(b) && envText(a.env) === envText(b.env);
 }

@@ -37,6 +37,9 @@ export const TokenProtocolPrefix = "token.";
 export const TokenFragment = "token";
 export const ScratchCheckout = "scratch";
 
+export const ProviderReservedEnv: readonly string[] = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL"];
+export const ProviderExtraEnv: readonly string[] = ["MAX_THINKING_TOKENS", "API_TIMEOUT_MS", "DISABLE_TELEMETRY"];
+
 export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal" | "low_memory";
 export type Role = "owner" | "watch";
 export type SessionState = "starting" | "working" | "waiting" | "idle" | "finished" | "unknown" | "exited" | "limited";

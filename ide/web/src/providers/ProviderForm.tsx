@@ -28,9 +28,10 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
   const saving = useAction();
   const set = (patch: Partial<Provider>) => setV((x) => ({ ...x, ...patch }));
   const ollama = v.kind === "ollama";
-  // The host drops a kept token when the requests would go to another server.
-  const kept = p.start.hasToken && sameServer(p.start, v);
   const parsed = parseEnv(env);
+  // The host drops a kept token when the requests would go to another server,
+  // or the variables change.
+  const kept = p.start.hasToken && sameServer(p.start, { ...v, env: "error" in parsed ? v.env : parsed.env });
   const badNumber = ollama && Object.values(numbers).some((n) => whole(n) === undefined) ? "Context length, parallel requests and port are whole numbers" : undefined;
   const why = saving.busy
     ? "Saving..."
@@ -81,7 +82,7 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
               kept
                 ? "A token is kept. Leave this empty to keep it."
                 : p.start.hasToken
-                  ? "The address is on another server now, so the kept token is removed. Enter it again to keep using it."
+                  ? "The address or the other variables changed, so the kept token is removed. Enter it again to keep using it."
                   : "Optional. Sent to the server as a bearer token."
             }
           />

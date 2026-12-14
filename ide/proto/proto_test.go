@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -210,5 +211,44 @@ func TestCanonicalDigestIsWhatABrowserWrites(t *testing.T) {
 	want := "{\"a\":{\"e\":3,\"y\":null,\"z\":true,\"ﬁ\":2,\"\U0001F600\":1},\"b\":[1,\"<&>\\u2028é\U0001F600\\\"\\\\\\n\\u0001\",2.5,-0,1e+21,1.5e-7],\"n\":12345678}"
 	if got != proto.Digest([]byte(want)) || got != "ujehDLR0KTNlmnTYXDRkwg" {
 		t.Errorf("got %s for %s", got, want)
+	}
+}
+
+// An event whose data only owner methods return goes to Owner connections
+// only: a Watch device would otherwise hear what it may not ask for. Data a
+// Watch method returns, whole or inside its answer, may go to everyone.
+func TestAnEventOnlyOwnersMayReadIsOwnersOnly(t *testing.T) {
+	readable := map[reflect.Type]bool{}
+	var reach func(reflect.Type)
+	reach = func(rt reflect.Type) {
+		if readable[rt] {
+			return
+		}
+		readable[rt] = true
+		switch rt.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+			reach(rt.Elem())
+		case reflect.Struct:
+			for i := range rt.NumField() {
+				reach(rt.Field(i).Type)
+			}
+		}
+	}
+	ownerOnly := map[reflect.Type]bool{}
+	for _, m := range proto.Methods {
+		if m.Need == proto.RoleWatch {
+			reach(reflect.TypeOf(m.Result))
+		} else {
+			ownerOnly[reflect.TypeOf(m.Result)] = true
+		}
+	}
+	for _, e := range proto.Events {
+		rt := reflect.TypeOf(e.Data)
+		if !ownerOnly[rt] || readable[rt] {
+			continue
+		}
+		if o, ok := e.Data.(interface{ OwnersOnly() bool }); !ok || !o.OwnersOnly() {
+			t.Errorf("%s carries %s, which only owner methods return, and is not OwnersOnly", e.Name, rt.Name())
+		}
 	}
 }

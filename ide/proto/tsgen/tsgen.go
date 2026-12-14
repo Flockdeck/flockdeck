@@ -49,6 +49,20 @@ func Generate() ([]byte, error) {
 	}
 	b.WriteString("\n")
 
+	for _, c := range []struct {
+		name   string
+		values []string
+	}{
+		{"ProviderReservedEnv", proto.ProviderReservedEnv}, {"ProviderExtraEnv", proto.ProviderExtraEnv},
+	} {
+		quoted := make([]string, len(c.values))
+		for i, v := range c.values {
+			quoted[i] = fmt.Sprintf("%q", v)
+		}
+		fmt.Fprintf(&b, "export const %s: readonly string[] = [%s];\n", c.name, strings.Join(quoted, ", "))
+	}
+	b.WriteString("\n")
+
 	for _, e := range proto.Enums {
 		v := reflect.ValueOf(e)
 		vals := make([]string, v.Len())

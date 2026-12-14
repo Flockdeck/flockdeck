@@ -68,11 +68,28 @@ export interface Vault {
   keepBind(bind: Bytes): Promise<void>;
   /** The binding secret kept last, if any. */
   bind(): Promise<Bytes | undefined>;
+  /**
+   * Asks the browser not to clear the pins to free space, when there are pins
+   * and it may still clear them. Never rejects; nothing waits on the answer.
+   */
+  keep(): Promise<void>;
+}
+
+/** The part of the browser's storage manager that decides whether it may clear this page's storage. */
+export interface Persistence {
+  persisted(): Promise<boolean>;
+  persist(): Promise<boolean>;
+}
+
+/** navigator.storage, or undefined in a browser without both calls. */
+export function browserPersistence(storage: Partial<Persistence> | undefined = globalThis.navigator?.storage): Persistence | undefined {
+  if (typeof storage?.persist !== "function" || typeof storage.persisted !== "function") return undefined;
+  return { persisted: () => storage.persisted!(), persist: () => storage.persist!() };
 }
 
 export const hostId = (fingerprint: Uint8Array): string => toBase64url(fingerprint);
 
-export function createVault(db: KeyValue, subtle: SubtleCrypto = crypto.subtle): Vault {
+export function createVault(db: KeyValue, persistence?: Persistence, subtle: SubtleCrypto = crypto.subtle): Vault {
   let key: Promise<CryptoKey> | undefined;
   const aes = () =>
     (key ??= (async () => {
@@ -86,6 +103,17 @@ export function createVault(db: KeyValue, subtle: SubtleCrypto = crypto.subtle):
   const seal = async (bytes: Bytes): Promise<Sealed> => {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     return { iv, data: new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv }, await aes(), bytes)) };
+  };
+
+  const keep = async () => {
+    if (!persistence) return;
+    try {
+      if ((await db.all("machines")).length === 0 || (await persistence.persisted())) return;
+      await persistence.persist();
+    } catch {
+      // The browser may refuse or fail to answer. The pins are stored either way,
+      // and there is nothing for the user to do about it.
+    }
   };
 
   return {
@@ -115,6 +143,7 @@ export function createVault(db: KeyValue, subtle: SubtleCrypto = crypto.subtle):
       const { matched: _, expiresAt: __, ...pin } = m;
       await db.put("machines", m.id, pin);
       await db.delete("pending", m.id);
+      void keep();
     },
     dropPending: (id) => db.delete("pending", id),
     async forget(id) {
@@ -126,6 +155,7 @@ export function createVault(db: KeyValue, subtle: SubtleCrypto = crypto.subtle):
       const sealed = (await db.get("keys", "email-pair")) as Sealed | undefined;
       return sealed && new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: sealed.iv }, await aes(), sealed.data));
     },
+    keep,
   };
 }
 

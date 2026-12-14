@@ -1441,6 +1441,28 @@ type EnvPair struct {
 	Value string `json:"value"`
 }
 
+// The variables that say where a provider's requests go and how they sign
+// in. The host sets ProviderBaseURLEnv and ProviderTokenEnv to the
+// provider's address and token, and starts a session on a provider other
+// than Anthropic without ProviderAccountEnv, Claude Code's ways of signing in
+// to Anthropic. A provider's own variables may name none of them
+// (ProviderReservedEnv), so they cannot send its token to another server.
+const (
+	ProviderBaseURLEnv = "ANTHROPIC_BASE_URL"
+	ProviderTokenEnv   = "ANTHROPIC_AUTH_TOKEN"
+)
+
+var (
+	ProviderAccountEnv = []string{
+		"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS",
+		"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL",
+	}
+	ProviderReservedEnv = append([]string{ProviderBaseURLEnv, ProviderTokenEnv}, ProviderAccountEnv...)
+	// ProviderExtraEnv may be set by a provider beside Claude Code's own
+	// ANTHROPIC_ and CLAUDE_CODE_ variables.
+	ProviderExtraEnv = []string{"MAX_THINKING_TOKENS", "API_TIMEOUT_MS", "DISABLE_TELEMETRY"}
+)
+
 // Provider is a server Claude Code can be started against. Its token is in no
 // message from the host: HasToken says whether one is kept.
 type Provider struct {
