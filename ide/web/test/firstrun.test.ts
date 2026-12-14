@@ -1,6 +1,6 @@
 // A new user's first steps: what blocks a session and the next step, the
 // empty states that say what to do, and the defaults of the first session.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -17,8 +17,6 @@ import { modeHint, notGitText } from "../src/sessions/model.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { statusText } from "../src/settings/claude/model.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 async function desk(t: { after(f: () => unknown): void }, host = new FakeHost(), px = 1440) {
   const app = deskController(createClient(host.connect), memoryStorage(), px);

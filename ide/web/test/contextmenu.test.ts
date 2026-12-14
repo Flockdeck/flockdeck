@@ -1,7 +1,7 @@
 // Flockdeck's own context menus: the browser's never shows, and each place has
 // a menu that fits it, by pointer or by keyboard.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { useState } from "preact/hooks";
@@ -18,9 +18,7 @@ import { EditorView } from "@codemirror/view";
 import type { LSPPosition } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { button, clipboard, mount, settled, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, clipboard, mount, settled } from "./dom.ts";
 
 /** A right click, as the browser sends it. */
 const rightClick = (el: Element, x = 40, y = 30) => {

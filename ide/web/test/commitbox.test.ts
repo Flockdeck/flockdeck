@@ -1,6 +1,6 @@
 // The commit box: amending the last commit, and the messages used before.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
@@ -12,8 +12,6 @@ import type { StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, window, isOff } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
-
-after(() => window.happyDOM.close());
 
 const change = { path: "a.txt", index: ".", worktree: "M", conflict: false };
 

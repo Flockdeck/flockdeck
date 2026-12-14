@@ -1,6 +1,6 @@
 // A view whose code loads the first time it shows.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { existsSync } from "node:fs";
@@ -10,8 +10,6 @@ import { entryOf, pageUpdated } from "../src/app/updated.ts";
 import { bootRemote } from "../src/pair/boot.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 import { readWebFile } from "./webfiles.ts";
-
-after(() => window.happyDOM.close());
 
 const Greeting = (p: { name: string }) => h("p", null, `Hello ${p.name}`);
 

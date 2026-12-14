@@ -1,7 +1,7 @@
 // The sessions list's offer to notify this phone when a session needs an answer.
 // Imported first: it gives the components below a DOM.
-import { button, mount, settled, until, window } from "./dom.ts";
-import { after, test } from "node:test";
+import { button, mount, settled, until } from "./dom.ts";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -15,8 +15,6 @@ import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { laterText, onText, PushOffer } from "../src/phone/sessions/PushOffer.tsx";
 import { offerPutOff } from "../src/phone/sessions/offer.ts";
 import { fakeBrowser, vapid } from "./fakepush.ts";
-
-after(() => window.happyDOM.close());
 
 /** The offer to push to this phone, on a host with push and this device not yet pushed to. */
 async function offer(t: { after(f: () => unknown): void }, props: Partial<Parameters<typeof PushOffer>[0]> = {}, ask: "granted" | "denied" = "granted") {

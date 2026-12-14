@@ -1,7 +1,7 @@
 // The file tree's copy, paste, duplicate, drag to move, moves with the
 // language servers' import edits, and new files from templates.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { ContextMenus } from "../src/app/contextmenu.tsx";
@@ -20,10 +20,8 @@ import { templateText } from "../src/templates/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 import { measureAsync } from "./renders.ts";
-
-after(() => window.happyDOM.close());
 
 async function setup(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();

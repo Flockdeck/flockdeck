@@ -1,7 +1,7 @@
 // The command box's search in files, with its toggles, and its symbol search,
 // in a browser DOM.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -13,8 +13,6 @@ import { actionFor } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 test("a hit marks the match the host found: at its column, or the first when the line was cut", () => {
   const q = { query: "ab", caseSensitive: false, regex: false, wholeWord: false };

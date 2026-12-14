@@ -1,5 +1,5 @@
 // What one git change costs the host when a window shows many views of it.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -14,9 +14,7 @@ import { MergeCard } from "../src/review/merge/MergeCard.tsx";
 import { BranchDiff, MergeTab, ReviewTool } from "../src/review/Review.tsx";
 import { Trees } from "../src/trees/Trees.tsx";
 import { BranchSummaryView } from "../src/review/BranchSummary.tsx";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

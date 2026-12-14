@@ -1,7 +1,7 @@
 // The Mac's own defaults for the Alt shortcuts, where Option types characters,
 // and the editor's keys on both platforms.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -13,8 +13,6 @@ import { App } from "../src/app/ctx.ts";
 import { KeysSettings } from "../src/settings/General.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 const press = (code: string, m: { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }): Key => ({
   code, key: "", altKey: !!m.alt, ctrlKey: !!m.ctrl, metaKey: !!m.meta, shiftKey: !!m.shift,

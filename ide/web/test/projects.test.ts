@@ -1,6 +1,6 @@
 // Opening a project: the first screen, the Projects tab and the phone's Start.
 import { button, mount, settled, until, window, isOff } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -15,8 +15,6 @@ import { desktopPost } from "../src/app/desktop.ts";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
 import type { ComponentChildren } from "preact";
-
-after(() => window.happyDOM.close());
 
 async function screen(t: { after(f: () => unknown): void }, view: ComponentChildren, role: "owner" | "watch" = "owner", px = 1440) {
   const host = new FakeHost();

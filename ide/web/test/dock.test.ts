@@ -2,7 +2,7 @@
 // keeps, the Options menu, the moves in Search, and a pane that keeps its
 // state where it lands.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
@@ -37,8 +37,6 @@ import {
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { readFileSync } from "node:fs";
 import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 test("a pane shows in its half of an area in place of the one there, and two halves split the area", () => {
   let ps = show(defaultPanes(), "files");

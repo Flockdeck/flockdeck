@@ -104,7 +104,7 @@ test("a file marked viewed stays viewed until its diff changes, on this device",
 });
 
 test("the branch diff folds a viewed file, counts the files viewed, and marks one changed since", async (t) => {
-  const { mount, settled, until, window } = await import("./dom.ts");
+  const { mount, settled, until } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
   const { createClient } = await import("../src/net/client.ts");
@@ -123,7 +123,6 @@ test("the branch diff folds a viewed file, counts the files viewed, and marks on
   t.after(async () => {
     await view.unmount();
     app.dispose();
-    window.happyDOM.close();
   });
   await until(() => view.root.textContent!.includes("0 of 2 files viewed"));
   // The count is read out when a file is marked, not as the diff changes.
@@ -158,7 +157,7 @@ test("a branch diff's hunks are read with their bodies as git writes them", asyn
 const undoDiff = "diff --git a/n.txt b/n.txt\n@@ -1,3 +1,3 @@\n 1\n-2\n+two\n 3\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\n";
 
 test("undoing a hunk of the branch asks first, then names the hunk as it was shown", async (t) => {
-  const { mount, settled, until, window } = await import("./dom.ts");
+  const { mount, settled, until } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
   const { createClient } = await import("../src/net/client.ts");
@@ -176,7 +175,6 @@ test("undoing a hunk of the branch asks first, then names the hunk as it was sho
   t.after(async () => {
     await view.unmount();
     app.dispose();
-    window.happyDOM.close();
   });
   await until(() => view.root.querySelectorAll(".branch-hunk-bar button").length === 2);
   await settled(() => view.root.querySelectorAll<HTMLButtonElement>(".branch-hunk-bar button")[1]!.click());
@@ -193,7 +191,7 @@ test("undoing a hunk of the branch asks first, then names the hunk as it was sho
 });
 
 test("undoing a hunk while a session runs in the worktree asks a second time", async (t) => {
-  const { mount, settled, until, window } = await import("./dom.ts");
+  const { mount, settled, until } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
   const { createClient } = await import("../src/net/client.ts");
@@ -211,7 +209,6 @@ test("undoing a hunk while a session runs in the worktree asks a second time", a
   t.after(async () => {
     await view.unmount();
     app.dispose();
-    window.happyDOM.close();
   });
   await until(() => view.root.querySelectorAll(".branch-hunk-bar button").length === 2);
   await settled(() => view.root.querySelector<HTMLButtonElement>(".branch-hunk-bar button")!.click());
@@ -238,7 +235,7 @@ test("a branch summary says what the branch holds that the project folder does n
 });
 
 test("a cut file shows its counts and opens in Compare, and the agent's uncommitted work is shown without undo or comments", async (t) => {
-  const { mount, settled, until, window } = await import("./dom.ts");
+  const { mount, settled, until } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
   const { createClient } = await import("../src/net/client.ts");
@@ -263,7 +260,6 @@ test("a cut file shows its counts and opens in Compare, and the agent's uncommit
   t.after(async () => {
     await view.unmount();
     app.dispose();
-    window.happyDOM.close();
   });
   await until(() => view.root.textContent!.includes("Not committed yet"));
   const sections = [...view.root.querySelectorAll("section")];
@@ -280,7 +276,7 @@ test("a cut file shows its counts and opens in Compare, and the agent's uncommit
 });
 
 test("when the agent's uncommitted work cannot be read safely, the branch diff says so where it would be", async (t) => {
-  const { mount, until, settled, window } = await import("./dom.ts");
+  const { mount, until, settled } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
   const { createClient } = await import("../src/net/client.ts");
@@ -297,7 +293,6 @@ test("when the agent's uncommitted work cannot be read safely, the branch diff s
   t.after(async () => {
     await view.unmount();
     app.dispose();
-    window.happyDOM.close();
   });
   await until(() => view.root.textContent!.includes("Not committed yet"));
   assert.match(view.root.textContent!, /Work not committed yet is not shown: its config runs programs: filter\.x\.clean\./);

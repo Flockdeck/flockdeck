@@ -2,7 +2,7 @@
 // the Owner's items, the Tests view its buttons, and Run configurations its
 // offers of commands.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -12,9 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { sessionMenu } from "../src/sessions/actions.ts";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 async function watching(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();

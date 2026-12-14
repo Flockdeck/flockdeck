@@ -1,4 +1,4 @@
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -11,8 +11,6 @@ import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { sessionMenu } from "../src/sessions/actions.ts";
 import { BranchSummaryView } from "../src/review/BranchSummary.tsx";
 import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 const checkout = "/work/orchard-wt/side";
 

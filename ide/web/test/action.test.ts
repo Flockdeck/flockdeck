@@ -1,6 +1,6 @@
 // A button's action: busy while it runs, and why it failed.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { useAction, type Action } from "../src/app/action.ts";
@@ -11,9 +11,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
 import { deferred } from "./deferred.ts";
-import { mount, settled, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled } from "./dom.ts";
 
 async function view(describe?: (e: unknown) => string) {
   const app = deskController(createClient(new FakeHost().connect), memoryStorage());

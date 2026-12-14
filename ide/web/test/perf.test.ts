@@ -3,7 +3,7 @@
 // 200 bookmarks. Counts are of component renders, which do not depend on the
 // machine; the times printed are for reading, not asserted.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
@@ -14,10 +14,8 @@ import { Shell } from "../src/app/Shell.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fileKey } from "../src/files/buffers.ts";
-import { mount, settled, until, window } from "./dom.ts";
+import { mount, settled, until } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
-
-after(() => window.happyDOM.close());
 
 const bigLines = 20000;
 const symbolCount = 2000;

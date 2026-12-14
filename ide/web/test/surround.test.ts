@@ -1,7 +1,7 @@
 // Surround with: the templates that take the selection, what each writes,
 // and the menu Alt+Shift+T opens.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorSelection, EditorState } from "@codemirror/state";
@@ -14,9 +14,7 @@ import { FileTab } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { surround, surroundFor, surroundTemplates, type SurroundTemplate } from "../src/templates/surround.ts";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 const named = (label: string, language?: string): SurroundTemplate => surroundTemplates.find((t) => t.label === label && t.language === language)!;
 
