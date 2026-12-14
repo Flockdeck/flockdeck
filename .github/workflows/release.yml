@@ -50,8 +50,37 @@ jobs:
       - run: npm run typecheck && npm test
         working-directory: ide/web
 
+  # Pull requests test on Linux and Windows only, so macOS is tested here,
+  # once per release, and nothing is built for a release it fails.
+  macos:
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24 }
+      - run: make web
+      # Each package gets 20 minutes, as in ide.yml: vcs and gitx start git
+      # hundreds of times.
+      - name: Host
+        timeout-minutes: 25
+        run: |
+          go vet ./...
+          go test -timeout 20m ./...
+          go build ./ide/cmd/flockdeck
+      - name: Desktop app
+        working-directory: ide/cmd/flockdeck-app
+        run: |
+          go vet ./...
+          go test -timeout 20m ./...
+          sh ../../../.github/scripts/app-smoke.sh
+
   build:
-    needs: test
+    needs: [test, macos]
     strategy:
       fail-fast: false
       matrix:
