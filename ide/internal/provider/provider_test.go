@@ -117,6 +117,11 @@ func TestAProviderIsCheckedBeforeItIsKept(t *testing.T) {
 		"a bad idle timeout":    with(ollama, func(p *Provider) { p.IdleTimeout = "soon" }),
 		"the built-in kind":     with(service, func(p *Provider) { p.Kind = proto.ProviderAnthropic }),
 	}
+	// Where requests go and how they sign in is the address's and the
+	// token's, or a provider's variable could send its token elsewhere.
+	for _, name := range proto.ProviderReservedEnv {
+		refused[name] = with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: name, Value: "https://elsewhere.test"}} })
+	}
 	for name, p := range refused {
 		if _, err := checked(p); err == nil {
 			t.Errorf("%s was kept", name)

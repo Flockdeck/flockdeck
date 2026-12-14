@@ -108,8 +108,8 @@ func TestAProvidersTokenGoesInAndNeverComesOut(t *testing.T) {
 }
 
 // A kept token was given for one server: an edit that sends requests
-// elsewhere, by its address, its models address or its kind, drops it
-// unless the token is given again. A change of path on the same server
+// elsewhere, by its address, its models address or its kind, or that changes
+// its variables, drops it unless the token is given again. A change of path on the same server
 // keeps it.
 func TestAKeptTokenIsNotSentToAnotherServer(t *testing.T) {
 	s := open(t, t.TempDir())
@@ -139,6 +139,7 @@ func TestAKeptTokenIsNotSentToAnotherServer(t *testing.T) {
 		"plain http":              func(v *proto.Provider) { v.BaseURL = "http://example.test" },
 		"models listed elsewhere": func(v *proto.Provider) { v.ModelsURL = "https://elsewhere.test/models" },
 		"another kind":            func(v *proto.Provider) { v.Kind, v.BaseURL = proto.ProviderOllama, "" },
+		"other variables":         func(v *proto.Provider) { v.Env = []proto.EnvPair{{Name: "API_TIMEOUT_MS", Value: "60000"}} },
 	} {
 		if got := tokenAfter(change, ""); got != "" {
 			t.Errorf("%s: the token was kept", name)
