@@ -11,6 +11,7 @@ import (
 // after a comment's start on the line. Its column is the word's, and the
 // search leaves out what git ignores.
 func TestTodosAreTheWordsInComments(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	git(t, dir, "init", "-q")
 	put(t, dir, ".gitignore", "build/\n")

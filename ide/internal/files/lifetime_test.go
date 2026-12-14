@@ -15,6 +15,7 @@ import (
 // goroutine behind it, and no holder of the checkout: a host that has seen
 // many windows come and go is the same as one that has seen none.
 func TestAWindowThatGoesLeavesNothingRunning(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, "src/a.txt", "a")
 	projects, err := OpenProjects(t.TempDir())

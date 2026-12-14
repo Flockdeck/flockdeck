@@ -9,6 +9,7 @@ import (
 // path a client could send; none may name anything outside the project or git's
 // own files.
 func TestCleanRefusesWhatTheReviewTried(t *testing.T) {
+	t.Parallel()
 	everywhere := []string{
 		"../x", "a/../../x", "/etc/passwd", `..\x`, "x\x00y", "..", "../",
 		"//server/share/x", `\\server\share\x`, `\\?\C:\Windows\win.ini`, "a\\b",
@@ -38,6 +39,7 @@ func TestCleanRefusesWhatTheReviewTried(t *testing.T) {
 // Changing anything of git's own is refused in every spelling Windows and
 // macOS treat as the same name.
 func TestCleanChangeRefusesGitsOwnFiles(t *testing.T) {
+	t.Parallel()
 	for _, p := range []string{
 		".git", ".GIT/config", ".Git/hooks/pre-commit", "a/.git/config", "a/.GIT", ".git./config",
 		".git /config", ".git.", ".git...", "git~1/config", "GIT~1", "a/./../.git/config", ".git/",

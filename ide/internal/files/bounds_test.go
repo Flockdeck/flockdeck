@@ -36,6 +36,7 @@ func served(t *testing.T, root string, h History) (*api.Server, proto.CheckoutPa
 }
 
 func TestHeldFilesAreBoundedAndWatchLeavesTheOwnerRoom(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "big"), make([]byte, proto.MaxFileSize), 0o600); err != nil {
 		t.Fatal(err)
@@ -72,6 +73,7 @@ func TestHeldFilesAreBoundedAndWatchLeavesTheOwnerRoom(t *testing.T) {
 }
 
 func TestWatchReadsNothingInsideGit(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, p := range []string{".git/config", "sub/.git/config", "a.txt"} {
 		full := filepath.Join(root, filepath.FromSlash(p))
@@ -153,6 +155,7 @@ func TestAFileThatGrewTooMuchIsRefusedPlainly(t *testing.T) {
 // A file read again with the version the client holds, as a reconnect reads
 // every open file, opens no stream: the bytes are not sent twice.
 func TestAFileTheClientHoldsIsNotSentAgain(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("hello"), 0o600); err != nil {
 		t.Fatal(err)

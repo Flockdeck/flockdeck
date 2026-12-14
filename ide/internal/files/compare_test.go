@@ -12,6 +12,7 @@ import (
 )
 
 func TestCompareFoldersListsWhatDiffers(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for p, text := range map[string]string{
 		"a/same.txt": "x", "b/same.txt": "x",
@@ -53,6 +54,7 @@ func TestCompareFoldersStopsReadingAtItsLimit(t *testing.T) {
 }
 
 func TestCompareFoldersRefuses(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a/f.txt", "a")
 	put(t, dir, ".git/x/f.txt", "a")
@@ -73,6 +75,7 @@ func TestCompareFoldersRefuses(t *testing.T) {
 // A link on the way to a folder is followed only where a copy's would be:
 // never into git's own folder.
 func TestCompareFoldersRefusesALinkThroughGit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a/f.txt", "a")
 	put(t, dir, ".git/objects/f.txt", "a")
@@ -84,6 +87,7 @@ func TestCompareFoldersRefusesALinkThroughGit(t *testing.T) {
 }
 
 func TestCompareFoldersListsAtMostWhatFitsOneAnswer(t *testing.T) {
+	t.Parallel()
 	var entries []proto.FolderEntry
 	for i := range proto.MaxFolderDiffEntries + 1 {
 		entries = append(entries, proto.FolderEntry{Path: strconv.Itoa(i), State: proto.FolderAdded})

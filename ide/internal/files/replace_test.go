@@ -58,6 +58,7 @@ func pickAll(p proto.ReplacePreview) []proto.ReplacePick {
 }
 
 func TestPreviewListsEveryMatchAndWhatItBecomes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.go": "x := oldName(oldName)\r\nkeep\r\n\toldName()\n", "b.txt": "nothing here\n", "c.bin": "oldName\x00"})
 	got := preview(t, dir, Replacement{Query: Query{Text: "oldName", CaseSensitive: true}, With: "newName"})
@@ -78,6 +79,7 @@ func TestPreviewListsEveryMatchAndWhatItBecomes(t *testing.T) {
 }
 
 func TestReplaceChangesOnlyThePickedMatchesAndKeepsLineEndings(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.go": "a a\r\nb a\r\na", "b.go": "a\n"})
 	r := Replacement{Query: Query{Text: "a", CaseSensitive: true, WholeWord: true}, With: "z"}
@@ -100,6 +102,7 @@ func TestReplaceChangesOnlyThePickedMatchesAndKeepsLineEndings(t *testing.T) {
 }
 
 func TestRegexGroupsAreFilledIn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.go": "get(user, 1)\nget(team, 22)\n"})
 	r := Replacement{Query: Query{Text: `get\((\w+), (?P<n>\d+)\)`, CaseSensitive: true, Regex: true}, With: "$1x[${n}] costs $$1"}
@@ -123,6 +126,7 @@ func TestRegexGroupsAreFilledIn(t *testing.T) {
 // finds empty matches there before a real one. A match the preview found is
 // still found when it is replaced.
 func TestAMatchAfterEmptyMatchesIsReplaced(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.txt": "a,b,c,d,x\n"})
 	r := Replacement{Query: Query{Text: `\bx*`, CaseSensitive: true, Regex: true}, With: "y"}
@@ -145,6 +149,7 @@ func TestAMatchAfterEmptyMatchesIsReplaced(t *testing.T) {
 // A file changed between the preview and the replace is left as it is, and
 // said; the other files are still replaced.
 func TestAFileChangedSinceThePreviewIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.go": "old\n", "b.go": "old\n"})
 	r := Replacement{Query: Query{Text: "old"}, With: "new"}
@@ -166,6 +171,7 @@ func TestAFileChangedSinceThePreviewIsLeftAlone(t *testing.T) {
 }
 
 func TestPicksAndReplacementsThatCannotBeMadeAreRefused(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.go": "old\n"})
 	r := Replacement{Query: Query{Text: "old"}, With: "new"}
@@ -186,6 +192,7 @@ func TestPicksAndReplacementsThatCannotBeMadeAreRefused(t *testing.T) {
 }
 
 func TestAPreviewStopsAtTheLimit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.go": strings.Repeat("x ", proto.MaxReplaceMatches+5)})
 	got := preview(t, dir, Replacement{Query: Query{Text: "x"}, With: "y"})
@@ -245,6 +252,7 @@ func TestAReplacementTooLargeToSaveIsNotBuilt(t *testing.T) {
 // A replace stops when its request is cancelled: the files not yet reached
 // are left as they were.
 func TestACancelledReplaceStopsBetweenFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.go": "old\n", "b.go": "old\n"})
 	r := Replacement{Query: Query{Text: "old"}, With: "new"}
@@ -263,6 +271,7 @@ func TestACancelledReplaceStopsBetweenFiles(t *testing.T) {
 // save does: a file never opened, or untracked, has no other way back. The
 // result names both versions, which the window restores to undo it.
 func TestHistoryKeepsEachFileAReplaceChanges(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{"a.txt": "old a\n", "b.txt": "old b\n", "c.txt": "none\n"})
 	h := &fakeHistory{read: make(chan struct{})}
@@ -304,6 +313,7 @@ func version(h *fakeHistory, id string) string {
 // something else records a version of the file between them, as the agent's
 // edit hook may: undo puts back what the replace replaced.
 func TestTheVersionsAReplaceNamesAreItsOwn(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{"a.txt": "old a\n"})
 	h := &fakeHistory{read: make(chan struct{})}
