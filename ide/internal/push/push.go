@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -205,7 +206,9 @@ func (s *Service) notify(what kind, session string) {
 		return
 	}
 	relay, now := s.relay, s.now()
-	for _, d := range s.devices.PushDevices() {
+	devices := s.devices.PushDevices()
+	s.forgetGoneLocked(devices)
+	for _, d := range devices {
 		k := told{d.ID, what}
 		if !wants(d.Sub.Kinds, what) || s.busy[k] || what == waiting && s.shownLocked(session, d.ID) {
 			continue
@@ -214,6 +217,16 @@ func (s *Service) notify(what kind, session string) {
 		s.wg.Add(1)
 		go s.deliver(relay, k, max(0, between-now.Sub(s.sent[k])))
 	}
+}
+
+// forgetGoneLocked drops what is kept for devices no longer listed, so that
+// devices removed or turned off do not pile up.
+func (s *Service) forgetGoneLocked(devices []trust.PushDevice) {
+	listed := func(id string) bool {
+		return slices.ContainsFunc(devices, func(d trust.PushDevice) bool { return d.ID == id })
+	}
+	maps.DeleteFunc(s.sent, func(k told, _ time.Time) bool { return !listed(k.device) })
+	maps.DeleteFunc(s.tested, func(id string, _ time.Time) bool { return !listed(id) })
 }
 
 // shownLocked is whether the session is on a screen that stands for device.

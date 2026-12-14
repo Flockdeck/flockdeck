@@ -382,3 +382,24 @@ func TestASessionThatRanOutIsPushed(t *testing.T) {
 		t.Fatalf("an old subscription shows %+v", k)
 	}
 }
+
+// A device that is gone takes what was sent to it, and when a test was, with
+// it: the next notification forgets them.
+func TestARemovedDeviceIsForgotten(t *testing.T) {
+	s, _, devices, _ := service(proto.PushKinds{Waiting: true, Finished: true})
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	s.mu.Lock()
+	s.tested["phone"] = s.now()
+	s.mu.Unlock()
+	if err := devices.SetPush("phone", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateFinished})
+	s.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.sent) != 0 || len(s.tested) != 0 {
+		t.Fatalf("still kept for a removed device: sent %v, tested %v", s.sent, s.tested)
+	}
+}
