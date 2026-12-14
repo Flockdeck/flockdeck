@@ -561,10 +561,14 @@ func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs, o
 		},
 		answer: make(chan bool, 1),
 	}
-	// The user is shown the provider only when it is not Anthropic, with the
-	// model it will run.
+	// The user is shown the provider when it is not Anthropic, with the
+	// model it will run, and when it is not the parent's, so a helper of a
+	// session on a local model never moves to paid Anthropic unseen.
+	if !on.IsDefault() || on.ID != cmp.Or(parent.Provider, provider.DefaultID) {
+		q.Provider = on.Name
+	}
 	if !on.IsDefault() {
-		q.Provider, q.Model = on.Name, cmp.Or(a.Model, on.Model)
+		q.Model = cmp.Or(a.Model, on.Model)
 	}
 	t.mu.Lock()
 	t.asks = append(t.asks, q)

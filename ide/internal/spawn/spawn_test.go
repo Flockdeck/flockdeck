@@ -505,6 +505,45 @@ func TestAHelperRunsOnTheProviderAskedFor(t *testing.T) {
 	}
 }
 
+// The question names the helper's provider when it is not Anthropic, and
+// when it is not the parent's: a helper of a session on a local model that
+// would run on Anthropic says so.
+func TestTheQuestionNamesAProviderOtherThanTheParents(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), false)
+	team.providers = oneLocal{}
+	onLocal := lead
+	onLocal.Provider = "local"
+	for _, c := range []struct {
+		name   string
+		parent proto.Session
+		asked  string
+		shown  string
+	}{
+		{name: "on Anthropic, as its parent", parent: lead, shown: ""},
+		{name: "on the parent's local provider", parent: onLocal, shown: "Local"},
+		{name: "to a local provider", parent: lead, asked: "Local", shown: "Local"},
+		{name: "from a local provider to Anthropic", parent: onLocal, asked: "anthropic", shown: "Anthropic"},
+	} {
+		asked := make(chan proto.SpawnRequest, 1)
+		go func() {
+			for {
+				if p := team.Tree().Pending; len(p) == 1 {
+					asked <- p[0]
+					_ = team.Approve(p[0].ID, true)
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}()
+		if _, err := team.Spawn(context.Background(), c.parent, SpawnArgs{Task: "x", Provider: c.asked}); err != nil {
+			t.Fatal(c.name, err)
+		}
+		if q := <-asked; q.Provider != c.shown {
+			t.Errorf("%s: the question shows %q, want %q", c.name, q.Provider, c.shown)
+		}
+	}
+}
+
 // A helper that shares its parent's folder reports what changed while it ran,
 // not what another session had left uncommitted there before it started. Seen
 // in the real Claude test: a helper that only answered "banana" listed the
