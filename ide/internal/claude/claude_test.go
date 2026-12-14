@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,6 +59,7 @@ func (f *fakeTerm) Close() error {
 }
 
 type fakeTerms struct {
+	mu      sync.Mutex // Start can run on a revive's goroutine
 	started []*fakeTerm
 	fail    error
 }
@@ -67,8 +69,18 @@ func (f *fakeTerms) Start(s term.Spec) (Terminal, error) {
 		return nil, f.fail
 	}
 	t := &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s, typed: make(chan string, 16)}
+	f.mu.Lock()
 	f.started = append(f.started, t)
+	f.mu.Unlock()
 	return t, nil
+}
+
+// launches is how many terminals were started, for a test that waits while
+// a revive may start one.
+func (f *fakeTerms) launches() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.started)
 }
 
 type oneProject struct{ root string }
