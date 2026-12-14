@@ -933,3 +933,19 @@ test("with the list narrowed to a project that has no sessions, New session star
   assert.equal(started, 1);
   assert.equal(app.state.projectId, b.id);
 });
+
+test("the phone's Start offers Role with No role, as the desk does, even before the project has roles", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects?.length);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
+  t.after(() => view.unmount());
+  const role = () => [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Role");
+  await until(() => !!role());
+  const select = view.root.querySelector<HTMLSelectElement>(`[id="${role()!.getAttribute("for")}"]`)!;
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["No role"]);
+  assert.match(view.root.textContent!, /Roles are made in Team on the desk/);
+});

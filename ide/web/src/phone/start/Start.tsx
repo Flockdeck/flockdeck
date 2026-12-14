@@ -1,7 +1,7 @@
 // Starting a session, or resuming one, on the phone.
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { ConversationMatch, EarlierConversation, SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { useRoles } from "../../team/state.ts";
+import { roleOptions, useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
@@ -181,9 +181,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         </summary>
         <div class="phone-options-body">
           <ProviderModelFields choice={provider} model={model} onModel={setModel} />
-          {roles.length > 0 && (
-            <Select label="Role" value={role} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
-          )}
+          <Select label="Role" value={role} options={roleOptions(roles)} onInput={setRole} hint={roles.length === 0 ? "Roles are made in Team on the desk." : undefined} />
           <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
           <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
         </div>

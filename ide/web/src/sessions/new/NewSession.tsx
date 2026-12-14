@@ -1,7 +1,7 @@
 // The form that starts a session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { useRoles } from "../../team/state.ts";
+import { roleOptions, useRoles } from "../../team/state.ts";
 import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { isMac, useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
@@ -176,7 +176,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </summary>
         <Input label="Name" value={name} onInput={setName} />
         <div class="role-row">
-          <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
+          <Select label="Role" value={roleId} options={roleOptions(roles)} onInput={setRole} />
           <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
             Edit roles
           </Button>
