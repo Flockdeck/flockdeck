@@ -1,0 +1,372 @@
+package ollama
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The server gets Flockdeck's settings in place of any the host's
+// environment had, and keeps the rest of that environment.
+func TestServerGetsFlockdecksSettings(t *testing.T) {
+	r := newRig(t, nil)
+	t.Setenv("OLLAMA_HOST", "0.0.0.0:1")
+	t.Setenv("OLLAMA_CONTEXT_LENGTH", "2048")
+	t.Setenv("OLLAMA_MODELS", "shared-models")
+
+	url := r.mustPrepare()
+
+	port := strconv.Itoa(r.spec.Port)
+	if url != "http://127.0.0.1:"+port {
+		t.Errorf("base URL = %q", url)
+	}
+	want := map[string]string{
+		"OLLAMA_HOST":              "127.0.0.1:" + port,
+		"OLLAMA_CONTEXT_LENGTH":    "65536",
+		"OLLAMA_FLASH_ATTENTION":   "1",
+		"OLLAMA_KV_CACHE_TYPE":     "q8_0",
+		"OLLAMA_NUM_PARALLEL":      "1",
+		"OLLAMA_MAX_LOADED_MODELS": "1",
+		"OLLAMA_KEEP_ALIVE":        "10m0s",
+		"OLLAMA_MODELS":            "shared-models",
+	}
+	if got := r.serverEnv(); !reflect.DeepEqual(got, want) {
+		t.Errorf("server env = %v\nwant %v", got, want)
+	}
+	resp, err := http.Post(url+"/v1/messages", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("/v1/messages at the base URL answered %s", resp.Status)
+	}
+}
+
+// Sessions on one provider share one server, which stops once the idle
+// timeout has passed after the last of them ends.
+func TestSessionsShareOneServerUntilIdle(t *testing.T) {
+	r := newRig(t, nil)
+	r.mustPrepare()
+	r.mustPrepare()
+	if n := r.starts(); n != 1 {
+		t.Fatalf("two sessions started the server %d times", n)
+	}
+	if st := r.rt.Status(r.spec.ID); st.State != Ready || st.VRAM != 18*gb {
+		t.Errorf("status = %+v, want ready with 18 GB of VRAM", st)
+	}
+
+	r.rt.Release(r.spec)
+	if r.timers.count() != 0 {
+		t.Fatal("an idle stop was scheduled while a session was still running")
+	}
+	r.rt.Release(r.spec)
+	r.rt.Release(r.spec) // one too many does nothing
+	if n := r.timers.count(); n != 1 {
+		t.Fatalf("%d idle stops were scheduled, want 1", n)
+	}
+	idle := r.timers.last(t)
+	if idle.d != DefaultIdleTimeout {
+		t.Errorf("idle stop after %s, want %s", idle.d, DefaultIdleTimeout)
+	}
+	if !r.answering() {
+		t.Fatal("the server stopped before the idle timeout")
+	}
+
+	idle.fire()
+	if r.answering() {
+		t.Error("the server still answers after the idle timeout")
+	}
+	if st := r.rt.Status(r.spec.ID); st.State != Stopped {
+		t.Errorf("status = %+v, want stopped", st)
+	}
+	want := []State{Starting, Loading, Ready, Stopped}
+	if got := r.stateChanges(); !reflect.DeepEqual(got, want) {
+		t.Errorf("status changes = %v, want %v", got, want)
+	}
+}
+
+// A session starting during the idle wait keeps the server, even if the
+// pending stop was already on its way.
+func TestSessionDuringIdleWaitKeepsServer(t *testing.T) {
+	r := newRig(t, nil)
+	r.mustPrepare()
+	r.rt.Release(r.spec)
+	idle := r.timers.last(t)
+
+	r.mustPrepare()
+	if !idle.isStopped() {
+		t.Error("the pending idle stop was not cancelled")
+	}
+	idle.fire()
+	if !r.answering() || r.rt.Status(r.spec.ID).State != Ready {
+		t.Error("a stale idle stop ended a server a session is using")
+	}
+	if n := r.starts(); n != 1 {
+		t.Errorf("the server was started %d times, want 1", n)
+	}
+
+	// The second session ends too: only the new wait's stop counts.
+	r.rt.Release(r.spec)
+	current := r.timers.last(t)
+	idle.fire()
+	if !r.answering() {
+		t.Fatal("the first wait's stop ended the server before the second wait was over")
+	}
+	current.fire()
+	if r.answering() {
+		t.Error("the server still answers after the second wait")
+	}
+}
+
+// A model that does not fit wholly in GPU memory is unloaded and refused:
+// part of it in system RAM is what crashed this machine.
+func TestModelThatSpillsIntoRAMIsRefused(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.VRAM = 15 * gb })
+	_, err := r.prepare()
+	if !errors.Is(err, ErrNoGPUFit) || !strings.Contains(err.Error(), "This model doesn't fit in GPU memory at this context length") {
+		t.Fatalf("Prepare = %v, want the GPU refusal", err)
+	}
+	if !strings.Contains(r.requests(), "POST /api/generate model="+model+" keep_alive=0") {
+		t.Errorf("the model was not unloaded; requests:\n%s", r.requests())
+	}
+	r.assertRefused("doesn't fit in GPU memory")
+}
+
+// Below the free memory floor nothing is loaded.
+func TestLowMemoryRefusesBeforeLoading(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mem  memory
+		want string
+	}{
+		{"below the floor", memory{free: 2 * gb}, "2.0 GB free, at least 6.0 GB needed"},
+		{"unreadable", memory{err: errors.New("no reading")}, "read free memory"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, nil)
+			*r.memory = tc.mem
+			if _, err := r.prepare(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Prepare = %v, want %q", err, tc.want)
+			}
+			if strings.Contains(r.requests(), "/api/generate") {
+				t.Errorf("a model was loaded anyway; requests:\n%s", r.requests())
+			}
+			r.assertRefused(tc.want)
+		})
+	}
+}
+
+// A model loaded in the Ollama app's own server is a warning, not a refusal.
+func TestModelInOllamaAppIsAWarning(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		loaded []string
+		down   bool
+		want   string
+	}{
+		{name: "app has a model loaded", loaded: []string{"llama3:8b"}, want: "The Ollama app has llama3:8b loaded"},
+		{name: "app has nothing loaded"},
+		{name: "app not running", down: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, nil)
+			r.tray.load(tc.loaded...)
+			if tc.down {
+				r.tray.srv.Close()
+			}
+			r.mustPrepare()
+			st := r.rt.Status(r.spec.ID)
+			if st.State != Ready {
+				t.Fatalf("status = %+v, want ready", st)
+			}
+			if tc.want == "" && st.Warning != "" || !strings.Contains(st.Warning, tc.want) {
+				t.Errorf("warning = %q, want %q", st.Warning, tc.want)
+			}
+		})
+	}
+}
+
+// A model that isn't downloaded is refused until Pull, which a click runs,
+// downloads it.
+func TestMissingModelIsDownloadedOnlyByPull(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil })
+	if _, err := r.prepare(); !errors.Is(err, ErrModelMissing) {
+		t.Fatalf("Prepare = %v, want ErrModelMissing", err)
+	}
+	if strings.Contains(r.requests(), "/api/pull") {
+		t.Fatal("Prepare downloaded the model without being asked")
+	}
+	if strings.Contains(r.requests(), "/api/generate") {
+		t.Error("Prepare tried to load a model it had been told is missing")
+	}
+	r.assertRefused(model)
+
+	var progress []PullProgress
+	if err := r.rt.Pull(context.Background(), r.spec, func(p PullProgress) { progress = append(progress, p) }); err != nil {
+		t.Fatalf("Pull: %v", err)
+	}
+	if len(progress) != 4 || progress[2].Completed != 100 || progress[2].Total != 100 {
+		t.Errorf("progress = %+v", progress)
+	}
+	if st := r.rt.Status(r.spec.ID); st.State != Stopped {
+		t.Errorf("status after the download = %+v, want stopped", st)
+	}
+	r.timers.last(t) // the server Pull started stops when idle
+
+	r.mustPrepare()
+	if st := r.rt.Status(r.spec.ID); st.State != Ready {
+		t.Errorf("status = %+v, want ready", st)
+	}
+}
+
+func TestPullFailureIsReported(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models, c.PullError = nil, "disk full" })
+	err := r.rt.Pull(context.Background(), r.spec, nil)
+	if err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("Pull = %v, want the server's error", err)
+	}
+}
+
+// A server that exits while starting is refused with the last thing it said.
+func TestServerThatExitsWhileStartingIsRefused(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Exit = "Error: no GPU found" })
+	if _, err := r.prepare(); err == nil || !strings.Contains(err.Error(), "Error: no GPU found") {
+		t.Fatalf("Prepare = %v, want the server's last words", err)
+	}
+	r.assertRefused("Error: no GPU found")
+}
+
+// Something else answering on the provider's port is not taken for our
+// server, and no server is started over it.
+func TestPortInUseIsRefused(t *testing.T) {
+	r := newRig(t, nil)
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"version":"0.1"}`))
+	}))
+	defer other.Close()
+	r.spec.Port = other.Listener.Addr().(*net.TCPAddr).Port
+	_, err := r.prepare()
+	if err == nil || !strings.Contains(err.Error(), "already in use by another program") {
+		t.Fatalf("Prepare = %v, want the port refusal", err)
+	}
+	if n := r.starts(); n != 0 {
+		t.Errorf("the server was started %d times over another program", n)
+	}
+}
+
+// Close stops every server, whatever is using it, and nothing starts after.
+func TestCloseStopsServers(t *testing.T) {
+	r := newRig(t, nil)
+	r.mustPrepare()
+	r.rt.Close()
+	if r.answering() {
+		t.Error("the server still answers after Close")
+	}
+	if _, err := r.prepare(); err == nil {
+		t.Error("Prepare worked after Close")
+	}
+}
+
+func TestNotInstalledIsRefused(t *testing.T) {
+	r := newRig(t, nil)
+	r.rt.opts.Program = func() (string, error) { return "", ErrNotInstalled }
+	if _, err := r.prepare(); err == nil || err.Error() != "Ollama is not installed" {
+		t.Fatalf("Prepare = %v, want %q", err, "Ollama is not installed")
+	}
+	r.assertRefused("Ollama is not installed")
+}
+
+// Find looks on PATH, then where the Windows installer puts Ollama.
+func TestFindLooksOnPathThenInLocalAppData(t *testing.T) {
+	exe := "ollama"
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	place := func(t *testing.T, dir string) string {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, exe)
+		if err := os.WriteFile(path, []byte("fake"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	empty := t.TempDir()
+
+	t.Run("on PATH", func(t *testing.T) {
+		dir := t.TempDir()
+		want := place(t, dir)
+		t.Setenv("PATH", dir)
+		t.Setenv("LOCALAPPDATA", empty)
+		if got, err := Find(); err != nil || !samePath(got, want) {
+			t.Errorf("Find = %q, %v, want %q", got, err, want)
+		}
+	})
+	t.Run("in LOCALAPPDATA", func(t *testing.T) {
+		if runtime.GOOS != "windows" {
+			t.Skip("the installer's folder is a Windows place")
+		}
+		local := t.TempDir()
+		want := place(t, filepath.Join(local, "Programs", "Ollama"))
+		t.Setenv("PATH", empty)
+		t.Setenv("LOCALAPPDATA", local)
+		if got, err := Find(); err != nil || !samePath(got, want) {
+			t.Errorf("Find = %q, %v, want %q", got, err, want)
+		}
+	})
+	t.Run("nowhere", func(t *testing.T) {
+		t.Setenv("PATH", empty)
+		t.Setenv("LOCALAPPDATA", empty)
+		if _, err := Find(); !errors.Is(err, ErrNotInstalled) {
+			t.Errorf("Find = %v, want ErrNotInstalled", err)
+		}
+	})
+}
+
+func samePath(a, b string) bool {
+	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+}
+
+// Two providers cannot share a port while one of them runs a server there.
+func TestProvidersCannotShareAPort(t *testing.T) {
+	r := newRig(t, nil)
+	r.mustPrepare()
+	other := r.spec
+	other.ID = "other"
+	if _, err := r.rt.Prepare(context.Background(), other); err == nil || !strings.Contains(err.Error(), "in use by the Ollama provider local") {
+		t.Fatalf("Prepare = %v, want the shared-port refusal", err)
+	}
+}
+
+// Changed settings restart an idle server, and are refused while sessions
+// still use the old one.
+func TestChangedSettingsNeedTheServerFree(t *testing.T) {
+	r := newRig(t, nil)
+	r.mustPrepare()
+	changed := r.spec
+	changed.ContextLength = 32768
+	if _, err := r.rt.Prepare(context.Background(), changed); err == nil || !strings.Contains(err.Error(), "earlier settings") {
+		t.Fatalf("Prepare = %v, want the busy refusal", err)
+	}
+	r.rt.Release(r.spec)
+	r.spec = changed
+	r.mustPrepare()
+	if got := r.serverEnv()["OLLAMA_CONTEXT_LENGTH"]; got != "32768" {
+		t.Errorf("restarted server has context %s, want 32768", got)
+	}
+	if n := r.starts(); n != 2 {
+		t.Errorf("the server was started %d times, want 2", n)
+	}
+}
