@@ -79,12 +79,13 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
             </>
           ) : (
             <>
-              <b>No sessions</b>
+              <b>{filter ? `No sessions in ${projects.find((x) => x.id === filter)!.name}` : "No sessions"}</b>
               <p class="muted">A session is Claude Code working in a project. Start one, and it is listed here with its state.</p>
             </>
           )}
           {!app.watchOnly && (
-            <Button variant="primary" onClick={p.onStart}>
+            // Start opens on the project shown here.
+            <Button variant="primary" onClick={() => (filter ? app.switchProject(filter, p.onStart) : p.onStart())}>
               {projects.length === 0 ? "Open a project" : "New session"}
             </Button>
           )}
