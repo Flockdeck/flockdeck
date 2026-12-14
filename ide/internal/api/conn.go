@@ -436,6 +436,14 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call, q asked) {
 		case cl != nil && len(cl.start) == 0 && len(raw) >= proto.DigestFrom:
 			resp.Digest = proto.Digest(raw)
 			was := c.sent.swap(q.key, resp.Digest, raw)
+			// What a device holds may have come on an earlier connection.
+			earlier := string(c.role) + "\x00" + q.key + "\x00"
+			if q.have != "" && was.digest != q.have {
+				if e, ok := c.srv.earlier.get(earlier + q.have); ok {
+					was = e
+				}
+			}
+			c.srv.earlier.swap(earlier+resp.Digest, resp.Digest, raw)
 			switch {
 			case resp.Digest == q.have:
 				resp.Same = true

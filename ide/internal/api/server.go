@@ -75,6 +75,10 @@ type Server struct {
 	conns  map[*Conn]struct{}
 	// Bytes reserved by every connection, and by those that only watch.
 	held, heldWatch int64
+	// earlier is the large answers sent on any connection, by role, method,
+	// params and digest, so that a device that reconnects is sent a patch to
+	// the one it holds.
+	earlier sentAnswers
 }
 
 // New returns a server with a fresh token.
@@ -92,6 +96,7 @@ func New(opts Options) *Server {
 		methods: make(map[string]proto.Method, len(proto.Methods)),
 		routes:  map[string]route{},
 		conns:   map[*Conn]struct{}{},
+		earlier: sentAnswers{limit: maxEarlier},
 	}
 	for _, m := range proto.Methods {
 		s.methods[m.Name] = m
