@@ -22,7 +22,8 @@ import (
 // DefaultID is the built-in Anthropic provider's id.
 const DefaultID = "anthropic"
 
-// The Ollama server's settings when none are given.
+// The Ollama server's settings when none are given, for the checks here and
+// for the runtime that runs it.
 const (
 	DefaultContextLength = 65536
 	DefaultKVCacheType   = "q8_0"

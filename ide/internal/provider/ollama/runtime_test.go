@@ -78,8 +78,8 @@ func TestSessionsShareOneServerUntilIdle(t *testing.T) {
 		t.Fatalf("%d idle stops were scheduled, want 1", n)
 	}
 	idle := r.timers.last(t)
-	if idle.d != DefaultIdleTimeout {
-		t.Errorf("idle stop after %s, want %s", idle.d, DefaultIdleTimeout)
+	if idle.d != defaultIdleTimeout {
+		t.Errorf("idle stop after %s, want %s", idle.d, defaultIdleTimeout)
 	}
 	if !r.answering() {
 		t.Fatal("the server stopped before the idle timeout")

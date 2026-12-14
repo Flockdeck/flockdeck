@@ -6,18 +6,19 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 )
 
-// Defaults for the settings a Spec leaves at zero.
-const (
-	DefaultContextLength = 65536
-	DefaultKVCacheType   = "q8_0"
-	DefaultParallel      = 1
-	DefaultIdleTimeout   = 10 * time.Minute
-	// DefaultPort is not Ollama's own 11434, where the Ollama app runs a
-	// server with its own settings that Flockdeck can't change.
-	DefaultPort = 11435
-)
+// defaultIdleTimeout is provider.DefaultIdleTimeout as a duration. The
+// provider package keeps every default of an Ollama provider.
+var defaultIdleTimeout = func() time.Duration {
+	d, err := time.ParseDuration(provider.DefaultIdleTimeout)
+	if err != nil {
+		panic(err)
+	}
+	return d
+}()
 
 // Spec is the part of an Ollama provider this package reads.
 type Spec struct {
@@ -36,22 +37,23 @@ type Spec struct {
 	Port        int
 }
 
-// withDefaults fills the zero settings.
+// withDefaults fills the zero settings with the provider's defaults, for a
+// spec made without a checked provider.
 func (s Spec) withDefaults() Spec {
 	if s.ContextLength <= 0 {
-		s.ContextLength = DefaultContextLength
+		s.ContextLength = provider.DefaultContextLength
 	}
 	if s.KVCacheType == "" {
-		s.KVCacheType = DefaultKVCacheType
+		s.KVCacheType = provider.DefaultKVCacheType
 	}
 	if s.Parallel <= 0 {
-		s.Parallel = DefaultParallel
+		s.Parallel = provider.DefaultParallel
 	}
 	if s.IdleTimeout <= 0 {
-		s.IdleTimeout = DefaultIdleTimeout
+		s.IdleTimeout = defaultIdleTimeout
 	}
 	if s.Port <= 0 {
-		s.Port = DefaultPort
+		s.Port = provider.DefaultPort
 	}
 	return s
 }
