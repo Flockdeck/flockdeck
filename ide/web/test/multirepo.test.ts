@@ -291,6 +291,21 @@ test("the phone's Review groups every repository's changes and commits to each",
   await until(() => /No changes in main/.test(view.root.textContent ?? "") && !view.root.querySelector("section.repo-group"));
 });
 
+test("a diff the phone cannot read says so, not that it is still reading", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.failing.add("vcs.diff");
+  const view = await mount(h(App.Provider, { value: x.app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => /main\.go/.test(view.root.textContent ?? ""));
+  const open = [...view.root.querySelectorAll(".phone-change button")].find((b) => /main\.go/.test(b.textContent ?? "")) as HTMLButtonElement;
+  await settled(() => open.click());
+  await until(() => x.host.calls.some((c) => c.method === "vcs.diff"));
+  await until(() => /could not be read/.test(view.root.querySelector(".phone-diff")?.textContent ?? ""));
+  assert.match(view.root.querySelector(".phone-diff")!.textContent!, /busy/);
+  assert.ok(!/Reading/.test(view.root.querySelector(".phone-diff")!.textContent!));
+});
+
 test("each repository's package.json scripts are offered to run in its folder", async () => {
   const x = await fakeDesk();
   try {

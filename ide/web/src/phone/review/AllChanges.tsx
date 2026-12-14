@@ -6,6 +6,7 @@ import type { DiffResult } from "../../../../proto/ts/proto.ts";
 import { Button, Checkbox, Placeholder } from "../../controls/index.ts";
 import { useApp } from "../../app/ctx.ts";
 import { OwnerButton } from "../../app/owner.tsx";
+import { errorText } from "../../app/errors.ts";
 import { visible } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 import { diffLines } from "./diffLines.ts";
@@ -19,12 +20,17 @@ export function PhoneAllChanges(p: { onOpen: (path: string) => void }) {
   const actions = allActions(app);
   // The diff open, read when it is opened and again when its repository's
   // status is read again: by the change's key.
-  const [shown, setShown] = useState<{ key: string; repo: string; path: string; diff?: DiffResult }>();
+  const [shown, setShown] = useState<{ key: string; repo: string; path: string; diff?: DiffResult; error?: string }>();
   const root = app.project?.root ?? "";
   const readDiff = async (repo: string, path: string) => {
     const key = changeKey(repo, path);
-    const diff = await app.transport.call("vcs.diff", { projectId: app.project!.id, checkout: repoFolder(root, repo), path, staged: false }).catch(() => undefined);
-    setShown((now) => (now?.key === key ? { ...now, diff: diff ?? now.diff } : now));
+    try {
+      const diff = await app.transport.call("vcs.diff", { projectId: app.project!.id, checkout: repoFolder(root, repo), path, staged: false });
+      setShown((now) => (now?.key === key ? { ...now, diff, error: undefined } : now));
+    } catch (e) {
+      // A diff shown already stays; one never read says why.
+      setShown((now) => (now?.key === key && !now.diff ? { ...now, error: errorText(e, app.machine) } : now));
+    }
   };
   const show = (repo: string, path: string) => {
     const key = changeKey(repo, path);
@@ -70,7 +76,7 @@ export function PhoneAllChanges(p: { onOpen: (path: string) => void }) {
                     {diff && (
                       <>
                         <pre class="phone-diff">
-                          {!diff.diff && "Reading..."}
+                          {!diff.diff && (diff.error ? `The diff could not be read: ${diff.error}` : "Reading...")}
                           {diff.diff &&
                             diffLines(diff.diff.diff).map((l, i) => (
                               <div key={i} class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined}>
