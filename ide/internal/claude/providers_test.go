@@ -58,6 +58,9 @@ type fakeProviders struct {
 	mu                 sync.Mutex
 	prepared, released int
 	refuse             error
+	// exclusive refuses a Prepare while a launch holds the server, as
+	// Ollama does once its settings changed.
+	exclusive bool
 }
 
 var local = provider.Provider{ID: "local", Name: "Local", Kind: proto.ProviderCustom, BaseURL: "http://127.0.0.1:9", Model: "qwen", Token: "local-token"}
@@ -77,6 +80,9 @@ func (f *fakeProviders) Prepare(context.Context, provider.Provider) (string, err
 	defer f.mu.Unlock()
 	if f.refuse != nil {
 		return "", f.refuse
+	}
+	if f.exclusive && f.prepared > f.released {
+		return "", errors.New("end its sessions to use the new settings")
 	}
 	f.prepared++
 	return local.BaseURL, nil
@@ -175,6 +181,54 @@ func TestASessionRunsOnItsProvider(t *testing.T) {
 	settings.Env = nil
 	if b, err := os.ReadFile(f.settingsPath(s.ID)); err != nil || json.Unmarshal(b, &settings) != nil || settings.Env != nil {
 		t.Errorf("on Anthropic the settings set env %v (%v)", settings.Env, err)
+	}
+}
+
+// A restart on the provider the session holds lets go of it first, so a
+// server whose settings changed can restart; one that then fails leaves the
+// session ended, not running on the old settings. A move to another provider
+// keeps the old launch until the new one is ready.
+func TestARestartLetsGoOfItsServerBeforeReadyingIt(t *testing.T) {
+	f := newFixture(t)
+	providers := &fakeProviders{}
+	f.o.Providers = providers
+	s := f.start(t, proto.SessionStartParams{Provider: "local"})
+	providers.mu.Lock()
+	providers.exclusive = true
+	providers.mu.Unlock()
+	if _, err := f.Restart(context.Background(), s.ID); err != nil {
+		t.Fatalf("restart on the only session: %v", err)
+	}
+	if prepared, released := providers.counts(); prepared != 2 || released != 1 {
+		t.Errorf("prepared %d, released %d", prepared, released)
+	}
+
+	providers.mu.Lock()
+	providers.refuse = errors.New("Ollama did not start")
+	providers.mu.Unlock()
+	if _, err := f.Restart(context.Background(), s.ID); err == nil {
+		t.Fatal("the restart worked on a server that did not start")
+	}
+	if got := f.get(t, s.ID); got.State != proto.StateUnknown || got.PID != 0 {
+		t.Errorf("after a failed restart: %s pid %d", got.State, got.PID)
+	}
+	if prepared, released := providers.counts(); prepared != released {
+		t.Errorf("a failed restart holds the server: prepared %d, released %d", prepared, released)
+	}
+
+	providers.mu.Lock()
+	providers.refuse, providers.exclusive = nil, false
+	providers.mu.Unlock()
+	on := f.start(t, proto.SessionStartParams{})
+	before := len(f.terms.started)
+	providers.mu.Lock()
+	providers.refuse = errors.New("not reachable")
+	providers.mu.Unlock()
+	if _, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: on.ID, Provider: "local"}); err == nil {
+		t.Fatal("moved to a server that is not reachable")
+	}
+	if got := f.get(t, on.ID); got.Provider != provider.DefaultID || got.PID == 0 || len(f.terms.started) != before {
+		t.Errorf("a failed move ended the session: %+v", got)
 	}
 }
 

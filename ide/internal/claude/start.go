@@ -473,19 +473,32 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 		return proto.Session{}, err
 	}
 	// The session was claimed, so its provider does not change meanwhile.
+	// On the provider it holds already, the launch before ends first: a
+	// server whose settings changed restarts only once nothing holds it.
+	// On another, it runs on until that one is ready.
+	m.mu.Lock()
+	first := s.held.prepared && s.held.p.ID == s.Provider
+	m.mu.Unlock()
+	if first {
+		m.endLaunch(s, old)
+		old = nil
+	}
 	on, err := m.readyProvider(ctx, s.Provider)
 	if err != nil {
-		release()
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		s.busy = false
+		if first {
+			s.term, s.TermID, s.PID = nil, "", 0
+			s.setState(proto.StateUnknown)
+			m.changed(s)
+		}
 		return proto.Session{}, err
 	}
-	if old != nil {
-		_ = old.Close()
-	}
+	m.endLaunch(s, old)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	defer func() { s.busy = false }()
-	// The launch before has ended: Close returns once its process is gone.
-	m.releaseHeld(s)
 	// In the mode it was last in, which the user may have changed since the
 	// start: dropped from bypassPermissions, say.
 	l := launch{id: s.ID, model: s.Model, mode: cmp.Or(s.Mode, s.PermissionMode), effort: s.Effort, on: on}
@@ -519,6 +532,17 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 	m.save()
 	m.changed(s)
 	return s.view(), nil
+}
+
+// endLaunch closes a claimed session's process, if it has one, and lets go
+// of the provider that launch held. Close returns once the process is gone.
+func (m *Manager) endLaunch(s *session, old Terminal) {
+	if old != nil {
+		_ = old.Close()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.releaseHeld(s)
 }
 
 // fork starts a session on a copy of an earlier conversation. The copy's id is
