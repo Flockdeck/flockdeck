@@ -65,7 +65,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           </div>
         )}
         <div class="session-line">
-          <span class="muted">{checkoutName(s)}</span>
+          <span class="muted ellipsis">{checkoutName(s)}</span>
           {file && (
             <Button small variant="link" onClick={() => app.open({ kind: "file", path: file, checkout })}>
               {visible(file)}

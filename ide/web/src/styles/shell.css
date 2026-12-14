@@ -465,9 +465,18 @@ p {
   min-width: 0;
   white-space: nowrap;
 }
+/* The folder, the files and the actions wrap in a narrow tab rather than run off its edge. */
 .session-line + .session-line {
-  height: 23px;
+  flex-wrap: wrap;
+  row-gap: 0;
+  height: auto;
+  min-height: 23px;
   font-size: var(--fs-label);
+}
+.session-line + .session-line > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .session-state {
   flex: none;
