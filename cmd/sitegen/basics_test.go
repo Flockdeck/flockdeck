@@ -15,6 +15,7 @@ import (
 // itself and the social card, at the card's own size, from the site's own
 // address.
 func TestEveryPageCanBeShared(t *testing.T) {
+	t.Parallel()
 	dir, got := generate(t)
 	f, err := os.Open(filepath.Join(dir, "og.png"))
 	if err != nil {
@@ -53,6 +54,7 @@ func TestEveryPageCanBeShared(t *testing.T) {
 // face until it has arrived rather than leaving the text invisible, and that
 // stand-in is a face sized to match it.
 func TestFontsDoNotMoveTheText(t *testing.T) {
+	t.Parallel()
 	dir, got := generate(t)
 	for name, page := range got {
 		if !regexp.MustCompile(`<link rel="preload" href="fonts/ibm-plex-sans\.[0-9a-f]{10}\.woff2" as="font" type="font/woff2" crossorigin>`).MatchString(page) {
@@ -95,6 +97,7 @@ func TestFontsDoNotMoveTheText(t *testing.T) {
 // The home page says what is new in the newest release, in its notes' first
 // paragraph, and links the rest of its notes. With no notes it says nothing.
 func TestTheHomePageSaysWhatsNew(t *testing.T) {
+	t.Parallel()
 	_, page := home(t)
 	at := strings.Index(page, `<section class="band news" id="whats-new">`)
 	if at < 0 {

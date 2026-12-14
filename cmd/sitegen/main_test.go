@@ -96,6 +96,7 @@ var (
 // Every page is written, each under its own title, description and address,
 // which is what a search result or a shared link shows of it.
 func TestEveryPageIsWritten(t *testing.T) {
+	t.Parallel()
 	_, got := generate(t)
 	seen := map[string]bool{}
 	for _, p := range pages {
@@ -137,6 +138,7 @@ func TestEveryPageIsWritten(t *testing.T) {
 // an anchor that points nowhere or an id used twice; and the pages link one
 // another, so a link to a section of another page has to find it there.
 func TestPageReferencesResolve(t *testing.T) {
+	t.Parallel()
 	dir, pages := generate(t)
 
 	ids := map[string]map[string]bool{}
@@ -217,6 +219,7 @@ func TestPageReferencesResolve(t *testing.T) {
 // be refused and the page would lose it. JSON-LD is data, not script. Every
 // script a page loads is a file the site serves.
 func TestNoPageRunsAnInlineScript(t *testing.T) {
+	t.Parallel()
 	dir, pages := generate(t)
 	tag := regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script\s*>`)
 	src := regexp.MustCompile(`\ssrc="([^"]+)"`)
@@ -250,6 +253,7 @@ func TestNoPageRunsAnInlineScript(t *testing.T) {
 // each tell that host of every visit. A link to another site is fine: nothing
 // is fetched until somebody follows it.
 func TestNoPageRequestsAnotherOrigin(t *testing.T) {
+	t.Parallel()
 	dir, pages := generate(t)
 	css, err := os.ReadFile(filepath.Join(dir, servedAs(t, dir, "site.css")))
 	if err != nil {
@@ -294,6 +298,7 @@ func TestNoPageRequestsAnotherOrigin(t *testing.T) {
 // Every page ends with the same footer: who made it, under what licence, and
 // the way to the privacy policy, the terms and the licences.
 func TestEveryPageHasTheFooter(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	for name, page := range pages {
 		at := strings.Index(page, "<footer")
@@ -348,6 +353,7 @@ var (
 // button naming a file the script does not upload is a download that fails for
 // everybody who presses it.
 func TestDownloadButtonsNameTheLatestArchives(t *testing.T) {
+	t.Parallel()
 	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "publish-downloads.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -410,6 +416,7 @@ func TestDownloadButtonsNameTheLatestArchives(t *testing.T) {
 // dnf, and none of them is checked as it runs, so the checksum in the
 // release's signed checksums.txt is where to look. Nor does it call the install scripts "installers", which would name two things.
 func TestInstallSectionOffersEveryFormat(t *testing.T) {
+	t.Parallel()
 	_, page := home(t)
 	start := strings.Index(page, `id="install"`)
 	end := strings.Index(page, `id="faq"`)
@@ -456,6 +463,7 @@ func TestInstallSectionOffersEveryFormat(t *testing.T) {
 // through every link in its header first: the first link in every page's
 // body skips to the page's <main>, which has the id it names.
 func TestEveryPageStartsWithASkipLink(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	firstLink := regexp.MustCompile(`<a\s[^>]*>`)
 	mainTag := regexp.MustCompile(`<main\s[^>]*\bid="main"`)
@@ -492,6 +500,7 @@ var pricePromises = []string{
 // An address given with a trailing slash must not put a doubled one into the
 // lines a visitor pastes into a terminal, or into any page's links.
 func TestTrailingSlashIsNotDoubled(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := run(dir, defaultRepo+"/", defaultModule+"/", defaultURL+"/", testRelease()); err != nil {
 		t.Fatalf("run: %v", err)
@@ -516,6 +525,7 @@ func TestTrailingSlashIsNotDoubled(t *testing.T) {
 // Every picture needs words for a reader who cannot see it, and a size, so
 // that the page does not jump about as each one arrives.
 func TestImagesHaveTextAndSize(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	for name, page := range pages {
 		for _, img := range imgTag.FindAllString(page, -1) {
@@ -535,6 +545,7 @@ func TestImagesHaveTextAndSize(t *testing.T) {
 // the page, bar the social card, which is the page's metadata rather than a
 // picture on it.
 func TestShotsAreOfferedAtBothSizes(t *testing.T) {
+	t.Parallel()
 	dir, page := home(t)
 	offered := map[string]bool{}
 	for _, img := range imgTag.FindAllString(page, -1) {
@@ -611,6 +622,7 @@ func intAttr(tag string, attr *regexp.Regexp) int {
 // parser reads install.ps1 without running it. Either half is skipped where
 // its shell is absent.
 func TestInstallScriptsParse(t *testing.T) {
+	t.Parallel()
 	dir, _ := generate(t)
 
 	t.Run("install.sh", func(t *testing.T) {
