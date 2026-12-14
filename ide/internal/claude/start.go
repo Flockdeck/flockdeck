@@ -303,6 +303,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	}
 	s.term, s.TermID, s.PID, s.LaunchID = t, t.ID(), t.PID(), launchID
 	s.held = l.on
+	s.keyed = keyedLaunch(env, m.goos)
 	s.Mode = l.mode // until the launch says otherwise
 	s.begun = make(chan struct{})
 	s.ExitCode, s.Tool, s.Background = nil, "", 0

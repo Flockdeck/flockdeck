@@ -197,12 +197,17 @@ type fakeLimits struct {
 	hits    []proto.LimitReason
 	cleared int
 	resets  int64
+	// full is a status line window at 100%.
+	full bool
 }
 
 func (f *fakeLimits) Hit(r proto.LimitReason) { f.hits = append(f.hits, r) }
 func (f *fakeLimits) Clear()                  { f.cleared++ }
 func (f *fakeLimits) State() proto.Limits {
 	if len(f.hits) == 0 {
+		if f.full {
+			return proto.Limits{Limited: true, Reason: proto.LimitUsage, ResetsAt: f.resets}
+		}
 		return proto.Limits{}
 	}
 	return proto.Limits{Limited: true, Reason: f.hits[len(f.hits)-1], ResetsAt: f.resets}
@@ -211,22 +216,33 @@ func (f *fakeLimits) State() proto.Limits {
 // A turn on Anthropic that ends on a rate, usage or billing limit leaves the
 // session limited, with the reset time when known; any other failure ends
 // the turn as before, and a session on another provider is never limited.
+// On an API key a rate limit is a 429 that passes, unless the status line
+// has shown a window at 100%; running out of credit limits either way.
 func TestATurnThatRanOutLeavesTheSessionLimited(t *testing.T) {
 	cases := []struct {
 		payload  string
 		provider string
+		key      bool // the launch signs in with an API key
+		full     bool // a status line window is at 100%
 		state    proto.SessionState
 		reason   proto.LimitReason
 	}{
-		{`{"hook_event_name":"StopFailure","error":"rate_limit","error_details":"429 Too Many Requests"}`, "", proto.StateLimited, proto.LimitRate},
-		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "", proto.StateLimited, proto.LimitBilling},
-		{`{"hook_event_name":"StopFailure","error":"server_error"}`, "", proto.StateFinished, ""},
-		{`{"hook_event_name":"StopFailure","error":"authentication_failed"}`, "", proto.StateFinished, ""},
-		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "local", proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit","error_details":"429 Too Many Requests"}`, "", false, false, proto.StateLimited, proto.LimitRate},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "", false, false, proto.StateLimited, proto.LimitBilling},
+		{`{"hook_event_name":"StopFailure","error":"server_error"}`, "", false, false, proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"authentication_failed"}`, "", false, false, proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "local", false, false, proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "", true, false, proto.StateFinished, ""},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "", true, true, proto.StateLimited, proto.LimitRate},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "", true, false, proto.StateLimited, proto.LimitBilling},
 	}
 	for _, c := range cases {
 		f := newFixture(t)
-		limits := &fakeLimits{resets: 1765738800}
+		noKeyInTheEnvironment(t)
+		if c.key {
+			t.Setenv("ANTHROPIC_API_KEY", "sk-test")
+		}
+		limits := &fakeLimits{resets: 1765738800, full: c.full}
 		f.o.Providers, f.o.Limits = &fakeProviders{}, limits
 		s := f.start(t, proto.SessionStartParams{Provider: c.provider})
 		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
@@ -237,7 +253,7 @@ func TestATurnThatRanOutLeavesTheSessionLimited(t *testing.T) {
 		f.Apply(s.ID, s.LaunchID, e)
 		got := f.get(t, s.ID)
 		if got.State != c.state {
-			t.Errorf("%s on %q: state %s, want %s", c.payload, c.provider, got.State, c.state)
+			t.Errorf("%s on %q, key %v, window full %v: state %s, want %s", c.payload, c.provider, c.key, c.full, got.State, c.state)
 		}
 		if c.reason == "" {
 			if got.Limit != nil || len(limits.hits) != 0 {
@@ -268,7 +284,8 @@ func TestContinueLocallyResumesTheConversationOnTheProvider(t *testing.T) {
 	s := f.start(t, proto.SessionStartParams{})
 	f.conversations(t, [2]string{s.ConversationID, `{"type":"user","message":{"content":"go"}}`})
 	f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
-	f.Apply(s.ID, s.LaunchID, Event{Name: "StopFailure", Error: "rate_limit"})
+	// On the host's key, so credit is what runs out.
+	f.Apply(s.ID, s.LaunchID, Event{Name: "StopFailure", Error: "billing_error"})
 
 	moved, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local"})
 	if err != nil {

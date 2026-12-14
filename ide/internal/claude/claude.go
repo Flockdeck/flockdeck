@@ -174,6 +174,12 @@ type session struct {
 	// said is whether something was said in the session's conversation, so
 	// that Claude has stored it and a launch that finds it gone says so.
 	said bool
+	// keyed says the launch signs in with an API key, a token for a gateway,
+	// a cloud provider or an apiKeyHelper rather than a subscription.
+	keyed bool
+	// ranOut says Anthropic was known to have run out as the event being
+	// applied came.
+	ranOut bool
 	// launchNotice is the notice its next launch starts with.
 	launchNotice string
 	// revived is when the host last started it again after its Claude Code

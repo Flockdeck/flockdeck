@@ -27,5 +27,9 @@ export function continueChoices(providers: readonly Provider[], projectProvider:
   return { list, first: first?.id };
 }
 
+/** What a notice says of a session that ran out. */
+export const limitedText = (s: Pick<Session, "name" | "limit">) =>
+  `${s.name} is out of Claude usage${s.limit?.resetsAt ? ` until ${resetText(s.limit.resetsAt)}` : ""}: continue it locally or wait`;
+
 /** The sessions that left Anthropic when it ran out, to offer the way back once it has reset. */
 export const movedOff = (sessions: readonly Session[]) => sessions.filter((s) => s.movedFrom === anthropicId && s.state !== "exited");

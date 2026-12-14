@@ -90,6 +90,24 @@ func signsIn(env []string, goos string) bool {
 	return false
 }
 
+// keyedLaunch says whether a launch with env signs in to Anthropic other
+// than with a subscription: a key or token Claude Code prefers to the
+// sign-in, a cloud provider, or an apiKeyHelper. A subscription's token
+// (CLAUDE_CODE_OAUTH_TOKEN) is not one.
+func keyedLaunch(env []string, goos string) bool {
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		if value == "" {
+			continue
+		}
+		switch envName(name, goos) {
+		case "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX":
+			return true
+		}
+	}
+	return apiKeyHelper(claudeHome())
+}
+
 // apiKeyHelper says whether the user's Claude settings in home name an
 // apiKeyHelper, a program Claude Code runs for its key.
 func apiKeyHelper(home string) bool {

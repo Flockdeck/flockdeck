@@ -83,7 +83,9 @@ type child struct {
 	lastEvent time.Time
 	state     proto.SessionState
 	waiting   proto.WaitKind
-	finish    int // counts finishes, so that an old one is not stored late
+	// limit is what a limited helper ran into.
+	limit  *proto.SessionLimit
+	finish int // counts finishes, so that an old one is not stored late
 }
 
 type ask struct {
@@ -264,8 +266,11 @@ func (t *Team) Tree() proto.TeamState {
 // status is what a parent is told a helper is doing.
 func (t *Team) status(c *child) string {
 	state := t.stateOf(c)
-	if state == proto.StateWaiting && c.waiting == proto.WaitStartup {
+	switch {
+	case state == proto.StateWaiting && c.waiting == proto.WaitStartup:
 		return "waiting on a startup prompt in its pane"
+	case state == proto.StateLimited:
+		return limitText(c.limit)
 	}
 	return string(state)
 }
@@ -289,9 +294,11 @@ func (t *Team) Event(s proto.Session, final string) {
 	}
 	c.lastEvent = t.now()
 	was, waiting, name := c.state, c.waiting, c.Name
-	c.state, c.waiting, c.Name = s.State, s.WaitingFor, s.Name
+	c.state, c.waiting, c.Name, c.limit = s.State, s.WaitingFor, s.Name, s.Limit
 	switch {
-	case s.State == proto.StateFinished && was != proto.StateFinished:
+	// A helper that ran out of Claude usage has stopped as well: its parent
+	// is told, with what it did so far, so it can have it moved or wait.
+	case (s.State == proto.StateFinished || s.State == proto.StateLimited) && was != s.State:
 		if len(final) > maxAnswer {
 			final = strings.ToValidUTF8(final[:maxAnswer], "") + "\n[cut]"
 		}

@@ -1108,3 +1108,32 @@ func TestARoleNamesAProviderThereIs(t *testing.T) {
 		t.Errorf("Anthropic kept as %q", r.Provider)
 	}
 }
+
+// A helper that runs out of Claude usage is reported to its parent as a
+// finished one is, by wait, result and the handover, with what ran out and
+// when it resets, so the parent can have it moved or wait.
+func TestAHelperThatRanOutIsReportedWithItsLimit(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), true)
+	a := start(t, team, "a")
+	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateWorking}, "")
+	resets := time.Date(2026, 12, 14, 18, 0, 0, 0, time.UTC)
+	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateLimited,
+		Limit: &proto.SessionLimit{Reason: proto.LimitRate, ResetsAt: resets.Unix()}}, "API Error: Rate limit reached")
+	team.bg.Wait()
+	want := "limited: Claude's usage limit is reached, until 2026-12-14T18:00:00Z"
+	out, err := team.Wait(context.Background(), "lead", []string{a}, time.Minute)
+	if err != nil || !strings.Contains(out, want) || !strings.Contains(out, "API Error: Rate limit reached") {
+		t.Errorf("wait said %q %v", out, err)
+	}
+	if out, err := team.Result("lead", a); err != nil || !strings.Contains(out, want) {
+		t.Errorf("result said %q %v", out, err)
+	}
+
+	b := start(t, team, "b")
+	team.Event(proto.Session{ID: b, Name: "helper", State: proto.StateWorking}, "")
+	team.Event(proto.Session{ID: b, Name: "helper", State: proto.StateLimited, Limit: &proto.SessionLimit{Reason: proto.LimitBilling}}, "")
+	team.bg.Wait()
+	if out := team.Handover("lead"); !strings.Contains(out, "limited: Claude's credit has run out.") {
+		t.Errorf("handover said %q", out)
+	}
+}

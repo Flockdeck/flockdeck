@@ -39,6 +39,10 @@ Providers:
 - New session warns before starting on Anthropic while its limit is
   reached. A status line window at 100% counts as well.
 - Push has a new kind, Out of Claude usage, on by default.
+- A helper that runs out reports to the session that started it, with
+  what ran out and when it resets. Desktop notices say so too.
+- On an API key a rate limit is a short 429, not a used-up limit, so the
+  session is not marked as out of usage.
 
 ## v1.0.17 (14 December 2026)
 

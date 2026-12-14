@@ -12,6 +12,7 @@ import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { dot, filterOf, stateLine } from "../src/sessions/model.ts";
 import { continueChoices, limitTitle, resetText } from "../src/limits/model.ts";
+import { clock, day } from "../src/app/time.ts";
 import { deskController } from "./deskapp.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
@@ -39,8 +40,8 @@ test("a limit says what ran out and until when, on the day it resets when that i
   const now = new Date(2026, 11, 14, 15, 0);
   const today = new Date(2026, 11, 14, 18, 0).getTime() / 1000;
   const tuesday = new Date(2026, 11, 16, 9, 30).getTime() / 1000;
-  assert.match(limitTitle({ reason: "rate_limit", resetsAt: today }, now), /^Claude's usage limit is reached until 18:00$/);
-  assert.match(resetText(tuesday, now), /^16 Dec 09:30$/);
+  assert.equal(limitTitle({ reason: "rate_limit", resetsAt: today }, now), `Claude's usage limit is reached until ${clock(new Date(today * 1000))}`);
+  assert.equal(resetText(tuesday, now), `${day(new Date(tuesday * 1000))} ${clock(new Date(tuesday * 1000))}`);
   assert.equal(limitTitle({ reason: "billing" }, now), "Claude's credit has run out");
   assert.equal(limitTitle({ reason: "usage" }, now), "Claude's usage limit is reached");
 });
@@ -114,4 +115,27 @@ test("New session warns before starting on Anthropic while it has run out, and n
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
   assert.ok(!view.root.textContent!.includes("would stop at its first prompt"));
+});
+
+test("a session that runs out is told on the desktop with its reset time, and several together in one notice", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const a = host.addSession(p.id, "Fix the form", { state: "working" });
+  const b = host.addSession(p.id, "Write the docs", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  let shown = 0;
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
+  app.setNotify({ browser: true });
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const resets = new Date();
+  resets.setHours(23, 59, 0, 0);
+  host.setSession(a.id, { state: "limited", limit: { reason: "rate_limit", resetsAt: Math.floor(resets.getTime() / 1000) } });
+  await until(() => app.state.toast !== undefined);
+  assert.equal(app.state.toast!.text, `Fix the form is out of Claude usage until ${clock(resets)}: continue it locally or wait`);
+  assert.equal(app.state.toast!.review, undefined);
+  assert.equal(shown, 1);
+  host.setSession(b.id, { state: "limited", limit: { reason: "rate_limit" } });
+  await until(() => app.state.toast!.text.startsWith("2 sessions"));
+  assert.equal(app.state.toast!.text, "2 sessions are out of Claude usage: Fix the form and Write the docs");
 });

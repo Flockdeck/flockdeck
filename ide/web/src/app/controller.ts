@@ -5,6 +5,7 @@ import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, R
 import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
 import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
+import { limitedText } from "../limits/model.ts";
 import type { TodoScope } from "../todo/model.ts";
 import { offer, storedSeen } from "../whatsnew/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
@@ -618,16 +619,18 @@ export class Controller {
     // helper's is its work done, which is told unless turned off.
     const ended = old?.state === "working" && (s.state === "idle" || s.state === "finished");
     const finished = ended && (s.parentId ? notify.helpers : notify.finished);
-    if (waiting || finished) {
+    // A session that ran out waits for the person, as a waiting one does.
+    const limited = s.state === "limited" && old?.state !== "limited";
+    if (waiting || finished || limited) {
       const visible = this.visibleSessions().includes(s.id);
       // Reviewing a branch reads its merge, which needs an Owner.
-      const review = !waiting && !this.watchOnly && this.#ownBranch(s);
-      const text = waiting ? waitingText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
+      const review = !waiting && !limited && !this.watchOnly && this.#ownBranch(s);
+      const text = waiting ? waitingText(s) : limited ? limitedText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
       const now = Date.now();
       if (notify.inApp && !visible) {
         // Joins the notice on screen if it is one of the same kind from moments ago.
         const last = this.#burst && this.state.toast?.burst === this.#burst.ids ? this.#burst : undefined;
-        const b = (this.#burst = joinBurst(last, waiting ? "waiting" : "finished", s, now));
+        const b = (this.#burst = joinBurst(last, waiting ? "waiting" : limited ? "limited" : "finished", s, now));
         const many = b.ids.length > 1;
         this.store.set({
           toast: { title: "Flockdeck", text: many ? burstText(b) : text, sessionId: many ? b.ids[0] : s.id, waiting, burst: b.ids, ...(review && !many && { review }) },

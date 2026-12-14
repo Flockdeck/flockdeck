@@ -190,6 +190,9 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	if e.AgentID == "" && slices.Contains(permissionModes, e.PermissionMode) {
 		s.Mode = e.PermissionMode
 	}
+	// Whether Anthropic is known to have run out, which makes a rate limit
+	// of a launch on an API key the sign-in's limit too.
+	s.ranOut = m.o.Limits != nil && m.o.Limits.State().Limited
 	if !s.follow(e) {
 		return s
 	}
@@ -292,7 +295,7 @@ func (s *session) follow(e Event) bool {
 			s.final = e.LastMessage
 		}
 		s.stopBackground(e)
-		if reason := limitOf(e); reason != "" && provider.IsDefaultID(s.Provider) {
+		if reason := s.limitOf(e); reason != "" {
 			// What a session on another provider runs into is that
 			// server's, and Continue locally would not help.
 			s.rest(proto.StateLimited)
@@ -323,18 +326,21 @@ func (s *session) follow(e Event) bool {
 	return true
 }
 
-// limitOf is the limit a StopFailure ended on, or "" for another failure.
-// Claude Code names the error (code.claude.com/docs/en/hooks, StopFailure):
-// rate_limit covers rate and usage limits, billing_error the account's
-// credit.
-func limitOf(e Event) proto.LimitReason {
-	if e.Name != "StopFailure" {
+// limitOf is the limit a StopFailure of a session on Anthropic ended on, or
+// "" for another failure. Claude Code names the error
+// (code.claude.com/docs/en/hooks, StopFailure): rate_limit covers rate and
+// usage limits, billing_error the account's credit. A launch on an API key
+// has no usage limit to wait out, so its rate_limit is a 429 that passes in
+// moments, unless the status line has shown a window at 100%: only a
+// subscription reports windows.
+func (s *session) limitOf(e Event) proto.LimitReason {
+	if e.Name != "StopFailure" || !provider.IsDefaultID(s.Provider) {
 		return ""
 	}
-	switch e.Error {
-	case "rate_limit":
+	switch {
+	case e.Error == "rate_limit" && (!s.keyed || s.ranOut):
 		return proto.LimitRate
-	case "billing_error":
+	case e.Error == "billing_error":
 		return proto.LimitBilling
 	}
 	return ""
@@ -348,7 +354,7 @@ func (m *Manager) noteLimit(s *session, e Event) {
 		return
 	}
 	switch {
-	case s.State == proto.StateLimited && limitOf(e) != "":
+	case s.State == proto.StateLimited && s.limitOf(e) != "":
 		m.o.Limits.Hit(s.Limit.Reason)
 		s.Limit.ResetsAt = m.o.Limits.State().ResetsAt
 	case e.Name == "Stop":
