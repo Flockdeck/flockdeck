@@ -1,6 +1,7 @@
 package history
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
@@ -96,7 +97,7 @@ func TestShellCommandsAreBounded(t *testing.T) {
 	if len(runs) != maxShellRuns || runs[len(runs)-1].id != fmt.Sprint("call-", maxShellRuns+49) {
 		t.Fatalf("%d runs kept, the last %q", len(runs), runs[len(runs)-1].id)
 	}
-	f.sweepDue(nil)
+	f.sweepDue(context.Background(), nil)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.shells) != 0 {

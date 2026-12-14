@@ -10,6 +10,7 @@ import (
 )
 
 func TestLineLogListsTheCommitsThatChangedTheLines(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "b.txt", "one\ntwo\nthree\n")
 	first := commitAll(t, work, "add b")
@@ -31,6 +32,7 @@ func TestLineLogListsTheCommitsThatChangedTheLines(t *testing.T) {
 }
 
 func TestLineLogRefuses(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	for _, p := range []proto.LineLogParams{
 		{PathParams: proto.PathParams{Path: "a.txt"}, Start: 0, End: 1},
@@ -49,6 +51,7 @@ func TestLineLogRefuses(t *testing.T) {
 // As blame, a line history runs no textconv driver or external diff the
 // repository names.
 func TestLineLogRunsNothingTheRepositoryNames(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
 	write(t, work, ".gitattributes", "*.txt diff=x\n")
@@ -68,6 +71,7 @@ func TestLineLogRunsNothingTheRepositoryNames(t *testing.T) {
 }
 
 func TestCommittedLinesPlacesLinesThroughTheUncommittedChanges(t *testing.T) {
+	t.Parallel()
 	// HEAD a b c d e f; on disk: X added before a, c removed, Y in place of e.
 	withContext := "@@ -1,6 +1,6 @@\n+X\n a\n b\n-c\n d\n-e\n+Y\n f\n"
 	noContext := "@@ -0,0 +1 @@\n+X\n@@ -3 +3,0 @@\n-c\n@@ -5 +5 @@\n-e\n+Y\n"
@@ -92,6 +96,7 @@ func TestCommittedLinesPlacesLinesThroughTheUncommittedChanges(t *testing.T) {
 }
 
 func TestLineLogFollowsLinesBelowUncommittedEdits(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "b.txt", "one\ntwo\nthree\n")
 	commitAll(t, work, "add b")
@@ -114,6 +119,7 @@ func TestLineLogFollowsLinesBelowUncommittedEdits(t *testing.T) {
 
 // A rename not yet committed is followed under the name the last commit has.
 func TestLineLogFollowsAnUncommittedRename(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "mv", "old name.txt", "new.txt")
 	got, err := LineLog(ctx, work, proto.LineLogParams{PathParams: proto.PathParams{Path: "new.txt"}, Start: 2, End: 2})

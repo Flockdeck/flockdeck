@@ -67,6 +67,7 @@ func offered(section string) map[string]bool {
 // publishing script gives them there, and a pre-release's, which moves
 // nothing under /latest/, under its own version by their full names.
 func TestInstallSectionLinksEveryFile(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		rel  release
 		base func(suffix string) string
@@ -99,6 +100,7 @@ func TestInstallSectionLinksEveryFile(t *testing.T) {
 // linked by, the docs to read first, and where older releases are. Links to
 // the section's old #ide address still arrive in it.
 func TestInstallSectionSaysWhatToKnow(t *testing.T) {
+	t.Parallel()
 	_, pages := generateFor(t, candidate(t))
 	section := installSection(t, pages["index.html"])
 	for _, want := range []string{
@@ -138,6 +140,7 @@ func TestInstallSectionSaysWhatToKnow(t *testing.T) {
 // The label follows the tag: a release candidate says so, another
 // pre-release says that, and a release says neither.
 func TestReleaseLabel(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		version        string
 		candidate, pre bool
@@ -156,6 +159,7 @@ func TestReleaseLabel(t *testing.T) {
 // The licences page lists the IDE's components in a section of their own,
 // and they lead to the licence at the top of the page.
 func TestLicencesCoverTheIDE(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	page := pages["licences.html"]
 	from, to := strings.Index(page, `id="desktop"`), strings.Index(page, `id="relay"`)

@@ -32,6 +32,7 @@ func TestStatusStartsGitThreeTimes(t *testing.T) {
 // status, so a status waits on two runs in a row, not four. Each run here
 // waits for its partner to start: run one after the other, they never meet.
 func TestStatusRunsTheChecksAlongsideTheReads(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "switch", "-c", "fresh")
 	meet := func(started, partner chan struct{}, what string) {

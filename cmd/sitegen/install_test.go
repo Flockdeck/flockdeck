@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/internal/selfupdate"
+	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
 // releases stands in for everywhere the install scripts download from, under
@@ -365,6 +366,7 @@ func installEnv(r *releases, extra map[string]string) []string {
 // one of another release chosen by hand is checked against that release's
 // checksums.txt.
 func TestInstallShDownloadsFromTheSite(t *testing.T) {
+	t.Parallel()
 	sh := installShRunner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
@@ -423,6 +425,7 @@ func installShRunner(t *testing.T) string {
 // your PATH", and the flockdeck just put there was "not this one". A HOME
 // ending in a slash made the default ~//.local/bin, which did the same.
 func TestInstallShTakesADirectoryWithASlashOnTheEnd(t *testing.T) {
+	t.Parallel()
 	sh := installShRunner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
@@ -489,6 +492,7 @@ func TestInstallShTakesADirectoryWithASlashOnTheEnd(t *testing.T) {
 // missing. wget, when there is one, is not used in curl's place: it cannot
 // refuse a redirect off https.
 func TestInstallShSaysWhenItHasNothingToDownloadWith(t *testing.T) {
+	t.Parallel()
 	sh := installShRunner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
@@ -544,6 +548,7 @@ func toolsDir(t *testing.T, home string, extra ...string) string {
 // --connect-timeout covers only the connection, so a site that stalled after
 // it held the script for good.
 func TestInstallShGivesUpOnTheSiteInSeconds(t *testing.T) {
+	t.Parallel()
 	sh := installShRunner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
@@ -602,6 +607,7 @@ func TestInstallShGivesUpOnTheSiteInSeconds(t *testing.T) {
 // installed by its path, and a directory with a space in it split that path
 // into two words when pasted.
 func TestInstallShQuotesThePathItSaysToStart(t *testing.T) {
+	t.Parallel()
 	sh := installShRunner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
@@ -641,6 +647,7 @@ func TestInstallShQuotesThePathItSaysToStart(t *testing.T) {
 // XDG_DATA_HOME), so Flockdeck shows up in an app menu without anyone needing
 // to know it can also be started from a shell. It writes none elsewhere.
 func TestInstallShAddsALinuxDesktopEntry(t *testing.T) {
+	t.Parallel()
 	sh := installShRunner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
@@ -692,6 +699,7 @@ func TestInstallShAddsALinuxDesktopEntry(t *testing.T) {
 // removed, as it would be found first, and installing again replaces the
 // bundle whole. Any system runs this, told by uname that it is a Mac.
 func TestInstallShPutsTheMacAppInApplications(t *testing.T) {
+	t.Parallel()
 	sh := installShRunner(t)
 	uname, err := exec.LookPath("uname")
 	if err != nil {
@@ -762,6 +770,7 @@ func TestInstallShPutsTheMacAppInApplications(t *testing.T) {
 // installing into a temporary directory and leaving PATH and the Start menu
 // alone.
 func TestInstallPs1DownloadsFromTheSite(t *testing.T) {
+	t.Parallel()
 	ps := installPs1Runner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.ps1"))
@@ -810,6 +819,7 @@ func installPs1Runner(t *testing.T) string {
 // quoted for PowerShell: inside single quotes an apostrophe is written as two,
 // or the line it prints ends its string at the apostrophe and does not parse.
 func TestInstallPs1SaysHowToStartItWithPathLeftAlone(t *testing.T) {
+	t.Parallel()
 	ps := installPs1Runner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.ps1"))
@@ -853,6 +863,7 @@ func TestInstallPs1SaysHowToStartItWithPathLeftAlone(t *testing.T) {
 // pointed at a scratch registry key and folder here, so that the user's own
 // are left alone.
 func TestInstallPs1TakesADirectoryWithASlashOnTheEnd(t *testing.T) {
+	t.Parallel()
 	ps := installPs1Runner(t)
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.ps1"))
@@ -932,6 +943,7 @@ func TestInstallPs1TakesADirectoryWithASlashOnTheEnd(t *testing.T) {
 // Get-FileHash. The script hashes and unpacks with .NET instead. This holds on
 // every platform, with no PowerShell needed to check it.
 func TestInstallPs1NeedsNoScriptModules(t *testing.T) {
+	t.Parallel()
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.ps1"))
 	if err != nil {
@@ -954,6 +966,7 @@ func TestInstallPs1NeedsNoScriptModules(t *testing.T) {
 // SHA-256 of each of that release's archives it can download, taken from the
 // checksums sitegen was given, with no placeholder left over.
 func TestInstallScriptsCarryTheReleaseTheyWereGeneratedFor(t *testing.T) {
+	t.Parallel()
 	dir, _ := generate(t)
 	rel := testRelease()
 	for name, suffix := range map[string]string{"install.sh": ".tar.gz", "install.ps1": ".zip"} {
@@ -983,6 +996,7 @@ func TestInstallScriptsCarryTheReleaseTheyWereGeneratedFor(t *testing.T) {
 // from the site trusts in place of what it downloads, and checking the
 // signature was a step left to whoever ran sitegen.
 func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
+	t.Parallel()
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -1036,6 +1050,7 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 // to put in them, nor from checksums that miss one of the release's archives
 // or a version that is not a release's tag.
 func TestSitegenWantsTheReleaseAndItsChecksums(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ version, path string }{{"", "checksums.txt"}, {"v1.2.3", ""}} {
 		if _, err := readRelease(c.version, c.path, defaultRepo, nil); err == nil || !strings.Contains(err.Error(), "-release and -checksums are both required") {
 			t.Errorf("readRelease(%q, %q) = %v; want both asked for", c.version, c.path, err)
@@ -1062,59 +1077,18 @@ func TestSitegenWantsTheReleaseAndItsChecksums(t *testing.T) {
 
 // Moving the pinned install on to whatever is newest.
 
-// updateStubSource stands in for the release the scripts install, in the
-// tests that exercise their own step of moving it on to something newer:
-// given "update" as its argument it acts as FAKE_UPDATE_MODE says, recording
-// that in the file FAKE_UPDATE_MARKER names, and otherwise prints a line so
-// a test that ran it by mistake is easy to tell from one that read its bytes.
-// It has to be a real, runnable program, unlike installArchive's plain text,
-// because these tests run what the script installs rather than only read it.
-const updateStubSource = `package main
-
-import (
-	"fmt"
-	"os"
-)
-
-func main() {
-	if len(os.Args) > 1 && os.Args[1] == "update" {
-		mode := os.Getenv("FAKE_UPDATE_MODE")
-		if marker := os.Getenv("FAKE_UPDATE_MARKER"); marker != "" {
-			os.WriteFile(marker, []byte(mode), 0o644)
-		}
-		if mode == "fail" {
-			fmt.Fprintln(os.Stderr, "flockdeck update: simulated failure")
-			os.Exit(1)
-		}
-		fmt.Println("flockdeck: updated to vFAKE. It will be in use from the next start.")
-		return
-	}
-	fmt.Println("flockdeck update stub")
-}
-`
-
-// buildUpdateStub compiles updateStubSource for this machine and returns the
-// program's bytes.
+// buildUpdateStub returns the bytes of testdata/updatestub, built for this
+// machine once per run. The stub stands in for the release the scripts
+// install, in the tests that exercise their own step of moving it on to
+// something newer: given "update" as its argument it acts as FAKE_UPDATE_MODE
+// says, recording that in the file FAKE_UPDATE_MARKER names, and otherwise
+// prints a line so a test that ran it by mistake is easy to tell from one that
+// read its bytes. It has to be a real, runnable program, unlike
+// installArchive's plain text, because these tests run what the script
+// installs rather than only read it.
 func buildUpdateStub(t *testing.T) []byte {
 	t.Helper()
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("no go toolchain to build the update stub with")
-	}
-	dir := t.TempDir()
-	src := filepath.Join(dir, "stub.go")
-	if err := os.WriteFile(src, []byte(updateStubSource), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(dir, "stub")
-	if runtime.GOOS == "windows" {
-		out += ".exe"
-	}
-	cmd := exec.Command(goBin, "build", "-o", out, src)
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build the update stub: %v\n%s", err, b)
-	}
-	b, err := os.ReadFile(out)
+	b, err := os.ReadFile(testiso.Program(t, "./testdata/updatestub", "stub"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1185,6 +1159,7 @@ func (c updateCase) check(t *testing.T, marker string, out []byte) {
 // failure there is not a failure to install: the script still exits 0, with
 // the pinned release in place.
 func TestInstallShMovesToTheLatestRelease(t *testing.T) {
+	t.Parallel()
 	sh := installShRunner(t)
 	stub := buildUpdateStub(t)
 	dir := generateForUpdate(t, stub)
@@ -1219,6 +1194,7 @@ func TestInstallShMovesToTheLatestRelease(t *testing.T) {
 
 // install.ps1 does the same.
 func TestInstallPs1MovesToTheLatestRelease(t *testing.T) {
+	t.Parallel()
 	ps := installPs1Runner(t)
 	stub := buildUpdateStub(t)
 	dir := generateForUpdate(t, stub)

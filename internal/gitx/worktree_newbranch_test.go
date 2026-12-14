@@ -12,6 +12,7 @@ import (
 // the -2 name, and "agent/fix-2", whose own name that is, were given the same
 // path, and one of the two tasks failed on the other's directory.
 func TestWorktreePathsStepAroundEachOther(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	stray := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-agent-fix")
 	if err := os.Mkdir(stray, 0o700); err != nil {
@@ -34,6 +35,7 @@ func TestWorktreePathsStepAroundEachOther(t *testing.T) {
 
 // TestAddNewBranchMakesTheBranchAndItsWorktree is the ordinary case.
 func TestAddNewBranchMakesTheBranchAndItsWorktree(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	path := filepath.Join(t.TempDir(), "wt")
 	if err := AddNewBranch(repo, path, "agent/new"); err != nil {
@@ -51,6 +53,7 @@ func TestAddNewBranchMakesTheBranchAndItsWorktree(t *testing.T) {
 // worktree to be the same repository as the checkout it was cut from, which
 // Root, answering with the worktree itself, does not.
 func TestCommonDirIsSharedByAWorktreeAndItsRepository(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	path := filepath.Join(t.TempDir(), "wt")
 	if err := AddNewBranch(repo, path, "agent/linked"); err != nil {

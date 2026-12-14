@@ -38,7 +38,7 @@ func TestTheHostLetsGoOfWhatChurnLeaves(t *testing.T) {
 	}
 	buildOnPath(t, map[string]string{"./testdata/chattyclaude": "claude"})
 	t.Setenv("CHATTY_EVERY", "20ms")
-	(startupState{projects: 4, multi: 2}).seed(t)
+	(startupState{projects: 4, multi: 2, files: 20}).seed(t)
 	remote := remoteDevices(t)
 	h := serveHere(t)
 	first := h.dial(t)

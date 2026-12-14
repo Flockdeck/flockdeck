@@ -14,6 +14,7 @@ import (
 // line is read the one way, and a line that would put something odd on the
 // site is refused with the line it is on.
 func TestSponsorsAreReadFromAPlainList(t *testing.T) {
+	t.Parallel()
 	got, err := parseSponsors("# a comment\n\nAda Lovelace\n  Example Ltd   https://example.com/  \r\nA & B https://a-and-b.example/x?y=1\n")
 	if err != nil {
 		t.Fatal(err)
@@ -47,6 +48,7 @@ func TestSponsorsAreReadFromAPlainList(t *testing.T) {
 
 // The list that ships has to read, or the site cannot be generated.
 func TestTheSponsorListReads(t *testing.T) {
+	t.Parallel()
 	if _, err := loadSponsors(); err != nil {
 		t.Fatal(err)
 	}
@@ -92,6 +94,7 @@ func renderHome(t *testing.T, sponsors []sponsor) string {
 // Sponsors. With nobody listed it says so, and the FAQ's answer to "Is
 // Flockdeck free?" leads to it.
 func TestTheSponsorSectionSaysItBuysNothing(t *testing.T) {
+	t.Parallel()
 	_, page := home(t)
 	section := sponsorSection(t, page)
 	for _, want := range []string{
@@ -117,6 +120,7 @@ func TestTheSponsorSectionSaysItBuysNothing(t *testing.T) {
 // A sponsor's line is a name and, where they gave one, a link marked as a
 // sponsor's: no logo, and nothing but the name as its text.
 func TestSponsorsAreNamesAndLinksOnly(t *testing.T) {
+	t.Parallel()
 	section := sponsorSection(t, renderHome(t, []sponsor{
 		{Name: "Ada Lovelace"},
 		{Name: "A & B <Ltd>", Link: "https://a-and-b.example/?x=1&y=2"},
@@ -141,6 +145,7 @@ func TestSponsorsAreNamesAndLinksOnly(t *testing.T) {
 // GitHub's Sponsor button, the site and the README all send somebody to the one GitHub Sponsors account: the one
 // .github/FUNDING.yml names.
 func TestSponsorshipGoesToOneAccount(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join("..", "..")
 	read := func(parts ...string) string {
 		t.Helper()

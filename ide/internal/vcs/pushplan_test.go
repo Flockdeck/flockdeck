@@ -27,6 +27,7 @@ func commitIDs(commits []proto.CommitInfo) []string {
 // The plan lists what a push sends; after an amend it lists what the push
 // replaces too, which only a push with the lease it gives does.
 func TestAPushPlanNamesWhatGoesAndWhatAnAmendReplaces(t *testing.T) {
+	t.Parallel()
 	work, remote := repos(t)
 	write(t, work, "b.txt", "b\n")
 	one := commitAll(t, work, "one")
@@ -65,6 +66,7 @@ func TestAPushPlanNamesWhatGoesAndWhatAnAmendReplaces(t *testing.T) {
 // A new branch sends only what no branch of the remote has, and its first
 // push sets its upstream unless told not to.
 func TestAPushPlanForANewBranch(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "switch", "-q", "-c", "side")
 	write(t, work, "s.txt", "s\n")
@@ -92,6 +94,7 @@ func TestAPushPlanForANewBranch(t *testing.T) {
 // called new, as the push plan calls it, and the push publishes it under its
 // own name and sets the upstream.
 func TestTheStatusCountsANewBranchsCommitsAndAPushPublishesIt(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "b.txt", "b\n")
 	commitAll(t, work, "one")

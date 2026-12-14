@@ -19,6 +19,7 @@ import (
 // folder as the repositories are laid out in it, and each of its worktrees is
 // listed with its own repository's.
 func TestAWorktreeSetHasTheBranchInEachRepository(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	set, err := NewWorktreeSet(ctx, root, []string{"api", "libs/shared"}, "login")
 	if err != nil {
@@ -45,6 +46,7 @@ func TestAWorktreeSetHasTheBranchInEachRepository(t *testing.T) {
 // a worktree git refuses takes the ones made before it away with their
 // branches.
 func TestAWorktreeSetThatFailsLeavesNothing(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	git(t, filepath.Join(root, "web"), "branch", "login")
 	if _, err := NewWorktreeSet(ctx, root, []string{"api", "web"}, "login"); err == nil {
@@ -80,6 +82,7 @@ func TestAWorktreeSetThatFailsLeavesNothing(t *testing.T) {
 // Removing a set's worktrees one by one takes its folder with the last, and
 // leaves a worktree that is in no set where it was.
 func TestTheLastWorktreeOfASetTakesItsFolder(t *testing.T) {
+	t.Parallel()
 	root, c := multiRepoServer(t)
 	set, err := NewWorktreeSet(ctx, root, []string{"api", "libs/shared"}, "login")
 	if err != nil {
@@ -118,6 +121,7 @@ func TestTheLastWorktreeOfASetTakesItsFolder(t *testing.T) {
 // that clashes so in one repository refuses the set before a worktree is
 // made, with the branch in the way named, as a name taken is.
 func TestAWorktreeSetRefusesANameThatClashesWithABranch(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	git(t, filepath.Join(root, "web"), "branch", "feat")
 	git(t, filepath.Join(root, "web"), "branch", "fix/login")
@@ -145,6 +149,7 @@ func TestAWorktreeSetRefusesANameThatClashesWithABranch(t *testing.T) {
 // its 8.3 name; on macOS t.TempDir is already under /var, a link to
 // /private/var.
 func TestAWorktreeSetRefusesARepositoryInsideAnother(t *testing.T) {
+	t.Parallel()
 	root := shortName(t, gittest.MultiRepo(t))
 	inner := filepath.Join(root, "api", "vendor", "lib")
 	if err := os.MkdirAll(inner, 0o700); err != nil {
@@ -215,6 +220,7 @@ func TestAFailedSetIsUndoneWhenTheCallerGoesOrAFolderStays(t *testing.T) {
 // "not a git repository" on a helper's branch page; the answer names the
 // worktrees to open instead.
 func TestASetsFolderIsRefusedWithItsWorktreesNamed(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	set, err := NewWorktreeSet(ctx, root, []string{"api", "libs/shared"}, "login")
 	if err != nil {

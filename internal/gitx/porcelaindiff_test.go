@@ -19,6 +19,7 @@ import (
 // carries the note wherever it is used as well, since the reason lives with
 // the caller.
 func TestEveryPorcelainDiffSaysItReadsNoWorkingTree(t *testing.T) {
+	t.Parallel()
 	for _, root := range []string{".", filepath.Join("..", "..", "ide", "internal")} {
 		packages := map[string][]string{}
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

@@ -78,6 +78,7 @@ func (h *fakeHistory) Changed(_ string, rels []string) {
 // file before and after the save, as it is when opened, and what the watcher
 // sees change.
 func TestSaveAndReadOverTheSocket(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	projects, err := OpenProjects(t.TempDir())
 	if err != nil {

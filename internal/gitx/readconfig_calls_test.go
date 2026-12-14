@@ -16,6 +16,7 @@ import (
 // ls-files counts because -m or --modified through it compares the working tree.
 // Counts are of the quoted words in the non-test files of gitx.
 func TestEveryCallThatComparesTheWorkingTreeIsAccountedFor(t *testing.T) {
+	t.Parallel()
 	words := []string{"status", "diff", "add", "update-index", "stash", "diff-files", "diff-index", "ls-files", "--modified"}
 	want := map[string]map[string]int{
 		// ApplyThreeWay reads and merges the working tree: its caller checks

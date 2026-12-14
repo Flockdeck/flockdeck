@@ -16,6 +16,7 @@ import (
 // branch checked out was read the same way, so Push on it said it "has no
 // commits" and sent nothing.
 func TestABranchNamedLikeATagIsListedByItsName(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	gitRun(t, repo, "tag", "v1.2")
 	gitRun(t, repo, "branch", "v1.2")

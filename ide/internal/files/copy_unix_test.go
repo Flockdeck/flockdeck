@@ -15,6 +15,7 @@ import (
 // A FIFO put where a planned file was is refused at once: opening it does
 // not wait for a writer while the copy holds the write lock.
 func TestCopyRefusesAFIFOSwappedInForAPlannedFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := syscall.Mkfifo(filepath.Join(dir, "a.txt"), 0o644); err != nil {
 		t.Skip("no FIFO here:", err)

@@ -11,6 +11,7 @@ import (
 // which names a different file, so an action on such a path is refused rather
 // than reaching that file.
 func TestADeleteOfAReplacementCharacterPathIsRefused(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("only Linux keeps a name that is not UTF-8 on disk")
 	}
@@ -30,6 +31,7 @@ func TestADeleteOfAReplacementCharacterPathIsRefused(t *testing.T) {
 
 // The check itself, which every path from the window passes, on any system.
 func TestCleanRefusesNamesThatAreNotUTF8(t *testing.T) {
+	t.Parallel()
 	for _, p := range []string{"caf�.txt", "dir/�", "caf\xe9.txt"} {
 		if _, err := Clean(p); err == nil {
 			t.Errorf("%q was taken", p)

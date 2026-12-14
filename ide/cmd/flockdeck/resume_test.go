@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +15,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/proctree"
+	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
 // Sessions come back to their conversations, in their folders, with their
@@ -323,14 +323,7 @@ func end(pid int) {
 // builtHost builds this package's host.
 func builtHost(t *testing.T) string {
 	t.Helper()
-	exe := filepath.Join(t.TempDir(), "flockdeck")
-	if runtime.GOOS == "windows" {
-		exe += ".exe"
-	}
-	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
-		t.Fatal(string(out))
-	}
-	return exe
+	return testiso.Program(t, ".", "flockdeck")
 }
 
 // startBuilt starts the host exe in the test's own config folder. A host that

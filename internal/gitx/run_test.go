@@ -147,6 +147,7 @@ func TestGitNeverOpensAnEditor(t *testing.T) {
 // A rebase's todo is the file the caller wrote, and a path git could not be
 // given in its shell is refused before git starts.
 func TestARebaseTakesItsTodoFromTheCallersFile(t *testing.T) {
+	t.Parallel()
 	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}

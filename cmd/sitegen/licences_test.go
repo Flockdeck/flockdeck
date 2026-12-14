@@ -15,6 +15,7 @@ import (
 // platform a release is built for. cmd/release holds THIRD-PARTY-NOTICES.md
 // to the same; this holds the page to it, through the copy it is made from.
 func TestLicencesNameEveryLinkedModule(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("asks the go command about every release platform")
 	}
@@ -47,6 +48,7 @@ func TestLicencesNameEveryLinkedModule(t *testing.T) {
 // Every component on the licences page has its licence in full beside it,
 // folded away under its name.
 func TestEveryComponentHasItsLicenceText(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	page := pages["licences.html"]
 	heads := regexp.MustCompile(`<h([2-4])[ >]`).FindAllStringSubmatchIndex(page, -1)
@@ -79,6 +81,7 @@ func TestEveryComponentHasItsLicenceText(t *testing.T) {
 // on your own infrastructure" is that announcement, which is why these
 // phrases stop short of "your own" alone.
 func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	page := pages["licences.html"]
 	section := func(id, next string) string {
@@ -122,6 +125,7 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 // something the releases do not. Line endings are set aside: a Windows
 // checkout holds either with CRLF.
 func TestLicenceCopiesAreTheOriginals(t *testing.T) {
+	t.Parallel()
 	for copied, original := range map[string]string{
 		"licences/LICENSE":      "LICENSE",
 		"licences/flockdeck.md": "THIRD-PARTY-NOTICES.md",

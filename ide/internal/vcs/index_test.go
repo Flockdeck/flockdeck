@@ -13,6 +13,7 @@ import (
 // content is unchanged is not a change, and one whose size and stat data
 // match but whose content does not is still one.
 func TestReadingTheWorkingTreeLeavesTheIndexAlone(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "a.txt", "two\n")
 	reads := map[string]func() string{

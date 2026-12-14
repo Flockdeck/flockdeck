@@ -31,6 +31,7 @@ func lastSubjects(t *testing.T, dir string, n string) string {
 // Several commits picked in any order are applied oldest first, and one whose
 // changes are here already is passed over.
 func TestACherryPickOfSeveralAppliesThemOldestFirst(t *testing.T) {
+	t.Parallel()
 	work, ids := several(t)
 	if _, err := CherryPick(ctx, work, ids[0]); err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestACherryPickOfSeveralAppliesThemOldestFirst(t *testing.T) {
 
 // A revert of several undoes the newest first, a commit for each.
 func TestARevertOfSeveralUndoesTheNewestFirst(t *testing.T) {
+	t.Parallel()
 	work, ids := several(t)
 	git(t, work, "merge", "-q", "--ff-only", "other")
 	res, err := RevertCommit(ctx, work, ids[1], ids[2])
@@ -66,6 +68,7 @@ func TestARevertOfSeveralUndoesTheNewestFirst(t *testing.T) {
 // A sequence that conflicts stops at that commit, and Continue goes on with
 // the rest once it is resolved.
 func TestACherryPickOfSeveralStopsAtAConflictAndGoesOn(t *testing.T) {
+	t.Parallel()
 	work, ids := several(t)
 	write(t, work, "two.txt", "main's two\n")
 	commitAll(t, work, "main's two")
@@ -86,6 +89,7 @@ func TestACherryPickOfSeveralStopsAtAConflictAndGoesOn(t *testing.T) {
 
 // None, too many, or a merge commit is refused before anything changes.
 func TestACherryPickOfSeveralIsRefusedWhole(t *testing.T) {
+	t.Parallel()
 	work, ids := several(t)
 	git(t, work, "merge", "-q", "--no-ff", "-m", "merge other", "other")
 	merge := git(t, work, "rev-parse", "HEAD")

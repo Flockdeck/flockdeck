@@ -15,6 +15,7 @@ import (
 // down with a .git folder of their own; packages, hidden folders and linked
 // worktrees are not among them. A folder in a repository has that one only.
 func TestTheRepositoriesOfAProjectFolderAreFound(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	git(t, filepath.Join(root, "api"), "worktree", "add", "-q", "-b", "topic", filepath.Join(root, "api-topic"))
 	got := Repos(root)
@@ -33,6 +34,7 @@ func TestTheRepositoriesOfAProjectFolderAreFound(t *testing.T) {
 // Repo names a repository inside the project folder and nothing else: not a
 // folder outside it, not one without a .git folder, not a linked worktree.
 func TestRepoDirTakesOnlyARepositoryOfTheProject(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	git(t, filepath.Join(root, "api"), "worktree", "add", "-q", "-b", "topic", filepath.Join(root, "api-topic"))
 	for repo, want := range map[string]string{"": root, "api": filepath.Join(root, "api"), "libs/shared": filepath.Join(root, "libs", "shared")} {
@@ -57,6 +59,7 @@ func TestRepoDirTakesOnlyARepositoryOfTheProject(t *testing.T) {
 // A request names a repository of the project by Repo, or one of its
 // worktrees by path alone, as a session's folder is named.
 func TestACheckoutCanBeARepositoryInTheProjectOrItsWorktree(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	tree := filepath.Join(root, "api-topic")
 	git(t, filepath.Join(root, "api"), "worktree", "add", "-q", "-b", "topic", tree)
@@ -98,6 +101,7 @@ func TestACheckoutCanBeARepositoryInTheProjectOrItsWorktree(t *testing.T) {
 // Paths of a folder of repositories go to the repository that holds each,
 // relative to it.
 func TestPathsAreSplitByTheirRepository(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	got := SplitByRepo(root, []string{"api/a.go", "notes.md", "libs/shared/x/y.go", "api/b/c.go", "libs/z.txt"})
 	want := []RepoPart{
@@ -113,6 +117,7 @@ func TestPathsAreSplitByTheirRepository(t *testing.T) {
 // Search in a folder of repositories leaves out what each repository's git
 // ignores, as it does in one repository.
 func TestSearchLeavesOutWhatEachRepositoryIgnores(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	res, err := Names(context.Background(), root)
 	if err != nil {
@@ -134,6 +139,7 @@ func TestSearchLeavesOutWhatEachRepositoryIgnores(t *testing.T) {
 // knows a worktree of one of its repositories by path alone, though git
 // names that repository by the folder the link leads to.
 func TestAWorktreeIsFoundInAProjectOpenedThroughALink(t *testing.T) {
+	t.Parallel()
 	real := gittest.MultiRepo(t)
 	link := filepath.Join(t.TempDir(), "linked")
 	linkDir(t, real, link)
@@ -157,6 +163,7 @@ func TestAWorktreeIsFoundInAProjectOpenedThroughALink(t *testing.T) {
 // its .git/HEAD file, a name no branch can have, and that is not given as
 // its branch.
 func TestTheBranchOfAReftableRepositoryIsNotItsPlaceholder(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	git(t, filepath.Join(root, "web"), "config", "core.repositoryformatversion", "1")
 	git(t, filepath.Join(root, "web"), "config", "extensions.refStorage", "reftable")
@@ -175,6 +182,7 @@ func TestTheBranchOfAReftableRepositoryIsNotItsPlaceholder(t *testing.T) {
 // was walked as a plain folder: its build output and the .git file itself
 // were listed and searched.
 func TestSearchLeavesOutWhatAWorktreeInTheFolderIgnores(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	topic := filepath.Join(root, "api-topic")
 	git(t, filepath.Join(root, "api"), "worktree", "add", "-q", "-b", "topic", topic)
@@ -201,6 +209,7 @@ func TestSearchLeavesOutWhatAWorktreeInTheFolderIgnores(t *testing.T) {
 // A repository of the folder that git cannot list is left out, as listFiles
 // says, rather than walked as a plain folder with nothing ignored.
 func TestSearchLeavesOutARepositoryGitCannotList(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	broken := filepath.Join(root, "broken")
 	if err := os.MkdirAll(filepath.Join(broken, ".git"), 0o700); err != nil {
@@ -224,6 +233,7 @@ func TestSearchLeavesOutARepositoryGitCannotList(t *testing.T) {
 // On a file system that ignores case, a repository named in another case is
 // the one found there, named as it is on disk.
 func TestARepositoryNamedInAnotherCaseIsNamedAsOnDisk(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	if _, err := os.Lstat(filepath.Join(root, "API")); err != nil {
 		t.Skip("this file system tells case apart")

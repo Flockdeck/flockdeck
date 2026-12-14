@@ -9,6 +9,7 @@ import (
 // it and never a /; a [ with no ] is itself, and a class that is not one is
 // refused with the glob named.
 func TestAFileMaskClassMatchesOneCharacter(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		mask, path string
 		in         bool

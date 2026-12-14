@@ -10,6 +10,7 @@ import (
 )
 
 func TestPushThatWouldSendMoreNeedsConfirming(t *testing.T) {
+	t.Parallel()
 	work, remote := repos(t)
 	git(t, work, "branch", "unpublished")
 	git(t, work, "push", "origin", "unpublished")
@@ -49,6 +50,7 @@ func read(t *testing.T, dir, name string) string {
 }
 
 func TestRevertKeepsWhatIsNotInTheLastCommit(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "new.txt", "new\n")
 	git(t, work, "add", "new.txt")
@@ -79,6 +81,7 @@ func TestRevertKeepsWhatIsNotInTheLastCommit(t *testing.T) {
 }
 
 func TestRevertOfARenameLeavesAFileMadeAgainUnderTheOldName(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "mv", "old name.txt", "renamed.txt")
 	write(t, work, "old name.txt", "made again\n")

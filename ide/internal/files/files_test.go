@@ -60,6 +60,7 @@ func wantCode(t *testing.T, err error, code proto.Code) {
 // so it cannot land between the check and the rename and have the save bring
 // the file back.
 func TestADeleteWaitsForASaveInProgress(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.txt")
 	if err := os.WriteFile(path, []byte("one"), 0o600); err != nil {
@@ -107,6 +108,7 @@ func TestALinkCycleIsRefusedEverywhere(t *testing.T) {
 // A save replaces the file with a new one, which keeps the old one's
 // permissions: a script stays executable.
 func TestASaveKeepsTheFilesMode(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows keeps no execute bit")
 	}
@@ -127,6 +129,7 @@ func TestASaveKeepsTheFilesMode(t *testing.T) {
 }
 
 func TestSaveRefusesAChangedFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a.txt", "one")
 	_, v, err := Read(dir, "a.txt")
@@ -152,6 +155,7 @@ func TestSaveRefusesAChangedFile(t *testing.T) {
 }
 
 func TestPathsCannotLeaveTheCheckout(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	dir := filepath.Join(base, "project")
 	put(t, base, "secret.txt", "s")
@@ -199,6 +203,7 @@ func dirLink(t *testing.T, link, target string) {
 }
 
 func TestLinksCannotLeaveTheCheckout(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	dir := filepath.Join(base, "project")
 	put(t, base, "outside/secret.txt", "s")
@@ -227,6 +232,7 @@ func TestLinksCannotLeaveTheCheckout(t *testing.T) {
 }
 
 func TestSaveThroughALinkInsideKeepsTheLink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "real.txt", "one")
 	if err := os.Symlink("real.txt", filepath.Join(dir, "link.txt")); err != nil {
@@ -248,6 +254,7 @@ func TestSaveThroughALinkInsideKeepsTheLink(t *testing.T) {
 }
 
 func TestATreeOfTenThousandFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for i := range 10000 {
 		put(t, dir, fmt.Sprintf("file%05d.txt", i), "")
@@ -269,6 +276,7 @@ func TestATreeOfTenThousandFiles(t *testing.T) {
 }
 
 func TestCreateRenameDelete(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := Create(dir, "d", proto.KindDir, nil); err != nil {
 		t.Fatal(err)
@@ -291,6 +299,7 @@ func TestCreateRenameDelete(t *testing.T) {
 }
 
 func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
+	t.Parallel()
 	state, root := t.TempDir(), t.TempDir()
 	put(t, state, "config.json", `{"theme":"dark"}`)
 	p, err := OpenProjects(state)
@@ -347,6 +356,7 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 // aside and kept, and the host starts with no projects: the next save does
 // not write over it.
 func TestADamagedConfigIsSetAside(t *testing.T) {
+	t.Parallel()
 	for name, text := range map[string]string{"not JSON": "{", "a damaged list": `{"projects": 3, "theme": "dark"}`} {
 		state := t.TempDir()
 		path := filepath.Join(state, "config.json")
@@ -369,6 +379,7 @@ func TestADamagedConfigIsSetAside(t *testing.T) {
 // Once it falls off the closed list it is forgotten, and each that kept
 // things under its id is told.
 func TestAProjectPastTheClosedListIsForgotten(t *testing.T) {
+	t.Parallel()
 	p, err := OpenProjects(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -421,6 +432,7 @@ func hits(t *testing.T, out []byte) []string {
 }
 
 func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	git(t, dir, "init", "-q")
 	put(t, dir, ".gitignore", "build/\n")
@@ -451,6 +463,7 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 // A search reads the next files while it looks at one. Its hits still come
 // in the order of the files, and a search cancelled ends with its error.
 func TestSearchHitsKeepTheOrderOfTheFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	var want []string
 	for i := range 3 * readAhead {
@@ -502,6 +515,7 @@ func TestSearchLooksPastTheNamesListed(t *testing.T) {
 }
 
 func TestSearchByPatternAndWholeWord(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a.go", "func Run() {}\nrunner := f(x)\nrun_it()\nRUN\n")
 	find := func(q Query) ([]string, error) {
@@ -544,6 +558,7 @@ func TestSearchByPatternAndWholeWord(t *testing.T) {
 }
 
 func TestAFileMaskChoosesTheFilesSearched(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, p := range []string{"main.go", "cmd/run/run.go", "cmd/run/run_test.go", "vendor/x/x.go", "web/App.TSX", "README.md"} {
 		put(t, dir, p, "needle\n")
@@ -602,6 +617,7 @@ func (c *cancelling) Write(p []byte) (int, error) {
 }
 
 func TestSearchStopsAtTheCapAndOnCancel(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir() // not a git folder
 	put(t, dir, "a", strings.Repeat("needle\n", proto.MaxSearchResults+5))
 	put(t, dir, "b", "needle\n")
@@ -622,6 +638,7 @@ func TestSearchStopsAtTheCapAndOnCancel(t *testing.T) {
 }
 
 func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a.txt", "a")
 	put(t, dir, "seen/b.txt", "b")
@@ -698,6 +715,7 @@ func TestAHugeFolderIsWatchedByItsOwnTime(t *testing.T) {
 // included, so a folder inside git's own is never watched, even after the
 // owner lists it: its file names (refs, branches) would reach them.
 func TestWatchNeverReportsInsideGit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, ".git/refs/heads/main", "1")
 	var got []string
@@ -715,6 +733,7 @@ func TestWatchNeverReportsInsideGit(t *testing.T) {
 }
 
 func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
+	t.Parallel()
 	tree := filepath.Join(t.TempDir(), "tree")
 	put(t, tree, "a.txt", "a")
 	var got []string
@@ -741,6 +760,7 @@ func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
 // A worktree removed and made again at the same path within a few polls was
 // dropped at the first, and a client still showing it heard nothing more.
 func TestWatchKeepsACheckoutThatComesBack(t *testing.T) {
+	t.Parallel()
 	tree := filepath.Join(t.TempDir(), "tree")
 	put(t, tree, "a.txt", "a")
 	var got []string
@@ -801,6 +821,7 @@ func TestWatchAsksAboutTheStateDirectoryOnlyForWhatIsNew(t *testing.T) {
 // A checkout no client holds is not polled, and what changed meanwhile is
 // reported once one holds it again.
 func TestWatchPollsOnlyWhileAClientHoldsIt(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a.txt", "a")
 	var got []string
@@ -834,6 +855,7 @@ func TestWatchPollsOnlyWhileAClientHoldsIt(t *testing.T) {
 // Folder resolves a folder of the checkout, and refuses one outside it, git's
 // own, a file, and one that is not there.
 func TestFolderStaysInsideTheCheckout(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "app/main.go", "x")
 	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
@@ -855,6 +877,7 @@ func TestFolderStaysInsideTheCheckout(t *testing.T) {
 // of the checkout, a link into git's folder, an absolute path and git's folder
 // in other letter case are refused, and a link to a folder inside is fine.
 func TestFolderFollowsLinksOnlyInside(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	outside := t.TempDir()
 	put(t, dir, "app/main.go", "x")
@@ -956,6 +979,7 @@ func TestAPollDoesNotReportAProjectClosedMeanwhile(t *testing.T) {
 // What the watcher reports reaches those it was asked to tell too, such as
 // the language servers, after the clients.
 func TestTheWatcherTellsItsOtherListeners(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a.go", "a")
 	var order []string

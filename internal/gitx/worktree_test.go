@@ -6,16 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jmwri/flockdeck/internal/gitx/gitxtest"
 )
 
-// newRepo creates a repository with one commit and returns its path.
-func newRepo(t testing.TB) string {
-	t.Helper()
-	if !gitAvailable() {
-		t.Skip("git is not installed")
-	}
-	dir := t.TempDir()
-
+// repoTemplate is the repository newRepo copies for each test.
+var repoTemplate = gitxtest.NewTemplate(func(t testing.TB, dir string) {
 	steps := [][]string{
 		{"init", "--initial-branch=main"},
 		{"config", "user.email", "test@example.com"},
@@ -26,7 +22,7 @@ func newRepo(t testing.TB) string {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Skipf("git %v failed (%v): %s", args, err, out)
+			t.Fatalf("git %v failed (%v): %s", args, err, out)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("hello\n"), 0o600); err != nil {
@@ -36,10 +32,18 @@ func newRepo(t testing.TB) string {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Skipf("git %v failed (%v): %s", args, err, out)
+			t.Fatalf("git %v failed (%v): %s", args, err, out)
 		}
 	}
-	return dir
+})
+
+// newRepo returns a repository of its own with one commit.
+func newRepo(t testing.TB) string {
+	t.Helper()
+	if !gitAvailable() {
+		t.Skip("git is not installed")
+	}
+	return repoTemplate.Copy(t)
 }
 
 // TestStatusOfReportsWorkingTreeState covers the summary shown in pane headers

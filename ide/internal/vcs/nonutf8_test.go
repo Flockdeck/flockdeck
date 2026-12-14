@@ -12,6 +12,7 @@ import (
 // U+FFFD is refused. The Latin-1 name is made in the index only, which any
 // system allows.
 func TestAPathWithTheReplacementCharacterIsRefused(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	blob := git(t, work, "hash-object", "-w", "a.txt")
 	git(t, work, "update-index", "--add", "--cacheinfo", "100644,"+blob+",caf\xe9.txt")

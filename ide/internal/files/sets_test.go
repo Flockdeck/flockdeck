@@ -25,6 +25,7 @@ func workSet(t *testing.T, root, branch string, repos ...string) string {
 // A set is known by what it holds: worktrees of the project's repositories,
 // each at its repository's own path, and nothing else that git owns.
 func TestAWorktreeSetIsKnownByItsWorktrees(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	set := workSet(t, root, "login", "api", "libs/shared")
 	if got := SetMembers(root, set); !slices.Equal(got, []string{"api", "libs/shared"}) {
@@ -60,6 +61,7 @@ func TestAWorktreeSetIsKnownByItsWorktrees(t *testing.T) {
 // A session in a set names it by path alone, and the host takes it as the
 // project's, while a folder that only sits beside the project is refused.
 func TestAWorktreeSetIsACheckoutOfTheProject(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	set := workSet(t, root, "login", "api", "web")
 	p, err := OpenProjects(t.TempDir())
@@ -93,6 +95,7 @@ func TestAWorktreeSetIsACheckoutOfTheProject(t *testing.T) {
 // no set, a helper's folder was refused as a checkout and its other worktrees
 // could be removed while it ran.
 func TestAWorktreeSetOutlivesAMovedRepository(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	set := workSet(t, root, "login", "api", "web", "libs/shared")
 	if err := os.Rename(filepath.Join(root, "web"), filepath.Join(root, "frontend")); err != nil {
@@ -117,6 +120,7 @@ func TestAWorktreeSetOutlivesAMovedRepository(t *testing.T) {
 // git 2.48 and later, with worktree.useRelativePaths, write a worktree's .git
 // file with a path from the worktree. A set made so is a set.
 func TestAWorktreeSetWithRelativePathsIsASet(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	set := workSet(t, root, "login", "api", "web")
 	for _, r := range []string{"api", "web"} {

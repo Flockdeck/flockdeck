@@ -65,6 +65,7 @@ func TestBrowseListsFoldersAndNotTheStateDirectory(t *testing.T) {
 
 // Choosing a folder to open is the Owner's, as opening it is.
 func TestAWatchDeviceCannotBrowse(t *testing.T) {
+	t.Parallel()
 	srv, _ := served(t, t.TempDir(), nil)
 	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
 	if e := watch.Call("files.browse", proto.BrowseParams{}, nil); e == nil || e.Code != proto.CodeForbidden {

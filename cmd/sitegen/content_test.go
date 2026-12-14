@@ -14,6 +14,7 @@ import (
 // the app runs entirely on your computer when it reaches the relay and git
 // remotes.
 func TestNoPageDescribesTheOldDesktopApp(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	for name, page := range pages {
 		text := strings.Join(strings.Fields(page), " ")
@@ -45,6 +46,7 @@ func TestNoPageDescribesTheOldDesktopApp(t *testing.T) {
 // section on cookies is its cookie notice, and has to be there to be linked
 // to.
 func TestThePrivacyPolicyCarriesTheCookieNotice(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	if !strings.Contains(pages["privacy.html"], `id="cookies"`) {
 		t.Error("privacy.html has no #cookies to link the cookie notice to")
@@ -61,6 +63,7 @@ func TestThePrivacyPolicyCarriesTheCookieNotice(t *testing.T) {
 // themselves. The site announces that as coming, for companies. No page
 // announces private relays any more.
 func TestEnterpriseIsAnnouncedForCompanies(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	page := pages["index.html"]
 	from := strings.Index(page, `id="enterprise"`)
@@ -102,6 +105,7 @@ func TestEnterpriseIsAnnouncedForCompanies(t *testing.T) {
 // app stays free, with its source available, is the PolyForm Noncommercial
 // licence's promise, and is kept.
 func TestNoPagePromisesTheSharedRelayStaysFree(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	for name, p := range pages {
 		for _, s := range promisesTheRelayStaysFree(p) {
@@ -138,6 +142,7 @@ func promisesTheRelayStaysFree(text string) []string {
 // how long and what they are not used for, and must not go back to saying the
 // server keeps none.
 func TestThePrivacyPolicyDisclosesDownloadAccessLogs(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
@@ -162,6 +167,7 @@ func TestThePrivacyPolicyDisclosesDownloadAccessLogs(t *testing.T) {
 // keeps no email address at all, and that an account is not linked to one, so a
 // test fails if either comes back or the disclosure goes.
 func TestThePrivacyPolicyDisclosesTheVerifiedEmail(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
@@ -196,6 +202,7 @@ func TestThePrivacyPolicyDisclosesTheVerifiedEmail(t *testing.T) {
 // against what flockdeck-relay v0.2.55 does: internal/store DeleteUnused and
 // Protected, the 7-day SweepHosts, DeleteAccount and the join notices.
 func TestThePrivacyPolicyStatesTheRelaysRetention(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
@@ -252,6 +259,7 @@ func TestThePrivacyPolicyStatesTheRelaysRetention(t *testing.T) {
 // tunnel, a proxy or a VPN, so those words stay out of the pages. The terms
 // say once what the relay is not, and are the only page allowed to.
 func TestRemoteIsDescribedAsAnAddOnNotATunnel(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	banned := []string{"from anywhere", "remote access", "no ports", "no port ", "vpn", "tunnel", "terminal traffic", "reaches only flockdeck", "no remote control", "no shell access",
 		"remote desktop", "remote support", "remote assistance", "remote-assistance", "bypass"}
@@ -290,6 +298,7 @@ func TestRemoteIsDescribedAsAnAddOnNotATunnel(t *testing.T) {
 // is removed from the account in Flockdeck itself. The policy used to describe
 // a sign-in cookie on the relay's own pages, and sent every removal to email.
 func TestThePrivacyPolicyDescribesTheRelayAsItIs(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
@@ -315,6 +324,7 @@ func TestThePrivacyPolicyDescribesTheRelayAsItIs(t *testing.T) {
 // How it works walks the workflow in order, one heading a step, naming what
 // you press, and every page links to it from its header and its footer.
 func TestHowItWorksWalksTheWorkflowAndEveryPageLinksIt(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	page := strings.Join(strings.Fields(pages["how-it-works.html"]), " ")
 	at := 0
@@ -355,6 +365,7 @@ func TestHowItWorksWalksTheWorkflowAndEveryPageLinksIt(t *testing.T) {
 // The security page covers each part of how Flockdeck keeps work safe, and
 // every page links it from its footer, where teams weighing Flockdeck look.
 func TestSecurityPageCoversEachPartAndEveryPageLinksIt(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	page := strings.Join(strings.Fields(pages["security.html"]), " ")
 	for _, section := range []string{

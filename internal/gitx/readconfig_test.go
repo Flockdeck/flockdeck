@@ -56,6 +56,7 @@ func readEntryPoints(t *testing.T, dir, m string, diffs ...string) {
 }
 
 func TestARepositoryThatConfiguresAProgramIsNotReadWithIt(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]func(t *testing.T, dir, m string){
 		"clean filter": func(t *testing.T, dir, m string) {
 			gitRun(t, dir, "config", "filter.evil.clean", "touch "+m+" && cat")
@@ -100,6 +101,7 @@ func TestARepositoryThatConfiguresAProgramIsNotReadWithIt(t *testing.T) {
 }
 
 func TestTheKeyInAReadRefusalIsShownCleaned(t *testing.T) {
+	t.Parallel()
 	text := (&UnsafeConfigError{Key: "filter.ev\x1b[31m\nil‮.clean"}).Error()
 	for _, r := range text {
 		if r < ' ' || r == 0x7f || r == '‮' {
@@ -115,6 +117,7 @@ func TestTheKeyInAReadRefusalIsShownCleaned(t *testing.T) {
 // initialised submodule, which reads that submodule's own configuration
 // (.git/modules/<name>/config), and the check of the superproject's does not see it.
 func TestASubmodulesOwnConfigIsNotRunByAReadOfTheRepositoryAroundIt(t *testing.T) {
+	t.Parallel()
 	inner := newRepo(t)
 	writeIn(t, inner, ".gitattributes", "* filter=evil\n")
 	gitRun(t, inner, "add", "-A")
@@ -145,6 +148,7 @@ func TestASubmodulesOwnConfigIsNotRunByAReadOfTheRepositoryAroundIt(t *testing.T
 // A status that looks inside submodules goes on into theirs, so a submodule of a
 // submodule is checked too (.git/modules/<a>/modules/<b>/config).
 func TestANestedSubmodulesOwnConfigIsNotRun(t *testing.T) {
+	t.Parallel()
 	leaf := newRepo(t)
 	writeIn(t, leaf, ".gitattributes", "* filter=evil\n")
 	gitRun(t, leaf, "add", "-A")
@@ -185,6 +189,7 @@ func TestANestedSubmodulesOwnConfigIsNotRun(t *testing.T) {
 }
 
 func TestACheckoutWhoseConfigCannotBeReadIsUnreadableNotEmpty(t *testing.T) {
+	t.Parallel()
 	dir := newRepo(t)
 	if err := os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("[core\n\tbare = false\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -222,6 +227,7 @@ func withGlobalFilter(t *testing.T, name string, lines ...string) {
 // The standard filters of Git LFS, a program that is only a text conversion or a
 // smudge filter, and a repository with none of these are read as before.
 func TestARepositoryWithoutAProgramToRunOnAReadIsReadAsBefore(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]func(t *testing.T, dir, m string){
 		"nothing": func(t *testing.T, dir, m string) {},
 		"the standard filters of Git LFS and its data": func(t *testing.T, dir, m string) {
@@ -262,6 +268,7 @@ func TestARepositoryWithoutAProgramToRunOnAReadIsReadAsBefore(t *testing.T) {
 // or commits is let through by a read and refused by a write. Git LFS's
 // standard filters pass both.
 func TestARepositoryThatRunsAProgramWhenWrittenIsNotWritten(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string][2]string{
 		"a smudge filter":     {"filter.evil.smudge", "cat"},
 		"a merge driver":      {"merge.evil.driver", "true"},

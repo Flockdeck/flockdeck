@@ -22,6 +22,7 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 // AddNewBranchFrom starts the new branch at the base it is given, and takes a
 // base that begins with a dash as a name and not as an option.
 func TestAddNewBranchFromStartsAtTheBase(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	first := gitIn(t, repo, "rev-parse", "HEAD")
 	if err := os.WriteFile(filepath.Join(repo, "two.txt"), []byte("2\n"), 0o600); err != nil {

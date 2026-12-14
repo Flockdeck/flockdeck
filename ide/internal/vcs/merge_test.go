@@ -20,6 +20,7 @@ func branched(t *testing.T) (main, side string) {
 }
 
 func TestMergeTakesOnlyTheCommitsShown(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	s, err := MergePreview(ctx, side, main)
 	if err != nil || s.Blocked != "" || s.Commits != 1 || s.Files != 1 || s.Into != "main" || s.Branch != "side" || s.Subject != "from the side" || s.Diff == "" {
@@ -57,6 +58,7 @@ func TestMergeTakesOnlyTheCommitsShown(t *testing.T) {
 // the work not committed yet, which can be half a megabyte over the relay on
 // every change while an agent works. Everything else is the full preview's.
 func TestASummaryIsThePreviewWithoutItsDiffs(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, side, "b.txt", "not committed yet\n")
 	git(t, side, "add", "b.txt")
@@ -78,6 +80,7 @@ func TestASummaryIsThePreviewWithoutItsDiffs(t *testing.T) {
 }
 
 func TestMergeLeavesAConflictToResolve(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
@@ -102,6 +105,7 @@ func TestMergeLeavesAConflictToResolve(t *testing.T) {
 }
 
 func TestAResolvedMergeCanBeCommitted(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
@@ -128,6 +132,7 @@ func TestAResolvedMergeCanBeCommitted(t *testing.T) {
 // repository is guarded against replacing an ignored file anywhere in it,
 // named from the top whatever the repository's diff.relative says.
 func TestASubfolderMergeIsBlockedByAnIgnoredFileAtTheTop(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, ".gitignore", ".env\n")
 	write(t, main, "sub/x.txt", "x\n")
@@ -152,6 +157,7 @@ func TestASubfolderMergeIsBlockedByAnIgnoredFileAtTheTop(t *testing.T) {
 // file the project folder has, untracked and ignored, would replace it with
 // nothing said and no way back: a .env, say, that a session added with -f.
 func TestMergeIsBlockedByAnIgnoredFileItWouldReplace(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, ".gitignore", ".env\n")
 	git(t, main, "add", ".gitignore")
@@ -179,6 +185,7 @@ func TestMergeIsBlockedByAnIgnoredFileItWouldReplace(t *testing.T) {
 // main to the branch's own commit. Once main has moved, a fast-forward is
 // refused and the merge commit is what is left.
 func TestABranchOnAnUnmovedBaseCanFastForward(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	s, err := MergeSummary(ctx, side, main)
 	if err != nil || !s.FastForward {

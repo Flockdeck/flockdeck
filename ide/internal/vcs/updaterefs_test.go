@@ -12,6 +12,7 @@ import (
 // kept before rebasing it would be rewritten with it, so no rebase Flockdeck
 // starts lets the repository turn that on.
 func TestARebaseFromARowLeavesOtherBranchesWhereTheyAre(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	path, err := NewWorktree(ctx, work, "topic")
@@ -41,6 +42,7 @@ func TestARebaseFromARowLeavesOtherBranchesWhereTheyAre(t *testing.T) {
 }
 
 func TestAnInteractiveRebaseLeavesOtherBranchesWhereTheyAre(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	onto, c := fiveCommits(t, work)
 	git(t, work, "branch", "backup", c[2])

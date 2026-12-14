@@ -11,6 +11,7 @@ import (
 )
 
 func TestUserPath(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"relative":      "relative",
 		`  "relative" `: "relative",
@@ -44,6 +45,7 @@ func TestUserPath(t *testing.T) {
 
 // Every way of writing one folder opens the same project.
 func TestOpenAcceptsEveryWayOfWritingAFolder(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	p, err := OpenProjects(t.TempDir())
 	if err != nil {
