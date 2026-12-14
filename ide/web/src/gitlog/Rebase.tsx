@@ -5,6 +5,7 @@ import type { CommitInfo, RebaseAction } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Dialog, ErrorText, Select, TextArea } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { errorText } from "../app/errors.ts";
 import { visible } from "../app/text.ts";
 import { HostError } from "../net/transport.ts";
 import { operate } from "./ops.ts";
@@ -54,15 +55,23 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
   const set = (id: string, change: Partial<PlannedStep>) => setPlan((now) => now.map((s) => (s.commit.id === id ? { ...s, ...change } : s)));
   // A reword starts from the whole message, body included, which the log
   // does not list; until it is read, the subject stands in.
+  // One that could not be read says so, as rewording it would drop the body,
+  // and is read again when reword is chosen again.
   const read = useRef(new Set<string>());
+  const [unread, setUnread] = useState<Record<string, string>>({});
   const choose = (s: PlannedStep, action: RebaseAction) => {
     set(s.commit.id, { action });
     if (action !== "reword" || read.current.has(s.commit.id)) return;
     read.current.add(s.commit.id);
-    void app.transport
-      .call("vcs.show", { projectId: projectId!, checkout: spec.checkout, commit: s.commit.id })
-      .then((d) => setPlan((now) => now.map((x) => (x.commit.id === s.commit.id && x.message === s.commit.subject ? { ...x, message: d.body } : x))))
-      .catch(() => undefined);
+    const id = s.commit.id;
+    setUnread(({ [id]: _, ...rest }) => rest);
+    void app.transport.call("vcs.show", { projectId: projectId!, checkout: spec.checkout, commit: id }).then(
+      (d) => setPlan((now) => now.map((x) => (x.commit.id === id && x.message === s.commit.subject ? { ...x, message: d.body } : x))),
+      (e) => {
+        read.current.delete(id);
+        setUnread((now) => ({ ...now, [id]: errorText(e, app.machine) }));
+      },
+    );
   };
 
   const start = (rewrite: boolean): Promise<void> =>
@@ -126,6 +135,9 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
               </div>
               <Select label={`What to do with ${name}`} value={s.action} options={actions} onInput={(v) => choose(s, v as RebaseAction)} />
               {s.action === "reword" && <TextArea label={`New message for ${name}`} rows={3} value={s.message} onInput={(message) => set(s.commit.id, { message })} />}
+              {s.action === "reword" && unread[s.commit.id] && (
+                <ErrorText>The rest of its message could not be read, so only what is shown here is kept: {unread[s.commit.id]}</ErrorText>
+              )}
             </li>
           );
         })}
