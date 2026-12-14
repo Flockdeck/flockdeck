@@ -6,6 +6,7 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
+import { useSelect } from "../app/store.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 import { providerName } from "../providers/model.ts";
@@ -22,16 +23,16 @@ import { BranchSummaryView } from "../review/BranchSummary.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { LimitNotice } from "../limits/LimitNotice.tsx";
 
+/** The session, drawn again only when it changes: another session's change leaves this tab as it is. */
 function useSession(id: string): Session | undefined | null {
-  const { sessions } = useAppPick("sessions");
-  return sessions ? (sessions.find((s) => s.id === id) ?? null) : undefined;
+  return useSelect(useApp().store, (st) => (st.sessions ? (st.sessions.find((s) => s.id === id) ?? null) : undefined), Object.is);
 }
 
 export function SessionTab({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const s = useSession(sessionId);
   const menu = useMenu();
-  const usage = headLine(useAppPick("usage", "conn", "projects", "projectId").usage?.sessions.find((x) => x.id === sessionId));
+  const usage = useSelect(app.store, (st) => headLine(st.usage?.sessions.find((x) => x.id === sessionId)), Object.is);
   const picker = useRef<HTMLInputElement>(null);
   const queueing = useAppPick("queueing").queueing === sessionId;
   const setQueueing = (on: boolean) => app.store.set({ queueing: on ? sessionId : undefined });

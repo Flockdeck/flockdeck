@@ -7,6 +7,7 @@ import type { Turn } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { useSelect } from "../app/store.ts";
 import { errorText } from "../app/errors.ts";
 import { visible } from "../app/text.ts";
 import { day } from "../app/time.ts";
@@ -39,12 +40,12 @@ export function ConversationTab(p: { projectId: string; conversationId: string }
 export function ConversationView(p: { projectId: string; conversationId: string; open: (sessionId: string) => void; phone?: boolean }) {
   const app = useApp();
   const small = !p.phone;
-  const { sessions, conn } = useAppPick("sessions", "conn");
+  const { conn } = useAppPick("conn");
   const [pages, setPages] = useState<Pages>();
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const held = sessions?.find((s) => s.projectId === p.projectId && s.conversationId === p.conversationId);
+  const held = useSelect(app.store, (st) => st.sessions?.find((s) => s.projectId === p.projectId && s.conversationId === p.conversationId), Object.is);
   const read = async (after?: number) => {
     setLoading(true);
     try {

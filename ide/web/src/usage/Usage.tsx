@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Chip, Placeholder, Switch } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { useSelect } from "../app/store.ts";
 import { useStats } from "../sessions/stats.ts";
 import { chipText, context, cost, resets, spent, windowName } from "./model.ts";
 import "./usage.css";
@@ -10,7 +11,8 @@ import "./usage.css";
 /** back gives the focus to the chip that opened it. */
 function Popover({ close, back }: { close: () => void; back: () => void }) {
   const app = useApp();
-  const { usage, sessions = [] } = useAppPick("usage", "sessions", "conn");
+  const { usage } = useAppPick("usage", "conn");
+  const running = useSelect(app.store, (st) => (st.sessions ?? []).filter((s) => s.state !== "exited"));
   const stats = useStats();
   const saving = useAction();
   const box = useRef<HTMLDivElement>(null);
@@ -34,7 +36,6 @@ function Popover({ close, back }: { close: () => void; back: () => void }) {
   useEffect(() => {
     if (document.activeElement === document.body) box.current?.focus();
   });
-  const running = sessions.filter((s) => s.state !== "exited");
   return (
     <div
       class="usage-pop"
