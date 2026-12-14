@@ -10,6 +10,7 @@ import { indentOf, startedBy } from "./model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { Results } from "../../team/TeamTab.tsx";
 import { AnswerAll, AskRow } from "../../team/SpawnAsk.tsx";
+import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 
 export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void; onBack: () => void }) {
   const app = useApp();
@@ -49,7 +50,10 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
         <button type="button" class="phone-row" style={{ paddingLeft: `${indentOf(n.depth)}px` }} aria-expanded={picked === n.id} onClick={() => setPicked(picked === n.id ? undefined : n.id)}>
           <StateDot state={n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed"} />
           <span class="phone-row-text">
-            <b>{n.name}</b>
+            <b>
+              {n.name}
+              <ProviderBadge id={s?.provider} />
+            </b>
             <span class="muted">{nodeLine(n, roleName(n.roleId))}</span>
             {by && <span class="muted">{by}</span>}
           </span>

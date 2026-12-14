@@ -7,7 +7,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { exportTranscript, upload } from "../../sessions/actions.ts";
 import { startOrAsk } from "../../sessions/memory.ts";
-import { branchError, efforts, imageTypes, models, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
+import { branchError, efforts, imageTypes, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
 import { visible, withDetail } from "../../app/text.ts";
@@ -20,6 +20,8 @@ import { draftKey, useDraft } from "../app/draft.ts";
 import { PhoneNav } from "../app/navContext.ts";
 import { createNav } from "../app/nav.ts";
 import { useSelect } from "../../app/store.ts";
+import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
+import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -48,7 +50,8 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
     );
   return (
     <div class="phone-page">
-      <ClaudeBlockerBanner here={false} />
+      {/* New says it for the provider chosen there. */}
+      {mode !== "new" && <ClaudeBlockerBanner here={false} />}
       <Segmented
         label="New or earlier"
         value={mode}
@@ -78,6 +81,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const [effort, setEffort] = useState("");
   const [role, setRole] = useState("");
   const roles = useRoles() ?? [];
+  const provider = useProviderChoice(roles.find((r) => r.id === role)?.provider, () => setModel(""));
   const [worktree, setWorktree] = useState(true);
   const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
@@ -126,6 +130,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
           checkout: "",
           prompt: prompt || undefined,
           model: model || undefined,
+          provider: provider.id || undefined,
           permissionMode: mode || undefined,
           effort: effort || undefined,
           roleId: role || undefined,
@@ -162,6 +167,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
 
   return (
     <>
+      <ClaudeBlockerBanner here={false} provider={provider.localName ?? ""} />
       <TextArea label="First message" value={prompt} onInput={setPrompt} />
       <div class="phone-actions">
         <Button onClick={() => camera.current?.click()}>Camera</Button>
@@ -182,10 +188,10 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       {/* Closed, so the form fits a small screen; the line says what is set. */}
       <details class="phone-options">
         <summary>
-          Options <span class="muted">{optionsLine({ model, role: roles.find((r) => r.id === role)?.name, mode, effort })}</span>
+          Options <span class="muted">{optionsLine({ model, provider: provider.localName, role: roles.find((r) => r.id === role)?.name, mode, effort })}</span>
         </summary>
         <div class="phone-options-body">
-          <Select label="Model" value={model} options={models} onInput={setModel} />
+          <ProviderModelFields choice={provider} model={model} onModel={setModel} />
           {roles.length > 0 && (
             <Select label="Role" value={role} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
           )}
@@ -193,6 +199,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
           <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
         </div>
       </details>
+      <ProviderStatusLine provider={provider.runsOnProvider} named />
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <RepoSelect choice={choice} />}
       {newBranch && <SetPicks choice={choice} set={set} />}

@@ -21,6 +21,7 @@ import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
 import { branchTitle, checkoutName, editedPath, waitingCount } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
+import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
@@ -291,7 +292,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? (screen?.kind === "conversation" ? visible(screen.title) : undefined) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waitingCount(sessions)}>
+    <Frame nav={nav} badge={everConnected && open ? <ProviderBadge id={open.provider} /> : undefined} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? (screen?.kind === "conversation" ? visible(screen.title) : undefined) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waitingCount(sessions)}>
       <ViewOnly />
       {over && <Unreachable over />}
       <Announce text={back} />
@@ -330,7 +331,7 @@ function NewToken() {
 }
 
 /** The status line, the title, the screen and the tab bar. */
-export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; waiting?: number; children: ComponentChildren }) {
+export function Frame(p: { nav: Store<Nav>; title: string; badge?: ComponentChildren; offline?: boolean; waiting?: number; children: ComponentChildren }) {
   const remote = useContext(RemoteContext);
   const { tab, screen } = useStore(p.nav);
   // From any tab, the sessions that need an answer are counted on Sessions.
@@ -354,6 +355,8 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; wa
         <h1 ref={heading} tabIndex={-1}>
           {p.title}
         </h1>
+        {/* Beside the title, not in it: the heading is what a screen reader announces. */}
+        {p.badge}
       </header>
       <main class="phone-body">{p.children}</main>
       <nav class="phone-tabs" aria-label="Sections">

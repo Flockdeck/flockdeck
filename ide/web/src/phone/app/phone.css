@@ -41,6 +41,10 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* The provider of the open session, kept whole as the title is cut short. */
+.phone-head .provider-badge {
+  flex: none;
+}
 .phone-back {
   min-width: var(--target-phone);
   min-height: var(--target-phone);
