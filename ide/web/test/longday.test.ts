@@ -21,9 +21,8 @@ import type { Session } from "../../proto/ts/proto.ts";
 import { mount, settled, until, window } from "./dom.ts";
 import { holdings } from "./holdings.ts";
 
-// LONG_DAY=1 runs 24 hours; otherwise 6: two after the first four, ending in
-// an odd hour as the first count does, which find the same growth.
-const hours = process.env.LONG_DAY === "1" ? 24 : 6;
+// LONG_DAY=1 runs 24 hours; otherwise 8, which find the same growth.
+const hours = process.env.LONG_DAY === "1" ? 24 : 8;
 
 test(`a window over ${hours} hours of 30 sessions holds no more than after its first few`, { timeout: 900000 }, async (t) => {
   const host = new FakeHost();
@@ -90,6 +89,9 @@ test(`a window over ${hours} hours of 30 sessions holds no more than after its f
   assert.equal(first.terminals, keptHidden);
   for (let n = warm; n < hours; n++) await hour(n);
   const last = measure();
+  // Each terminal holds listeners of its own: with fewer held at the end, the
+  // ones a view leaked would be hidden. After 6 or 7 hours there are fewer.
+  assert.equal(last.terminals, keptHidden, "the last count holds as many terminals as the first");
   t.diagnostic(`after ${warm} hours: ${JSON.stringify(first)}`);
   t.diagnostic(`after ${hours}: ${JSON.stringify(last)}`);
   for (const [kind, n] of Object.entries(last)) {
