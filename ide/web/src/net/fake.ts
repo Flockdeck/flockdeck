@@ -38,6 +38,8 @@ interface Link {
   handlers: SocketHandlers;
   open: boolean;
   greeted: boolean;
+  /** The events the client named with events.want; undefined, every one. */
+  wants?: Set<string>;
   credit: Map<number, number>;
   queued: Map<number, Uint8Array[]>;
   ending: Set<number>;
@@ -446,8 +448,13 @@ export class FakeHost {
     for (const [id, s] of this.#streams) if (s.term === termId) this.#send(s.link, id, utf8(data));
   }
 
+  /** The events each connected client named with events.want, undefined for one that named none. */
+  get wanted(): (ReadonlySet<string> | undefined)[] {
+    return [...this.#links].filter((l) => l.open).map((l) => l.wants);
+  }
+
   emit<E extends keyof Events>(event: E, data: Events[E]): void {
-    for (const link of this.#links) if (link.greeted) this.#control(link, { event, data });
+    for (const link of this.#links) if (link.greeted && (!link.wants || link.wants.has(event))) this.#control(link, { event, data });
   }
 
   setRequest(id: string, patch: Partial<PendingRequest>): void {
@@ -705,12 +712,16 @@ export class FakeHost {
     if (this.minor < 1 && (method === "term.rename" || method === "lsp.external")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 2 && (method.startsWith("providers.") || method === "settings.setProvider")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 3 && (method === "limits.get" || method === "sessions.moveTo")) throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 4 && method === "events.want") throw new HostError("invalid", `unknown method ${method}`);
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
       case "hello":
         link.greeted = true;
         return { major: Major, minor: this.minor, version: this.version, role: this.role, machine: this.machine };
+      case "events.want":
+        link.wants = new Set(p.events);
+        return {};
       case "projects.list":
         return { projects: this.projects };
       case "files.browse": {

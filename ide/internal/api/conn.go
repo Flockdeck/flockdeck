@@ -41,6 +41,8 @@ type Conn struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	greeted atomic.Bool
+	// wants is the events the client named with events.want; nil, every one.
+	wants atomic.Pointer[map[string]bool]
 	// dropping is set once drop has started closing the socket.
 	dropping atomic.Bool
 
@@ -286,8 +288,13 @@ func (c *Conn) read(ordered chan<- func()) error {
 		if err := json.Unmarshal(f.Payload, &req); err != nil || req.ID == 0 || req.Method == "" {
 			return errors.New("api: bad request")
 		}
-		if req.Method == "hello" {
+		switch req.Method {
+		case "hello":
 			c.hello(req)
+			continue
+		case "events.want":
+			// Here, so that the requests after it see it.
+			c.want(req)
 			continue
 		}
 		r, err := c.route(req.Method)
@@ -356,6 +363,30 @@ func (c *Conn) hello(req proto.Request) {
 	}, nil, nil, asked{})
 	// After the answer is queued, so no event goes ahead of it.
 	c.greeted.Store(true)
+}
+
+// maxWanted bounds the events a client may name.
+const maxWanted = 256
+
+// want keeps the events the client reads, for Broadcast.
+func (c *Conn) want(req proto.Request) {
+	var p proto.EventsWantParams
+	if err := json.Unmarshal(req.Params, &p); err != nil || len(p.Events) > maxWanted {
+		c.respond(req.ID, nil, Errorf(proto.CodeInvalid, "name at most %d events", maxWanted), nil, asked{})
+		return
+	}
+	wants := make(map[string]bool, len(p.Events))
+	for _, e := range p.Events {
+		wants[e] = true
+	}
+	c.wants.Store(&wants)
+	c.respond(req.ID, proto.Empty{}, nil, nil, asked{})
+}
+
+// wanted reports whether the client reads event.
+func (c *Conn) wanted(event string) bool {
+	w := c.wants.Load()
+	return w == nil || (*w)[event]
 }
 
 // call is what one request has opened and not yet announced.

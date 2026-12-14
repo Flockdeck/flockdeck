@@ -166,7 +166,8 @@ test("Review reads the merge preview with the checks, not after them", { timeout
   await until(() => link.sent.some((s) => s.at >= from && s.method === "vcs.mergePreview"), 5000);
   await link.quiet();
   // Before: the checks, then the preview and the checks again, in two round trips.
-  assert.deepEqual(link.since(from), { calls: 2, waves: 1 });
+  // events.want, for the view's first listener of an event, goes with them.
+  assert.deepEqual(link.since(from, ["events.want"]), { calls: 2, waves: 1 });
 });
 
 test("the phone's merge cards read the preview without its diffs", { timeout: 20000 }, async (t) => {

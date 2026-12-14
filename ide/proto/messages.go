@@ -7,6 +7,13 @@ type HelloParams struct {
 	ClientVersion string `json:"clientVersion"`
 }
 
+// EventsWantParams names the events a connection reads. Until it sends them
+// it gets every event; after, only those named. A phone reads none of the
+// editor's, for one.
+type EventsWantParams struct {
+	Events []string `json:"events"`
+}
+
 // HelloResult tells the client what it is connected to.
 type HelloResult struct {
 	Major   int    `json:"major"`

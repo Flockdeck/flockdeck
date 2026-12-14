@@ -108,6 +108,8 @@ test("events reach their listeners", async () => {
   const p = host.addProject("orchard", "/o");
   const t = await connected(host);
   const got = new Promise((resolve) => t.on("session.changed", resolve));
+  // Sent once the host knows the window reads them (events.want).
+  while (host.wanted[0]?.has("session.changed") !== true) await new Promise((r) => setTimeout(r, 1));
   const s = host.addSession(p.id, "one");
   host.setSession(s.id, { state: "waiting" });
   assert.equal((await got as { state: string }).state, "waiting");

@@ -305,6 +305,20 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     readyAt = undefined;
   };
 
+  // The host sends a link only the events with a listener (events.want, since
+  // minor 4). A listener of a new event names it again.
+  const wantsEvents = (hello: HelloResult) => hello.minor >= 4;
+  const want = (link: Link) => void request(link, "events.want", { events: [...listeners.keys()] }).catch(() => {});
+  let wantSoon = false;
+  const wantAgain = () => {
+    if (wantSoon) return;
+    wantSoon = true;
+    queueMicrotask(() => {
+      wantSoon = false;
+      if (state.status === "connected" && wantsEvents(state.hello) && current && !current.dead) want(current);
+    });
+  };
+
   // Moves to a ready successor, and gives the old link time to be answered.
   const take = (link: Link, hello: HelloResult) => {
     const old = current;
@@ -348,6 +362,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
             // The host chose it, and it is shown (ide/docs/channel.md section 5.4).
             hello.machine = cleanName(hello.machine);
             if (hello.major !== Major) return stop({ status: "outdated" });
+            if (wantsEvents(hello)) want(link);
             if (link === successor) return take(link, hello);
             attempt = 0;
             readyAt = Date.now();
@@ -461,7 +476,10 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     },
     on<E extends EventName>(event: E, listener: (data: Events[E]) => void) {
       let set = listeners.get(event);
-      if (!set) listeners.set(event, (set = new Set()));
+      if (!set) {
+        listeners.set(event, (set = new Set()));
+        wantAgain();
+      }
       set.add(listener as (data: never) => void);
       return () => void set.delete(listener as (data: never) => void);
     },

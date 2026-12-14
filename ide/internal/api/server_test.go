@@ -413,6 +413,29 @@ func TestBroadcastReachesGreetedConnectionsOnly(t *testing.T) {
 	}
 }
 
+// A connection that names the events it reads gets only those; one that
+// names none gets every event.
+func TestBroadcastSendsOnlyTheEventsAConnectionWants(t *testing.T) {
+	s := New(Options{})
+	phone, _ := connect(t, s, proto.RoleWatch)
+	desk, _ := connect(t, s, proto.RoleOwner)
+	phone.hello()
+	desk.hello()
+	if r := phone.call("events.want", proto.EventsWantParams{Events: []string{"host.notice"}}); r.Error != nil {
+		t.Fatal(r.Error)
+	}
+	s.Broadcast("lsp.diagnostics", proto.LSPFileDiagnostics{Path: "main.go"})
+	s.Broadcast("host.notice", proto.HostNotice{Kind: proto.NoticeOffline})
+	if f := phone.next(); !bytes.Contains(f.Payload, []byte(`"host.notice"`)) {
+		t.Errorf("the phone got %s first", f.Payload)
+	}
+	for _, want := range []string{`"lsp.diagnostics"`, `"host.notice"`} {
+		if f := desk.next(); !bytes.Contains(f.Payload, []byte(want)) {
+			t.Errorf("the desk got %s, want %s", f.Payload, want)
+		}
+	}
+}
+
 // An event about scratch files names them, and a diagnostic quotes their
 // words, so only Owner connections get it. Every other event reaches all.
 func TestAScratchEventReachesOwnersOnly(t *testing.T) {
