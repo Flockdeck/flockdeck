@@ -90,6 +90,19 @@ func (t *Tracker) Hit(reason proto.LimitReason) {
 	t.publish()
 }
 
+// Restore takes a limit a turn ran into before the host restarted, with the
+// reset time it had, zero for none known. It lasts as Hit's does.
+func (t *Tracker) Restore(reason proto.LimitReason, resetsAt int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.hit = reason
+	t.resets = time.Time{}
+	if resetsAt > 0 {
+		t.resets = time.Unix(resetsAt, 0)
+	}
+	t.publish()
+}
+
 // Clear says a turn on Anthropic ended well, so the limit has passed.
 func (t *Tracker) Clear() {
 	t.mu.Lock()

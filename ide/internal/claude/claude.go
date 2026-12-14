@@ -21,6 +21,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -106,6 +107,7 @@ type Options struct {
 // called with the manager locked and must not call back into it.
 type Limits interface {
 	Hit(reason proto.LimitReason)
+	Restore(reason proto.LimitReason, resetsAt int64)
 	Clear()
 	State() proto.Limits
 }
@@ -199,6 +201,9 @@ type saved struct {
 	Prompt string   `json:"prompt,omitempty"`
 	Images []string `json:"images,omitempty"`
 	Said   bool     `json:"said,omitempty"`
+	// Keyed says its last launch signed in with an API key, so a limit it
+	// ran into was not the subscription's.
+	Keyed bool `json:"keyed,omitempty"`
 }
 
 // Manager holds the sessions.
@@ -268,9 +273,27 @@ func New(o Options) (*Manager, error) {
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed})
 	}
+	m.restoreLimit()
 	return m, nil
+}
+
+// restoreLimit tells the limits of the subscription's limit that sessions
+// restored as limited ran into, with the latest reset time among them.
+func (m *Manager) restoreLimit() {
+	if m.o.Limits == nil {
+		return
+	}
+	var last *proto.SessionLimit
+	for _, s := range m.sessions {
+		if s.Limit != nil && !s.keyed && provider.IsDefaultID(s.Provider) && (last == nil || s.Limit.ResetsAt > last.ResetsAt) {
+			last = s.Limit
+		}
+	}
+	if last != nil {
+		m.o.Limits.Restore(last.Reason, last.ResetsAt)
+	}
 }
 
 func (m *Manager) savedPath() string { return filepath.Join(m.o.StateDir, "sessions.json") }
@@ -283,7 +306,7 @@ func (m *Manager) save() {
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
-		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images, Said: s.said})
+		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images, Said: s.said, Keyed: s.keyed})
 	}
 	if err := statefile.Save(m.savedPath(), list); err != nil {
 		m.o.Log.Printf("claude: saving sessions: %v", err)

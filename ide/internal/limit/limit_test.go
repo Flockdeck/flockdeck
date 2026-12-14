@@ -114,3 +114,26 @@ func TestAWatchWindowReadsTheLimit(t *testing.T) {
 		t.Errorf("limits.get from a Watch window: %+v %v", got, e)
 	}
 }
+
+// A limit restored after a restart lasts until its reset time, then ends on
+// its own; one with no reset time lasts until a turn ends well.
+func TestARestoredLimitLastsUntilItsReset(t *testing.T) {
+	tr, c := newTracker()
+	at := c.now.Add(2 * time.Hour)
+	tr.Restore(proto.LimitRate, at.Unix())
+	if got := tr.State(); !got.Limited || got.Reason != proto.LimitRate || got.ResetsAt != at.Unix() {
+		t.Fatalf("restored: %+v", got)
+	}
+	c.passTo(at)
+	if got := tr.State(); got.Limited {
+		t.Errorf("after the reset: %+v", got)
+	}
+	tr.Restore(proto.LimitBilling, 0)
+	if got := tr.State(); !got.Limited || got.ResetsAt != 0 {
+		t.Errorf("with no reset time: %+v", got)
+	}
+	tr.Clear()
+	if got := tr.State(); got.Limited {
+		t.Errorf("after a turn that ended well: %+v", got)
+	}
+}

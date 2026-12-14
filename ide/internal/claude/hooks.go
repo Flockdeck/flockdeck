@@ -353,17 +353,24 @@ func (s *session) limitOf(e Event) proto.LimitReason {
 }
 
 // noteLimit tells the limits what a turn on Anthropic ended on, and gives a
-// session that ran out the reset time when it is known. The caller holds
-// m.mu.
+// session that ran out the reset time when it is known. The limits are the
+// subscription's: a launch on an API key, as a project's keys may give,
+// neither sets nor clears them. Its rate limit, counted only once a window
+// is full, resets when the window does; its credit has no reset time. The
+// caller holds m.mu.
 func (m *Manager) noteLimit(s *session, e Event) {
 	if m.o.Limits == nil || !provider.IsDefaultID(s.Provider) {
 		return
 	}
 	switch {
 	case s.State == proto.StateLimited && s.limitOf(e) != "":
-		m.o.Limits.Hit(s.Limit.Reason)
-		s.Limit.ResetsAt = m.o.Limits.State().ResetsAt
-	case e.Name == "Stop":
+		if !s.keyed {
+			m.o.Limits.Hit(s.Limit.Reason)
+		}
+		if !s.keyed || s.Limit.Reason == proto.LimitRate {
+			s.Limit.ResetsAt = m.o.Limits.State().ResetsAt
+		}
+	case e.Name == "Stop" && !s.keyed:
 		m.o.Limits.Clear()
 	}
 }

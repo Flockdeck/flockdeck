@@ -278,6 +278,9 @@ type fakeLimits struct {
 
 func (f *fakeLimits) Hit(r proto.LimitReason) { f.hits = append(f.hits, r) }
 func (f *fakeLimits) Clear()                  { f.cleared++ }
+func (f *fakeLimits) Restore(r proto.LimitReason, resetsAt int64) {
+	f.hits, f.resets = append(f.hits, r), resetsAt
+}
 func (f *fakeLimits) State() proto.Limits {
 	if len(f.hits) == 0 {
 		if f.full {
@@ -334,15 +337,31 @@ func TestATurnThatRanOutLeavesTheSessionLimited(t *testing.T) {
 			if got.Limit != nil || len(limits.hits) != 0 {
 				t.Errorf("%s on %q: limit %+v, told %v", c.payload, c.provider, got.Limit, limits.hits)
 			}
+			if c.key {
+				f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "again"})
+				f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
+				if limits.cleared != 0 {
+					t.Error("a turn on a key that ended well cleared the subscription's limit")
+				}
+			}
 			continue
 		}
-		if got.Limit == nil || got.Limit.Reason != c.reason || got.Limit.ResetsAt != limits.resets || len(limits.hits) != 1 {
-			t.Errorf("%s: limit %+v, told %v", c.payload, got.Limit, limits.hits)
+		// A launch on a key neither sets nor clears the subscription's
+		// limit, and its credit has no reset time.
+		told, cleared, resets := 1, 1, limits.resets
+		if c.key {
+			told, cleared = 0, 0
+			if c.reason == proto.LimitBilling {
+				resets = 0
+			}
+		}
+		if got.Limit == nil || got.Limit.Reason != c.reason || got.Limit.ResetsAt != resets || len(limits.hits) != told {
+			t.Errorf("%s, key %v: limit %+v, told %v", c.payload, c.key, got.Limit, limits.hits)
 		}
 		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "again"})
 		f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
-		if got := f.get(t, s.ID); got.Limit != nil || got.State != proto.StateFinished || limits.cleared != 1 {
-			t.Errorf("after a turn that ended well: %+v, cleared %d", got, limits.cleared)
+		if got := f.get(t, s.ID); got.Limit != nil || got.State != proto.StateFinished || limits.cleared != cleared {
+			t.Errorf("after a turn that ended well, key %v: %+v, cleared %d", c.key, got, limits.cleared)
 		}
 	}
 }
@@ -426,11 +445,33 @@ func TestALimitOutlastsARestartUntilItResets(t *testing.T) {
 	f.save()
 	f.mu.Unlock()
 
+	seeded := &fakeLimits{}
+	f.o.Limits = seeded
 	m, _ := f.reopen(t)
 	got := sessionOf(t, m, out.ID)
 	if got.State != proto.StateLimited || got.Limit == nil || got.Limit.Reason != proto.LimitRate {
 		t.Errorf("after the restart: %+v", got)
 	}
+	// The limits say so too, with the session's reset time.
+	if !slices.Equal(seeded.hits, []proto.LimitReason{proto.LimitRate}) || seeded.resets != got.Limit.ResetsAt {
+		t.Errorf("the limits after the restart: %v until %d", seeded.hits, seeded.resets)
+	}
+	// One that ran out on an API key was not the subscription's.
+	m.mu.Lock()
+	for _, s := range m.sessions {
+		s.keyed = true
+	}
+	m.save()
+	m.mu.Unlock()
+	f.o.Limits = &fakeLimits{}
+	if keyed, _ := f.reopen(t); len(f.o.Limits.(*fakeLimits).hits) != 0 || sessionOf(t, keyed, out.ID).State != proto.StateLimited {
+		t.Errorf("a limit on a key reached the limits: %v", f.o.Limits.(*fakeLimits).hits)
+	}
+	m.mu.Lock()
+	for _, s := range m.sessions {
+		s.keyed = false
+	}
+	m.mu.Unlock()
 	if got := sessionOf(t, m, passed.ID); got.State == proto.StateLimited || got.Limit != nil {
 		t.Errorf("a limit that has reset came back: %+v", got)
 	}
