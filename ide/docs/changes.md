@@ -8,6 +8,8 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.18 (14 December 2026)
+
 Providers:
 
 - Settings has a Providers page. A provider is a server Claude Code runs
