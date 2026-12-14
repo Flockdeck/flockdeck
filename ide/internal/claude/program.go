@@ -126,6 +126,14 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	return exe, nil
 }
 
+// runsAtLeast says whether the Claude Code program found last is min or
+// newer.
+func (m *Manager) runsAtLeast(min [3]int) bool {
+	m.version.Lock()
+	defer m.version.Unlock()
+	return atLeast(m.version.version, min)
+}
+
 // atLeast reads a version as `claude --version` prints it.
 func atLeast(version string, min [3]int) bool {
 	field, _, _ := strings.Cut(version, " ")
@@ -217,10 +225,7 @@ func (m *Manager) optionsSupported(l launch) error {
 	if l.effort == "" && !l.fork {
 		return nil
 	}
-	m.version.Lock()
-	ok := atLeast(m.version.version, optionsVersion)
-	m.version.Unlock()
-	if ok {
+	if m.runsAtLeast(optionsVersion) {
 		return nil
 	}
 	what := "An effort level"

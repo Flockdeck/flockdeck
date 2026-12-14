@@ -456,6 +456,57 @@ func TestTheHookCommandReachesTheReceiverOnlyWithTheToken(t *testing.T) {
 	send(f.hookToken, s.LaunchID)
 }
 
+// A Claude Code that posts hook events itself is given posted hooks, which
+// reach the host as the command's posts do; the held permission hook stays a
+// command, which can wait for a device's answer.
+func TestPostedHooksReachTheHostWithTheLaunchsToken(t *testing.T) {
+	f := newFixture(t)
+	f.goos, f.version.version = "windows", "2.1.345 (Claude Code)"
+	s := f.start(t, proto.SessionStartParams{})
+	b, err := os.ReadFile(f.settingsPath(s.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Hooks map[string][]struct{ Hooks []hook }
+	}
+	if err := json.Unmarshal(b, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if h := settings.Hooks["PermissionRequest"][0].Hooks[0]; h.Type != "command" || !slices.Contains(h.Args, "--hold") {
+		t.Errorf("the held hook is %+v", h)
+	}
+	post := settings.Hooks["UserPromptSubmit"][0].Hooks[0]
+	if post.Type != "http" || post.URL != "http://127.0.0.1:1/hook?session="+s.ID || strings.Contains(string(b), f.hookToken) {
+		t.Fatalf("the posted hook is %+v", post)
+	}
+	// Post as Claude Code does: the headers' variables from the launch's
+	// environment, and only those allowed.
+	env := map[string]string{}
+	for _, kv := range f.terms.started[0].spec.Env {
+		if name, value, _ := strings.Cut(kv, "="); slices.Contains(post.AllowedEnvVars, name) {
+			env[name] = value
+		}
+	}
+	ts := httptest.NewServer(f)
+	defer ts.Close()
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"?session="+s.ID, strings.NewReader(`{"hook_event_name":"UserPromptSubmit"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range post.Headers {
+		req.Header.Set(name, os.Expand(value, func(v string) string { return env[v] }))
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusNoContent || f.get(t, s.ID).State != proto.StateWorking {
+		t.Errorf("the post answered %d and left the session %s", res.StatusCode, f.get(t, s.ID).State)
+	}
+}
+
 func TestStatsCountTheTreeOfThisProcess(t *testing.T) {
 	if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
 		t.Skip("no figures here")
