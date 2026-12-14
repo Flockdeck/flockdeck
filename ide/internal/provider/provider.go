@@ -1,0 +1,307 @@
+// Package provider keeps the servers Claude Code can be started against: the
+// built-in Anthropic one, an Anthropic-compatible service, or a local Ollama.
+// A provider is a named environment for claude. Its token goes in and never
+// comes back out of the host's API.
+package provider
+
+import (
+	"cmp"
+	"fmt"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/keys"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// DefaultID is the built-in Anthropic provider's id.
+const DefaultID = "anthropic"
+
+// The Ollama server's settings when none are given.
+const (
+	DefaultContextLength = 65536
+	DefaultKVCacheType   = "q8_0"
+	DefaultParallel      = 1
+	DefaultIdleTimeout   = "10m"
+	DefaultPort          = 11435
+	// ollamaAppPort is where the Ollama app runs its own server, with
+	// settings Flockdeck cannot change.
+	ollamaAppPort = 11434
+)
+
+// Provider is a provider as the host keeps it, token included.
+type Provider struct {
+	ID        string             `json:"id"`
+	Name      string             `json:"name"`
+	Kind      proto.ProviderKind `json:"kind"`
+	BaseURL   string             `json:"baseUrl,omitempty"`
+	Token     string             `json:"token,omitempty"`
+	Model     string             `json:"model,omitempty"`
+	ModelsURL string             `json:"modelsUrl,omitempty"`
+	Env       []proto.EnvPair    `json:"env,omitempty"`
+
+	ContextLength int    `json:"contextLength,omitempty"`
+	KVCacheType   string `json:"kvCacheType,omitempty"`
+	Parallel      int    `json:"parallel,omitempty"`
+	IdleTimeout   string `json:"idleTimeout,omitempty"`
+	Port          int    `json:"port,omitempty"`
+}
+
+// Anthropic is the built-in provider: Claude Code as it is set up on the
+// computer, with nothing added to its environment.
+func Anthropic() Provider {
+	return Provider{ID: DefaultID, Name: "Anthropic", Kind: proto.ProviderAnthropic}
+}
+
+// IsDefault says whether p runs Claude Code as it is set up.
+func (p Provider) IsDefault() bool { return p.Kind == proto.ProviderAnthropic }
+
+// Address is where p's server is expected: the base URL of a service, or the
+// loopback port Flockdeck runs Ollama on.
+func (p Provider) Address() string {
+	if p.Kind == proto.ProviderOllama {
+		return "http://127.0.0.1:" + strconv.Itoa(p.Port)
+	}
+	return p.BaseURL
+}
+
+// ModelsAt is the URL that lists the models of p's server at base.
+func (p Provider) ModelsAt(base string) string {
+	switch {
+	case p.ModelsURL != "":
+		return p.ModelsURL
+	case p.Kind == proto.ProviderOllama:
+		return base + "/api/tags"
+	}
+	return base + "/v1/models"
+}
+
+// View is p as clients see it, without its token.
+func (p Provider) View() proto.Provider {
+	return proto.Provider{
+		ID: p.ID, Name: p.Name, Kind: p.Kind, BaseURL: p.Address(), Model: p.Model, ModelsURL: p.ModelsURL,
+		Env: slices.Clone(p.Env), HasToken: p.Token != "",
+		ContextLength: p.ContextLength, KVCacheType: p.KVCacheType, Parallel: p.Parallel,
+		IdleTimeout: p.IdleTimeout, Port: p.Port,
+	}
+}
+
+// Presets are what the user adds a provider from. No hosted service is
+// named: any that speaks Anthropic's Messages API fits the second.
+func Presets() []proto.ProviderPreset {
+	return []proto.ProviderPreset{
+		{ID: "ollama", Name: "Local (Ollama)", Provider: proto.Provider{
+			Name: "Local (Ollama)", Kind: proto.ProviderOllama,
+			ContextLength: DefaultContextLength, KVCacheType: DefaultKVCacheType, Parallel: DefaultParallel,
+			IdleTimeout: DefaultIdleTimeout, Port: DefaultPort,
+		}},
+		{ID: "service", Name: "Anthropic-compatible service", Provider: proto.Provider{
+			Name: "Anthropic-compatible service", Kind: proto.ProviderCustom,
+		}},
+	}
+}
+
+// accountVars are how Claude Code signs in to Anthropic. A session on another
+// provider runs without them, so the real key never reaches that server.
+var accountVars = []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"}
+
+// AccountVars is the variables a session on a provider other than Anthropic
+// is started without.
+func AccountVars() []string { return slices.Clone(accountVars) }
+
+// placeholderToken is sent when a provider has no token: Claude Code needs
+// one to start without signing in, and a local server ignores it.
+const placeholderToken = "flockdeck"
+
+// ClaudeEnv is the environment p gives claude, with its server at base and
+// model as the model every request asks for. p's own variables come last and
+// replace what they name. The default provider adds nothing.
+func ClaudeEnv(p Provider, base, model string) []string {
+	if p.IsDefault() {
+		return nil
+	}
+	var env []string
+	set := func(name, value string) {
+		env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, name+"=") })
+		env = append(env, name+"="+value)
+	}
+	set("ANTHROPIC_BASE_URL", base)
+	set("ANTHROPIC_AUTH_TOKEN", cmp.Or(p.Token, placeholderToken))
+	// Every model Claude Code may ask for, or a background or subagent call
+	// asks the server for a Claude model.
+	for _, name := range []string{
+		"ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
+		"ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "ANTHROPIC_CUSTOM_MODEL_OPTION",
+	} {
+		set(name, model)
+	}
+	set("CLAUDE_CODE_ATTRIBUTION_HEADER", "0")
+	set("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+	set("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", "1")
+	set("MAX_THINKING_TOKENS", "0")
+	set("API_TIMEOUT_MS", "1800000")
+	set("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "16000")
+	if p.Kind == proto.ProviderOllama {
+		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", strconv.Itoa(p.ContextLength))
+	}
+	for _, e := range p.Env {
+		set(e.Name, e.Value)
+	}
+	return env
+}
+
+// IsDefaultID says whether id names the built-in provider, as an empty id
+// does.
+func IsDefaultID(id string) bool { return id == "" || id == DefaultID }
+
+// Choice is the provider and model named at one step of the selection order;
+// either may be empty.
+type Choice struct{ Provider, Model string }
+
+// Choose is the provider and model a session runs on. The provider is the
+// first named by the session, its role or its project, else Anthropic. The
+// model is the session's when it names one. Otherwise a provider other than
+// Anthropic runs its own model, since a role's or project's "opus" means
+// nothing to its server, and Anthropic runs the role's, then the project's.
+func Choose(find func(id string) (Provider, error), session, role, project Choice) (Provider, string, error) {
+	p, err := find(cmp.Or(session.Provider, role.Provider, project.Provider, DefaultID))
+	if err != nil {
+		return Provider{}, "", err
+	}
+	switch {
+	case session.Model != "":
+		return p, session.Model, nil
+	case !p.IsDefault():
+		return p, p.Model, nil
+	}
+	return p, cmp.Or(role.Model, project.Model), nil
+}
+
+// ValidModel says whether a string can be a model's name, or is empty.
+func ValidModel(m string) bool {
+	return len(m) <= 100 && !strings.HasPrefix(m, "-") && strings.IndexFunc(m, func(c rune) bool {
+		return !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune("-._:/[]@", c)
+	}) < 0
+}
+
+const (
+	maxName  = 40
+	maxValue = 4 << 10
+	maxEnv   = 50
+)
+
+// extraNames may be set by a provider beside Claude's own variables.
+var extraNames = []string{"MAX_THINKING_TOKENS", "API_TIMEOUT_MS", "DISABLE_TELEMETRY"}
+
+// secretSuffixes mark a variable that holds a secret, which belongs in the
+// token, the one value the API never returns.
+var secretSuffixes = []string{"_TOKEN", "_KEY", "_SECRET"}
+
+var kvCacheTypes = []string{"f16", "q8_0", "q4_0"}
+
+// checked is p with its defaults filled in and its text trimmed, or why it
+// cannot be kept.
+func checked(p Provider) (Provider, error) {
+	p.Name = strings.TrimSpace(p.Name)
+	p.Model = strings.TrimSpace(p.Model)
+	p.BaseURL = strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
+	p.ModelsURL = strings.TrimSpace(p.ModelsURL)
+	switch {
+	case p.Name == "" || len(p.Name) > maxName || api.Hidden(p.Name, ""):
+		return p, api.Errorf(proto.CodeInvalid, "a name is 1 to %d visible characters on one line", maxName)
+	case p.Model == "":
+		return p, api.Errorf(proto.CodeInvalid, "name the model the server runs")
+	case !ValidModel(p.Model):
+		return p, api.Errorf(proto.CodeInvalid, "that is not a model name")
+	case !oneLine(p.Token):
+		return p, api.Errorf(proto.CodeInvalid, "a token is one line of at most %d KB", maxValue>>10)
+	case p.ModelsURL != "" && !webURL(p.ModelsURL):
+		return p, api.Errorf(proto.CodeInvalid, "the models address must start with http:// or https://")
+	}
+	if err := checkEnv(p.Env); err != nil {
+		return p, err
+	}
+	switch p.Kind {
+	case proto.ProviderCustom:
+		return p, checkService(p)
+	case proto.ProviderOllama:
+		return checkOllama(p)
+	}
+	return p, api.Errorf(proto.CodeInvalid, "a provider is an Anthropic-compatible service or a local Ollama")
+}
+
+func checkService(p Provider) error {
+	switch {
+	case !webURL(p.BaseURL):
+		return api.Errorf(proto.CodeInvalid, "the address must start with http:// or https://")
+	case strings.HasSuffix(p.BaseURL, "/v1"):
+		return api.Errorf(proto.CodeInvalid, "leave /v1 off the address: Claude Code adds it")
+	}
+	return nil
+}
+
+func checkOllama(p Provider) (Provider, error) {
+	p.BaseURL = ""
+	p.ContextLength = cmp.Or(p.ContextLength, DefaultContextLength)
+	p.KVCacheType = cmp.Or(p.KVCacheType, DefaultKVCacheType)
+	p.Parallel = cmp.Or(p.Parallel, DefaultParallel)
+	p.IdleTimeout = cmp.Or(strings.TrimSpace(p.IdleTimeout), DefaultIdleTimeout)
+	p.Port = cmp.Or(p.Port, DefaultPort)
+	idle, err := time.ParseDuration(p.IdleTimeout)
+	switch {
+	case p.ContextLength < 2048 || p.ContextLength > 1<<20:
+		return p, api.Errorf(proto.CodeInvalid, "the context length is 2048 to %d tokens", 1<<20)
+	case !slices.Contains(kvCacheTypes, p.KVCacheType):
+		return p, api.Errorf(proto.CodeInvalid, "the KV cache type is one of %s", strings.Join(kvCacheTypes, ", "))
+	case p.Parallel < 1 || p.Parallel > 8:
+		return p, api.Errorf(proto.CodeInvalid, "parallel requests are 1 to 8")
+	case err != nil || idle < 0 || idle > 24*time.Hour:
+		return p, api.Errorf(proto.CodeInvalid, "the idle timeout is a time such as 10m, at most 24h")
+	case p.Port == ollamaAppPort:
+		return p, api.Errorf(proto.CodeInvalid, "port %d is the Ollama app's own; choose another", ollamaAppPort)
+	case p.Port < 1024 || p.Port > 65535:
+		return p, api.Errorf(proto.CodeInvalid, "the port is 1024 to 65535")
+	}
+	return p, nil
+}
+
+// checkEnv keeps a provider's variables to Claude's own and the few others
+// that tune a session on a local model, so a provider cannot set PATH or a
+// loader's variable, and keeps secrets in the token.
+func checkEnv(env []proto.EnvPair) error {
+	if len(env) > maxEnv {
+		return api.Errorf(proto.CodeInvalid, "a provider sets at most %d variables", maxEnv)
+	}
+	seen := map[string]bool{}
+	for _, e := range env {
+		switch {
+		case !keys.ValidName(e.Name) && !slices.Contains(extraNames, e.Name):
+			return api.Errorf(proto.CodeInvalid, "%s cannot be set: a variable starts with ANTHROPIC_ or CLAUDE_CODE_, or is one of %s", visible(e.Name), strings.Join(extraNames, ", "))
+		case slices.ContainsFunc(secretSuffixes, func(s string) bool { return strings.HasSuffix(e.Name, s) }):
+			return api.Errorf(proto.CodeInvalid, "put the token in the Token field, not in %s", e.Name)
+		case seen[e.Name]:
+			return api.Errorf(proto.CodeInvalid, "%s is set twice", e.Name)
+		case e.Value == "" || !oneLine(e.Value):
+			return api.Errorf(proto.CodeInvalid, "%s needs a value of one line, at most %d KB", e.Name, maxValue>>10)
+		}
+		seen[e.Name] = true
+	}
+	return nil
+}
+
+func oneLine(v string) bool {
+	return len(v) <= maxValue && strings.IndexFunc(v, unicode.IsControl) < 0
+}
+
+func webURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil
+}
+
+// visible quotes a name the user typed, so an invisible character shows.
+func visible(s string) string { return fmt.Sprintf("%q", api.Clip(s, 80)) }

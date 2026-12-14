@@ -466,11 +466,17 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `settings.get` | Owner | |
 | `settings.set` | Owner | `debug.jsDebug` is empty, or a whole path of at most 1024 bytes without control characters |
 | `settings.setModel` | Owner | |
+| `settings.setProvider` | Owner | The provider a project's sessions start on when neither the session nor its role names one; empty is Anthropic |
 | `templates.list` | Owner | The person's live templates, kept on the host in templates.json, never read from a repository. The `templates.changed` event carries nothing, so Watch connections learn nothing of them |
 | `templates.set` | Owner | Replaces them: at most 200, each an abbreviation of at most 30 letters, digits or `_`, for Go, TypeScript, Python or every language, and a body of at most 4096 bytes of plain text |
 | `keys.list` | Owner | |
 | `keys.set` | Owner | |
 | `keys.remove` | Owner | |
+| `providers.list` | Owner | The built-in Anthropic provider first, then the user's, and the presets to add one from. A provider's token is never sent: `hasToken` says whether one is kept |
+| `providers.set` | Owner | Adds a provider, or changes the one with the id given. An empty token keeps the one kept, unless `clearToken` |
+| `providers.remove` | Owner | Sessions running on it keep running |
+| `providers.test` | Owner | Makes the provider's server ready as a session start would, and lets it go: an error says why a session on it would be refused |
+| `providers.models` | Owner | The model ids the provider's server lists, read by the host |
 | `claude.status` | Owner | |
 | `host.status` | Owner | |
 | `host.updateStatus` | Owner | |

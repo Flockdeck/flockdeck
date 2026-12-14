@@ -1,0 +1,260 @@
+package provider
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// Runtime makes a provider's server ready for the sessions that run on it.
+type Runtime interface {
+	// Prepare makes the provider's server ready and returns the base URL claude should use.
+	Prepare(ctx context.Context, p Provider) (baseURL string, err error)
+	// Release tells the runtime one session on p has ended.
+	Release(p Provider)
+}
+
+// Store keeps the providers the user added.
+type Store interface {
+	Load() ([]Provider, error)
+	Save([]Provider) error
+}
+
+// ErrTokenRefused is a server that answered but would not take the token.
+var ErrTokenRefused = errors.New("the token was refused")
+
+// Probe talks to a provider's server.
+type Probe interface {
+	// Reach checks, within a short time, that url answers. A server that
+	// refuses token is ErrTokenRefused.
+	Reach(ctx context.Context, url, token string) error
+	// Models is the model ids the list at url names.
+	Models(ctx context.Context, url, token string) ([]string, error)
+}
+
+const maxProviders = 50
+
+// Service holds the providers and runs their servers through their kind's
+// runtime.
+type Service struct {
+	store    Store
+	probe    Probe
+	runtimes map[proto.ProviderKind]Runtime
+
+	mu   sync.Mutex
+	list []Provider // the user's, without the built-in one
+}
+
+// New reads the providers in store. ollama runs the servers of Ollama
+// providers; a service's server is only checked for an answer.
+func New(store Store, probe Probe, ollama Runtime) (*Service, error) {
+	list, err := store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &Service{
+		store: store, probe: probe, list: list,
+		runtimes: map[proto.ProviderKind]Runtime{
+			proto.ProviderCustom: reachable{probe},
+			proto.ProviderOllama: ollama,
+		},
+	}, nil
+}
+
+// List is every provider, the built-in one first, and the presets to add one
+// from.
+func (s *Service) List() proto.ProviderList {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := proto.ProviderList{Providers: []proto.Provider{Anthropic().View()}, Presets: Presets()}
+	for _, p := range s.list {
+		out.Providers = append(out.Providers, p.View())
+	}
+	return out
+}
+
+// Find is the provider with id; an empty id is the built-in one.
+func (s *Service) Find(id string) (Provider, error) {
+	if IsDefaultID(id) {
+		return Anthropic(), nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.index(id)
+	if i < 0 {
+		return Provider{}, api.Errorf(proto.CodeNotFound, "that provider is gone; choose another")
+	}
+	return s.list[i], nil
+}
+
+// Lookup is the provider with this id, or failing that this name, as a
+// session asking for a helper may name it.
+func (s *Service) Lookup(idOrName string) (Provider, error) {
+	if strings.EqualFold(idOrName, Anthropic().Name) {
+		return Anthropic(), nil
+	}
+	if p, err := s.Find(idOrName); err == nil {
+		return p, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.list, func(p Provider) bool { return strings.EqualFold(p.Name, idOrName) })
+	if i < 0 {
+		return Provider{}, api.Errorf(proto.CodeNotFound, "there is no provider %q", idOrName)
+	}
+	return s.list[i], nil
+}
+
+func (s *Service) index(id string) int {
+	return slices.IndexFunc(s.list, func(p Provider) bool { return p.ID == id })
+}
+
+// Set adds the provider in params, when it has no id, or changes the one with
+// its id. An empty token keeps the one kept unless ClearToken.
+func (s *Service) Set(params proto.ProviderSetParams) (Provider, error) {
+	v := params.Provider
+	if IsDefaultID(v.ID) && v.ID != "" {
+		return Provider{}, api.Errorf(proto.CodeInvalid, "the Anthropic provider cannot be changed")
+	}
+	p, err := checked(Provider{
+		ID: v.ID, Name: v.Name, Kind: v.Kind, BaseURL: v.BaseURL, Token: strings.TrimSpace(params.Token), Model: v.Model,
+		ModelsURL: v.ModelsURL, Env: v.Env, ContextLength: v.ContextLength, KVCacheType: v.KVCacheType,
+		Parallel: v.Parallel, IdleTimeout: v.IdleTimeout, Port: v.Port,
+	})
+	if err != nil {
+		return Provider{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list := slices.Clone(s.list)
+	if strings.EqualFold(p.Name, Anthropic().Name) || slices.ContainsFunc(list, func(other Provider) bool {
+		return other.ID != p.ID && strings.EqualFold(other.Name, p.Name)
+	}) {
+		return Provider{}, api.Errorf(proto.CodeConflict, "a provider with that name already exists")
+	}
+	switch i := s.index(p.ID); {
+	case p.ID == "":
+		if len(list) >= maxProviders {
+			return Provider{}, api.Errorf(proto.CodeInvalid, "there are too many providers")
+		}
+		p.ID = id.New(8)
+		list = append(list, p)
+	case i < 0:
+		return Provider{}, api.Errorf(proto.CodeNotFound, "that provider is gone")
+	default:
+		if p.Token == "" && !params.ClearToken {
+			p.Token = list[i].Token
+		}
+		list[i] = p
+	}
+	if err := s.save(list); err != nil {
+		return Provider{}, err
+	}
+	return p, nil
+}
+
+// Remove forgets a provider. Sessions running on it keep running.
+func (s *Service) Remove(id string) (Provider, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.index(id)
+	if i < 0 {
+		return Provider{}, api.Errorf(proto.CodeNotFound, "that provider is gone")
+	}
+	gone := s.list[i]
+	return gone, s.save(slices.Delete(slices.Clone(s.list), i, i+1))
+}
+
+// save writes list and keeps it only if that worked. The caller holds s.mu.
+func (s *Service) save(list []Provider) error {
+	if err := s.store.Save(list); err != nil {
+		return err
+	}
+	s.list = list
+	return nil
+}
+
+// Prepare makes p's server ready for one more session and returns the base
+// URL claude is to use. The built-in provider needs nothing.
+func (s *Service) Prepare(ctx context.Context, p Provider) (string, error) {
+	r := s.runtimes[p.Kind]
+	if r == nil {
+		return "", nil
+	}
+	return r.Prepare(ctx, p)
+}
+
+// Release says one session on p has ended.
+func (s *Service) Release(p Provider) {
+	if r := s.runtimes[p.Kind]; r != nil {
+		r.Release(p)
+	}
+}
+
+// Test makes the provider with id ready as a session would, and lets it go.
+func (s *Service) Test(ctx context.Context, id string) error {
+	p, err := s.Find(id)
+	if err != nil {
+		return err
+	}
+	if _, err := s.Prepare(ctx, p); err != nil {
+		return err
+	}
+	s.Release(p)
+	return nil
+}
+
+// Models is the model ids the server of the provider with id lists. The
+// built-in provider's are chosen by name.
+func (s *Service) Models(ctx context.Context, id string) ([]string, error) {
+	p, err := s.Find(id)
+	if err != nil || p.IsDefault() {
+		return []string{}, err
+	}
+	models, err := s.probe.Models(ctx, p.ModelsAt(p.Address()), p.Token)
+	if err != nil {
+		return nil, unreachable(p, err)
+	}
+	return models, nil
+}
+
+// reachable is the runtime of a service someone else runs: it is only asked
+// whether it answers.
+type reachable struct{ probe Probe }
+
+func (r reachable) Prepare(ctx context.Context, p Provider) (string, error) {
+	if err := r.probe.Reach(ctx, p.ModelsAt(p.BaseURL), p.Token); err != nil {
+		return "", unreachable(p, err)
+	}
+	return p.BaseURL, nil
+}
+
+func (reachable) Release(Provider) {}
+
+// unreachable is what a session start or a test says when p's server did
+// not answer as it should.
+func unreachable(p Provider, err error) error {
+	if errors.Is(err, ErrTokenRefused) {
+		return api.Errorf(proto.CodeUnavailable, "%s refused the token. Check it in Settings, Providers.", p.Name)
+	}
+	return &proto.Error{
+		Code:    proto.CodeUnavailable,
+		Message: p.Name + " is not reachable at " + p.Address() + ". Check that its server is running.",
+		Detail:  err.Error(),
+	}
+}
+
+// OllamaNotBuilt is the Ollama runtime until Flockdeck can run Ollama.
+type OllamaNotBuilt struct{}
+
+func (OllamaNotBuilt) Prepare(context.Context, Provider) (string, error) {
+	return "", api.Errorf(proto.CodeUnavailable, "Ollama support is not built yet")
+}
+
+func (OllamaNotBuilt) Release(Provider) {}

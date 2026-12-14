@@ -12,9 +12,11 @@ import (
 //
 //   - 1: term.rename, lsp.external, an answer's Typed, and CodeLowMemory
 //     with StartAnyway.
+//   - 2: providers: the providers methods, settings.setProvider, and the
+//     provider of a session, role and project.
 const (
 	Major = 1
-	Minor = 1
+	Minor = 2
 )
 
 // How a local client connects.

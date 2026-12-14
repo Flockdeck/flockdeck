@@ -253,11 +253,17 @@ var Methods = []Method{
 	owner("settings.get", Empty{}, Settings{}),
 	owner("settings.set", SettingsPatch{}, Settings{}),
 	owner("settings.setModel", ModelParams{}, Project{}),
+	owner("settings.setProvider", ProviderParams{}, Project{}),
 	owner("templates.list", Empty{}, LiveTemplates{}),
 	owner("templates.set", LiveTemplates{}, LiveTemplates{}),
 	owner("keys.list", Empty{}, KeyList{}),
 	owner("keys.set", KeySetParams{}, KeyList{}),
 	owner("keys.remove", KeyParams{}, KeyList{}),
+	owner("providers.list", Empty{}, ProviderList{}),
+	owner("providers.set", ProviderSetParams{}, ProviderList{}),
+	owner("providers.remove", IDParams{}, ProviderList{}),
+	owner("providers.test", IDParams{}, Empty{}),
+	owner("providers.models", IDParams{}, ProviderModels{}),
 	owner("claude.status", ClaudeStatusParams{}, ClaudeStatus{}),
 
 	owner("host.status", Empty{}, HostStatus{}),
@@ -333,4 +339,5 @@ var Enums = []any{
 	[]PullMode{PullMerge, PullRebase},
 	[]RebaseAction{RebasePick, RebaseReword, RebaseSquash, RebaseFixup, RebaseDrop},
 	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
+	[]ProviderKind{ProviderAnthropic, ProviderCustom, ProviderOllama},
 }

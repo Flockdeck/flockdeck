@@ -411,9 +411,12 @@ type SessionList struct {
 // worktree on that branch for it.
 type SessionStartParams struct {
 	CheckoutParams
-	Name           string `json:"name,omitempty"`
-	Prompt         string `json:"prompt,omitempty"`
-	Model          string `json:"model,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Prompt string `json:"prompt,omitempty"`
+	Model  string `json:"model,omitempty"`
+	// Provider is the id of the provider to run on; empty takes the role's,
+	// then the project's, then Anthropic.
+	Provider       string `json:"provider,omitempty"`
 	PermissionMode string `json:"permissionMode,omitempty"`
 	Effort         string `json:"effort,omitempty"` // low, medium, high, xhigh or max
 	NewBranch      string `json:"newBranch,omitempty"`
@@ -1421,6 +1424,77 @@ type KeySetParams struct {
 	Value     string `json:"value"`
 }
 
+// ProviderKind is what serves a provider's model.
+type ProviderKind string
+
+// Provider kinds. Anthropic is the built-in default, which runs Claude Code
+// as it is set up on the computer.
+const (
+	ProviderAnthropic ProviderKind = "anthropic"
+	ProviderCustom    ProviderKind = "custom"
+	ProviderOllama    ProviderKind = "ollama"
+)
+
+// EnvPair is one variable a provider adds to Claude Code's environment.
+type EnvPair struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// Provider is a server Claude Code can be started against. Its token is in no
+// message from the host: HasToken says whether one is kept.
+type Provider struct {
+	ID        string       `json:"id"`
+	Name      string       `json:"name"`
+	Kind      ProviderKind `json:"kind"`
+	BaseURL   string       `json:"baseUrl,omitempty"`
+	Model     string       `json:"model,omitempty"`
+	ModelsURL string       `json:"modelsUrl,omitempty"`
+	Env       []EnvPair    `json:"env,omitempty"`
+	HasToken  bool         `json:"hasToken,omitempty"`
+	// The Ollama server's settings, for kind ollama only.
+	ContextLength int    `json:"contextLength,omitempty"`
+	KVCacheType   string `json:"kvCacheType,omitempty"`
+	Parallel      int    `json:"parallel,omitempty"`
+	IdleTimeout   string `json:"idleTimeout,omitempty"` // a Go duration, such as 10m
+	Port          int    `json:"port,omitempty"`
+}
+
+// ProviderPreset is a kind of provider the user can add, with what the form
+// starts with.
+type ProviderPreset struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Provider Provider `json:"provider"`
+}
+
+// ProviderList answers the providers methods. The built-in Anthropic provider
+// is first.
+type ProviderList struct {
+	Providers []Provider       `json:"providers"`
+	Presets   []ProviderPreset `json:"presets"`
+}
+
+// ProviderSetParams adds a provider, when Provider.ID is empty, or changes
+// one. An empty Token keeps the one kept; ClearToken removes it.
+type ProviderSetParams struct {
+	Provider   Provider `json:"provider"`
+	Token      string   `json:"token,omitempty"`
+	ClearToken bool     `json:"clearToken,omitempty"`
+}
+
+// ProviderModels answers providers.models: the model ids the provider's
+// server lists.
+type ProviderModels struct {
+	Models []string `json:"models"`
+}
+
+// ProviderParams sets a project's default provider; empty is Anthropic.
+type ProviderParams struct {
+	ProjectID string `json:"projectId"`
+	Provider  string `json:"provider"`
+}
+
 // ClaudeStatus is the installed Claude Code. SignedIn is absent when it did not
 // say. APIKey says a key Claude Code signs in with is set: in the host's
 // environment, by apiKeyHelper in Claude's settings, or saved for the project
@@ -1469,10 +1543,11 @@ type SpawnRequest struct {
 	Worktree  string `json:"worktree,omitempty"` // new branch
 	// Repos is the repositories the worktree is of, in a project folder of
 	// several: one, or for a worktree set, each of them.
-	Repos []string `json:"repos,omitempty"`
-	Model string   `json:"model,omitempty"`
-	Role  string   `json:"role"`
-	Mode  string   `json:"mode,omitempty"` // permission mode; empty is the user's setting
+	Repos    []string `json:"repos,omitempty"`
+	Model    string   `json:"model,omitempty"`
+	Provider string   `json:"provider,omitempty"` // the provider's name
+	Role     string   `json:"role"`
+	Mode     string   `json:"mode,omitempty"` // permission mode; empty is the user's setting
 }
 
 // TeamState answers team.tree and travels with team.changed.

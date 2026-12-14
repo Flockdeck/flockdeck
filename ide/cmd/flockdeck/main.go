@@ -33,6 +33,9 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/keys"
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/memguard"
+	"github.com/jmwri/flockdeck/ide/internal/provider"
+	"github.com/jmwri/flockdeck/ide/internal/provider/filestore"
+	"github.com/jmwri/flockdeck/ide/internal/provider/httpprobe"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/runs"
@@ -314,18 +317,25 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	keys.Register(host, apiKeys, func(id string) error { _, err := projects.Get(id); return err }, devices.Record)
+	// Flockdeck does not run Ollama yet; a provider of that kind says so.
+	providers, err := provider.New(filestore.In(dir), httpprobe.New(), provider.OllamaNotBuilt{})
+	if err != nil {
+		return fail(err)
+	}
+	provider.Register(host, providers, projects, devices.Record)
 	roles, err := spawn.OpenRoles(dir)
 	if err != nil {
 		return fail(err)
 	}
-	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy})
+	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy, Providers: providers})
 	if err != nil {
 		return fail(err)
 	}
 	sessions, err := claude.New(claude.Options{
-		Team:     team,
-		Keys:     apiKeys.Env,
-		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
+		Team:      team,
+		Keys:      apiKeys.Env,
+		Providers: providers,
+		StateDir:  dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
 		Log: logger, Status: book, History: local,
 		// A setting that cannot be read asks, as it does by default.

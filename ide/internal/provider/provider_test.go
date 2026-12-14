@@ -1,0 +1,133 @@
+package provider
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+func envMap(env []string) map[string]string {
+	out := map[string]string{}
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		out[name] = value
+	}
+	return out
+}
+
+// A service's environment is the plan's table, filled from its address and
+// the session's model, with the provider's own variables last.
+func TestClaudeEnvFillsTheTableAndTheProvidersVariablesWin(t *testing.T) {
+	p := Provider{ID: "s", Name: "Service", Kind: proto.ProviderCustom, BaseURL: "http://127.0.0.1:8080", Token: "tok", Model: "qwen",
+		Env: []proto.EnvPair{{Name: "API_TIMEOUT_MS", Value: "60000"}}}
+	env := ClaudeEnv(p, "http://127.0.0.1:8080", "chosen")
+	got := envMap(env)
+	if len(got) != len(env) {
+		t.Fatalf("a variable is set twice: %v", env)
+	}
+	want := map[string]string{
+		"ANTHROPIC_BASE_URL": "http://127.0.0.1:8080", "ANTHROPIC_AUTH_TOKEN": "tok",
+		"ANTHROPIC_MODEL": "chosen", "ANTHROPIC_DEFAULT_OPUS_MODEL": "chosen", "ANTHROPIC_DEFAULT_SONNET_MODEL": "chosen",
+		"ANTHROPIC_DEFAULT_HAIKU_MODEL": "chosen", "CLAUDE_CODE_SUBAGENT_MODEL": "chosen", "ANTHROPIC_CUSTOM_MODEL_OPTION": "chosen",
+		"CLAUDE_CODE_ATTRIBUTION_HEADER": "0", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+		"CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1", "MAX_THINKING_TOKENS": "0",
+		"API_TIMEOUT_MS": "60000", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "16000",
+	}
+	for name, value := range want {
+		if got[name] != value {
+			t.Errorf("%s = %q, want %q", name, got[name], value)
+		}
+	}
+	if _, ok := got["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]; ok {
+		t.Error("a service's context length is not known")
+	}
+
+	ollama := Provider{Kind: proto.ProviderOllama, Model: "qwen", ContextLength: 32768}
+	got = envMap(ClaudeEnv(ollama, "http://127.0.0.1:11435", "qwen"))
+	if got["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] != "32768" || got["ANTHROPIC_AUTH_TOKEN"] == "" {
+		t.Errorf("ollama env %v", got)
+	}
+	if env := ClaudeEnv(Anthropic(), "", "opus"); env != nil {
+		t.Errorf("Anthropic adds %v", env)
+	}
+}
+
+func TestChooseFollowsTheSelectionOrder(t *testing.T) {
+	local := Provider{ID: "local", Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}
+	find := func(id string) (Provider, error) {
+		switch id {
+		case DefaultID:
+			return Anthropic(), nil
+		case "local":
+			return local, nil
+		}
+		return Provider{}, errors.New("gone")
+	}
+	for _, c := range []struct {
+		name                   string
+		session, role, project Choice
+		provider, model        string
+	}{
+		{name: "nothing named", provider: DefaultID},
+		{name: "project", project: Choice{Provider: "local"}, provider: "local", model: "qwen"},
+		{name: "role over project", role: Choice{Provider: DefaultID}, project: Choice{Provider: "local"}, provider: DefaultID},
+		{name: "session over role", session: Choice{Provider: "local"}, role: Choice{Provider: DefaultID}, provider: "local", model: "qwen"},
+		{name: "Anthropic: role's model, then project's", role: Choice{Model: "haiku"}, project: Choice{Model: "opus"}, provider: DefaultID, model: "haiku"},
+		{name: "Anthropic: project's model", project: Choice{Model: "opus"}, provider: DefaultID, model: "opus"},
+		{name: "a local provider's model wins over the role's and project's", role: Choice{Provider: "local", Model: "haiku"}, project: Choice{Model: "opus"}, provider: "local", model: "qwen"},
+		{name: "unless the session names one", session: Choice{Model: "qwen-big"}, project: Choice{Provider: "local", Model: "opus"}, provider: "local", model: "qwen-big"},
+	} {
+		p, model, err := Choose(find, c.session, c.role, c.project)
+		if err != nil || p.ID != c.provider || model != c.model {
+			t.Errorf("%s: %s %q %v", c.name, p.ID, model, err)
+		}
+	}
+	if _, _, err := Choose(find, Choice{}, Choice{}, Choice{Provider: "removed"}); err == nil {
+		t.Error("a provider that is gone was chosen")
+	}
+}
+
+func TestAProviderIsCheckedBeforeItIsKept(t *testing.T) {
+	service := Provider{Name: "S", Kind: proto.ProviderCustom, BaseURL: "https://example.test", Model: "m"}
+	ollama := Provider{Name: "O", Kind: proto.ProviderOllama, Model: "qwen"}
+	with := func(p Provider, change func(*Provider)) Provider { change(&p); return p }
+	refused := map[string]Provider{
+		"no model":            with(service, func(p *Provider) { p.Model = "" }),
+		"model as an option":  with(service, func(p *Provider) { p.Model = "--dangerously-skip-permissions" }),
+		"no address":          with(service, func(p *Provider) { p.BaseURL = "" }),
+		"address not http":    with(service, func(p *Provider) { p.BaseURL = "file:///etc" }),
+		"address with /v1":    with(service, func(p *Provider) { p.BaseURL = "https://example.test/v1/" }),
+		"hidden name":         with(service, func(p *Provider) { p.Name = "S‮" }),
+		"PATH":                with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "PATH", Value: "x"}} }),
+		"a loader's variable": with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "LD_PRELOAD", Value: "x"}} }),
+		"a secret in env":     with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "ANTHROPIC_API_KEY", Value: "x"}} }),
+		"a variable twice": with(service, func(p *Provider) {
+			p.Env = []proto.EnvPair{{Name: "API_TIMEOUT_MS", Value: "1"}, {Name: "API_TIMEOUT_MS", Value: "2"}}
+		}),
+		"a value of two lines":  with(service, func(p *Provider) { p.Env = []proto.EnvPair{{Name: "DISABLE_TELEMETRY", Value: "1\n2"}} }),
+		"the Ollama app's port": with(ollama, func(p *Provider) { p.Port = 11434 }),
+		"an unknown cache":      with(ollama, func(p *Provider) { p.KVCacheType = "q2" }),
+		"a bad idle timeout":    with(ollama, func(p *Provider) { p.IdleTimeout = "soon" }),
+		"the built-in kind":     with(service, func(p *Provider) { p.Kind = proto.ProviderAnthropic }),
+	}
+	for name, p := range refused {
+		if _, err := checked(p); err == nil {
+			t.Errorf("%s was kept", name)
+		}
+	}
+	allowed := with(service, func(p *Provider) {
+		p.Env = []proto.EnvPair{{Name: "MAX_THINKING_TOKENS", Value: "0"}, {Name: "DISABLE_TELEMETRY", Value: "1"}, {Name: "CLAUDE_CODE_MAX_OUTPUT_TOKENS", Value: "8000"}}
+	})
+	if _, err := checked(allowed); err != nil {
+		t.Errorf("allowed variables refused: %v", err)
+	}
+	got, err := checked(ollama)
+	if err != nil || got.ContextLength != 65536 || got.KVCacheType != "q8_0" || got.Parallel != 1 || got.IdleTimeout != "10m" || got.Port != 11435 {
+		t.Errorf("ollama defaults: %+v %v", got, err)
+	}
+	if got.Address() != "http://127.0.0.1:11435" || got.ModelsAt(got.Address()) != "http://127.0.0.1:11435/api/tags" {
+		t.Errorf("ollama address %s", got.Address())
+	}
+}

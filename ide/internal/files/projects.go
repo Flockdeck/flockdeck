@@ -281,6 +281,12 @@ func (p *Projects) SetModel(id, model string) (proto.Project, error) {
 	return p.update(id, func(x *proto.Project) { x.Model = model })
 }
 
+// SetProvider keeps the provider a project's sessions start on; empty is
+// Anthropic.
+func (p *Projects) SetProvider(id, provider string) (proto.Project, error) {
+	return p.update(id, func(x *proto.Project) { x.Provider = provider })
+}
+
 // SetSpawnAsk keeps whether a project's spawns ask the user.
 func (p *Projects) SetSpawnAsk(id string, ask bool) (proto.Project, error) {
 	return p.update(id, func(x *proto.Project) { x.SpawnUnasked = !ask })

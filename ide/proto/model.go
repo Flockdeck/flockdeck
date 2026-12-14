@@ -8,6 +8,9 @@ type Project struct {
 	OpenedAt string `json:"openedAt"`
 	// Model is what this project's sessions start with when none is chosen.
 	Model string `json:"model,omitempty"`
+	// Provider is the id of the provider this project's sessions start on
+	// when neither the session nor its role names one; empty is Anthropic.
+	Provider string `json:"provider,omitempty"`
 	// SpawnUnasked lets this project's sessions start helpers without asking.
 	SpawnUnasked bool `json:"spawnUnasked,omitempty"`
 	// PullMode is how a pull brings in a branch that has moved on as well as
@@ -75,6 +78,9 @@ type Session struct {
 	Name           string `json:"name"`
 	RoleID         string `json:"roleId,omitempty"`
 	Model          string `json:"model,omitempty"`
+	// Provider is the id of the provider the session runs on. Sessions
+	// started before providers existed have none, which is Anthropic.
+	Provider       string `json:"provider,omitempty"`
 	PermissionMode string `json:"permissionMode,omitempty"`
 	Effort         string `json:"effort,omitempty"` // --effort it was started with
 	// ForkOf is the conversation a fork was copied from, for as long as
@@ -194,6 +200,7 @@ type AgentRole struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Model    string `json:"model,omitempty"`
+	Provider string `json:"provider,omitempty"` // a provider id; empty leaves it to the project
 	MaySpawn bool   `json:"maySpawn"`
 	Briefing string `json:"briefing"`
 }

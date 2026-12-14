@@ -94,6 +94,9 @@ type Options struct {
 	History History
 	// Memory is asked before a session the user starts. It may be nil.
 	Memory Memory
+	// Providers gives the provider a session runs on and readies its server.
+	// It may be nil: every session then runs on Anthropic.
+	Providers Providers
 }
 
 // Memory says whether starting another session would leave the computer
@@ -165,6 +168,9 @@ type session struct {
 	// revived is when the host last started it again after its Claude Code
 	// ended unexpectedly, oldest first, within reviveWindow.
 	revived []time.Time
+	// held is the provider its running launch holds, to be released when
+	// that launch ends.
+	held onProvider
 }
 
 // saved is a session as sessions.json keeps it. Live says it had a process
@@ -474,6 +480,7 @@ func (m *Manager) End(id string) error {
 	// helper would otherwise stay "working" in the tree.
 	s.setState(proto.StateExited)
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
+	m.releaseHeld(s)
 	m.tell(s)
 	m.sessions = slices.DeleteFunc(m.sessions, func(x *session) bool { return x == s })
 	m.removeSettings(s.ID)
@@ -499,6 +506,7 @@ func (m *Manager) watch(s *session, t Terminal) {
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
 	s.agents, s.shells = nil, 0
 	s.exitedAt = m.clock()
+	m.releaseHeld(s)
 	m.revive(s, t, code)
 	m.tell(s)
 	m.changed(s)
