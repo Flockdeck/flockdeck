@@ -1,9 +1,12 @@
 package limit
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -95,5 +98,19 @@ func TestATurnThatRanOutLimitsUntilOneEndsWell(t *testing.T) {
 	c.passTo(resets)
 	if l := tr.State(); l.Limited {
 		t.Fatalf("still limited after the reset: %+v", l)
+	}
+}
+
+// A Watch window hears limits.changed, so it may read limits.get too: the
+// state holds no secret.
+func TestAWatchWindowReadsTheLimit(t *testing.T) {
+	tr, _ := newTracker()
+	tr.Hit(proto.LimitBilling)
+	srv := api.New(api.Options{})
+	Register(srv, tr)
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	var got proto.Limits
+	if e := watch.Call("limits.get", proto.Empty{}, &got); e != nil || !got.Limited {
+		t.Errorf("limits.get from a Watch window: %+v %v", got, e)
 	}
 }

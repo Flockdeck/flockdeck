@@ -2715,7 +2715,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "sessions.queue": "owner",
   "sessions.restart": "owner",
   "sessions.moveTo": "owner",
-  "limits.get": "owner",
+  "limits.get": "watch",
   "sessions.end": "owner",
   "sessions.attachImage": "owner",
   "sessions.stats": "watch",

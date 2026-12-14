@@ -102,7 +102,7 @@ var Methods = []Method{
 	owner("sessions.queue", SessionQueueParams{}, Session{}),
 	owner("sessions.restart", IDParams{}, Session{}),
 	owner("sessions.moveTo", SessionMoveParams{}, Session{}),
-	owner("limits.get", Empty{}, Limits{}),
+	watch("limits.get", Empty{}, Limits{}),
 	owner("sessions.end", IDParams{}, Empty{}),
 	owner("sessions.attachImage", AttachImageParams{}, AttachImageResult{}),
 	watch("sessions.stats", Empty{}, SessionStatsList{}),

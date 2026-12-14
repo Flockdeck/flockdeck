@@ -326,7 +326,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `sessions.pin` | Owner | Pinned sessions are listed first, on every device; kept across restarts |
 | `sessions.restart` | Owner | |
 | `sessions.moveTo` | Owner | Starts the session again on another provider, resuming its conversation with `--resume`, on the new provider's model. A session that leaves Anthropic while it, or the sign-in, has run out gets `movedFrom: "anthropic"`, which moving it back to Anthropic clears. Refused with the provider's reason when its server cannot be made ready; the session is then left as it was |
-| `limits.get` | Owner | Whether the host's Anthropic sign-in has run out: `limited`, `reason` (`rate_limit` or `billing` from a turn that ended on one, `usage` from a status line window at 100%) and `resetsAt` in Unix seconds when known. The `limits.changed` event carries the same whenever it changes, and when the reset time passes |
+| `limits.get` | Watch | Whether the host's Anthropic sign-in has run out: `limited`, `reason` (`rate_limit` or `billing` from a turn that ended on one, `usage` from a status line window at 100%) and `resetsAt` in Unix seconds when known. The `limits.changed` event carries the same whenever it changes, and when the reset time passes |
 | `sessions.end` | Owner | |
 | `sessions.attachImage` | Owner | |
 | `sessions.stats` | Watch | |

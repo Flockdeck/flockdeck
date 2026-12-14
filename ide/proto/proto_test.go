@@ -101,7 +101,7 @@ func TestMethodTable(t *testing.T) {
 		"history.list": true, "history.folder": true, "history.read": true,
 		"term.attach": true, "term.list": true, "runs.list": true, "sessions.list": true, "sessions.stats": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
 		"vcs.log": true, "vcs.show": true, "vcs.compareBranches": true, "vcs.worktreeDiff": true, "vcs.branchSummary": true, "vcs.patch": true, "vcs.blame": true, "vcs.lineLog": true, "vcs.fileAt": true, "vcs.branches": true, "vcs.repos": true,
-		"checks.get": true, "lsp.status": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
+		"checks.get": true, "lsp.status": true, "checks.output": true, "team.tree": true, "usage.get": true, "limits.get": true, "devices.list": true,
 		"push.status": true, "push.subscribe": true, "push.unsubscribe": true, "push.set": true, "push.test": true, "push.showing": true,
 		"app.whatsNew": true,
 	}
