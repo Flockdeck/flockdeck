@@ -53,7 +53,7 @@ type appShell struct {
 	desk     *attention.Desk
 	updater  *relaunch.Updater
 	notifier systemNotifier
-	prefs    prefsFile
+	prefs    keptFile[attention.Prefs]
 }
 
 func main() {
@@ -76,7 +76,7 @@ func main() {
 	if hidden && err != nil {
 		log.Fatal(err)
 	}
-	win := &appWindow{}
+	win := &appWindow{kept: newKeptFile[geometry](dir, "app-window.json", geometry{})}
 	if err == nil {
 		win.url = desk.AppURL(url)
 	} else {
@@ -136,6 +136,9 @@ func main() {
 		// ide/build/appsmoke waits for this line in CI.
 		log.Print("flockdeck-app: started in the tray")
 		badge.start()
+		// A window made before the app ran was placed before the screens
+		// were known.
+		go win.fit()
 		if runtime.GOOS == "darwin" && notesService.running() {
 			go func() {
 				if _, err := notes.RequestNotificationAuthorization(); err != nil {

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"log"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -19,6 +21,9 @@ type appWindow struct {
 	// opened is told of each window made, for the badge, which belongs to a
 	// window on Windows.
 	opened func()
+	// kept is where the window was when it last moved, for the next one made,
+	// in this run or the next.
+	kept keptFile[geometry]
 
 	// making keeps one window being made at a time. Making one waits on the
 	// GUI thread, so Open, which takes it, is never called there.
@@ -30,7 +35,12 @@ type appWindow struct {
 	w       *application.WebviewWindow
 	ready   bool
 	pending []command
+	last    geometry    // as kept
+	saving  *time.Timer // keeps a move only once it stops
 }
+
+// saveAfter is how long a window stays put before where it is is kept.
+const saveAfter = time.Second
 
 // Open shows the window, making it if it is closed, and brings it to the
 // front. It is not called on the GUI thread.
@@ -59,13 +69,26 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 	if w != nil {
 		return w, false
 	}
-	w = a.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Flockdeck", Width: 1440, Height: 900, MinWidth: 700, MinHeight: 500,
+	options := application.WebviewWindowOptions{
+		Title: "Flockdeck", MinWidth: minWidth, MinHeight: minHeight,
 		BackgroundColour: application.NewRGB(0x17, 0x18, 0x1b),
 		URL:              url,
 		HTML:             html,
-	})
+	}
+	g, placed := place(a.lastPlace(), screensOf(a.app.Screen.GetAll()))
+	options.Width, options.Height = g.Width, g.Height
+	if placed {
+		options.InitialPosition, options.X, options.Y = application.WindowXY, g.X, g.Y
+	}
+	if g.Maximised {
+		options.StartState = application.WindowStateMaximised
+	}
+	w = a.app.Window.NewWithOptions(options)
+	for _, e := range []events.WindowEventType{events.Common.WindowDidMove, events.Common.WindowDidResize} {
+		w.OnWindowEvent(e, func(*application.WindowEvent) { a.keepLater(w) })
+	}
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		a.keep(w)
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if a.w == w {
@@ -82,6 +105,76 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 		w.SetURL(url)
 	}
 	return w, true
+}
+
+// lastPlace is where the window last was: as it moved in this run, or as
+// kept from the one before.
+func (a *appWindow) lastPlace() geometry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.last.Width == 0 {
+		a.last = a.kept.load()
+	}
+	return a.last
+}
+
+// keepLater keeps where w is once it has stayed there a moment, so that a
+// drag across the screen is written once.
+func (a *appWindow) keepLater(w *application.WebviewWindow) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.saving != nil {
+		a.saving.Stop()
+	}
+	a.saving = time.AfterFunc(saveAfter, func() { a.keep(w) })
+}
+
+// keep keeps where w is, for the next window. Minimised or full screen says
+// nothing of where it goes; maximised keeps the place it returns to.
+func (a *appWindow) keep(w *application.WebviewWindow) {
+	if w.IsMinimised() || w.IsFullscreen() {
+		return
+	}
+	maximised := w.IsMaximised()
+	var b application.Rect
+	if !maximised {
+		b = w.Bounds()
+		if b.Width == 0 {
+			return
+		}
+	}
+	a.mu.Lock()
+	g := a.last
+	if maximised {
+		g.Maximised = true
+	} else {
+		g = geometry{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
+	}
+	same := g == a.last
+	a.last = g
+	a.mu.Unlock()
+	if same {
+		return
+	}
+	if err := a.kept.save(g); err != nil {
+		log.Printf("window place: %v", err)
+	}
+}
+
+// fit moves a window made before the screens were known onto one, if where
+// it last was is no longer on any.
+func (a *appWindow) fit() {
+	a.mu.Lock()
+	w := a.w
+	a.mu.Unlock()
+	if w == nil || w.IsMaximised() {
+		return
+	}
+	b := w.Bounds()
+	g, placed := place(geometry{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}, screensOf(a.app.Screen.GetAll()))
+	if placed && (application.Rect{X: g.X, Y: g.Y, Width: g.Width, Height: g.Height}) != b {
+		w.SetBounds(application.Rect{X: g.X, Y: g.Y, Width: g.Width, Height: g.Height})
+	}
 }
 
 // Do opens the window and hands the page c, once it is ready. Where the

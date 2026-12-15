@@ -33,6 +33,7 @@ var lost = map[string]string{
 	"reviews.json":           "Your review drafts were damaged and have been reset.",
 	"usage.json":             "Your usage display setting was damaged and has been reset.",
 	"app-notifications.json": "Your desktop notification settings were damaged and have been reset.",
+	"app-window.json":        "Where the desktop app's window opens was damaged and has been reset.",
 	"checks/state.json":      "Your allowed checks were damaged and have been reset.",
 	"history/commits.json":   "The record of which session made each commit was damaged and has been reset.",
 }
