@@ -32,6 +32,14 @@ test("under a high-contrast setting every chosen state and the state dots still 
   assert.match(block, /\.dot \{[^}]*forced-color-adjust: none/);
 });
 
+test("under a high-contrast setting lines picked for a comment, the ring on a chosen control and the editor's compared lines still show", () => {
+  const block = forced();
+  assert.match(block, /\.is-picked \{[^}]*background: Highlight/);
+  // A chosen control keeps its own colours, its white ring among them, which a light contrast theme hides.
+  assert.match(block, /:is\(\[aria-pressed="true"\][^)]*\.is-selected, \.is-picked\):focus-visible \{\s*outline-color: CanvasText !important/);
+  assert.match(block, /\.cm-insertedLine,\s*\.cm-deletedLine \{\s*border-left: 3px solid Highlight/);
+});
+
 // 1280 wide at 200% zoom is 640: the toolbar's fixed minimums give way below 900.
 test("in a small or zoomed window the toolbar's search field and names give way, so its end stays on screen", () => {
   const shell = readFileSync(join(src, "styles", "shell.css"), "utf8");
