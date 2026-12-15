@@ -55,6 +55,9 @@ func Clean(p string) (string, error) {
 		return "", api.Errorf(proto.CodeInvalid, NotUTF8Message)
 	}
 	c := path.Clean(p)
+	if err := reservedName(p, c); err != nil {
+		return "", err
+	}
 	if strings.Contains(p, `\`) || strings.ContainsRune(p, 0) || path.IsAbs(p) || !filepath.IsLocal(filepath.FromSlash(c)) {
 		return "", api.Errorf(proto.CodeInvalid, "that path is not inside the project")
 	}
@@ -75,6 +78,21 @@ func Clean(p string) (string, error) {
 		}
 	}
 	return filepath.FromSlash(c), nil
+}
+
+// reservedName refuses, on Windows, a path c, cleaned from p, with a name
+// Windows keeps for a device, such as CON or NUL: one that would otherwise be
+// refused as outside the project, which says the wrong thing.
+func reservedName(p, c string) error {
+	if filepath.Separator != '\\' || strings.ContainsAny(p, `\:`) || path.IsAbs(p) {
+		return nil
+	}
+	for part := range strings.SplitSeq(c, "/") {
+		if part != "." && part != ".." && !filepath.IsLocal(part) {
+			return api.Errorf(proto.CodeInvalid, "Windows keeps the name %s for a device", part)
+		}
+	}
+	return nil
 }
 
 // cleanChange is Clean for a path that is to be changed: not the checkout
