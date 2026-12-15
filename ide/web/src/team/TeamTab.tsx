@@ -228,8 +228,10 @@ type DrawnNode = Node & { dot: Dot; cost: string; provider: string | undefined }
 
 // A node's lists are made anew on each read, so they are compared by what they hold.
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const sameHolding = (a: Node["holding"], b: Node["holding"]) => a.length === b.length && a.every((h, i) => h.id === b[i]!.id && h.name === b[i]!.name);
+const lists = { worktrees: 0, waitingOn: 0, holding: 0 };
 const sameNode = (a: DrawnNode, b: DrawnNode) =>
-  shallowEqual({ ...a, worktrees: 0, waitingOn: 0 }, { ...b, worktrees: 0, waitingOn: 0 }) && sameList(a.worktrees, b.worktrees) && sameList(a.waitingOn, b.waitingOn);
+  shallowEqual({ ...a, ...lists }, { ...b, ...lists }) && sameList(a.worktrees, b.worktrees) && sameList(a.waitingOn, b.waitingOn) && sameHolding(a.holding, b.holding);
 const sameNodes = (a: DrawnNode[], b: DrawnNode[]) => a.length === b.length && a.every((n, i) => sameNode(n, b[i]!));
 
 /**
