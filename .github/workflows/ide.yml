@@ -1,15 +1,15 @@
-# Build and test of the IDE. Minutes are paid (Windows costs twice Linux), so
-# a pull request runs one Linux job, and Windows runs on the ready-to-merge
-# label. macOS runs before each release, in release.yml.
+# Build and test of the IDE. Minutes are paid (macOS costs ten times Linux,
+# Windows twice), so a pull request runs one Linux job, and Windows and macOS
+# run on the ready-to-merge label.
 #
-# linux and other (windows-latest) are required checks, so every pull request
-# has to report both: there is no paths filter. Without the label the "other"
-# job runs one failing step on Linux that says to add it. A skipped matrix job
-# reports only "other", which would leave the pull request blocked with no
-# reason given.
+# linux, other (windows-latest) and other (macos-latest) are required checks,
+# so every pull request has to report all three: there is no paths filter.
+# Without the label each "other" job runs one failing step on Linux that says
+# to add it. A skipped matrix job reports only "other", which would leave the
+# pull request blocked with no reason given.
 #
 # A pull request that changes only prose (.github/scripts/changes.sh says
-# which) reports both checks without building or testing anything, and needs
+# which) reports every check without building or testing anything, and needs
 # no label.
 #
 # A push to main runs the Linux job too, to save the Go build and test cache
@@ -125,8 +125,9 @@ jobs:
   other:
     if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')
     strategy:
+      fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, macos-latest]
     # Without the label the job only fails, which it can do on Linux; the
     # check keeps the matrix name.
     runs-on: ${{ contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && matrix.os || 'ubuntu-latest' }}
@@ -184,7 +185,10 @@ jobs:
           go build ./ide/cmd/flockdeck
       - name: Desktop window and release archives
         if: steps.changes.outputs.code == 'true'
-        run: go run ./ide/build/pack -version v0.0.0 -os windows -arch amd64 -out dist
+        run: |
+          os=darwin; arch=arm64
+          if [ "$RUNNER_OS" = Windows ]; then os=windows; arch=amd64; fi
+          go run ./ide/build/pack -version v0.0.0 -os "$os" -arch "$arch" -out dist
       - name: Desktop app
         if: steps.changes.outputs.app == 'true'
         working-directory: ide/cmd/flockdeck-app
