@@ -1,5 +1,6 @@
 // The session list, earlier conversations, and who
 // needs you. Nothing here answers Claude.
+import { maxIndent } from "../team/indent.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
 import { searching, useSearch, type Search } from "./search.ts";
@@ -47,8 +48,8 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       data-key={s.id}
       data-menu-key={s.id}
       aria-current={p.selected ? "true" : undefined}
-      // A helper sits a step in under the session that started it.
-      style={p.depth ? { paddingLeft: `calc(var(--s-10) + ${p.depth * 16}px)` } : undefined}
+      // A helper sits a step in under the session that started it, a few steps at most; its line names that session.
+      style={p.depth ? { paddingLeft: `calc(var(--s-10) + ${Math.min(p.depth, maxIndent) * 16}px)` } : undefined}
       onClick={() => p.on.current.open(s.id)}
       onContextMenu={(e) => p.on.current.menu(e, s)}
       onKeyDown={(e) => {
