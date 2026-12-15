@@ -6,6 +6,7 @@ import type { Controller } from "../app/controller.ts";
 import { readAll, writeAll } from "../net/transport.ts";
 import { saveToBrowser } from "../files/download.ts";
 import { askText, endable, imageError, imageTypes, queueHelps, termSize } from "./model.ts";
+import { hostHas } from "../app/hostcaps.ts";
 import { nameList, plural } from "../app/text.ts";
 import { sameCheckout, severalRepos } from "../repos/repos.ts";
 import { isScratch } from "../scratch/model.ts";
@@ -133,10 +134,17 @@ export function rename(app: Controller, s: Session): void {
  */
 export function queuePrompt(app: Controller, s: Session, text: string): Promise<boolean> {
   return app.attempt(async () => {
-    await app.transport.call("sessions.queue", { id: s.id, text });
+    await app.transport.call("sessions.queue", { id: s.id, text, ...saw(app, s) });
     await app.loadSessions();
   });
 }
+
+/**
+ * The queued prompt this window saw, sent with a change to it, so that the
+ * host refuses the change if another device queued or the prompt was sent
+ * meanwhile. A host before it knew of this has none.
+ */
+const saw = (app: Controller, s: Pick<Session, "queued">): { was?: string } => (hostHas(app, "queueWas") ? { was: s.queued ?? "" } : {});
 
 /**
  * Gives the session text to act on: queued after any prompt queued already,
@@ -145,7 +153,7 @@ export function queuePrompt(app: Controller, s: Session, text: string): Promise<
  * person.
  */
 export async function queueAfter(app: Controller, s: Pick<Session, "id" | "name" | "queued" | "state">, text: string): Promise<string> {
-  await app.transport.call("sessions.queue", { id: s.id, text: askText(s.queued, text) });
+  await app.transport.call("sessions.queue", { id: s.id, text: askText(s.queued, text), ...saw(app, s) });
   await app.loadSessions();
   return queueHelps(s) ? `Queued for ${s.name}, to send once it waits at its prompt.` : `Sent to ${s.name}.`;
 }

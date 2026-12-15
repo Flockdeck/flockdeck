@@ -40,7 +40,7 @@ func TestAQueuedPromptIsTypedWhenTheTurnEnds(t *testing.T) {
 	launch := f.get(t, s.ID).LaunchID
 	f.Apply(s.ID, launch, Event{Name: "SessionStart"})
 	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "fix the build"})
-	if got, err := f.Queue(s.ID, "  now run\r\nthe tests\x1b[201~\x03  "); err != nil || got.Queued != "now run\rthe tests[201~" {
+	if got, err := f.Queue(s.ID, "  now run\r\nthe tests\x1b[201~\x03  ", nil); err != nil || got.Queued != "now run\rthe tests[201~" {
 		t.Fatalf("Queue = %q, %v", got.Queued, err)
 	}
 	nothingTyped(t, term, 50*time.Millisecond)
@@ -69,7 +69,7 @@ func TestAQueuedPromptWaitsForTheNextPromptAndCanBeTakenAway(t *testing.T) {
 	term := f.terms.started[0]
 	launch := f.get(t, s.ID).LaunchID
 	f.Apply(s.ID, launch, Event{Name: "SessionStart"})
-	if _, err := f.Queue(s.ID, "first"); err != nil {
+	if _, err := f.Queue(s.ID, "first", nil); err != nil {
 		t.Fatal(err)
 	}
 	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "typed at the desk"})
@@ -81,10 +81,10 @@ func TestAQueuedPromptWaitsForTheNextPromptAndCanBeTakenAway(t *testing.T) {
 	typedInto(t, term)
 
 	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "first"})
-	if _, err := f.Queue(s.ID, "second"); err != nil {
+	if _, err := f.Queue(s.ID, "second", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := f.Queue(s.ID, " "); err != nil || got.Queued != "" {
+	if got, err := f.Queue(s.ID, " ", nil); err != nil || got.Queued != "" {
 		t.Fatalf("Queue blank = %q, %v", got.Queued, err)
 	}
 	f.Apply(s.ID, launch, Event{Name: "Stop"})
@@ -95,13 +95,13 @@ func TestAQueuedPromptWaitsForTheNextPromptAndCanBeTakenAway(t *testing.T) {
 func TestAQueuedPromptIsKeptAndHasALimit(t *testing.T) {
 	f := newFixture(t)
 	s := f.start(t, proto.SessionStartParams{})
-	if _, err := f.Queue(s.ID, strings.Repeat("a", maxQueued+1)); err == nil {
+	if _, err := f.Queue(s.ID, strings.Repeat("a", maxQueued+1), nil); err == nil {
 		t.Error("a prompt over the limit was queued")
 	}
-	if _, err := f.Queue("gone", "a"); err == nil {
+	if _, err := f.Queue("gone", "a", nil); err == nil {
 		t.Error("queued to a session that is not there")
 	}
-	if _, err := f.Queue(s.ID, "after the restart"); err != nil {
+	if _, err := f.Queue(s.ID, "after the restart", nil); err != nil {
 		t.Fatal(err)
 	}
 	f.written()
@@ -124,12 +124,44 @@ func TestAQueuedPromptIsNotTypedIntoAnotherConversation(t *testing.T) {
 	launch := f.get(t, s.ID).LaunchID
 	f.Apply(s.ID, launch, Event{Name: "SessionStart"})
 	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "fix the build"})
-	if _, err := f.Queue(s.ID, "now run the tests"); err != nil {
+	if _, err := f.Queue(s.ID, "now run the tests", nil); err != nil {
 		t.Fatal(err)
 	}
 	f.Apply(s.ID, launch, Event{Name: "SessionStart", Source: "clear", SessionID: "6f1c2a4e-0b7d-4c3e-9a51-2d8e7f6a1b90"})
 	nothingTyped(t, term, 100*time.Millisecond)
 	if got := f.get(t, s.ID).Queued; got != "" {
 		t.Errorf("still queued %q in the new conversation", got)
+	}
+}
+
+// Two devices queue a prompt for one session from the same view of it: the
+// first is queued, and the second is refused and told why, not queued over
+// it. One that adds to a prompt sent meanwhile is refused too, so the prompt
+// is not sent twice.
+func TestASecondDevicesQueueDoesNotReplaceTheFirsts(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{Name: "lead"})
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	saw := ""
+	if _, err := f.Queue(s.ID, "from the desk", &saw); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.Queue(s.ID, "from the phone", &saw)
+	if err == nil || !strings.Contains(err.Error(), "changed on another device meanwhile") {
+		t.Fatalf("the second queue: %v", err)
+	}
+	if got := f.get(t, s.ID).Queued; got != "from the desk" {
+		t.Fatalf("queued %q", got)
+	}
+
+	saw = "from the desk"
+	if _, err := f.Queue(s.ID, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Queue(s.ID, "from the desk\r\ralso this", &saw); err == nil || !strings.Contains(err.Error(), "sent or taken away meanwhile") {
+		t.Fatalf("adding to a prompt gone meanwhile: %v", err)
+	}
+	if got := f.get(t, s.ID).Queued; got != "" {
+		t.Fatalf("queued %q", got)
 	}
 }

@@ -1561,6 +1561,10 @@ export class FakeHost {
         session().name = p.name;
         return session();
       case "sessions.queue":
+        // As the host does, a queued prompt changed since the client saw it is not replaced.
+        if (p.was !== undefined && p.was !== (session().queued ?? "")) {
+          throw new HostError("conflict", `the prompt queued for ${session().name} was changed on another device meanwhile, so yours was not queued: look at it, then queue again`);
+        }
         session().queued = p.text.trim() || undefined;
         return session();
       case "sessions.pin":

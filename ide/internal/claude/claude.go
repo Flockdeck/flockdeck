@@ -703,7 +703,7 @@ func Register(srv *api.Server, m *Manager) {
 		return m.Pin(p.ID, p.Pinned)
 	}))
 	srv.Handle("sessions.queue", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionQueueParams) (proto.Session, error) {
-		return m.Queue(p.ID, p.Text)
+		return m.Queue(p.ID, p.Text, p.Was)
 	}))
 	srv.Handle("sessions.end", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		return proto.Empty{}, m.End(p.ID)

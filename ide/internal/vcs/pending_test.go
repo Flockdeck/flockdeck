@@ -3,6 +3,9 @@ package vcs
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -192,5 +195,33 @@ func TestASecondWorktreeOfOneBranchLeavesTheFirstFlockdecks(t *testing.T) {
 	}
 	if listed, isMade := made(t, work, path); !listed || !isMade {
 		t.Fatalf("the first worktree is listed %v, Flockdeck's %v", listed, isMade)
+	}
+}
+
+// Two devices discard one worktree at once: one discards it, its work kept
+// first, and the other is told it is gone already.
+func TestAWorktreeDiscardedTwiceAtOnceIsDiscardedOnce(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "twice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "draft.txt", "not committed\n")
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i := range 2 {
+		wg.Go(func() { _, errs[i] = DiscardWorktree(ctx, work, path, nil) })
+	}
+	wg.Wait()
+	won := slices.IndexFunc(errs, func(err error) bool { return err == nil })
+	if won < 0 || errs[1-won] == nil || !strings.Contains(errs[1-won].Error(), "not there any more") {
+		t.Fatalf("errors %v", errs)
+	}
+	if listed, _ := made(t, work, path); listed {
+		t.Fatal("the worktree is still listed")
+	}
+	if branches := git(t, work, "branch", "--list", "twice"); branches != "" {
+		t.Fatalf("the branch is left: %q", branches)
 	}
 }

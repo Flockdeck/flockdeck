@@ -343,6 +343,8 @@ func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, heads [
 // the branch was: an error with a branch is a folder removed whose branch git
 // kept, so only no error means the branch went.
 func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBranch bool) (string, proto.BranchDeleted, error) {
+	making.Lock()
+	defer making.Unlock()
 	var gone proto.BranchDeleted
 	trees, err := Worktrees(ctx, root, used)
 	if err != nil {
@@ -374,8 +376,13 @@ func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBr
 		}
 		return branch, gone, nil
 	}
-	return "", gone, coded(proto.CodeNotFound, "that is not a working tree of the project")
+	return "", gone, coded(proto.CodeNotFound, worktreeGone)
 }
+
+// worktreeGone refuses a working tree that is not there: a client names one
+// it listed, so it went since, removed or discarded from another device or
+// in the terminal.
+const worktreeGone = "that working tree is not there any more: it was removed or discarded already"
 
 // protoMessage is err's message as a client is told it: a proto.Error's own,
 // without its code.
@@ -394,6 +401,8 @@ func protoMessage(err error) string {
 // one, and where it was, or for a tree on no branch its commit, which only
 // the audit log then remembers.
 func DiscardWorktree(ctx context.Context, root, path string, used InUse) (Discarded, error) {
+	making.Lock()
+	defer making.Unlock()
 	var gone Discarded
 	trees, err := Worktrees(ctx, root, used)
 	if err != nil {
@@ -401,7 +410,7 @@ func DiscardWorktree(ctx context.Context, root, path string, used InUse) (Discar
 	}
 	i := slices.IndexFunc(trees, func(t proto.Worktree) bool { return t.Path == filepath.Clean(path) })
 	if i < 0 {
-		return gone, coded(proto.CodeNotFound, "that is not a working tree of the project")
+		return gone, coded(proto.CodeNotFound, worktreeGone)
 	}
 	t := trees[i]
 	switch {

@@ -39,6 +39,11 @@ type RenameParams struct {
 type SessionQueueParams struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	// Was is the queued prompt the client saw, which Text replaces or adds
+	// to. Set, the host refuses with CodeConflict when the queued prompt is
+	// no longer that: another device changed it, or it was sent. A host
+	// before Minor 20 has no Was.
+	Was *string `json:"was,omitempty"`
 }
 
 // SessionPinParams pins a session to the top of the lists, or unpins it.
