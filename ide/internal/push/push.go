@@ -44,6 +44,10 @@ const (
 	// atDesk is how long a push waits while an Owner window has the focus:
 	// the person is likely to answer there, and the phone is then not told.
 	atDesk = 30 * time.Second
+	// helperSettle is how long a helper whose turn ended must stay done to be
+	// pushed: most of its turns end with its lead sending the next at once,
+	// which is the lead's to read, not the person's.
+	helperSettle = 20 * time.Second
 	// betweenTests bounds "Send test".
 	betweenTests = 5 * time.Second
 	// betweenWatchTests bounds the tests of all watching devices together. The
@@ -118,8 +122,10 @@ type Service struct {
 	states map[string]proto.SessionState // by session
 	// stuckLong is the sessions marked as maybe stuck for ten minutes.
 	stuckLong map[string]bool
-	sent      map[told]time.Time // when a push of a kind last went to a device
-	busy      map[told]bool      // a push of a kind is waiting its turn or being sent
+	// helpers is the sessions with a parent.
+	helpers map[string]bool
+	sent    map[told]time.Time // when a push of a kind last went to a device
+	busy    map[told]bool      // a push of a kind is waiting its turn or being sent
 	// showing is what each connection has on screen, by push.showing.
 	showing map[*api.Conn]viewer
 	tested  map[string]time.Time
@@ -135,7 +141,7 @@ func New(devices Devices, logger *log.Logger) *Service {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	return &Service{devices: devices, log: logger, now: time.Now, sleep: sleep, ctx: ctx, stop: stop,
-		states: map[string]proto.SessionState{}, stuckLong: map[string]bool{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn]viewer{}, tested: map[string]time.Time{}}
+		states: map[string]proto.SessionState{}, stuckLong: map[string]bool{}, helpers: map[string]bool{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn]viewer{}, tested: map[string]time.Time{}}
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -179,8 +185,12 @@ func (s *Service) Observe(event string, data any) {
 	if event == "session.exited" {
 		delete(s.states, id)
 		delete(s.stuckLong, id)
+		delete(s.helpers, id)
 	} else {
 		s.states[id] = state
+		if parent != "" {
+			s.helpers[id] = true
+		}
 		if stuck {
 			s.stuckLong[id] = true
 		} else {
@@ -247,6 +257,9 @@ func (s *Service) notify(what kind, session string) {
 		if session != "" && what != failed && s.atDeskLocked() {
 			delay = max(delay, atDesk)
 		}
+		if what == helperDone {
+			delay = max(delay, helperSettle)
+		}
 		go s.deliver(relay, k, delay)
 	}
 }
@@ -291,8 +304,11 @@ func (s *Service) stillDue(device string, what kind) bool {
 		due = func(id string, state proto.SessionState) bool { return state == proto.StateWaiting || s.stuckLong[id] }
 	case limited:
 		due = func(_ string, state proto.SessionState) bool { return state == proto.StateLimited }
-	case finished, helperDone:
+	case finished:
 		due = func(_ string, state proto.SessionState) bool { return state == proto.StateFinished }
+	case helperDone:
+		// A helper still done, not the lead or another session at rest.
+		due = func(id string, state proto.SessionState) bool { return state == proto.StateFinished && s.helpers[id] }
 	default:
 		return true
 	}
