@@ -158,7 +158,8 @@
   padding: var(--s-8) var(--s-10);
   border-bottom: 1px solid var(--ln);
 }
-.comments-send {
+.comments-send,
+.comments-steps {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

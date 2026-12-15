@@ -264,7 +264,12 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
       ),
     [diffs],
   );
-  const commenting = useCommenting(checkout, useMemo(() => Object.values(lines).flatMap((ls) => ls.flatMap((l) => (l.at ? [l.at] : []))), [lines]));
+  // Next comment opens the file it is in, as the phone shows one file's lines at a time.
+  const commenting = useCommenting(
+    checkout,
+    useMemo(() => Object.values(lines).flatMap((ls) => ls.flatMap((l) => (l.at ? [l.at] : []))), [lines]),
+    { reveal: setShown },
+  );
 
   if (!s) return null;
   const checked = s.changes.filter((c) => !unchecked.has(c.path));

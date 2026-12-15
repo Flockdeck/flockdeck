@@ -14,7 +14,8 @@ import { opener } from "../controls/opener.ts";
 import { refocus, refocusWhenGone } from "../controls/opener.ts";
 import { plural, visible } from "../app/text.ts";
 import { queueAfter } from "../sessions/actions.ts";
-import { commentPlace, isDraft, lineKey, placeComments, rangeOf, reviewPrompt, sentText, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
+import { commentOrder, commentPlace, isDraft, lineKey, placeComments, placedAt, rangeOf, reviewPrompt, sentText, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
+import { announce } from "../app/announce.tsx";
 import { sameCheckout } from "../repos/repos.ts";
 import "./review.css";
 
@@ -40,6 +41,12 @@ export interface Commenting {
   outdated: ReviewComment[];
   /** Comments whose lines a commit since moved, unchanged: where they start now. */
   moved: Map<string, number>;
+  /** The comments in the order the review lists them, those outdated last, for Next and Previous comment. */
+  order: ReviewComment[];
+  /** Draws the lines of a file a long review has not drawn yet. */
+  reveal(path: string): void;
+  /** The comment last moved to, by Next or Previous comment. */
+  stepped: Store<{ at?: string | undefined }>;
   /** Why no comment can be written here, or nothing. */
   why?: string;
   /**
@@ -67,15 +74,20 @@ export const CommentsProvider = Context.Provider;
 
 /**
  * whole: the lines are the whole review's, so a comment on a file not among
- * them is outdated, not another view's.
+ * them is outdated, not another view's. reveal draws a file's lines where a
+ * long review has not.
  */
-export function useCommenting(checkout: string, lines: DiffLineAt[], o: { whole?: boolean } = {}): Commenting {
+export function useCommenting(checkout: string, lines: DiffLineAt[], o: { whole?: boolean; reveal?: (path: string) => void } = {}): Commenting {
   const app = useApp();
+  const revealing = useRef(o.reveal);
+  revealing.current = o.reveal;
+  const [stepped] = useState(() => createStore<{ at?: string | undefined }>({}));
   const { comments, error } = useDrafts(checkout);
   const [drafting] = useState(() => createStore<{ draft?: Draft | undefined }>({}));
   const [editing, edit] = useState<string>();
   const shown = useMemo(() => shownText(lines), [lines]);
   const { after, outdated, moved } = useMemo(() => placeComments(comments, lines, { whole: o.whole }), [comments, lines, o.whole]);
+  const order = useMemo(() => commentOrder(after, outdated, lines), [after, outdated, lines]);
   const why = app.whyReadOnly;
   // The same object while nothing in it changes: every line of the diff reads it.
   return useMemo(
@@ -85,6 +97,9 @@ export function useCommenting(checkout: string, lines: DiffLineAt[], o: { whole?
       after,
       outdated,
       moved,
+      order,
+      reveal: (path: string) => revealing.current?.(path),
+      stepped,
       why,
       drafting,
       point: (at: DiffLineAt, extend: boolean) => {
@@ -96,7 +111,7 @@ export function useCommenting(checkout: string, lines: DiffLineAt[], o: { whole?
       edit,
       error,
     }),
-    [checkout, comments, after, outdated, moved, why, drafting, shown, editing, error],
+    [checkout, comments, after, outdated, moved, order, stepped, why, drafting, shown, editing, error],
   );
 }
 
@@ -236,7 +251,7 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
     }
   };
   return (
-    <div class={"diff-comment" + (outdated ? " is-outdated" : "") + (sent ? " is-sent" : "") + (x.resolved ? " is-resolved" : "")} data-comment={x.id} ref={box}>
+    <div class={"diff-comment" + (outdated ? " is-outdated" : "") + (sent ? " is-sent" : "") + (x.resolved ? " is-resolved" : "")} data-comment={x.id} tabIndex={-1} ref={box}>
       {outdated && (
         <span class="muted">
           {visible(commentPlace(x))}, outdated: these lines have changed since
@@ -297,6 +312,62 @@ function LineThread({ c, here, writing }: { c: Commenting; here: ReviewComment[]
   );
 }
 
+/** "Comment 2 of 5, on src/a.ts:12", or that there is no more that way. */
+export function commentStepText(index: number, of: number, place: string, step: 1 | -1): string {
+  if (index < 0) return `This is the ${step === 1 ? "last" : "first"} comment.`;
+  return `Comment ${index + 1} of ${of}, on ${place}.`;
+}
+
+/**
+ * Moves the focus to the next or previous comment from the one in hand: the
+ * one focused, or else the one last moved to. A comment in a file a long
+ * review has not drawn yet has it drawn first.
+ */
+export function stepComment(c: Commenting, root: ParentNode, step: 1 | -1): void {
+  const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-comment]")?.dataset.comment;
+  const from = c.order.findIndex((x) => x.id === (focused ?? c.stepped.get().at));
+  const index = from < 0 ? (step === 1 ? 0 : c.order.length - 1) : from + step;
+  const to = c.order[index];
+  announce(commentStepText(to ? index : -1, c.order.length, to ? visible(commentPlace(placedAt(to, c.moved))) : "", step));
+  if (!to) return;
+  c.stepped.set({ at: to.id });
+  const find = () => [...root.querySelectorAll<HTMLElement>("[data-comment]")].find((el) => el.dataset.comment === to.id);
+  const land = (el: HTMLElement) => {
+    el.focus();
+    el.scrollIntoView?.({ block: "center" });
+  };
+  const there = find();
+  if (there) return land(there);
+  c.reveal(to.path);
+  // Drawn on one of the review's next renders.
+  const stop = performance.now() + 2000;
+  const look = () => {
+    const el = find();
+    if (el) land(el);
+    else if (performance.now() < stop) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
+
+/** Next and Previous comment, with the count, for a review with comments. */
+function CommentSteps({ c }: { c: Commenting }) {
+  const at = useSelect(c.stepped, (s) => s.at);
+  const index = c.order.findIndex((x) => x.id === at);
+  if (c.order.length === 0) return null;
+  const root = () => document.querySelector(".comments-bar")?.closest(".diff, .phone-review") ?? document;
+  return (
+    <div class="comments-steps">
+      <span class="muted grow">{index < 0 ? plural(c.order.length, "comment") : `Comment ${index + 1} of ${c.order.length}`}</span>
+      <Button small variant="link" hint="Alt+Shift+Up" onClick={() => stepComment(c, root(), -1)}>
+        Previous comment
+      </Button>
+      <Button small variant="link" hint="Alt+Shift+Down" onClick={() => stepComment(c, root(), 1)}>
+        Next comment
+      </Button>
+    </div>
+  );
+}
+
 /**
  * How many drafts the checkout has, and how many sent comments are still
  * open, those whose lines have changed, and "Send to session", which types
@@ -337,6 +408,7 @@ export function CommentsBar() {
   return (
     <div class="comments-bar" role="region" aria-label="Review comments" tabIndex={-1} ref={bar}>
       {c.error && <ErrorText>{c.error}</ErrorText>}
+      <CommentSteps c={c} />
       {sent.length > 0 && (
         <span class="muted">
           {plural(sent.length, "sent comment")}, {open} open

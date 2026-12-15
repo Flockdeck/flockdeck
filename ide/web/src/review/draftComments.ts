@@ -104,6 +104,13 @@ export function placeComments(
   return { after, outdated, moved };
 }
 
+/** The comments in the order the review lists their lines, those outdated after them. */
+export function commentOrder(after: ReadonlyMap<string, ReviewComment[]>, outdated: readonly ReviewComment[], lines: readonly DiffLineAt[]): ReviewComment[] {
+  const out: ReviewComment[] = [];
+  for (const l of lines) out.push(...(after.get(lineKey(l)) ?? []));
+  return [...out, ...outdated];
+}
+
 /** "src/a.ts:12" or "src/a.ts:3-5", and what kind of lines they are. */
 export function commentPlace(c: LineRange): string {
   // not shown: the session is sent the path as it is; the page shows it through visible()

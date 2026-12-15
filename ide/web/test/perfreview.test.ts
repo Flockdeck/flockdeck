@@ -11,6 +11,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { BranchDiff } from "../src/review/Review.tsx";
 import { isMac } from "../src/app/ctx.ts";
+import { Announcer } from "../src/app/announce.tsx";
 import { drawnFirst, drawsLater, laterFrom, stepChange } from "../src/review/later.ts";
 import { mount, settled, until } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
@@ -139,4 +140,47 @@ test("a long review's changes are stepped through as the drawn ones were, and it
   assert.equal(drawnFirst([100, 100, 100, 100]), 3);
   assert.equal(drawnFirst([5000]), 1);
   assert.ok(!drawsLater([laterFrom]) && drawsLater([laterFrom, 1]));
+});
+
+test("Alt+Shift+Down steps through a long review's comments, drawing a file not drawn yet, and says which of how many", { timeout: 120000 }, async (t) => {
+  const real = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  } as unknown as typeof IntersectionObserver;
+  t.after(() => void (globalThis.IntersectionObserver = real));
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  let diff = "";
+  for (let i = 0; i < 200; i++) {
+    diff += `diff --git a/f${i}.ts b/f${i}.ts\nindex aaa${i}..bbb${i} 100644\n@@ -1,5 +1,5 @@\n`;
+    for (let j = 0; j < 5; j++) diff += `-old ${i} ${j}\n+new ${i} ${j}\n`;
+  }
+  host.merge = { ...host.merge, diff };
+  const checkout = "/work/orchard-wt/side";
+  host.comments.push(
+    { id: "near", path: "f0.ts", side: "new", line: 1, endLine: 1, lines: ["new 0 0"], body: "First.", checkout },
+    { id: "far", path: "f150.ts", side: "new", line: 2, endLine: 2, lines: ["new 150 1"], body: "Far down.", checkout },
+  );
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, [h(BranchDiff, { checkout }), h(Announcer, {})]));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('[data-comment="near"]'), 60000);
+  assert.equal(view.root.querySelector('[data-comment="far"]'), null, "its file is not drawn yet");
+  assert.match(view.root.querySelector(".comments-bar")!.textContent!, /2 comments/);
+  const rows = view.root.querySelector<HTMLElement>(".diff-rows")!;
+  const press = () => rows.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, shiftKey: true, bubbles: true }));
+  rows.focus();
+  await settled(press);
+  assert.equal((document.activeElement as HTMLElement).dataset.comment, "near");
+  await settled(press);
+  await until(() => (document.activeElement as HTMLElement | null)?.dataset.comment === "far");
+  assert.match(view.root.querySelector(".comments-bar")!.textContent!, /Comment 2 of 2/);
+  await until(() => /Comment 2 of 2, on f150\.ts:2\./.test(view.root.textContent!));
+  await settled(press);
+  await until(() => /This is the last comment\./.test(view.root.textContent!));
 });

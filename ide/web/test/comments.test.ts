@@ -10,7 +10,9 @@ import { App } from "../src/app/ctx.ts";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "../src/review/draftComments.ts";
+import { commentOrder, placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "../src/review/draftComments.ts";
+import { commentStepText } from "../src/review/Comments.tsx";
+import { Announcer } from "../src/app/announce.tsx";
 import { whyNotSay } from "../src/sessions/say.ts";
 import { button, mount, settled, until, window, isOff } from "./dom.ts";
 
@@ -58,6 +60,18 @@ test("in a whole review, a draft on a file no longer changed is outdated, not lo
   const gone = comment("1", 3, ["x"], "Still needed?", { path: "gone.ts" });
   assert.deepEqual(placeComments([gone], lines, { whole: true }).outdated.map((c) => c.id), ["1"]);
   assert.deepEqual(placeComments([gone], lines).outdated, []);
+});
+
+test("Next and Previous comment go in the order the review lists the lines, those outdated last, and say where they are", () => {
+  const lines = [at(1, "a"), at(2, "b"), at(1, "z", "new", "b.ts")];
+  const first = comment("1", 2, ["b"], "x");
+  const second = comment("2", 1, ["z"], "y", { path: "b.ts" });
+  const old = comment("3", 9, ["q"], "w");
+  const { after, outdated } = placeComments([second, old, first], lines);
+  assert.deepEqual(commentOrder(after, outdated, lines).map((c) => c.id), ["1", "2", "3"]);
+  assert.equal(commentStepText(1, 3, "b.ts:1", 1), "Comment 2 of 3, on b.ts:1.");
+  assert.equal(commentStepText(-1, 3, "", 1), "This is the last comment.");
+  assert.equal(commentStepText(-1, 3, "", -1), "This is the first comment.");
 });
 
 test("a sent comment says to whom it went and when, with the day when not today", async () => {
@@ -224,6 +238,35 @@ test("the phone's diff numbers its lines, and a tap on one writes a comment the 
   await settled(() => button(view.root, "Comment").click());
   await until(() => host.comments.length === 1);
   assert.deepEqual({ ...host.comments[0], id: "" }, { id: "", path: "a.ts", side: "old", line: 1, endLine: 1, lines: ["old"], body: "Keep it.", checkout: "" });
+});
+
+test("on the phone, Next comment opens the file the next comment is in and says which of how many", { timeout: 20000 }, async (t) => {
+  const { Review } = await import("../src/phone/review/Review.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "new\n", "b.ts": "bee\n" });
+  host.changes.set(p.id, [
+    { path: "a.ts", index: " ", worktree: "M", conflict: false },
+    { path: "b.ts", index: " ", worktree: "M", conflict: false },
+  ]);
+  host.diffs.set("a.ts", "@@ -1 +1 @@\n-old\n+new\n");
+  host.diffs.set("b.ts", "@@ -1 +1 @@\n-bea\n+bee\n");
+  host.comments.push(
+    { id: "c1", path: "a.ts", side: "new", line: 1, endLine: 1, lines: ["new"], body: "One.", checkout: "" },
+    { id: "c2", path: "b.ts", side: "new", line: 1, endLine: 1, lines: ["bee"], body: "Two.", checkout: "" },
+  );
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => {} }), h(Announcer, {})]));
+  t.after(() => view.unmount());
+  await until(() => /2 comments/.test(view.root.querySelector(".comments-bar")?.textContent ?? ""));
+  assert.equal(view.root.querySelector("[data-comment]"), null, "no file is open");
+  await settled(() => button(view.root, "Next comment").click());
+  await until(() => (document.activeElement as HTMLElement | null)?.dataset.comment === "c1");
+  await settled(() => button(view.root, "Next comment").click());
+  await until(() => (document.activeElement as HTMLElement | null)?.dataset.comment === "c2");
+  assert.match(view.root.querySelector(".comments-bar")!.textContent!, /Comment 2 of 2/);
+  await until(() => /Comment 2 of 2, on b\.ts:1\./.test(view.root.textContent!));
 });
 
 test("a comment's buttons say which comment, and the focus stays in the diff when its editor closes or it is deleted", { timeout: 20000 }, async (t) => {

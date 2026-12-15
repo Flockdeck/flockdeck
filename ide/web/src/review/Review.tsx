@@ -16,7 +16,7 @@ import { MaxReviewFiles, type ReviewFile } from "../../../proto/ts/proto.ts";
 import type { Hunk } from "./undo.ts";
 import { useBranchSummary, useChecks, useMerge } from "./use.ts";
 import { CommitList } from "./BranchSummary.tsx";
-import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
+import { CommentsBar, CommentsProvider, LineComments, LineNumber, stepComment, useCommenting, type Commenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
 import { changedSinceViewed, isViewed, readViewed, setViewed, viewedKey, viewedText } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
@@ -264,6 +264,7 @@ const focusLine = (line: Element | undefined) => {
 /** What the keys need of a long review, whose files' lines are not all drawn. */
 interface Moves {
   changes: readonly ChangeAt[];
+  comments: Commenting;
   /** Draws a file's lines, then focuses the line once they are there. */
   reach(at: ChangeAt): void;
 }
@@ -283,6 +284,11 @@ function moveInDiff(e: KeyboardEvent, moves: Moves) {
   const target = e.target as HTMLElement;
   if (target.closest("textarea, input, select")) return;
   const rows = e.currentTarget as HTMLElement;
+  // Alt+Shift with Up or Down: the previous or next comment.
+  if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    e.preventDefault();
+    return stepComment(moves.comments, rows.closest(".diff") ?? rows, e.key === "ArrowDown" ? 1 : -1);
+  }
   const line = target.closest(".branch-line");
   const move = diffMove(e, isMac(), !!line);
   if (!move) return;
@@ -351,7 +357,8 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     [files],
   );
   // Comments on files gone from a full list of the branch's changes are outdated; one cut short shows only some.
-  const commenting = useCommenting(checkout, lines, { whole: !merge?.diffCut });
+  const revealFile = useRef<(path: string) => void>(undefined);
+  const commenting = useCommenting(checkout, lines, { whole: !merge?.diffCut, reveal: (path) => revealFile.current?.(path) });
   const rows = useRef<HTMLDivElement>(null);
   // A long review draws the files' lines as they come near, from the top.
   const sizes = useMemo(() => linesOf(paired, (f) => isViewed(viewed, f)), [paired, viewed]);
@@ -365,12 +372,17 @@ export function BranchDiff({ checkout }: { checkout: string }) {
       if (i === "all") return now.all ? now : { ...now, all: true };
       return i < now.upTo || now.also.has(i) ? now : { ...now, also: new Set(now.also).add(i) };
     });
+  revealFile.current = (path) => {
+    const i = paired.findIndex((f) => f?.path === path);
+    if (i >= 0) draw(i);
+  };
   // In both lists: the branch's files, then those not committed yet, which are all drawn.
   const changes = useMemo(() => changesOf([...paired, ...uncommitted]), [paired, uncommitted]);
   const reaching = useRef<ChangeAt>(undefined);
   const [moves] = useState<{ current: Moves }>(() => ({ current: undefined as never }));
   moves.current = {
     changes,
+    comments: commenting,
     reach: (at) => {
       const line = rows.current && drawnLine(rows.current, at);
       if (line) return focusLine(line);
