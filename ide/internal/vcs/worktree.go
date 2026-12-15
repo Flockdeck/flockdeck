@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -17,6 +18,8 @@ import (
 // NewWorktree makes a worktree beside the repository at dir on a new branch
 // from its HEAD, and returns the worktree's folder.
 func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
+	making.Lock()
+	defer making.Unlock()
 	// Refuses a folder that is not in a working tree.
 	if _, err := repo(ctx, dir); err != nil {
 		return "", err
@@ -43,6 +46,13 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 	dropPending(root, path)
 	return path, nil
 }
+
+// making is held while a worktree or a set is made. Two sessions that ask
+// for the same new branch at once, two managers starting helpers say, would
+// both find the name free and both write its pending record; the one git
+// then refused would take the other's record away while it was still being
+// made. One at a time, the second is told the branch exists.
+var making sync.Mutex
 
 // madeMark is the file Flockdeck leaves in the folder git keeps for a
 // worktree Flockdeck made, inside the repository's .git/worktrees: outside
@@ -88,6 +98,8 @@ const MaxSetRepos = proto.MaxSetRepos
 // repository first, and a worktree that fails takes those made before it
 // away, so a failure leaves nothing behind.
 func NewWorktreeSet(ctx context.Context, root string, repos []string, branch string) (string, error) {
+	making.Lock()
+	defer making.Unlock()
 	if len(repos) < 2 || len(repos) > MaxSetRepos {
 		return "", coded(proto.CodeInvalid, fmt.Sprintf("a worktree set is made in 2 to %d repositories", MaxSetRepos))
 	}

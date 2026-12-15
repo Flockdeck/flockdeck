@@ -3,7 +3,9 @@ package vcs
 import (
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
@@ -133,5 +135,62 @@ func TestAWorktreeSetStoppedPartwayLeavesItsMadeMembersFlockdecks(t *testing.T) 
 	}
 	if _, err := DiscardWorktree(ctx, api, first, nil); err != nil {
 		t.Fatalf("discarding the member made: %v", err)
+	}
+}
+
+// Two managers asking for helpers on the same new branch at once: the second
+// waits for the first, and is told the branch exists. Run alongside, both
+// would find the name free and write the one pending record; git refusing
+// the second would take that record away, and a host stopped before the
+// first was marked would leave a worktree that is not Flockdeck's. The steps
+// are driven into that order here, and the first stops once git made it.
+func TestASecondWorktreeOfOneBranchLeavesTheFirstFlockdecks(t *testing.T) {
+	work, _ := repos(t)
+	path := gitx.DefaultWorktreePath(work, "shared") // before it is taken
+	var pendings atomic.Int32
+	secondPending, releaseSecond := make(chan struct{}), make(chan struct{})
+	second := make(chan error, 1)
+	var lost error
+	type stop struct{}
+	stopAt = func(at string) {
+		switch {
+		case at == "pending" && pendings.Add(1) == 1:
+			go func() {
+				_, err := NewWorktree(ctx, work, "shared")
+				second <- err
+			}()
+			select {
+			case <-secondPending:
+			case <-time.After(2 * time.Second):
+			}
+		case at == "pending":
+			close(secondPending)
+			<-releaseSecond
+		case at == "added":
+			close(releaseSecond)
+			select {
+			case lost = <-second:
+			case <-time.After(2 * time.Second):
+			}
+			panic(stop{})
+		}
+	}
+	defer func() { stopAt = func(string) {} }()
+	func() {
+		defer func() {
+			if _, ok := recover().(stop); !ok {
+				t.Fatal("the first did not reach added")
+			}
+		}()
+		_, _ = NewWorktree(ctx, work, "shared")
+	}()
+	if lost == nil {
+		lost = <-second
+	}
+	if lost == nil {
+		t.Fatal("both were made")
+	}
+	if listed, isMade := made(t, work, path); !listed || !isMade {
+		t.Fatalf("the first worktree is listed %v, Flockdeck's %v", listed, isMade)
 	}
 }

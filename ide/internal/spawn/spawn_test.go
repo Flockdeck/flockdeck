@@ -40,12 +40,33 @@ type fakeSessions struct {
 	list    []proto.Session
 	started []proto.SessionStartParams
 	asking  []string
+	// endOnAnswer ends the asking session as its question is answered,
+	// before the helper is started.
+	endOnAnswer bool
 }
 
 func (f *fakeSessions) Asking(id string, asking bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asking = append(f.asking, fmt.Sprint(id, " ", asking))
+	if !asking && f.endOnAnswer {
+		f.endLocked(id)
+	}
+}
+
+// end ends a session: its process is gone.
+func (f *fakeSessions) end(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.endLocked(id)
+}
+
+func (f *fakeSessions) endLocked(id string) {
+	for i := range f.list {
+		if f.list[i].ID == id {
+			f.list[i].State, f.list[i].PID = proto.StateExited, 0
+		}
+	}
 }
 
 func (f *fakeSessions) askedOf() []string {
@@ -105,6 +126,8 @@ type fakeCheckout struct {
 	changed map[string]string
 	made    []string // commit ids since the base
 	head    string
+	err     error         // what Changes fails with, if set
+	hold    chan struct{} // Changes waits for it to close, if set
 }
 
 func (c *fakeCheckout) set(changed map[string]string) {
@@ -121,8 +144,14 @@ func (c *fakeCheckout) Head(context.Context, string) (string, error) {
 
 func (c *fakeCheckout) Changes(context.Context, string, string) (string, []string, []string, error) {
 	c.mu.Lock()
+	hold := c.hold
+	c.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	c.mu.Lock()
 	defer c.mu.Unlock()
-	return "", []string{}, slices.Sorted(maps.Keys(c.changed)), nil
+	return "", []string{}, slices.Sorted(maps.Keys(c.changed)), c.err
 }
 
 func (c *fakeCheckout) Made(context.Context, string, string) ([]string, error) {
