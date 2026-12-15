@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -188,15 +187,11 @@ func (b *Book) load() error {
 	}
 	b.entries = all
 	if b.o.Commits != nil {
-		// Only which session made a commit is lost with a damaged file, so
-		// the history goes on without it.
 		made, err := b.o.Commits.Load()
-		if err != nil && !errors.Is(err, statefile.ErrDamaged) {
+		if err != nil {
 			return err
 		}
-		if err == nil {
-			b.made = made
-		}
+		b.made = made
 	}
 	for _, e := range all {
 		if n, err := strconv.Atoi(e.ID); err == nil && n >= b.next {

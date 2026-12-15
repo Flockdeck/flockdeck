@@ -30,12 +30,14 @@ type fakeFolder struct {
 	private               bool
 	free                  uint64
 	freeErr               error
+	aside                 []string
 }
 
-func (f fakeFolder) Path() string           { return f.path }
-func (f fakeFolder) Writable() error        { return f.writable }
-func (f fakeFolder) Private() (bool, error) { return f.private, f.permissions }
-func (f fakeFolder) Free() (uint64, error)  { return f.free, f.freeErr }
+func (f fakeFolder) Path() string                { return f.path }
+func (f fakeFolder) Writable() error             { return f.writable }
+func (f fakeFolder) Private() (bool, error)      { return f.private, f.permissions }
+func (f fakeFolder) Free() (uint64, error)       { return f.free, f.freeErr }
+func (f fakeFolder) SetAside() ([]string, error) { return f.aside, nil }
 
 type fakeLoginItem struct {
 	on  bool

@@ -137,3 +137,29 @@ func TestWriteAtomicReplacesRatherThanOverwrites(t *testing.T) {
 		t.Errorf("directory holds %v, want only the state file", entries)
 	}
 }
+
+// A disk that fills part way through a save leaves the file as it was, and no
+// part of the new one beside it.
+func TestAFullDiskLeavesTheFileAsItWas(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "sessions.json")
+	old := []byte(`{"sessions":["a"]}`)
+	if err := writeAtomic(p, old); err != nil {
+		t.Fatal(err)
+	}
+	full := errors.New("no space left on device")
+	writeFile = func(f *os.File, b []byte) (int, error) {
+		n, _ := f.Write(b[:len(b)/2])
+		return n, full
+	}
+	t.Cleanup(func() { writeFile = (*os.File).Write })
+	if err := writeAtomic(p, []byte(`{"sessions":["a","b","c"]}`)); !errors.Is(err, full) {
+		t.Fatalf("got %v, want the disk's error", err)
+	}
+	if got, _ := os.ReadFile(p); string(got) != string(old) {
+		t.Errorf("the file holds %q, want %q", got, old)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("the directory holds %v, want only the file", entries)
+	}
+}

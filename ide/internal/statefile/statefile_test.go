@@ -76,3 +76,57 @@ func TestRecoverMovesADamagedFileAside(t *testing.T) {
 		t.Errorf("a missing file: %v %q %v", found, aside, err)
 	}
 }
+
+// Every way a crash or a full disk leaves a file is damage, not a file to
+// start from: empty, cut short, zeros where the contents were, or another
+// shape of JSON.
+func TestEveryKindOfDamageIsMovedAside(t *testing.T) {
+	for name, data := range map[string]string{
+		"empty":      "",
+		"cut short":  `{"a":[1,2`,
+		"zeros":      "\x00\x00\x00\x00",
+		"other JSON": `[1,2]`,
+		"two values": `{} {}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "state.json")
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			v := map[string]any{}
+			found, aside, err := statefile.Recover(path, &v)
+			if err != nil || found || aside == "" {
+				t.Fatalf("found %v, aside %q, err %v", found, aside, err)
+			}
+		})
+	}
+}
+
+func TestDamagedListsWhatWasMovedAside(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"sessions.json", filepath.Join("history", "commits.json"), "fine.json"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		data := "{"
+		if p == "fine.json" {
+			data = "{}"
+		}
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var v map[string]any
+		if _, _, err := statefile.Recover(filepath.Join(dir, p), &v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := statefile.Damaged(dir)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%v %v", got, err)
+	}
+	for _, p := range got {
+		if !strings.Contains(p, "sessions.json.damaged-") && !strings.Contains(p, "commits.json.damaged-") {
+			t.Errorf("listed %s", p)
+		}
+	}
+}
