@@ -35,7 +35,12 @@ export interface Buffer {
   saveError?: string;
   /** Counts replacements of text from outside the editor. */
   revision: number;
+  /** Set while a merge with the disk version has conflicts to resolve: the text before it. */
+  merging?: { mine: string };
 }
+
+/** What a merge with the disk version calls each side in its conflict markers. */
+export const diskMergeNames = { ours: "Your unsaved text", base: "As you opened it", theirs: "On disk" };
 
 // not shown: an id
 export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
@@ -175,6 +180,8 @@ export class Buffers {
   async save(key: string): Promise<boolean> {
     const b = this.get(key);
     if (!b || b.status !== "ready" || b.saving || b.disk) return false;
+    // The text has conflict markers in it until the merge is done.
+    if (b.merging) return this.#patch(key, { saveError: "Finish the merge first: Done takes you back to the file." }), false;
     if (!isDirty(b)) return true;
     return this.#write(key, b.text, b.version);
   }
@@ -260,6 +267,35 @@ export class Buffers {
       if (r?.kind === "text" && r.text === b.saved) return path;
     }
     return undefined;
+  }
+
+  /**
+   * Merges the unsaved text with what is on disk, from the text as it was
+   * read as the base. The disk version becomes the one a save goes over, and
+   * the result stays unsaved, to be checked. Conflicts are marked as git
+   * marks them, and merging is set until they are done. Returns how many
+   * there are, or undefined when the texts cannot be merged.
+   */
+  async merge(key: string): Promise<number | undefined> {
+    // Loaded once asked for: most windows never merge.
+    const { merge3 } = await import("./merge3.ts");
+    const b = this.get(key);
+    if (!b?.disk || b.disk.text === undefined || b.disk.why) return undefined;
+    const r = merge3(b.saved, b.text, b.disk.text, diskMergeNames);
+    if (!r) return undefined;
+    this.#patch(key, { text: r.text, saved: b.disk.text, version: b.disk.version, disk: undefined, revision: b.revision + 1, merging: r.conflicts ? { mine: b.text } : undefined });
+    return r.conflicts;
+  }
+
+  /** Ends a merge: the text, with no markers left, goes back to the editor as it is. */
+  doneMerging(key: string): void {
+    if (this.get(key)?.merging) this.#patch(key, { merging: undefined, saveError: undefined });
+  }
+
+  /** Gives up a merge: the unsaved text is as it was, over the disk version. */
+  cancelMerge(key: string): void {
+    const b = this.get(key);
+    if (b?.merging) this.#patch(key, { text: b.merging.mine, merging: undefined, revision: b.revision + 1, saveError: undefined });
   }
 
   /** Saves over exactly the disk version the user was shown. */

@@ -267,3 +267,45 @@ test("a deleted file is taken as renamed only to a path with exactly its text, a
   assert.equal(await x.buffers.renamedTo(x.key, ["b.txt"]), undefined, "unsaved edits stay with the Deleted on disk notice");
   x.t.close();
 });
+
+test("Merge keeps the unsaved edits and the disk's changes to other lines, unsaved, over the disk version, with Undo", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "a\nb\nc\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const ref = { projectId: p.id, checkout: "", path: "a.txt" };
+  const key = fileKey(ref);
+  await app.buffers.open(ref);
+  app.buffers.edit(key, "A\nb\nc\n");
+  host.touch(p.id, "a.txt", "a\nb\nC\n");
+  await app.buffers.changedOnDisk(key);
+  const view = await mount(h(App.Provider, { value: app }, h(Changed, { tabKey: key, buffer: app.buffers.get(key)!, tab: { path: "a.txt", checkout: "" } })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Merge").click());
+  await until(() => !app.buffers.get(key)!.disk);
+  const b = app.buffers.get(key)!;
+  assert.equal(b.text, "A\nb\nC\n");
+  assert.equal(b.saved, "a\nb\nC\n", "a save goes over the disk version");
+  assert.ok(isDirty(b) && !b.merging);
+  assert.equal(app.state.toast?.text, "Merged your unsaved text with the disk version. Check it, then save");
+  assert.ok(await app.buffers.save(key));
+  assert.equal(host.files.get(p.id)!.get("a.txt")!.text, "A\nb\nC\n");
+});
+
+test("a merge with conflicts holds the save until Done, and Cancel puts the unsaved text back", async () => {
+  const x = await setup();
+  x.buffers.edit(x.key, "mine\n");
+  x.host.touch(x.p.id, "a.txt", "theirs\n");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(await x.buffers.merge(x.key), 1);
+  assert.match(x.get().text, /^<<<<<<< Your unsaved text\nmine\n\|\|\|\|\|\|\| As you opened it\none\n=======\ntheirs\n>>>>>>> On disk\n$/);
+  assert.equal(await x.buffers.save(x.key), false);
+  assert.equal(x.disk(), "theirs\n", "no markers reach the disk");
+  x.buffers.cancelMerge(x.key);
+  assert.equal(x.get().text, "mine\n");
+  assert.equal(x.get().saved, "theirs\n");
+  assert.ok(await x.buffers.save(x.key), "saved over the disk version it was merged with");
+  assert.equal(x.disk(), "mine\n");
+  x.t.close();
+});

@@ -16,6 +16,14 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   const disabledReason = app.whyReadOnly;
   // The unsaved text was never on disk, so local history does not have it,
   // and an editor's undo is not there on the phone or once the tab closes.
+  // Yours and the disk's changes since it was opened, both kept; where they
+  // touch the same lines, resolved as a git merge's conflicts are.
+  const merge = async () => {
+    const mine = p.buffer.text;
+    const conflicts = await app.buffers.merge(p.tabKey);
+    if (conflicts === undefined) return app.say("The two versions are too different to merge here. Compare them instead");
+    if (conflicts === 0) app.say("Merged your unsaved text with the disk version. Check it, then save", { label: "Undo", run: () => app.buffers.replace(p.tabKey, mine) });
+  };
   const useDisk = () => {
     const mine = p.buffer.text;
     app.buffers.takeTheirs(p.tabKey);
@@ -44,6 +52,11 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
       {!gone && !why && !p.comparing && (
         <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
           Compare
+        </Button>
+      )}
+      {!gone && !why && (
+        <Button small disabledReason={disabledReason} onClick={() => void merge()}>
+          Merge
         </Button>
       )}
       {why && (

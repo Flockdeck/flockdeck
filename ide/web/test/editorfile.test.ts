@@ -277,3 +277,30 @@ test("a file an agent renames on disk while it is open, with nothing unsaved, go
   await settled(() => undo(moved));
   assert.equal(app.buffers.get(fileKey(app.fileRef({ path: "lib/b.txt", checkout: "" })))!.text, "one\ntwo\n");
 });
+
+test("Merge with conflicts opens the merge view in the file's tab, and Done gives the file back unsaved", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\ntwo\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const tab = { kind: "file" as const, path: "a.txt", checkout: "" };
+  app.open(tab);
+  const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab })));
+  t.after(() => view.unmount());
+  const k = fileKey(app.fileRef(tab));
+  await until(() => app.buffers.get(k)?.status === "ready");
+  app.buffers.edit(k, "mine\ntwo\n");
+  host.touch(p.id, "a.txt", "theirs\ntwo\n");
+  await until(() => button(view.root, "Merge") !== undefined);
+  await settled(() => button(view.root, "Merge").click());
+  await until(() => view.root.querySelector(".merge-editor") !== null);
+  assert.match(view.root.textContent!, /a\.txt changed on disk and in your unsaved text\. Conflict 1 of 1\./);
+  assert.ok(button(view.root, "Done").getAttribute("aria-disabled") === "true" || button(view.root, "Done").disabled, "markers remain");
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep theirs for conflict 1"]')!.click());
+  await until(() => !/<<<<<<</.test(app.buffers.get(k)!.text));
+  await settled(() => button(view.root, "Done").click());
+  await until(() => view.root.querySelector(".merge-editor") === null && view.root.querySelector(".cm-editor") !== null);
+  assert.equal(app.buffers.get(k)!.text, "theirs\ntwo\n");
+  assert.equal(app.buffers.get(k)!.merging, undefined);
+});
