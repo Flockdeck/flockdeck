@@ -36,8 +36,12 @@ test("the entry carries neither the controls as a whole, the views' small pieces
 
 // PhoneShell is loaded with import() once the page is a phone's: what it
 // reaches statically is the phone's first load.
-test("the phone's first load carries neither the views' small pieces, the device texts beyond its connection's, nor the session texts beyond its list's", () => {
+test("the phone's first load carries neither the views' small pieces, the device texts beyond its connection's, the session texts beyond its list's, nor the controls it does not show", () => {
   const phone = reached("phone/app/PhoneShell.tsx");
   assert.ok(phone.has("phone/app/Offline.tsx") && phone.has("devices/trouble.ts") && phone.has("sessions/row.ts"), "the walk reaches the phone's own modules");
-  for (const kept of ["app/bits.tsx", "devices/model.ts", "sessions/model.ts"]) assert.ok(!phone.has(kept), `${kept} is in the phone's first load`);
+  assert.ok(phone.has("controls/Announce.tsx") && phone.has("controls/Banner.tsx"), "the walk reaches the controls the phone shows");
+  // Through controls/index.ts every control comes, the toggles and rows among them.
+  for (const kept of ["app/bits.tsx", "devices/model.ts", "sessions/model.ts", "controls/index.ts", "controls/Rows.tsx", "controls/Surfaces.tsx", "controls/Toggle.tsx"]) {
+    assert.ok(!phone.has(kept), `${kept} is in the phone's first load`);
+  }
 });

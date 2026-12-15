@@ -1,7 +1,8 @@
 // The state files the host could not read and moved aside: one notice each,
 // saying what was lost and where the old file is kept, until dismissed.
 import { useContext } from "preact/hooks";
-import { Banner, Button } from "../controls/index.ts";
+import { Banner } from "../controls/Banner.tsx";
+import { Button } from "../controls/Button.tsx";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { useApp, useAppPick } from "./ctx.ts";
 import { visible } from "./text.ts";
