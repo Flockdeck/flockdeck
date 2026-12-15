@@ -847,6 +847,20 @@ test("More says which settings are the desktop layout's, and its All settings ro
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
 });
 
+test("on a Watch device More says what only an Owner device can do there", { timeout: 20000 }, async (t) => {
+  const { More } = await import("../src/phone/more/More.tsx");
+  const host = new FakeHost();
+  host.role = "watch";
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
+  t.after(() => more.unmount());
+  await settled();
+  assert.ok(more.root.textContent!.includes("Only an Owner device can do this: pair devices, change providers, update Flockdeck."));
+  assert.ok(![...more.root.querySelectorAll("button")].some((b) => b.textContent === "Pair a device"));
+});
+
 test("a tap on a session row just after the rows moved is held, and a key press is not", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();

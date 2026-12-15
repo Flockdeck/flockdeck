@@ -5,7 +5,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Banner, Button, Dialog, Placeholder } from "../../controls/index.ts";
 import "../../devices/devices.css";
 import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
-import { addedByEmail, deviceName } from "../../devices/model.ts";
+import { addedByEmail, deviceName, ownerOnly } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
 import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
 import { StateDot, Loading } from "../../app/bits.tsx";
@@ -13,6 +13,9 @@ import { UpdateRow } from "./UpdateRow.tsx";
 import { Providers } from "./Providers.tsx";
 import "./more.css";
 import { day } from "../../app/time.ts";
+
+/** What a Watch device's More leaves out. */
+export const watchMoreText = `${ownerOnly}: pair devices, change providers, update Flockdeck.`;
 
 /** What the desktop layout's Settings has that this screen does not. */
 export const allSettingsText = "appearance, editor, terminal, keys, this project, Claude and the account, in the desktop layout";
@@ -68,6 +71,9 @@ export function More(p: { onWhatsNew: () => void }) {
           <Button onClick={() => setAsked({ kind: "link" })}>Pair a device</Button>
         </div>
       )}
+
+      {/* What is not here on a Watch device, and why. */}
+      {app.watchOnly && <p class="more-pad muted">{watchMoreText}</p>}
 
       <h2 class="phone-section">Notices</h2>
       <div class="more-settings">
