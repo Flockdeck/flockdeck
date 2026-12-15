@@ -64,7 +64,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       ...(filter.author && { author: filter.author }),
       ...(filter.text && { text: filter.text }),
     });
-  const follow = (again: () => void) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && again())];
+  const follow = (again: () => void) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && (e.checkout ?? "") === tab.checkout && again())];
   const log = useLoad(() => ask(), [tab.checkout, tab.ref, path, filter.author, filter.text], { follow });
   // Commits picked with Ctrl or Shift and a click, or Select in a row's menu,
   // to cherry-pick or revert together, in the order the log lists them.

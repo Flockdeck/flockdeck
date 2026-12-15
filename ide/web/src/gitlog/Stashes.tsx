@@ -17,7 +17,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
   const { projectId } = useAppPick("projectId");
   const base = { projectId: projectId!, checkout };
   const list = useLoad(() => app.transport.call("vcs.stashes", base), [projectId, checkout], {
-    follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === checkout && again())],
+    follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && (e.checkout ?? "") === checkout && again())],
   });
   const action = useAction();
 

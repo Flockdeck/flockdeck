@@ -723,3 +723,15 @@ test("on the phone, two commits picked from the log's menu are compared on top o
   await settled(() => button(view.root, "Back").click());
   await until(() => view.root.querySelectorAll(".change").length === 3);
 });
+
+test("the git log and stashes of the main folder follow a change the host sends without a checkout", { timeout: 20000 }, async (t) => {
+  const { host, app, projectId } = await setup(t);
+  const log = await mount(h(App.Provider, { value: app }, [h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } }), h(StashesTab, { checkout: "" })]));
+  t.after(() => log.unmount());
+  await until(() => log.root.textContent!.includes("A change") && log.root.textContent!.includes("No stashes"));
+  host.commits = [{ ...host.commits[0]!, id: "d".repeat(40), subject: "Later" }, ...host.commits];
+  host.stashList = [{ id: "s9", message: "On main: put aside", date: "2026-03-01T10:00:00Z" }];
+  // As the host sends it for the main folder: no checkout at all.
+  host.emit("vcs.changed", { projectId });
+  await until(() => log.root.textContent!.includes("Later") && log.root.textContent!.includes("On main: put aside"));
+});
