@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { Button } from "../../controls/index.ts";
+import { Button } from "../../controls/Button.tsx";
 import { retryHelps, unreachableText } from "../../devices/trouble.ts";
 import { ForgetMachine, RemoteContext } from "../../devices/Remote.tsx";
 

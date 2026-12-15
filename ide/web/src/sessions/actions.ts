@@ -1,5 +1,5 @@
 // The session menu and its dialogs, and attaching an image to a running session.
-import { sessionClashes } from "../trees/forecast.ts";
+import { sessionClashes } from "../trees/clashes.ts";
 import { MaxImageSize, type Session } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";

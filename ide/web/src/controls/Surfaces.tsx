@@ -2,15 +2,6 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef } from "preact/hooks";
 import { beside, focusable, opener, refocusWhenGone, usable } from "./opener.ts";
 
-export function Banner(p: { tone: "info" | "warning" | "error"; title: string; children?: ComponentChildren }) {
-  return (
-    <div class={"banner banner-" + p.tone} role={p.tone === "error" ? "alert" : "status"}>
-      <span class="banner-title">{p.title}</span>
-      {p.children}
-    </div>
-  );
-}
-
 export function Card(p: { tone?: "waiting" | "error"; children: ComponentChildren }) {
   return <div class={p.tone ? "card card-" + p.tone : "card"}>{p.children}</div>;
 }

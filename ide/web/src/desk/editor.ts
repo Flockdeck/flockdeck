@@ -82,6 +82,20 @@ export class EditorTabs {
     if (this.isOpen(id)) this.set(closeTab(this.#layout, id));
   }
 
+  /** Closes a compare tab once there is nothing left to choose, until the function returned is called. */
+  closeSettledCompares(): () => void {
+    const { buffers, store } = this.#h;
+    let before = buffers.store.get().all;
+    return buffers.store.subscribe(() => {
+      const was = before;
+      before = buffers.store.get().all;
+      for (const [key, b] of Object.entries(was)) {
+        if (!b.disk || before[key]?.disk || b.ref.projectId !== store.get().projectId) continue;
+        this.closeIfOpen(tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout }));
+      }
+    });
+  }
+
   /** A session that ended takes its tabs with it. */
   sessionGone(sessionId: string): void {
     for (const kind of ["session", "sessionInfo", "branchSummary"] as const) this.set(closeTab(this.#layout, tabId({ kind, sessionId })));

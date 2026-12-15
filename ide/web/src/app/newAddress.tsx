@@ -2,7 +2,7 @@
 // lost-connection dialog and the phone's screen for a token that no longer
 // works. Connecting keeps the token from the address and tries again.
 import { useState } from "preact/hooks";
-import { Input } from "../controls/index.ts";
+import { Input } from "../controls/Field.tsx";
 import { keepToken, tokenIn } from "../net/socket.ts";
 import type { Controller } from "./controller.ts";
 
