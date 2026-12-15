@@ -516,14 +516,20 @@ func (t *Team) reserve(parentID string) error {
 	for _, n := range t.starting {
 		all += n
 	}
+	// done is the helpers that answered and still run: ending one frees its place.
+	var done []string
 	for id, c := range t.children {
 		if running[id] {
 			all++
 			if c.ParentID == parentID {
 				mine++
+				if c.FinishedAt != "" {
+					done = append(done, c.Name)
+				}
 			}
 		}
 	}
+	slices.Sort(done)
 	depth := 0
 	for c := t.children[parentID]; c != nil && depth < maxDepth; c = t.children[c.ParentID] {
 		depth++
@@ -531,8 +537,10 @@ func (t *Team) reserve(parentID string) error {
 	switch {
 	case depth >= maxDepth:
 		return fmt.Errorf("helpers can only be nested %d deep", maxDepth)
+	case mine >= maxChildren && len(done) > 0:
+		return fmt.Errorf("%d helpers of this session are running, which is the limit. %s finished and still running: ask the user to end %s in Team to free a place", maxChildren, strings.Join(done, ", "), map[bool]string{true: "it", false: "one"}[len(done) == 1])
 	case mine >= maxChildren:
-		return fmt.Errorf("%d helpers of this session are running, which is the limit; the user can end one", maxChildren)
+		return fmt.Errorf("%d helpers of this session are running, which is the limit, and none has finished: wait for one with the wait tool, or ask the user to end one in Team", maxChildren)
 	case all >= maxAll:
 		return fmt.Errorf("%d helpers are running on this computer, which is the limit", maxAll)
 	}
