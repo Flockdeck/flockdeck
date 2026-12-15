@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 // conversations writes transcripts into the fixture's project folder, the
@@ -290,5 +291,33 @@ func TestTurnsCutJustBeforeANewlineGoOnFromThatLine(t *testing.T) {
 	}
 	if want := []string{"first", "second", "third"}; !slices.Equal(got, want) {
 		t.Errorf("read %q, want %q", got, want)
+	}
+}
+
+// Listing a project's conversations runs git for its worktrees. A long
+// conversation is read a page at a time, and each page listed them again.
+func TestAConversationsPagesFindItWithoutListingAgain(t *testing.T) {
+	f := newFixture(t)
+	lines := strings.Repeat(`{"type":"user","message":{"content":"Add a Retry button"}}`+"\n", 5)
+	f.conversations(t, [2]string{"aaaa", lines})
+	f.pageTurns = 2
+	listed := 0
+	real := listWorktrees
+	listWorktrees = func(dir string) ([]gitx.Worktree, error) { listed++; return real(dir) }
+	t.Cleanup(func() { listWorktrees = real })
+	page, err := f.Turns("p", "aaaa", 0)
+	for err == nil && page.Next != 0 {
+		page, err = f.Turns("p", "aaaa", page.Next)
+	}
+	if err != nil || listed != 1 {
+		t.Fatalf("listed %d times, %v", listed, err)
+	}
+	// A conversation whose file has gone is looked for again, and is not there.
+	name, _ := slug(f.root)
+	if err := os.Remove(filepath.Join(f.claude, "projects", name, "aaaa.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Turns("p", "aaaa", 0); err == nil || listed != 2 {
+		t.Fatalf("a removed conversation: listed %d times, %v", listed, err)
 	}
 }
