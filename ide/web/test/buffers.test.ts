@@ -253,3 +253,17 @@ test("taking the disk version over unsaved text says so, and Undo puts the text 
   assert.ok(isDirty(app.buffers.get(key)!), "back as unsaved edits over the disk version");
   assert.equal(app.buffers.get(key)!.saved, "theirs\n");
 });
+
+test("a deleted file is taken as renamed only to a path with exactly its text, and never with unsaved edits", async () => {
+  const x = await setup();
+  const files = x.host.files.get(x.p.id)!;
+  files.set("near.txt", { text: "one more\n", version: 1 });
+  files.set("b.txt", { text: "one\n", version: 1 });
+  files.delete("a.txt");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(await x.buffers.renamedTo(x.key, ["a.txt", "near.txt"]), undefined, "not text that only looks like it");
+  assert.equal(await x.buffers.renamedTo(x.key, ["near.txt", "a.txt", "b.txt"]), "b.txt");
+  x.buffers.edit(x.key, "mine\n");
+  assert.equal(await x.buffers.renamedTo(x.key, ["b.txt"]), undefined, "unsaved edits stay with the Deleted on disk notice");
+  x.t.close();
+});

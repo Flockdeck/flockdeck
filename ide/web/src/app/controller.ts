@@ -319,9 +319,10 @@ export class Controller {
       transport.on("session.exited", (e) => void this.#exited(e.id)),
       transport.on("files.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
-        for (const path of e.paths) {
-          void this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout: e.checkout ?? "", path }));
-        }
+        const checkout = e.checkout ?? "";
+        const read = e.paths.map((path) => this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout, path })));
+        // A file renamed on disk, as an agent's shell does, goes with its tab.
+        if (e.paths.length > 1) void Promise.all(read).then(() => this.#followRenames(e.projectId, checkout, e.paths));
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
         // In a folder of repositories, only those holding the files are read
         // again: by path for the project folder's own files, by folder for
@@ -1548,6 +1549,13 @@ export class Controller {
    * close; a renamed file's editor opens again at the new name. Unsaved text
    * is the caller's to ask about first.
    */
+  async #followRenames(projectId: string, checkout: string, paths: string[]): Promise<void> {
+    for (const path of paths) {
+      const to = await this.buffers.renamedTo(fileKey({ projectId, checkout, path }), paths);
+      if (to !== undefined && this.state.projectId === projectId) this.pathMoved(checkout, path, to);
+    }
+  }
+
   pathMoved(checkout: string, path: string, to?: string): void {
     this.#desk?.tabs.pathMoved(checkout, path, to);
     // Files read for edits that no tab shows, such as a move's import edits.

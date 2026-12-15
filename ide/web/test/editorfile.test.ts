@@ -243,3 +243,37 @@ test("the breadcrumb names the function the cursor is in, and a click on it goes
   crumbs[1]!.click();
   assert.deepEqual(opened, [{ kind: "file", path: "a.ts", checkout: "", line: 2, col: 3 }]);
 });
+
+test("a file an agent renames on disk while it is open, with nothing unsaved, goes with its tab, caret and undo", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\ntwo\n", "c.txt": "other\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  function Active() {
+    useAppPick("layout");
+    const tab = app.activeTab();
+    return tab?.kind === "file" ? h(FileTab, { key: tabId(tab), tab }) : null;
+  }
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(Active, {})));
+  t.after(() => view.unmount());
+  const editor = () => {
+    const el = view.root.querySelector<HTMLElement>(".cm-editor");
+    return el && EditorView.findFromDOM(el);
+  };
+  await until(() => !!editor());
+  await settled(() => editor()!.dispatch({ changes: { from: 0, insert: "> " }, selection: { anchor: 5 }, userEvent: "input.type" }));
+  assert.ok(await app.buffers.save(fileKey(app.fileRef({ path: "a.txt", checkout: "" }))));
+  // As `git mv` or `mv` from an agent's shell: one batch names both paths.
+  const files = host.files.get(p.id)!;
+  files.set("lib/b.txt", files.get("a.txt")!);
+  files.delete("a.txt");
+  host.emit("files.changed", { projectId: p.id, paths: ["c.txt", "a.txt", "lib/b.txt"] });
+  await until(() => editor()?.contentDOM.getAttribute("aria-label") === "lib/b.txt");
+  const moved = editor()!;
+  assert.equal(moved.state.selection.main.head, 5);
+  assert.equal(view.root.textContent!.includes("Deleted on disk"), false);
+  await settled(() => undo(moved));
+  assert.equal(app.buffers.get(fileKey(app.fileRef({ path: "lib/b.txt", checkout: "" })))!.text, "one\ntwo\n");
+});

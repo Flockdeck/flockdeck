@@ -68,6 +68,9 @@ export function asText(bytes: Uint8Array): string | undefined {
 // same: the file is still at the version the window holds, and was not sent.
 type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; version: string } | { kind: "gone" } | { kind: "same" };
 
+// How many paths changed with a deleted file are read to find where it went.
+const maxRenameReads = 8;
+
 export class Buffers {
   readonly store: Store<{ all: Record<string, Buffer> }> = createStore({ all: {} });
   #transport: Transport;
@@ -240,6 +243,23 @@ export class Buffers {
     }
     if (text === b.saved) return this.#patch(key, { version, disk: undefined });
     this.#patch(key, { disk: { text, version } });
+  }
+
+  /**
+   * Where the file at key went, if it was deleted on disk with nothing of the
+   * user's unsaved and one of paths, changed with it, now has exactly its
+   * text: a rename, as an agent's shell does one. At most the first few paths
+   * are read.
+   */
+  async renamedTo(key: string, paths: readonly string[]): Promise<string | undefined> {
+    const b = this.get(key);
+    if (!b?.disk || b.disk.text !== undefined || b.disk.why || isDirty(b) || b.saved === "") return undefined;
+    for (const path of paths.filter((x) => x !== b.ref.path).slice(0, maxRenameReads)) {
+      if (this.get(fileKey({ ...b.ref, path }))) continue;
+      const r = await this.#read({ ...b.ref, path }).catch(() => undefined);
+      if (r?.kind === "text" && r.text === b.saved) return path;
+    }
+    return undefined;
   }
 
   /** Saves over exactly the disk version the user was shown. */
