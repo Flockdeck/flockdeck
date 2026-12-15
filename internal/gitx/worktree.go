@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/jmwri/flockdeck/internal/guard"
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 // Worktree is one entry from `git worktree list`.
@@ -291,11 +292,15 @@ func Remove(repoDir, path string, force bool) error {
 		// delete the folder, with nothing better to say than "Invalid
 		// argument". The folder is left behind, no longer a worktree, and
 		// pressing remove again only answers that it is not one.
+		// What git left is deleted here, waiting out a moment's hold.
 		if _, still, lerr := findWorktree(repoDir, path); lerr == nil && !still {
 			if _, serr := os.Lstat(path); serr == nil {
+				if heldfile.Retry(func() error { return os.RemoveAll(path) }) == nil {
+					return nil
+				}
 				return &gitError{fmt.Sprintf("%s is no longer a worktree, but its folder could not be deleted: "+
-					"something still has a file open in it. Close whatever is using %s, then delete the folder.",
-					filepath.Base(path), path)}
+					"%s. Close whatever is using %s, then delete the folder.",
+					filepath.Base(path), heldfile.Why, path)}
 			}
 		}
 	}

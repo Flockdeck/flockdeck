@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 // maxStatus bounds what git status may write before the listing is refused.
@@ -46,6 +48,11 @@ func gitFailed(err error) error {
 	// reader is told it as a write of the host's own is.
 	if noSpace(out) {
 		return &proto.Error{Code: proto.CodeUnavailable, Message: api.DiskFullMessage, Detail: strings.Join(lines, "\n")}
+	}
+	// On Windows another program had the index open past what git and
+	// gitx waited for.
+	if runtime.GOOS == "windows" && strings.Contains(out, "unable to write new index file") {
+		return &proto.Error{Code: proto.CodeGit, Message: "git could not put the repository's new index in place: " + heldfile.Why + ". Wait a moment, then try again.", Detail: strings.Join(lines, "\n")}
 	}
 	if path, ok := deniedPath(out); ok {
 		return &proto.Error{Code: proto.CodeGit, Message: deniedMessage(path), Detail: strings.Join(lines, "\n")}
