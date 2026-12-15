@@ -8,7 +8,7 @@ import { shortId } from "./model.ts";
 /** What an operation needs from the window. */
 export interface OperationWindow {
   open(tab: Tab): void;
-  say(text: string): void;
+  say(text: string, action?: { label: string; run: () => void }): void;
   refreshStatus(): Promise<void>;
 }
 

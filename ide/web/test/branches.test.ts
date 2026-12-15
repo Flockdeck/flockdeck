@@ -78,18 +78,28 @@ test("a branch picked in the popup is checked out, and a remote one as a trackin
   assert.deepEqual(sent(host, "vcs.switch").at(-1), { projectId: sent(host, "vcs.switch")[0].projectId, checkout: "", branch: "origin/feature", remote: true });
 });
 
-test("deleting a branch asks first, and asks again to force one that is not merged", { timeout: 20000 }, async (t) => {
+test("deleting a merged branch asks nothing and offers Undo; one that is not merged is asked about first", { timeout: 20000 }, async (t) => {
   const { host, view, app } = await setup(t);
   host.unmerged.add("idea");
   await openBranches(view);
+  await settled(() => button(dialog(view.root), "old").click());
+  await settled(() => button(dialog(view.root), "Delete").click());
+  assert.deepEqual(sent(host, "vcs.branchDelete").map((p) => [p.name, p.force]), [["old", false]], "no question first");
+  assert.ok(!host.branches.includes("old"));
+  const toast = app.state.toast as { text: string; action?: { label: string; run: () => void } };
+  assert.equal(toast.action?.label, "Undo");
+  await settled(() => toast.action!.run());
+  assert.deepEqual(sent(host, "vcs.branchCreate").at(-1), { projectId: sent(host, "vcs.branchDelete")[0].projectId, checkout: "", name: "old", from: "abc1234" + "0".repeat(33) });
+  assert.ok(host.branches.includes("old"), "Undo puts it back");
+
+  if (!view.root.querySelector(".branch-list")) await openBranches(view);
   await settled(() => button(dialog(view.root), "idea").click());
   assert.ok(view.root.textContent!.includes("not merged into main"));
-  await settled(() => button(dialog(view.root), "Delete...").click());
-  assert.equal(sent(host, "vcs.branchDelete").length, 0, "nothing is deleted before the answer");
   await settled(() => button(dialog(view.root), "Delete").click());
   assert.ok(view.root.textContent!.includes("Delete idea anyway?"));
+  assert.match(view.root.textContent!, /Undo, offered once it is gone, puts the branch back/);
   await settled(() => button(dialog(view.root), "Delete anyway").click());
-  assert.deepEqual(sent(host, "vcs.branchDelete").map((p) => p.force), [false, true]);
+  assert.deepEqual(sent(host, "vcs.branchDelete").slice(1).map((p) => p.force), [false, true]);
   assert.deepEqual(host.branches, ["main", "old"]);
   // The commits it held can be found again.
   assert.equal((app.state.toast as { text: string }).text, "Deleted idea at abc1234. git branch idea abc1234 restores it.");
@@ -102,7 +112,7 @@ test("the checked-out branch offers only a new branch and a rename; another offe
   await settled(() => button(dialog(view.root), "main").click());
   assert.deepEqual(offered(), ["New branch from here...", "Rename..."]);
   await settled(() => button(dialog(view.root), "old").click());
-  assert.deepEqual(offered(), ["Check out", "New branch from here...", "Compare with main", "Merge into main", "Rebase main onto old", "Rename...", "Delete..."]);
+  assert.deepEqual(offered(), ["Check out", "New branch from here...", "Compare with main", "Merge into main", "Rebase main onto old", "Rename...", "Delete"]);
   await settled(() => button(dialog(view.root), "Rebase main onto old").click());
   assert.deepEqual(sent(host, "vcs.integrate").map((p) => [p.branch, p.rebase]), [["old", true]]);
 });
@@ -544,14 +554,13 @@ test("a Watch device is offered no branch, stash or cherry-pick actions", { time
 });
 
 test("a branch name that would reorder itself is shown with the character spelled out, and sent as it is", { timeout: 20000 }, async (t) => {
-  const { host, view } = await setup(t);
+  const { host, view, app } = await setup(t);
   host.branches = ["main", "fix‮dlo"];
   await openBranches(view);
   await settled(() => button(dialog(view.root), "fix\\u{202e}dlo").click());
-  await settled(() => button(dialog(view.root), "Delete...").click());
-  assert.ok(dialog(view.root).textContent!.includes("Delete the branch fix\\u{202e}dlo?"));
   await settled(() => button(dialog(view.root), "Delete").click());
   assert.deepEqual(sent(host, "vcs.branchDelete").map((p) => p.name), ["fix‮dlo"]);
+  assert.match((app.state.toast as { text: string }).text, /^Deleted fix\\u\{202e\}dlo at /, "said with the character spelled out");
 });
 
 test("a checkout git refuses over uncommitted changes offers to stash them and check out", { timeout: 20000 }, async (t) => {
