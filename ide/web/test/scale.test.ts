@@ -14,6 +14,7 @@ import type { Helper, Session } from "../../proto/ts/proto.ts";
 import { TeamTab, TeamTool } from "../src/team/TeamTab.tsx";
 import { endable, filterOf, sessionMatches, stateCounts, stateGroups, withHelpers } from "../src/sessions/model.ts";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
+import { tabTitle } from "../src/app/TabStrip.tsx";
 import { foldFrom, teamRows, teamSummary, type Node } from "../src/team/model.ts";
 import { burstMs, burstText, joinBurst, mayAlert } from "../src/notify/burst.ts";
 import { nameList } from "../src/app/text.ts";
@@ -236,4 +237,14 @@ test("sessions that may be stuck are a group of their own after Waiting, and a p
   await settled(() => button(view.root, "All 6").click());
   await settled(() => button(view.root, "State").click());
   assert.deepEqual([...view.root.querySelectorAll(".session-fold .grow")].map((x) => x.textContent), ["Waiting", "May be stuck", "Working", "Idle", "Finished"]);
+});
+
+test("a session's tab is marked when it waits, may be stuck or has exited, and only the first two want you", { timeout: 30000 }, async (t) => {
+  const { host, app } = await many(t);
+  const id = (name: string) => app.state.sessions!.find((s) => s.name === name)!.id;
+  host.setSession(id("Lead"), { stuckSince: new Date().toISOString() });
+  host.setSession(id("Bench"), { state: "exited" });
+  await until(() => app.state.sessions!.some((s) => s.stuckSince) && app.state.sessions!.some((s) => s.state === "exited"));
+  const marks = ["Docs", "Lead", "Bench", "Tests"].map((n) => tabTitle(app, { kind: "session", sessionId: id(n) }));
+  assert.deepEqual(marks.map((m) => [m.mark, !!m.waiting]), [["waiting", true], ["may be stuck", true], ["exited", false], [undefined, false]]);
 });

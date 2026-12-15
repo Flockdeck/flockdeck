@@ -38,10 +38,13 @@ test("a field error is tied to its input", () => {
   assert.match(html, /aria-invalid="true"/);
 });
 
-test("a waiting tab says so in words", () => {
-  const html = render(h(Tab, { title: "Move addresses", selected: false, waiting: true }));
+test("a waiting tab says so in words, and a mark that wants nothing is said quietly", () => {
+  const html = render(h(Tab, { title: "Move addresses", selected: false, waiting: true, mark: "waiting" }));
   assert.match(html, /tab-waiting/);
   assert.ok(html.includes('<span class="tab-badge">waiting</span>'));
+  const ended = render(h(Tab, { title: "Move addresses", selected: false, mark: "exited" }));
+  assert.doesNotMatch(ended, /tab-waiting/);
+  assert.ok(ended.includes('<span class="tab-badge muted">exited</span>'));
 });
 
 test("a remote access confirmation focuses Cancel, not the action", () => {
