@@ -734,3 +734,20 @@ test("a session stopped at its usage limit waits for you everywhere its dot says
   assert.equal(waitingCount(sessions), 2);
   assert.equal(nextWaiting(sessions, asking.id, 1)?.id, limited.id);
 });
+
+test("helpers of helpers are indented a few steps at most in the Sessions list, each saying who started it", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  let parent = host.addSession(p.id, "Lead");
+  for (let i = 1; i <= 5; i++) parent = host.addSession(p.id, `Deep ${i}`, { parentId: parent.id });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".session-row").length === 6);
+  const row = (name: string) => [...view.root.querySelectorAll<HTMLElement>(".session-row")].find((r) => r.querySelector(".list-title")!.textContent!.startsWith(name))!;
+  assert.equal(row("Deep 5").style.paddingLeft, row("Deep 2").style.paddingLeft, "deeper rows are no further in");
+  assert.notEqual(row("Deep 1").style.paddingLeft, row("Deep 2").style.paddingLeft);
+  assert.match(row("Deep 5").textContent!, /started by Deep 4/);
+});

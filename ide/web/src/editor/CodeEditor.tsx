@@ -17,7 +17,7 @@ import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
 import { intelligence, lspCommands, problemCommands, refreshHints, setDiagnostics, symbolsAt, type Crumb, type Intelligence } from "./lsp/extension.ts";
-import { offsetIn, posAt } from "./lsp/places.ts";
+import { keepLineCounts, offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { coverageGutter, setCoverage } from "./coverage.ts";
@@ -276,6 +276,7 @@ function create(box: Box, markers: boolean, stuck: boolean, text = box.current.t
       keepClips(),
       liveTemplates(() => ({ path: box.current.path, mine: box.current.templates ?? [] })),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+      keepLineCounts,
       syntaxOf(p.path),
       intelligence(() => box.current.intelligence),
       look,

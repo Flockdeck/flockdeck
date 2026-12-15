@@ -12,7 +12,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
 import { applyEdits, editMatches, errorCounts, languageName, Lsp } from "../src/editor/lsp/model.ts";
 import { plain, symbolsAt } from "../src/editor/lsp/extension.ts";
-import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
+import { keepLineCounts, offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
 import { MaxLSPText } from "../../proto/ts/proto.ts";
 import { h } from "preact";
@@ -91,6 +91,35 @@ test("a file too large for its server is measured once, not again as other files
   };
   try {
     for (let i = 0; i < 5; i++) buffers.edit(fileKey(small), `let a = ${i};\n`);
+  } finally {
+    TextEncoder.prototype.encode = encode;
+  }
+  assert.equal(measured, 0);
+  lsp.dispose();
+});
+
+test("a file longer than its server's limit in characters is not encoded to be measured, as each pause in typing it would", async () => {
+  const host = new FakeHost();
+  const big = "x".repeat(MaxLSPText + 1);
+  const p = host.addProject("orchard", "/o", { "big.ts": big });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = { projectId: p.id, checkout: "", path: "big.ts" };
+  await buffers.open(ref);
+  const encode = TextEncoder.prototype.encode;
+  let measured = 0;
+  TextEncoder.prototype.encode = function (this: TextEncoder, s?: string) {
+    if ((s?.length ?? 0) > MaxLSPText) measured++;
+    return encode.call(this, s);
+  };
+  measured = 0;
+  try {
+    // Typed in: a new text, which a pause sends.
+    buffers.edit(fileKey(ref), big + "y");
+    assert.equal(await lsp.flush(fileKey(ref)), false, "too large to send");
   } finally {
     TextEncoder.prototype.encode = encode;
   }
@@ -393,4 +422,28 @@ test("Ctrl+Alt+Q shows the documentation at the caret until it moves", { timeout
   assert.equal(view.root.querySelector(".cm-tooltip.lsp-card pre")!.textContent, "const oops: never");
   await settled(() => editor.dispatch({ selection: { anchor: 0 } }));
   assert.equal(view.root.querySelector(".cm-tooltip.lsp-card"), null);
+});
+
+test("typing in a long plain file places the caret without reading every line again, and a stray line ending typed is still counted", () => {
+  let state = EditorState.create({ doc: Array.from({ length: 50000 }, (_, i) => `line ${i}`).join("\n"), extensions: [keepLineCounts, EditorState.lineSeparator.of("\n")] });
+  assert.deepEqual(posAt(state.doc, state.doc.line(3).from + 2), { line: 2, character: 2 });
+  const proto = Object.getPrototypeOf(state.doc) as { iterLines: (...a: unknown[]) => unknown };
+  const real = proto.iterLines;
+  let reads = 0;
+  proto.iterLines = function (this: unknown, ...a: unknown[]) {
+    reads++;
+    return real.apply(this, a);
+  };
+  try {
+    for (let i = 0; i < 20; i++) {
+      state = state.update({ changes: { from: 0, insert: "x" } }).state;
+      assert.deepEqual(posAt(state.doc, state.doc.line(3).from), { line: 2, character: 0 });
+    }
+    assert.equal(reads, 0, "a keystroke read every line");
+    // A lone \r typed into a line splits it for a language server.
+    state = state.update({ changes: { from: 1, insert: "\r" } }).state;
+    assert.deepEqual(posAt(state.doc, state.doc.line(3).from), { line: 3, character: 0 });
+  } finally {
+    proto.iterLines = real;
+  }
 });

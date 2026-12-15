@@ -2,8 +2,8 @@
 // function, a Go program's func main, and each node --test or vitest test,
 // as in JetBrains editors. A click on it, or a right-click, opens what can be
 // done with it; the keys run or debug the test the caret is in.
-import { Facet, RangeSet, StateField, type EditorState } from "@codemirror/state";
-import { GutterMarker, gutter, type EditorView } from "@codemirror/view";
+import { Facet, RangeSet, StateEffect, StateField, type EditorState } from "@codemirror/state";
+import { GutterMarker, ViewPlugin, gutter, type EditorView } from "@codemirror/view";
 import { foundAt, nameText, type Finder, type Found } from "../testing/marks.ts";
 
 /** What the editor offers for what a file can run: run or debug it, or a menu of both at a place. */
@@ -39,10 +39,39 @@ const found = (state: EditorState): Found[] => state.facet(actions)?.find(state.
 const marks = (state: EditorState) =>
   RangeSet.of(found(state).flatMap((f) => (f.name ? [new RunMark(f.name).range(state.doc.line(f.line).from)] : [])));
 
+/**
+ * Past this many lines a file's marks move with an edit and are found again
+ * once typing pauses: reading every line at each keystroke slowed typing in a
+ * 50,000-line file.
+ */
+export const findAtOnceLines = 5000;
+/** How long typing pauses before a long file's marks are found again, in ms. */
+export const findAgainMs = 300;
+const findAgain = StateEffect.define<null>();
+
 const marksField = StateField.define<RangeSet<RunMark>>({
   create: marks,
-  update: (m, tr) => (tr.docChanged || tr.startState.facet(actions) !== tr.state.facet(actions) ? marks(tr.state) : m),
+  update: (m, tr) => {
+    if (tr.startState.facet(actions) !== tr.state.facet(actions) || tr.effects.some((e) => e.is(findAgain))) return marks(tr.state);
+    if (!tr.docChanged) return m;
+    return tr.state.doc.lines > findAtOnceLines ? m.map(tr.changes) : marks(tr.state);
+  },
 });
+
+const findWhenPaused = ViewPlugin.fromClass(
+  class {
+    timer: ReturnType<typeof setTimeout> | undefined;
+    constructor(readonly view: EditorView) {}
+    update(u: { docChanged: boolean; state: EditorState }) {
+      if (!u.docChanged || u.state.doc.lines <= findAtOnceLines) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.view.dispatch({ effects: findAgain.of(null) }), findAgainMs);
+    }
+    destroy() {
+      clearTimeout(this.timer);
+    }
+  },
+);
 
 const nameAt = (state: EditorState, from: number): string[] | undefined => {
   let name: string[] | undefined;
@@ -80,7 +109,7 @@ const testGutter = gutter({
 });
 
 /** The run marks of a file, with what they offer. */
-export const testMarks = (a: TestActions) => [actions.of(a), marksField, testGutter];
+export const testMarks = (a: TestActions) => [actions.of(a), marksField, findWhenPaused, testGutter];
 
 /** What the caret is in that can run, as the file's finder reads it. */
 export function testAtCaret(state: EditorState, find: Finder | undefined = state.facet(actions)?.find): string[] | undefined {

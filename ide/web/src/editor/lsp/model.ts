@@ -229,10 +229,11 @@ export class Lsp {
     // or the host could answer it about the text before.
     const sent = this.#sent.get(key);
     if (sent?.text === b.text) return sent.done.then(() => this.#sent.get(key) === sent);
-    // A character is at most three bytes, so most files need no counting.
+    // A character is one to three bytes, so only a text between a third of
+    // the limit and the limit needs counting.
     if (this.#tooLarge.get(key) === b.text) return false;
     this.#tooLarge.delete(key);
-    if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) {
+    if (b.text.length > MaxLSPText || (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText)) {
       this.#tooLarge.set(key, b.text);
       return false;
     }

@@ -11,7 +11,8 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
-import { indentOf, maxIndent, startedBy, teamText } from "../src/phone/team/model.ts";
+import { indentOf, startedBy, teamText } from "../src/phone/team/model.ts";
+import { maxIndent } from "../src/team/indent.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
 const helper = (sessionId: string, parentId: string, patch: Partial<Helper> = {}): Helper => ({ sessionId, parentId, name: sessionId, state: "working", finished: false, readByParent: false, ...patch });
