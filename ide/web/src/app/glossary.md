@@ -19,6 +19,10 @@ quote it, and the docs use these.
 | Uncommitted changes, to commit | Changes | Review |
 | A branch's work, to read and merge | Review | Changes |
 | A phone, tablet or browser paired to a machine | device | client |
+| A device that may act: start, answer, merge | Owner | admin |
+| A device that may only look | Watch | viewer, read-only |
+| A session's briefing, and whether it may start helpers | role | agent type, persona |
+| A command from .flockdeck/checks.json run before a merge | check | CI, test (when a check is meant) |
 | Doing a failed read or connection once more | Try again | Retry |
 
 A button says what it does to what ("Reopen project", "Show in folder"),

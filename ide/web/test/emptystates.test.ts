@@ -141,14 +141,23 @@ test("the phone's Review in a folder without git says what still works", { timeo
   assert.ok(view.root.textContent!.includes("This folder is not a git repository. Review needs git; sessions and files still work."));
 });
 
-test("Review with no checks says what a check is and where checks are listed", { timeout: 20000 }, async (t) => {
-  const { ReviewTool, noChecksText } = await import("../src/review/Review.tsx");
-  const { app } = await desk(t);
+test("Review with no checks says what a check is, and Create checks.json makes the file to fill in and opens it", { timeout: 20000 }, async (t) => {
+  const { ReviewTool, noChecksText, checksStarter } = await import("../src/review/Review.tsx");
+  const { app, host, p } = await desk(t);
   await app.refreshStatus();
   const view = await mount(h(App.Provider, { value: app }, h(ReviewTool, {})));
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes(noChecksText));
-  assert.equal(noChecksText, "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.");
+  assert.equal(noChecksText, "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. Each is a name and a command in .flockdeck/checks.json.");
+  // The starter is what the machine reads: one check, its command to fill in.
+  assert.deepEqual(JSON.parse(checksStarter), { checks: [{ name: "tests", command: "" }] });
+  await settled(() => button(view.root, "Create checks.json").click());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "file" && x.path === ".flockdeck/checks.json")));
+  assert.equal(host.files.get(p.id)!.get(".flockdeck/checks.json")?.text, checksStarter);
+  // Pressed again, the file is there: it opens, and nothing is said to have failed.
+  await settled(() => button(view.root, "Create checks.json").click());
+  await settled();
+  assert.ok(view.root.querySelector(".field-error, [role=alert]") === null);
 });
 
 test("a problem's menu copies the whole of it with its place, and its row shows a long message whole on hover", { timeout: 20000 }, async (t) => {

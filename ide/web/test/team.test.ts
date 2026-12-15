@@ -543,3 +543,20 @@ for (const phone of [false, true]) {
     assert.ok(!view.root.textContent!.includes("Cannot read what was returned"));
   });
 }
+
+test("the Team tool's summary has Show in Team, the tab with the helpers' answers and branches, which its rows do not open", { timeout: 20000 }, async (t) => {
+  const { app } = await teamDesk(t, (lead, a) => ({ helpers: [helper(a, lead, { finished: true })], pending: [] }));
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTool, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".team-summary"));
+  assert.ok(!app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
+  await settled(() => button(view.root.querySelector<HTMLElement>(".team-summary")!.parentElement!, "Show in Team").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
+});
+
+test("an ask's Worktree line says whose files a helper with none works on", async () => {
+  const { worktreeFact } = await import("../src/team/SpawnAsk.tsx");
+  assert.equal(worktreeFact({ parent: "Lead", worktree: "readme" }), "new, readme");
+  assert.equal(worktreeFact({ parent: "Lead", worktree: "readme", repos: ["api", "web"] }), "new, readme of api, web");
+  assert.equal(worktreeFact({ parent: "Lead" }), 'none, so it works on the same files as "Lead"');
+});
