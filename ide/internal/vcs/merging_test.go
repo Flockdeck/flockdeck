@@ -22,7 +22,10 @@ func TestAConflictingBranchIsSaidBeforeTheMerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := Forecast(ctx, main, trees)
+	got, _, err := Forecast(ctx, main, trees)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 1 || !slices.Equal(got[0].Conflicts, []string{"a.txt"}) {
 		t.Fatalf("%+v", got)
 	}
