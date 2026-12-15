@@ -113,8 +113,8 @@ type Service struct {
 	states map[string]proto.SessionState // by session
 	// stuckLong is the sessions marked as maybe stuck for ten minutes.
 	stuckLong map[string]bool
-	sent   map[told]time.Time            // when a push of a kind last went to a device
-	busy   map[told]bool                 // a push of a kind is waiting its turn or being sent
+	sent      map[told]time.Time // when a push of a kind last went to a device
+	busy      map[told]bool      // a push of a kind is waiting its turn or being sent
 	// showing is what each connection has on screen, by push.showing.
 	showing map[*api.Conn]viewer
 	tested  map[string]time.Time
