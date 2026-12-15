@@ -12,7 +12,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { ProblemsView } from "../src/editor/lsp/Problems.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, clipboard, mount, settled, until, window } from "./dom.ts";
 
 async function desk(t: { after(f: () => unknown): void }, files: Record<string, string> = {}) {
   const host = new FakeHost();
@@ -147,4 +147,21 @@ test("Review with no checks says what a check is and where checks are listed", {
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes(noChecksText));
   assert.equal(noChecksText, "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.");
+});
+
+test("a problem's menu copies the whole of it with its place, and its row shows a long message whole on hover", { timeout: 20000 }, async (t) => {
+  const { host, p, app } = await desk(t, { "a.ts": "a\n" });
+  const written = clipboard(t, async () => "");
+  const view = await mount(h(App.Provider, { value: app }, h(ProblemsView, {})));
+  t.after(() => view.unmount());
+  const message = "Type 'string' is not assignable to type 'number'.\n  The expected type comes from property 'n'.";
+  await settled(() =>
+    host.emit("lsp.diagnostics", { projectId: p.id, checkout: "", language: "typescript", path: "a.ts", diagnostics: [{ range: { start: { line: 2, character: 4 }, end: { line: 2, character: 5 } }, severity: 1, source: "ts", message }] }),
+  );
+  await until(() => !!view.root.querySelector(".lsp-row.problems-item"));
+  assert.equal(view.root.querySelector<HTMLElement>(".lsp-row.problems-item")!.title, message);
+  await settled(() => view.root.querySelector(".lsp-row.problems-item")!.closest("li")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })));
+  await settled(() => [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.startsWith("Copy problem"))!.click());
+  await until(() => written.length === 1);
+  assert.equal(written[0], `a.ts:3:5: ts: ${message}`);
 });
