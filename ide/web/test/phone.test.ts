@@ -547,6 +547,13 @@ test("on the phone every row, tab, key and button is 44 px to the finger", () =>
   assert.match(readWebFile("src/phone/app/phone.css"), /--phone-tab-height: (4[4-9]|[5-9]\d)px/);
 });
 
+test("a session's cards sit at the bottom of the screen, where a thumb reaches Allow on a tall phone", () => {
+  const rule = ruleOf("src/phone/cards/cards.css", ".phone-body > .cards");
+  assert.match(rule, /flex: 1 0 auto/, "it fills the screen's height when it is short");
+  assert.match(rule, /justify-content: flex-end/, "and its cards go to the bottom of it");
+  assert.match(ruleOf("src/phone/app/phone.css", ".phone-body"), /flex-direction: column/, "the screen it grows in is a column");
+});
+
 test("on a touch screen the full IDE's targets are 44 px, and the bars that hold them grow to fit", () => {
   // The rules for a finger, in each file: what the pointer: coarse block holds.
   const coarse = (path: string) => {
@@ -916,6 +923,51 @@ test("a question card takes an answer of one's own, sent as typed, beside its ch
   await settled(() => button(view.root, "Send answer").click());
   await until(() => host.calls.some((c) => c.method === "requests.answer"));
   assert.deepEqual(host.calls.find((c) => c.method === "requests.answer")!.params, { id: "q1", decision: "choice", choice: "Teal, please", typed: true });
+});
+
+test("a card with several questions, one of them multi-select, is answered from the phone at once", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question", tool: "AskUserQuestion" });
+  const questions = [
+    { question: "Which colour?", multiSelect: false, options: [{ label: "Red", description: "" }, { label: "Blue", description: "Cooler" }] },
+    { question: "Which sizes?", multiSelect: true, options: [{ label: "S", description: "" }, { label: "M", description: "" }, { label: "L", description: "" }] },
+  ];
+  host.requests.push({ id: "q1", sessionId: s.id, kind: "question", toolName: "AskUserQuestion", toolInput: { questions }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.requests.length === 1 && app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".req-questions"));
+  assert.doesNotMatch(view.root.textContent!, /use the terminal/);
+  assert.equal(button(view.root, "Send answers").getAttribute("title"), "Answer every question");
+  const choose = (label: string) => settled(() => [...view.root.querySelectorAll<HTMLLabelElement>(".req-questions label")].find((l) => l.textContent === label)!.click());
+  await choose("Blue");
+  assert.equal(button(view.root, "Send answers").getAttribute("title"), "Answer the 1 left");
+  await choose("L");
+  await choose("S");
+  await settled(() => button(view.root, "Send answers").click());
+  await until(() => host.calls.some((c) => c.method === "requests.answer"));
+  // A multi-select's labels in the order offered, joined as Claude Code joins them.
+  assert.deepEqual(host.calls.find((c) => c.method === "requests.answer")!.params, { id: "q1", decision: "choice", answers: { "Which colour?": "Blue", "Which sizes?": "S, L" } });
+});
+
+test("a host from before several answers says to update it, on the card's Send", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.minor = 5;
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question", tool: "AskUserQuestion" });
+  const questions = [{ question: "Which sizes?", multiSelect: true, options: [{ label: "S", description: "" }] }];
+  host.requests.push({ id: "q1", sessionId: s.id, kind: "question", toolName: "AskUserQuestion", toolInput: { questions }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.requests.length === 1 && app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".req-questions"));
+  assert.match(button(view.root, "Send answers").getAttribute("title")!, /^Update Flockdeck on .+ to answer several questions from here\.$/);
+  assert.match(view.root.textContent!, /use the terminal/);
 });
 
 test("Start session is kept at the bottom of the form, in reach with the keyboard up", { timeout: 20000 }, async (t) => {

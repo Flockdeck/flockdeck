@@ -68,7 +68,7 @@ export function File(p: { path: string; checkout?: string | undefined; line?: nu
   if (!buffer || buffer.status === "loading") return <Loading text="Opening..." />;
   if (buffer.status === "binary") return <div class="phone-file">{heads}<Placeholder>This file is not text</Placeholder></div>;
   if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is {MaxFileSize >> 20} MB.</Placeholder>;
-  if (buffer.status === "error") return <Banner tone="error" title="Cannot open file">{buffer.error}</Banner>;
+  if (buffer.status === "error") return <Banner tone="error" title="Cannot open the file">{buffer.error}</Banner>;
 
   const tab = { path: p.path, checkout };
   const compare = comparing && buffer.disk !== undefined;

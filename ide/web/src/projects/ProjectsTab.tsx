@@ -144,7 +144,8 @@ export function ProjectsTab() {
     copyItem("Copy path", x.root, (t) => app.say(t)),
   ];
   // The command box offers the menu of the project in hand.
-  const menu = useMenu(() => {
+  const menu = useMenu();
+  menu.offer(() => {
     const x = projects.find((y) => y.id === menu.inHand());
     return x && { what: x.name, items: items(x) };
   });

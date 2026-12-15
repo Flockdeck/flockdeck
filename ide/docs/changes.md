@@ -8,6 +8,62 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.23 (15 December 2026)
+
+Getting started:
+
+- Search finds Claude's sign-in by "sign in", "log in" and "login", the
+  project's model and provider by "default model" and "default
+  provider", starting at sign-in by "start at login", and system
+  notifications by "sound" and "do not disturb".
+- A Claude Code too old to run has Update Claude Code on its banner,
+  which runs the update in a shell in the dock. The phone still names
+  the command.
+- Verifying a phone moves on to Make it an Owner; Cancel leaves it
+  Watch.
+
+Phone:
+
+- Several questions, and multi-select questions, are answered on the
+  phone as one form; Send answers waits for every question. Protocol
+  minor 6; an older host says to update it.
+- A session's cards sit at the bottom of the screen, in reach of the
+  thumb.
+- A merge from the branch screen that stops on conflicts opens the first
+  file over the branch, with Back to the branch.
+- The phone's first load goes from 60.0 to 53.6 KB compressed, as its
+  dialogs and notices load when first needed.
+
+After an update:
+
+- A window shown again after an update offers Reload, once a page. It
+  never reloads by itself.
+
+Worktrees and helpers:
+
+- Removing the worktree after a merge ends the helpers in it that have
+  finished their turn, and names them first.
+- The status bar counts the worktrees Flockdeck made that no session
+  runs in, and opens Worktrees.
+- A predicted clash with the project folder's branch says to rebase
+  the worktree onto it, not to merge one first.
+- A merge stopped on conflicts offers Ask to resolve and Abort merge on
+  its card, on the computer and the phone.
+
+Performance:
+
+- Find in files opens each folder once. On 100,000 files, reading every
+  file goes from 2 min 7 s to 1 min 19 s, and a search allocates about
+  205 MB along the way instead of 820 MB.
+
+Fixes:
+
+- Changes past 10,000 changed files says there are too many to list and
+  to commit or ignore some, not that the answer is too large to send.
+- "permission denied" from the host says Flockdeck is not allowed, and
+  to check the permissions; resuming an open conversation says to
+  switch to it in Sessions.
+
 ## v1.0.22 (15 December 2026)
 
 Security:

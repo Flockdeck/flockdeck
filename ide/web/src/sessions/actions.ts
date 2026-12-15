@@ -44,7 +44,7 @@ export function end(app: Controller, s: Session): void {
     dialog: {
       kind: "confirm",
       title: `End "${s.name}"?`,
-      text: "The process stops and the running turn is lost. The conversation can be resumed.",
+      text: "The process stops and a running turn is lost. Its conversation can be resumed from Earlier.",
       action: "End session",
       busy: "Ending...",
       danger: true,
@@ -62,13 +62,13 @@ export function end(app: Controller, s: Session): void {
 export function endFinished(app: Controller, list: readonly Session[]): void {
   const ending = endable(list);
   if (ending.length === 0) return;
-  endAll(app, ending, `End ${plural(ending.length, "finished session")}?`, "Each process stops; its conversation can be resumed from Earlier.");
+  endAll(app, ending, `End ${plural(ending.length, "finished session")}?`, "Each process stops. Its conversation can be resumed from Earlier.");
 }
 
 /** Ends the sessions still running in a folder, as once its branch is merged, after one confirmation. */
 export function endInFolder(app: Controller, list: readonly Session[]): void {
   if (list.length === 1) return end(app, list[0]!);
-  if (list.length > 1) endAll(app, list, `End ${plural(list.length, "session")} in this folder?`, "Each process stops and a running turn is lost; its conversation can be resumed from Earlier.");
+  if (list.length > 1) endAll(app, list, `End ${plural(list.length, "session")} in this folder?`, "Each process stops and a running turn is lost. Its conversation can be resumed from Earlier.");
 }
 
 /** Ends ending after one confirmation that names them, then names those that could not be ended. */

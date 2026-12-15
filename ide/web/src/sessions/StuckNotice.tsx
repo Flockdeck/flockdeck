@@ -5,8 +5,11 @@ import type { Session } from "../../../proto/ts/proto.ts";
 import { Banner } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
-import { end, restart } from "./actions.ts";
 import { mayBeStuck, stuckText } from "./model.ts";
+
+// The session actions load when one is chosen: the notice is on the phone's
+// first load, which has no other use for them.
+const actions = () => import("./actions.ts");
 
 export function StuckNotice(p: { session: Session }) {
   const app = useApp();
@@ -16,10 +19,10 @@ export function StuckNotice(p: { session: Session }) {
     <Banner tone="warning" title="This session may be stuck">
       <span>{stuckText}</span>
       <div class="actions">
-        <OwnerButton small variant="primary" onClick={() => restart(app, s)}>
+        <OwnerButton small variant="primary" onClick={() => void actions().then((a) => a.restart(app, s))}>
           Restart
         </OwnerButton>
-        <OwnerButton small onClick={() => end(app, s)}>
+        <OwnerButton small onClick={() => void actions().then((a) => a.end(app, s))}>
           End session...
         </OwnerButton>
       </div>

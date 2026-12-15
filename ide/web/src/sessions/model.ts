@@ -128,6 +128,19 @@ export const waitingText = (s: Session) => {
   return line === "Waiting" ? `${s.name} is waiting` : `${s.name} ${line[0]!.toLowerCase()}${line.slice(1)}`;
 };
 
+/**
+ * The sessions as the command box offers them to switch to: those waiting
+ * first, then the ones shown most recently, newest first, then the rest in
+ * the list's order. The one on screen, already there, comes last.
+ */
+export function switchOrder(sessions: Session[], recent: readonly string[], current: string | undefined): Session[] {
+  const asking = waiting(sessions).filter((s) => s.id !== current);
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const seen = recent.flatMap((id) => (id !== current && byId.has(id) && !asking.includes(byId.get(id)!) ? [byId.get(id)!] : []));
+  const rest = sessions.filter((s) => s.id !== current && !asking.includes(s) && !seen.includes(s));
+  return [...asking, ...seen, ...rest, ...sessions.filter((s) => s.id === current)];
+}
+
 /** The waiting session one step on from the current one, going round. */
 export const nextWaiting = (sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined =>
   stepThrough(waiting(sessions), current, step);

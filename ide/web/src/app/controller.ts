@@ -17,6 +17,7 @@ import type { NewTagSpec } from "../gitlog/NewTag.tsx";
 import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
 import type { ConnectionState, HostError, PipelinedRead, Transport } from "../net/transport.ts";
 import { whileHidden } from "./hidden.ts";
+import { offerReload } from "./updated.ts";
 import type { ShownPage } from "./reads.ts";
 import { defaults } from "../settings/defaults.ts";
 import { HostSettings } from "../settings/host.ts";
@@ -344,12 +345,14 @@ export class Controller {
         });
       }),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store), this.#tellNewClashes(), this.#quietWhileHidden());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store), this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
   /** Whether the window is hidden and has gone quiet (whileHidden). */
   #quiet = false;
+  /** Offers a reload when a quiet window is shown again after an update. */
+  #offerReload = offerReload((text, action) => this.say(text, action));
   /** Settles when a quiet window is shown again. */
   #shown: { promise: Promise<void>; resolve: () => void } | undefined;
 
@@ -363,7 +366,8 @@ export class Controller {
    * sessions and requests, whose waiting count is in its title, icon and
    * badge and in its notifications, and the host's notices. Shown again, it
    * names every event again and reads everything again, as after a
-   * reconnect: what has not changed comes back as the same.
+   * reconnect: what has not changed comes back as the same. It also offers a
+   * reload if Flockdeck was updated meanwhile.
    */
   #quietWhileHidden(page: ShownPage | undefined = globalThis.document): () => void {
     const narrow = this.transport.narrow?.bind(this.transport);
@@ -384,6 +388,7 @@ export class Controller {
         this.#shown = undefined;
         narrow(undefined);
         if (this.state.conn.status === "connected") void this.reload();
+        void this.#offerReload();
       },
     });
   }
@@ -727,6 +732,21 @@ export class Controller {
    * them, while the sessions in them can still change course. The forecast
    * first read for a project tells nothing: those clashes are not news.
    */
+  /** The sessions shown in front, newest first, as the command box offers them to switch back to. */
+  #recentSessions: string[] = [];
+
+  recentSessions(): readonly string[] {
+    return this.#recentSessions;
+  }
+
+  #followRecentSessions(): () => void {
+    return this.store.subscribe(() => {
+      const tab = this.state.layout.groups.length ? this.activeTab() : undefined;
+      if (tab?.kind !== "session" || this.#recentSessions[0] === tab.sessionId) return;
+      this.#recentSessions = [tab.sessionId, ...this.#recentSessions.filter((id) => id !== tab.sessionId)].slice(0, 20);
+    });
+  }
+
   #tellNewClashes(): () => void {
     let seen: ForecastState = {};
     return this.forecast.store.subscribe(() => {

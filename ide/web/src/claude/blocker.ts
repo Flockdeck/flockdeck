@@ -32,7 +32,9 @@ export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here
     return {
       kind: "update",
       title: `Claude Code ${s.version} is too old on ${machine}`,
-      text: `Flockdeck needs ${s.needs} or later. Run claude update in a terminal on ${machine}, then choose Check again.`,
+      text: here
+        ? `Flockdeck needs ${s.needs} or later. Update it in a terminal here, then choose Check again.`
+        : `Flockdeck needs ${s.needs} or later. Run claude update in a terminal on ${machine}, then choose Check again.`,
     };
   if (signedOut(s) && !provider)
     return {

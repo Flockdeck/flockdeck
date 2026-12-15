@@ -12,6 +12,7 @@ const since = {
   memoryAsk: 1,
   providers: 2,
   limits: 3,
+  answers: 6,
 } as const;
 
 export type HostFeature = keyof typeof since;
@@ -35,6 +36,7 @@ const doing = {
   externalFiles: "read files outside the project",
   typedAnswers: "answer in your own words",
   providers: "run sessions on another provider",
+  answers: "answer several questions from here",
 } satisfies Partial<Record<HostFeature, string>>;
 
 /** Why the host cannot do what feature needs, or undefined when it can. */

@@ -419,6 +419,29 @@ test("after a merge that conflicts, the card lists each conflicting file with Op
   assert.ok(JSON.stringify(app.state.layout).includes('"path":"src/b.ts"'), "the conflict opens");
 });
 
+test("a merge left in conflict offers its way out and the session that can redo it, on the card itself", { timeout: 20000 }, async (t) => {
+  const { host, app, p } = await project(t);
+  host.merge = { ...host.merge, branch: "done" };
+  host.stopOn = ["a.txt", "src/b.ts"];
+  host.addSession(p.id, "fix login", { checkout: "/w/done", state: "idle" });
+  await app.loadSessions();
+  const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/done" }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge into main"));
+  await settled(() => button(view.root, "Merge...").click());
+  await settled(() => button(view.root, "Merge").click());
+  await until(() => !!view.root.querySelector(".merge-conflicts"));
+  await settled(() => button(view.root, "Ask fix login to resolve them").click());
+  await until(() => host.calls.some((c) => c.method === "sessions.queue"));
+  assert.match((host.calls.find((c) => c.method === "sessions.queue")!.params as { text: string }).text, /conflict in a\.txt, src\/b\.ts\./);
+  await settled(() => button(view.root, "Abort merge...").click());
+  await settled(() => button(view.root, "Abort merge").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.abort"));
+  assert.deepEqual(host.calls.find((c) => c.method === "vcs.abort")!.params, { projectId: p.id, checkout: "" });
+  await until(() => view.root.textContent!.includes("The merge was aborted."));
+  assert.equal(view.root.querySelector(".merge-conflicts"), null, "nothing is left in conflict");
+});
+
 test("the review diff can hide whitespace changes: the host leaves them out, undo goes, and the choice is kept", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });

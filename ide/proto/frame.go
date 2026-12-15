@@ -23,9 +23,10 @@ import (
 //   - 4: events.want, with which a client names the events it reads.
 //   - 5: requests may follow hello before its answer, and are served
 //     after it.
+//   - 6: an answer's Answers, every question of a request at once.
 const (
 	Major = 1
-	Minor = 5
+	Minor = 6
 )
 
 // How a local client connects.

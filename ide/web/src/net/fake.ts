@@ -120,6 +120,8 @@ export class FakeHost {
   folders: Record<string, string[]> = { "/": ["home"], "/home": ["me"], "/home/me": ["code", "notes"], "/home/me/code": ["app"], "/home/me/code/app": [], "/home/me/notes": [] };
   /** What claude.status says of the sign-in, and how often it was asked. */
   signedIn: boolean | undefined = true;
+  /** The Claude Code version Flockdeck needs, when the installed one is older. */
+  claudeNeeds: string | undefined;
   claudeAsked = 0;
   /** A key in the host's environment, or apiKeyHelper, which claude.status counts for every project. */
   apiKey = false;
@@ -1146,6 +1148,14 @@ export class FakeHost {
         this.emit("device.changed", d);
         return {};
       }
+      case "devices.verify": {
+        const d = this.devices.find((x) => x.pending && x.fingerprint === p.fingerprint);
+        if (!d) throw new HostError("not_found", "no device waits with that code");
+        if (p.yes) delete d.pending;
+        else this.devices = this.devices.filter((x) => x !== d);
+        after.push(() => this.emit("device.changed", { ...d }));
+        return {};
+      }
       case "devices.setRole": {
         // As the host's trust.Store.SetRole: a device paired by email whose code
         // nobody compared is made an Owner only at the computer, with the
@@ -1285,6 +1295,7 @@ export class FakeHost {
         return {
           installed: true,
           version: "2.1.300",
+          ...(this.claudeNeeds && { needs: this.claudeNeeds }),
           signedIn: this.signedIn,
           apiKey: this.apiKey || this.keys.some((k) => k.projectId === p.projectId && k.name === "ANTHROPIC_API_KEY"),
           provider: this.providers.find((x) => x.id === this.projects.find((q) => q.id === p.projectId)?.provider)?.name,

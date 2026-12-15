@@ -229,6 +229,10 @@ type RequestAnswerParams struct {
 	// Typed: Choice is the person's own answer, as the question's Other
 	// takes in the terminal, rather than one of the labels.
 	Typed bool `json:"typed,omitempty"`
+	// Answers, with choice in place of Choice, answers every question of a
+	// question request at once, by its text: one of its labels or the
+	// person's own words, or for a multi-select its labels joined by ", ".
+	Answers map[string]string `json:"answers,omitempty"`
 }
 
 // Result is what a finished helper session returns to the one that started it.

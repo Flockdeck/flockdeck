@@ -12,6 +12,8 @@ import { memoryStorage, type Storage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { Branch } from "../src/phone/review/Branch.tsx";
+import { Dialogs } from "../src/app/Overlays.tsx";
 import { Controls } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { Start } from "../src/phone/start/Start.tsx";
@@ -258,4 +260,31 @@ test("under an open diff on the phone, buttons go to the next and previous chang
   await settled(() => button(view.root, "Next file").click());
   await said("File 2 of 2: b.ts.");
   await until(() => view.root.querySelector("[aria-expanded=true]")?.textContent?.includes("b.ts") === true);
+});
+
+test("a merge from a session's branch on the phone that stops on conflicts opens each file there, and comes back", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> fix\n" });
+  host.worktrees.push({ path: "/work/fix", branch: "fix", ahead: 1, made: true });
+  host.merge = { ...host.merge, branch: "fix" };
+  host.stopOn = ["a.txt"];
+  const s = host.addSession(p.id, "Fixer", { checkout: "/work/fix", state: "idle" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length && !!app.state.projectId);
+  const props = { session: app.state.sessions!.find((x) => x.id === s.id)!, at: "/work/fix", set: [], onBranch: () => {}, review: () => {}, reviewDiff: () => {}, onBack: () => {} };
+  const view = await mount(h(App.Provider, { value: app }, [h(Branch, props), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge into main"));
+  await settled(() => button(view.root, "Merge...").click());
+  await settled(() => button(view.root, "Merge").click());
+  const back = () => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Back to the branch");
+  // The first conflicting file opens over the branch.
+  await until(() => back() && /a\.txt changed on both sides/.test(view.root.textContent!));
+  await settled(() => button(view.root, "Back to the branch").click());
+  // Back on the branch, the card lists it, with Abort merge.
+  await until(() => !!view.root.querySelector(".merge-conflicts"));
+  assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Abort merge..."));
+  await settled(() => view.root.querySelector<HTMLButtonElement>('.merge-conflicts button[aria-label="Open a.txt"]')!.click());
+  await until(back);
 });

@@ -17,7 +17,8 @@ import { copy, Loading } from "../app/bits.tsx";
 
 export type GrantAsk = { kind: "owner" | "verify"; device: Device } | { kind: "link" };
 
-export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) {
+/** onVerified, when given, follows a device verified, in place of onClose. */
+export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: () => void; onVerified?: () => void }) {
   const app = useApp();
   const remote = useContext(RemoteContext);
   const device = ask.kind === "link" ? undefined : ask.device;
@@ -60,9 +61,12 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         setLink({ url: made.url, expiresAt: made.expiresAt, qr: made.qr });
         return;
       }
-      if (ask.kind === "verify") await app.transport.call("devices.verify", { fingerprint: target!.fingerprint, yes: true, ...extra });
+      if (ask.kind === "verify") {
+        await app.transport.call("devices.verify", { fingerprint: target!.fingerprint, yes: true, ...extra });
+        return void (onVerified ?? onClose)();
+      }
       // The fingerprint of the code compared: a device paired by email needs it.
-      else await app.transport.call("devices.setRole", { id: ask.device.id, role: "owner", fingerprint: target!.fingerprint, ...extra });
+      await app.transport.call("devices.setRole", { id: ask.device.id, role: "owner", fingerprint: target!.fingerprint, ...extra });
       onClose();
     });
 

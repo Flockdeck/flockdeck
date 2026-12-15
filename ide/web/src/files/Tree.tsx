@@ -101,7 +101,8 @@ export function FileTree() {
   const [comparing, setComparing] = useState<{ root: string; path: string; dir: boolean }>();
   const [dropAt, setDropAt] = useState<string>();
   // The command box offers the menu of the row in hand, else the folder's.
-  const menu = useMenu(() => {
+  const menu = useMenu();
+  menu.offer(() => {
     const key = menu.inHand();
     const line = lines.find((l) => l.kind === "entry" && l.path === key);
     return line?.kind === "entry" ? { what: visible(line.path), items: items(line.path, line.entry) } : { what: "Files", items: items("", undefined) };

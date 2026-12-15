@@ -79,7 +79,7 @@ func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.
 	defer remotesRead()
 	out, err := g.status(ctx, dir)
 	if errors.Is(err, gitx.ErrTooLarge) {
-		return res, coded(proto.CodeTooLarge, "too many changed files to list")
+		return res, coded(proto.CodeTooLarge, tooManyChanges)
 	}
 	if err != nil {
 		return res, gitFailed(err)
@@ -97,6 +97,9 @@ func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.
 		if from := res.Changes[i].From; from != "" && hidden(from) {
 			res.Changes[i].From = ""
 		}
+	}
+	if len(res.Changes) > maxChanges {
+		return res, coded(proto.CodeTooLarge, tooManyChanges)
 	}
 	res.Checkout.Dirty = len(res.Changes) > 0
 	res.Operation = operationFrom(ctx, dir, answers)
@@ -137,13 +140,13 @@ func parseStatus(out, prefix string, res *proto.StatusResult) (tracked bool) {
 			continue
 		case '1': // 1 XY sub mH mI mW hH hI path
 			f := strings.SplitN(rec, " ", 9)
-			if len(f) != 9 {
+			if len(f) != 9 || len(f[1]) != 2 {
 				continue
 			}
 			c = proto.Change{Path: f[8], Index: f[1][:1], Worktree: f[1][1:]}
 		case '2': // 2 XY sub mH mI mW hH hI score path, then the old path
 			f := strings.SplitN(rec, " ", 10)
-			if len(f) != 10 || i+1 >= len(records) {
+			if len(f) != 10 || len(f[1]) != 2 || i+1 >= len(records) {
 				continue
 			}
 			i++
@@ -151,7 +154,7 @@ func parseStatus(out, prefix string, res *proto.StatusResult) (tracked bool) {
 			from = records[i]
 		case 'u': // u XY sub m1 m2 m3 mW h1 h2 h3 path
 			f := strings.SplitN(rec, " ", 11)
-			if len(f) != 11 {
+			if len(f) != 11 || len(f[1]) != 2 {
 				continue
 			}
 			c = proto.Change{Path: f[10], Index: f[1][:1], Worktree: f[1][1:], Conflict: true}

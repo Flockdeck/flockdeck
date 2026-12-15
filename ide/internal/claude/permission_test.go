@@ -440,6 +440,34 @@ func TestAnAnswerThatDoesNotFitIsRefused(t *testing.T) {
 	}
 }
 
+// Several questions, and multi-select, are answered from a device at once:
+// every question by its text, a multi-select's labels joined as Claude Code
+// joins them, a single-select's own words cleaned as a typed answer is. One
+// left out, or a label not offered, is refused.
+func TestEveryQuestionIsAnsweredAtOnce(t *testing.T) {
+	input := json.RawMessage(`{"questions":[{"question":"Which colour?","options":[{"label":"red"},{"label":"blue"}]},{"question":"Which sizes?","multiSelect":true,"options":[{"label":"S"},{"label":"M"},{"label":"L"}]}]}`)
+	ask := func(answers map[string]string) ([]byte, proto.Outcome, error) {
+		r := &request{input: input}
+		r.Kind = proto.WaitQuestion
+		return r.decision(proto.RequestAnswerParams{Decision: proto.DecisionChoice, Answers: answers})
+	}
+	b, outcome, err := ask(map[string]string{"Which colour?": " teal\x1b ", "Which sizes?": "S, L"})
+	if err != nil || outcome != proto.OutcomeSent || !strings.Contains(string(b), `"answers":{"Which colour?":"teal","Which sizes?":"S, L"}`) {
+		t.Errorf("both: %s, %s, %v", b, outcome, err)
+	}
+	for name, answers := range map[string]map[string]string{
+		"one left out":       {"Which colour?": "red"},
+		"a size not offered": {"Which colour?": "red", "Which sizes?": "S, XL"},
+		"no sizes":           {"Which colour?": "red", "Which sizes?": ""},
+		"a colour of blanks": {"Which colour?": " \n", "Which sizes?": "M"},
+		"another question":   {"Which colour?": "red", "Which shape?": "M"},
+	} {
+		if b, _, err := ask(answers); apitest.CodeOf(err) != proto.CodeInvalid || b != nil {
+			t.Errorf("%s: %s, %v", name, b, err)
+		}
+	}
+}
+
 // An answer typed on a device reaches Claude as the question's Other does in
 // the terminal: as the answer, whatever the choices, with no control
 // character that could reach the terminal, and no longer than other text.

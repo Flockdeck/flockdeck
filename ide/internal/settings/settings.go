@@ -129,7 +129,7 @@ func checkShortcuts(m map[string]string, mac bool) error {
 
 func checkTerminal(t proto.TerminalSettings) error {
 	if t.FontSize < 11 || t.FontSize > 18 {
-		return api.Errorf(proto.CodeInvalid, "terminal font size must be 11 to 18")
+		return api.Errorf(proto.CodeInvalid, "the terminal font size is 11 to 18")
 	}
 	if t.Scrollback < 1000 || t.Scrollback > 100000 {
 		return api.Errorf(proto.CodeInvalid, "scrollback is 1000 to 100000 lines")

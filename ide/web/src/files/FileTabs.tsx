@@ -343,7 +343,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
     );
   } else if (buffer.status === "error") {
     body = (
-      <Banner tone="error" title="Cannot open file">
+      <Banner tone="error" title="Cannot open the file">
         <span>{buffer.error}</span>
         <Button small onClick={reload}>
           Retry

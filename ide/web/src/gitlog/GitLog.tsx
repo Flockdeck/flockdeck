@@ -5,7 +5,6 @@ import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Announce, Banner, Button, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
-import type { ViewMenu } from "../app/viewmenus.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
@@ -27,8 +26,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const { projectId } = useAppPick("projectId");
   const more = useAction();
   // The command box offers the menu of the commit in hand, once the log is read.
-  let inHand: (() => ViewMenu | undefined) | undefined;
-  const menu = useMenu(() => inHand?.());
+  const menu = useMenu();
   const open = useOpen();
   const [said, setSaid] = useState("");
   const rows = useRef<HTMLDivElement>(null);
@@ -127,10 +125,10 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       { label: "Clear selection", separated: true, run: () => setPicked([]) },
     ];
   };
-  inHand = () => {
+  menu.offer(() => {
     const c = page.commits.find((x) => x.id === menu.inHand());
     return c && { what: `${shortId(c.id)} ${visible(c.subject)}`, items: items(c) };
-  };
+  });
   const items = (c: CommitInfo): MenuItem[] => several(c) ?? [
     { label: "Show commit", run: () => show(c) },
     ...(tab.path && !tab.folder

@@ -15,6 +15,15 @@ import (
 // maxStatus bounds what git status may write before the listing is refused.
 const maxStatus = 8 << 20
 
+// maxChanges is the most changes a status lists. Its answer is one control
+// message: at about 94 bytes a change, 5,000 changes were 470 KB, and some
+// 11,000 would pass the 1 MB a message may hold, which the window was told
+// only as an answer too large to send.
+const maxChanges = 10_000
+
+// tooManyChanges is the refusal of a status over maxStatus or maxChanges.
+const tooManyChanges = "too many changed files to list: commit or ignore some to see them here"
+
 // detailLines is how much of git's own output an error carries.
 const detailLines = 20
 

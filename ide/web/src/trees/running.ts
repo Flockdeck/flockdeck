@@ -1,7 +1,7 @@
 // Changing the files of a checkout a session is running in: the change is
 // confirmed once, and a second time while a session runs there, read again
 // when the first is confirmed so one started meanwhile still counts.
-import type { Session } from "../../../proto/ts/proto.ts";
+import type { Session, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import { folderKey } from "../repos/repos.ts";
 
@@ -23,6 +23,14 @@ export function worksIn(s: Pick<Session, "checkout" | "worktrees">, dir: string)
 /** The sessions of projectId running in checkout. */
 export const runningIn = (sessions: Session[], projectId: string, checkout: string) =>
   sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && worksIn(s, checkout));
+
+/**
+ * The worktrees Flockdeck made that no session runs in any more: a helper's
+ * that was merged, or ended without merging, each left to merge, remove or
+ * discard.
+ */
+export const leftTrees = (list: WorktreeList, sessions: Session[], projectId: string): Worktree[] =>
+  list.worktrees.filter((w) => w.made && !w.main && !w.prunable && runningIn(sessions, projectId, w.path).length === 0);
 
 /** "Moves is" or "2 sessions are". */
 const whoIs = (running: Session[]) => (running.length === 1 ? `${running[0]!.name} is` : `${running.length} sessions are`);
