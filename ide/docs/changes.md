@@ -10,6 +10,15 @@ Flockdeck/flockdeck.
 
 ## v1.0.36 (15 December 2026)
 
+Views:
+
+- A view whose first read fails says why, and offers Try again where
+  reading again can help.
+- Git views in a folder without git offer Create a git repository.
+- Branches without a filter say "No remote branches." and "No tags.";
+  empty filters offer Clear filter or Show all sessions.
+- "Retry" is now "Try again" everywhere.
+
 Accessibility:
 
 - Closing a tab with Delete leaves the focus on the next tab.
