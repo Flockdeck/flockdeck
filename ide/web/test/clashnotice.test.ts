@@ -34,6 +34,14 @@ test("a clash is new when the pair was not predicted to conflict before", () => 
   );
 });
 
+test("a clash with the project folder's branch, as after another worktree merges into it, says to rebase onto it", () => {
+  const before = listOf();
+  const after = listOf(overlap("/o", "/w/flag", ["api/server.go"]));
+  assert.equal(newClashText(after, newClashes(before, after)), "main and fix-flag are now predicted to conflict in api/server.go. Rebase fix-flag onto main to resolve them in its worktree, before it merges.");
+  const both = listOf(overlap("/o", "/w/flag", ["a.go"]), overlap("/w/cache", "/o", ["b.go"]));
+  assert.match(newClashText(both, newClashes(before, both)), /\. Rebase each worktree onto main to resolve them in its own worktree, before it merges\.$/);
+});
+
 test("the window tells a new clash once, with Worktrees", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
