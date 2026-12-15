@@ -58,6 +58,9 @@ func Register(srv *api.Server, s *Service, projects Projects, record func(ctx co
 		record(ctx, "provider_pull", found.Name)
 		return proto.Empty{}, nil
 	}))
+	srv.Handle("providers.cancelPull", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
+		return proto.Empty{}, s.CancelDownload(p.ID)
+	}))
 	srv.Handle("settings.setProvider", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProviderParams) (proto.Project, error) {
 		if _, err := s.Find(p.Provider); err != nil {
 			return proto.Project{}, err

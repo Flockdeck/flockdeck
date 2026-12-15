@@ -69,6 +69,14 @@ func (f *fakeOllama) Download(p provider.Provider) error {
 	return nil
 }
 
+func (f *fakeOllama) CancelDownload(p provider.Provider) error {
+	if len(f.downloaded) == 0 {
+		return errors.New(p.Model + " is not being downloaded")
+	}
+	f.downloaded = f.downloaded[:len(f.downloaded)-1]
+	return nil
+}
+
 func service(base string) proto.Provider {
 	return proto.Provider{Name: "Service", Kind: proto.ProviderCustom, BaseURL: base, Model: "qwen"}
 }
