@@ -1,6 +1,6 @@
 # Trust & privacy
 
-*Last updated: 12 December 2026*
+*Last updated: 14 December 2026*
 
 What Flockdeck collects and what it doesn't. The [privacy
 policy](privacy.html) is the full, legal version.
@@ -12,8 +12,8 @@ policy](privacy.html) is the full, legal version.
 - Usage figures come from what Claude Code reports on your own machine. They
   reach only your own paired devices, and only if you turn on Flockdeck
   Remote.
-- API keys you give Flockdeck are kept on your computer. The relay cannot
-  read them.
+- API keys and provider tokens you give Flockdeck are kept on your computer.
+  The relay cannot read them.
 - Notifications to a paired device have no content. The push service and the
   relay learn when a device was notified, and nothing about why.
 - This website sets no cookies, runs no analytics and loads nothing from
@@ -30,7 +30,10 @@ policy](privacy.html) is the full, legal version.
 
 Flockdeck's source is available for you to read and check. Claude Code,
 which does the work inside it, sends what it reads to Anthropic under the
-terms of your own plan or API key, as it does in a terminal.
+terms of your own plan or API key, as it does in a terminal. A session you
+run on a local model sends its requests to the Ollama server Flockdeck runs
+on your computer, and one on another server you add sends them to that
+server.
 
 ## What the relay sees
 
