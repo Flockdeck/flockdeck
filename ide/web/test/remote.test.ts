@@ -14,7 +14,7 @@ import { emailPairedText } from "../src/pair/RemoteRoot.tsx";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
 import { readFileSync } from "node:fs";
-import { cascade, dismiss, inDesktopWindow, lapsedText, lostText, noticeText, unseen, who } from "../src/devices/model.ts";
+import { cascade, dismiss, inDesktopWindow, lapsedText, lostText, noticeText, refusedLongText, unseen, who } from "../src/devices/model.ts";
 
 function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>();
@@ -633,7 +633,7 @@ test("revoking takes what the device added or verified", () => {
 
 test("an open window that the machine turns away, or a relay limit holds back, says so and not that sessions are running", () => {
   assert.equal(lostText("pc", "refused", 2), "pc isn't available right now. Reconnecting, attempt 2.");
-  assert.equal(lostText("pc", "refused_long", 9), "pc isn't available right now. Reconnecting, attempt 9.");
+  assert.equal(lostText("pc", "refused_long", 9), `pc isn't available right now. ${refusedLongText("pc")} Reconnecting, attempt 9.`);
   assert.equal(lostText("pc", "relay", 3), "Could not reach Flockdeck Remote. Check that this device is online. Reconnecting, attempt 3.");
   assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
   assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");

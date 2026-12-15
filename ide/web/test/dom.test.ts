@@ -7,6 +7,7 @@ import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
+import { refusedLongText } from "../src/devices/model.ts";
 import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
@@ -380,7 +381,8 @@ test("a phone that cannot reach its machine can go back to its machines, and is 
   const long = await mount(shell("refused_long"));
   t.after(() => long.unmount());
   await until(() => !!long.root.querySelector(".phone-lost"));
-  assert.match(long.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
+  // Past two minutes it says what to do about the likely causes, and offers Forget.
+  assert.ok(long.root.querySelector(".phone-lost")!.textContent!.includes(`isn't available right now. ${refusedLongText(app.machine)} Still trying.`));
   const [forget] = forgets(long.root);
   assert.equal(forget?.textContent, `Forget ${app.machine}`);
   assert.ok(forget!.classList.contains("btn-link"), "as a quiet link");
@@ -495,7 +497,7 @@ test("a machine that turns this device away keeps its headline while tried, and 
   for (let i = 0; i < 100 && !has("Forget jim-pc"); i++) await settled();
   assert.ok(has("Forget jim-pc"), "Forget is offered after two minutes");
   assert.ok(button(view.root, "Forget jim-pc").classList.contains("btn-link"), "as a quiet link, not the headline");
-  assert.deepEqual(headline(), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."], "the headline stays");
+  assert.deepEqual(headline(), ["Cannot reach jim-pc", `jim-pc isn't available right now. ${refusedLongText("jim-pc")} Still trying.`], "the title stays, and the line says what to do");
   assert.ok(!has("Forget this machine"), "there is no stop screen");
   assert.ok(has("Retry"), "and it is still tried");
 });

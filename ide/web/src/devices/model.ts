@@ -89,6 +89,15 @@ export const raiseText = (machine: string) =>
  */
 export const refusedText = (machine: string) => `${machine} isn't available right now.`;
 
+/**
+ * What else to do once the machine has turned this device away for a while:
+ * a desktop signed out or with remote access off is turned on there, and a
+ * device removed there is paired again. Neither is said as fact, since a
+ * relay can turn a device away too.
+ */
+export const refusedLongText = (machine: string) =>
+  `If ${machine} was signed out of Flockdeck Remote or remote access was turned off, turn it on there. If this device was removed from ${machine}, forget ${machine} here and pair again.`;
+
 /** The relay did not answer: this device may be offline, and the machine is not to blame. */
 export const relayText = "Could not reach Flockdeck Remote. Check that this device is online.";
 
@@ -112,8 +121,10 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
       : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
     : trouble === "relay"
       ? relayText
-      : trouble === "refused" || trouble === "refused_long"
+      : trouble === "refused"
       ? refusedText(machine)
+      : trouble === "refused_long"
+      ? `${refusedText(machine)} ${refusedLongText(machine)}`
       : trouble === "limit"
         ? limitText
         : trouble === "lapsed"
@@ -169,7 +180,8 @@ export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" &&
 /** The title and line of the unreachable screen. A machine that turns this
  * device away answers, so its line does not say to check that it is on. */
 export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble, now = new Date()): [string, string] {
-  if (trouble === "refused" || trouble === "refused_long") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
+  if (trouble === "refused") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
+  if (trouble === "refused_long") return [`Cannot reach ${machine}`, `${refusedText(machine)} ${refusedLongText(machine)} Still trying.`];
   if (trouble === "relay") return ["Cannot reach Flockdeck Remote", "Check that this device is online. It connects by itself once it is. Still trying."];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];

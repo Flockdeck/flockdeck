@@ -500,7 +500,11 @@ test("a phone the machine turns away says it is trying, one on another version t
   const seen = new Date(2026, 11, 8, 19, 51);
   // A relay that has just restarted turns devices away too, so nothing is said of revoking while it tries.
   assert.deepEqual(unreachableText("jim-pc", seen, "refused"), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
-  assert.deepEqual(unreachableText("jim-pc", seen, "refused_long"), unreachableText("jim-pc", seen, "refused"), "however long it lasts");
+  // Turned away for a while, it says what may be the cause and what to do; still not as fact.
+  assert.deepEqual(unreachableText("jim-pc", seen, "refused_long"), [
+    "Cannot reach jim-pc",
+    "jim-pc isn't available right now. If jim-pc was signed out of Flockdeck Remote or remote access was turned off, turn it on there. If this device was removed from jim-pc, forget jim-pc here and pair again. Still trying.",
+  ]);
   // The relay not answering is this device's connection or the relay, not the machine.
   assert.deepEqual(unreachableText("jim-pc", seen, "relay"), ["Cannot reach Flockdeck Remote", "Check that this device is online. It connects by itself once it is. Still trying."]);
   // Back after a week, the day is said with the time.
