@@ -1087,3 +1087,27 @@ test("on the phone a role that can start helpers says it starts a team, and the 
   assert.ok(worktree, "the project is a git repository, so New worktree is offered");
   assert.equal(worktree.checked, false, "the manager starts in the project folder");
 });
+
+test("before any helper the roster has Team, whose Start a team opens Start with the manager role chosen", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Fixes", { state: "idle", termId: "t1" });
+  host.roles = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }, { id: "lead", name: "manager", maySpawn: true, briefing: "Splits the work." }];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects?.length);
+  await settled(() => app.switchProject(p.id));
+  const { PhoneShell } = await import("../src/phone/app/PhoneShell.tsx");
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  const row = () => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === "Team");
+  await until(() => !!row());
+  assert.match(row()!.textContent!, /Start a team: a manager session splits the work among helpers/);
+  await settled(() => row()!.click());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Start a team" && !b.getAttribute("aria-disabled")));
+  await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Start a team")!.click());
+  await until(() => view.root.textContent!.includes(teamStartHint));
+  const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent === "Role")!;
+  assert.equal(view.root.querySelector<HTMLSelectElement>(`[id="${l.getAttribute("for")}"]`)!.value, "lead");
+});
