@@ -8,6 +8,105 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.19 (15 December 2026)
+
+Pairing by email:
+
+- A device added by email is told at once to every Owner device with push
+  on, whatever its push switches say. The push carries no content; a tap
+  opens the phone's device list.
+- The desktop app shows a system notification, "A device was added by
+  email", and the window's notice names the device and offers Remove.
+- Settings > Devices marks it "added by email" until someone at the
+  computer compares its safety code and confirms it with Confirm.... It
+  stays Watch, and a device can't confirm another.
+- A browser paired by email lists the desktop as unconfirmed until the
+  person says the safety codes match.
+- `flockdeck remote notices` says "was added by email".
+
+Remote:
+
+- A client names the events it reads, and the host sends it only those.
+  The phone no longer gets diagnostics, debugger state, runs, tests,
+  templates and the like until a view that reads them opens.
+- A phone that reconnects gets a changed list as a patch against the copy
+  it kept. A git status of 10,000 changes takes 106 bytes instead of
+  770 KB.
+- A session's changes leave out its touched files until the list grows,
+  and usage updates go out at most once a second.
+- An event sent before a client named it is held for 10 s and sent when
+  it does.
+- Frames queued together go over a tunnel in one write.
+- The phone's first load is 60 KB, down from 65 KB.
+
+Performance:
+
+- Session views draw again only when their own session changes.
+- The command box, the first-project page and the usage popover load the
+  first time they show.
+- Claude Code 2.1.345 and later post hook events to the host instead of
+  starting a process for each.
+- Earlier conversations keep their titles and read a transcript again only
+  when it changes.
+- sessions.json is written at most every 300 ms, outside the session
+  manager's lock.
+- Callers asking for a checkout's git status at once share one run. After
+  a slow status in a checkout whose sessions are all idle, the host
+  refreshes its index once.
+
+First run:
+
+- A Claude Code older than 2.1.269 shows a banner on the first screen,
+  New session and the phone's Start, saying to run claude update.
+- No git on PATH says to install git.
+- Check again says to restart Flockdeck if Claude Code is still not
+  found after an install.
+- Pair a device opens Remote and account while remote access is off, and
+  the first screen links to it.
+- Turning remote access on opens the relay's page.
+- The Remote page has Pair a device once remote access is on, and Devices
+  shows a banner with Remote and account while it is off.
+
+Phone:
+
+- A permission push opens the session on its card even when requests
+  arrive after sessions.
+- Find a session from five sessions up.
+- Queue says Queueing..., and Send waits for it.
+- A card whose answer was cut off by a reconnect can be answered again.
+- A long diff flows in the page with lines wrapped and a sticky file row.
+- Start always offers Role.
+
+Fixes:
+
+- New session waits for an attached image to upload before it starts.
+  Attach image and the phone's Attach photo say Uploading... until the
+  picture is in Claude's input.
+- The phone's Interrupt is dimmed while Claude is not working.
+- Rewording a commit whose whole message could not be read says so and
+  keeps only what is shown, and reword reads it again when chosen again.
+- The phone's Changes says why a diff could not be read.
+- The phone's Sessions, narrowed to a project with none, says so and
+  starts New session in that project.
+- New session says that Ctrl+Enter (Cmd+Enter on a Mac) starts it.
+- A session's header wraps in a narrow tab.
+- The audit log filters by every action the host writes, grouped by kind,
+  and each line is in words.
+- New session and the phone's Start are dimmed with the host's refusal
+  before Start is pressed.
+- Forget on the remote page says why it failed.
+- The API key dialog says when the key applies.
+- Ctrl+Enter in Ask for changes sends the request.
+- Status regions stay on the page so screen readers read them, a terminal
+  says that F6 leaves it, and a switch that can't be changed stays
+  focusable with its reason.
+- Sessions that end together start again one at a time, each after a
+  memory check.
+- A failed restart or provider move closes the old process's requests.
+- A session whose folder is gone says so.
+- The install scripts refuse a mirror that isn't https.
+- Product text writes Settings > Devices and the like.
+
 ## v1.0.18 (14 December 2026)
 
 Providers:
