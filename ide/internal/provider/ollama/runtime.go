@@ -271,7 +271,7 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 		// Sessions use the server; it is as it was.
 		s.setLocked(before)
 	case err != nil:
-		s.setLocked(Status{State: Refused, Code: CodePullFailed, Reason: fmt.Sprintf("The download of %s failed: %v", spec.Model, err)})
+		s.setLocked(Status{State: Refused, Code: CodePullFailed, Reason: fmt.Sprintf("The download of %s failed: %v. Check the model name at ollama.com/library and the connection, then download it again.", spec.Model, err)})
 	default:
 		// Running, but with no model loaded until a session asks.
 		s.setLocked(Status{State: Stopped})
@@ -337,7 +337,7 @@ func (r *Runtime) server(spec Spec) (*server, error) {
 		taken := other.proc != nil && other.spec.Port == port
 		other.mu.Unlock()
 		if taken {
-			return nil, fmt.Errorf("port %d is in use by the Ollama provider %s", port, id)
+			return nil, fmt.Errorf("port %d is in use by the Ollama provider %s. Give each provider its own port in Settings > Providers", port, id)
 		}
 	}
 	s := r.servers[spec.ID]
@@ -411,7 +411,7 @@ func (s *server) start(ctx context.Context, spec Spec) error {
 	// Anything already answering on the port is not ours, and our server
 	// would fail to listen there.
 	if probe(ctx, a) == nil {
-		return fmt.Errorf("port %d is already in use by another program", spec.Port)
+		return fmt.Errorf("port %d is already in use by another program. Choose another port for this provider in Settings > Providers", spec.Port)
 	}
 	proc, err := startServe(program, spec.serverEnv(os.Environ()))
 	if err != nil {
@@ -537,7 +537,7 @@ func (s *server) fail(err error) {
 		return
 	}
 	s.stop()
-	s.set(Status{State: Refused, Reason: err.Error(), Code: codeOf(err)})
+	s.set(Status{State: Refused, Reason: explain(err), Code: codeOf(err)})
 }
 
 // stop ends the server now. The caller holds prep.

@@ -130,7 +130,7 @@ func TestOllamaNotInstalledSaysSo(t *testing.T) {
 	r.opts.Program = func() (string, error) { return "", ErrNotInstalled }
 	a := newAdapter(r)
 	_, err := a.Prepare(context.Background(), a.p)
-	if err == nil || !strings.Contains(err.Error(), "Ollama is not installed on this computer") {
+	if err == nil || !strings.Contains(err.Error(), "Ollama is not installed on this computer. Get it from ollama.com") {
 		t.Errorf("Prepare = %v", err)
 	}
 }
