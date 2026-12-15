@@ -48,6 +48,10 @@ Fixes:
 - A helper whose folder was deleted is reported with why.
 - Worktrees are made one at a time, so two managers asking for one
   branch leave no unrecognised worktree.
+- A session cut off mid-turn by a restart says so; a helper cut off or
+  interrupted is reported to its manager.
+- A model download goes on after a restart.
+- A window that connects to a newer version offers Reload.
 
 Performance:
 
