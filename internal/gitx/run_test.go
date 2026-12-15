@@ -187,3 +187,35 @@ func TestNoGitOnPathSaysToInstallIt(t *testing.T) {
 		t.Errorf("err = %q", msg)
 	}
 }
+
+// git's messages are read by the host and the window (a refused push, a
+// checkout over changes, a login git could not ask for), so every command,
+// a push's included, is told to speak English whatever the user's language;
+// the character set is left as the user has it.
+func TestEveryGitCommandSpeaksEnglishAndKeepsTheCharacterSet(t *testing.T) {
+	t.Setenv("LANGUAGE", "de")
+	t.Setenv("LC_MESSAGES", "de_DE.UTF-8")
+	t.Setenv("LC_CTYPE", "de_DE.UTF-8")
+	seen := map[string][]string{}
+	envHook = func(args, env []string) { seen[strings.Join(args, " ")] = env }
+	t.Cleanup(func() { envHook = nil })
+	dir := t.TempDir()
+	_, _ = run(dir, "version")
+	_, _ = runVerbose(dir, "push")
+	if seen["version"] == nil || seen["push"] == nil {
+		t.Fatalf("saw %v, want version and push among them", seen)
+	}
+	for cmd, env := range seen {
+		last := map[string]string{}
+		for _, kv := range env {
+			k, v, _ := strings.Cut(kv, "=")
+			last[k] = v
+		}
+		if last["LANGUAGE"] != "C" || last["LC_MESSAGES"] != "C" {
+			t.Errorf("git %s: LANGUAGE=%q LC_MESSAGES=%q, want C", cmd, last["LANGUAGE"], last["LC_MESSAGES"])
+		}
+		if last["LC_CTYPE"] != "de_DE.UTF-8" {
+			t.Errorf("git %s: LC_CTYPE=%q, want the user's", cmd, last["LC_CTYPE"])
+		}
+	}
+}

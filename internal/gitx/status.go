@@ -81,7 +81,7 @@ func status(dir string, timeout time.Duration) (Status, error) {
 	var out string
 	err := retryIndex(func() (e error) {
 		var buf bytes.Buffer
-		_, e = runToEnv(ctx, timeout, dir, englishEnv, nil, &buf, args...)
+		_, e = runToEnv(ctx, timeout, dir, nil, nil, &buf, args...)
 		out = buf.String()
 		return e
 	})
