@@ -408,7 +408,7 @@ func startGit(ctx context.Context, dir string, env []string, in io.Reader, out o
 		tree.end()
 		return cmd.Process.Kill()
 	}
-	err = tree.start(cmd)
+	err = sysproc.StartError(runtime.GOOS, dir, tree.start(cmd))
 	if err == nil {
 		err = cmd.Wait()
 	}

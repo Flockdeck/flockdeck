@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -90,6 +91,7 @@ func (Exec) Start(dir, name string, args, env []string) (Proc, error) {
 	// A process left behind holding the output open is not waited for.
 	cmd.WaitDelay = 5 * time.Second
 	tree, err := proctree.Start(cmd)
+	err = sysproc.StartError(runtime.GOOS, cmd.Dir, err)
 	if err != nil {
 		return nil, err
 	}
