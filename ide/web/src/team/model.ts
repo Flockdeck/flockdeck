@@ -82,7 +82,8 @@ export function nodeLine(n: Node, role: string | undefined): string {
   const state = n.finished && n.state === "exited" ? "finished" : stopped(n) ? stoppedText : (n.doing ?? n.state);
   const waiting = n.unread ? `${plural(n.unread, "result")} waiting to be read` : "";
   // Who it is blocked on, while it is not working itself.
-  const blocked = n.waitingOn.length && n.state !== "working" ? `waiting on ${nameList(n.waitingOn)}` : "";
+  // An ended session waits on nobody: its helpers work on, and what they answer is given it once resumed.
+  const blocked = !n.waitingOn.length || n.state === "working" ? "" : n.state === "exited" ? `${nameList(n.waitingOn)} still at work, ${n.waitingOn.length === 1 ? "its answer" : "their answers"} kept for when it is resumed` : `waiting on ${nameList(n.waitingOn)}`;
   return [role, waiting || state, blocked, n.files ? `${plural(n.files, "file")} edited` : ""].filter(Boolean).join(", ");
 }
 

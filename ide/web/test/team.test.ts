@@ -84,6 +84,12 @@ test("a session that is not working says which of its helpers it is waiting on",
   assert.doesNotMatch(nodeLine(busy[0]!, "manager"), /waiting on/);
 });
 
+test("an ended manager waits on nobody: its helpers work on, and their answers are kept for it", () => {
+  const sessions = [session("lead", { state: "exited" }), session("api", { parentId: "lead", state: "working" })];
+  const nodes = tree(sessions, [helper("api", "lead")], "p");
+  assert.equal(nodeLine(nodes[0]!, "manager"), "manager, exited, api still at work, its answer kept for when it is resumed");
+});
+
 test("several helpers waiting are each answered in Team, in any order; each answer has the way to its helper's branch", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
