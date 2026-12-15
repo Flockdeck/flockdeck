@@ -45,7 +45,10 @@ type adapterTerminals struct {
 	envs    [][]string
 	printed []string
 	ended   []string
-	mu      sync.Mutex
+	// endsEarly is set when a session may be stopped before its adapter dials
+	// in, which removes the address: a real adapter then fails to start.
+	endsEarly bool
+	mu        sync.Mutex
 }
 
 func (a *adapterTerminals) Print(_, _, text string) {
@@ -80,7 +83,9 @@ func (a *adapterTerminals) Launch(project, dir, title, command string, env []str
 	go func() {
 		conn, err := net.Dial(network, addr)
 		if err != nil {
-			a.t.Error(err)
+			if !a.endsEarly {
+				a.t.Error(err)
+			}
 			return
 		}
 		a.adapter.Serve(conn)
@@ -696,6 +701,8 @@ func TestDebuggingOneTest(t *testing.T) {
 func TestSessionsStartedTogetherLeaveOne(t *testing.T) {
 	command := "go run -tags dev ./cmd/server -port 8080"
 	f := newFixture(t, command)
+	// The second start stops the first, perhaps before its adapter dialled in.
+	f.terms.endsEarly = true
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Add(1)
