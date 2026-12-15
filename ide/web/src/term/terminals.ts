@@ -183,13 +183,14 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     size = { cols: term.cols, rows: term.rows };
     void app.transport.call("term.resize", { id, ...size, by: app.windowId }).catch(() => {});
   };
-  // Typing makes this window the one that sizes the terminal.
+  // Typing makes this window the one that sizes the terminal. Once it does,
+  // the ResizeObserver follows its box: fitting on every key read the box's
+  // computed size, a layout of the page after the echo of the key before.
   const takeSize = () => {
-    if (app.readOnly || !size) return;
-    const claim = !sizer();
+    if (app.readOnly || !size || sizer()) return;
     sizedBy = app.windowId;
     fitNow();
-    sendSize(claim);
+    sendSize(true);
     tellElsewhere();
   };
   const offResized = app.transport.on("term.resized", (r) => {
