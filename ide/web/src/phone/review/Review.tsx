@@ -30,6 +30,8 @@ import { NoProject } from "../start/NoProject.tsx";
 import { Opener, useOpen } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
+import { announce } from "../../app/announce.tsx";
+import { placeText } from "../../review/keys.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { RepoPicker } from "../../repos/RepoPicker.tsx";
 import { PhoneAllChanges } from "./AllChanges.tsx";
@@ -325,7 +327,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
                 <pre class="phone-diff">
                   {fileLines?.map((l, i) => (
                     <Fragment key={i}>
-                      <div class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined}>
+                      <div class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined} {...(l.sign === "@" && { "data-hunk": "", tabIndex: -1 })}>
                         {l.at && <LineNumber at={l.at} class="phone-diff-num" />}
                         {l.sign === "@" ? l.text : `${l.sign} ${l.text}`}
                       </div>
@@ -335,6 +337,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
                   {fileLines?.length === 0 && "No differences to show."}
                   {diff?.truncated && "\nDiff truncated."}
                 </pre>
+                <DiffNav path={c.path} paths={s.changes.map((x) => x.path)} onFile={setShown} />
                 {c.conflict && !app.watchOnly && <Button onClick={() => openTab({ kind: "conflict", path: c.path, checkout })}>Resolve conflict</Button>}
                 <Button variant="link" onClick={() => p.onOpen(app.projectFile(checkout, c.path).path)}>
                   Open file
@@ -397,5 +400,35 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
         </>
       )}
     </CommentsProvider>
+  );
+}
+
+/** Under an open diff: its previous and next change, and the previous and next file, each saying where it landed. */
+function DiffNav(p: { path: string; paths: string[]; onFile: (path: string) => void }) {
+  const at = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const change = (step: 1 | -1) => {
+    const hunks = [...(box.current?.parentElement?.querySelectorAll<HTMLElement>(".phone-diff [data-hunk]") ?? [])];
+    const n = at.current + step;
+    const to = hunks[n - 1];
+    announce(placeText("change", to ? n : step === 1 ? hunks.length + 1 : 0, hunks.length, visible(p.path)));
+    if (!to) return;
+    at.current = n;
+    to.focus();
+    to.scrollIntoView?.({ block: "center" });
+  };
+  const file = (step: 1 | -1) => {
+    const i = p.paths.indexOf(p.path) + step;
+    const next = p.paths[i];
+    announce(placeText("file", next ? i + 1 : step === 1 ? p.paths.length + 1 : 0, p.paths.length, visible(next ?? "")));
+    if (next) p.onFile(next);
+  };
+  return (
+    <div class="phone-diff-nav" ref={box}>
+      <Button onClick={() => change(-1)}>Previous change</Button>
+      <Button onClick={() => change(1)}>Next change</Button>
+      <Button onClick={() => file(-1)}>Previous file</Button>
+      <Button onClick={() => file(1)}>Next file</Button>
+    </div>
   );
 }

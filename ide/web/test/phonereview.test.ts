@@ -226,3 +226,36 @@ test("a long diff on the phone is read with the page's scroll: lines wrap, no bo
   assert.doesNotMatch(diff, /max-height|overflow: auto/);
   assert.match(rule("div.phone-change"), /position: sticky/);
 });
+
+test("under an open diff on the phone, buttons go to the next and previous change and file, and say where they landed", { timeout: 20000 }, async (t) => {
+  const { Review } = await import("../src/phone/review/Review.tsx");
+  const { Announcer } = await import("../src/app/announce.tsx");
+  const { deskController } = await import("./deskapp.ts");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "x\n", "b.ts": "y\n" });
+  host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }, { path: "b.ts", index: " ", worktree: "M", conflict: false }]);
+  host.diffs.set("a.ts", "@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n");
+  host.diffs.set("b.ts", "@@ -1 +1 @@\n-e\n+f\n");
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => {} })));
+  const announcer = await mount(h(Announcer, {}));
+  t.after(() => (view.unmount(), announcer.unmount()));
+  const said = (text: string) => until(() => announcer.root.textContent === text);
+  await until(() => !!view.root.querySelector("[aria-expanded]"));
+  await settled(() => (view.root.querySelector("[aria-expanded]") as HTMLButtonElement).click());
+  await until(() => view.root.querySelectorAll(".phone-diff [data-hunk]").length === 2);
+  const hunks = [...view.root.querySelectorAll(".phone-diff [data-hunk]")];
+  await settled(() => button(view.root, "Next change").click());
+  assert.equal(window.document.activeElement, hunks[0]);
+  await said("Change 1 of 2, in a.ts.");
+  await settled(() => button(view.root, "Next change").click());
+  assert.equal(window.document.activeElement, hunks[1]);
+  await said("Change 2 of 2, in a.ts.");
+  await settled(() => button(view.root, "Next change").click());
+  await said("This is the last change.");
+  await settled(() => button(view.root, "Next file").click());
+  await said("File 2 of 2: b.ts.");
+  await until(() => view.root.querySelector("[aria-expanded=true]")?.textContent?.includes("b.ts") === true);
+});
