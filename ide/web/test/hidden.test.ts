@@ -5,6 +5,7 @@ import { createStore, holdViews, releaseViews, useSelect } from "../src/app/stor
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { quietAfter, whileHidden } from "../src/app/hidden.ts";
+import { tick } from "../src/app/now.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -99,4 +100,20 @@ test("held views draw nothing as the store changes, then once when let go, while
   await settled(() => releaseViews());
   assert.equal(draws, before + 1);
   assert.equal(view.root.textContent, "5");
+});
+
+test("a clock stops while views are held, and tells the time at once when they are let go", (t) => {
+  mock.timers.enable({ apis: ["setInterval", "Date"], now: 1_000_000 });
+  t.after(() => mock.timers.reset());
+  const told: number[] = [];
+  const stop = tick(10_000, (now) => told.push(now));
+  mock.timers.tick(10_000);
+  holdViews();
+  mock.timers.tick(60_000);
+  assert.deepEqual(told, [1_010_000], "nothing while held");
+  releaseViews();
+  assert.deepEqual(told, [1_010_000, 1_070_000], "the time now, at once");
+  mock.timers.tick(10_000);
+  assert.deepEqual(told, [1_010_000, 1_070_000, 1_080_000]);
+  stop();
 });

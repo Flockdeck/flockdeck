@@ -28,17 +28,28 @@ export function createStore<T extends object>(initial: T): Store<T> {
 // would have looked is noted, once, and looks when they are let go. A hidden
 // window holds them: its title, icon and badge follow the store themselves.
 let held: Set<() => void> | undefined;
+const holding = new Set<(held: boolean) => void>();
 
 /** Holds views' redraws until releaseViews. */
 export function holdViews(): void {
-  held ??= new Set();
+  if (held) return;
+  held = new Set();
+  holding.forEach((l) => l(true));
 }
 
 /** Lets held views look at their stores again, each once. */
 export function releaseViews(): void {
   const due = held;
+  if (!due) return;
   held = undefined;
-  due?.forEach((look) => look());
+  due.forEach((look) => look());
+  holding.forEach((l) => l(false));
+}
+
+/** Tells listener when views are held and let go, for what else waits while they are. Returns the unsubscribe. */
+export function watchHold(listener: (held: boolean) => void): () => void {
+  holding.add(listener);
+  return () => void holding.delete(listener);
 }
 
 const whenShown = (look: () => void) => () => (held ? void held.add(look) : look());

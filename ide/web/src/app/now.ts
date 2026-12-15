@@ -3,15 +3,30 @@
 // that each say how long a session has waited tick together, and once.
 
 import { useEffect, useState } from "preact/hooks";
+import { watchHold } from "./store.ts";
 
-const clocks = new Map<number, { listeners: Set<(now: number) => void>; timer: ReturnType<typeof setInterval> }>();
+const clocks = new Map<number, { listeners: Set<(now: number) => void>; timer: ReturnType<typeof setInterval> | undefined }>();
+
+const start = (every: number, listeners: Set<(now: number) => void>) => setInterval(() => listeners.forEach((l) => l(Date.now())), every);
+
+// While views are held, as in a hidden window, the clocks stop: nothing shows
+// the time. Let go, each tells the time at once and goes on.
+let stopped = false;
+watchHold((held) => {
+  stopped = held;
+  for (const [every, c] of clocks) {
+    clearInterval(c.timer);
+    c.timer = held ? undefined : start(every, c.listeners);
+    if (!held) c.listeners.forEach((l) => l(Date.now()));
+  }
+});
 
 /** Calls tell with the time every `every` milliseconds, on a timer shared by all at that pace; returns the unsubscribe. */
 export function tick(every: number, tell: (now: number) => void): () => void {
   let c = clocks.get(every);
   if (!c) {
     const listeners = new Set<(now: number) => void>();
-    c = { listeners, timer: setInterval(() => listeners.forEach((l) => l(Date.now())), every) };
+    c = { listeners, timer: stopped ? undefined : start(every, listeners) };
     clocks.set(every, c);
   }
   c.listeners.add(tell);
