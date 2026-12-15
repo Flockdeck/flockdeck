@@ -3,7 +3,7 @@
 import { defaults } from "../settings/defaults.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
-  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type DeviceNotice, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus, type Limits
+  type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type DeviceNotice, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus, type Limits, type StateNotice
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -104,6 +104,8 @@ export class FakeHost {
   /** The release the host runs, as hello gives it, and its notes. */
   version = "fake";
   releaseNotes = "";
+  /** The state files moved aside that no Owner window has dismissed. */
+  stateNotices: StateNotice[] = [];
   doctor: DoctorCheck[] = [
     { name: "Claude Code", status: "ok", detail: "2.1.300" },
     { name: "Disk space", status: "warn", detail: "3.0 GB free", fix: "Free some space on the drive that holds /home/me/.config/flockdeck-ide." },
@@ -1218,6 +1220,15 @@ export class FakeHost {
         return { on: this.autostart, local: this.local };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
+      case "state.notices":
+        return { notices: this.stateNotices };
+      case "state.dismiss":
+        if (!this.stateNotices.some((n) => n.path === p.path)) throw new HostError("not_found", "that file is not there any more");
+        this.stateNotices = this.stateNotices.filter((n) => n.path !== p.path);
+        return {};
+      case "state.reveal":
+        if (!this.local) throw new HostError("forbidden", "folders can only be opened from this computer");
+        return {};
       case "app.whatsNew":
         return { version: this.version, notes: this.releaseNotes };
       case "host.doctor":

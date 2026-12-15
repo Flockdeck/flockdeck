@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -104,4 +105,12 @@ func Damaged(dir string) ([]string, error) {
 		all = append(all, found...)
 	}
 	return all, nil
+}
+
+// Original is the file a file moved aside was, by its path.
+func Original(aside string) string {
+	if i := strings.LastIndex(aside, damagedTag); i >= 0 {
+		return aside[:i]
+	}
+	return aside
 }

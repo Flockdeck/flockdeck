@@ -1,7 +1,7 @@
 // Window state and the actions that change it.
 import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
-import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage, WhatsNew, ProviderList } from "../../../proto/ts/proto.ts";
+import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage, WhatsNew, ProviderList, StateNotice } from "../../../proto/ts/proto.ts";
 import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import { addNotice, type Notice } from "../notify/recent.ts";
 import { hostHas } from "./hostcaps.ts";
@@ -151,6 +151,8 @@ export interface State {
   toast: Toast | undefined;
   /** The notes of the release the host runs, once read; offered says the notice after an update is showing. */
   whatsNew: (WhatsNew & { offered: boolean }) | undefined;
+  /** The state files the host could not read and moved aside, until dismissed; read by an Owner window only. */
+  stateNotices: StateNotice[];
   /** The notices this window has shown, newest first. */
   notices: Notice[];
   /** Which files the TODO view lists. */
@@ -264,7 +266,7 @@ export class Controller {
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: undefined,
       reviewCheckout: "",
-      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, stateNotices: [], notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], requestsRead: false, answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
       cursor: undefined, usage: undefined, providers: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
@@ -513,6 +515,7 @@ export class Controller {
     // Events are not replayed, so everything is read again.
     void this.reload();
     void this.#offerWhatsNew(conn.hello.version);
+    void this.#loadStateNotices();
   }
 
   /** After an update, the first window to connect offers the release's notes, once on each device. */
@@ -520,6 +523,26 @@ export class Controller {
     if (!offer(storedSeen(this.storage), versionName(version), this.#usedBefore)) return;
     const notes = await this.transport.call("app.whatsNew", {}).catch(() => undefined);
     if (notes?.notes) this.store.set({ whatsNew: { ...notes, offered: true } });
+  }
+
+  /** Reads the state files the host moved aside, which only an Owner is told of. A host from before them has none. */
+  async #loadStateNotices(): Promise<void> {
+    if (this.watchOnly) return this.store.set({ stateNotices: [] });
+    const list = await this.transport.call("state.notices", {}).catch(() => undefined);
+    this.store.set({ stateNotices: list?.notices ?? [] });
+  }
+
+  /** Puts a state notice away for good: no window shows it again. */
+  async dismissStateNotice(path: string): Promise<void> {
+    await this.attempt(async () => {
+      await this.transport.call("state.dismiss", { path });
+      this.store.set((s) => ({ stateNotices: s.stateNotices.filter((n) => n.path !== path) }));
+    });
+  }
+
+  /** Shows a file the host moved aside in this computer's file manager. */
+  revealStateNotice(path: string): Promise<boolean> {
+    return this.attempt(() => this.transport.call("state.reveal", { path }));
   }
 
   /** Reads the notes of the release the host runs; a host that has none gives empty notes. */

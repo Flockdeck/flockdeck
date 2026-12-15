@@ -46,6 +46,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
+	"github.com/jmwri/flockdeck/ide/internal/statenotice"
 	"github.com/jmwri/flockdeck/ide/internal/templates"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/testrun"
@@ -280,6 +281,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// made anywhere in an open checkout.
 	running.Go(func() { local.SweepEach(background, watcher.Dirs) })
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
+	statenotice.Register(host, statenotice.New(dir), trust.IsLocal, files.ShowInFolder)
 	files.RegisterTodos(host, projects, func() []string { s, _ := prefs.Get(); return s.Todo })
 	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()

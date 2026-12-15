@@ -2035,6 +2035,19 @@ export interface StashParams extends CheckoutParams {
   paths?: string[];
 }
 
+export interface StateNotice {
+  path: string;
+  message: string;
+}
+
+export interface StateNoticeList {
+  notices: StateNotice[];
+}
+
+export interface StateNoticeParams {
+  path: string;
+}
+
 export interface StatusResult {
   checkout: Checkout;
   head: string;
@@ -2594,6 +2607,9 @@ export interface Methods {
   "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };
   "settings.setProvider": { params: ProviderParams; result: Project };
+  "state.notices": { params: Empty; result: StateNoticeList };
+  "state.dismiss": { params: StateNoticeParams; result: Empty };
+  "state.reveal": { params: StateNoticeParams; result: Empty };
   "templates.list": { params: Empty; result: LiveTemplates };
   "templates.set": { params: LiveTemplates; result: LiveTemplates };
   "keys.list": { params: Empty; result: KeyList };
@@ -2879,6 +2895,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "settings.set": "owner",
   "settings.setModel": "owner",
   "settings.setProvider": "owner",
+  "state.notices": "owner",
+  "state.dismiss": "owner",
+  "state.reveal": "owner",
   "templates.list": "owner",
   "templates.set": "owner",
   "keys.list": "owner",

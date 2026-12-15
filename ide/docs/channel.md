@@ -471,6 +471,9 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `settings.set` | Owner | `debug.jsDebug` is empty, or a whole path of at most 1024 bytes without control characters |
 | `settings.setModel` | Owner | |
 | `settings.setProvider` | Owner | The provider a project's sessions start on when neither the session nor its role names one; empty is Anthropic |
+| `state.notices` | Owner | The state files the host could not read and moved aside, each with where it is kept and what was lost, until dismissed |
+| `state.dismiss` | Owner | Marks a file from `state.notices` seen |
+| `state.reveal` | Owner | Shows a file from `state.notices` in the file manager; only from this computer |
 | `templates.list` | Owner | The person's live templates, kept on the host in templates.json, never read from a repository. The `templates.changed` event carries nothing, so Watch connections learn nothing of them |
 | `templates.set` | Owner | Replaces them: at most 200, each an abbreviation of at most 30 letters, digits or `_`, for Go, TypeScript, Python or every language, and a body of at most 4096 bytes of plain text |
 | `keys.list` | Owner | |
