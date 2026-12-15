@@ -97,7 +97,7 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
       {ollama && (
         <>
           <Input label="Context length" value={numbers.contextLength} onInput={(contextLength) => setNumbers((n) => ({ ...n, contextLength }))} hint={contextHint} />
-          <Select label="KV cache type" value={v.kvCacheType ?? "q8_0"} options={cacheTypes} onInput={(kvCacheType) => set({ kvCacheType })} />
+          <Select label="KV cache type" value={v.kvCacheType ?? "q8_0"} options={cacheTypes} onInput={(kvCacheType) => set({ kvCacheType })} hint={cacheHint} />
           <Input label="Parallel requests" value={numbers.parallel} onInput={(parallel) => setNumbers((n) => ({ ...n, parallel }))} hint="Each one holds its own cache in GPU memory." />
           <Input label="Stop the server after" value={v.idleTimeout ?? ""} onInput={(idleTimeout) => set({ idleTimeout })} hint="Idle time after the last session, such as 10m." />
           <Input label="Port" value={numbers.port} onInput={(port) => setNumbers((n) => ({ ...n, port }))} hint="Flockdeck's own Ollama server, apart from the Ollama app's." />
@@ -118,4 +118,6 @@ export const providerTakesEffect = (ollama: boolean) =>
 export const ollamaModelHint = "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.";
 
 /** What the context length costs. */
+export const cacheHint = "How the context is kept in GPU memory. q8_0 takes half the memory of f16, q4_0 a quarter, and answers a little less well.";
+
 export const contextHint = "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.";
