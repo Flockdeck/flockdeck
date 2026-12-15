@@ -18,6 +18,14 @@ Conflicts:
   keeps the shelf.
 - On the phone, a conflicted file says so and where to resolve it.
 
+Fixes:
+
+- A helper approved after its manager ended is not started.
+- A helper's final answer survives the machine stopping as it ends.
+- A helper whose folder was deleted is reported with why.
+- Worktrees are made one at a time, so two managers asking for one
+  branch leave no unrecognised worktree.
+
 ## v1.0.36 (15 December 2026)
 
 Views:
