@@ -1,5 +1,5 @@
 // The command box's matching, and the reading of text search results.
-import { MaxSearchResults, type CheckoutParams, type SearchHit, type SearchParams, type StreamResult } from "../../../proto/ts/proto.ts";
+import { MaxSearchResults, type CheckoutParams, type FindParams, type SearchHit, type SearchParams, type StreamResult } from "../../../proto/ts/proto.ts";
 import type { HostStream, Transport } from "../net/transport.ts";
 
 export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "Text in files"] as const;
@@ -143,19 +143,26 @@ export type SearchState = "running" | "done" | { error: string };
 
 /** Searches the text of a checkout's files. */
 export const textSearch = (transport: Transport, params: SearchParams, update: (hits: SearchHit[], state: SearchState) => void): TextSearch =>
-  hitStream(transport, () => transport.call("files.search", params), update);
+  jsonLines(transport, () => transport.call("files.search", params), MaxSearchResults, update);
 
 /** Finds the TODO items of a checkout. */
 export const todoSearch = (transport: Transport, params: CheckoutParams, update: (hits: SearchHit[], state: SearchState) => void): TextSearch =>
-  hitStream(transport, () => transport.call("files.todos", params), update);
+  jsonLines(transport, () => transport.call("files.todos", params), MaxSearchResults, update);
 
-/** Reads the hits of a search start begins, up to the cap, telling update of each. */
-function hitStream(transport: Transport, start: () => Promise<StreamResult>, update: (hits: SearchHit[], state: SearchState) => void): TextSearch {
+/**
+ * Finds the files of a checkout whose paths have the letters of the query in
+ * order, those git tracks first, up to limit.
+ */
+export const fileFind = (transport: Transport, params: FindParams, limit: number, update: (paths: string[], state: SearchState) => void): TextSearch =>
+  jsonLines(transport, () => transport.call("files.find", params), limit, update);
+
+/** Reads the JSON lines of a stream start begins, up to limit, telling update of each. */
+function jsonLines<T>(transport: Transport, start: () => Promise<StreamResult>, limit: number, update: (items: T[], state: SearchState) => void): TextSearch {
   let stream: HostStream | undefined;
   let cancelled = false;
   // The cap was reached: the host is told to stop, and nothing more is read.
   let full = false;
-  const hits: SearchHit[] = [];
+  const hits: T[] = [];
   const decoder = new TextDecoder();
   let rest = "";
   const report = (state: SearchState) => {
@@ -172,14 +179,14 @@ function hitStream(transport: Transport, start: () => Promise<StreamResult>, upd
         const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
         rest = lines.pop()!;
         for (const line of lines) {
-          if (!line || hits.length >= MaxSearchResults) continue;
+          if (!line || hits.length >= limit) continue;
           try {
-            hits.push(JSON.parse(line) as SearchHit);
+            hits.push(JSON.parse(line) as T);
           } catch (e) {
             console.error("A search result could not be read", e);
           }
         }
-        if (hits.length >= MaxSearchResults) {
+        if (hits.length >= limit) {
           full = true;
           s.cancel();
           return report("done");

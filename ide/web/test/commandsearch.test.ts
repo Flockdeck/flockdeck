@@ -247,3 +247,27 @@ test("the command box offers the session you were just in first, after any waiti
   await until(() => names().length === 4);
   assert.deepEqual(names(), ["Delta", "Charlie", "Alpha", "Bravo"]);
 });
+
+test("Files finds a file on the host, and on an older host from every name", { timeout: 30000 }, async (t) => {
+  for (const minor of [7, 6]) {
+    const host = new FakeHost();
+    host.minor = minor;
+    const p = host.addProject("orchard", "/o", { "src/Controller.ts": "", "src/model.go": "" });
+    const app = deskController(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await settled();
+    await settled(() => app.switchProject(p.id));
+    app.store.set({ command: { chip: "Files" } });
+    const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+    t.after(() => view.unmount());
+    await settled(() => {
+      const input = view.root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+      input.value = "ctrl";
+      input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+    const rows = () => [...view.root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "");
+    await until(() => rows().length === 1 && rows()[0]!.includes("Controller.ts"));
+    const asked = host.calls.map((c) => c.method);
+    assert.equal(asked.includes("files.find"), minor >= 7, `minor ${minor}: ${asked.join(", ")}`);
+  }
+});

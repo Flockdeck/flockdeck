@@ -202,6 +202,33 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	srv.Handle("files.write", write)
 	srv.Handle("files.upload", write)
 
+	srv.Handle("files.find", api.Func(func(ctx context.Context, c *api.Conn, q proto.FindParams) (proto.StreamResult, error) {
+		dir, err := p.folderFor(c, q.CheckoutParams)
+		if err == nil {
+			err = MayRead(c, dir, "")
+		}
+		if err != nil {
+			return proto.StreamResult{}, err
+		}
+		skip := watchSkips(c, dir)
+		// git's list of the files is held while the stream runs.
+		release, err := c.Reserve(maxLsFiles)
+		if err != nil {
+			return proto.StreamResult{}, err
+		}
+		id, err := c.Stream(ctx, func(s *api.Stream) error {
+			err := Find(s.Context(), dir, q.Query, s, skip...)
+			if errors.Is(err, context.Canceled) {
+				return nil
+			}
+			return err
+		}, release)
+		if err != nil {
+			release()
+		}
+		return proto.StreamResult{Stream: id}, err
+	}))
+
 	srv.Handle("files.search", api.Func(func(ctx context.Context, c *api.Conn, q proto.SearchParams) (proto.StreamResult, error) {
 		dir, err := p.folderFor(c, q.CheckoutParams)
 		if err != nil {

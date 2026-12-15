@@ -31,6 +31,7 @@ var Methods = []Method{
 	watch("files.read", ReadParams{}, ReadResult{}),
 	watch("files.search", SearchParams{}, StreamResult{}),
 	watch("files.names", CheckoutParams{}, NamesResult{}),
+	watch("files.find", FindParams{}, StreamResult{}),
 	watch("files.todos", CheckoutParams{}, StreamResult{}),
 	owner("files.write", WriteParams{}, StreamResult{}),
 	owner("files.watch", CheckoutParams{}, Empty{}),
