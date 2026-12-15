@@ -191,8 +191,11 @@ jobs:
           go vet ./...
           go test -timeout 20m ./...
           go build ./ide/cmd/flockdeck
+      # Only when the change touches what the archives are built from: each
+      # release tag builds them for every system anyway. It took 78 seconds
+      # on macOS.
       - name: Desktop window and release archives
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.app == 'true'
         run: |
           os=darwin; arch=arm64
           if [ "$RUNNER_OS" = Windows ]; then os=windows; arch=amd64; fi
