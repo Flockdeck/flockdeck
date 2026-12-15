@@ -128,6 +128,14 @@ type Session struct {
 	// MovedFrom is the provider a session left when it ran out, Anthropic,
 	// so it can be moved back once the limit resets.
 	MovedFrom string `json:"movedFrom,omitempty"`
+	// StuckSince is when the host marked a working session as maybe stuck:
+	// for some minutes it wrote nothing to its terminal, sent no hook event
+	// and its processes used no CPU. Empty while it is not marked. The mark
+	// goes as soon as any of those happens; the host never acts on it.
+	StuckSince string `json:"stuckSince,omitempty"`
+	// StuckLong says it has been marked for ten minutes, when a phone that
+	// asks to hear of sessions that wait is told.
+	StuckLong bool `json:"stuckLong,omitempty"`
 }
 
 // LimitReason is what ran out.

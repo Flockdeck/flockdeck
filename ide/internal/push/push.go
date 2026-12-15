@@ -111,6 +111,8 @@ type Service struct {
 	mu     sync.Mutex
 	relay  Relay
 	states map[string]proto.SessionState // by session
+	// stuckLong is the sessions marked as maybe stuck for ten minutes.
+	stuckLong map[string]bool
 	sent   map[told]time.Time            // when a push of a kind last went to a device
 	busy   map[told]bool                 // a push of a kind is waiting its turn or being sent
 	// showing is what each connection has on screen, by push.showing.
@@ -128,7 +130,7 @@ func New(devices Devices, logger *log.Logger) *Service {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	return &Service{devices: devices, log: logger, now: time.Now, sleep: sleep, ctx: ctx, stop: stop,
-		states: map[string]proto.SessionState{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn]viewer{}, tested: map[string]time.Time{}}
+		states: map[string]proto.SessionState{}, stuckLong: map[string]bool{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn]viewer{}, tested: map[string]time.Time{}}
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -155,9 +157,10 @@ func (s *Service) Observe(event string, data any) {
 	var id, parent string
 	var state proto.SessionState
 	var code *int
+	stuck := false
 	switch e := data.(type) {
 	case proto.Session:
-		id, parent, state, code = e.ID, e.ParentID, e.State, e.ExitCode
+		id, parent, state, code, stuck = e.ID, e.ParentID, e.State, e.ExitCode, e.StuckLong
 	case proto.SessionExited:
 		id, state, code = e.ID, proto.StateExited, &e.ExitCode
 		if e.Ended {
@@ -167,13 +170,25 @@ func (s *Service) Observe(event string, data any) {
 		return
 	}
 	s.mu.Lock()
-	old := s.states[id]
+	old, wasStuck := s.states[id], s.stuckLong[id]
 	if event == "session.exited" {
 		delete(s.states, id)
+		delete(s.stuckLong, id)
 	} else {
 		s.states[id] = state
+		if stuck {
+			s.stuckLong[id] = true
+		} else {
+			delete(s.stuckLong, id)
+		}
 	}
 	s.mu.Unlock()
+	// A session that may have been stuck for ten minutes needs the person as
+	// one that waits does: only they can end or restart it.
+	if stuck && !wasStuck {
+		s.notify(waiting, id)
+		return
+	}
 	if old == state {
 		return
 	}

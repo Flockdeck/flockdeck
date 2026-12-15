@@ -186,6 +186,9 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	s.begin()
 	m.settle(s.ID, e)
 	before, prompted, said := s.view(), s.prompt != "" || len(s.images) > 0, s.said
+	// Any event is a sign of life; the mark goes with it. The view changes, so
+	// the devices hear of it below.
+	s.alive(m.clock())
 	// A subagent may run in a mode of its own.
 	if e.AgentID == "" && slices.Contains(permissionModes, e.PermissionMode) {
 		s.Mode = e.PermissionMode
@@ -378,7 +381,8 @@ func (m *Manager) noteLimit(s *session, e Event) {
 func same(a, b proto.Session) bool {
 	return a.State == b.State && a.WaitingFor == b.WaitingFor && a.Tool == b.Tool && a.Name == b.Name &&
 		a.Background == b.Background && a.ConversationID == b.ConversationID &&
-		len(a.FilesTouched) == len(b.FilesTouched) && a.Notice == b.Notice && a.Limit == b.Limit && a.MovedFrom == b.MovedFrom
+		len(a.FilesTouched) == len(b.FilesTouched) && a.Notice == b.Notice && a.Limit == b.Limit && a.MovedFrom == b.MovedFrom &&
+		a.StuckSince == b.StuckSince && a.StuckLong == b.StuckLong
 }
 
 // touch records a file a tool changed, relative to the checkout when inside.

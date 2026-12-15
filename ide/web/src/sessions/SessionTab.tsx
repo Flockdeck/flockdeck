@@ -23,6 +23,7 @@ import { day } from "../app/time.ts";
 import { BranchSummaryView } from "../review/BranchSummary.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { LimitNotice } from "../limits/LimitNotice.tsx";
+import { StuckNotice } from "./StuckNotice.tsx";
 
 /** The session, drawn again only when it changes: another session's change leaves this tab as it is. */
 function useSession(id: string): Session | undefined | null {
@@ -106,6 +107,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           />
         </div>
         <LimitNotice session={s} />
+        <StuckNotice session={s} />
         {queueing && <QueueForm session={s} onDone={() => setQueueing(false)} />}
         <QueuedLine session={s} />
       </div>

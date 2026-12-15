@@ -9,6 +9,8 @@ export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unkn
 
 export function dot(s: Session): Dot {
   if (s.resuming) return "working";
+  // It needs the person to look, as one that waits does.
+  if (mayBeStuck(s)) return "waiting";
   if (s.state === "exited") return "failed";
   if (s.state === "starting") return "working";
   // It waits for the person to choose: continue locally or wait.
@@ -23,9 +25,16 @@ const kinds: Record<WaitKind, string> = { permission: "permission", question: "q
 /** What a session about to be started again by the host says in place of its terminal. */
 export const resumingText = "Flockdeck is starting this session again. It resumes its conversation.";
 
+/** Whether the host has marked the session as maybe stuck: working, yet quiet and idle for minutes. */
+export const mayBeStuck = (s: Pick<Session, "state" | "stuckSince">): boolean => s.state === "working" && !!s.stuckSince;
+
+/** What a session marked as maybe stuck says beside End and Restart. */
+export const stuckText = "Claude has written nothing, sent no events and used no CPU for several minutes. Restart resumes its conversation.";
+
 /** The state in words. The dot is never the only way it is told. */
 export function stateLine(s: Session): string {
   if (s.resuming) return "starting again";
+  if (mayBeStuck(s)) return "may be stuck";
   switch (s.state) {
     case "waiting": {
       const what = s.waitingFor === "permission" && s.tool ? s.tool : s.waitingFor ? kinds[s.waitingFor] : "";
