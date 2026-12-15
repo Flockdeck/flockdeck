@@ -96,7 +96,8 @@ function TestList({ tree }: { tree: TestTree }) {
     ...(n.test ? [{ label: "Go to the test", run: () => app.store.set({ command: { chip: "Symbols", query: n.test!.split("/")[0]! } }) }] : []),
     copyItem("Copy name", n.test ?? n.package, (t) => app.say(t)),
   ];
-  const menu = useMenu(() => {
+  const menu = useMenu();
+  menu.offer(() => {
     const n = tree.nodes.find((x) => String(x.id) === menu.inHand());
     return n && { what: visible(nodeName(n)), items: itemsOf(n) };
   });

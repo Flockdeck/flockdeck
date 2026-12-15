@@ -40,7 +40,8 @@ export const ProblemsView = memo(function ProblemsView() {
     { label: "Go to the problem", run: () => goTo(app, ref, d) },
     copyItem("Copy problem", problemText(ref, d), (t) => app.say(t)),
   ];
-  const menu = useMenu(() => {
+  const menu = useMenu();
+  menu.offer(() => {
     const [key, i] = (menu.inHand() ?? "").split("#");
     const g = groups.find((x) => fileKey(x.ref) === key);
     const d = g?.list[Number(i)];

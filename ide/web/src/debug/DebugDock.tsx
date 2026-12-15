@@ -106,7 +106,8 @@ function Frames() {
     copyItem("Copy frame", frameLine(f), (t) => app.say(t)),
     { ...copyItem("Copy stack", frames.map(frameLine).join("\n"), (t) => app.say(t)), separated: false },
   ];
-  const menu = useMenu(() => {
+  const menu = useMenu();
+  menu.offer(() => {
     const f = frames.find((x) => String(x.id) === menu.inHand());
     return f && { what: visible(f.name), items: items(f) };
   });
