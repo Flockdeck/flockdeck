@@ -340,7 +340,7 @@ export class Controller {
         // a repository's. A worktree's files are no repository's here.
         if (sameCheckout(e.checkout ?? "", "", this.project?.root ?? "")) this.repoReads.paths(e.paths);
         else this.repoReads.checkout({ projectId: e.projectId, checkout: e.checkout });
-        if (!this.#statusFromReads()) void this.#gitOf().then((g) => g.refreshStatusSoon());
+        this.#statusSoon();
         // Only the repositories whose trees hold the files are compared again.
         const base = e.checkout || this.project?.root;
         this.forecast.soon(base ? { folders: e.paths.map((p) => repoFolder(base, p)) } : undefined);
@@ -348,7 +348,7 @@ export class Controller {
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.repoReads.checkout(e);
-        if (!this.#statusFromReads()) void this.#gitOf().then((g) => g.refreshStatusSoon());
+        this.#statusSoon();
         this.forecast.changed(e.projectId, { repo: e.repo, folders: e.checkout ? [e.checkout] : undefined });
       }),
       transport.on("vcs.repos", (e) => {
@@ -773,7 +773,7 @@ export class Controller {
       this.#dealtWith(s.id);
     }
     // A quiet window reads git again when it is shown.
-    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) void this.#gitOf().then((g) => g.refreshStatusSoon());
+    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#statusSoon();
   }
 
   /**
@@ -1042,6 +1042,32 @@ export class Controller {
    */
   #statusFromReads(): boolean {
     return this.grouped() && this.#showingAll > 0;
+  }
+
+  // The phone shows git's status only in Review. Elsewhere it is not read
+  // again for each change an agent makes: over the relay each read costs
+  // the phone a wake of its radio, and the host a run of git. Review reads
+  // it when it opens.
+  #statusOnDemand = 0;
+  #statusShown = 0;
+
+  /** Until the function returned is called, the status is read again after a change only while a view holds showStatus. */
+  statusOnDemand(): () => void {
+    this.#statusOnDemand++;
+    return () => void this.#statusOnDemand--;
+  }
+
+  /** A view that shows git's status is open until the function returned is called. */
+  showStatus(): () => void {
+    this.#statusShown++;
+    return () => void this.#statusShown--;
+  }
+
+  // Reads the status again after a change, unless the reads of every
+  // repository give it or nothing open shows it.
+  #statusSoon(): void {
+    if (this.#statusFromReads() || (this.#statusOnDemand > 0 && this.#statusShown === 0)) return;
+    void this.#gitOf().then((g) => g.refreshStatusSoon());
   }
 
   /** A view of every repository's changes is shown until the function returned is called. */

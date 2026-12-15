@@ -31,6 +31,7 @@ import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
+import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { Search } from "../src/phone/files/Search.tsx";
 import { useState } from "preact/hooks";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
@@ -1147,4 +1148,31 @@ test("on the phone a session that comes to need you is read out from a region on
   const spoke = regions().filter((r) => /Fixes/.test(r.textContent!));
   assert.equal(spoke.length, 1, "read once");
   assert.ok(before.includes(spoke[0]!), "from a region that was there before the notice");
+});
+
+// An agent writing a file every few seconds made a phone on its session list
+// read git's status each time, though only Review shows it.
+test("the phone reads git's status again after a change only while Review is open", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\n" });
+  host.addSession(p.id, "Fixes", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-row"));
+  const reads = () => host.calls.filter((c) => c.method === "vcs.status").length;
+  const write = async (n: number) => {
+    const before = reads();
+    host.touch(p.id, "a.txt", `${n}\n`);
+    await new Promise((r) => setTimeout(r, 400));
+    return reads() - before;
+  };
+  assert.equal(await write(1), 0, "on the session list");
+  await settled(() => button(view.root, "Review").click());
+  await until(() => reads() > 0);
+  assert.equal(await write(2), 1, "in Review");
+  await settled(() => button(view.root, "Sessions").click());
+  assert.equal(await write(3), 0, "back on the list");
 });
