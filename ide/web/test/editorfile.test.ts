@@ -304,3 +304,49 @@ test("Merge with conflicts opens the merge view in the file's tab, and Done give
   assert.equal(app.buffers.get(k)!.text, "theirs\ntwo\n");
   assert.equal(app.buffers.get(k)!.merging, undefined);
 });
+
+/** A desk with a.txt open in its active tab, drawn again as the tab moves. */
+async function moving(t: { after(f: () => unknown): void }) {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\ntwo\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  function Active() {
+    useAppPick("layout");
+    const tab = app.activeTab();
+    return tab?.kind === "file" ? h(FileTab, { key: tabId(tab), tab }) : null;
+  }
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(Active, {})));
+  t.after(() => view.unmount());
+  const k = (path: string) => fileKey(app.fileRef({ path, checkout: "" }));
+  await until(() => app.buffers.get(k("a.txt"))?.status === "ready");
+  const files = host.files.get(p.id)!;
+  const rename = (batches: string[][]) => {
+    files.set("lib/b.txt", files.get("a.txt")!);
+    files.delete("a.txt");
+    for (const paths of batches) host.emit("files.changed", { projectId: p.id, paths });
+  };
+  return { app, view, k, rename };
+}
+
+test("an open file's delete and its text's appearing elsewhere, in two changes, are followed as one rename", { timeout: 20000 }, async (t) => {
+  const { app, k, rename } = await moving(t);
+  rename([["a.txt"], ["lib/b.txt"]]);
+  await until(() => app.activeTab()?.kind === "file" && (app.activeTab() as { path: string }).path === "lib/b.txt");
+  assert.equal(app.buffers.get(k("a.txt")), undefined);
+});
+
+test("an open file with unsaved edits renamed on disk says where it went, and Follow takes the edits there", { timeout: 20000 }, async (t) => {
+  const { app, view, k, rename } = await moving(t);
+  app.buffers.edit(k("a.txt"), "mine\n");
+  rename([["a.txt", "lib/b.txt"]]);
+  await until(() => /Moved on disk/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /The file was moved to lib\/b\.txt while you had unsaved edits\./);
+  assert.equal((app.activeTab() as { path: string }).path, "a.txt", "nothing moves until asked");
+  await settled(() => button(view.root, "Follow it there").click());
+  await until(() => app.buffers.get(k("lib/b.txt"))?.text === "mine\n");
+  assert.equal((app.activeTab() as { path: string }).path, "lib/b.txt");
+  assert.equal(app.buffers.get(k("lib/b.txt"))!.saved, "one\ntwo\n", "unsaved over the file where it went");
+});

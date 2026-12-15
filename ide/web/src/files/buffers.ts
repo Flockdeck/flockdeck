@@ -18,6 +18,8 @@ interface Disk {
   version: string;
   /** Set when the file is there but cannot be shown, and says why. */
   why?: string;
+  /** Where a deleted file went, when another path took its text: a rename. */
+  movedTo?: string;
 }
 
 export interface Buffer {
@@ -253,14 +255,13 @@ export class Buffers {
   }
 
   /**
-   * Where the file at key went, if it was deleted on disk with nothing of the
-   * user's unsaved and one of paths, changed with it, now has exactly its
-   * text: a rename, as an agent's shell does one. At most the first few paths
-   * are read.
+   * Where the file at key went, if it was deleted on disk and one of paths,
+   * changed about then, now has exactly the text it had on disk: a rename, as
+   * an agent's shell does one. At most the first few paths are read.
    */
   async renamedTo(key: string, paths: readonly string[]): Promise<string | undefined> {
     const b = this.get(key);
-    if (!b?.disk || b.disk.text !== undefined || b.disk.why || isDirty(b) || b.saved === "") return undefined;
+    if (!b?.disk || b.disk.text !== undefined || b.disk.why || b.saved === "") return undefined;
     for (const path of paths.filter((x) => x !== b.ref.path).slice(0, maxRenameReads)) {
       if (this.get(fileKey({ ...b.ref, path }))) continue;
       const r = await this.#read({ ...b.ref, path }).catch(() => undefined);
@@ -285,6 +286,12 @@ export class Buffers {
     if (!r) return undefined;
     this.#patch(key, { text: r.text, saved: b.disk.text, version: b.disk.version, disk: undefined, revision: b.revision + 1, merging: r.conflicts ? { mine: b.text } : undefined });
     return r.conflicts;
+  }
+
+  /** Says where a deleted file with unsaved edits went, for its notice. */
+  movedOnDisk(key: string, to: string): void {
+    const b = this.get(key);
+    if (b?.disk && b.disk.text === undefined && !b.disk.why) this.#patch(key, { disk: { ...b.disk, movedTo: to } });
   }
 
   /** Ends a merge: the text, with no markers left, goes back to the editor as it is. */

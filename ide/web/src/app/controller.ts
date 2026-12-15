@@ -48,6 +48,8 @@ import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath,
 
 /** Where this device keeps its screen reader mode for terminals. */
 const screenReaderKey = "flockdeck.screenReader";
+/** How long apart, in ms, a file's delete and its text's appearing elsewhere are taken as one rename. */
+const renameWindow = 3000;
 export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
 /** What the Problems pane shows. */
 export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookmarks";
@@ -322,7 +324,7 @@ export class Controller {
         const checkout = e.checkout ?? "";
         const read = e.paths.map((path) => this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout, path })));
         // A file renamed on disk, as an agent's shell does, goes with its tab.
-        if (e.paths.length > 1) void Promise.all(read).then(() => this.#followRenames(e.projectId, checkout, e.paths));
+        void Promise.all(read).then(() => this.#followRenames(e.projectId, checkout, e.paths));
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
         // In a folder of repositories, only those holding the files are read
         // again: by path for the project folder's own files, by folder for
@@ -1549,11 +1551,48 @@ export class Controller {
    * close; a renamed file's editor opens again at the new name. Unsaved text
    * is the caller's to ask about first.
    */
+  // Paths changed lately, with when, and when each open file was first seen
+  // deleted: a rename may come as a delete and a create in two changes.
+  #recent: { projectId: string; checkout: string; path: string; at: number }[] = [];
+  readonly #goneAt = new Map<string, number>();
+
+  /**
+   * Follows files renamed on disk: an open file deleted lately whose text a
+   * path changed lately now has. With nothing unsaved its tab goes there; with
+   * unsaved edits its notice says where it went, to follow from there.
+   */
   async #followRenames(projectId: string, checkout: string, paths: string[]): Promise<void> {
-    for (const path of paths) {
-      const to = await this.buffers.renamedTo(fileKey({ projectId, checkout, path }), paths);
-      if (to !== undefined && this.state.projectId === projectId) this.pathMoved(checkout, path, to);
+    const now = Date.now();
+    this.#recent = [...this.#recent.filter((r) => now - r.at <= renameWindow), ...paths.map((path) => ({ projectId, checkout, path, at: now }))];
+    const candidates = [...new Set(this.#recent.filter((r) => r.projectId === projectId && r.checkout === checkout).map((r) => r.path))];
+    for (const b of Object.values(this.buffers.store.get().all)) {
+      const key = fileKey(b.ref);
+      if (!b.disk || b.disk.text !== undefined || b.disk.why || b.disk.movedTo) {
+        if (!b.disk) this.#goneAt.delete(key);
+        continue;
+      }
+      if (b.ref.projectId !== projectId || b.ref.checkout !== checkout) continue;
+      const gone = this.#goneAt.get(key) ?? now;
+      this.#goneAt.set(key, gone);
+      if (now - gone > renameWindow) continue;
+      const to = await this.buffers.renamedTo(key, candidates);
+      if (to === undefined || this.state.projectId !== projectId) continue;
+      this.#goneAt.delete(key);
+      if (isDirty(this.buffers.get(key)!)) this.buffers.movedOnDisk(key, to);
+      else this.pathMoved(checkout, b.ref.path, to);
     }
+  }
+
+  /** Takes a file's tab, with its unsaved edits, to where it was renamed on disk. */
+  async followMove(key: string): Promise<void> {
+    const b = this.buffers.get(key);
+    const to = b?.disk?.movedTo;
+    if (!b || to === undefined) return;
+    const mine = b.text;
+    this.pathMoved(b.ref.checkout, b.ref.path, to);
+    const ref = { ...b.ref, path: to };
+    await this.buffers.open(ref);
+    this.buffers.replace(fileKey(ref), mine);
   }
 
   pathMoved(checkout: string, path: string, to?: string): void {

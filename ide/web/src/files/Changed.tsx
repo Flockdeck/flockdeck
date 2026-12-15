@@ -3,7 +3,7 @@
 import { Banner, Button } from "../controls/index.ts";
 import { copy } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { sentence } from "../app/text.ts";
+import { sentence, visible } from "../app/text.ts";
 import { isDirty, type Buffer } from "./buffers.ts";
 
 /** onCompare and onClose replace how the compare view is opened and a deleted file's view closed. */
@@ -13,6 +13,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   const close = p.onClose ?? (() => app.pathMoved(p.tab.checkout, p.tab.path));
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
+  const movedTo = p.buffer.disk!.movedTo;
   const disabledReason = app.whyReadOnly;
   // The unsaved text was never on disk, so local history does not have it,
   // and an editor's undo is not there on the phone or once the tab closes.
@@ -44,14 +45,25 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
     );
   }
   return (
-    <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
+    <Banner tone="error" title={movedTo !== undefined ? "Moved on disk" : gone ? "Deleted on disk" : "Changed on disk"}>
       <span>
-        {p.comparing ? "Left: on disk. Right: your unsaved text." : gone ? "The file was deleted while you had unsaved edits." : "The file changed while you had unsaved edits."}
+        {p.comparing
+          ? "Left: on disk. Right: your unsaved text."
+          : movedTo !== undefined
+            ? `The file was moved to ${visible(movedTo)} while you had unsaved edits.`
+            : gone
+              ? "The file was deleted while you had unsaved edits."
+              : "The file changed while you had unsaved edits."}
         {why ? ` ${sentence(why)} Copy your text if you want to keep it.` : ""}
       </span>
       {!gone && !why && !p.comparing && (
         <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
           Compare
+        </Button>
+      )}
+      {movedTo !== undefined && (
+        <Button small onClick={() => void app.followMove(p.tabKey)}>
+          Follow it there
         </Button>
       )}
       {!gone && !why && (
