@@ -14,7 +14,7 @@ import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
 import { byPackage, countsText, elapsedText, failedPicks, historyDiff, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
-import { testAtCaret, testMarks } from "../src/editor/testmarks.ts";
+import { findAgainMs, findAtOnceLines, testAtCaret, testMarks } from "../src/editor/testmarks.ts";
 import { finderOf, goMain, goTests, isJsTest, isPyTest, jsTests, mainConfig, newMainConfig, pyTests, runActions, testConfig, type RunWindow } from "../src/testing/marks.ts";
 import type { RunConfig, TestTree } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
@@ -593,4 +593,27 @@ test("a test's menu runs it again, finds where it is written and copies its name
   await item("Copy name");
   await until(() => written.length === 1);
   assert.equal(written[0], "TestSubmit/empty");
+});
+
+test("typing in a long file moves its run marks and finds them again once typing pauses, not at each key", { timeout: 20000 }, async () => {
+  let reads = 0;
+  const find = (lines: Iterable<string>) => (reads++, goTests(lines));
+  const text = Array.from({ length: findAtOnceLines + 1000 }, (_, i) => (i % 100 === 0 ? `func TestN${i}(t *testing.T) {` : "\tx := 1")).join("\n");
+  const view = new EditorView({ state: EditorState.create({ doc: text, extensions: testMarks({ find, run: () => {}, menu: () => {} }) }), parent: document.body });
+  reads = 0;
+  for (let i = 0; i < 20; i++) view.dispatch({ changes: { from: 0, insert: "\n" } });
+  assert.equal(reads, 0, "no keystroke reads every line");
+  // A test written now has its mark once typing pauses.
+  view.dispatch({ changes: { from: 0, insert: "func TestNew(t *testing.T) {\n" } });
+  await new Promise((r) => setTimeout(r, findAgainMs + 100));
+  assert.equal(reads, 1);
+  assert.deepEqual(testAtCaret(view.state, goTests), ["TestNew"]);
+  view.destroy();
+  // A short file is read at once, as before.
+  reads = 0;
+  const short = new EditorView({ state: EditorState.create({ doc: "func TestA(t *testing.T) {\n}", extensions: testMarks({ find, run: () => {}, menu: () => {} }) }), parent: document.body });
+  reads = 0;
+  short.dispatch({ changes: { from: 0, insert: "\n" } });
+  assert.equal(reads, 1);
+  short.destroy();
 });
