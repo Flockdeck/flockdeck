@@ -21,7 +21,7 @@ export function StateNotices() {
           <div class="actions">
             {!remote && (
               <Button small onClick={() => void app.revealStateNotice(n.path)}>
-                Open folder
+                Show in folder
               </Button>
             )}
             <Button small onClick={() => void app.dismissStateNotice(n.path)}>

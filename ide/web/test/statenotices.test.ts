@@ -22,7 +22,7 @@ function damagedHost() {
   return host;
 }
 
-test("an Owner window names the damaged file and where it is kept, Open folder shows it, and Dismiss puts it away for good", { timeout: 20000 }, async (t) => {
+test("an Owner window names the damaged file and where it is kept, Show in folder shows it, and Dismiss puts it away for good", { timeout: 20000 }, async (t) => {
   const host = damagedHost();
   const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
@@ -31,7 +31,7 @@ test("an Owner window names the damaged file and where it is kept, Open folder s
   await until(() => view.root.textContent!.includes("Your session list was damaged"));
   const banner = [...view.root.querySelectorAll<HTMLElement>(".banner")].find((b) => b.textContent!.includes("session list"))!;
   assert.match(banner.textContent!, /The old file is kept at \/home\/me\/\.config\/flockdeck\/sessions\.json\.damaged-/);
-  await settled(() => button(banner, "Open folder").click());
+  await settled(() => button(banner, "Show in folder").click());
   assert.deepEqual(host.calls.filter((c) => c.method === "state.reveal").map((c) => c.params), [{ path: kept }]);
   await settled(() => button(banner, "Dismiss").click());
   await until(() => !view.root.textContent!.includes("Your session list was damaged"));
