@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
+import { briefingHint, spawnHint } from "../src/team/roles/Roles.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -150,6 +151,23 @@ test("Start a team says which setting to change when no role can start helpers",
   };
   assert.match(await shown(false), /tick "Can start helpers"/);
   assert.doesNotMatch(await shown(true), /tick "Can start helpers"/);
+});
+
+test("a role's dialog says what starting helpers and the briefing do", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelector("td") !== null);
+  await settled(() => [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Edit")!.click());
+  const dialog = view.root.querySelector('[role="dialog"]')!;
+  assert.ok(dialog.textContent!.includes(spawnHint), "Can start helpers is said");
+  const briefing = dialog.querySelector("textarea")!;
+  const described = document.getElementById(briefing.getAttribute("aria-describedby") ?? "");
+  assert.equal(described?.textContent, briefingHint, "the briefing's hint is read with the field");
 });
 
 test("Start a team says nothing of roles until they are read", { timeout: 20000 }, async (t) => {
