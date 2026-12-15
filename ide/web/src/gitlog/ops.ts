@@ -1,9 +1,10 @@
 // Git operations that move the checkout: the branch popup's, the git log's and
 // the stash's. One that stops for conflicts hands over to the conflict tabs.
-import type { OperationProgress, OperationResult, Operation, StatusResult } from "../../../proto/ts/proto.ts";
+import type { OperationProgress, OperationResult, Operation } from "../../../proto/ts/proto.ts";
 import type { Tab } from "../app/layout.ts";
 import { plural, visible } from "../app/text.ts";
 import { shortId } from "./model.ts";
+import { operationTitle } from "./underway.ts";
 
 /** What an operation needs from the window. */
 export interface OperationWindow {
@@ -33,16 +34,11 @@ export async function operate(w: OperationWindow, checkout: string, call: () => 
   }
 }
 
-const names: Record<Operation, string> = { merge: "Merge", "cherry-pick": "Cherry-pick", revert: "Revert", rebase: "Rebase", bisect: "Bisect" };
-
-/** The operation under way. A Watch device is told only of a merge. */
-export function underWay(s: StatusResult): Operation | undefined {
-  return s.operation ?? (s.merging ? "merge" : undefined);
-}
+export { underWay } from "./underway.ts";
 
 /** The card's title and line for the operation under way on branch. */
 export function operationText(op: Operation, branch: string): { title: string; text: string } {
-  const title = `${names[op]} in progress`;
+  const title = operationTitle(op);
   if (op === "rebase") return { title, text: "Resolve any conflicts, then continue, or abort to put the branch back as it was." };
   if (op === "merge") return { title, text: `Resolve any conflicts and commit, or abort to put ${branch} back as it was.` };
   return { title, text: `Resolve any conflicts, then continue, or abort to put ${branch} back as it was.` };

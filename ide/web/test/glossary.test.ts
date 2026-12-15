@@ -17,10 +17,11 @@ function shownText(code: string): string[] {
 }
 
 test("no product text calls the machine the host or this computer", () => {
-  const wrong = /\b(the host|the host's|on the host|Host log|this computer|at the computer|on the computer)\b/;
+  const wrong = /\b(the host|the host's|on the host|Host log|this computer|the computer)\b/;
   const found = files.flatMap((f) => shownText(readFileSync(join(src, f), "utf8")).filter((t) => wrong.test(t)).map((t) => `${f}: ${t.trim().slice(0, 80)}`));
   // The host's own refusal, matched as it words it.
-  assert.deepEqual(found.filter((x) => !x.includes("this can only be done on this computer")), []);
+  // A search word for Remote access is what someone might type, not what the window says.
+  assert.deepEqual(found.filter((x) => !x.includes("this can only be done on this computer") && !x.includes("away from the computer")), []);
 });
 
 test("the glossary lists each word with the ones it replaces", () => {

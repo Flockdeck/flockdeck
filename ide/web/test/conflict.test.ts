@@ -247,6 +247,11 @@ test("the sides are named by branch or commit from what is under way, a rebase's
   const rebase = sidesOf({ branch: "", operation: "rebase", progress: { commit: "3f9c1a2b77e0" } }, h);
   assert.deepEqual([rebase.ours, rebase.theirs], ["the new base", "your commit 3f9c1a2b"]);
   assert.match(rebase.note!, /replays your commits/);
+  // A shelf put back three ways, and a stash, by git's labels for them; under a merge those labels are only names.
+  const labelled = (ours: string, theirs: string) => hunks(`<<<<<<< ${ours}\na\n=======\nb\n>>>>>>> ${theirs}\n`)[0];
+  assert.deepEqual(sidesOf({ branch: "main" }, labelled("ours", "theirs")), { ours: "your files", theirs: "the shelf" });
+  assert.deepEqual(sidesOf({ branch: "main" }, labelled("Updated upstream", "Stashed changes")), { ours: "your files", theirs: "the stash" });
+  assert.deepEqual(sidesOf({ branch: "main", mergeMessage: "Merge branch 'side'", operation: "merge" }, labelled("ours", "theirs")), { ours: "main", theirs: "side" });
   // Nothing under way: the branch, and what the marker names, never git's HEAD.
   assert.deepEqual(sidesOf({ branch: "" }, h), { ours: "your side", theirs: "3f9c1a2 (Read the field)" });
 });
@@ -271,4 +276,10 @@ test("a rebase's conflict says which side is the new base and which the commit b
   assert.deepEqual([...view.root.querySelectorAll(".merge-title")].map((x) => x.textContent), ["The new base", "Result, editable", "Your commit 9f3c1a2b"]);
   assert.ok(button(view.root, "Take your commit 9f3c1a2b"));
   assert.match(view.root.querySelector(".merge-editor")!.textContent!, /A rebase replays your commits one at a time onto the new base/);
+});
+
+test("a shelf put back with conflicts names its sides your files and the shelf", { timeout: 20000 }, async (t) => {
+  const { view } = await conflictTab(t, "a\n<<<<<<< ours\nmine\n=======\nshelved\n>>>>>>> theirs\nb\n");
+  assert.deepEqual([...view.root.querySelectorAll(".merge-title")].map((x) => x.textContent), ["Your files", "Result, editable", "The shelf"]);
+  assert.ok(button(view.root, "Take the shelf") && button(view.root, "Take your files"));
 });
