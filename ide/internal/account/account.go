@@ -142,6 +142,19 @@ func registerDesktops(srv *api.Server, s *Service) {
 	}))
 }
 
+// openVerifyPage opens the relay's page for the email in this computer's
+// browser when turning remote access on has just started a registration that
+// waits on one. Turning it on is only done here, so this is where the person
+// is. It is a help and not a step: if the browser does not open, the page
+// still has the link, so the error is dropped.
+func openVerifyPage(o Options, before trust.RemoteStatus) {
+	after := o.Tunnel.Status().Verify
+	if o.OpenURL == nil || after == nil || before.Verify != nil {
+		return
+	}
+	_ = o.OpenURL(after.URL)
+}
+
 func handlers(o Options) methods {
 	return methods{
 		get: func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.RemoteState, error) {
@@ -185,6 +198,7 @@ func handlers(o Options) methods {
 				target = st.Relay
 			}
 			o.Record(ctx, "remote on", target)
+			openVerifyPage(o, st)
 			return state(ctx, o), nil
 		},
 		billingLink: func(ctx context.Context, _ *api.Conn, p proto.BillingLinkParams) (proto.BillingLink, error) {

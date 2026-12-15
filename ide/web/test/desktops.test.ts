@@ -142,3 +142,13 @@ test("a device cannot delete the account, and the button says where to", async (
   assert.ok(isOff(b) && b.title === "Delete the account from a desktop on the account", b.title);
   assert.equal(called(host, "remote.deleteAccount").length, 0);
 });
+
+test("while the relay waits for the email, the steps say its page opens in the browser, with the link to it", async (t) => {
+  const host = new FakeHost();
+  host.remote = { ...host.remote, enabled: false, connected: false, verify: { url: "https://remote.example/auth/verify#fdv_x", matchCode: "ABCD-1234", expires: new Date(Date.now() + 600_000).toISOString() } };
+  const { root, text } = await open(t, host);
+  for (let i = 0; i < 50 && !root.querySelector(".verify-code"); i++) await settled();
+  assert.match(text(), /Enter your email address on the relay's page\. Turning remote access on here opens it in your browser\./);
+  assert.equal(root.querySelector<HTMLAnchorElement>("ol a")?.href, "https://remote.example/auth/verify#fdv_x");
+  assert.equal(root.querySelector(".verify-code")?.textContent, "ABCD-1234");
+});
