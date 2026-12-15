@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -71,6 +72,16 @@ type Debugger struct {
 	// status is each project's latest session state in full, ended ones too,
 	// for debug.status.
 	status map[string]proto.DebugState
+}
+
+// Forget drops the last state of projects that are gone, those known says
+// no to, once they have no session.
+func (g *Debugger) Forget(known func(project string) bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	maps.DeleteFunc(g.status, func(project string, _ proto.DebugState) bool {
+		return !known(project) && g.byProject[project] == nil
+	})
 }
 
 // New returns a debugger with no sessions.

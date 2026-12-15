@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -312,6 +313,33 @@ func (r *Runner) stopProject(project string) {
 	if x != nil {
 		r.end(x)
 	}
+}
+
+// Forget drops the latest run and the history of projects that are gone,
+// those known says no to, ending a run still going first, so that it cannot
+// add to the history after.
+func (r *Runner) Forget(known func(project string) bool) {
+	r.starting.Lock()
+	defer r.starting.Unlock()
+	r.mu.Lock()
+	gone := map[string]*run{}
+	for p, x := range r.runs {
+		if !known(p) {
+			gone[p] = x
+		}
+	}
+	r.mu.Unlock()
+	for _, x := range gone {
+		r.end(x)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for p, x := range gone {
+		if r.runs[p] == x {
+			delete(r.runs, p)
+		}
+	}
+	maps.DeleteFunc(r.history, func(p string, _ []proto.TestHistoryEntry) bool { return !known(p) })
 }
 
 // Close ends every run.

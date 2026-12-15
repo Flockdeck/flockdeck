@@ -764,3 +764,28 @@ func TestACrashedAdapterEndsTheSessionSayingSo(t *testing.T) {
 		t.Fatalf("a session the user stopped ended with %q", end.Error)
 	}
 }
+
+// A project that is gone takes its last state with it, once it has no
+// session; the host kept one for every project it ever debugged.
+func TestAForgottenProjectTakesItsState(t *testing.T) {
+	command := "go run ."
+	f := newFixture(t, command)
+	f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(4)})
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	f.g.Forget(func(string) bool { return false })
+	if f.g.Status("p").Session != started.Session {
+		t.Fatal("the state of a session still going was dropped")
+	}
+	s, _ := f.g.session(started.Session)
+	s.stop()
+	f.until(t, proto.DebugEnded)
+	f.g.Forget(func(id string) bool { return id == "p" })
+	if f.g.Status("p").Session == "" {
+		t.Fatal("a project still kept lost its state")
+	}
+	f.g.Forget(func(string) bool { return false })
+	if got := f.g.Status("p"); got.Session != "" {
+		t.Errorf("kept %+v", got)
+	}
+}

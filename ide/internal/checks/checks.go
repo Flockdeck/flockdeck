@@ -14,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -352,6 +353,37 @@ func (r *Runner) prune(projectID string) {
 		_ = os.Remove(r.logPath(x.LogFile))
 		return true
 	})
+}
+
+// Forget drops what is kept of projects that are gone, those known says no
+// to: the checks file each allowed, and their runs with the logs. A run still
+// going is kept until a later Forget.
+func (r *Runner) Forget(known func(projectID string) bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	allowed := maps.Clone(r.state.Allowed)
+	maps.DeleteFunc(allowed, func(projectID, _ string) bool { return !known(projectID) })
+	var logs []string
+	runs := slices.DeleteFunc(slices.Clone(r.state.Runs), func(x run) bool {
+		if known(x.ProjectID) || x.Running {
+			return false
+		}
+		logs = append(logs, x.LogFile)
+		return true
+	})
+	if len(allowed) == len(r.state.Allowed) && len(logs) == 0 {
+		return nil
+	}
+	was := r.state
+	r.state.Allowed, r.state.Runs = allowed, runs
+	if err := r.save(); err != nil {
+		r.state = was
+		return err
+	}
+	for _, id := range logs {
+		_ = os.Remove(r.logPath(id))
+	}
+	return nil
 }
 
 func (r *Runner) logPath(id string) string { return filepath.Join(r.dir, filepath.Base(id)+".log") }

@@ -299,6 +299,15 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	defer runner.Close()
+	// A project dropped while the host was not running, and each one dropped
+	// from now on, takes its allowance and its runs' logs with it.
+	forgetChecks := func(string) {
+		if err := runner.Forget(projects.Known); err != nil {
+			logger.Printf("checks: forgetting removed projects: %v", err)
+		}
+	}
+	forgetChecks("")
+	projects.WhenForgotten(forgetChecks)
 	checks.Register(host, runner, projects.Checkout, devices.Record)
 	checks.RegisterMerge(host, runner, projects.Checkout, devices.Record, local)
 	drafts, err := review.Open(dir)
@@ -440,6 +449,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		},
 	})
 	defer debugger.Close()
+	projects.WhenForgotten(func(string) { debugger.Forget(projects.Known) })
 	debug.Register(host, debugger)
 	// A day is longer than any run, so no running host's folder goes.
 	go testrun.RemoveStaleCoverDirs(24 * time.Hour)
@@ -448,6 +458,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Record: devices.Record, Broadcast: host.Broadcast, Log: logger,
 	})
 	defer tests.Close()
+	projects.WhenForgotten(func(string) { tests.Forget(projects.Known) })
 	testrun.Register(host, tests)
 	host.Handle("team.setSpawnAsk", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
 		project, err := projects.SetSpawnAsk(p.ProjectID, p.Ask)
