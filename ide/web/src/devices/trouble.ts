@@ -43,31 +43,6 @@ export const limitText = "Too many connections right now.";
 export const lapsedText =
   "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account.";
 
-/**
- * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
- * set when this window quit the host, whose sessions start again with the next host.
- */
-export function lostText(machine: string, trouble: Trouble, attempt: number | undefined, quit = false, inWindow = false): string {
-  if (trouble === "version") return versionText(machine);
-  const why = quit
-    ? inWindow
-      ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
-        "Flockdeck was quit. To use it again, close this window and open Flockdeck. Its sessions start again with it."
-      : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
-    : trouble === "relay"
-      ? relayText
-      : trouble === "refused"
-      ? refusedText(machine)
-      : trouble === "refused_long"
-      ? `${refusedText(machine)} ${refusedLongText(machine)}`
-      : trouble === "limit"
-        ? limitText
-        : trouble === "lapsed"
-          ? lapsedText
-          : "Your sessions are still running there.";
-  return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
-}
-
 /** "Last seen 14:05", with the day when it was not today: a phone may have been away a week. */
 const lastSeenLine = (seen: Date | undefined, now = new Date()) =>
   (seen ? `Last seen ${seen.toDateString() === now.toDateString() ? clock(seen) : `${day(seen)}, ${clock(seen)}`}. ` : "") +
