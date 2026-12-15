@@ -99,3 +99,23 @@ func TestSessionsStartAgainAfterARestartWhenMemoryIsLow(t *testing.T) {
 		t.Errorf("asked about memory %d times", len(low.running))
 	}
 }
+
+// A move starts Claude Code again, so it is asked about too when memory is
+// low, leaves the session where it was, and moves with StartAnyway.
+func TestAMoveIsAskedAboutWhenMemoryIsLow(t *testing.T) {
+	f := newFixture(t)
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+	s := f.start(t, proto.SessionStartParams{})
+	f.o.Memory = &lowMemory{}
+	ctx := context.Background()
+	if _, err := f.MoveTo(ctx, proto.SessionMoveParams{ID: s.ID, Provider: "local"}); !isLowMemory(err) {
+		t.Fatalf("not asked: %v", err)
+	}
+	if got := f.get(t, s.ID); got.Provider == "local" || len(f.terms.started) != 1 {
+		t.Fatalf("moved though asked: %+v, %d terminals", got, len(f.terms.started))
+	}
+	moved, err := f.MoveTo(ctx, proto.SessionMoveParams{ID: s.ID, Provider: "local", StartAnyway: true})
+	if err != nil || moved.Provider != "local" {
+		t.Fatalf("moved anyway: %+v, %v", moved, err)
+	}
+}

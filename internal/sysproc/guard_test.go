@@ -25,6 +25,7 @@ var exempt = map[string]string{
 	"ide/build/winres/main.go:main":                   "a build tool run from a terminal, never shipped",
 	"ide/cmd/flockdeck/restart_windows.go:startAgain": "the restarted host keeps the console it has, so that Ctrl+C still reaches it",
 	"internal/testiso/program.go:buildProgram":        "a test helper that runs go build for a test, never shipped (sysproc's own tests import testiso)",
+	"third_party/go-pty/cmd_unix.go:start":            "go-pty's Unix start, built only where there are no console windows; it is a separate module and cannot import sysproc",
 }
 
 // Every console program Flockdeck starts in the background opens a terminal

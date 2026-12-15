@@ -1,5 +1,6 @@
 // The page in the desktop app's window: what it tells the app for its tray,
 // notifications and macOS menu, and the commands the app sends back.
+import "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deskController } from "./deskapp.ts";
@@ -10,6 +11,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { accelerator, commandEvent, desktopMessages, menuActions } from "../src/app/desktop.ts";
 import { connectDesktop } from "../src/app/desktopBridge.ts";
 import { appNotifier, readSettings } from "../src/notify/notify.ts";
+import { leavingFor, openLink } from "../src/app/desktopPost.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -19,7 +21,7 @@ async function desktop(t: { after(f: () => unknown): void }, mac = false) {
   const app = deskController(createClient(host.connect), memoryStorage());
   const posted: string[] = [];
   app.notifier = appNotifier((m) => posted.push(m));
-  const target = new EventTarget();
+  const target = document.createElement("div");
   const stop = connectDesktop(app, (m) => posted.push(m), target, mac);
   t.after(() => (stop(), app.dispose()));
   await settle();
@@ -121,4 +123,53 @@ test("in the desktop app the page leaves notifications to the app, and Send test
   assert.ok(!posted.includes(desktopMessages.notifyTest), "the page showed a notification as well as the app");
   assert.equal(app.notifier.show(), true);
   assert.deepEqual(posted, [desktopMessages.notifyTest]);
+});
+
+test("a link to another site goes to the browser, and a link within the page stays", () => {
+  const origin = "http://127.0.0.1:4100";
+  const link = (href: string) => {
+    const a = document.createElement("a");
+    a.href = href;
+    a.innerHTML = "<span>docs</span>";
+    return a.firstChild as Element;
+  };
+  assert.equal(leavingFor({ target: link("https://flockdeck.ai/docs"), button: 0 }, origin), "https://flockdeck.ai/docs");
+  // The middle button opens a link too.
+  assert.equal(leavingFor({ target: link("http://example.com/"), button: 1 }, origin), "http://example.com/");
+  for (const href of [origin + "/?window=app", "#top", "mailto:a@example.com"]) {
+    assert.equal(leavingFor({ target: link(href), button: 0 }, origin), undefined, href);
+  }
+  assert.equal(leavingFor({ target: link("https://flockdeck.ai/"), button: 2 }, origin), undefined);
+  assert.equal(leavingFor({ target: document.createElement("div"), button: 0 }, origin), undefined);
+});
+
+test("in the desktop window a link is opened by the app, and in a browser tab by the browser", () => {
+  const posted: string[] = [];
+  openLink("https://flockdeck.ai/docs", (m) => posted.push(m));
+  assert.deepEqual(posted, [desktopMessages.open + '"https://flockdeck.ai/docs"']);
+  const opened: string[][] = [];
+  openLink("https://flockdeck.ai/docs", undefined, (...a) => opened.push(a));
+  assert.deepEqual(opened, [["https://flockdeck.ai/docs", "_blank", "noopener,noreferrer"]]);
+});
+
+test("a click on a link to another site asks the app to open it, and the window stays", async (t) => {
+  const host = new FakeHost();
+  const app = deskController(createClient(host.connect), memoryStorage());
+  const posted: string[] = [];
+  const target = document.createElement("div");
+  const stop = connectDesktop(app, (m) => posted.push(m), target, false, "http://127.0.0.1:4100");
+  t.after(() => (stop(), app.dispose()));
+  target.innerHTML = `<a href="https://flockdeck.ai/docs" target="_blank">docs</a><a href="#here">here</a>`;
+  const click = (a: Element) => {
+    const e = new window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    a.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const [away, here] = [...target.querySelectorAll("a")];
+  assert.equal(click(away!), true);
+  assert.equal(click(here!), false);
+  assert.deepEqual(
+    posted.filter((m) => m.startsWith(desktopMessages.open)),
+    [desktopMessages.open + '"https://flockdeck.ai/docs"'],
+  );
 });

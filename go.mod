@@ -25,3 +25,5 @@ require (
 	github.com/u-root/u-root v0.16.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
 )
+
+replace github.com/aymanbagabas/go-pty => ./third_party/go-pty

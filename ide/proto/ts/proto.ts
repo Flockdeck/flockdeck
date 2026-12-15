@@ -1851,6 +1851,7 @@ export interface SessionList {
 export interface SessionMoveParams {
   id: string;
   provider: string;
+  startAnyway?: boolean;
 }
 
 export interface SessionPinParams {

@@ -258,7 +258,7 @@ func gitDiff(dir string, against []string, args ...string) (string, error) {
 	var out *headWriter
 	err := retryIndex(func() error {
 		out = &headWriter{limit: maxDiffBytes + 1}
-		_, e := runToEnv(context.Background(), commandTimeout, dir, englishEnv, nil, out, argv...)
+		_, e := runToEnv(context.Background(), commandTimeout, dir, nil, nil, out, argv...)
 		return e
 	})
 	if err != nil {

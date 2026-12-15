@@ -17,6 +17,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/radar"
+	"github.com/jmwri/flockdeck/internal/store"
 )
 
 const maxMergeDiff = 256 << 10
@@ -295,7 +296,8 @@ func replaceFile(root *os.Root, name string, data []byte, mode fs.FileMode) erro
 	if err := errors.Join(err, f.Chmod(mode), f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	return root.Rename(tmp, name)
+	// Windows refuses while a scanner, an indexer or an editor has name open.
+	return store.WhileHeld(func() error { return root.Rename(tmp, name) })
 }
 
 // mergeMessage is the message git prepared for the merge under way, without

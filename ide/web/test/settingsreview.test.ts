@@ -164,3 +164,21 @@ test("Updates that cannot be read say why, with Try again, in place of loading f
   await settled(() => button(view.root, "Try again").click());
   await until(() => /Check for updates/.test(view.root.textContent!));
 });
+
+test("each setting chosen from a list marks its default, so a changed one can be put back", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, [h(TerminalPage, null), h(General, null)]));
+  t.after(() => view.unmount());
+  await settled();
+  const marked = (label: string) => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent?.startsWith(label))!;
+    const select = document.getElementById(l.htmlFor) as HTMLSelectElement;
+    return [...select.options].filter((o) => o.textContent!.endsWith("(default)")).map((o) => o.textContent);
+  };
+  assert.deepEqual(marked("Font size"), ["12.5 (default)"]);
+  assert.deepEqual(marked("Cursor"), ["Block, blinking (default)"]);
+  assert.deepEqual(marked("Scrollback"), [`${(10000).toLocaleString()} lines (default)`]);
+  assert.deepEqual(marked("Keep versions for"), ["30 days (default)"]);
+  assert.deepEqual(marked("Space for versions"), ["256 MB (default)"]);
+});

@@ -1571,6 +1571,11 @@ const (
 type SessionMoveParams struct {
 	ID       string `json:"id"`
 	Provider string `json:"provider"`
+	// StartAnyway is SessionStartParams.StartAnyway, for a move that a
+	// computer short of memory refused with CodeLowMemory. A host before it
+	// does not check memory on a move, so a client sends it without asking
+	// the host's minor.
+	StartAnyway bool `json:"startAnyway,omitempty"`
 }
 
 // ProviderCode says which refusal a refused provider's status is, for the

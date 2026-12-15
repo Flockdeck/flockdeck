@@ -29,6 +29,9 @@ const rowLines = (path: string, rows: Row[]) => rows.flatMap((r) => [cellAt(path
 
 const hunkLabel: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert..." };
 const hunkVerb: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert" };
+/** The key that does each action on a focused hunk. */
+const hunkKeyOf: Record<HunkAction, string> = { stage: "S", unstage: "U", revert: "R" };
+const hunkKeys: Record<string, HunkAction> = { s: "stage", u: "unstage", r: "revert" };
 const hunkDone: Record<HunkAction, string> = { stage: "Staged", unstage: "Unstaged", revert: "Reverted" };
 // What is left on the side acted on, once a hunk action is done.
 const hunkLeft: Record<HunkAction, (n: number) => string> = {
@@ -105,6 +108,14 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   // and Alt+Up to the next or previous changed file, in this tab's place.
   const keys = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest("textarea, input, select")) return;
+    // On a hunk reached with Ctrl+F7: S stages it, U unstages it, R reverts it (asking first).
+    const hunkAt = (e.target as HTMLElement).dataset?.hunk;
+    const byKey = hunkKeys[e.key.toLowerCase()];
+    if (hunkAt !== undefined && byKey && !e.ctrlKey && !e.metaKey && !e.altKey && !app.readOnly && actions.includes(byKey)) {
+      e.preventDefault();
+      runHunk(byKey, Number(hunkAt));
+      return;
+    }
     // From a hunk or a line's sign, Down and Up go between the lines that can be picked.
     const move = diffMove(e, isMac(), canPick && !!(e.target as HTMLElement).closest(".diff-pick, .diff-hunk"));
     if (!move || !box.current) return;
@@ -233,7 +244,14 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
             if (r.hunk !== undefined) {
               const n = hunks++;
               return (
-                <div class="diff-hunk" key={i} tabIndex={-1}>
+                <div
+                  class="diff-hunk"
+                  key={i}
+                  tabIndex={-1}
+                  data-hunk={n}
+                  aria-keyshortcuts={actions.map((a) => hunkKeyOf[a]).join(" ")}
+                  title={actions.length ? actions.map((a) => `${hunkKeyOf[a]}: ${hunkVerb[a]}`).join(", ") : undefined}
+                >
                   <span class="grow">{r.hunk}</span>
                   {actions.map((a) => {
                     const some = byHunk[n]?.length ?? 0;

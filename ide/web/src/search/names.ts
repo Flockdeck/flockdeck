@@ -3,7 +3,7 @@
 // every name at once, which in a repository of 100,000 files stopped at
 // 26,775 of them after six seconds.
 import { useEffect, useState } from "preact/hooks";
-import { useLoad } from "../app/load.ts";
+import { useLoad, type LoadOptions } from "../app/load.ts";
 import { hostHas } from "../app/hostcaps.ts";
 import type { Controller } from "../app/controller.ts";
 import { fileFind } from "./search.ts";
@@ -18,9 +18,22 @@ export interface FileNames {
   error?: string;
 }
 
-export function useFileNames(app: Controller, projectId: string | undefined, checkout: string, query: string, typingPause: number): FileNames {
+/**
+ * The names for query. For an older host's whole list, follow is when it is
+ * read again and paused holds that back, as useLoad does; a host that finds
+ * is asked for each query, the empty one included.
+ */
+export function useFileNames(
+  app: Controller,
+  projectId: string | undefined,
+  checkout: string,
+  query: string,
+  typingPause: number,
+  load: Pick<LoadOptions, "paused" | "follow"> = {},
+): FileNames {
   const finds = hostHas(app, "findFiles");
   const all = useLoad(() => app.transport.call("files.names", { projectId: projectId!, checkout }).then((r) => r.paths), [projectId, checkout], {
+    ...load,
     skip: !projectId || finds,
   });
   const [found, setFound] = useState<FileNames>({});

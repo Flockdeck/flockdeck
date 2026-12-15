@@ -14,11 +14,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/store"
 )
 
 const (
@@ -527,13 +527,7 @@ func replace(root *os.Root, target string, data []byte, mode fs.FileMode) (err e
 		return err
 	}
 	// Windows refuses while a scanner or indexer has the target open.
-	for wait := time.Millisecond; ; wait *= 2 {
-		err = root.Rename(tmp, target)
-		if err == nil || runtime.GOOS != "windows" || wait > 500*time.Millisecond {
-			return err
-		}
-		time.Sleep(wait)
-	}
+	return store.WhileHeld(func() error { return root.Rename(tmp, target) })
 }
 
 // Create makes a folder, or a file that starts with content.

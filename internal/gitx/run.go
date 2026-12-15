@@ -118,20 +118,23 @@ func runUntil(ctx context.Context, dir string, args ...string) (string, error) {
 	return out, err
 }
 
-// englishEnv makes git write its messages in English. transientIndexError reads
-// git's own words, and a translated git says "Konnte Index-Datei nicht
-// oeffnen" instead, which would never match and so never be retried.
+// englishEnv makes git write its messages in English, for every command. The
+// host reads git's own words: transientIndexError, runVerbose's sign-in and
+// ssh explanations, and the window's reading of a refused push or checkout. A
+// translated git says "Konnte Index-Datei nicht oeffnen" instead, which never
+// matches. Only the messages are pinned: LC_ALL and LC_CTYPE stay as they are,
+// because a clean filter git runs (Git LFS, a formatter) may need the user's
+// character set. The window is in English, so git's words shown in it are too.
 var englishEnv = []string{"LANGUAGE=C", "LC_MESSAGES=C"}
 
 // envHook, when set by a test, is given the arguments and the environment of each
 // git command just before it starts.
 var envHook func(args, env []string)
 
-// runIndex is runUntil for the commands that retryIndex asks again: it runs git
-// with englishEnv.
+// runIndex is runUntil for the commands that retryIndex asks again.
 func runIndex(ctx context.Context, dir string, args ...string) (string, error) {
 	var out bytes.Buffer
-	_, err := runToEnv(ctx, commandTimeout, dir, englishEnv, nil, &out, args...)
+	_, err := runToEnv(ctx, commandTimeout, dir, nil, nil, &out, args...)
 	if err != nil {
 		return "", err
 	}
@@ -278,6 +281,7 @@ func gitEnv(extra []string) []string {
 		env = append(env, kv)
 	}
 	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_EDITOR=:", "GIT_SEQUENCE_EDITOR=:")
+	env = append(env, englishEnv...)
 	return append(env, extra...)
 }
 
