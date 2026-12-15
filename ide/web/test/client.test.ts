@@ -11,6 +11,7 @@ import { MaxControl, MaxData } from "../../proto/ts/proto.ts";
 import { retryOnReturn } from "../src/net/wake.ts";
 import { HostError, readAll, writeAll, type ConnectionState, type Transport } from "../src/net/transport.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
+import { closesSent } from "./closes.ts";
 
 const until = (t: Transport, status: ConnectionState["status"]) =>
   new Promise<void>((resolve) => {
@@ -18,7 +19,7 @@ const until = (t: Transport, status: ConnectionState["status"]) =>
     const off = t.watchState((s) => s.status === status && (off(), resolve()));
   });
 
-async function connected(host: FakeHost) {
+async function connected(host: Pick<FakeHost, "connect">) {
   const t = createClient(host.connect, { backoff: [0.01] });
   await until(t, "connected");
   return t;
@@ -47,6 +48,20 @@ test("a body larger than the window arrives whole, both ways", async () => {
   const w = await t.call("files.write", { projectId: p.id, path: "big.txt", expectedVersion: "1", size: body.length });
   await writeAll(t.stream(w.stream), body);
   assert.equal(host.files.get(p.id)!.get("big.txt")!.text.length, 700_000);
+  t.close();
+});
+
+// A body read whole closes the window's direction too: the connection keeps a
+// stream until both directions are closed, and each file a window read stayed
+// with it until it reconnected.
+test("reading a body to its end closes the stream", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "text\n" });
+  const sent = closesSent(host.connect);
+  const t = await connected(sent);
+  const r = await t.call("files.read", { projectId: p.id, path: "a.txt" });
+  await readAll(t.stream(r.stream));
+  assert.deepEqual(sent.closed, [r.stream]);
   t.close();
 });
 
