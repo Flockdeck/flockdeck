@@ -805,10 +805,13 @@ type CommitsParams struct {
 }
 
 // WorktreeDiffParams asks which tracked files of the working tree differ from
-// Ref, a branch, tag or commit of at most MaxRefName bytes.
+// Ref, a branch, tag or commit of at most MaxRefName bytes. With From, one
+// of the same kind, it asks which differ between From and Ref instead, and
+// reads no working tree (minor 16).
 type WorktreeDiffParams struct {
 	CheckoutParams
-	Ref string `json:"ref"`
+	Ref  string `json:"ref"`
+	From string `json:"from,omitempty"`
 }
 
 // ApplyPatchParams applies Patch, at most MaxPatch bytes, to the working
@@ -831,9 +834,11 @@ type ApplyPatchResult struct {
 const MaxRefName = 255
 
 // WorktreeDiff is the files that differ, with Commit the id Ref named. Each
-// is compared with vcs.fileAt at Commit and the file on disk.
+// is compared with vcs.fileAt at Commit and the file on disk, or, asked with
+// a From, at From (the id it named) and at Commit.
 type WorktreeDiff struct {
 	Commit    string       `json:"commit"`
+	From      string       `json:"from,omitempty"`
 	Files     []CommitFile `json:"files"`
 	Truncated bool         `json:"truncated,omitempty"`
 }

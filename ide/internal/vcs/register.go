@@ -300,6 +300,9 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 		})
 	handle(srv, resolve, h, "vcs.worktreeDiff", nil, target[proto.WorktreeDiffParams],
 		func(ctx context.Context, dir string, p proto.WorktreeDiffParams) (proto.WorktreeDiff, error) {
+			if p.From != "" {
+				return CommitsDiff(ctx, dir, p.From, p.Ref)
+			}
 			return WorktreeDiff(ctx, dir, p.Ref)
 		})
 	handle(srv, resolve, h, "vcs.patch", nil, target[proto.PathsParams],
