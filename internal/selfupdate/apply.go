@@ -17,6 +17,10 @@ import (
 // that a test can take that path on Windows too.
 var renamesOverRunning = runtime.GOOS != "windows"
 
+// betweenRenames runs where replace has moved the old program aside and not
+// yet the new one in: a test stops there, as a crash would.
+var betweenRenames = func() {}
+
 // Apply replaces the running program's file with the staged binary, and the
 // Companion beside it, where one is installed, with the staged one.
 //
@@ -153,6 +157,7 @@ func replace(src, target string) (undo func() error, err error) {
 		os.Remove(next)
 		return nil, fmt.Errorf("move the running version aside: %w", err)
 	}
+	betweenRenames()
 	if err := rename(next, target); err != nil {
 		// Put back what was there. Leaving no program at all under the name
 		// the user starts is far worse than failing to update. When even that
@@ -307,8 +312,12 @@ func Sweep(exePath string) {
 }
 
 // sweepAside removes what an Apply moved aside from path, a file or a
-// bundle's Contents folder.
+// bundle's Contents folder, once Finish has put back one cut short.
 func sweepAside(path string) {
+	if Finish(path) != nil {
+		// What is beside it is all there is of the program: kept.
+		return
+	}
 	os.RemoveAll(path + ".old")
 	os.RemoveAll(path + ".new")
 	dir, base := filepath.Split(path)
@@ -318,6 +327,25 @@ func sweepAside(path string) {
 			os.RemoveAll(filepath.Join(dir, e.Name()))
 		}
 	}
+}
+
+// Finish completes a replace of path that a crash or a power cut stopped
+// between moving the old program aside and moving the new one in, which
+// leaves nothing under the name it is started by. Where Windows cannot
+// rename over a running program, the two steps are apart. The new one,
+// <path>.new, is put in place: it was written whole, and flushed, before
+// the old one was moved. Without it, the old one goes back. A path that is
+// there is left alone, and so is one with neither beside it.
+func Finish(path string) error {
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	for _, from := range []string{path + ".new", path + ".old"} {
+		if _, err := os.Lstat(from); err == nil {
+			return rename(from, path)
+		}
+	}
+	return nil
 }
 
 func copyFile(src, dst string) error { return copyFileMode(src, dst, 0o755) }

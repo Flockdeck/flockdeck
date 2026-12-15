@@ -129,3 +129,56 @@ func TestARefusedCommitOfWhatIsStagedLeavesTheIndexAsItWas(t *testing.T) {
 		t.Errorf("staged before:\n%s\nafter:\n%s", before, after)
 	}
 }
+
+// A host stopped in the middle of a commit of what is staged, as by a kill
+// or a power cut, leaves the checkout's index agreeing with what git has
+// committed: once git has committed, a chosen file taken whole is not left
+// reading as staged back to what it was, which a next commit would undo.
+// Stopped before, it is left staged and nothing is committed.
+//
+// Not parallel: it sets stopAt, which the parallel tests run past after it.
+func TestACommitOfWhatIsStagedStoppedMidwayLeavesAnIndexThatAgrees(t *testing.T) {
+	type stop struct{}
+	for _, step := range []string{"staged", "committed"} {
+		t.Run(step, func(t *testing.T) {
+			work, _ := repos(t)
+			write(t, work, "whole.txt", "one\n")
+			commitAll(t, work, "file")
+			twoHunks(t, work, "f.txt")
+			if err := hunk(t, work, "f.txt", proto.HunkStage, Unstaged, 0); err != nil {
+				t.Fatal(err)
+			}
+			write(t, work, "whole.txt", "two\n")
+			head := git(t, work, "rev-parse", "HEAD")
+			stopAt = func(at string) {
+				if at == step {
+					panic(stop{})
+				}
+			}
+			t.Cleanup(func() { stopAt = func(string) {} })
+			func() {
+				defer func() {
+					if _, ok := recover().(stop); !ok {
+						t.Fatalf("the commit did not reach %s", step)
+					}
+				}()
+				_, _ = CommitStaged(ctx, work, []string{"f.txt", "whole.txt"}, "stopped", "", false)
+			}()
+			moved := git(t, work, "rev-parse", "HEAD") != head
+			if moved != (step == "committed") {
+				t.Fatalf("stopped at %s, the branch moved: %t", step, moved)
+			}
+			st := git(t, work, "status", "--porcelain", "--", "whole.txt")
+			switch step {
+			case "staged":
+				if st != "M  whole.txt" {
+					t.Errorf("whole.txt before the commit: %q, not staged whole", st)
+				}
+			case "committed":
+				if st != "" {
+					t.Errorf("whole.txt after the commit: %q, not clean", st)
+				}
+			}
+		})
+	}
+}
