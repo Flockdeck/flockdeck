@@ -88,11 +88,11 @@ func Register(srv *api.Server, b *Book, resolve resolver) {
 func refusal(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
-		return api.Errorf(proto.CodeNotFound, "%s", err.Error())
+		return api.Errorf(proto.CodeNotFound, "%s", err)
 	case errors.Is(err, ErrChanged):
-		return api.Errorf(proto.CodeConflict, "%s", err.Error())
+		return api.Errorf(proto.CodeConflict, "%s", err)
 	case errors.Is(err, ErrNotKept):
-		return api.Errorf(proto.CodeTooLarge, "%s", err.Error())
+		return api.Errorf(proto.CodeTooLarge, "%s", err)
 	}
 	return err
 }

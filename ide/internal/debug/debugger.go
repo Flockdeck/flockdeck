@@ -107,7 +107,7 @@ func (g *Debugger) adapterFor(command string) (Adapter, error) {
 		return delve{l}, nil
 	}
 	if first, _, _ := strings.Cut(strings.TrimSpace(command), " "); first == "go" {
-		return nil, api.Errorf(proto.CodeInvalid, "%s", err.Error())
+		return nil, api.Errorf(proto.CodeInvalid, "%s", err)
 	}
 	n, err := ParseNode(command)
 	if err != nil {

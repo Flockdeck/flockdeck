@@ -43,9 +43,16 @@ func Func[P, R any](f func(context.Context, *Conn, P) (R, error)) Handler {
 }
 
 // Errorf is a coded error for the client. Its text must not hold tokens, keys
-// or file contents.
+// or file contents. An error among args is said as Plain says it.
 func Errorf(code proto.Code, format string, args ...any) *proto.Error {
-	return &proto.Error{Code: code, Message: fmt.Sprintf(format, args...)}
+	said := make([]any, len(args))
+	for i, a := range args {
+		if err, ok := a.(error); ok {
+			a = Plain(err)
+		}
+		said[i] = a
+	}
+	return &proto.Error{Code: code, Message: fmt.Sprintf(format, said...)}
 }
 
 // Options configures a Server.

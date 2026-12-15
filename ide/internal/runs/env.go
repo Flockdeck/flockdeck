@@ -62,7 +62,7 @@ func Environ(dir string, r proto.RunConfig) ([]string, error) {
 		}
 		vars, err := ParseEnvFile(string(data))
 		if err != nil {
-			return nil, api.Errorf(proto.CodeInvalid, "the env file %s: %s", r.EnvFile, err.Error())
+			return nil, api.Errorf(proto.CodeInvalid, "the env file %s: %s", r.EnvFile, err)
 		}
 		for _, v := range vars {
 			out = append(out, v.Name+"="+v.Value)
