@@ -40,11 +40,15 @@ func (m *Manager) Stats() proto.SessionStatsList {
 	if since < minSample && m.stats.last != nil {
 		return proto.SessionStatsList{Stats: m.stats.last}
 	}
-	kids := procstat.Children()
+	pids := make([]int, 0, len(running))
+	for _, pid := range running {
+		pids = append(pids, pid)
+	}
+	trees := procstat.Trees(pids)
 	seen := map[int]procstat.Metric{}
 	list := []proto.SessionStats{}
 	for id, pid := range running {
-		procs := procstat.Tree(pid, kids, procstat.Read)
+		procs := trees[pid]
 		if len(procs) == 0 {
 			continue
 		}
