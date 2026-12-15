@@ -715,8 +715,9 @@ test("the merge card counts each check's outcome beside why the merge is blocked
   assert.match(view.root.textContent!, /Blocked: lint failed\./);
 });
 
-test("the phone's search reads the project's file names again after changes on disk only when a search needs them", { timeout: 20000 }, async (t) => {
+test("from an older host, the phone's search reads the project's file names again after changes on disk only when a search needs them", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
+  host.minor = 6;
   const p = host.addProject("orchard", "/work/orchard", { "a.ts": "x\n" });
   const app = new Controller(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
@@ -739,6 +740,20 @@ test("the phone's search reads the project's file names again after changes on d
   await settled(() => type("new1"));
   await until(() => view.root.textContent!.includes("new19.ts"));
   assert.equal(reads(), 2, "a search reads them once");
+});
+
+test("the phone's search asks the host for the names that match", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "src/Controller.ts": "x\n", "b.ts": "x\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(Search, { query: "ctrl", onQuery: () => {}, onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Controller.ts"));
+  const asked = host.calls.map((c) => c.method);
+  assert.ok(asked.includes("files.find") && !asked.includes("files.names"), asked.join(", "));
 });
 
 test("the phone's status line says this computer when the page is on the machine, and encrypted when it is remote", async (t) => {
