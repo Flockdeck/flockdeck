@@ -236,6 +236,8 @@ export function Controls(p: {
               Send
             </Button>
           </form>
+          {/* A tooltip is not seen on a touch screen, so what Queue does is said once it is offered, until one is queued. */}
+          {queueHelps(p.session) && !p.session.queued && <p class="muted">{queueText}</p>}
           <QueuedLine session={p.session} />
         </>
       )}
@@ -288,3 +290,6 @@ export function Controls(p: {
     </>
   );
 }
+
+/** What Queue does, said beside it on the phone. */
+export const queueText = "Queue sends what you typed once Claude waits at its prompt, not while it works.";

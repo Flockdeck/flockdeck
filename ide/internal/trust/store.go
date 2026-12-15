@@ -87,6 +87,11 @@ type device struct {
 
 func (d *device) verified() bool { return !d.VerifiedAt.IsZero() }
 
+// lapsed says whether a device waiting to be verified waited too long: past
+// its link's expiry, or added at a time still to come, so the clock went back
+// since and its expiry says nothing.
+func (d *device) lapsed(now time.Time) bool { return !now.Before(d.ExpiresAt) || now.Before(d.AddedAt) }
+
 // codeChecked reports whether someone at the computer has compared the
 // device's safety code: as it was verified, for a device paired by link, and
 // by Confirm or as it was made an Owner, for one paired by email.
@@ -341,7 +346,7 @@ func (s *Store) findLocked(id string) *device {
 func (s *Store) byKeyLocked(mldsa []byte) *device {
 	for _, d := range s.data.Devices {
 		if bytes.Equal(d.MLDSA, mldsa) {
-			if !d.verified() && !s.now().Before(d.ExpiresAt) {
+			if !d.verified() && d.lapsed(s.now()) {
 				return nil
 			}
 			return d

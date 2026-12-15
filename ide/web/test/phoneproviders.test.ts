@@ -198,8 +198,9 @@ test("an Owner's phone sets what the project and its roles run on, in More under
   await until(() => hasLabel(document.body, "Provider"));
   await type(field<HTMLSelectElement>(document.body, "Provider"), "oll");
   await settled(() => button(document.body, "Save").click());
-  await until(() => host.roles[0]!.provider === "oll");
-  assert.equal(host.roles[0]!.briefing, "One task.", "the rest of the role is kept");
+  const worker = () => host.roles.find((r) => r.id === "worker")!;
+  await until(() => worker().provider === "oll");
+  assert.match(worker().briefing, /^Do the one task you were given/, "the rest of the role is kept");
   await until(() => view.root.textContent!.includes("role, runs on Ollama"));
 });
 

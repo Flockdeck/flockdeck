@@ -359,7 +359,7 @@ func searchIn(ctx context.Context, dir string, q Query, w io.Writer, inRepo bool
 					from = g[2*q.Group]
 				}
 			}
-			hit := proto.SearchHit{Path: p, Line: n, Col: column(line[:from]), Text: excerpt(line, from)}
+			hit := proto.SearchHit{Path: shown(p), Line: n, Col: column(line[:from]), Text: excerpt(line, from)}
 			if err := enc.Encode(hit); err != nil {
 				return true, err
 			}
@@ -382,15 +382,34 @@ func searchIn(ctx context.Context, dir string, q Query, w io.Writer, inRepo bool
 // none of them took 20 seconds, against 46 to 72 reading every file. The
 // files git does not track are read after, all of them, since git cannot
 // search them by the repository's rules any faster than they are listed.
+//
+// Where the index holds what the files do (see gitx.IndexHoldsWorkingTree),
+// git looks in the index, which spares opening each file: 1 s in place of
+// 31 to 36 for those 100,000 files on Windows. The files the working tree
+// changed are then read whole, after the rest.
 func searchRepo(ctx context.Context, dir string, text gitx.GrepQuery, skip []func(string) bool, look func(string, []byte) (bool, error), full func() bool) error {
+	var changed []string
+	if gitx.IndexHoldsWorkingTree(ctx, dir) {
+		var err error
+		if changed, err = gitx.WorkingChanges(ctx, dir); err == nil {
+			text.Index = true
+		}
+	}
+	read := map[string]bool{}
+	for _, p := range changed {
+		read[p] = true
+	}
 	tracked := func(yield func(string) bool) error {
-		err := gitx.GrepFiles(ctx, dir, text, func(p string) bool { return !yield(p) })
+		err := gitx.GrepFiles(ctx, dir, text, func(p string) bool { return !read[p] && !yield(p) })
 		if err != nil && ctx.Err() == nil {
 			return api.Errorf(proto.CodeGit, "git could not search the files")
 		}
 		return nil
 	}
 	if err := readTexts(ctx, dir, tracked, skip, look); err != nil || full() {
+		return err
+	}
+	if err := readTexts(ctx, dir, listed(changed), skip, look); err != nil || full() {
 		return err
 	}
 	untracked, err := lsUntracked(ctx, dir)

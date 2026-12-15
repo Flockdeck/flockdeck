@@ -238,7 +238,7 @@ test("Check this machine, in Help and logs, lists each check with what to do, an
   t.after(() => view.unmount());
   const check = () => [...view.root.querySelectorAll("button")].find((b) => /^Check( again)?$/.test(b.textContent!));
   await until(() => check() !== undefined);
-  assert.equal(view.root.querySelector(".doctor"), null, "nothing is checked until asked");
+  assert.ok(view.root.querySelector(".doctor") === null, "nothing is checked until asked");
   // The log's last lines are folded, and read only once opened.
   const last = view.root.querySelector<HTMLDetailsElement>("details.log-last")!;
   assert.ok(!last.open && !host.calls.some((c) => c.method === "host.logs"));

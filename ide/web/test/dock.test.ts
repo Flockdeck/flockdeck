@@ -155,7 +155,7 @@ test("a pane's Options menu moves it, keeps the same element, and puts the focus
   await settled(() => item.click());
   const right = view.root.querySelector(".dock-area-right")!;
   assert.ok(right.querySelector('[data-pane="files"]'), "Files is at the right");
-  assert.equal(view.root.querySelector(".dock-area-left"), null, "and the left, empty, is gone");
+  assert.ok(view.root.querySelector(".dock-area-left") === null, "and the left, empty, is gone");
   assert.ok(right.querySelector(".pane-host") === drawn, "the same element: nothing was drawn again");
   await until(() => !!document.activeElement?.closest('[data-pane="files"]'));
 
@@ -333,7 +333,7 @@ test("dragging a pane's head shows where it would land, drops it there, and Esc 
   await pointer("pointermove", 990, 700);
   assert.equal(view.root.querySelector(".drop-target")?.textContent, "Right bottom");
   await settled(() => globalThis.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }) as unknown as Event));
-  assert.equal(view.root.querySelector(".drop-target"), null);
+  assert.ok(view.root.querySelector(".drop-target") === null);
   await pointer("pointerup", 990, 700);
   assert.deepEqual(panesOf(app.state).place.files, homes.files, "Esc left it where it was");
 
@@ -358,7 +358,7 @@ test("moving a pane to the right moves its stripe button to a stripe at the righ
   const view = await mount(h(App.Provider, { value: app }, [h(Stripe, { side: "left" }), h(Stripe, { side: "right" })]));
   t.after(() => view.unmount());
   const stripeOf = (name: string) => view.root.querySelector(`.stripe[aria-label^="${name}"]`)?.closest(".stripe-bar");
-  assert.equal(view.root.querySelector(".stripe-right"), null, "no right stripe while nothing is there");
+  assert.ok(view.root.querySelector(".stripe-right") === null, "no right stripe while nothing is there");
   assert.ok(stripeOf("Structure")?.classList.contains("stripe-left"));
   await settled(() => app.movePane("structure", { at: "right", half: 0 }));
   assert.ok(stripeOf("Structure")?.classList.contains("stripe-right"));

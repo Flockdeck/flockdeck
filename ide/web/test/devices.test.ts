@@ -80,7 +80,7 @@ test("a pairing link counts down, and once it has expired offers a new code", { 
   assert.match(view.root.querySelector("[role=timer]")!.textContent!, /^Works once\. Expires in 0:0[12]\.$/);
   button(view.root, "Copy link");
   await until(() => view.root.textContent!.includes("This link has expired."), 5000);
-  assert.equal(view.root.querySelector("svg.qr-code"), null, "an expired code is not shown to be scanned");
+  assert.ok(view.root.querySelector("svg.qr-code") === null, "an expired code is not shown to be scanned");
   await settled(() => button(view.root, "New link").click());
   await until(() => !!view.root.querySelector("svg.qr-code"));
   assert.equal(made.length, 2);
@@ -106,7 +106,7 @@ test("when a device opens the pairing link, the dialog moves on to its safety co
   await until(() => view.root.querySelector(".dialog h2")?.textContent === 'Make "Pixel" an Owner?', 5000);
   assert.equal(host.devices.find((d) => d.name === "Pixel")!.pending, undefined, "it is verified");
   await settled(() => button(view.root.querySelector<HTMLElement>(".dialog")!, "Cancel").click());
-  assert.equal(view.root.querySelector(".dialog"), null);
+  assert.ok(view.root.querySelector(".dialog") === null);
   assert.equal(host.devices.find((d) => d.name === "Pixel")!.role, "watch");
 });
 
@@ -286,6 +286,7 @@ test("the notice of a device added by email offers Remove, which asks to revoke 
   await until(() => !!view.root.textContent?.includes("Pixel was added by email."));
   await settled(() => button(view.root, "Remove...").click());
   await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "Pixel"?`);
+  assert.match(view.root.querySelector(".dialog")!.textContent!, /can come back only by pairing again/);
 });
 
 test("with remote access off, Devices says so with the way to Remote and account, and Pair a device says why it waits", { timeout: 20000 }, async (t) => {
@@ -318,4 +319,17 @@ test("a device notice is read out from a region on the page before it", async (t
   await settled(() => host.emailDevice("Pixel"));
   await until(() => region.textContent === "Pixel was added by email.", 5000);
   assert.ok(region.isConnected);
+});
+
+test("pairing says what a safety code is where it first comes up, and a Team with no helpers says what a manager is", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(Grant, { ask: { kind: "link" }, onClose: () => {} })));
+  t.after(() => view.unmount());
+  await settled();
+  assert.match(view.root.textContent!, /The device then shows a safety code: when it matches the one shown here, the device is yours/);
+  const { noHelpersText } = await import("../src/team/TeamTab.tsx");
+  assert.match(noHelpersText, /started by a manager \(a session whose role can start helpers\)/);
 });

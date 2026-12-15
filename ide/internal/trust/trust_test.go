@@ -899,3 +899,19 @@ func TestAnAuditEntryAfterAWriteCutShortIsKept(t *testing.T) {
 		t.Errorf("listed %v", got)
 	}
 }
+
+// A device waiting to be verified does not wait past its link's expiry when
+// the clock is put back: one added at a time still to come has lapsed.
+func TestAClockPutBackDoesNotKeepADeviceWaiting(t *testing.T) {
+	f := setup(t)
+	clock := newClock()
+	o := Options{Dir: t.TempDir(), Machine: "build-01", Relay: f.relay, Now: clock.Now}
+	f.open(o)
+	f.paired("watch")
+	f.s.Close()
+	clock.Advance(-time.Hour)
+	f.open(o)
+	if list, _ := f.s.List(); len(list) != 0 {
+		t.Fatal("with the clock put back an hour, still waiting", list)
+	}
+}

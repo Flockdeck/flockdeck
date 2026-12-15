@@ -1,8 +1,7 @@
 // The Structure tool window: the open file's symbols as a tree. It marks the
 // symbol at the caret, and picking one goes to it.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Announce, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
+import { Announce, Placeholder, TreeRow } from "../controls/index.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { plural } from "../app/text.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
@@ -15,6 +14,7 @@ import { fileKey, type FileRef } from "../files/buffers.ts";
 import { hasServer } from "../editor/lsp/model.ts";
 import { caretRow, filterRows, holderText, symbolsAt, treeRows, type SymbolRow } from "./model.ts";
 import { ownerOnly } from "../devices/model.ts";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 // How long typing pauses before the structure is read again.
 const typingPause = 600;
@@ -145,8 +145,8 @@ function FileStructure(p: { file: FileRef }) {
       </div>
       <Announce text={filter.trim() && loaded.value ? (rows.length ? `${plural(rows.length, "symbol")} match.` : "No symbols match.") : ""} />
       <div class="tool-body" role="tree" aria-label="Structure" ref={body}>
-        {loaded.error && <ErrorText>{loaded.error}</ErrorText>}
-        {!loaded.value && !loaded.error && <Loading text="Reading the file's structure..." />}
+        <ReadFailed load={loaded} />
+        {!loaded.value && !loaded.error && <Waiting text="Reading the file's structure..." load={loaded} />}
         {loaded.value && rows.length === 0 && (
           <Placeholder action={filter.trim() ? { label: "Clear filter", run: () => setFilter("") } : undefined}>
             {filter.trim() ? "No symbols match." : "The language server reports no symbols in this file."}

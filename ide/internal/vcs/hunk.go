@@ -2,7 +2,6 @@ package vcs
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -247,20 +246,23 @@ func applyChanging(ctx context.Context, dir, rel, patch string, args ...string) 
 
 // fileState is what the file at rel holds and its entry in the index, to tell
 // whether a command changed either.
+// The file is hashed as it is read (see fileHash), so one of any size takes
+// little memory.
 func fileState(ctx context.Context, dir, rel string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		data = nil
-	case err != nil:
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	sum, err := fileHash(root, filepath.FromSlash(rel))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
 	entry, err := gitx.ReadOnly(ctx, dir, "ls-files", "--stage", "--", literal(rel))
 	if err != nil {
 		return "", gitFailed(err)
 	}
-	sum := sha256.Sum256(data)
-	return fmt.Sprintf("%t %x %s", data != nil, sum, entry), nil
+	return sum + " " + entry, nil
 }
 
 // UndoHunk takes one hunk of a branch's committed work back out of the file in

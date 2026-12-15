@@ -89,11 +89,11 @@ test("the first screen says what blocks sessions, Claude Code missing or signed 
     // The banner's code loads the first time something blocks sessions.
     if (said) await until(() => banner(first.root).startsWith(said));
     assert.equal(banner(first.root).startsWith(said), true, banner(first.root));
-    if (!said) assert.equal(first.root.querySelector(".banner"), null);
+    if (!said) assert.ok(first.root.querySelector(".banner") === null);
     // Missing: where to install it, and no sign-in that would fail. Signed out: Sign in.
     const signIn = [...first.root.querySelectorAll(".banner button")].some((b) => b.textContent === "Sign in");
     assert.equal(signIn, installed && signedIn === false);
-    assert.equal(!!first.root.querySelector('.banner a[href="https://code.claude.com/docs/en/setup"]'), !installed);
+    assert.ok(!!first.root.querySelector('.banner a[href="https://code.claude.com/docs/en/setup"]') === !installed);
     if (said) {
       // Check again asks anew: fixed on the machine, the banner goes.
       host.claudeInstalled = true;
@@ -127,7 +127,7 @@ test("Choose folder... walks the host's folders from home and puts the one chose
   await settled(() => button(root, "code").click());
   await until(() => list().join() === "..,app");
   await settled(() => button(root, "Choose this folder").click());
-  assert.equal(root.querySelector(".folder-list"), null);
+  assert.ok(root.querySelector(".folder-list") === null);
   assert.equal(root.querySelector<HTMLInputElement>(".open-folder input")!.value, "/home/me/code");
   host.folders["/home/me/code"] = ["app"];
   await settled(() => button(root, "Open").click());
@@ -164,7 +164,7 @@ test("in the desktop window, Choose folder puts the dialog's folder in the field
   await settled(() => button(root, "Choose folder...").click());
   await settled();
   assert.equal(root.querySelector<HTMLInputElement>(".open-folder input")!.value, "/home/me/notes");
-  assert.equal(root.querySelector(".folder-list"), null, "the host's folders are not shown as well");
+  assert.ok(root.querySelector(".folder-list") === null, "the host's folders are not shown as well");
   answer = { error: "no dialog here" };
   await settled(() => button(root, "Choose folder...").click());
   await until(() => !!root.querySelector(".folder-list button"));
@@ -174,7 +174,7 @@ test("a watching device's first screen says no project is open and offers no fol
   const { root } = await screen(t, h(FirstOpen, {}), "watch");
   assert.match(root.textContent!, /No project is open on/);
   assert.match(root.textContent!, /make it an Owner/);
-  assert.equal(root.querySelector("input"), null);
+  assert.ok(root.querySelector("input") === null);
 });
 
 test("the phone's Start opens a folder when the machine has no project, and then offers the form", { timeout: 20000 }, async (t) => {

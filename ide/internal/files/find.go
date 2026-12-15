@@ -28,7 +28,7 @@ func Find(ctx context.Context, dir, query string, w io.Writer, skip ...func(rel 
 	if err := refuse(dir, "."); err != nil {
 		return err
 	}
-	want := strings.ToLower(query)
+	want := strings.ToLower(shown(query))
 	hidden := newShield(dir)
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
@@ -37,10 +37,10 @@ func Find(ctx context.Context, dir, query string, w io.Writer, skip ...func(rel 
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if !inOrder(want, strings.ToLower(p)) || hidden.hides(p) || skipped(skip, p) {
+			if !inOrder(want, strings.ToLower(shown(p))) || hidden.hides(p) || skipped(skip, p) {
 				continue
 			}
-			if err := enc.Encode(p); err != nil {
+			if err := enc.Encode(shown(p)); err != nil {
 				return err
 			}
 		}

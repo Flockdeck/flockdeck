@@ -78,8 +78,9 @@ test("a shelf that does not apply cleanly is kept, and the files are named", { t
   assert.match(alert()!.textContent!, /a\.ts did not apply cleanly.*is kept/);
   assert.equal(host.shelfList.length, 1);
 
-  // Delete asks first.
+  // Delete asks first, and says nothing can bring the shelf back.
   await settled(() => button(view.root, "Delete...").click());
+  assert.match(body.querySelector<HTMLElement>("[role=dialog]")!.textContent!, /are lost, and this cannot be undone\./);
   await settled(() => button(body.querySelector<HTMLElement>("[role=dialog]")!, "Delete").click());
   await until(() => !view.root.querySelector(".shelf"));
   assert.equal(host.shelfList.length, 0);
@@ -122,7 +123,7 @@ test("a device that may only watch is offered no shelf", { timeout: 20000 }, asy
   const view = await mount(h(App.Provider, { value: app }, h(ChangesTool, {})));
   t.after(() => view.unmount());
   await settled();
-  assert.equal(view.root.querySelector(".shelf"), null);
+  assert.ok(view.root.querySelector(".shelf") === null);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Shelve..."));
   assert.ok(!host.calls.some((c) => c.method === "vcs.shelves"));
 });

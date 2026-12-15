@@ -147,7 +147,7 @@ func (t *Tracker) publish() {
 	l := t.view()
 	if l.ResetsAt > 0 {
 		at := time.Unix(l.ResetsAt, 0)
-		t.timer = t.o.AfterFunc(at.Sub(t.o.Now()), t.reset)
+		t.timer = t.o.AfterFunc(min(at.Sub(t.o.Now()), recheck), t.reset)
 	}
 	if l != t.last {
 		t.last = l
@@ -155,7 +155,15 @@ func (t *Tracker) publish() {
 	}
 }
 
-// reset ends a limit whose reset time has come.
+// recheck is the longest the timer waits before it looks at the clock again.
+// The reset is a time by the clock, and a timer counts the time that passes
+// while the host runs: on Linux and macOS not the time the computer sleeps,
+// and not a clock set right. So a limit that reset in a night's sleep would
+// stay until its timer caught up, hours after waking.
+const recheck = time.Minute
+
+// reset ends a limit whose reset time has come, and looks again in recheck
+// at one whose reset time has not.
 func (t *Tracker) reset() {
 	t.mu.Lock()
 	defer t.mu.Unlock()

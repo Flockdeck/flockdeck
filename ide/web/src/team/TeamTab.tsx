@@ -23,6 +23,7 @@ import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { startOrAsk } from "../sessions/memory.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 /**
  * What the helpers of node returned to it, for an Owner. actions gives what
@@ -33,16 +34,17 @@ export function Results({ node, actions }: { node: Node; actions?: (sessionId: s
   useAppPick("conn");
   const team = useTeam();
   // Only an Owner may read what a helper returned.
-  const results = useLoad(
-    () => app.transport.call("team.results", { id: node.id }).then((r) => r.results, () => []),
-    [node.id, team],
-    { skip: app.watchOnly },
-  ).value;
-  if (app.watchOnly || !results?.length) return null;
+  const read = useLoad(() => app.transport.call("team.results", { id: node.id }).then((r) => r.results), [node.id, team], { skip: app.watchOnly });
+  const results = read.value;
+  if (app.watchOnly) return null;
+  // A failed read is not "nothing returned": it says so, with Try again.
+  if (!results) return <ReadFailed load={read} title={`Cannot read what was returned to ${node.name}`} />;
+  if (!results.length) return null;
   const unread = results.filter((r) => !r.readByParent).length;
   return (
     <>
       <b>Returned to {node.name}</b>
+      {read.error && <ReadFailed load={read} />}
       {unread > 0 && <SendNow node={node} unread={unread} />}
       {results.map((r) => (
         <div class="team-result" key={r.sessionId}>
@@ -302,7 +304,16 @@ export function TeamTool() {
       {nodeMenu.node}
       <div class="tool-body" ref={lines} onKeyDown={arrows}>
         {nodes.length === 0 && <NoHelpers read={sessionsRead} />}
-        {summary && <p class="muted team-summary">{summary}</p>}
+        {/* A row opens its session; the helpers' answers and branches are in the Team tab. */}
+        {summary && (
+          <div class="session-line">
+            <p class="muted team-summary ellipsis">{summary}</p>
+            <span class="grow" />
+            <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
+              Show in Team
+            </Button>
+          </div>
+        )}
         {teamRows(nodes, open).map((r) =>
           "fold" in r ? (
             <FoldRow key={`fold-${r.fold.parent}`} fold={r.fold} class="row team-line" style={{ paddingLeft: `${10 + 16 * r.fold.depth}px` }} onToggle={toggle} />
@@ -344,7 +355,7 @@ export function TeamTool() {
 }
 
 /** What Team says before any helper has started. */
-export const noHelpersText = "No helpers yet. A helper is another Claude session, started by a manager session, that works on part of a task on its own branch and reports back. Start a team to begin.";
+export const noHelpersText = "No helpers yet. A helper is another Claude session, started by a manager (a session whose role can start helpers), that works on part of a task on its own branch and reports back. Start a team to begin.";
 
 /** Team with no helper drawn: none yet, once the sessions it is drawn from are read, and until then, loading. */
 const NoHelpers = (p: { read: boolean }) => (p.read ? <Placeholder>{noHelpersText}</Placeholder> : <Loading text="Loading the team..." />);

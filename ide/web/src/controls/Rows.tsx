@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { Icon } from "./Icon.tsx";
+import { refocusWhenGone } from "./opener.ts";
 
 /** A file tree row. Indent is 10px and 12px more for each level. */
 export function TreeRow(p: {
@@ -168,6 +169,8 @@ export function Tab(p: {
           if (!p.onClose || !closesTab(e)) return;
           e.preventDefault();
           p.onClose();
+          // The focus was on the tab that went: it goes to the strip's tab shown now.
+          if (strip) refocusWhenGone(e.currentTarget, () => strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
         }}
         onAuxClick={(e) => {
           if (!p.onClose || !closesTab(e)) return;

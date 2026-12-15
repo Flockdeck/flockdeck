@@ -14,6 +14,7 @@ import { visible } from "../app/text.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown, treeKeyDown } from "../app/arrows.ts";
 import { Button, Placeholder } from "../controls/index.ts";
+import { focusNearWhenGone } from "../controls/opener.ts";
 import { debugSteps, frameLine, maxWatches, stateText } from "./debug.ts";
 import { DockHead } from "../app/DockHead.tsx";
 import { copyItem, useMenu } from "../app/bits.tsx";
@@ -273,7 +274,7 @@ function Breakpoints() {
                 title={visible(b.path)}
                 aria-keyshortcuts={app.readOnly ? undefined : "Delete"}
                 onKeyDown={(e) => {
-                  if (e.key === "Delete" && !app.readOnly) return (e.preventDefault(), remove(b.path, b.line));
+                  if (e.key === "Delete" && !app.readOnly) return (e.preventDefault(), focusNearWhenGone(e.currentTarget.closest("li"), ".debug-frame"), remove(b.path, b.line));
                   listKeyDown(e, box.current, ".debug-frame");
                 }}
                 onClick={() => app.open({ kind: "file", path: b.path, checkout: app.state.checkout ?? "", line: b.line })}
@@ -409,7 +410,7 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
           aria-keyshortcuts={p.remove ? "Delete" : settable ? "F2" : undefined}
           onClick={() => parent && setOpen(!open)}
           onKeyDown={(e) => {
-            if (e.key === "Delete" && p.remove) return (e.preventDefault(), p.remove());
+            if (e.key === "Delete" && p.remove) return (e.preventDefault(), focusNearWhenGone(e.currentTarget.closest("li"), ".debug-var"), p.remove());
             if (e.key === "F2" && settable) return (e.preventDefault(), askValue());
             treeKeyDown(e, (e.currentTarget as HTMLElement).closest(".debug-tree"), ".debug-var", { parent, open, toggle: () => setOpen(!open) });
           }}

@@ -91,6 +91,7 @@ func (m *Manager) WatchStuck(ctx context.Context) {
 func (m *Manager) checkStuck() {
 	now := m.clock()
 	m.mu.Lock()
+	m.skipSleep(now)
 	var roots []int
 	for _, s := range m.sessions {
 		if m.quietWorking(s, now) {
@@ -116,6 +117,35 @@ func (m *Manager) checkStuck() {
 		}
 	}
 }
+
+// skipSleep takes out of every session's quiet the time the computer slept
+// since the last check, when the checks came much further apart than
+// stuckCheck. Windows counts sleep in the time between two checks, and a
+// session quiet before it would be marked the moment the computer woke, and
+// a phone told: nothing ran while it slept, so that time says nothing. The
+// caller holds m.mu.
+func (m *Manager) skipSleep(now time.Time) {
+	last := m.stuckChecked
+	m.stuckChecked = now
+	gap := now.Sub(last)
+	if last.IsZero() || gap <= stuckSlept {
+		return
+	}
+	asleep := gap - stuckCheck
+	for _, s := range m.sessions {
+		s.lastSign = s.lastSign.Add(asleep)
+		if !s.stuckAt.IsZero() {
+			s.stuckAt = s.stuckAt.Add(asleep)
+		}
+		if w := s.idle; w != nil {
+			w.since, w.at = w.since.Add(asleep), w.at.Add(asleep)
+		}
+	}
+}
+
+// stuckSlept is a gap between two checks that only sleep explains: the
+// ticker is late by minutes, not by a busy moment.
+const stuckSlept = 5 * stuckCheck
 
 // quietWorking says whether s is working, with a process, and has shown no
 // sign of life for stuckQuiet. The caller holds m.mu.

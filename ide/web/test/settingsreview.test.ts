@@ -39,7 +39,7 @@ test("each page says whose settings it holds: this device's, or the host's, whic
   const devicePage = await mount(h(App.Provider, { value: watcher }, h(KeptBy, { keptBy: "device" })));
   t.after(() => devicePage.unmount());
   assert.match(words(devicePage.root), /Kept on this device\. Each device has its own\./);
-  assert.equal(devicePage.root.querySelector(".banner"), null);
+  assert.ok(devicePage.root.querySelector(".banner") === null);
 
   // An Owner device is told nothing above the host's pages.
   const { app, done } = await fakeDesk();

@@ -12,22 +12,20 @@ import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 import { providerName } from "../providers/model.ts";
 import { useProviders } from "../providers/state.ts";
 import { end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
-import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, resumingText, heardState, stateLine } from "./model.ts";
-import { EditedFiles } from "./EditedFiles.tsx";
+import { checkoutName, editedFiles, imageTypes, processLine, resumingText, heardState, stateLine } from "./model.ts";
 import { QueueForm, QueuedLine } from "./Queue.tsx";
 import { useSessionAttach } from "./images.ts";
 import { plural, visible } from "../app/text.ts";
 import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
-import { BranchSummaryView } from "../review/BranchSummary.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { LimitNotice } from "../limits/LimitNotice.tsx";
 import { StuckNotice } from "./StuckNotice.tsx";
-import { HelpersLine } from "./Helpers.tsx";
+import { FinishedLine, HelpersLine } from "./Helpers.tsx";
 
 /** The session, drawn again only when it changes: another session's change leaves this tab as it is. */
-function useSession(id: string): Session | undefined | null {
+export function useSession(id: string): Session | undefined | null {
   return useSelect(useApp().store, (st) => (st.sessions ? (st.sessions.find((s) => s.id === id) ?? null) : undefined), Object.is);
 }
 
@@ -40,6 +38,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const queueing = useAppPick("queueing").queueing === sessionId;
   const setQueueing = (on: boolean) => app.store.set({ queueing: on ? sessionId : undefined });
   const image = useSessionAttach();
+  const said = useSaidOnChange(s ? heardState(s) : "");
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
@@ -54,7 +53,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <ProviderBadge id={s.provider} />
           <span class={"session-state " + (s.state === "waiting" || s.state === "limited" ? "is-waiting" : "muted")}>{stateLine(s)}</span>
           {/* Said as the state changes, so that a session that starts waiting is heard, and not at each tool it runs. */}
-          <Announce text={heardState(s)} />
+          <Announce text={said} />
           <span class="grow" />
           {usage && <span class="muted session-usage">{usage}</span>}
           <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" aria-expanded={menu.isOpen} onClick={(e) => menu.open(e, sessionMenu(app, s))}>
@@ -109,6 +108,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
         <LimitNotice session={s} />
         <StuckNotice session={s} />
         <HelpersLine session={s} />
+        <FinishedLine session={s} />
         {queueing && <QueueForm session={s} onDone={() => setQueueing(false)} />}
         <QueuedLine session={s} />
       </div>
@@ -247,42 +247,22 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
 }
 
 /**
- * Opens the diff of a file the session edited, once the window is in the
- * session's folder. A session in one repository of a project of several has
- * its paths below that repository's folder.
+ * text while it is news: nothing at first, since the state is on the line
+ * beside it and would be read twice, then a change for a few seconds, long
+ * enough to be read out.
  */
-function showDiff(app: ReturnType<typeof useApp>, s: Session, path: string): void {
-  app.open({ kind: "diff", path: editedPath(app.state.checkout || app.project?.root || "", s.checkout, path), checkout: app.state.checkout });
-}
-
-/** What the session did on its branch, with the branch's diff and merge a step away. */
-export function SessionBranch({ sessionId }: { sessionId: string }) {
-  const app = useApp();
-  const s = useSession(sessionId);
-  if (s === undefined) return <Loading text="Loading sessions..." />;
-  if (s === null) return <Placeholder>This session is gone.</Placeholder>;
-  // The diff and merge tabs are of the open project, which becomes the session's.
-  const go = (then: () => void) => () => app.toSessionFolder(s, then);
-  const links = [
-    // The diff and the merge read the merge preview, which is an owner's.
-    ...(app.watchOnly
-      ? []
-      : [
-          { label: "Review", run: go(() => app.showReview(s.checkout)) },
-          { label: "Merge...", run: go(() => app.open({ kind: "merge", checkout: s.checkout })) },
-        ]),
-  ];
-  return (
-    <div class="page">
-      <h2 class="page-title">{branchTitle(s)}</h2>
-      <BranchSummaryView
-        projectId={s.projectId}
-        checkout={s.checkout}
-        links={links}
-        level={3}
-        showFile={app.watchOnly ? undefined : (path) => go(() => app.showReview(s.checkout, path))()}
-      />
-      <EditedFiles session={s} level={3} show={(f) => go(() => showDiff(app, s, f))()} />
-    </div>
-  );
+function useSaidOnChange(text: string): string {
+  const first = useRef(text);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (text === first.current) return;
+    // The state the session is first read with is not news.
+    const before = first.current;
+    first.current = text;
+    if (before === "") return;
+    setSaid(text);
+    const quiet = setTimeout(() => setSaid(""), 5000);
+    return () => clearTimeout(quiet);
+  }, [text]);
+  return said;
 }

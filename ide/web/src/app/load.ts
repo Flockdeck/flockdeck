@@ -3,13 +3,17 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useCurrent } from "./store.ts";
 import { coalesce, followGap, shared } from "./reads.ts";
 import { useApp, useAppPick, useLatest } from "./ctx.ts";
-import { errorText } from "./errors.ts";
+import { errorText, failKind, type FailKind } from "./errors.ts";
 
 export interface Loaded<T> {
   /** The last value read. A failed read keeps it, so a view can show both. */
   value: T | undefined;
   /** Why the last read failed. A read that works clears it. */
   error: string | undefined;
+  /** What kind of failure the last one was, which says what can mend it. */
+  failed: FailKind;
+  /** Whether the read under way has waited the window's stillWaiting with no answer. It goes on: Try again starts another. */
+  slow: boolean;
   setError(error: string | undefined): void;
   /** Puts in a value the view already has, such as the list an action replied with. */
   set(value: T | ((was: T | undefined) => T)): void;
@@ -42,6 +46,8 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
   const { conn } = useAppPick("conn");
   const [value, setValue] = useState<T>();
   const [error, setError] = useState<string>();
+  const [failed, setFailed] = useState<FailKind>("again");
+  const [slow, setSlow] = useState(false);
   const ask = useLatest();
   // An event that comes later reads with the view's latest read, not the one of its render.
   const reader = useCurrent(read);
@@ -50,7 +56,10 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
   // An event that came while paused, to read for once shown.
   const missed = useRef(false);
   const again = async () => {
+    // A new read drops the answer of the one before, if it ever comes.
     const wanted = ask();
+    setSlow(false);
+    const late = setTimeout(() => wanted() && setSlow(true), app.stillWaiting);
     try {
       const key = share.current;
       const found = await (key ? shared(app.transport, key, () => reader.current()) : reader.current());
@@ -58,7 +67,12 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
       setValue(() => found);
       setError(undefined);
     } catch (e) {
-      if (wanted()) setError(errorText(e, app.machine));
+      if (!wanted()) return;
+      setFailed(failKind(e));
+      setError(errorText(e, app.machine));
+    } finally {
+      clearTimeout(late);
+      if (wanted()) setSlow(false);
     }
   };
   useEffect(() => {
@@ -79,5 +93,5 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
     missed.current = false;
     void again();
   }, [options.paused]);
-  return { value, error, setError, set: (v) => setValue(v as T), again };
+  return { value, error, failed, slow, setError, set: (v) => setValue(v as T), again };
 }

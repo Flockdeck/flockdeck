@@ -347,31 +347,19 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 			}
 			return time.Since(started), 0, err
 		}
-		// routeId and pair are not read: they decide nothing here. A stated
-		// key decides only which key a pairing by email may have.
-		var msg struct {
-			Type      string `json:"type"`
-			Tunnel    string `json:"tunnel"`
-			EmailPair *struct {
-				Fingerprint string `json:"fingerprint"`
-			} `json:"emailPair"`
+		msg, err := readControl(typ, data)
+		if err != nil {
+			return time.Since(started), 0, err
 		}
-		if typ != websocket.MessageText || json.Unmarshal(data, &msg) != nil {
-			return time.Since(started), 0, errors.New("the relay sent something that is not a message")
-		}
-		if !validTunnelID(msg.Tunnel) {
+		if msg.Tunnel == "" {
 			continue
 		}
 		switch msg.Type {
 		case "open":
-			var stated *secure.Fingerprint
-			if msg.EmailPair != nil {
-				stated = statedKey(msg.EmailPair.Fingerprint)
-			}
 			// A machine with the setting off never dials one, whatever the
 			// relay last heard.
 			emailOff := h.cfg.EmailPair == nil || (h.cfg.EmailPairing != nil && !h.cfg.EmailPairing())
-			if (msg.EmailPair != nil && (stated == nil || emailOff)) || !h.open(ctx, msg.Tunnel, stated) {
+			if (msg.EmailPair && (msg.Stated == nil || emailOff)) || !h.open(ctx, msg.Tunnel, msg.Stated) {
 				if err := reject(cctx, ws, msg.Tunnel); err != nil {
 					return time.Since(started), 0, err
 				}
@@ -443,6 +431,40 @@ func reject(ctx context.Context, ws *websocket.Conn, tunnel string) error {
 }
 
 // The id goes into a request path.
+// control is a message on the relay's control connection.
+type control struct {
+	Type   string
+	Tunnel string // a valid tunnel id, or "" when the message named none
+	// EmailPair is that the tunnel is a pairing by email, and Stated the key
+	// the relay stated for it, nil when it stated none that is a key.
+	EmailPair bool
+	Stated    *secure.Fingerprint
+}
+
+// readControl reads one message of the relay's control connection. routeId
+// and pair are not read: they decide nothing here. A stated key decides only
+// which key a pairing by email may have.
+func readControl(typ websocket.MessageType, data []byte) (control, error) {
+	var msg struct {
+		Type      string `json:"type"`
+		Tunnel    string `json:"tunnel"`
+		EmailPair *struct {
+			Fingerprint string `json:"fingerprint"`
+		} `json:"emailPair"`
+	}
+	if typ != websocket.MessageText || json.Unmarshal(data, &msg) != nil {
+		return control{}, errors.New("the relay sent something that is not a message")
+	}
+	c := control{Type: msg.Type, EmailPair: msg.EmailPair != nil}
+	if validTunnelID(msg.Tunnel) {
+		c.Tunnel = msg.Tunnel
+	}
+	if msg.EmailPair != nil {
+		c.Stated = statedKey(msg.EmailPair.Fingerprint)
+	}
+	return c, nil
+}
+
 func validTunnelID(id string) bool {
 	if id == "" || len(id) > 128 {
 		return false

@@ -74,11 +74,11 @@ test("Ctrl+Shift+V lists what was copied in the editor, pastes the one chosen, a
   assert.deepEqual(items().map((i) => i.textContent), ["const", "'hunter2'"]);
   // The keyboard alone: End and Home reach the ends, and Esc puts the focus back in the editor.
   await settled(() => document.activeElement!.dispatchEvent(pressed("End")));
-  assert.equal(document.activeElement, items()[1]);
+  assert.ok(document.activeElement === items()[1]);
   await settled(() => document.activeElement!.dispatchEvent(pressed("Home")));
-  assert.equal(document.activeElement, items()[0]);
+  assert.ok(document.activeElement === items()[0]);
   await settled(() => document.activeElement!.dispatchEvent(pressed("Escape")));
-  assert.equal(view.root.querySelector("[role=menu]"), null);
+  assert.ok(view.root.querySelector("[role=menu]") === null);
   assert.ok(editor.contentDOM.contains(document.activeElement), "the focus is back in the editor");
 
   await settled(() => editor.contentDOM.dispatchEvent(pressed("V", "KeyV", { ctrlKey: true, shiftKey: true })));

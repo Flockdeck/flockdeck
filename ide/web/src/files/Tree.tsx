@@ -11,6 +11,7 @@ import { fileItems } from "./fileMenu.ts";
 import { ignore } from "./ignore.ts";
 import { applyFilePatch } from "../changes/patch.ts";
 import { useApp } from "../app/ctx.ts";
+import type { Controller } from "../app/controller.ts";
 import { errorText } from "../app/errors.ts";
 import { tabId } from "../app/layout.ts";
 import { shallowEqual, useCurrent, useSelect } from "../app/store.ts";
@@ -323,8 +324,7 @@ export function FileTree() {
         kind: "confirm",
         title: `Delete ${path}?`,
         text:
-          (isDir ? `${folder} deleted from the machine.` : "The file is deleted from the machine.") +
-          " git can restore it only if it was committed." +
+          (isDir ? `${folder} deleted from the machine. Local history keeps each text file under 1 MB in it.` : "The file is deleted from the machine. Local history keeps it if it is text under 1 MB, and Undo brings it back.") +
           (held ? " Its unsaved changes are lost." : ""),
         action: "Delete",
         busy: "Deleting...",
@@ -333,6 +333,7 @@ export function FileTree() {
           await app.transport.call("files.delete", { projectId: project.id, checkout, path });
           app.pathMoved(checkout, path);
           load(dirOf(path));
+          await saidDeleted(app, { projectId: project.id, checkout, path }, isDir, () => load(dirOf(path)));
         },
       },
     });
@@ -676,3 +677,23 @@ const FileLine = memo(function FileLine(p: {
     </div>
   );
 });
+
+/**
+ * Says what was deleted and the way back that local history keeps: Undo for a
+ * file it kept, which writes that version back, or Local history for a folder.
+ */
+async function saidDeleted(app: Controller, ref: { projectId: string; checkout: string; path: string }, isDir: boolean, reload: () => void): Promise<void> {
+  const name = visible(baseOf(ref.path));
+  if (isDir) return app.say(`Deleted ${name}.`, { label: "Local history", run: () => app.open({ kind: "folderHistory", path: ref.path, checkout: ref.checkout }) });
+  const kept = await app.transport.call("history.list", ref).then((r) => r.entries[0], () => undefined);
+  if (!kept) return app.say(`Deleted ${name}.`);
+  app.say(`Deleted ${name}.`, {
+    label: "Undo",
+    run: () =>
+      void app.attempt(async () => {
+        await app.transport.call("history.restore", { ...ref, id: kept.id });
+        reload();
+        app.say(`${name} is back.`);
+      }),
+  });
+}

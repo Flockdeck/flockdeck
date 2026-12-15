@@ -131,6 +131,15 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
 });
 
+test("Queue says what it does beside it, as a touch screen shows no tooltip, until something is queued", { timeout: 20000 }, async (t) => {
+  const { queueText } = await import("../src/phone/term/Controls.tsx");
+  const { root } = await phoneControls(t);
+  assert.ok(root.textContent!.includes(queueText));
+  assert.equal(queueText, "Queue sends what you typed once Claude waits at its prompt, not while it works.");
+  const queued = await phoneControls(t, "owner", undefined, { queued: "then run the tests" });
+  assert.ok(!queued.root.textContent!.includes(queueText));
+});
+
 test("on a slow link Queue says it is queueing, and Send waits for it", { timeout: 20000 }, async (t) => {
   const { root, host } = await phoneControls(t);
   const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
@@ -241,7 +250,7 @@ test("find in the phone's terminal goes back from the newest output, both ways, 
   assert.equal(said(), "No matches in the last 10,000 lines");
   // Find again closes it.
   await settled(() => button(root, "Find").click());
-  assert.equal(root.querySelector(".phone-find"), null);
+  assert.ok(root.querySelector(".phone-find") === null);
 });
 
 test("with Select on, a drag selects on the phone, and Copy copies the selection or says the browser refused", { timeout: 20000 }, async (t) => {
@@ -641,7 +650,8 @@ test("on a touch screen the full IDE's targets are 44 px, and the bars that hold
 });
 
 test("the start options say what is set, and offer the modes but not bypassPermissions", () => {
-  assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "defaults");
+  // Read after "Options": "Options your settings", not "Options defaults".
+  assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "your settings");
   assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");
   assert.deepEqual(permissionModes.map((m) => m.value), ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]);
 });
@@ -973,7 +983,7 @@ test("a tap on a session row just after the rows moved is held, and a key press 
   await until(() => title() === "Fixes");
 });
 
-test("a first connection that takes a while says what to check, and offers Retry", { timeout: 20000 }, async (t) => {
+test("a first connection that takes a while says what to check, and offers Try again", { timeout: 20000 }, async (t) => {
   const { Connecting, slowMs } = await import("../src/phone/app/Offline.tsx");
   assert.equal(slowMs, 10_000);
   const host = new FakeHost();
@@ -984,7 +994,7 @@ test("a first connection that takes a while says what to check, and offers Retry
   assert.ok(!view.root.textContent!.includes("longer than usual"));
   await until(() => view.root.textContent!.includes("longer than usual"));
   assert.match(view.root.textContent!, /This is taking longer than usual\. Check that Flockdeck is running on .+ and that it is online\./);
-  assert.ok(button(view.root, "Retry"));
+  assert.ok(button(view.root, "Try again"));
 });
 
 test("a question card takes an answer of one's own, sent as typed, beside its choices", { timeout: 20000 }, async (t) => {

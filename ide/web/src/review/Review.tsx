@@ -32,9 +32,15 @@ import { RemoteContext } from "../devices/Remote.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { errorText } from "../app/errors.ts";
+import { HostError } from "../net/transport.ts";
 
 /** What Checks says with none: what a check is, and where checks are listed. */
-export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.";
+export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. Each is a name and a command in .flockdeck/checks.json.";
+
+/** Where a project lists its checks, and what Create checks.json starts it with: one check to name and fill in. */
+export const checksFile = ".flockdeck/checks.json";
+export const checksOnBranchText = "Made .flockdeck/checks.json in the project folder. A branch has its checks once it has the committed file.";
+export const checksStarter = '{\n  "checks": [\n    { "name": "tests", "command": "" }\n  ]\n}\n';
 
 export function ReviewTool() {
   const app = useApp();
@@ -102,12 +108,30 @@ function Checks({ checkout }: { checkout: string }) {
     }
   };
 
+  // Checks are the project's: the file goes in the project folder, not on a branch under review.
+  // Its folder may be there already, for worktrees; the file opens either way, to fill in.
+  const createChecks = async () => {
+    setError(undefined);
+    const main = { projectId: projectId!, checkout: "" };
+    try {
+      await app.transport.call("files.create", { ...main, path: ".flockdeck", kind: "dir" }).catch(() => undefined);
+      await app.transport.call("files.create", { ...main, path: checksFile, kind: "file", content: checksStarter });
+    } catch (e) {
+      if (!(e instanceof HostError && /exists/i.test(e.message))) return setError(errorText(e, app.machine));
+    }
+    app.open({ kind: "file", path: checksFile, checkout: "" });
+    // Each branch's checks are read from its own copy of the file.
+    if (checkout !== "") app.say(checksOnBranchText);
+  };
+
   const running = checks.runs.some((r) => r.running);
   return (
     <div class="review-pad">
       <h3 class="review-heading">Checks</h3>
       {checks.problem && <ErrorText>{checks.problem}</ErrorText>}
-      {!checks.problem && checks.checks.length === 0 && <Placeholder>{noChecksText}</Placeholder>}
+      {!checks.problem && checks.checks.length === 0 && (
+        <Placeholder action={app.watchOnly ? undefined : { label: "Create checks.json", run: () => void createChecks() }}>{noChecksText}</Placeholder>
+      )}
       {checks.checks.map((c) => {
         const r = runOf(checks, c.name);
         const s = status(r);

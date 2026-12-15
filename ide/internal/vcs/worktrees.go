@@ -16,6 +16,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/expiry"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/radar"
 )
@@ -23,6 +24,9 @@ import (
 // maxCompared bounds the working trees compared for overlap: pairs grow with
 // the square of them.
 const maxCompared = 8
+
+// snapshotsAtOnce is how many trees the forecast copies at the same time.
+const snapshotsAtOnce = 4
 
 // worktreeLists shares the reads of a repository's trees and their forecast:
 // each window reads them again within seconds of a file changing, and one
@@ -137,17 +141,35 @@ func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto
 		path string
 		gitx.Snap
 	}
-	var snaps []snap
+	var wanted []proto.Worktree
 	for _, t := range trees {
-		if t.Prunable || len(snaps) == maxCompared || (!t.Main && t.Merged && t.Dirty == 0) {
-			continue
+		if !t.Prunable && (t.Main || !t.Merged || t.Dirty > 0) {
+			wanted = append(wanted, t)
 		}
-		s, err := gitx.Snapshot(ctx, t.Path, scratch, strings.TrimSpace(base), t.Dirty > 0)
-		if err := unanswered(err); err != nil {
-			return out, order, err
+	}
+	// A few trees at a time, in order, until maxCompared differ: one after
+	// another, five checkouts of 100,000 files took 15 s, each git reading
+	// its own tree whole.
+	var snaps []snap
+	for len(wanted) > 0 && len(snaps) < maxCompared {
+		batch := wanted[:min(snapshotsAtOnce, len(wanted))]
+		wanted = wanted[len(batch):]
+		got := make([]gitx.Snap, len(batch))
+		errs := make([]error, len(batch))
+		waits := make([]func(), len(batch))
+		for i, t := range batch {
+			waits[i] = meanwhile(func() { got[i], errs[i] = gitx.Snapshot(ctx, t.Path, scratch, strings.TrimSpace(base), t.Dirty > 0) })
 		}
-		if err == nil && !s.Empty {
-			snaps = append(snaps, snap{t.Path, s})
+		for _, wait := range waits {
+			wait()
+		}
+		for i, t := range batch {
+			if err := unanswered(errs[i]); err != nil {
+				return out, order, err
+			}
+			if errs[i] == nil && !got[i].Empty && len(snaps) < maxCompared {
+				snaps = append(snaps, snap{t.Path, got[i]})
+			}
 		}
 	}
 	for i, a := range snaps {
@@ -443,24 +465,42 @@ func discardedRef(path string, now time.Time) string {
 
 // PruneDiscarded deletes the refs of trees discarded more than DiscardedKeep
 // before now, in the repository of the checkout at dir. git prunes what they
-// kept later, as it does any commit nothing holds.
+// kept later, as it does any commit nothing holds. A ref holds the only copy
+// of a discarded tree's work, so a clock set forward must not take it: one
+// goes only once an earlier prune, expiry.Confirm before, found it as old
+// (see package expiry), and what each prune found is kept in the
+// repository's git folder.
 func PruneDiscarded(ctx context.Context, dir string, now time.Time) error {
 	out, err := gitx.ReadOnly(ctx, dir, "for-each-ref", "--format=%(refname)", DiscardedRefs)
 	if err != nil {
 		return gitFailed(err)
 	}
+	common, err := gitx.CommonDir(dir)
+	if err != nil {
+		return gitFailed(err)
+	}
+	seenFile := filepath.Join(common, pruneSeen)
+	seen := expiry.At(expiry.Load(seenFile), now)
+	var deleted []string
+	var errs []error
 	for _, ref := range outputLines(out) {
 		stamp, _, _ := strings.Cut(strings.TrimPrefix(ref, DiscardedRefs), "-")
 		at, err := strconv.ParseInt(stamp, 10, 64)
-		if err != nil || now.Sub(time.Unix(at, 0)) <= DiscardedKeep {
+		if err != nil || now.Sub(time.Unix(at, 0)) <= DiscardedKeep || !seen.Due(ref) {
 			continue
 		}
 		if err := gitx.WriteIndex(dir, "", "update-ref", "-d", ref); err != nil {
-			return gitFailed(err)
+			errs = append(errs, gitFailed(err))
+			continue
 		}
+		deleted = append(deleted, ref)
 	}
-	return nil
+	return errors.Join(append(errs, expiry.Save(seenFile, seen.Found(deleted...)))...)
 }
+
+// pruneSeen is the file, in a repository's common git folder, of the
+// discarded trees' refs that PruneDiscarded found past DiscardedKeep.
+const pruneSeen = "flockdeck-prune-seen"
 
 // maxIgnoredWalk is proto.MaxIgnoredWalk, a variable so a test can lower it.
 var maxIgnoredWalk = proto.MaxIgnoredWalk

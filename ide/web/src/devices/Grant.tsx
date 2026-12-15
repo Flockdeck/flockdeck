@@ -14,6 +14,7 @@ import { QRCode } from "./QRCode.tsx";
 import { compareThenOwner, grantReady, deviceName, timeLeft } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 import { copy, Loading } from "../app/bits.tsx";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 export type GrantAsk = { kind: "owner" | "verify"; device: Device } | { kind: "link" };
 
@@ -34,7 +35,7 @@ export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: ()
   const granting = remote?.granting;
   const worked = useLoad(() => granting!.target(app.transport, device!.id), [device?.id], { skip: !device || !granting });
   const target: Target | undefined = device && !remote ? { id: device.id, code: device.safetyCode, fingerprint: device.fingerprint } : worked.value;
-  const error = step.error ?? worked.error;
+  const error = step.error;
 
   const ready = grantReady({ needsCode: !!device, hasCode: !!target, ticked, needsPasskey: !!remote, hasProof: !!proof });
 
@@ -150,7 +151,7 @@ export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: ()
     >
       {ask.kind === "link" && (
         <p>
-          A one-time link, and a QR code, for your phone or another computer to pair with {app.machine}. Once you check its safety code, it can watch your sessions, and you can make it an Owner.
+          A one-time link, and a QR code, for your phone or another computer to pair with {app.machine}. The device then shows a safety code: when it matches the one shown here, the device is yours, and it can watch your sessions. You can make it an Owner.
         </p>
       )}
       {ask.kind === "owner" && <p>It will be able to type in terminals, run commands, change files and grant access to others.</p>}
@@ -184,6 +185,7 @@ export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: ()
           {error}
         </ErrorText>
       )}
+      <ReadFailed load={worked} />
       <p class="muted">
         This is logged. You can revoke the device in Devices.
       </p>

@@ -71,7 +71,7 @@ test("a project that is one repository reads git at its folder and offers no rep
   t.after(() => view.unmount());
   assert.equal(x.app.gitCheckout(), "");
   assert.ok(statusCalls(x).every((c) => c === ""));
-  assert.equal(view.root.querySelector("select[aria-label=Repository]"), null);
+  assert.ok(view.root.querySelector("select[aria-label=Repository]") === null);
 });
 
 const checksAt = (x: Awaited<ReturnType<typeof fakeDesk>>) => x.host.calls.filter((c) => c.method === "checks.get").map((c) => (c.params as { checkout: string }).checkout);
@@ -721,7 +721,7 @@ test("in the phone's grouped Review, the diff buttons go on to the repository's 
   await settled(() => row.click());
   await until(() => !!view.root.querySelector(".phone-diff [data-hunk]"));
   await settled(() => button(view.root, "Next change").click());
-  assert.equal(window.document.activeElement, view.root.querySelector(".phone-diff [data-hunk]"));
+  assert.ok(document.activeElement === view.root.querySelector(".phone-diff [data-hunk]"));
   await said("Change 1 of 1, in app.ts.");
   await settled(() => button(view.root, "Next file").click());
   await said("File 2 of 2: index.html.");

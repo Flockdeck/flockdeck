@@ -116,10 +116,10 @@ const modeHints: Record<string, string> = {
 };
 
 /** What the closed Options line says: the choices that are not the
- * defaults, or "defaults". */
+ * defaults, or with none, that the session starts as your settings say. */
 export function optionsLine(o: { model: string; provider?: string | undefined; role?: string | undefined; mode: string; effort: string }): string {
   const set = [o.provider && `on ${o.provider}`, o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
-  return set.length ? set.join(", ") : "defaults";
+  return set.length ? set.join(", ") : "your settings";
 }
 
 /** What a permission mode lets Claude do, in a line. */

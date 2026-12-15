@@ -156,7 +156,7 @@ test("type-ahead in the file tree finds a file that is not drawn", { timeout: 12
   await until(() => !!view.root.querySelector('[data-path="big"]'));
   await settled(() => view.root.querySelector<HTMLElement>('[data-path="big"]')!.click());
   await until(() => !!view.root.querySelector('[data-path="big/f0000.ts"]'), 60000);
-  assert.equal(view.root.querySelector('[data-path="big/zeta.ts"]'), null, "the last file starts out of sight");
+  assert.ok(view.root.querySelector('[data-path="big/zeta.ts"]') === null, "the last file starts out of sight");
   const first = view.root.querySelector<HTMLElement>('[data-path="big/f0000.ts"]')!;
   first.focus();
   await settled(() => key(first, "z"));
@@ -181,7 +181,7 @@ async function changesWith(t: { after(f: () => unknown): void }, paths: string[]
 test("type-ahead in Changes finds a file that is not drawn", { timeout: 120000 }, async (t) => {
   const paths = Array.from({ length: 1000 }, (_, i) => `src/f${String(i).padStart(4, "0")}.ts`);
   const { button } = await changesWith(t, [...paths, "src/zeta.ts"]);
-  assert.equal(button("src/zeta.ts"), null, "the last file starts out of sight");
+  assert.ok(button("src/zeta.ts") === null, "the last file starts out of sight");
   const first = button("src/f0000.ts")!;
   first.focus();
   await settled(() => key(first, "z"));
@@ -199,7 +199,7 @@ test("a row focused while the list is short stays focused when it grows long and
   await scroll(box, 280 * rowHeight);
   assert.ok(button("src/z19.ts"), "the rows in view are drawn");
   assert.ok(focused.isConnected, "the focused row is still drawn");
-  assert.equal(document.activeElement, focused, "and still has the focus");
+  assert.ok(document.activeElement === focused, "and still has the focus");
 });
 
 test("the focused row of a long list stays focused when rows are added above it", { timeout: 120000 }, async (t) => {
@@ -214,7 +214,7 @@ test("the focused row of a long list stays focused when rows are added above it"
   await settled();
   assert.ok(button("src/a00.ts"), "the new rows are drawn");
   assert.ok(focused.isConnected, "the focused row is still drawn");
-  assert.equal(document.activeElement, focused, "and still has the focus");
+  assert.ok(document.activeElement === focused, "and still has the focus");
 });
 
 // A list of names in a scroller, with its window's control and a way to

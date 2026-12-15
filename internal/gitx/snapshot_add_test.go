@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -395,5 +396,25 @@ func TestScratchConfigDoesNotReplaceTheUsersOwn(t *testing.T) {
 	}
 	if strings.Contains(env, "GIT_CONFIG_KEY_0=") || strings.Contains(env, "GIT_CONFIG_KEY_1=") {
 		t.Error("the scratch overwrote entries 0 or 1, which are the user's")
+	}
+}
+
+// What the working tree changed comes from git status: a file changed, gone,
+// unmerged or untracked, and a nested repository as its folder, but not a
+// change staged and left alone since.
+func TestWorkPathsAreTheWorkingTreesChanges(t *testing.T) {
+	h := strings.Repeat("a", 40)
+	status := strings.Join([]string{
+		"1 .M N... 100644 100644 100644 " + h + " " + h + " d/changed file.go",
+		"1 M. N... 100644 100644 100644 " + h + " " + h + " staged.go",
+		"1 .D N... 100644 100644 000000 " + h + " " + h + " gone.go",
+		"u UU N... 100644 100644 100644 100644 " + h + " " + h + " " + h + " both.go",
+		"? new.txt",
+		"? nested/",
+		"",
+	}, "\x00")
+	want := []string{"d/changed file.go", "gone.go", "both.go", "new.txt", "nested/"}
+	if got := workPaths(status); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

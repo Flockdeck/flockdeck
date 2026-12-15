@@ -79,7 +79,7 @@ test("under a terminal another window sized, Fit to this window takes the size w
   const watcher = await mount(h(SizedElsewhere, { held, canType: false }));
   t.after(() => watcher.unmount());
   assert.equal(watcher.root.textContent, "Sized by another window.");
-  assert.equal(watcher.root.querySelector("button"), null);
+  assert.ok(watcher.root.querySelector("button") === null);
 });
 
 // Fitting reads the box's computed size, which makes a browser lay the page

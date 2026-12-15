@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -63,10 +64,38 @@ func TestChangesAreStashedAndBroughtBack(t *testing.T) {
 	if read(t, work, "new.txt") != "untracked\n" || !slices.Equal(ids(stashes(t, work)), []string{first}) {
 		t.Fatal("pop did not bring it back, or kept it")
 	}
-	if err := DropStash(ctx, work, first); err != nil {
+	dropped, err := DropStash(ctx, work, first)
+	if err != nil {
 		t.Fatal(err)
 	}
-	code(t, DropStash(ctx, work, first), proto.CodeNotFound)
+	_, err = DropStash(ctx, work, first)
+	code(t, err, proto.CodeNotFound)
+
+	// What the drop returns puts the stash back as it was, once.
+	if dropped.Commit != first || dropped.Message != "On main: first try" {
+		t.Fatalf("dropped %+v", dropped)
+	}
+	if err := RestoreStash(ctx, work, dropped.Commit, dropped.Message); err != nil {
+		t.Fatal(err)
+	}
+	if list := stashes(t, work); len(list) != 1 || list[0].ID != first || list[0].Message != "On main: first try" {
+		t.Fatalf("restored as %+v", list)
+	}
+	code(t, RestoreStash(ctx, work, first, dropped.Message), proto.CodeConflict)
+}
+
+// Only a stash git still has, named in full, goes back on the list.
+func TestOnlyAStashIsRestored(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	head := git(t, work, "rev-parse", "HEAD")
+	code(t, RestoreStash(ctx, work, head, "On main: x"), proto.CodeInvalid)      // a commit, not a stash
+	code(t, RestoreStash(ctx, work, head[:12], "On main: x"), proto.CodeInvalid) // not in full
+	code(t, RestoreStash(ctx, work, strings.Repeat("e", len(head)), "x"), proto.CodeNotFound)
+	code(t, RestoreStash(ctx, work, head, "two\nlines"), proto.CodeInvalid)
+	if len(stashes(t, work)) != 0 {
+		t.Fatal("a refused restore stored something")
+	}
 }
 
 func ids(list []proto.Stash) []string {

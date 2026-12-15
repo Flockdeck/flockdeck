@@ -5,6 +5,7 @@ import { useApp } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { lazy } from "../app/lazy.tsx";
 import { Announce, Button } from "../controls/index.ts";
+import { focusNearWhenGone } from "../controls/opener.ts";
 import type { Device } from "../../../proto/ts/proto.ts";
 import { dismiss, noticeText, unseen } from "./model.ts";
 
@@ -40,6 +41,7 @@ export function DevicesButton() {
           <Button
             variant="link"
             onClick={() => {
+              focusNearWhenGone(document.activeElement?.closest(".devices-notice"));
               dismiss(first.id, app.storage);
               read.set({ ...notices, all: notices.all.slice(1) });
             }}

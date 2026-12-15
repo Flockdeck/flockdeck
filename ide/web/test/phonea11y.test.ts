@@ -65,7 +65,7 @@ test("on the phone a card that arrives on the open session is read out", { timeo
   host.emit("request.changed", { ...r });
   await until(() => /Claude is asking/.test(view.root.querySelector(".phone-asking")?.textContent ?? ""));
   // The same region, there before the card, now says so.
-  assert.equal(view.root.querySelector(".phone-asking"), region);
+  assert.ok(view.root.querySelector(".phone-asking") === region);
   // Below the terminal, by the keys, where the thumb is.
   const screen = view.root.querySelector(".phone-term-screen")!;
   assert.ok(screen.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING, "the button comes after the terminal");
@@ -107,7 +107,7 @@ test("on the phone a dropped connection keeps the screen under a band, and the r
   await until(() => !!view.root.querySelector(".phone-lost.is-over"));
   assert.ok(row(), "the sessions stay on screen");
   assert.match(view.root.querySelector(".phone-lost")!.textContent!, /Cannot reach/);
-  assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Retry"));
+  assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Try again"));
   host.down = false;
   await until(() => !view.root.querySelector(".phone-lost"));
   await until(() => [...view.root.querySelectorAll(".sr[role=status]")].some((x) => x.textContent === `Connected to ${app.machine} again.`));

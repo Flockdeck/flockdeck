@@ -203,7 +203,7 @@ test("Recent messages has a filter that narrows the messages, and Enter in it ta
   t.after(() => view.unmount());
   await settled(() => button(view.root, "Recent messages").click());
   const filter = view.root.querySelector<HTMLInputElement>('input[aria-label="Filter recent messages"]')!;
-  assert.equal(document.activeElement, filter, "the filter takes the focus");
+  assert.ok(document.activeElement === filter, "the filter takes the focus");
   const items = () => [...view.root.querySelectorAll("[role=menuitem]")].map((i) => i.textContent);
   assert.equal(items().length, 3);
   await settled(() => {

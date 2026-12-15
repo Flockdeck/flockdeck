@@ -3,6 +3,7 @@
 import { useContext } from "preact/hooks";
 import { Banner } from "../controls/Banner.tsx";
 import { Button } from "../controls/Button.tsx";
+import { focusNearWhenGone } from "../controls/opener.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import type { Controller } from "./controller.ts";
 import { useApp, useAppPick } from "./ctx.ts";
@@ -37,7 +38,7 @@ export function StateNotices() {
                 Show in folder
               </Button>
             )}
-            <Button small onClick={() => void dismiss(app, n.path)}>
+            <Button small onClick={() => (focusNearWhenGone(document.activeElement?.closest(".banner")), void dismiss(app, n.path))}>
               Dismiss
             </Button>
           </div>

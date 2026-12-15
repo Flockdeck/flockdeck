@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useCurrent } from "../app/store.ts";
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
-import { Announce, Banner, Button, Input, Placeholder } from "../controls/index.ts";
+import { Announce, Button, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { hostHas } from "../app/hostcaps.ts";
-import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+import { copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
@@ -19,6 +19,7 @@ import { rebaseRange } from "./rebaseplan.ts";
 import { tagsByCommit } from "./tagops.ts";
 import { errorText } from "../app/errors.ts";
 import { byline, logHeading, mergeMark, shortId } from "./model.ts";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -63,7 +64,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       ...(filter.author && { author: filter.author }),
       ...(filter.text && { text: filter.text }),
     });
-  const follow = (again: () => void) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && again())];
+  const follow = (again: () => void) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && (e.checkout ?? "") === tab.checkout && again())];
   const log = useLoad(() => ask(), [tab.checkout, tab.ref, path, filter.author, filter.text], { follow });
   // Commits picked with Ctrl or Shift and a click, or Select in a row's menu,
   // to cherry-pick or revert together, in the order the log lists them.
@@ -87,11 +88,11 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
     return (
       <div class="diff">
         {filters}
-        <Banner tone="error" title="Cannot show the git log">{log.error}</Banner>
+        <ReadFailed load={log} title="Cannot show the git log" />
       </div>
     );
   const page = log.value;
-  if (!page) return <Loading text="Loading the git log..." />;
+  if (!page) return <Waiting text="Loading the git log..." load={log} />;
 
   const loadMore = () =>
     more.attempt(async () => {
@@ -245,9 +246,9 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   const [said, setSaid] = useState("");
   const shown = useLoad(() => app.transport.call("vcs.show", { projectId: projectId!, checkout: tab.checkout, commit: tab.commit }), [tab.checkout, tab.commit]);
 
-  if (shown.error) return <Banner tone="error" title="Cannot show the commit">{shown.error}</Banner>;
+  if (shown.error) return <ReadFailed load={shown} title="Cannot show the commit" />;
   const detail = shown.value;
-  if (!detail) return <Loading text="Opening..." />;
+  if (!detail) return <Waiting text="Opening..." load={shown} />;
   const rest = detail.body.slice(detail.subject.length).trim();
   return (
     <div class="diff">

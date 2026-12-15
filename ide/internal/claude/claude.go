@@ -231,10 +231,13 @@ type Manager struct {
 	stats    sampler
 	// processes reads the process trees of quiet sessions, for checkStuck.
 	processes ProcessSampler
-	requests  []*request // oldest first; memory only
-	screens   screenBudget
-	titles    titles
-	places    places
+	// stuckChecked is when checkStuck last ran, to tell a computer that
+	// slept between two checks.
+	stuckChecked time.Time
+	requests     []*request // oldest first; memory only
+	screens      screenBudget
+	titles       titles
+	places       places
 	// dirty says sessions.json is behind the sessions; saveTimer is the
 	// write that will catch it up. writing keeps writes one at a time.
 	dirty     bool

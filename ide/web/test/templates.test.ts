@@ -107,8 +107,8 @@ test("a template added in Settings is kept on the host and comes before the edit
 
 test("which template an abbreviation writes", () => {
   const mine = [{ abbr: "test", body: "every" }, { abbr: "test", language: "go", body: "mine" }];
-  assert.equal(templateFor("test", "a_test.go", mine)?.body, "mine");
-  assert.equal(templateFor("test", "a.py", mine)?.body, "every");
+  assert.ok(templateFor("test", "a_test.go", mine)?.body === "mine");
+  assert.ok(templateFor("test", "a.py", mine)?.body === "every");
   assert.match(templateFor("test", "a.go", [])!.body, /^func Test/);
   assert.equal(templateFor("iferr", "a.ts", []), undefined);
   assert.equal(templateFor("main", "README.md", []), undefined);

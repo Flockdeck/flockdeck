@@ -4,12 +4,12 @@
 // with force-with-lease on the commit the plan saw.
 import { useState } from "preact/hooks";
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
-import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
+import { Button, Checkbox, Dialog } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
 import { shortId } from "../gitlog/model.ts";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 export function PushDialog({ close }: { close: () => void }) {
   const app = useApp();
@@ -40,8 +40,8 @@ export function PushDialog({ close }: { close: () => void }) {
         </>
       }
     >
-      {plan.error && <ErrorText>{plan.error}</ErrorText>}
-      {!p && !plan.error && <Loading text="Working out what would go..." />}
+      <ReadFailed load={plan} />
+      {!p && !plan.error && <Waiting text="Working out what would go..." load={plan} />}
       {p && (
         <>
           <p>

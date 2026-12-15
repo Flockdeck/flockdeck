@@ -160,7 +160,7 @@ test("two folders compare file by file, and a changed file opens beside its name
   assert.deepEqual(links.map((a) => a.tabIndex), [0, -1, -1]);
   links[0]!.focus();
   links[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  assert.equal(document.activeElement, links[1]);
+  assert.ok(document.activeElement === links[1]);
   await settled(() => links[0]!.click());
   assert.deepEqual(app.activeTab(), { kind: "compareFiles", checkout: "", path: "old/a.txt", with: "new/a.txt" });
 });

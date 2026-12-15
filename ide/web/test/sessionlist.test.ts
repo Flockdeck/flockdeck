@@ -16,7 +16,8 @@ import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { press } from "./keys.ts";
-import { SessionBranch, SessionTab, SessionInfo } from "../src/sessions/SessionTab.tsx";
+import { SessionTab, SessionInfo } from "../src/sessions/SessionTab.tsx";
+import { SessionBranch } from "../src/sessions/SessionBranch.tsx";
 import { QueueForm, QueuedLine } from "../src/sessions/Queue.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { TeamTab } from "../src/team/TeamTab.tsx";
@@ -259,11 +260,11 @@ test("Queue prompt... in the session menu, and so in Search, opens the form in t
   const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
   t.after(() => view.unmount());
   await settled();
-  assert.equal(view.root.querySelector(".queue-form"), null);
+  assert.ok(view.root.querySelector(".queue-form") === null);
   await settled(() => sessionMenu(app, app.state.sessions![0]!).find((m) => m.label === "Queue prompt...")!.run());
   assert.ok(view.root.querySelector(".queue-form"), "the form opens");
   await settled(() => button(view.root.querySelector(".queue-form")!, "Cancel").click());
-  assert.equal(view.root.querySelector(".queue-form"), null);
+  assert.ok(view.root.querySelector(".queue-form") === null);
   assert.equal(app.state.queueing, undefined);
 });
 
@@ -303,7 +304,7 @@ test("Needs you answers a session's permission prompt in place; a Watch device o
     const allow = () => [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Allow");
     assert.ok(button(view.root, "Open"), `${role}: Open is always there`);
     if (role === "watch") {
-      assert.equal(view.root.querySelector(".needs-ask"), null, "a Watch device is not shown the prompt to answer");
+      assert.ok(view.root.querySelector(".needs-ask") === null, "a Watch device is not shown the prompt to answer");
       continue;
     }
     // The card's code loads the first time a prompt is shown.
@@ -760,4 +761,35 @@ test("helpers of helpers are indented a few steps at most in the Sessions list, 
   assert.equal(row("Deep 5").style.paddingLeft, row("Deep 2").style.paddingLeft, "deeper rows are no further in");
   assert.notEqual(row("Deep 1").style.paddingLeft, row("Deep 2").style.paddingLeft);
   assert.match(row("Deep 5").textContent!, /started by Deep 4/);
+});
+
+test("a finished helper's tab says its answer went back and offers Review its branch, when it has a branch of its own", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const m = host.addSession(p.id, "Manager", { state: "working" });
+  const own = host.addSession(p.id, "README install", { state: "idle", parentId: m.id, checkout: "/work/orchard-wt/readme" });
+  const shared = host.addSession(p.id, "Typo fix", { state: "idle", parentId: m.id });
+  const busy = host.addSession(p.id, "Tests", { state: "working", parentId: m.id, checkout: "/work/orchard-wt/tests" });
+  const helper = (s: Session, finished: boolean) => ({ sessionId: s.id, parentId: m.id, name: s.name, state: s.state, finished, readByParent: false });
+  host.team = { helpers: [helper(own, true), helper(shared, true), helper(busy, false)], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions?.length === 4);
+  app.store.set({ projects: host.projects, projectId: p.id });
+  const tab = async (s: Session) => {
+    const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+    t.after(() => view.unmount());
+    await settled();
+    return view.root;
+  };
+  const ownTab = await tab(own);
+  await until(() => ownTab.textContent!.includes("Finished. Its answer went back to Manager."));
+  await settled(() => button(ownTab, "Review its branch").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "review" && x.checkout === "/work/orchard-wt/readme")));
+  // In its manager's folder it has no branch of its own to review.
+  const sharedTab = await tab(shared);
+  await until(() => sharedTab.textContent!.includes("Finished. Its answer went back to Manager."));
+  assert.ok(![...sharedTab.querySelectorAll("button")].some((b) => b.textContent === "Review its branch"));
+  const busyTab = await tab(busy);
+  assert.ok(!busyTab.textContent!.includes("Finished."));
 });

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -40,6 +41,14 @@ type configFile struct {
 	missing bool
 }
 
+// maxKeptConfig is the largest configuration file kept. One larger is
+// not kept, and git is asked each time: it is read on every check, and git
+// reads it as it goes rather than whole.
+const maxKeptConfig = 1 << 20
+
+// errConfigTooLarge is a configuration file over maxKeptConfig.
+var errConfigTooLarge = errors.New("too large to keep")
+
 func readConfigFile(path string) (configFile, error) {
 	f := configFile{path: path}
 	info, err := os.Stat(path)
@@ -52,8 +61,18 @@ func readConfigFile(path string) (configFile, error) {
 	case info.IsDir():
 		f.dir = true
 		return f, nil
+	case info.Size() > maxKeptConfig:
+		return f, errConfigTooLarge
 	}
-	f.data, err = os.ReadFile(path)
+	file, err := os.Open(path)
+	if err != nil {
+		return f, err
+	}
+	defer file.Close()
+	// Read to one byte past the limit, for a file that grew since its size was read.
+	if f.data, err = io.ReadAll(io.LimitReader(file, maxKeptConfig+1)); err == nil && len(f.data) > maxKeptConfig {
+		err = errConfigTooLarge
+	}
 	return f, err
 }
 

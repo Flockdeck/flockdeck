@@ -357,7 +357,7 @@ test("a helper is written to from Team without opening its session, and an ended
   assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: api.id, text: "Use the v2 client." });
   assert.equal(app.activeTab(), undefined, "no session was opened");
   await pick("gone");
-  assert.equal(view.root.querySelector(".team-message"), null);
+  assert.ok(view.root.querySelector(".team-message") === null);
 });
 
 test("on the phone a helper's row opens to a message box and End session, and a Watch device has neither", { timeout: 20000 }, async (t) => {
@@ -396,7 +396,7 @@ test("a Watch device's phone team has no message box and no End", { timeout: 200
   t.after(() => view.unmount());
   await until(() => view.root.querySelectorAll(".phone-row").length === 2);
   await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === "api")!.click());
-  assert.equal(view.root.querySelector(".team-message"), null);
+  assert.ok(view.root.querySelector(".team-message") === null);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "End session..."));
 });
 
@@ -414,7 +414,7 @@ test("on the phone a screen reader hears who started each helper, which the eye 
   const row = (name: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === name);
   await until(() => !!row("api"));
   assert.equal(row("api")!.querySelector(".sr")?.textContent, "started by Lead");
-  assert.equal(row("Lead")!.querySelector(".sr"), null, "the session at the top was started by no one");
+  assert.ok(row("Lead")!.querySelector(".sr") === null, "the session at the top was started by no one");
 });
 
 test("a session at its limit of helpers says which finished ones to end to start another", () => {
@@ -515,4 +515,57 @@ test("on the desk a helper moved to a local model says so in Team, and loses the
   await until(() => badge() === "Local");
   host.setSession(api.id, { provider: "anthropic", movedFrom: undefined });
   await until(() => badge() === undefined);
+});
+
+for (const phone of [false, true]) {
+  test(`${phone ? "the phone's" : "the desk's"} Team: what a helper returned that could not be read says so with Try again, not as nothing returned`, { timeout: 20000 }, async (t) => {
+    const host = new FakeHost();
+    const p = host.addProject("orchard", "/o");
+    const lead = host.addSession(p.id, "Lead");
+    const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "idle" });
+    host.team = { helpers: [helper(login.id, lead.id, { name: "login", finished: true })], pending: [] };
+    host.results.set(lead.id, [{ sessionId: login.id, finalMessage: "Done here", branch: "login", commits: [], files: [], finishedAt: "2026-12-12T10:00:00Z", readByParent: true }]);
+    host.failing.add("team.results");
+    const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+    t.after(() => app.dispose());
+    await until(() => (app.state.sessions?.length ?? 0) === 2);
+    await settled(() => app.switchProject(p.id));
+    const view = await mount(h(App.Provider, { value: app }, phone ? h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} }) : h(TeamTab, {})));
+    t.after(() => view.unmount());
+    if (phone) {
+      await until(() => [...view.root.querySelectorAll(".phone-row")].some((r) => r.textContent!.includes("Lead")));
+      await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((r) => r.textContent!.includes("Lead"))!.click());
+    }
+    await until(() => view.root.textContent!.includes("Cannot read what was returned to Lead"));
+    host.failing.delete("team.results");
+    await settled(() => button(view.root, "Try again").click());
+    await until(() => view.root.textContent!.includes("Done here"));
+    assert.ok(!view.root.textContent!.includes("Cannot read what was returned"));
+  });
+}
+
+test("the Team tool's summary has Show in Team, the tab with the helpers' answers and branches, which its rows do not open", { timeout: 20000 }, async (t) => {
+  const { app } = await teamDesk(t, (lead, a) => ({ helpers: [helper(a, lead, { finished: true })], pending: [] }));
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTool, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".team-summary"));
+  assert.ok(!app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
+  await settled(() => button(view.root.querySelector<HTMLElement>(".team-summary")!.parentElement!, "Show in Team").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
+});
+
+test("an ask's Worktree line says whose files a helper with none works on", async () => {
+  const { worktreeFact } = await import("../src/team/SpawnAsk.tsx");
+  assert.equal(worktreeFact({ parent: "Lead", worktree: "readme" }), "new, readme");
+  assert.equal(worktreeFact({ parent: "Lead", worktree: "readme", repos: ["api", "web"] }), "new, readme of api, web");
+  assert.equal(worktreeFact({ parent: "Lead" }), 'none, so it works on the same files as "Lead"');
+});
+
+test("the fake host starts with the machine's own roles, so walks and demos match a first start", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const go = readFileSync(join(process.cwd(), "..", "internal", "spawn", "roles.go"), "utf8");
+  const machine = [...go.matchAll(/\{ID: "([^"]+)", Name: "([^"]+)",( MaySpawn: true,)? Briefing: "([^"]+)"\}/g)].map((m) => ({ id: m[1], name: m[2], maySpawn: !!m[3], briefing: m[4] }));
+  assert.equal(machine.length, 3);
+  assert.deepEqual(new FakeHost().roles, machine);
 });

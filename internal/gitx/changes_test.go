@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -998,4 +999,22 @@ func TestARenamedThenDeletedFileDiffsAsItsDeletion(t *testing.T) {
 	if err != nil || !strings.Contains(diff, "-hello") {
 		t.Errorf("diff = %q, %v; want the deletion", diff, err)
 	}
+}
+
+// Upstreams asks about the branches configured with an upstream by name, or,
+// past manyUpstreams, about every branch, and gives the same either way.
+func TestUpstreamsByNameOrAll(t *testing.T) {
+	repo := newRepo(t)
+	gitRun(t, repo, "branch", "solo")
+	gitRun(t, repo, "branch", "--track", "follows", "main")
+	gitRun(t, repo, "config", "branch.gone.merge", "refs/heads/main") // a branch deleted, its setting left
+	want := map[string]string{"follows": "main"}
+	for _, many := range []int{200, 0} {
+		manyUpstreams = many
+		got, err := Upstreams(repo)
+		if err != nil || !maps.Equal(got, want) {
+			t.Errorf("past %d: %v %v, want %v", many, got, err, want)
+		}
+	}
+	manyUpstreams = 200
 }

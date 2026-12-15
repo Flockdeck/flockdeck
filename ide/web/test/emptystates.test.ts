@@ -12,6 +12,8 @@ import { FakeHost } from "../src/net/fake.ts";
 import { GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { ProblemsView } from "../src/editor/lsp/Problems.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
+import { BranchesDialog } from "../src/gitlog/Branches.tsx";
+import { RunsTab } from "../src/runs/RunsTab.tsx";
 import { button, clipboard, mount, settled, until, window } from "./dom.ts";
 
 async function desk(t: { after(f: () => unknown): void }, files: Record<string, string> = {}) {
@@ -139,14 +141,37 @@ test("the phone's Review in a folder without git says what still works", { timeo
   assert.ok(view.root.textContent!.includes("This folder is not a git repository. Review needs git; sessions and files still work."));
 });
 
-test("Review with no checks says what a check is and where checks are listed", { timeout: 20000 }, async (t) => {
-  const { ReviewTool, noChecksText } = await import("../src/review/Review.tsx");
-  const { app } = await desk(t);
+test("Review with no checks says what a check is, and Create checks.json makes the file to fill in and opens it", { timeout: 20000 }, async (t) => {
+  const { ReviewTool, noChecksText, checksStarter } = await import("../src/review/Review.tsx");
+  const { app, host, p } = await desk(t);
   await app.refreshStatus();
   const view = await mount(h(App.Provider, { value: app }, h(ReviewTool, {})));
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes(noChecksText));
-  assert.equal(noChecksText, "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.");
+  assert.equal(noChecksText, "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. Each is a name and a command in .flockdeck/checks.json.");
+  // The starter is what the machine reads: one check, its command to fill in.
+  assert.deepEqual(JSON.parse(checksStarter), { checks: [{ name: "tests", command: "" }] });
+  await settled(() => button(view.root, "Create checks.json").click());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "file" && x.path === ".flockdeck/checks.json")));
+  assert.equal(host.files.get(p.id)!.get(".flockdeck/checks.json")?.text, checksStarter);
+  // Pressed again, the file is there: it opens, and nothing is said to have failed.
+  await settled(() => button(view.root, "Create checks.json").click());
+  await settled();
+  assert.ok(view.root.querySelector(".field-error, [role=alert]") === null);
+});
+
+test("Create checks.json under a branch's review makes the file in the project folder, and says when the branch has it", { timeout: 20000 }, async (t) => {
+  const { ReviewTool, checksOnBranchText } = await import("../src/review/Review.tsx");
+  const { app, host } = await desk(t);
+  await app.refreshStatus();
+  app.store.set({ reviewCheckout: "/work/orchard-wt/readme" });
+  const view = await mount(h(App.Provider, { value: app }, h(ReviewTool, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent!.includes("No checks yet"));
+  await settled(() => button(view.root, "Create checks.json").click());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "file" && x.path === ".flockdeck/checks.json" && x.checkout === "")));
+  assert.deepEqual(host.calls.filter((c) => c.method === "files.create").map((c) => [c.params.path, c.params.checkout]), [[".flockdeck", ""], [".flockdeck/checks.json", ""]]);
+  assert.equal((app.state.toast as { text: string }).text, checksOnBranchText);
 });
 
 test("a problem's menu copies the whole of it with its place, and its row shows a long message whole on hover", { timeout: 20000 }, async (t) => {
@@ -257,4 +282,47 @@ test("a folder without git is known by the host's reason, whatever its words, an
     await app.refreshStatus();
     assert.equal(app.state.status === "nogit", nogit, `${reason ?? "no reason"}: ${message}`);
   }
+});
+
+test("sessions filtered to nothing offer Show all sessions, which lists them again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  for (const name of ["Fix login", "Docs", "Tests", "Lint", "Release", "Search"]) host.addSession(p.id, name);
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) >= 6);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("label")].some((l) => l.textContent === "Filter sessions"));
+  await type(view.root, "Filter sessions", "nothing like it");
+  await until(() => view.root.querySelector(".tool-body")!.textContent!.includes("No sessions match."));
+  await settled(() => button(view.root, "Show all sessions").click());
+  await until(() => view.root.textContent!.includes("Fix login"));
+});
+
+test("with only main and no remote, Branches says so plainly; filtered to nothing it offers Clear filter", { timeout: 20000 }, async (t) => {
+  const { host, app } = await desk(t);
+  host.branches = ["main"];
+  host.remoteBranches = [];
+  host.tags = [];
+  const view = await mount(h(App.Provider, { value: app }, h(BranchesDialog, { close: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("No remote branches."));
+  assert.ok(view.root.textContent!.includes("No tags."));
+  assert.ok(!view.root.textContent!.includes("matches"), "nothing was filtered");
+  await type(view.root, "Filter", "zebra");
+  await until(() => view.root.textContent!.includes("No branch or tag matches."));
+  await settled(() => button(view.root, "Clear filter").click());
+  await until(() => view.root.textContent!.includes("main"));
+  assert.ok(!view.root.textContent!.includes("No branch or tag matches."));
+});
+
+test("with no run configurations, Runs says what one is and how to add one", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("No run configurations yet."));
+  assert.match(view.root.textContent!, /A run configuration is a command to run in the project/);
+  assert.ok(button(view.root, "New run configuration"));
 });

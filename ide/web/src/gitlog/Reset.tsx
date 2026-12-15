@@ -3,7 +3,6 @@
 import { useState } from "preact/hooks";
 import type { ResetMode, ResetPreview } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Segmented } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
@@ -11,6 +10,7 @@ import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { operate } from "./ops.ts";
 import { shortId } from "./model.ts";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 export interface ResetSpec {
   checkout: string;
@@ -38,6 +38,8 @@ export function resetText(p: ResetPreview, mode: ResetMode, commit: string): str
       "Local history keeps a copy of each file it changes.",
     );
   }
+  // The commits stay in git's reflog, so the branch can go back to them.
+  lines.push(mode === "hard" && p.filesTotal > 0 ? "Undo, offered after, moves the branch back to its commits; the uncommitted changes come back only from local history." : "Undo, offered after, moves the branch back.");
   return lines;
 }
 
@@ -50,7 +52,12 @@ export function ResetDialog({ spec, close }: { spec: ResetSpec; close: () => voi
   const run = useAction();
   const reset = () =>
     run.run(async () => {
-      await operate(app, spec.checkout, () => app.transport.call("vcs.reset", { ...base, commit: spec.commit, mode, expectedHead: spec.head }), `Reset the branch to ${shortId(spec.commit)}.`);
+      // Undo resets back to where the branch was, in the same mode, while it is still where this left it.
+      const undo = () =>
+        void app.attempt(async () => {
+          await operate(app, spec.checkout, () => app.transport.call("vcs.reset", { ...base, commit: spec.head, mode, expectedHead: spec.commit }), `The branch is back at ${shortId(spec.head)}.`);
+        });
+      await operate(app, spec.checkout, () => app.transport.call("vcs.reset", { ...base, commit: spec.commit, mode, expectedHead: spec.head }), `Reset the branch to ${shortId(spec.commit)}.`, { label: "Undo", run: undo });
       close();
     });
   return (
@@ -67,8 +74,8 @@ export function ResetDialog({ spec, close }: { spec: ResetSpec; close: () => voi
       }
     >
       <Segmented label="How the files are left" value={mode} onChange={setMode} options={modes} />
-      {preview.error && <ErrorText>{preview.error}</ErrorText>}
-      {!preview.value && !preview.error && <Loading text="Reading what the reset changes..." />}
+      <ReadFailed load={preview} />
+      {!preview.value && !preview.error && <Waiting text="Reading what the reset changes..." load={preview} />}
       {preview.value && (
         <div class="reset-text" aria-live="polite">
           {resetText(preview.value, mode, spec.commit).map((l) => (

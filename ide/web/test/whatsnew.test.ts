@@ -54,7 +54,7 @@ test("nothing in the notes becomes markup: HTML stays text and only an https lin
   ].join("\n\n");
   const view = await mount(h(Notes, { blocks: parse(hostile) }));
   t.after(() => view.unmount());
-  assert.equal(view.root.querySelector("script, img, [onerror]"), null);
+  assert.ok(view.root.querySelector("script, img, [onerror]") === null);
   assert.match(view.root.textContent!, /<script>window.ran = true<\/script>/);
   assert.equal(view.root.querySelectorAll("a").length, 0);
   assert.match(view.root.textContent!, /click and file and data and here/);
@@ -79,10 +79,10 @@ test("after an update the first window offers the notes, Read opens them in a ta
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".whatsnew-notice"));
   assert.match(view.root.querySelector(".whatsnew-notice")!.textContent!, /Flockdeck is updated to 1\.0\.14/);
-  assert.equal(view.root.querySelector("dialog[open]"), null, "a notice, not a dialog");
+  assert.ok(view.root.querySelector("dialog[open]") === null, "a notice, not a dialog");
   await settled(() => button(view.root.querySelector(".whatsnew-notice")!, "Read").click());
   await until(() => !!view.root.querySelector(".whatsnew"));
-  assert.equal(view.root.querySelector(".whatsnew-notice"), null);
+  assert.ok(view.root.querySelector(".whatsnew-notice") === null);
   assert.match(view.root.querySelector(".whatsnew h1")!.textContent!, /What's new in Flockdeck 1\.0\.14/);
   assert.match(view.root.querySelector(".whatsnew")!.textContent!, /Queue prompt takes the next one/);
 
@@ -119,7 +119,7 @@ test("Dismiss puts the notice away, and an update on a device that used Flockdec
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".whatsnew-notice"));
   await settled(() => button(view.root.querySelector(".whatsnew-notice")!, "Dismiss").click());
-  assert.equal(view.root.querySelector(".whatsnew-notice"), null);
+  assert.ok(view.root.querySelector(".whatsnew-notice") === null);
   assert.equal(storage.getItem("flockdeck.whatsNew"), "1.0.14");
 });
 

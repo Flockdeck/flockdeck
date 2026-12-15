@@ -10,6 +10,7 @@ import { useApp } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { plural, visible } from "../app/text.ts";
 import { shortId } from "./model.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 type Base = { projectId: string; checkout: string };
 
@@ -56,8 +57,9 @@ export function BisectCard({ base, revision }: { base: Base; revision: unknown }
       <b>Bisect in progress</b>
       {/* Live, so each step and the commit found are heard as they come. */}
       <span role="status" ref={said}>
-        {st ? bisectText(st) : (state.error ?? "Reading the bisect...")}
+        {st ? bisectText(st) : state.error ? "" : "Reading the bisect..."}
       </span>
+      {!st && <ReadFailed load={state} />}
       {st?.firstBad && (
         <Button small variant="link" onClick={() => app.open({ kind: "commit", checkout: base.checkout, commit: st.firstBad! })}>
           Show commit {shortId(st.firstBad)}

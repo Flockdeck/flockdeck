@@ -17,6 +17,7 @@ import { clipboardOf } from "./clipboards.ts";
 import { onFilesChanged } from "./follow.ts";
 import { visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 /** What a held file shows as one side, or undefined while it is read. */
 function sideOf(b: Buffer | undefined): Side | undefined {
@@ -48,7 +49,7 @@ export function CompareFilesTab({ tab }: { tab: Extract<Tab, { kind: "compareFil
   const rightName = tab.with || "the clipboard";
 
   if (!tab.with && pasted === undefined) return <Placeholder>The clipboard's text is kept only while the window is open. Compare with the clipboard again.</Placeholder>;
-  if (disk.error) return <Banner tone="error" title="Cannot compare">{disk.error}</Banner>;
+  if (disk.error) return <ReadFailed load={disk} title="Cannot compare" />;
   const left = sideOf(buffer);
   if (!left || !right) return <Loading text="Opening..." />;
   const c = compareTwo({ name: tab.path, side: left }, { name: rightName, side: right });

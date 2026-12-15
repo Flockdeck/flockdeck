@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"id\":1,\"method\":\"hello\",\"params\":{\"major\":1}}\n{\"id\":2,\"method\":\"00\",\"7ams\":{}}\n{\"id\":3,\"mehowd\":\"FILES.WRITE\"}\n{\"id\":4,\"method\":\"files.write\\u0000\"}")

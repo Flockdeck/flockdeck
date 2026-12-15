@@ -311,10 +311,10 @@ test("under an open diff on the phone, buttons go to the next and previous chang
   await until(() => view.root.querySelectorAll(".phone-diff [data-hunk]").length === 2);
   const hunks = [...view.root.querySelectorAll(".phone-diff [data-hunk]")];
   await settled(() => button(view.root, "Next change").click());
-  assert.equal(window.document.activeElement, hunks[0]);
+  assert.ok(document.activeElement === hunks[0]);
   await said("Change 1 of 2, in a.ts.");
   await settled(() => button(view.root, "Next change").click());
-  assert.equal(window.document.activeElement, hunks[1]);
+  assert.ok(document.activeElement === hunks[1]);
   await said("Change 2 of 2, in a.ts.");
   await settled(() => button(view.root, "Next change").click());
   await said("This is the last change.");

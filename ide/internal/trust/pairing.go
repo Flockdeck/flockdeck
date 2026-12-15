@@ -245,7 +245,7 @@ func (s *Store) expireLocked() {
 	var next time.Time
 	removed := false
 	for _, d := range s.pendingLocked() {
-		if !s.now().Before(d.ExpiresAt) {
+		if d.lapsed(s.now()) {
 			closing = append(closing, s.removeLocked(d)...)
 			removed = true
 			s.audit.Write(Entry{DeviceID: Shell, Action: ActionExpire, Target: d.Name, Outcome: OutcomeOK})

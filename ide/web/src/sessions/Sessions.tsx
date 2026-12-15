@@ -417,7 +417,7 @@ export function SessionsTool() {
           <Loading text="Loading sessions..." />
         ) : groups.length + others.length === 0 ? (
           narrowing ? (
-            <Placeholder>No sessions match.</Placeholder>
+            <Placeholder action={{ label: "Show all sessions", run: () => (setFilter("all"), setQuery("")) }}>No sessions match.</Placeholder>
           ) : (
             <Empty title="No sessions yet">A session is Claude Code working in a project. Start one with New session, and it is listed here with its state.</Empty>
           )

@@ -19,9 +19,9 @@ import { ClaudeBlockerBanner } from "../claude/ClaudeBlocker.tsx";
 import { useLoad } from "./load.ts";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { lazy } from "./lazy.tsx";
-import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
+import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 // Review is also a tool window, so its code is there from the start.
-import { ConversationTab, NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, CompareCommitsTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
+import { ConversationTab, SessionBranch, NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, CompareCommitsTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
 

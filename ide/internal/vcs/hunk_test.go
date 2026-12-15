@@ -1,6 +1,7 @@
 package vcs
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,5 +197,33 @@ func TestALineWithNoNewlineIsPickedOrLeftWithItsMarker(t *testing.T) {
 	}
 	if got := git(t, work, "cat-file", "blob", ":f.txt"); got != "A\nb" {
 		t.Errorf("staged %q", got)
+	}
+}
+
+// Taking a hunk checks the file changed by hashing it before and after,
+// which takes little memory however large the file: and still tells a file
+// gone from an empty one.
+func TestAHunksFileIsHashedInPieces(t *testing.T) {
+	// Not parallel: allocated counts the whole process, so tests running
+	// alongside would be counted too.
+	work, _ := repos(t)
+	ctx := context.Background()
+	bigFile(t, filepath.Join(work, "big.bin"))
+	var err error
+	if took := allocated(func() { _, err = fileState(ctx, work, "big.bin") }); took > bigSize/16 {
+		t.Errorf("checking a %d MB file took %d MB", bigSize>>20, took>>20)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, err := fileState(ctx, work, "none.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "none.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if empty, err := fileState(ctx, work, "none.txt"); err != nil || empty == gone {
+		t.Errorf("an empty file reads as one that is not there: %q, %v", empty, err)
 	}
 }

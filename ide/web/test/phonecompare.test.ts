@@ -37,7 +37,7 @@ test("Compare with branch on the phone shows the file there against the working 
   assert.equal(view.root.querySelector("label")?.textContent, "Compare a\\u{202e}.ts with");
   await pick(view.root, "side");
   await until(() => !!view.root.querySelector(".cm-deletedChunk"));
-  assert.equal(view.root.querySelector(".cm-mergeView"), null, "not side by side");
+  assert.ok(view.root.querySelector(".cm-mergeView") === null, "not side by side");
   assert.equal(view.root.querySelectorAll(".cm-editor").length, 1);
   assert.match(ruleOf("src/styles/shell.css", ".editor-unified .cm-deletedChunk .cm-deletedLine"), /line-through/);
   assert.match(view.root.querySelector(".cm-deletedChunk")!.textContent!, /then/);

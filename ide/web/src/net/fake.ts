@@ -168,7 +168,12 @@ export class FakeHost {
   /** Where the server of each Ollama provider is; one not here is stopped. */
   providerStates = new Map<string, ProviderStatus>();
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
-  roles: AgentRole[] = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
+  /** As the machine starts with them, before the user changes any (internal/spawn/roles.go). */
+  roles: AgentRole[] = [
+    { id: "manager", name: "manager", maySpawn: true, briefing: "Plan the work and delegate it to helpers with the flockdeck spawn tool. Wait for their answers and check them." },
+    { id: "worker", name: "worker", maySpawn: false, briefing: "Do the one task you were given, in your own working tree. Your final answer goes back to the session that started you." },
+    { id: "reviewer", name: "reviewer", maySpawn: false, briefing: "Read and comment only. Do not change files." },
+  ];
   summary: BranchSummary = {
     branch: "side",
     commit: "3f9c1a2",
@@ -302,6 +307,9 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** Dropped stashes and deleted tags, as git keeps their objects, by commit id or by what the tag held. */
+  #dropped = new Map<string, { id: string; message: string; date: string }>();
+  #deletedTags = new Map<string, Tag>();
   /** The shelves, newest first, with the changes each took out of the list. */
   shelfList: (Shelf & { took: Change[] })[] = [];
   /** Set to have vcs.unshelve say these files did not apply. */
@@ -359,6 +367,8 @@ export class FakeHost {
   showing: string[] | undefined;
   /** Methods that fail with unavailable, as a host that is busy or going away. */
   failing = new Set<string>();
+  /** Methods the machine refuses, with what it says, as it does for what is there (a push with no remote). */
+  refusing = new Map<string, { code: Code; message: string; reason?: Reason }>();
   #links = new Set<Link>();
   #streams = new Map<number, { link: Link; up?: Up; term?: string }>();
   #nextStream = 1;
@@ -601,6 +611,8 @@ export class FakeHost {
         if (need === undefined) throw new HostError("invalid", "No such method");
         if (need === "owner" && this.role !== "owner") throw this.#refusal("forbidden", "This device can only watch", "watch_only");
         if (this.failing.has(method)) throw new HostError("unavailable", "The machine is busy");
+        const refused = this.refusing.get(method);
+        if (refused) throw refused.reason ? this.#refusal(refused.code, refused.message, refused.reason) : new HostError(refused.code, refused.message);
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
         const result = this.#method(link, method, params ?? {}, after);
@@ -1092,6 +1104,8 @@ export class FakeHost {
         if (method === "files.rename" && (files.has(p.to) || files.has(p.to + "/"))) throw new HostError("invalid", "That name exists");
         for (const k of under) {
           if (method === "files.rename") files.set(p.to + k.slice(p.path.length), files.get(k)!);
+          // As the host does, local history keeps what a delete takes.
+          else if (!k.endsWith("/") && !p.checkout) this.keep(p.projectId, k, files.get(k)!.text);
           files.delete(k);
         }
         return {};
@@ -1757,9 +1771,22 @@ export class FakeHost {
         return {};
       case "vcs.tagPush":
         return { output: "" };
-      case "vcs.tagDelete":
-        this.tags = this.tags.filter((t) => t.name !== p.name);
-        return { output: "" };
+      case "vcs.tagDelete": {
+        const tag = this.tags.find((t) => t.name === p.name);
+        if (!tag) throw new HostError("not_found", "there is no tag " + p.name);
+        this.tags = this.tags.filter((t) => t !== tag);
+        // An annotated tag holds its own object; a plain one its commit.
+        const object = tag.annotated ? "7a90" + tag.commit.slice(4) : tag.commit;
+        this.#deletedTags.set(p.name + " " + object, tag);
+        return { output: "", ...(this.minor >= 19 && { object }) };
+      }
+      case "vcs.tagRestore": {
+        if (this.tags.some((t) => t.name === p.name)) throw new HostError("conflict", "there is a tag " + p.name + " already");
+        const tag = this.#deletedTags.get(p.name + " " + p.object);
+        if (!tag) throw new HostError("not_found", "git no longer has what the tag named");
+        this.tags = [tag, ...this.tags];
+        return {};
+      }
       case "vcs.branchDelete":
         if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
         this.branches = this.branches.filter((b) => b !== p.name);
@@ -1813,9 +1840,22 @@ export class FakeHost {
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
         this.branch = p.name;
         return {};
-      case "vcs.stashDrop":
-        this.stashList = this.stashList.filter((s) => s.id !== p.id);
+      case "vcs.stashDrop": {
+        const s = this.stashList.find((x) => x.id === p.id);
+        if (!s) throw new HostError("not_found", "that stash is not there any more");
+        this.stashList = this.stashList.filter((x) => x !== s);
+        this.#dropped.set(s.id, s);
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        return this.minor >= 19 ? { commit: s.id, message: s.message } : {};
+      }
+      case "vcs.stashRestore": {
+        const s = this.#dropped.get(p.commit);
+        if (!s) throw new HostError("not_found", "git no longer has that stash");
+        if (this.stashList.some((x) => x.id === s.id)) throw new HostError("conflict", "that stash is on the list already");
+        this.stashList.unshift({ ...s, message: p.message });
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
         return {};
+      }
       case "vcs.shelves":
         return { shelves: this.shelfList.map(({ took: _, ...s }) => s) };
       case "vcs.shelve": {

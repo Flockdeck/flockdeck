@@ -215,8 +215,8 @@ test("a comment whose lines changed is listed as outdated, and a watch device se
   const watched = await mount(h(App.Provider, { value: watcher }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
   t.after(() => watched.unmount());
   await until(() => !!watched.root.querySelector(".diff-row"));
-  assert.equal(watched.root.querySelector("[aria-label^='Comment on']"), null);
-  assert.equal(watched.root.querySelector(".comments-bar"), null);
+  assert.ok(watched.root.querySelector("[aria-label^='Comment on']") === null);
+  assert.ok(watched.root.querySelector(".comments-bar") === null);
 });
 
 test("the phone's diff numbers its lines, and a tap on one writes a comment the desk sees", { timeout: 20000 }, async (t) => {
@@ -260,7 +260,7 @@ test("on the phone, Next comment opens the file the next comment is in and says 
   const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => {} }), h(Announcer, {})]));
   t.after(() => view.unmount());
   await until(() => /2 comments/.test(view.root.querySelector(".comments-bar")?.textContent ?? ""));
-  assert.equal(view.root.querySelector("[data-comment]"), null, "no file is open");
+  assert.ok(view.root.querySelector("[data-comment]") === null, "no file is open");
   await settled(() => button(view.root, "Next comment").click());
   await until(() => (document.activeElement as HTMLElement | null)?.dataset.comment === "c1");
   await settled(() => button(view.root, "Next comment").click());

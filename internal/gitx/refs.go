@@ -27,6 +27,9 @@ func GitDirFile(tree string) (string, bool) {
 	return filepath.Clean(gitdir), true
 }
 
+// CommonDirAt is commonDirAt, for a caller outside gitx.
+func CommonDirAt(tree string) (string, bool) { return commonDirAt(tree) }
+
 // commonDirAt is where the repository whose working tree has its top at tree
 // keeps its refs, read from its files: false when tree has no .git there.
 func commonDirAt(tree string) (string, bool) {

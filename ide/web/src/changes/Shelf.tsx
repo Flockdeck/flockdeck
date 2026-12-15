@@ -12,6 +12,7 @@ import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { nameList, plural, visible } from "../app/text.ts";
 import { whenText } from "../gitlog/model.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 type Base = { projectId: string; checkout: string };
 type ShelfWindow = Pick<Controller, "store" | "transport" | "say" | "refreshStatus" | "state" | "machine">;
@@ -64,7 +65,7 @@ export function ShelfList({ base }: { base: Base }) {
   const [shown, setShown] = useState<{ id: string; diff: string }>();
   const shelves = list.value?.shelves ?? [];
   if (app.readOnly) return null;
-  if (list.error) return <ErrorText>The shelves could not be read: {list.error}</ErrorText>;
+  if (list.error) return <ReadFailed load={list} title="Cannot list the shelves" />;
   if (shelves.length === 0) return null;
   const why = action.busy ? "Working..." : undefined;
 
@@ -91,7 +92,7 @@ export function ShelfList({ base }: { base: Base }) {
       dialog: {
         kind: "confirm",
         title: `Delete the shelf ${visible(s.name)}?`,
-        text: `Its changes to ${plural(s.files.length, "file")} are lost.`,
+        text: `Its changes to ${plural(s.files.length, "file")} are lost, and this cannot be undone.`,
         action: "Delete",
         busy: "Deleting...",
         danger: true,

@@ -3,6 +3,7 @@ import { ToastWords } from "./toastWords.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useNewAddress } from "./newAddress.tsx";
 import { Button, Checkbox, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
+import { focusNearWhenGone } from "../controls/opener.ts";
 import { useAction } from "./action.ts";
 import { copy } from "./bits.tsx";
 import { useApp, useAppPick } from "./ctx.ts";
@@ -200,10 +201,10 @@ export function Disconnected() {
           {(refused.current || retryHelps(remote?.trouble)) && (
             <Button
               variant="primary"
-              busyLabel={conn.status === "connecting" ? "Retrying..." : undefined}
+              busyLabel={conn.status === "connecting" ? "Trying again..." : undefined}
               onClick={refused.current ? connect : () => app.transport.retryNow()}
             >
-              {refused.current ? "Connect" : "Retry"}
+              {refused.current ? "Connect" : "Try again"}
             </Button>
           )}
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
@@ -280,7 +281,7 @@ export function Toast({ onOpen, onReview, words = true }: { onOpen?: (sessionId:
         >
           <div class="toast-head">
             <b>{toast.title}</b>
-            <button type="button" class="icon-btn" aria-label="Dismiss" onClick={close}>
+            <button type="button" class="icon-btn" aria-label="Dismiss" onClick={(e) => (focusNearWhenGone(e.currentTarget.closest(".toast")), close())}>
               ×
             </button>
           </div>

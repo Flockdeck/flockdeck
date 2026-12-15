@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"errors"
 	"log"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/expiry"
 	"github.com/jmwri/flockdeck/internal/guard"
 )
 
@@ -117,6 +119,10 @@ type Options struct {
 	Commits CommitStore
 	// Log is told what history could not keep. Nil discards.
 	Log *log.Logger
+	// Seen is the file that keeps which versions a prune found past the age
+	// limit, for the next prune (see package expiry). Empty keeps them for
+	// as long as the Book is open.
+	Seen string
 }
 
 // Book is the local history of every checkout.
@@ -140,7 +146,9 @@ type Book struct {
 	shells  map[string][]shellRun          // checkout folder to sessions' shell commands
 	// made is which session made which commit; reflogSeen is how far each
 	// checkout's reflog has been read.
-	made       map[string]CommitAuthor
+	made map[string]CommitAuthor
+	// seen is which versions a prune found past the age limit, and since when.
+	seen       expiry.Found
 	reflogSeen map[string]time.Time
 	plans      map[sweepKey]*sweepPlan // what each sweeps to its next sweep
 	repos      map[string][]string     // checkout folder to its repositories, when a folder of them
@@ -169,7 +177,7 @@ func (b *Book) failed(what string, err error) {
 // read before it could answer anyone. Whatever needs the history waits for it.
 func Open(o Options) *Book {
 	b := &Book{o: o, loaded: make(chan struct{}), gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[sweepKey]map[string]string{}, shells: map[string][]shellRun{},
-		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}, plans: map[sweepKey]*sweepPlan{}, repos: map[string][]string{}}
+		made: map[string]CommitAuthor{}, seen: expiry.Found{}, reflogSeen: map[string]time.Time{}, plans: map[sweepKey]*sweepPlan{}, repos: map[string][]string{}}
 	go func() {
 		defer guard.Recover("reading local history")
 		defer close(b.loaded)
@@ -189,6 +197,9 @@ func (b *Book) load() error {
 		return err
 	}
 	b.entries = all
+	if b.o.Seen != "" {
+		b.seen = expiry.Load(b.o.Seen)
+	}
 	if b.o.Commits != nil {
 		made, err := b.o.Commits.Load()
 		if err != nil {
@@ -561,8 +572,25 @@ func (b *Book) prune() error {
 	b.added = 0
 	l := b.o.Limits()
 	b.pruneCommitsLocked(l.Age)
-	cut := b.o.Now().Add(-l.Age)
-	keep := fitSize(slices.DeleteFunc(slices.Clone(b.entries), func(e Entry) bool { return e.At.Before(cut) }), l.Bytes)
+	now := b.o.Now()
+	cut := now.Add(-l.Age)
+	// A version past the age limit goes only once an earlier prune found it
+	// so too, expiry.Confirm before: a clock set forward does not take the
+	// history at once.
+	old := expiry.At(b.seen, now)
+	keep := fitSize(slices.DeleteFunc(slices.Clone(b.entries), func(e Entry) bool { return e.At.Before(cut) && old.Due(e.ID) }), l.Bytes)
+	kept := map[string]bool{}
+	for _, e := range keep {
+		kept[e.ID] = true
+	}
+	seen := old.Found()
+	maps.DeleteFunc(seen, func(id string, _ int64) bool { return !kept[id] })
+	if !maps.Equal(seen, b.seen) {
+		b.seen = seen
+		if b.o.Seen != "" {
+			b.failed("keeping which versions are past the age limit", expiry.Save(b.o.Seen, seen))
+		}
+	}
 	if len(keep) == len(b.entries) || b.off != nil {
 		return nil
 	}

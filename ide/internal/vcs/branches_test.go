@@ -41,7 +41,7 @@ func TestTheBranchesSayWhatTheyHold(t *testing.T) {
 	m, _ := localNamed(r, "main")
 	old, _ := localNamed(r, "old")
 	s, _ := localNamed(r, "side")
-	if m.Upstream != "origin/main" || m.Worktree != "" || !old.Merged || s.Merged {
+	if m.Upstream != "origin/main" || old.Upstream != "" || m.Worktree != "" || !old.Merged || s.Merged {
 		t.Errorf("main %+v, old %+v, side %+v", m, old, s)
 	}
 	if filepath.Clean(s.Worktree) != filepath.Clean(side) {
@@ -104,6 +104,16 @@ func TestABranchIsMadeCheckedOutRenamedAndDeleted(t *testing.T) {
 	}
 	if _, ok := localNamed(refs(t, work), "idea"); ok {
 		t.Error("the forced delete left the branch")
+	}
+	// Nothing else reaches its commit now, and it is still made again there.
+	if out := git(t, work, "branch", "--all", "--contains", tip); out != "" {
+		t.Fatalf("the commit is still on %q", out)
+	}
+	if err := CreateBranch(ctx, work, "idea", gone.Commit, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "rev-parse", "idea"); got != tip {
+		t.Fatalf("made again at %s, was %s", got, tip)
 	}
 }
 
