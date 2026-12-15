@@ -402,3 +402,28 @@ test("git status is read again for a session's work in the checkout shown, not f
   assert.equal(reads(), before + 1, "a turn ending where the window looks reads it once");
   app.dispose();
 });
+
+// The host may read the list before a session starts and answer after the
+// session's event has arrived: the list must not take the session away.
+test("a session that starts while the list is read again stays listed", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Moves", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  await settle();
+  // The list's answer, read now, is held back until after the event.
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const call = app.transport.call.bind(app.transport);
+  (app.transport as { call: typeof call }).call = ((method: string, params: unknown) =>
+    method === "sessions.list" ? call(method as "sessions.list", params as object).then(async (r) => (await held, r)) : call(method as never, params as never)) as typeof call;
+  const reading = app.loadSessions();
+  await settle();
+  const later = host.addSession(p.id, "Later", { state: "working" });
+  host.emit("session.changed", { ...later });
+  await settle();
+  release();
+  await reading;
+  assert.deepEqual(app.state.sessions?.map((s) => s.name), ["Moves", "Later"]);
+  app.dispose();
+});

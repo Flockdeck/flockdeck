@@ -639,17 +639,33 @@ export class Controller {
     this.store.set((st) => (st.sessions?.some((x) => x.id === s.id) ? {} : { sessions: [...(st.sessions ?? []), s] }));
   }
 
+  // Sessions changed while a list read is on its way, one map for each read.
+  #changedDuringList = new Set<Map<string, Session>>();
+
+  /** Reads the list again. A session that changed while the read was on its
+   * way keeps the change: the host may have read the list before it, and its
+   * answer comes after the event. */
   async loadSessions(): Promise<void> {
-    await this.attempt(async () => {
-      const { sessions } = await this.transport.call("sessions.list", {});
-      this.store.set({ sessions });
-    });
+    const changed = new Map<string, Session>();
+    this.#changedDuringList.add(changed);
+    try {
+      await this.attempt(async () => {
+        const { sessions } = await this.transport.call("sessions.list", {});
+        const listed = sessions.map((s) => changed.get(s.id) ?? s);
+        const missed = [...changed.values()].filter((s) => !sessions.some((x) => x.id === s.id));
+        this.store.set({ sessions: [...listed, ...missed] });
+      });
+    } finally {
+      this.#changedDuringList.delete(changed);
+    }
   }
 
   // An ended session leaves the list, and its tabs go with it. One whose
   // process stopped by itself stays listed, with its terminal.
   async #exited(id: string): Promise<void> {
     const termId = this.state.sessions?.find((s) => s.id === id)?.termId;
+    // A read on its way must not bring it back from a change it had before.
+    for (const during of this.#changedDuringList) during.delete(id);
     await this.loadSessions();
     if (!this.state.sessions || this.state.sessions.some((s) => s.id === id)) return;
     this.#gone(id, termId);
@@ -666,6 +682,7 @@ export class Controller {
     const old = this.state.sessions?.find((x) => x.id === changed.id);
     // The host leaves the files touched out while they are as they were.
     const s = changed.filesTouched || !old ? changed : { ...changed, filesTouched: old.filesTouched };
+    for (const during of this.#changedDuringList) during.set(s.id, s);
     this.store.set((state) => ({
       sessions: old ? state.sessions!.map((x) => (x.id === s.id ? s : x)) : [...(state.sessions ?? []), s],
     }));
