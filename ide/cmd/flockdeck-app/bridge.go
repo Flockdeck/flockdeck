@@ -2,19 +2,23 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/attention"
 )
 
 // The messages the page posts to the app, beside chooseFolder. Those that
-// end in ":" carry JSON after the name. web/src/app/desktop.ts has the other
+// end in ":" carry JSON after the name. web/src/app/desktopPost.ts has the other
 // side.
 const (
 	readyMessage      = "flockdeck:ready"
 	notifyMessage     = "flockdeck:notify:"
 	notifyTestMessage = "flockdeck:notifyTest"
 	menuMessage       = "flockdeck:menu:"
+	openMessage       = "flockdeck:open:"
 )
 
 // pageMessage is one message from the page, read.
@@ -22,6 +26,7 @@ type pageMessage struct {
 	kind  string // one of the message names, without its body
 	prefs attention.Prefs
 	menu  []menuAction
+	url   string // a web address to open in the browser
 }
 
 // menuAction is one of the page's actions for the macOS menu: the menu it
@@ -52,6 +57,16 @@ func readMessage(message string) (pageMessage, bool) {
 			return pageMessage{}, false
 		}
 		return pageMessage{kind: menuMessage, menu: m}, true
+	case strings.HasPrefix(message, openMessage):
+		var u string
+		if json.Unmarshal([]byte(message[len(openMessage):]), &u) != nil {
+			return pageMessage{}, false
+		}
+		u, ok := webAddress(u)
+		if !ok {
+			return pageMessage{}, false
+		}
+		return pageMessage{kind: openMessage, url: u}, true
 	}
 	return pageMessage{}, false
 }
@@ -73,4 +88,16 @@ func pageEvent(name string, detail any) string {
 	b, _ := json.Marshal(detail)
 	n, _ := json.Marshal(name)
 	return `window.dispatchEvent(new CustomEvent(` + string(n) + `,{detail:` + string(b) + `}))`
+}
+
+// webAddress is raw as the browser is given it, if it is a web address. The
+// system opens whatever it is handed, a file or a program included, so
+// nothing else goes.
+func webAddress(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return "", false
+	}
+	clean, err := application.ValidateAndSanitizeURL(u.String())
+	return clean, err == nil
 }

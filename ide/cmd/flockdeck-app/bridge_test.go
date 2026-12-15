@@ -81,3 +81,29 @@ func TestAClickIsAboutTheNoticesSession(t *testing.T) {
 		t.Error("a failed response was a click")
 	}
 }
+
+// A link reaches the browser only as a web address: the system opens whatever
+// it is given, a file or a program included.
+func TestOnlyWebAddressesAreOpened(t *testing.T) {
+	m, ok := readMessage(`flockdeck:open:"https://flockdeck.ai/docs?a=1#b"`)
+	if !ok || m.kind != openMessage || m.url != "https://flockdeck.ai/docs?a=1#b" {
+		t.Errorf("https: %+v %v", m, ok)
+	}
+	// What a command line would read differently is escaped.
+	if m, ok := readMessage(`flockdeck:open:"https://a.example/x y\"&calc"`); !ok || m.url != "https://a.example/x%20y%22&calc" {
+		t.Errorf("escaped: %+v %v", m, ok)
+	}
+	for _, bad := range []string{
+		`flockdeck:open:"file:///C:/Windows/System32/calc.exe"`,
+		`flockdeck:open:"C:\\Windows\\System32\\calc.exe"`,
+		`flockdeck:open:"javascript:alert(1)"`,
+		`flockdeck:open:"ms-settings:privacy"`,
+		`flockdeck:open:"https:///nohost"`,
+		`flockdeck:open:"https://user:pass@flockdeck.ai/"`,
+		`flockdeck:open:https://a.example/`,
+	} {
+		if m, ok := readMessage(bad); ok {
+			t.Errorf("%s was read as %q", bad, m.url)
+		}
+	}
+}
