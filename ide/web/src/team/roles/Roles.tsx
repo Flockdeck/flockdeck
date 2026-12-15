@@ -11,6 +11,10 @@ import { useProviders } from "../../providers/state.ts";
 
 const blank: AgentRole = { id: "", name: "", maySpawn: false, briefing: "" };
 
+/** What the two settings of a role do, said where they are set. */
+export const spawnHint = "A session in this role can start helpers to take parts of its task, each with your approval. A manager needs it.";
+export const briefingHint = "Instructions every session in this role gets before its task, such as what it may change and how it reports back.";
+
 function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void }) {
   const app = useApp();
   const [role, setRole] = useState(p.role);
@@ -57,7 +61,8 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
       <Input label="Name" value={role.name} onInput={(name) => set({ name })} error={saving.error} />
       <RoleRunsOn role={role} providers={providers} set={set} />
       <Checkbox label="Can start helpers" checked={role.maySpawn} onChange={(maySpawn) => set({ maySpawn })} />
-      <TextArea label="Briefing" value={role.briefing} onInput={(briefing) => set({ briefing })} />
+      <p class="muted">{spawnHint}</p>
+      <TextArea label="Briefing" value={role.briefing} onInput={(briefing) => set({ briefing })} hint={briefingHint} />
     </Dialog>
   );
 }
