@@ -19,7 +19,7 @@ import { finderOf, goMain, goTests, isJsTest, isPyTest, jsTests, mainConfig, new
 import type { RunConfig } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { mount, settled, until, window } from "./dom.ts";
+import { isOff, mount, settled, until, window } from "./dom.ts";
 import { fileKey } from "../src/files/buffers.ts";
 
 after(() => window.happyDOM.close());
@@ -562,6 +562,6 @@ test("before any run the Tests view opens Run configurations, and its boxes are 
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "runs")));
   const rerun = [...dock.root.querySelectorAll<HTMLLabelElement>("label.check")].find((l) => l.textContent === "Rerun on save")!;
   assert.ok(rerun, "Rerun on save is the shared box");
-  assert.ok(rerun.querySelector("input")!.disabled);
+  assert.ok(isOff(rerun.querySelector("input")!));
   assert.equal(rerun.title, app.whyReadOnly);
 });

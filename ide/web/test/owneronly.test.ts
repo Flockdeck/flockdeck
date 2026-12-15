@@ -1,7 +1,7 @@
 // What a Watch device sees of what only an Owner can do: one phrase
 // everywhere, actions left out, and controls that show state disabled with
 // the phrase as their reason.
-import { mount, until, window } from "./dom.ts";
+import { isOff, mount, until, window } from "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -59,7 +59,7 @@ test("Changes leaves out a Watch device's actions and disables the file boxes wi
   await until(() => !!watch.root.querySelector(".change"));
   for (const label of ["Fetch", "Pull", "Push...", "Revert", "Commit 1"]) assert.ok(!watch.labels().includes(label), `a Watch device is offered ${label}`);
   const box = watch.root.querySelector<HTMLInputElement>(".change input[type=checkbox]")!;
-  assert.equal(box.disabled, true);
+  assert.ok(isOff(box));
   assert.equal(box.closest("label")!.title, ownerOnly);
 });
 
