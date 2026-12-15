@@ -27,6 +27,15 @@ Phone:
 - Choosing a role that can start helpers on Start says it starts a team
   and turns New worktree off.
 
+Desktop app:
+
+- The window opens where and as it was, also after a restart, on a
+  screen that is still there; before, always 1440 by 900.
+- The first close notifies "Flockdeck is still running" in the tray, or
+  the menu bar on a Mac, once.
+- A host that did not start shows "Flockdeck's host did not start" with
+  the error, and that the app keeps trying.
+
 Windows:
 
 - OneDrive and other cloud files are read as files; search, folder
