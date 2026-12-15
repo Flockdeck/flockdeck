@@ -117,7 +117,7 @@ func refusal(p provider.Provider, err error) error {
 	case errors.Is(err, ErrModelMissing):
 		return hostapi.Errorf(proto.CodeUnavailable, "%s is not downloaded. Download it on the Providers page in Settings.", p.Model)
 	}
-	return &proto.Error{Code: proto.CodeUnavailable, Message: err.Error()}
+	return hostapi.Errorf(proto.CodeUnavailable, "%v", err)
 }
 
 // view is a status as the API carries it.
