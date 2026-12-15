@@ -50,6 +50,19 @@ Worktrees and helpers:
 - A merge stopped on conflicts offers Ask to resolve and Abort merge on
   its card, on the computer and the phone.
 
+Performance:
+
+- Find in files opens each folder once. On 100,000 files, reading every
+  file goes from 2 min 7 s to 1 min 19 s.
+
+Fixes:
+
+- Changes past 10,000 changed files says there are too many to list and
+  to commit or ignore some, not that the answer is too large to send.
+- "permission denied" from the host says Flockdeck is not allowed, and
+  to check the permissions; resuming an open conversation says to
+  switch to it in Sessions.
+
 ## v1.0.22 (15 December 2026)
 
 Security:
