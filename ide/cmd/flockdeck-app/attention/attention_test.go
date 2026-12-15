@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -261,5 +262,30 @@ func TestASessionOutOfUsageIsCountedAsNeedingYou(t *testing.T) {
 	d.Sessions([]proto.Session{session("a", proto.StateLimited), session("b", proto.StateWorking)})
 	if f.badge != 1 || !slices.Contains(labels(f.menu()), "session a") {
 		t.Fatalf("badge %d, menu %v", f.badge, labels(f.menu()))
+	}
+}
+
+// Helpers finishing a few seconds apart sound once: a notice within the burst
+// of the last shows nothing new, and one after it shows again.
+func TestHelpersFinishingTogetherSoundOnce(t *testing.T) {
+	d, f := newDesk()
+	at := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	d.now = func() time.Time { return at }
+	helper := func(id string, state proto.SessionState) proto.Session {
+		s := session(id, state)
+		s.ParentID = "lead"
+		return s
+	}
+	d.Sessions([]proto.Session{helper("a", proto.StateWorking), helper("b", proto.StateWorking), helper("c", proto.StateWorking)})
+	d.Sessions([]proto.Session{helper("a", proto.StateFinished), helper("b", proto.StateWorking), helper("c", proto.StateWorking)})
+	at = at.Add(3 * time.Second)
+	d.Sessions([]proto.Session{helper("a", proto.StateFinished), helper("b", proto.StateFinished), helper("c", proto.StateWorking)})
+	if len(f.notices) != 1 || f.notices[0].SessionID != "a" {
+		t.Fatalf("within the burst: %+v", f.notices)
+	}
+	at = at.Add(burst)
+	d.Sessions([]proto.Session{helper("a", proto.StateFinished), helper("b", proto.StateFinished), helper("c", proto.StateFinished)})
+	if len(f.notices) != 2 || f.notices[1].SessionID != "c" {
+		t.Fatalf("after the burst: %+v", f.notices)
 	}
 }

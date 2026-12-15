@@ -7,6 +7,7 @@ package attention
 import (
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -118,6 +119,12 @@ type Item struct {
 // are one item that opens the window.
 const shownWaiting = 9
 
+// burst is how close together sessions' notices are one: the system shows a
+// replaced notice afresh, with its sound, so helpers finishing a few seconds
+// apart would each sound. The tray and badge still count every one. The
+// page's own notifications wait as long (burstMs in notify/burst.ts).
+const burst = 8 * time.Second
+
 // Desk turns the host's sessions into what the tray, badge and notifications
 // show. Its methods may be called from any goroutine, the GUI's own among
 // them: they hold its state's lock only to read or change the state, never
@@ -148,12 +155,16 @@ type Desk struct {
 	// notices are the device notices already known, nil until the first
 	// list since the host connected: that list notifies of nothing.
 	notices map[string]bool
+	// now is the clock, replaced by tests; told is when a session's notice
+	// last showed.
+	now  func() time.Time
+	told time.Time
 }
 
 // New returns a Desk with the default prefs and no sessions, and shows its
 // tray.
 func New(tray Tray, badge Badge, notifier Notifier, window Window, actions Actions) *Desk {
-	d := &Desk{tray: tray, badge: badge, notifier: notifier, window: window, actions: actions, prefs: DefaultPrefs}
+	d := &Desk{tray: tray, badge: badge, notifier: notifier, window: window, actions: actions, prefs: DefaultPrefs, now: time.Now}
 	d.redraw()
 	return d
 }
@@ -179,11 +190,16 @@ func (d *Desk) Sessions(all []proto.Session) {
 			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: waitingBody})
 		}
 	}
+	now := d.now()
+	soon := now.Sub(d.told) < burst
 	d.mu.Unlock()
 	d.redraw()
-	if len(notices) == 0 || d.window.Focused() {
+	if len(notices) == 0 || soon || d.window.Focused() {
 		return
 	}
+	d.mu.Lock()
+	d.told = now
+	d.mu.Unlock()
 	// One at a time, as the page shows them: the latest stands for the rest.
 	d.notifier.Notify(notices[len(notices)-1])
 }
