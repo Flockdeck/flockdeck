@@ -26,18 +26,18 @@ function reached(start: string): Set<string> {
   return seen;
 }
 
-test("the entry carries neither the controls as a whole, the views' small pieces, nor the device texts", () => {
+test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, nor the session texts", () => {
   const entry = reached("main.tsx");
   assert.ok(entry.has("app/controller.ts") && entry.has("app/lazy.tsx"), "the walk reaches the entry's own modules");
-  for (const kept of ["controls/index.ts", "controls/Rows.tsx", "controls/Field.tsx", "app/bits.tsx", "devices/model.ts"]) {
+  for (const kept of ["controls/index.ts", "controls/Rows.tsx", "controls/Field.tsx", "app/bits.tsx", "devices/model.ts", "sessions/model.ts", "sessions/row.ts"]) {
     assert.ok(!entry.has(kept), `${kept} is in the entry`);
   }
 });
 
 // PhoneShell is loaded with import() once the page is a phone's: what it
 // reaches statically is the phone's first load.
-test("the phone's first load carries neither the views' small pieces nor the device texts beyond its connection's", () => {
+test("the phone's first load carries neither the views' small pieces, the device texts beyond its connection's, nor the session texts beyond its list's", () => {
   const phone = reached("phone/app/PhoneShell.tsx");
-  assert.ok(phone.has("phone/app/Offline.tsx") && phone.has("devices/trouble.ts"), "the walk reaches the phone's own modules");
-  for (const kept of ["app/bits.tsx", "devices/model.ts"]) assert.ok(!phone.has(kept), `${kept} is in the phone's first load`);
+  assert.ok(phone.has("phone/app/Offline.tsx") && phone.has("devices/trouble.ts") && phone.has("sessions/row.ts"), "the walk reaches the phone's own modules");
+  for (const kept of ["app/bits.tsx", "devices/model.ts", "sessions/model.ts"]) assert.ok(!phone.has(kept), `${kept} is in the phone's first load`);
 });
