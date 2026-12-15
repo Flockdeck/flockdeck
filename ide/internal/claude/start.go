@@ -789,7 +789,7 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	if slices.ContainsFunc(m.sessions, func(x *session) bool {
 		return x.ConversationID == p.ConversationID && x.ProjectID == p.ProjectID
 	}) {
-		return none, api.Errorf(proto.CodeConflict, "that conversation is already open")
+		return none, api.Errorf(proto.CodeConflict, "that conversation is already open in a session. Switch to it in Sessions.")
 	}
 	// The session that started this conversation and then cleared it keeps
 	// its id while it holds another conversation.
