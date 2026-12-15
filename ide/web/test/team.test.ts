@@ -296,7 +296,7 @@ test("Send to the manager now queues the prompt that hands it its helpers' answe
   await until(() => !!send());
   await settled(() => send()!.click());
   await until(() => host.calls.some((c) => c.method === "sessions.queue"));
-  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: lead, text: readAnswersPrompt });
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: lead, text: readAnswersPrompt, was: "" });
   // Queued, the next prompt brings the answers already.
   await until(() => send()?.getAttribute("aria-disabled") === "true");
   assert.equal(send()!.title, "Lead has a prompt queued, and gets the answers with it");
@@ -354,7 +354,7 @@ test("a helper is written to from Team without opening its session, and an ended
   await settled(() => box.dispatchEvent(new Event("input", { bubbles: true })));
   await settled(() => button(view.root, "Send").click());
   await until(() => host.calls.some((c) => c.method === "sessions.queue"));
-  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: api.id, text: "Use the v2 client." });
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: api.id, text: "Use the v2 client.", was: "" });
   assert.equal(app.activeTab(), undefined, "no session was opened");
   await pick("gone");
   assert.ok(view.root.querySelector(".team-message") === null);
