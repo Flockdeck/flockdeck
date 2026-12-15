@@ -17,6 +17,9 @@ import { severalRepos } from "../repos/repos.ts";
 
 const blank: RunConfig = { id: "", name: "", command: "" };
 
+/** The name of a configuration saved as new without being renamed. */
+export const copyName = (name: string): string => `${name.trim()} copy`;
+
 /** What a command can do besides run, said in the dialog as it is typed: run as tests, and be debugged. */
 export function abilities(run: Pick<RunConfig, "command">, adapters?: DebugAdapters): string {
   const tests = whyNoTests(run);
@@ -35,11 +38,13 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
   const saving = useAction();
   const set = (patch: Partial<RunConfig>) => setRun((r) => ({ ...r, ...patch }));
   const env = parseEnv(envLines);
-  const save = () =>
+  // asNew: saved as a configuration of its own, the one edited left as it was.
+  const save = (asNew = false) =>
     saving.run(async () => {
       if ("error" in env) return;
       const { env: _, ...rest } = run;
-      await app.desk.runs.save({ ...rest, ...(env.env.length > 0 && { env: env.env }) });
+      const name = asNew && run.name.trim() === p.run.name.trim() ? copyName(run.name) : run.name;
+      await app.desk.runs.save({ ...rest, ...(asNew && { id: "", name }), ...(env.env.length > 0 && { env: env.env }) });
       p.done();
     });
   const remove = () => {
@@ -66,6 +71,12 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
           <Button variant="primary" disabledReason={saving.busy ? "Saving..." : missing} onClick={() => void save()}>
             Save
           </Button>
+          {/* The same command with other arguments or variables, as a configuration of its own. */}
+          {p.run.id && (
+            <Button disabledReason={saving.busy ? "Saving..." : missing} onClick={() => void save(true)}>
+              Save as new
+            </Button>
+          )}
           {p.run.id && (
             <Button variant="danger" onClick={remove}>
               Delete...

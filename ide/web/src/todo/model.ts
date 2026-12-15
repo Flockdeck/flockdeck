@@ -5,6 +5,12 @@ export const todoWords = (text: string): string[] => text.split(/[\s,]+/).filter
 
 export type TodoScope = "project" | "file" | "changed";
 
+/** The items whose text or file has every word of query, in any case; all of them for none. */
+export function matching<T extends { path: string; text: string }>(items: T[], query: string): T[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length ? items.filter((h) => words.every((w) => h.text.toLowerCase().includes(w) || h.path.toLowerCase().includes(w))) : items;
+}
+
 export const todoScopes: { value: TodoScope; label: string }[] = [
   { value: "project", label: "Project" },
   { value: "file", label: "Current file" },
