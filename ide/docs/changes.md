@@ -8,6 +8,47 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.28 (15 December 2026)
+
+Permission mode:
+
+- Starts on "Your setting (recommended)", with More modes for the rest;
+  modes named in words, with what Claude Code does.
+
+Notifications:
+
+- No phone push while an Owner window has the focus: held 30 s and
+  dropped if handled (protocol minor 8).
+- Browser notifications, and the desktop app's on macOS and Linux,
+  close once the session is answered.
+
+Performance:
+
+- Marking a file viewed in a 1,000-file review: 23,000 renders and
+  185 ms to 11 and 7 ms.
+- Typing in a 50,000-line file no longer rereads or re-encodes it at
+  each key.
+- 3,000 sessions ordered in 0.5 ms, from 45 ms.
+- Merge preview 23 to 17 git runs, branch summary 9 to 7; a merge
+  reads its summary once.
+
+Merging safely:
+
+- A merge refuses if the project checkout moved since the summary.
+- The disk merge refuses texts that already hold conflict markers.
+
+Keyboard and screen readers:
+
+- The editor tells a screen reader how to leave it: Escape, then Tab,
+  or F6.
+- Focus rings show on picked diff lines and the accent swatch.
+
+Fixes:
+
+- Helpers indent two steps at most in Sessions.
+- A Node debug run's end carries the exit code.
+- A damaged window size file is ignored.
+
 ## v1.0.27 (15 December 2026)
 
 Files changed on disk:
