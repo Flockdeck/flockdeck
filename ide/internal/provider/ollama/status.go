@@ -77,7 +77,7 @@ func explain(err error) string {
 	fix := ""
 	switch {
 	case errors.Is(err, ErrNotInstalled):
-		fix = "Get it from ollama.com, then try again."
+		fix = "Install it from ollama.com. Flockdeck looks for it again at the next Test or session, with no restart."
 	case errors.Is(err, ErrNoGPUFit):
 		fix = "Lower the context length in Settings > Providers, or choose a smaller model."
 	case errors.Is(err, ErrLowMemory):

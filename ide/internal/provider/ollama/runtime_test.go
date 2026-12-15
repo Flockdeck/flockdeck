@@ -370,11 +370,17 @@ func TestCloseStopsServers(t *testing.T) {
 
 func TestNotInstalledIsRefused(t *testing.T) {
 	r := newRig(t, nil)
+	installed := r.rt.opts.Program
 	r.rt.opts.Program = func() (string, error) { return "", ErrNotInstalled }
 	if _, err := r.prepare(); err == nil || err.Error() != "Ollama is not installed" {
 		t.Fatalf("Prepare = %v, want %q", err, "Ollama is not installed")
 	}
-	r.assertRefused("Ollama is not installed. Get it from ollama.com, then try again.")
+	r.assertRefused("Ollama is not installed. Install it from ollama.com. Flockdeck looks for it again at the next Test or session, with no restart.")
+	// As the text says: once it is installed, the next start finds it.
+	r.rt.opts.Program = installed
+	if _, err := r.prepare(); err != nil {
+		t.Fatalf("Prepare once installed = %v", err)
+	}
 }
 
 // Find looks on PATH, then where the Windows installer puts Ollama.
