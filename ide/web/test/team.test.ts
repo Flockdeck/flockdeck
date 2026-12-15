@@ -543,3 +543,13 @@ for (const phone of [false, true]) {
     assert.ok(!view.root.textContent!.includes("Cannot read what was returned"));
   });
 }
+
+test("the Team tool's summary has Show in Team, the tab with the helpers' answers and branches, which its rows do not open", { timeout: 20000 }, async (t) => {
+  const { app } = await teamDesk(t, (lead, a) => ({ helpers: [helper(a, lead, { finished: true })], pending: [] }));
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTool, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".team-summary"));
+  assert.ok(!app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
+  await settled(() => button(view.root.querySelector<HTMLElement>(".team-summary")!, "Show in Team").click());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
+});
