@@ -132,7 +132,7 @@ function Earlier() {
       <Announce text={searching(query) ? foundText(found) : ""} />
     </div>
   );
-  if (searching(query)) return <>{field}<Found projectId={projectId!} found={found} open={open} /></>;
+  if (searching(query)) return <>{field}<Found projectId={projectId!} found={found} open={open} clear={() => setQuery("")} /></>;
   if (!list) return <>{field}<Loading text="Loading earlier conversations..." /></>;
   if (list.length === 0) return <>{field}<Placeholder>No earlier conversations.</Placeholder></>;
   return (
@@ -168,12 +168,12 @@ export const foundText = ({ result, error }: Search): string =>
   error ? error : !result ? "" : result.matches.length === 0 ? "No conversation says that." : `${plural(result.matches.length, "conversation")} found.`;
 
 /** The conversations a search found, each with what matched; one a session holds opens it. */
-function Found(p: { projectId: string; found: Search; open: (conversationId: string, fork: boolean) => Promise<void> }) {
+function Found(p: { projectId: string; found: Search; open: (conversationId: string, fork: boolean) => Promise<void>; clear: () => void }) {
   const app = useApp();
   const { result, error } = p.found;
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!result) return <Loading text="Searching conversations..." />;
-  if (result.matches.length === 0) return <Placeholder>No conversation says that.</Placeholder>;
+  if (result.matches.length === 0) return <Placeholder action={{ label: "Clear search", run: p.clear }}>No conversation says that.</Placeholder>;
   return (
     <>
       {result.matches.map((c) => (

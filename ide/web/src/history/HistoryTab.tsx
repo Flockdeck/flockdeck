@@ -86,7 +86,7 @@ export function FolderHistory({ tab }: { tab: Extract<Tab, { kind: "folderHistor
   const where = tab.path || "the project";
   if (list.error) return <Banner tone="error" title="Cannot show the history">{list.error}</Banner>;
   if (!list.value) return <Loading text="Loading history..." />;
-  if (!list.value.files.length) return <Placeholder>No versions of files in {where} are kept yet.</Placeholder>;
+  if (!list.value.files.length) return <Placeholder>No versions of files in {where} are kept yet. One is kept each time a file is opened, saved or changed.</Placeholder>;
   const row = (f: HistoryFile) => (
     <li key={f.latest.path}>
       <button type="button" class="row list-row" onClick={() => app.open({ kind: "history", path: f.latest.path, checkout: tab.checkout })}>

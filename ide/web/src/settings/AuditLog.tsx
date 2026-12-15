@@ -49,7 +49,9 @@ export function AuditLog() {
       {!shown ? (
         !error && <Loading text="Loading..." />
       ) : shown.length === 0 ? (
-        <Placeholder>{entries!.length === 0 && !action ? "Nothing logged yet." : "No events match."}</Placeholder>
+        <Placeholder action={entries!.length === 0 && !action ? undefined : { label: "Clear filters", run: () => (setFilter(""), setAction("")) }}>
+          {entries!.length === 0 && !action ? "Nothing logged yet." : "No events match."}
+        </Placeholder>
       ) : (
         <table class="table audit">
           <thead>

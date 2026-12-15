@@ -11,7 +11,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { StructureTool } from "../src/structure/Structure.tsx";
 import { caretRow, filterRows, holderText, maxHolderText, symbolsAt, treeRows } from "../src/structure/model.ts";
-import { mount, settled, until } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 
 const span = (line: number, from: number, toLine: number, to: number) => ({ start: { line, character: from }, end: { line: toLine, character: to } });
 const sym = (name: string, kind: string, range: ReturnType<typeof span>, selection: ReturnType<typeof span>, children?: LSPDocumentSymbol[]): LSPDocumentSymbol => ({
@@ -103,6 +103,13 @@ test("the structure works from the keyboard: arrows fold and move, the filter na
   assert.deepEqual(names(), ["Start", "Stop"]);
   assert.equal(view.root.querySelector("[role=status]")?.textContent, "2 symbols match.", "a screen reader hears what the filter left");
   assert.match(rows()[0]!.textContent ?? "", /Server · method/);
+  // A filter that leaves nothing offers to clear it.
+  filter.value = "zzz";
+  await settled(() => filter.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled(() => button(view.root, "Clear filter").click());
+  assert.deepEqual(names(), ["Server", "Start", "Stop", "main"]);
+  filter.value = "st";
+  await settled(() => filter.dispatchEvent(new Event("input", { bubbles: true })));
   filter.focus();
   await press(filter, "ArrowDown");
   assert.ok(document.activeElement === rows()[1], "Down from the filter goes to the caret's symbol");

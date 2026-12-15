@@ -11,7 +11,7 @@ import { inScope, todoWords } from "../src/todo/model.ts";
 import { byFile } from "../src/files/byfile.ts";
 import { focusResultsSoon } from "../src/app/dockfocus.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { mount, settled, until } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 
 test("items are grouped by file, files and lines in order, and the words are split at spaces and commas", () => {
   const hit = (path: string, line: number) => ({ path, line, col: 1, text: "" });
@@ -106,4 +106,7 @@ test("the view lists the items of the project, the file on screen, or the change
   await settled(() => app.close(app.activeTabId()!));
   await pick("Current file");
   assert.match(view.root.textContent!, /No TODO items in the current file/);
+  await settled(() => button(view.root, "Show the whole project").click());
+  assert.equal(app.state.todoScope, "project");
+  await until(() => view.root.textContent!.includes("2 items in 2 files"));
 });
