@@ -13,7 +13,7 @@ import { SpawnAsk } from "../src/team/SpawnQuestion.tsx";
 import assert from "node:assert/strict";
 import type { Helper, Session, TeamState } from "../../proto/ts/proto.ts";
 import type { Transport } from "../src/net/transport.ts";
-import { finishedBranches, nextFinished, nodeLine, tree, worktreeName, type Node } from "../src/team/model.ts";
+import { closedParentName, finishedBranches, nextFinished, nodeLine, teamSummary, tree, worktreeName, type Node } from "../src/team/model.ts";
 import { followTeam } from "../src/team/state.ts";
 
 const session = (id: string, patch: Partial<Session> = {}) => ({ id, projectId: "p", name: id, state: "idle", ...patch }) as Session;
@@ -320,4 +320,15 @@ test("Next finished reviews the finished helpers' branches one after another", {
   await settled(() => next().click());
   assert.equal(app.state.reviewCheckout, "/o-docs");
   assert.ok(lead && a && b);
+});
+
+test("helpers of a manager closed while they work stay under it, counted, with its results still to be read", () => {
+  const sessions = [session("api", { parentId: "lead", state: "working" })];
+  const helpers = [helper("api", "lead"), helper("web", "lead", { finished: true })];
+  const nodes = tree(sessions, helpers, "p");
+  assert.deepEqual(nodes.map((n) => [n.id, n.name, n.depth]), [["lead", closedParentName, 0], ["api", "api", 1]]);
+  assert.equal(nodes[0]!.open, false, "there is no session to open");
+  assert.equal(teamSummary(nodes), "1 helper: 1 working");
+  // A helper of another project, or of a session closed with all its helpers ended, is not shown.
+  assert.deepEqual(tree([], helpers, "p"), []);
 });

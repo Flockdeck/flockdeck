@@ -46,6 +46,12 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
       node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s, worktrees: h.worktrees ?? [], ...(s ? { ...seen(s), ...(state === "unknown" && { doing: undefined }) } : { files: 0, checkout: "" }) },
     });
   }
+  // A manager closed while its helpers run is kept as a node: they stay under it, and
+  // what they answer it, which the host keeps, can still be read there.
+  for (const h of helpers) {
+    if (!all.has(h.parentId) && mine.has(h.sessionId))
+      all.set(h.parentId, { parent: "", node: { id: h.parentId, name: closedParentName, state: "exited", finished: false, open: false, worktrees: [], files: 0, checkout: "" } });
+  }
   const children = new Map<string, string[]>();
   for (const [id, x] of all) {
     const parent = all.has(x.parent) ? x.parent : "";
@@ -64,6 +70,9 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
   for (const id of children.get("") ?? []) if (team.has(id)) walk(id, 0);
   return out;
 }
+
+/** What Team calls a session that was closed while its helpers worked on. */
+export const closedParentName = "A closed session";
 
 /** What a node shows of its session as it is now. */
 const seen = (s: Session) => ({ doing: s.state === "exited" ? undefined : stateLine(s), files: s.filesTouched?.length ?? 0, checkout: s.checkout ?? "" });
