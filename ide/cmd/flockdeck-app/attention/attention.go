@@ -132,7 +132,10 @@ type Desk struct {
 	mu sync.Mutex
 	// states is each session's last state, nil until the first list since
 	// the host connected: that list notifies of nothing.
-	states  map[string]proto.SessionState
+	states map[string]proto.SessionState
+	// stuck is the sessions marked as maybe stuck for ten minutes, which need
+	// the person as one that waits does.
+	stuck   map[string]bool
 	waiting []proto.Session
 	prefs   Prefs
 	// startAtSignIn is nil until the host has said.
@@ -153,16 +156,20 @@ func New(tray Tray, badge Badge, notifier Notifier, window Window, actions Actio
 func (d *Desk) Sessions(all []proto.Session) {
 	d.mu.Lock()
 	first := d.states == nil
-	old := d.states
+	old, oldStuck := d.states, d.stuck
 	d.states = make(map[string]proto.SessionState, len(all))
+	d.stuck = map[string]bool{}
 	d.waiting = d.waiting[:0]
 	var notices []Notice
 	for _, s := range all {
 		d.states[s.ID] = s.State
-		if s.State == proto.StateWaiting {
+		if s.StuckLong {
+			d.stuck[s.ID] = true
+		}
+		if s.State == proto.StateWaiting || s.StuckLong {
 			d.waiting = append(d.waiting, s)
 		}
-		if !first && d.notable(old[s.ID], s) {
+		if !first && d.notable(old[s.ID], oldStuck[s.ID], s) {
 			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: waitingBody})
 		}
 	}
@@ -176,13 +183,16 @@ func (d *Desk) Sessions(all []proto.Session) {
 }
 
 // notable reports whether a change of state is one to notify of: a session
-// that starts waiting, or, when asked for, one that finishes its turn, which
-// for a helper is asked for unless turned off.
-func (d *Desk) notable(was proto.SessionState, s proto.Session) bool {
+// that starts waiting or has been marked as maybe stuck for ten minutes, or,
+// when asked for, one that finishes its turn, which for a helper is asked for
+// unless turned off.
+func (d *Desk) notable(was proto.SessionState, wasStuck bool, s proto.Session) bool {
 	is := s.State
 	switch {
 	case !d.prefs.Notify:
 		return false
+	case s.StuckLong:
+		return !wasStuck
 	case is == proto.StateWaiting:
 		return was != proto.StateWaiting
 	case was == proto.StateWorking && (is == proto.StateIdle || is == proto.StateFinished):
@@ -195,7 +205,7 @@ func (d *Desk) notable(was proto.SessionState, s proto.Session) bool {
 // is not there, and the list that comes when it is back notifies of nothing.
 func (d *Desk) Disconnected() {
 	d.mu.Lock()
-	d.states = nil
+	d.states, d.stuck = nil, nil
 	d.waiting = nil
 	d.mu.Unlock()
 	d.redraw()

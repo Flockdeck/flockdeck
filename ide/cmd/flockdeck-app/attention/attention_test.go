@@ -200,3 +200,30 @@ func TestSeveralAtOnceAreOneNotice(t *testing.T) {
 		t.Errorf("notices: %+v", f.notices)
 	}
 }
+
+// A session marked as maybe stuck for ten minutes needs you as one that waits
+// does: it is listed and counted, and notified once, not again while it stays
+// marked. Marked again after a sign of life, it is notified again.
+func TestASessionStuckTenMinutesNeedsYou(t *testing.T) {
+	d, f := newDesk()
+	working := session("a", proto.StateWorking)
+	stuck := working
+	stuck.StuckSince, stuck.StuckLong = "2026-12-15T09:07:00Z", true
+	d.Sessions([]proto.Session{working})
+	d.Sessions([]proto.Session{stuck})
+	d.Sessions([]proto.Session{stuck})
+	if len(f.notices) != 1 || f.notices[0].SessionID != "a" {
+		t.Fatalf("notices: %+v", f.notices)
+	}
+	if f.badge != 1 {
+		t.Errorf("badge %d, want 1", f.badge)
+	}
+	d.Sessions([]proto.Session{working})
+	if f.badge != 0 {
+		t.Errorf("badge %d once it showed life, want 0", f.badge)
+	}
+	d.Sessions([]proto.Session{stuck})
+	if len(f.notices) != 2 {
+		t.Errorf("marked again: %d notices, want 2", len(f.notices))
+	}
+}
