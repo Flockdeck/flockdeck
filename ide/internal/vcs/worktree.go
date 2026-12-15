@@ -47,11 +47,13 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 	return path, nil
 }
 
-// making is held while a worktree or a set is made. Two sessions that ask
-// for the same new branch at once, two managers starting helpers say, would
-// both find the name free and both write its pending record; the one git
-// then refused would take the other's record away while it was still being
-// made. One at a time, the second is told the branch exists.
+// making is held while a worktree or a set is made, removed or discarded.
+// Two sessions that ask for the same new branch at once, two managers
+// starting helpers say, would both find the name free and both write its
+// pending record; the one git then refused would take the other's record
+// away while it was still being made. One at a time, the second is told the
+// branch exists. Two devices that discard one worktree at once would both
+// find it there and both start on it; the second is told it is gone.
 var making sync.Mutex
 
 // madeMark is the file Flockdeck leaves in the folder git keeps for a

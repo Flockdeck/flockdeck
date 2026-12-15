@@ -21,6 +21,7 @@ const since = {
   compareCommits: 16,
   shelveLeft: 17,
   restoreDropped: 19,
+  queueWas: 20,
 } as const;
 
 export type HostFeature = keyof typeof since;

@@ -42,7 +42,9 @@ func queueable(text string) string {
 // in place of any queued before. Empty text takes the queued prompt away. The
 // prompt is for the conversation the session holds now: it goes if the
 // session starts another, by /clear or a restart that could not resume it.
-func (m *Manager) Queue(id, text string) (proto.Session, error) {
+// With was, the queued prompt the caller saw, a prompt queued or sent since
+// is not replaced: the first device's change stands, and the second hears so.
+func (m *Manager) Queue(id, text string, was *string) (proto.Session, error) {
 	text = queueable(text)
 	if len(text) > maxQueued || !utf8.ValidString(text) {
 		return proto.Session{}, api.Errorf(proto.CodeInvalid, "a queued prompt is at most %d KB of text", maxQueued>>10)
@@ -52,6 +54,13 @@ func (m *Manager) Queue(id, text string) (proto.Session, error) {
 	s, err := m.find(id)
 	if err != nil {
 		return proto.Session{}, err
+	}
+	switch {
+	case was == nil || *was == s.Queued:
+	case s.Queued == "":
+		return proto.Session{}, api.Errorf(proto.CodeConflict, "the prompt queued for %s was sent or taken away meanwhile, so yours was not queued: queue it again", s.Name)
+	default:
+		return proto.Session{}, api.Errorf(proto.CodeConflict, "the prompt queued for %s was changed on another device meanwhile, so yours was not queued: look at it, then queue again", s.Name)
 	}
 	if s.Queued != text {
 		s.Queued, s.queuedIn = text, s.ConversationID

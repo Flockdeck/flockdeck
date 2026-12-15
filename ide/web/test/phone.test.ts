@@ -127,7 +127,7 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   await typeInto(field, "then run the tests");
   await settled(() => button(root, "Queue").click());
   await until(() => field.value === "");
-  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params), [{ id: session.id, text: "then run the tests" }]);
+  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params), [{ id: session.id, text: "then run the tests", was: "" }]);
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
 });
 

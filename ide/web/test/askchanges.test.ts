@@ -50,7 +50,7 @@ test("Ask for changes on a merge card queues the request for the helper", { time
   });
   await settled(() => button(view.root, "Send").click());
   await until(() => host.calls.some((c) => c.method === "sessions.queue"));
-  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: helper.id, text: "Keep the old flag name as an alias" });
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: helper.id, text: "Keep the old flag name as an alias", was: "" });
   await until(() => view.root.querySelector(".ask-changes") === null);
 });
 
@@ -75,7 +75,7 @@ test("on the Confirm merge page, Ctrl+Enter in Ask for changes sends it, and doe
   await settled(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true })));
   assert.equal(app.state.dialog, undefined, "the merge is not asked");
   await until(() => host.calls.some((c) => c.method === "sessions.queue"));
-  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: helper.id, text: "Keep the old flag name as an alias" });
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: helper.id, text: "Keep the old flag name as an alias", was: "" });
 });
 
 test("text half written in Ask for changes and New session is there again after the window starts again, and goes once sent", { timeout: 30000 }, async (t) => {

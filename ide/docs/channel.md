@@ -327,7 +327,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `sessions.turns` | Owner | A page of a conversation's messages, in order, from `after`, the `next` of the page before; up to 200 messages, 1 MB of their text, or 64 MB of the file read; `next` is left out after the last page |
 | `sessions.search` | Owner | Searches what was said in the project's 200 newest conversations, case aside; up to 50 matches, newest first, 3 lines each |
 | `sessions.rename` | Owner | |
-| `sessions.queue` | Owner | The host types the prompt, as a paste and Enter, once Claude waits at its prompt; empty text takes it away; kept across restarts, and dropped if the session starts another conversation |
+| `sessions.queue` | Owner | The host types the prompt, as a paste and Enter, once Claude waits at its prompt; empty text takes it away; kept across restarts, and dropped if the session starts another conversation. From minor 20, with `was`, the queued prompt the client saw, the change is refused with `conflict` when the queued prompt is no longer that: another device changed it, or it was sent or taken away. An older host ignores `was` |
 | `sessions.pin` | Owner | Pinned sessions are listed first, on every device; kept across restarts |
 | `sessions.restart` | Owner | |
 | `sessions.moveTo` | Owner | Starts the session again on another provider, resuming its conversation with `--resume`, on the new provider's model. A session that leaves Anthropic while it, or the sign-in, has run out gets `movedFrom: "anthropic"`, which moving it back to Anthropic clears. Refused with the provider's reason when its server cannot be made ready; the session is then left as it was |
