@@ -8,7 +8,6 @@ package main
 import (
 	"context"
 	_ "embed"
-	"html"
 	"log"
 	"os"
 	"runtime"
@@ -89,8 +88,8 @@ func main() {
 	if err == nil {
 		win.url = desk.AppURL(url)
 	} else {
-		win.html = "<!doctype html><title>Flockdeck</title><body style=\"font:14px sans-serif;padding:24px\"><p>" +
-			html.EscapeString(err.Error()) + "</p>"
+		// keepHost starts it again, once the app runs, where there is a state directory.
+		win.html = noHostPage(err, dir != "")
 	}
 
 	notes := notifications.New()
