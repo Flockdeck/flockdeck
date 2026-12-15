@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	hostapi "github.com/jmwri/flockdeck/ide/internal/api"
 )
 
 // State is where a provider's server is in its life.
@@ -65,9 +67,10 @@ func codeOf(err error) Code {
 }
 
 // explain is err as the UI says it: what went wrong, then what fixes it, for
-// the refusals the user can fix.
+// the refusals the user can fix. Go's own errors, which name no fix here, are
+// said in plain words by hostapi.Plain.
 func explain(err error) string {
-	text := err.Error()
+	text := hostapi.Plain(err)
 	if r, n := utf8.DecodeRuneInString(text); n > 0 {
 		text = string(unicode.ToUpper(r)) + text[n:]
 	}
