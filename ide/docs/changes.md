@@ -27,6 +27,8 @@ Sessions:
 
 - A session whose Claude has exited can be removed from the list, alone
   or with End finished...
+- Pick several sessions in the list, then End, Remove from list or Move
+  them in one step; picks hidden by a filter, search or fold are dropped.
 - "May be stuck" is its own group after Waiting, and project headings
   count it; the Show filter has it while any session may be stuck.
 - A session's tab says "may be stuck" or "exited".
