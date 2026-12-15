@@ -1059,6 +1059,16 @@ export class Controller {
     return asked;
   }
 
+  /**
+   * Opens where a device is paired: Devices, or Remote and account while
+   * remote access is off, since no device can pair until it is on. When the
+   * host cannot say, Devices, which says so too.
+   */
+  async openPairing(): Promise<void> {
+    const on = await this.transport.call("remote.get", {}).then((r) => r.enabled, () => true);
+    this.openSettings(on ? "devices" : "remote");
+  }
+
   openSettings(page?: string): void {
     if (page) this.store.set({ settingsPage: page });
     this.open({ kind: "settings" });

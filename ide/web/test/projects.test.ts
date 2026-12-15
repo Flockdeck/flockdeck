@@ -48,6 +48,17 @@ test("Open says what to type while the field is empty, and empties it once the f
   assert.equal(root.querySelector<HTMLInputElement>("input")!.value, "");
 });
 
+test("the first screen's Use Flockdeck from your phone opens Remote and account while remote access is off, and Devices once it is on", { timeout: 20000 }, async (t) => {
+  const { host, app, root } = await screen(t, h(FirstOpen, {}));
+  host.remote = { ...host.remote, enabled: false, connected: false };
+  await settled(() => button(root, "Use Flockdeck from your phone").click());
+  await until(() => app.state.settingsPage === "remote");
+  app.store.set({ settingsPage: undefined });
+  host.remote = { ...host.remote, enabled: true, connected: true };
+  await settled(() => button(root, "Use Flockdeck from your phone").click());
+  await until(() => app.state.settingsPage === "devices");
+});
+
 test("the first screen, after the last project is closed, offers it again under Recently closed", { timeout: 20000 }, async (t) => {
   const { host, app, root } = await screen(t, h(FirstOpen, {}));
   assert.match(root.textContent!, /Choose the folder, or type its path, such as ~\/code\/app\./);
