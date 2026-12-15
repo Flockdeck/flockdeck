@@ -16,10 +16,11 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked } from "../src/phone/start/rules.ts";
-import { permissionModes, queueHelps } from "../src/sessions/model.ts";
+import { effortHint, permissionModes, queueHelps } from "../src/sessions/model.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Cards } from "../src/phone/cards/Cards.tsx";
-import { Start, teamStartHint } from "../src/phone/start/Start.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
+import { teamStartHint } from "../src/team/model.ts";
 import { toMergeText } from "../src/trees/model.ts";
 import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
 import { Controls } from "../src/phone/term/Controls.tsx";
@@ -1056,6 +1057,7 @@ test("the phone's Start offers Role with No role, as the desk does, even before 
   const select = view.root.querySelector<HTMLSelectElement>(`[id="${role()!.getAttribute("for")}"]`)!;
   assert.deepEqual([...select.options].map((o) => o.textContent), ["No role"]);
   assert.match(view.root.textContent!, /Roles are made in Team on the desk/);
+  assert.ok(view.root.textContent!.includes(effortHint), "Effort says what it is");
 });
 
 test("on the phone a role that can start helpers says it starts a team, and the manager works in the project folder", { timeout: 20000 }, async (t) => {

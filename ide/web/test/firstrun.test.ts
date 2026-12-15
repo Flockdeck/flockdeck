@@ -13,7 +13,8 @@ import { SignInHelp } from "../src/claude/SignIn.tsx";
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { EditorArea, folderKindText } from "../src/app/EditorArea.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
-import { modeHint, notGitText } from "../src/sessions/model.ts";
+import { effortHint, modeHint, notGitText } from "../src/sessions/model.ts";
+import { roleHint, teamStartHint } from "../src/team/model.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { statusText } from "../src/settings/claude/model.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
@@ -185,6 +186,7 @@ test("New session needs only Start: the options are folded and say what is set, 
   assert.match(view.root.textContent!, /(Ctrl|Cmd)\+Enter starts the session/, "the key that starts it is said");
   assert.ok(view.root.textContent!.includes(notGitText), "a folder that is not a repository says why there is no worktree");
   for (const m of ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]) assert.ok(modeHint(m), m);
+  assert.ok(view.root.textContent!.includes(effortHint), "Effort says what it is");
 });
 
 test("on the phone with no project, Sessions says so and its button goes to Start, which offers only the folder to open", { timeout: 20000 }, async (t) => {
@@ -202,4 +204,28 @@ test("on the phone with no project, Sessions says so and its button goes to Star
   await until(() => /Open a folder of code/.test(view.root.textContent!));
   await settled(() => button(view.root, "Open a project").click());
   await until(() => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent === "Start");
+});
+
+test("New session says what a role is, and a role that can start helpers starts a team in the project folder, as on the phone", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.roles = [{ id: "lead", name: "manager", maySpawn: true, briefing: "Splits the work." }, { id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  const role = () => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent === "Role");
+    return l && view.root.querySelector<HTMLSelectElement>(`[id="${l.htmlFor}"]`);
+  };
+  await until(() => (role()?.options.length ?? 0) === 3);
+  assert.ok(view.root.textContent!.includes(roleHint));
+  assert.equal(view.root.querySelector('[aria-pressed="true"], [aria-checked="true"]')?.textContent, "New worktree");
+  await settled(() => {
+    role()!.value = "lead";
+    role()!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.ok(view.root.textContent!.includes(teamStartHint));
+  assert.match(view.root.querySelector('[aria-pressed="true"], [aria-checked="true"]')?.textContent ?? "", /\(shared\)/, "the manager works in the project folder");
 });

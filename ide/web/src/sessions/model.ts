@@ -282,6 +282,9 @@ export const modeHint = (mode: string): string | undefined => modeHints[mode];
 export const notGitText = "This folder is not a git repository, so sessions share it and get no branch or worktree of their own.";
 
 /** The values of claude's --effort. Empty passes none: the user's setting. */
+/** What Effort is, where it is chosen for a new session. */
+export const effortHint = "How much Claude thinks before it acts. Higher is slower and uses more of your usage. Your setting is Claude Code's own.";
+
 export const efforts = [
   { value: "", label: "Your setting" },
   { value: "low", label: "low" },
