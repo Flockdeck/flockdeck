@@ -14,6 +14,13 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
   const disabledReason = app.whyReadOnly;
+  // The unsaved text was never on disk, so local history does not have it,
+  // and an editor's undo is not there on the phone or once the tab closes.
+  const useDisk = () => {
+    const mine = p.buffer.text;
+    app.buffers.takeTheirs(p.tabKey);
+    app.say("Your unsaved text was replaced by the disk version", { label: "Undo", run: () => app.buffers.replace(p.tabKey, mine) });
+  };
   // Nothing of the user's would be lost by closing it.
   if (gone && !isDirty(p.buffer)) {
     return (
@@ -54,7 +61,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
       <Button
         small
         // A deleted file's text goes with its tab, or the tab would wait for a file that is not there.
-        onClick={() => (gone ? close() : app.buffers.takeTheirs(p.tabKey))}
+        onClick={() => (gone ? close() : useDisk())}
       >
         {gone ? "Discard my text" : "Use disk version"}
       </Button>
