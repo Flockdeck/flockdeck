@@ -1,6 +1,6 @@
 // The tree of a project's team: who started whom.
 import type { Helper, Session, SessionState } from "../../../proto/ts/proto.ts";
-import { plural } from "../app/text.ts";
+import { nameList, plural } from "../app/text.ts";
 import { stateLine } from "../sessions/model.ts";
 
 export interface Node {
@@ -23,6 +23,8 @@ export interface Node {
   checkout: string;
   /** A helper in a worktree set: the worktree of each repository, in its checkout. */
   worktrees: string[];
+  /** The names of its helpers still at work, whose answers it waits on. */
+  waitingOn: string[];
 }
 
 /**
@@ -31,7 +33,7 @@ export interface Node {
  */
 export function tree(sessions: Session[], helpers: Helper[], projectId: string): Node[] {
   const mine = new Map(sessions.filter((s) => s.projectId === projectId).map((s) => [s.id, s]));
-  const all = new Map<string, { parent: string; node: Omit<Node, "depth" | "unread"> }>();
+  const all = new Map<string, { parent: string; node: Omit<Node, "depth" | "unread" | "waitingOn"> }>();
   for (const s of mine.values()) {
     all.set(s.id, { parent: s.parentId ?? "", node: { id: s.id, name: s.name, roleId: s.roleId, state: s.state, finished: false, open: true, worktrees: [], ...seen(s) } });
   }
@@ -50,9 +52,12 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
     children.set(parent, [...(children.get(parent) ?? []), id]);
   }
   const unread = (id: string) => helpers.filter((h) => h.parentId === id && h.finished && !h.readByParent).length;
+  // A helper is at work until its session ends or it has answered.
+  const atWork = (id: string) =>
+    (children.get(id) ?? []).map((c) => all.get(c)!.node).filter((n) => n.open && !n.finished && n.state !== "exited").map((n) => n.name);
   const out: Node[] = [];
   const walk = (id: string, depth: number) => {
-    out.push({ ...all.get(id)!.node, depth, unread: unread(id) });
+    out.push({ ...all.get(id)!.node, depth, unread: unread(id), waitingOn: atWork(id) });
     for (const c of children.get(id) ?? []) walk(c, depth + 1);
   };
   const team = new Set(helpers.flatMap((h) => [h.parentId, h.sessionId]));
@@ -76,7 +81,9 @@ export const stoppedText = "stopped without an answer";
 export function nodeLine(n: Node, role: string | undefined): string {
   const state = n.finished && n.state === "exited" ? "finished" : stopped(n) ? stoppedText : (n.doing ?? n.state);
   const waiting = n.unread ? `${plural(n.unread, "result")} waiting to be read` : "";
-  return [role, waiting || state, n.files ? `${plural(n.files, "file")} edited` : ""].filter(Boolean).join(", ");
+  // Who it is blocked on, while it is not working itself.
+  const blocked = n.waitingOn.length && n.state !== "working" ? `waiting on ${nameList(n.waitingOn)}` : "";
+  return [role, waiting || state, blocked, n.files ? `${plural(n.files, "file")} edited` : ""].filter(Boolean).join(", ");
 }
 
 /** A finished helper's branch to review: its worktree, or one worktree of its set. */

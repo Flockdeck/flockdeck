@@ -35,7 +35,7 @@ test("a helper in a worktree set has a Review for each repository's worktree, an
   await until(() => view.root.querySelectorAll(".team-node").length === 2);
   // The question's code loads the first time one comes.
   await until(() => /new, login of api, web/.test(view.root.textContent!));
-  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.textContent!.includes("login"))!;
+  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.querySelector("b")?.textContent === "login")!;
   await settled(() => node.click());
   const buttons = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
   assert.ok(!buttons.includes("Review branch"), "the set's folder is no branch to review");
@@ -65,6 +65,22 @@ test("the team tree follows who started whom", () => {
   // A helper that ended with no answer stopped, or failed: it does not read as finished.
   const quit = tree([session("lead")], [helper("quit", "lead", { state: "exited" })], "p");
   assert.equal(nodeLine(quit[1]!, "worker"), "worker, stopped without an answer");
+});
+
+test("a session that is not working says which of its helpers it is waiting on", () => {
+  const sessions = [
+    session("lead", { state: "idle" }),
+    session("api", { parentId: "lead", state: "working" }),
+    session("web", { parentId: "lead", state: "waiting" }),
+    session("docs", { parentId: "lead", state: "idle" }),
+  ];
+  const helpers = [helper("api", "lead"), helper("web", "lead"), helper("docs", "lead", { finished: true, readByParent: true }), helper("old", "lead", { state: "exited" })];
+  const nodes = tree(sessions, helpers, "p");
+  assert.deepEqual(nodes[0]!.waitingOn, ["api", "web"], "not one that answered or ended");
+  assert.match(nodeLine(nodes[0]!, "manager"), /^manager, idle.*, waiting on api and web$/);
+  // Working itself, it is not blocked.
+  const busy = tree([{ ...sessions[0]!, state: "working" }, ...sessions.slice(1)], helpers, "p");
+  assert.doesNotMatch(nodeLine(busy[0]!, "manager"), /waiting on/);
 });
 
 test("several helpers waiting are each answered in Team, in any order; each answer has the way to its helper's branch", { timeout: 20000 }, async (t) => {
@@ -165,7 +181,7 @@ test("a helper with a worktree of its own has Review branch beside Open session"
   const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes("working: Bash, 1 file edited"));
-  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.textContent!.includes("fix-flag"))!;
+  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.querySelector("b")?.textContent === "fix-flag")!;
   await settled(() => node.click());
   const review = [...view.root.querySelectorAll("button")].find((b) => b.textContent === "Review branch")!;
   await settled(() => review.click());
@@ -262,7 +278,7 @@ test("Send to the manager now queues the prompt that hands it its helpers' answe
 });
 
 test("Next finished reviews the finished helpers' branches one after another", { timeout: 20000 }, async (t) => {
-  const node = (id: string, patch: Partial<Node>): Node => ({ id, name: id, state: "idle", depth: 1, unread: 0, finished: true, open: true, files: 0, checkout: `/w/${id}`, worktrees: [], ...patch });
+  const node = (id: string, patch: Partial<Node>): Node => ({ id, name: id, state: "idle", depth: 1, unread: 0, finished: true, open: true, files: 0, checkout: `/w/${id}`, worktrees: [], waitingOn: [], ...patch });
   const list = finishedBranches([node("lead", { depth: 0 }), node("a", {}), node("busy", { finished: false }), node("set", { checkout: "/w/set", worktrees: ["/w/set/api", "/w/set/web"] }), node("shared", { checkout: "" })]);
   assert.deepEqual(list.map((b) => b.label), ["a", "set, api", "set, web"]);
   assert.equal(nextFinished(list, "")!.checkout, "/w/a");
