@@ -26,6 +26,7 @@ import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } 
 import { Requests, type AnswerExtra } from "../sessions/requests.ts";
 import type { Git, GitAction, GitOptions } from "../changes/git.ts";
 import { noCommit } from "../changes/commit.ts";
+import { commitDraft, keepCommitDraft, type DraftPlace } from "../changes/draft.ts";
 import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
@@ -315,6 +316,7 @@ export class Controller {
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
     this.#offs.push(
+      keepCommitDraft(store, storage, (s) => this.#draftPlace(s)),
       transport.watchState((conn) => this.#connection(conn)),
       transport.pipeline?.(() => this.#firstReads()) ?? (() => {}),
       transport.on("host.notice", (n) => {
@@ -865,7 +867,7 @@ export class Controller {
     this.#desk?.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.repoReads.forget();
-    this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
+    this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), commitMessage: commitDraft(this.storage, this.#draftPlace({ ...this.state, projectId: id, checkout: "", repo: "" })), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
     return this.#watchProject();
   }
@@ -950,6 +952,15 @@ export class Controller {
    * The checkout git works on: the one open, or in a project folder that
    * holds repositories, the folder of the repository picked.
    */
+  /**
+   * Where a commit message draft is kept. The main checkout is "", however it
+   * was chosen: a page opening again has it before it knows the project's folder.
+   */
+  #draftPlace(s: Pick<State, "projectId" | "checkout" | "repo" | "projects">): DraftPlace {
+    const root = s.projects?.find((p) => p.id === s.projectId)?.root;
+    return { projectId: s.projectId, checkout: s.checkout === root ? "" : s.checkout, repo: s.repo };
+  }
+
   gitCheckout(): string {
     const { checkout, repos, repo } = this.state;
     const root = this.project?.root;
@@ -1008,7 +1019,7 @@ export class Controller {
   /** Makes repository repo of the project folder the one git works on. */
   setRepo(repo: string): void {
     if (repo === this.state.repo) return;
-    this.store.set({ repo, status: undefined, ...noCommit() });
+    this.store.set({ repo, status: undefined, ...noCommit(), commitMessage: commitDraft(this.storage, this.#draftPlace({ ...this.state, repo })) });
     void this.refreshStatus();
   }
 
@@ -1563,7 +1574,7 @@ export class Controller {
   }
 
   setCheckout(checkout: string): void {
-    this.store.set({ checkout, status: undefined, ...noCommit(), treeTick: this.state.treeTick + 1 });
+    this.store.set({ checkout, status: undefined, ...noCommit(), commitMessage: commitDraft(this.storage, this.#draftPlace({ ...this.state, checkout })), treeTick: this.state.treeTick + 1 });
     void this.#watchProject();
   }
 
