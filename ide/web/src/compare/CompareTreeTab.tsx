@@ -9,7 +9,35 @@ import { useOpen } from "../app/open.ts";
 import { BranchPick } from "../gitlog/BranchPick.tsx";
 import { ChangedFiles } from "../gitlog/ChangedFiles.tsx";
 import { refLabel } from "./model.ts";
+import { capital } from "../app/text.ts";
 import { onFilesChanged } from "./follow.ts";
+
+/** The files that differ between two commits, each opening with the older on the left. */
+export function CompareCommitsTab({ tab }: { tab: Extract<Tab, { kind: "compareCommits" }> }) {
+  const app = useApp();
+  const open = useOpen();
+  const { projectId } = useAppPick("projectId");
+  const diff = useLoad(() => app.transport.call("vcs.worktreeDiff", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, from: tab.from }), [projectId, tab.checkout, tab.from, tab.ref]);
+  if (diff.error) return <Banner tone="error" title="Cannot compare the commits">{diff.error}</Banner>;
+  if (!diff.value) return <Loading text="Comparing..." />;
+  const [older, newer] = [refLabel(tab.from), refLabel(tab.ref)];
+  return (
+    <div class="diff">
+      <p class="muted compare-notes">
+        Files that differ from {older}, the older, to {newer}, the newer. Each opens with {older} on the left.
+      </p>
+      <div class="diff-rows">
+        <ChangedFiles
+          files={diff.value.files}
+          truncated={diff.value.truncated}
+          none={`${capital(older)} and ${newer} hold the same files.`}
+          // Both sides are read at a commit, by the path from the repository's top.
+          show={(f) => open({ kind: "compareRef", path: f.path, checkout: tab.checkout, ref: diff.value!.from ?? tab.from, topAt: diff.value!.commit })}
+        />
+      </div>
+    </div>
+  );
+}
 
 export function CompareTreeTab({ tab }: { tab: Extract<Tab, { kind: "compareTree" }> }) {
   const app = useApp();
