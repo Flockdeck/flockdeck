@@ -8,10 +8,15 @@ import type { EditorView } from "@codemirror/view";
 
 const budget = 5000;
 
-/** state, with its whole document parsed. */
-export function parsed<T extends EditorState>(state: T): T {
+/**
+ * state, with its whole document parsed. ensureSyntaxTree parses on, but
+ * syntaxTree(state) keeps the tree the state was made with; the state after
+ * an empty update holds the whole one, as forceParsing's dispatch does for a
+ * view.
+ */
+export function parsed(state: EditorState): EditorState {
   ensureSyntaxTree(state, state.doc.length, budget);
-  return state;
+  return state.update({}).state;
 }
 
 /** view, with its whole document parsed and the tree in its state. */
