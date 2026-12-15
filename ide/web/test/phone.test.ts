@@ -128,6 +128,18 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
 });
 
+test("on a slow link Queue says it is queueing, and Send waits for it", { timeout: 20000 }, async (t) => {
+  const { root, host } = await phoneControls(t);
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "then run the tests");
+  host.holding.add("sessions.queue");
+  await settled(() => button(root, "Queue").click());
+  assert.ok(isOff(button(root, "Queueing...")), "it says the request is on its way");
+  assert.ok(isOff(button(root, "Send")), "and nothing else goes meanwhile");
+  await settled(() => host.release());
+  await until(() => field.value === "");
+});
+
 test("while Claude asks, Queue is offered too, and says it replaces the prompt already queued; at its prompt there is only Send", { timeout: 20000 }, async (t) => {
   const asking = await phoneControls(t, "owner", undefined, { state: "waiting", waitingFor: "permission", tool: "Bash", queued: "then run the tests" });
   const labels = (root: HTMLElement) => [...root.querySelectorAll(".phone-say button")].map((b) => b.textContent);

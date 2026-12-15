@@ -122,8 +122,16 @@ export function Controls(p: {
 
   const online = conn.status === "connected";
   const [sending, setSending] = useState(false);
+  // Queueing takes a round trip; on a slow link it says so, and nothing else goes meanwhile.
+  const [queueing, setQueueing] = useState(false);
+  const queue = () => {
+    setQueueing(true);
+    void queuePrompt(app, p.session, text)
+      .then((ok) => ok && setText(""))
+      .finally(() => setQueueing(false));
+  };
   const send = async () => {
-    if (!text || !online || sending) return;
+    if (!text || !online || sending || queueing) return;
     p.onError(undefined);
     setSending(true);
     const said = text;
@@ -214,11 +222,11 @@ export function Controls(p: {
             />
             {/* While Claude works or asks, what is typed can wait for its prompt. One is queued at a time. */}
             {queueHelps(p.session) && (
-              <Button disabledReason={!online ? "Not connected" : !text.trim() ? "Type what to queue" : undefined} onClick={() => void queuePrompt(app, p.session, text).then((ok) => ok && setText(""))}>
+              <Button disabledReason={!online ? "Not connected" : !text.trim() ? "Type what to queue" : sending ? "Sending..." : undefined} busyLabel={queueing ? "Queueing..." : undefined} onClick={queue}>
                 {p.session.queued ? "Replace queued" : "Queue"}
               </Button>
             )}
-            <Button submit variant="primary" disabledReason={!online ? "Not connected" : !text ? "Type what to send" : undefined} busyLabel={sending ? "Sending..." : undefined}>
+            <Button submit variant="primary" disabledReason={!online ? "Not connected" : !text ? "Type what to send" : queueing ? "Queueing..." : undefined} busyLabel={sending ? "Sending..." : undefined}>
               Send
             </Button>
           </form>
