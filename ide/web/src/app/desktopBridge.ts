@@ -4,6 +4,7 @@ import { useEffect } from "preact/hooks";
 import type { Controller } from "./controller.ts";
 import { isMac, useApp } from "./ctx.ts";
 import { commandEvent, commandOf, desktopMessages, desktopPost, menuActions, notifyMessage, type Post } from "./desktop.ts";
+import { leavingFor, openLink } from "./desktopPost.ts";
 import { perform } from "./perform.ts";
 import { focusOf, shortcutAction } from "./shortcuts.ts";
 import { changedOn } from "../settings/model.ts";
@@ -20,9 +21,11 @@ export function useDesktopApp(): void {
 /**
  * Posts the Notifications settings as they change, the macOS menu's actions
  * as the shortcuts change, and that the page is ready once it has its
- * sessions; and does the commands dispatched on target. Returns what stops it.
+ * sessions; does the commands dispatched on target; and sends links to other
+ * sites, which would open in a window of the app's own or not at all, to the
+ * browser. Returns what stops it.
  */
-export function connectDesktop(app: Controller, post: Post, target: EventTarget, mac: boolean): () => void {
+export function connectDesktop(app: Controller, post: Post, target: EventTarget, mac: boolean, origin = globalThis.location?.origin ?? ""): () => void {
   let ready = false;
   let notify: unknown;
   let settings: unknown;
@@ -55,9 +58,17 @@ export function connectDesktop(app: Controller, post: Post, target: EventTarget,
       if (action && action.type !== "escape") perform(app, action);
     }
   };
+  const onClick = (e: Event) => {
+    const url = leavingFor(e as MouseEvent, origin);
+    if (!url) return;
+    e.preventDefault();
+    openLink(url, post);
+  };
   target.addEventListener(commandEvent, onCommand);
+  for (const kind of ["click", "auxclick"]) target.addEventListener(kind, onClick, true);
   return () => {
     off();
     target.removeEventListener(commandEvent, onCommand);
+    for (const kind of ["click", "auxclick"]) target.removeEventListener(kind, onClick, true);
   };
 }

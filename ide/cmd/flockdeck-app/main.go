@@ -214,6 +214,10 @@ func (s *appShell) onMessage(w application.Window, message string, from *applica
 			// AppKit builds the menu on its own thread only.
 			application.InvokeSync(func() { s.app.Menu.Set(macMenu(m.menu, s)) })
 		}
+	case openMessage:
+		if err := s.app.Browser.OpenURL(m.url); err != nil {
+			log.Printf("open a link: %v", err)
+		}
 	}
 }
 

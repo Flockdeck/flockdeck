@@ -2,6 +2,7 @@
 // on a Mac) opens an address in a new browser tab, as in other terminals,
 // and a path of the project in the editor.
 import type { IBufferRange, ILinkHandler, Terminal } from "@xterm/xterm";
+import { openLink } from "../app/desktopPost.ts";
 
 export interface Found {
   /** Columns from 0, end not included. */
@@ -71,7 +72,7 @@ export const opens = (e: MouseEvent, c: LinkClicks) => c.touch || (c.mac ? e.met
 
 const hintFor = (c: LinkClicks, what: string) => (c.touch ? "Tap" : c.mac ? "Cmd+click" : "Ctrl+click") + " to open" + what;
 
-const openTab = (url: string) => void window.open(url, "_blank", "noopener,noreferrer");
+const openTab = (url: string) => openLink(url);
 
 /** Links the web addresses written as text, and handles those the program marks as links. */
 export function watchLinks(term: Terminal, clicks: LinkClicks, open = openTab): { dispose(): void; handler: ILinkHandler } {
