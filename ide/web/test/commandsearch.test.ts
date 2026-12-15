@@ -10,6 +10,7 @@ import { App } from "../src/app/ctx.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
 import { findQuery, hitMatch } from "../src/search/search.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
+import { terminalKey, terminalKeys } from "../src/term/zoom.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -201,6 +202,14 @@ test("Help lists every key the window answers: the key table's, F1 and F6, and G
     assert.ok(keys.includes("F6 / Shift+F6"));
     assert.ok(keys.includes(comboLabel(goToLineKey(mac), mac)), "Go to line, in the desktop app");
     assert.ok(!shortcuts({}, mac, false).some(([, v]) => v === "Go to line"), "a browser keeps that key");
+    // A terminal's own keys, as terminalKey answers them.
+    for (const [k] of terminalKeys(mac)) {
+      assert.ok(keys.includes(k), k);
+      for (const one of k.split(" / ")) {
+        const e = { code: "Key" + one.slice(-1), ctrlKey: one.includes("Ctrl"), shiftKey: one.includes("Shift"), altKey: false, metaKey: one.includes("Cmd") };
+        assert.ok(terminalKey(e, mac), `${one} is a terminal key`);
+      }
+    }
   }
 });
 
