@@ -74,6 +74,8 @@ Performance:
 
 - The phone redraws far less while sessions stream (a session's
   screen 9,000 to 900 renders in the test).
+- A key typed in a terminal no longer lays the page out again before
+  it is sent (50 keys: 52 measures before, 3 after).
 
 ## v1.0.34 (15 December 2026)
 
