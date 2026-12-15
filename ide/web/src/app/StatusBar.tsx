@@ -9,7 +9,7 @@ import { Announce } from "../controls/index.ts";
 import { setupStep } from "../claude/setup.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { DevicesButton } from "../devices/DevicesButton.tsx";
-import { LanguageStatus } from "../editor/lsp/Results.tsx";
+import { LanguageStatus } from "../editor/lsp/LanguageStatus.tsx";
 import { NotificationsDialog } from "./views.ts";
 import { waiting } from "../sessions/model.ts";
 import { shared } from "../trees/model.ts";

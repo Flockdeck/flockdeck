@@ -18,7 +18,7 @@ import { fileOpener } from "../src/term/files.ts";
 import { methodRoles } from "../../proto/ts/proto.ts";
 import { Search } from "../src/phone/files/Search.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
-import { SessionBranch } from "../src/sessions/SessionTab.tsx";
+import { SessionBranch } from "../src/sessions/SessionBranch.tsx";
 
 const oneLine = (text: string, onProvider: (p: ILinkProvider) => void) =>
   ({

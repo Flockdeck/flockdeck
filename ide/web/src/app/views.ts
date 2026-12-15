@@ -2,6 +2,7 @@
 // the first time it opens.
 import { lazy } from "./lazy.tsx";
 
+export const SessionBranch = lazy(() => import("../sessions/SessionBranch.tsx").then((m) => m.SessionBranch));
 export const ConversationTab = lazy(() => import("../sessions/Conversation.tsx").then((m) => m.ConversationTab));
 export const DiffTab = lazy(() => import("../changes/DiffTab.tsx").then((m) => m.DiffTab));
 export const GitLogTab = lazy(() => import("../gitlog/GitLog.tsx").then((m) => m.GitLogTab));
