@@ -137,6 +137,10 @@ func Refs(ctx context.Context, dir string) (proto.RefList, error) {
 	if err != nil {
 		return res, gitFailed(err)
 	}
+	ups, err := gitx.Upstreams(dir)
+	if err != nil {
+		return res, gitFailed(err)
+	}
 	merged := map[string]bool{}
 	// Before the first commit there is no HEAD to be merged into.
 	if out, err := gitx.ReadOnly(ctx, dir, "for-each-ref", "--merged=HEAD", "--format=%(refname:lstrip=2)", "refs/heads/"); err == nil {
@@ -146,7 +150,7 @@ func Refs(ctx context.Context, dir string) (proto.RefList, error) {
 	}
 	root, _ := gitx.Root(dir)
 	for _, b := range all {
-		lb := proto.LocalBranch{Name: b.Name, Upstream: b.Upstream, Merged: merged[b.Name]}
+		lb := proto.LocalBranch{Name: b.Name, Upstream: ups[b.Name], Merged: merged[b.Name]}
 		if b.CheckedIn != "" && filepath.Clean(b.CheckedIn) != filepath.Clean(root) {
 			lb.Worktree = b.CheckedIn
 		}

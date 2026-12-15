@@ -315,10 +315,9 @@ func gitlinks(lsFiles string) []string {
 	return paths
 }
 
-// Branch is a local branch and where it stands against its upstream.
+// Branch is a local branch and where it is checked out.
 type Branch struct {
 	Name      string
-	Upstream  string
 	Current   bool
 	CheckedIn string // path of the worktree that has it checked out, if any
 }
@@ -333,7 +332,7 @@ type Branch struct {
 func Branches(dir string) ([]Branch, error) {
 	out, err := run(dir, "for-each-ref",
 		"--sort=-committerdate",
-		"--format=%(refname:lstrip=2)%09%(upstream:short)%09%(HEAD)%09%(worktreepath)",
+		"--format=%(refname:lstrip=2)%09%(HEAD)%09%(worktreepath)",
 		"refs/heads/")
 	if err != nil {
 		return nil, err
@@ -345,12 +344,12 @@ func Branches(dir string) ([]Branch, error) {
 			continue
 		}
 		parts := strings.Split(line, "\t")
-		if len(parts) < 4 {
+		if len(parts) < 3 {
 			continue
 		}
 		// worktreepath comes back with forward slashes, like every other path
 		// git prints; clean it so it can be compared with a Worktree.Path.
-		checkedIn := parts[3]
+		checkedIn := parts[2]
 		if checkedIn != "" {
 			// And spelled as the repository was asked about, as List spells
 			// every worktree, where a link lies on the way.
@@ -358,10 +357,53 @@ func Branches(dir string) ([]Branch, error) {
 		}
 		branches = append(branches, Branch{
 			Name:      parts[0],
-			Upstream:  parts[1],
-			Current:   parts[2] == "*",
+			Current:   parts[1] == "*",
 			CheckedIn: checkedIn,
 		})
 	}
 	return branches, nil
+}
+
+// manyUpstreams is how many branches with an upstream are asked about by
+// name; with more, every branch is, which keeps the command line short.
+var manyUpstreams = 200
+
+// Upstreams is the upstream of each local branch that has one, by name, as
+// refname:short names it. git works out each branch's upstream on its own,
+// about 0.6 ms each on Windows, even for one with none: 3 s for 5,000
+// branches. So only the branches configured with one are asked about.
+func Upstreams(dir string) (map[string]string, error) {
+	ups := map[string]string{}
+	// git config exits 1 when nothing matches: no branch has an upstream.
+	conf, _ := run(dir, "config", "--get-regexp", `^branch\..*\.merge$`)
+	var named []string
+	for _, line := range strings.Split(conf, "\n") {
+		key, _, _ := strings.Cut(strings.TrimRight(line, "\r"), " ")
+		if name, ok := strings.CutPrefix(key, "branch."); ok {
+			if name, ok = strings.CutSuffix(name, ".merge"); ok && name != "" {
+				named = append(named, name)
+			}
+		}
+	}
+	if len(named) == 0 {
+		return ups, nil
+	}
+	args := []string{"for-each-ref", "--format=%(refname:lstrip=2)%09%(upstream:short)"}
+	if len(named) > manyUpstreams {
+		args = append(args, "refs/heads/")
+	} else {
+		for _, name := range named {
+			args = append(args, "refs/heads/"+name)
+		}
+	}
+	out, err := run(dir, args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if name, up, ok := strings.Cut(strings.TrimRight(line, "\r"), "\t"); ok && up != "" {
+			ups[name] = up
+		}
+	}
+	return ups, nil
 }
