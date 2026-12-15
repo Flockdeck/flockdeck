@@ -92,6 +92,11 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string, 
   return out;
 }
 
+/** Each of projects that has a team, with the team's nodes, in the order projects are listed. */
+export function projectTeams<P extends { id: string }>(sessions: Session[], helpers: Helper[], projects: readonly P[], limits: Limits = {}): { project: P; nodes: Node[] }[] {
+  return projects.map((project) => ({ project, nodes: tree(sessions, helpers, project.id, limits) })).filter((t) => t.nodes.length > 0);
+}
+
 /** What a role is, where one is chosen for a new session. */
 export const roleHint = "A role gives the session a briefing to start from, and says whether it may start helpers.";
 
