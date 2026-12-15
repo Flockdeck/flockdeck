@@ -45,6 +45,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
       type="button"
       class={"row list-row session-row" + (p.selected ? " is-selected" : "")}
       data-key={s.id}
+      data-menu-key={s.id}
       aria-current={p.selected ? "true" : undefined}
       // A helper sits a step in under the session that started it.
       style={p.depth ? { paddingLeft: `calc(var(--s-10) + ${p.depth * 16}px)` } : undefined}
@@ -301,7 +302,11 @@ export function SessionsTool() {
   const [query, setQuery] = useState("");
   const [folded, toggleFold, foldAll] = useFolded(app.storage);
   const [grouping, setGrouping] = useGrouping(app.storage);
-  const menu = useMenu();
+  // The command box offers the menu of the session in hand.
+  const menu = useMenu(() => {
+    const s = app.state.sessions?.find((x) => x.id === menu.inHand());
+    return s && { what: s.name, items: sessionMenu(app, s) };
+  });
   const current = app.activeTab();
   const currentId = current?.kind === "session" ? current.sessionId : undefined;
   const all = sessions ?? [];
@@ -337,8 +342,8 @@ export function SessionsTool() {
   return (
     <>
       <ToolHeader title="Sessions">
-        <Button small variant="link" disabledReason={waitingNow ? undefined : "No session is waiting"} onClick={() => app.nextWaiting(1)}>
-          Next waiting {waitingNow} {keys("waitingNext")}
+        <Button small variant="link" disabledReason={waitingNow ? undefined : "No session is waiting"} shortcut={keys("waitingNext")} onClick={() => app.nextWaiting(1)}>
+          Next waiting {waitingNow}
         </Button>
       </ToolHeader>
       <MoveBackNotice sessions={sessions ?? []} />
@@ -386,7 +391,7 @@ export function SessionsTool() {
           </div>
         </div>
       )}
-      <div class="tool-body" ref={list}>
+      <div class="tool-body" ref={list} onFocusIn={menu.hold}>
         {view === "earlier" ? (
           <Earlier />
         ) : !sessions ? (

@@ -439,6 +439,29 @@ func TestBroadcastSendsOnlyTheEventsAConnectionWants(t *testing.T) {
 // An event sent before the host heard that the client now reads it is held,
 // and sent when the client names it, ahead of the answer and so of the
 // answers to the requests after it.
+// Since minor 5 a client sends its first reads behind hello without waiting
+// for its answer: they are served after it, by the connection's role, so a
+// Watch connection's Owner-only read is still refused.
+func TestRequestsSentBehindHelloAreServedAfterIt(t *testing.T) {
+	s := New(Options{})
+	s.Handle("projects.list", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) { return proto.ProjectList{}, nil }))
+	s.Handle("settings.get", Func(func(context.Context, *Conn, proto.Empty) (proto.Settings, error) { return proto.Settings{}, nil }))
+	phone, _ := connect(t, s, proto.RoleWatch)
+	hello := phone.request("hello", proto.HelloParams{Major: proto.Major})
+	read := phone.request("projects.list", nil)
+	owners := phone.request("settings.get", nil)
+	if r := phone.response(); r.ID != hello || r.Error != nil {
+		t.Fatalf("first answer %d (%v), want hello's", r.ID, r.Error)
+	}
+	// A refusal is answered at once, so it may overtake the read.
+	for range 2 {
+		r := phone.response()
+		if refused := r.Error != nil; r.ID != read && r.ID != owners || refused != (r.ID == owners) {
+			t.Errorf("answer %d: error %v", r.ID, r.Error)
+		}
+	}
+}
+
 func TestAnEventNamedLateIsSentAheadOfTheAnswer(t *testing.T) {
 	s := New(Options{})
 	s.Handle("projects.list", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) { return proto.ProjectList{}, nil }))
@@ -513,6 +536,32 @@ func TestAPanickingHandlerIsAnsweredAndTheConnectionLives(t *testing.T) {
 
 // A handler that opens a stream and then fails never runs it, and what the
 // stream held is let go: the client was never told of it.
+// A narrowed stream keeps no more than a frame unanswered, however little it
+// was narrowed to, and goes on as the client gives credit back.
+func TestANarrowedStreamWaitsForCredit(t *testing.T) {
+	s := New(Options{})
+	s.Handle("files.read", Func(func(ctx context.Context, c *Conn, p proto.PathParams) (proto.ReadResult, error) {
+		id, err := c.Stream(ctx, func(st *Stream) error {
+			st.Narrow(1)
+			_, err := st.Write(make([]byte, 3*proto.MaxData))
+			return err
+		})
+		return proto.ReadResult{Stream: id}, err
+	}))
+	c, _ := connect(t, s, proto.RoleOwner)
+	c.hello()
+	if r := c.call("files.read", proto.PathParams{}); r.Error != nil {
+		t.Fatal(r.Error)
+	}
+	if f := c.next(); f.Type != proto.FrameData || len(f.Payload) != proto.MaxData {
+		t.Fatalf("first frame: type %d, %d bytes", f.Type, len(f.Payload))
+	}
+	c.frame(proto.Window(1, 10))
+	if f := c.next(); f.Type != proto.FrameData || len(f.Payload) != 10 {
+		t.Fatalf("after 10 bytes of credit: type %d, %d bytes", f.Type, len(f.Payload))
+	}
+}
+
 func TestAStreamOfAFailedRequestIsReleased(t *testing.T) {
 	s := New(Options{Machine: "m"})
 	ran, released := make(chan struct{}, 1), make(chan struct{}, 1)

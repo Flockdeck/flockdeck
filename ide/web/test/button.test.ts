@@ -49,3 +49,18 @@ test("a busy button is aria-disabled with no reason, and an enabled one acts", a
   await settled(() => pull.click());
   assert.equal(clicks, 1);
 });
+
+test("a button's key is in its name and shown on hover, after a hint when it has one, and a reason takes the hover's place", async (t) => {
+  const view = await mount(
+    h("div", {}, [
+      h(Button, { shortcut: "F8", children: "Step over" }),
+      h(Button, { label: "Next conflict", shortcut: "Ctrl+F7", children: "Next" }),
+      h(Button, { hint: "Run it again", shortcut: "Shift+F10", children: "Rerun" }),
+      h(Button, { shortcut: "F7", disabledReason: "The program is not stopped", children: "Step into" }),
+    ]),
+  );
+  t.after(() => view.unmount());
+  const b = [...view.root.querySelectorAll("button")];
+  assert.deepEqual(b.map((x) => x.getAttribute("aria-label")), ["Step over (F8)", "Next conflict (Ctrl+F7)", "Rerun (Shift+F10)", "Step into (F7)"]);
+  assert.deepEqual(b.map((x) => x.title), ["Step over (F8)", "Next conflict (Ctrl+F7)", "Run it again (Shift+F10)", "The program is not stopped"]);
+});

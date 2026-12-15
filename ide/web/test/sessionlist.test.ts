@@ -331,6 +331,10 @@ test("Next waiting in Sessions shows how many wait, and is dimmed with a reason 
   host.setSession(s.id, { state: "waiting", waitingFor: "question" });
   await until(() => /^Next waiting 1/.test(next().textContent!));
   assert.equal(next().getAttribute("aria-disabled"), null);
+  // Its key as the tool stripe's are: in its name and on hover, not in its text.
+  assert.equal(next().textContent, "Next waiting 1");
+  assert.equal(next().getAttribute("aria-label"), "Next waiting 1 (Alt+J)");
+  assert.equal(next().title, "Next waiting 1 (Alt+J)");
 });
 
 test("Start session says why it cannot start, to a screen reader too; Start a team instead keeps the first message", { timeout: 20000 }, async (t) => {

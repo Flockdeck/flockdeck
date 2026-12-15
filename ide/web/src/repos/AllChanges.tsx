@@ -69,7 +69,11 @@ export function allActions(app: Controller) {
 export function AllChanges(p: { header: ComponentChildren }) {
   const app = useApp();
   const x = useAllChanges(app);
-  const menu = useMenu();
+  // The command box offers the menu of the repository in hand.
+  const menu = useMenu(() => {
+    const repo = menu.inHand();
+    return repo !== undefined && x.repoStatus[repo] ? { what: visible(repo), items: groupItems(app, repo) } : undefined;
+  });
   const why = app.whyReadOnly;
   const recent = app.project ? recentMessages(app.storage, app.project.id) : [];
   const actions = allActions(app);
@@ -83,7 +87,7 @@ export function AllChanges(p: { header: ComponentChildren }) {
   return (
     <>
       {p.header}
-      <div class="tool-body changes-list">
+      <div class="tool-body changes-list" onFocusIn={menu.hold}>
         {menu.node}
         {x.order.map((r) => (
           <RepoGroup key={r.path} repo={r} read={x.repoStatus[r.path]} open={!x.collapsedRepos.has(r.path)} unchecked={x.unchecked} by={x.by} menu={menu} />
@@ -205,7 +209,7 @@ function RepoGroup(p: { repo: Repo; read: RepoRead | undefined; open: boolean; u
   const shown = changes.slice(0, groupRows);
   const all = changes.length > 0 && checked.length === changes.length;
   return (
-    <section class="repo-group" aria-label={visible(path)} onContextMenu={(e) => (e.preventDefault(), p.menu.open(e, groupItems(app, path)))}>
+    <section class="repo-group" aria-label={visible(path)} data-menu-key={path} onContextMenu={(e) => (e.preventDefault(), p.menu.open(e, groupItems(app, path)))}>
       <div class="repo-group-head">
         {changes.length > 0 && (
           <Checkbox

@@ -5,7 +5,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Banner, Button, Dialog, Placeholder } from "../../controls/index.ts";
 import "../../devices/devices.css";
 import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
-import { addedByEmail, deviceName } from "../../devices/model.ts";
+import { addedByEmail, deviceName, ownerOnly } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
 import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
 import { StateDot, Loading } from "../../app/bits.tsx";
@@ -13,6 +13,12 @@ import { UpdateRow } from "./UpdateRow.tsx";
 import { Providers } from "./Providers.tsx";
 import "./more.css";
 import { day } from "../../app/time.ts";
+
+/** What a Watch device's More leaves out. */
+export const watchMoreText = `${ownerOnly}: pair devices, change providers, update Flockdeck.`;
+
+/** What the desktop layout's Settings has that this screen does not. */
+export const allSettingsText = "appearance, editor, terminal, keys, this project, Claude and the account, in the desktop layout";
 
 const seen = (at: string | undefined) => (at ? day(new Date(at)) : "never");
 
@@ -66,6 +72,9 @@ export function More(p: { onWhatsNew: () => void }) {
         </div>
       )}
 
+      {/* What is not here on a Watch device, and why. */}
+      {app.watchOnly && <p class="more-pad muted">{watchMoreText}</p>}
+
       <h2 class="phone-section">Notices</h2>
       <div class="more-settings">
         <RecentNotices />
@@ -77,6 +86,15 @@ export function More(p: { onWhatsNew: () => void }) {
       </div>
 
       <Providers />
+      {/* The rest of Settings is the desktop layout's: this row says what and takes you there. */}
+      <button type="button" class="phone-row" onClick={() => (app.store.set({ fullIde: true }), app.openSettings())}>
+        <StateDot state="idle" />
+        <span class="phone-row-text">
+          <b>All settings</b>
+          <span class="muted">{allSettingsText}</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
 
       <h2 class="phone-section">{app.machine}</h2>
       {owner && <UpdateRow />}

@@ -5,6 +5,7 @@ import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Announce, Banner, Button, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+import type { ViewMenu } from "../app/viewmenus.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
@@ -25,7 +26,9 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const app = useApp();
   const { projectId } = useAppPick("projectId");
   const more = useAction();
-  const menu = useMenu();
+  // The command box offers the menu of the commit in hand, once the log is read.
+  let inHand: (() => ViewMenu | undefined) | undefined;
+  const menu = useMenu(() => inHand?.());
   const open = useOpen();
   const [said, setSaid] = useState("");
   const rows = useRef<HTMLDivElement>(null);
@@ -124,6 +127,10 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       { label: "Clear selection", separated: true, run: () => setPicked([]) },
     ];
   };
+  inHand = () => {
+    const c = page.commits.find((x) => x.id === menu.inHand());
+    return c && { what: `${shortId(c.id)} ${visible(c.subject)}`, items: items(c) };
+  };
   const items = (c: CommitInfo): MenuItem[] => several(c) ?? [
     { label: "Show commit", run: () => show(c) },
     ...(tab.path && !tab.folder
@@ -176,9 +183,9 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
           </Button>
         </div>
       )}
-      <div class="diff-rows" role="list" ref={rows}>
+      <div class="diff-rows" role="list" ref={rows} onFocusIn={menu.hold}>
         {page.commits.map((c) => (
-          <div role="listitem" class={picked.includes(c.id) ? "change is-selected" : "change"} key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
+          <div role="listitem" class={picked.includes(c.id) ? "change is-selected" : "change"} key={c.id} data-menu-key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
             <div class="grow change-names">
               <button type="button" class="change-path" title={visible(c.subject)} data-commit={c.id} onClick={(e) => choose(e, c)}>
                 {visible(c.subject)}

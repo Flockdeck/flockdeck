@@ -19,9 +19,11 @@ import (
 //     limits.changed event, sessions.moveTo, the limited push kind, and
 //     the providers.changed event.
 //   - 4: events.want, with which a client names the events it reads.
+//   - 5: requests may follow hello before its answer, and are served
+//     after it.
 const (
 	Major = 1
-	Minor = 4
+	Minor = 5
 )
 
 // How a local client connects.

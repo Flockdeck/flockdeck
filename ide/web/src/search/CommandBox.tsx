@@ -13,7 +13,11 @@ import { tabLayoutItems, tabTitle } from "../app/TabStrip.tsx";
 import { focusResultsSoon, toolShortcut, worktreesShortcut } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
-import { shortcutAction } from "../app/shortcuts.ts";
+import { goToLineKey, shortcutAction } from "../app/shortcuts.ts";
+import { inDesktopWindow } from "../devices/model.ts";
+import { perform } from "../app/perform.ts";
+import { findWords } from "./words.ts";
+import { viewMenuItems } from "../app/viewmenus.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
@@ -101,21 +105,24 @@ function actions(app: Controller): Row[] {
     for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.desk.runs.start(r), r.command);
   }
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
+  add(label("splitRight"), () => app.splitFocused(), keys("splitRight"));
+  add("Keyboard shortcuts", () => perform(app, { type: "help" }), "F1");
   add("Reset layout", () => app.resetLayout());
   for (const p of paneIds) {
     const here = panesOf(app.state).place[p];
     for (const x of places) if (!samePlace(x.place, here)) add(`Move ${paneNames[p]} to ${x.label}`, () => moveAndFocus(app, p, x.place));
   }
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
-  add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
+  add(label("waitingPrev"), () => app.nextWaiting(-1), keys("waitingPrev"));
   add(label("sessionNext"), () => app.nextSession(1), keys("sessionNext"));
   add(label("sessionPrev"), () => app.nextSession(-1), keys("sessionPrev"));
   add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   if (!app.readOnly && app.state.projectId) add("New scratch file...", () => app.newScratch());
-  if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app));
+  if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app), inDesktopWindow() ? comboLabel(goToLineKey(isMac()), isMac()) : "");
   const shownFile = app.activeTab();
   if (shownFile?.kind === "file") {
+    if (!app.readOnly) add(label("save"), () => perform(app, { type: "save" }), keys("save"));
     add(label("selectInFiles"), () => app.selectInFiles(shownFile), keys("selectInFiles"));
     const line = app.state.cursor?.line ?? 1;
     add("Copy reference", () => void copyOrSay(reference(shownFile.path, line), (t) => app.say(t)), "path:line");
@@ -130,6 +137,8 @@ function actions(app: Controller): Row[] {
   if (tab?.kind === "file") for (const m of fileHistoryItems((t) => app.open(t), tab.checkout, tab.path)) add(m.label, m.run, tab.path);
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
   if (s) for (const m of sessionMenu(app, s)) if (!m.disabled) add(m.label, m.run, s.name);
+  // What the menus of the views on screen offer for their rows in hand.
+  for (const { what, item } of viewMenuItems(app)) if (!item.disabled && !(item.owner && app.watchOnly)) add(item.label, item.run, what);
   return out;
 }
 
@@ -341,7 +350,7 @@ function Search({ docked }: { docked: boolean }) {
     return sections<Row>(query, [
       ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
       ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30, boost: (p: string) => recency.get(p) ?? 0 }] : []),
-      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
+      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => findWords(a.label, query), rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
       ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: 5 }] : []),
       ...(chip === "Everything" && symbols.length ? [{ items: symbols, text: (s: LSPSymbol) => s.name, rows: symbolRows, limit: 8 }] : []),
     ]);

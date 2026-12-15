@@ -15,7 +15,7 @@ import type { RebaseSpec } from "../gitlog/Rebase.tsx";
 import type { ResetSpec } from "../gitlog/Reset.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
 import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
-import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
+import type { ConnectionState, HostError, PipelinedRead, Transport } from "../net/transport.ts";
 import { defaults } from "../settings/defaults.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
@@ -300,6 +300,7 @@ export class Controller {
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
+      transport.pipeline?.(() => this.#firstReads()) ?? (() => {}),
       transport.on("host.notice", (n) => {
         if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
         else if (n.kind === "updateReady") this.say(n.message);
@@ -493,6 +494,23 @@ export class Controller {
 
   dismissWhatsNew(): void {
     this.store.set((s) => ({ whatsNew: s.whatsNew && { ...s.whatsNew, offered: false } }));
+  }
+
+  /**
+   * The reads reload makes that any role may, sent behind hello: the lists,
+   * and the git of the project it opens. Those that depend on the role, and
+   * events.want, wait for hello's answer.
+   */
+  #firstReads(): PipelinedRead[] {
+    const reads: PipelinedRead[] = [
+      { method: "projects.list", params: {} },
+      { method: "sessions.list", params: {} },
+      { method: "usage.get", params: {} },
+      { method: "requests.list", params: {} },
+    ];
+    const projectId = this.state.projectId ?? this.storage.getItem("flockdeck.project") ?? undefined;
+    if (projectId) reads.push({ method: "vcs.repos", params: { projectId } }, { method: "vcs.status", params: { projectId, checkout: this.gitCheckout() } });
+    return reads;
   }
 
   // Over the relay each round trip is tens to hundreds of ms, so the reads

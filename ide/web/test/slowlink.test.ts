@@ -17,12 +17,13 @@ import { MergeCard } from "../src/review/merge/MergeCard.tsx";
 import { mount, until } from "./dom.ts";
 import { slowLink } from "./latency.ts";
 import { fileKey } from "../src/files/buffers.ts";
+import { methodRoles } from "../../proto/ts/proto.ts";
 
 const oneWay = 75;
 
 /** A window on a host with a project and a session, over a link of oneWay ms each way. */
-async function slowWindow(t: { after(f: () => unknown): void }, opts: { stored: boolean; px?: number; changes?: number }) {
-  const host = new FakeHost();
+async function slowWindow(t: { after(f: () => unknown): void }, opts: { stored: boolean; px?: number; changes?: number; host?: Partial<Pick<FakeHost, "role" | "minor">> }) {
+  const host = Object.assign(new FakeHost(), opts.host);
   const p = host.addProject("orchard", "/o", { "a.ts": "x\n" });
   host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
   const changed = Array.from({ length: opts.changes ?? 1 }, (_, i) => (i === 0 ? "a.ts" : `src/f${i}.ts`));
@@ -38,17 +39,37 @@ async function slowWindow(t: { after(f: () => unknown): void }, opts: { stored: 
 
 const ready = (app: Controller) => !!app.state.sessions && app.state.projectId !== undefined && typeof app.state.status === "object";
 
-test("the first screen waits one round trip after hello for the project open last", { timeout: 20000 }, async (t) => {
+/** The methods sent in the connection's first round trip, with hello. */
+const withHello = (link: ReturnType<typeof slowLink>) => link.sent.filter((s) => s.wave === 1).map((s) => s.method);
+
+test("the first screen is read with hello for the project open last", { timeout: 20000 }, async (t) => {
   const { link, app } = await slowWindow(t, { stored: true });
   await until(() => ready(app), 5000);
   // Before, each read waited for the one before it: 13 round trips, 2.2 s.
-  assert.equal(link.since().waves, 2, "hello, then everything else at once");
+  // Then everything waited for hello's answer: 2 round trips.
+  for (const m of ["hello", "projects.list", "sessions.list", "vcs.status"]) assert.ok(withHello(link).includes(m), `${m} goes with hello`);
 });
 
-test("with no project open before, the list is read first and the project's reads follow it", { timeout: 20000 }, async (t) => {
+test("with no project open before, the list is read with hello and the project's reads follow it", { timeout: 20000 }, async (t) => {
   const { link, app } = await slowWindow(t, { stored: false });
   await until(() => ready(app), 5000);
-  assert.equal(link.since().waves, 3);
+  assert.equal(link.since().waves, 2);
+});
+
+test("from a host older than minor 5, what was sent with hello is read again after its answer", { timeout: 20000 }, async (t) => {
+  const { link, app } = await slowWindow(t, { stored: true, host: { minor: 4 } });
+  await until(() => ready(app), 5000);
+  await link.quiet();
+  assert.ok(link.sent.some((s) => s.wave > 1 && s.method === "sessions.list"), "the sessions are read again");
+  assert.equal(app.state.sessions?.length, 1);
+});
+
+test("a Watch connection sends no Owner-only read with hello", { timeout: 20000 }, async (t) => {
+  const { link, app, host } = await slowWindow(t, { stored: true, host: { role: "watch" } });
+  await until(() => ready(app), 5000);
+  const owners = withHello(link).filter((m) => (methodRoles as Record<string, string>)[m] !== "watch");
+  assert.deepEqual(owners, []);
+  assert.ok(!host.calls.some((c) => c.method === "settings.get"), "the Owner's settings are not asked for");
 });
 
 test("a window that reconnects reads everything again in one round trip after hello", { timeout: 20000 }, async (t) => {
@@ -62,7 +83,7 @@ test("a window that reconnects reads everything again in one round trip after he
   await until(() => app.state.conn.status === "connected", 5000);
   await link.quiet();
   // The open file is told to its language server once it is read.
-  assert.equal(link.since(from, ["lsp.sync", "files.read"]).waves, 2, "hello, then the reads");
+  assert.equal(link.since(from, ["lsp.sync", "files.read"]).waves, 2, "hello with the lists, then the rest");
   // The open file is checked once more after the watch is there.
   assert.equal(link.since(from, ["lsp.sync"]).waves, 3);
   for (const m of ["projects.list", "sessions.list", "vcs.status", "files.read"]) {

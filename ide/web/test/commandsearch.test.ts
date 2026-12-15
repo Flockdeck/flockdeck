@@ -156,3 +156,75 @@ test("Ctrl+Shift+F searches the files for the selected text, when it is on one l
   assert.equal(view.root.querySelector<HTMLInputElement>("input[role=combobox]")!.value, "needle");
   await until(() => [...view.root.querySelectorAll(".command-row")].some((r) => r.textContent!.includes("a.ts:1")));
 });
+
+test("every action with a key is in the command box under its name, with its key, and so is the shortcut list", { timeout: 60000 }, async (t) => {
+  const { shortcutList, bindingOf, comboLabel } = await import("../src/settings/model.ts");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "x\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  // Save and Select in Files are offered with a file on screen.
+  await settled(() => app.openFile("a.ts", 1, 1));
+  app.store.set({ command: { chip: "Actions" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  const root = view.root;
+  const type = (text: string) =>
+    settled(() => {
+      const input = root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+      input.value = text;
+      input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+  const rows = () => [...root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "");
+  // Search is the box itself.
+  for (const s of shortcutList.filter((x) => x.id !== "commandBox")) {
+    await type(s.label);
+    const key = comboLabel(bindingOf(s.id, {}), false);
+    assert.ok(rows().some((r) => r.includes(s.label) && r.includes(key)), `${s.label} (${key}) in ${JSON.stringify(rows())}`);
+  }
+  await type("Keyboard shortcuts");
+  assert.ok(rows().some((r) => r.includes("Keyboard shortcuts") && r.includes("F1")));
+});
+
+test("Help lists every key the window answers: the key table's, F1 and F6, and Go to line in the desktop app", async () => {
+  const { shortcuts } = await import("../src/app/HelpDialog.tsx");
+  const { shortcutList, bindingOf, comboLabel } = await import("../src/settings/model.ts");
+  const { goToLineKey } = await import("../src/app/shortcuts.ts");
+  for (const mac of [false, true]) {
+    const keys = shortcuts({}, mac, true).map(([k]) => k);
+    for (const s of shortcutList) assert.ok(keys.includes(comboLabel(bindingOf(s.id, {}, mac), mac)), `${s.label} on ${mac ? "a Mac" : "Windows"}`);
+    // The keys actionFor answers outside the table.
+    assert.equal(actionFor({ key: "F1", code: "F1", altKey: false, ctrlKey: false, metaKey: false, shiftKey: false }, "other", mac)?.type, "help");
+    assert.ok(keys.includes("F1"));
+    assert.ok(keys.includes("F6 / Shift+F6"));
+    assert.ok(keys.includes(comboLabel(goToLineKey(mac), mac)), "Go to line, in the desktop app");
+    assert.ok(!shortcuts({}, mac, false).some(([, v]) => v === "Go to line"), "a browser keeps that key");
+  }
+});
+
+test("an action is found by the other words people type for it", { timeout: 30000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const s = host.addSession(p.id, "Fix the form", { state: "idle" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  await settled(() => app.switchProject(p.id));
+  await settled(() => app.openSession(s.id));
+  app.store.set({ command: { chip: "Actions" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  const type = (text: string) =>
+    settled(() => {
+      const input = view.root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+      input.value = text;
+      input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+  const labels = () => [...view.root.querySelectorAll(".command-row .ellipsis")].map((r) => r.textContent ?? "");
+  await type("kill");
+  assert.ok(labels().includes("End session..."), JSON.stringify(labels()));
+  await type("preferences");
+  assert.equal(labels()[0], "Settings");
+});

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, TreeNote, TreeRow } from "../controls/index.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
+import type { ViewMenu } from "../app/viewmenus.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
@@ -22,7 +23,9 @@ export function Scratches(p: { up: () => void }) {
   const [open, setOpen] = useState(false);
   const [names, setNames] = useState<string[]>();
   const [failed, setFailed] = useState(false);
-  const menu = useMenu();
+  // The command box offers the menu of the scratch file in hand.
+  let inHand: (() => ViewMenu | undefined) | undefined;
+  const menu = useMenu(() => inHand?.());
   const rows = useRef<HTMLDivElement>(null);
   const owner = conn.status === "connected" && conn.hello.role === "owner";
   const place = { projectId: projectId ?? "", checkout: ScratchCheckout };
@@ -98,9 +101,13 @@ export function Scratches(p: { up: () => void }) {
     else remove(name);
   };
   const listItems: MenuItem[] = [{ label: "New scratch file...", owner: true, run: () => app.newScratch() }];
+  inHand = () => {
+    const name = names?.find((n) => n === menu.inHand());
+    return name ? { what: name, items: fileItems(name) } : { what: "Scratches", items: listItems };
+  };
 
   return (
-    <div role="none" ref={rows} onContextMenu={(e) => menu.open(e, listItems)}>
+    <div role="none" ref={rows} onFocusIn={menu.hold} onContextMenu={(e) => menu.open(e, listItems)}>
       <TreeRow depth={0} expanded={open} onClick={() => setOpen(!open)} onKeyDown={(e) => keyDown(e)}>
         <span class="twist" aria-hidden="true">
           {open ? "▾" : "▸"}
@@ -118,7 +125,7 @@ export function Scratches(p: { up: () => void }) {
       )}
       {open &&
         names?.map((name, i) => (
-          <div role="none" key={name} data-scratch={name} onContextMenu={(e) => menu.open(e, fileItems(name))}>
+          <div role="none" key={name} data-scratch={name} data-menu-key={name} onContextMenu={(e) => menu.open(e, fileItems(name))}>
             <TreeRow
               depth={1}
               place={i + 1}

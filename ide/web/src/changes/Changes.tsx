@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Empty, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, useMenu, type MenuItem } from "../app/bits.tsx";
+import type { ViewMenu } from "../app/viewmenus.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
@@ -68,7 +69,9 @@ export function ChangesTool() {
   const sessions = useSelect(app.store, (s) => s.sessions ?? [], sameEdits);
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
-  const menu = useMenu();
+  // The command box offers the menu of the changed file in hand, once the status is read.
+  let inHand: (() => ViewMenu | undefined) | undefined;
+  const menu = useMenu(() => inHand?.());
   // The rows' handlers, one object across redraws, so that typing a commit
   // message or a status read that leaves a row as it was does not draw it again.
   const on = useRef(noHandlers);
@@ -148,6 +151,10 @@ export function ChangesTool() {
   const chosen = (c: Change) => (checked.length > 1 && !off.has(c.path) ? checked : [c]).filter((x) => !x.conflict).map((x) => x.path);
   // The tracked files a stash from c's menu takes.
   const toStash = (c: Change) => (checked.length > 1 && !off.has(c.path) ? checked : [c]).filter((x) => x.index !== "?").map((x) => x.path);
+  inHand = () => {
+    const c = changes.find((x) => x.path === menu.inHand());
+    return c && { what: visible(c.path), items: items(c) };
+  };
   const items = (c: Change): MenuItem[] => [
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
@@ -242,7 +249,7 @@ export function ChangesTool() {
         {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} progress={status?.progress} conflicts={changes.filter((c) => c.conflict).map((c) => c.path)} />}
         {changes.length === 0 && <Placeholder>{noChangesText(branch)}</Placeholder>}
         {changes.length > 0 && (
-          <div role="list" aria-label="Changed files" onKeyDown={(e) => typing.key(e, e.currentTarget, ".change", everyChange)}>
+          <div role="list" aria-label="Changed files" onFocusIn={menu.hold} onKeyDown={(e) => typing.key(e, e.currentTarget, ".change", everyChange)}>
             <Windowed
               count={changes.length}
               scroller={list}
@@ -422,7 +429,7 @@ export const ChangeRow = memo(function ChangeRow(
   const c: Change = { path: p.path, from: p.from, index: p.index, worktree: p.worktree, conflict: p.conflict };
   // Its place in the list is said, since a long list draws only the rows in sight.
   return (
-    <div class="change" role="listitem" aria-setsize={p.of} aria-posinset={p.place} onContextMenu={(e) => p.on.current.menu(e, c)}>
+    <div class="change" role="listitem" data-menu-key={c.path} aria-setsize={p.of} aria-posinset={p.place} onContextMenu={(e) => p.on.current.menu(e, c)}>
       <Checkbox label={visible(p.path)} hideLabel checked={p.checked} disabledReason={p.why} onChange={(on) => p.on.current.check(p.path, on)} />
       <div class="grow change-names">
         <button
