@@ -1,21 +1,11 @@
-// Settings as plain values: the defaults the window draws with before the host
-// has answered, and the shortcuts with what may replace them.
+// Settings as plain values: the shortcuts with what may replace them, and the
+// defaults (defaults.ts).
 import type { Desktop, RelayAccount, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 import { plural, sentence, versionName, visible } from "../app/text.ts";
 import type { Transport } from "../net/transport.ts";
+import { defaults, onMac } from "./defaults.ts";
 
-export const defaults: Settings = {
-  accent: "#5b83ff",
-  shortcuts: {},
-  macShortcuts: {},
-  updateCheck: true,
-  terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true },
-  history: { keepDays: 30, maxMB: 256 },
-  editor: { foldGutter: true, inlayHints: false, stickyLines: true },
-  todo: ["TODO", "FIXME", "HACK", "XXX"],
-  debug: { jsDebug: "" },
-  memoryAsk: true,
-};
+export { defaults, onMac };
 
 export const accents = [
   { value: "#5b83ff", name: "Blue" },
@@ -29,9 +19,6 @@ export type Shortcut =
   | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks" | "settings" | "selectInFiles" | "splitRight";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
-
-/** Whether the window runs on a Mac, where Mod is Cmd and Option types characters. */
-export const onMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /**
  * terminal: the action also works while a terminal has the focus.

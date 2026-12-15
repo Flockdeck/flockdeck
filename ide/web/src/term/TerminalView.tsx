@@ -1,6 +1,7 @@
 // A terminal on screen, and the terminal dock with its shell tabs.
 import { Button, Placeholder, Tab } from "../controls/index.ts";
-import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import { useKeys } from "../app/keyLabels.ts";
 import { useMenu } from "../app/bits.tsx";
 import { PaneOptions } from "../dock/ToolHeader.tsx";
 import { toggleDockWithFocus } from "../app/dockfocus.ts";

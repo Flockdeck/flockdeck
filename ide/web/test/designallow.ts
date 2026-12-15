@@ -49,6 +49,7 @@ export const allowedDesign: string[] = [
   "review/review.css padding 5px",
   "review/review.css width 10px",
   "search/replace.css max-width 720px",
+  "settings/defaults.ts #5b83ff",
   "settings/model.ts #56c2a8",
   "settings/model.ts #5b83ff",
   "settings/model.ts #b18cff",
