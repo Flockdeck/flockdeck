@@ -35,3 +35,10 @@ test("a paste the browser hands the terminal reaches it clean, and only through 
   assert.equal(pasted.length, 1);
   host.remove();
 });
+
+test("input is cut into pieces of at most the size, never between the halves of a character, and joins back whole", async () => {
+  const { inputChunks } = await import("../src/term/paste.ts");
+  assert.deepEqual(inputChunks("", 4), []);
+  assert.deepEqual(inputChunks("abcdefg", 3), ["abc", "def", "g"]);
+  assert.deepEqual(inputChunks("ab😀cd", 3), ["ab", "😀c", "d"]);
+});
