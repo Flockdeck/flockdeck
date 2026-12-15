@@ -1,0 +1,2469 @@
+{
+ "methods": {
+  "app.whatsNew": "watch",
+  "checks.allow": "owner",
+  "checks.get": "watch",
+  "checks.output": "watch",
+  "checks.run": "owner",
+  "claude.status": "owner",
+  "debug.adapters": "owner",
+  "debug.breakpoints": "owner",
+  "debug.continue": "owner",
+  "debug.evaluate": "owner",
+  "debug.next": "owner",
+  "debug.pause": "owner",
+  "debug.runTo": "owner",
+  "debug.scopes": "owner",
+  "debug.setBreakpoints": "owner",
+  "debug.setVariable": "owner",
+  "debug.stack": "owner",
+  "debug.start": "owner",
+  "debug.startTest": "owner",
+  "debug.status": "owner",
+  "debug.stepIn": "owner",
+  "debug.stepOut": "owner",
+  "debug.stop": "owner",
+  "debug.threads": "owner",
+  "debug.variables": "owner",
+  "devices.audit": "owner",
+  "devices.auditDownload": "owner",
+  "devices.confirm": "owner",
+  "devices.grantChallenge": "owner",
+  "devices.keys": "owner",
+  "devices.list": "watch",
+  "devices.rename": "owner",
+  "devices.revoke": "owner",
+  "devices.setEmailPairing": "owner",
+  "devices.setRole": "owner",
+  "devices.startPairing": "owner",
+  "devices.verify": "owner",
+  "events.want": "watch",
+  "files.browse": "owner",
+  "files.compareFolders": "owner",
+  "files.copy": "owner",
+  "files.create": "owner",
+  "files.delete": "owner",
+  "files.download": "owner",
+  "files.find": "watch",
+  "files.names": "watch",
+  "files.read": "watch",
+  "files.rename": "owner",
+  "files.replace": "owner",
+  "files.replacePreview": "owner",
+  "files.reveal": "owner",
+  "files.search": "watch",
+  "files.todos": "watch",
+  "files.tree": "watch",
+  "files.upload": "owner",
+  "files.watch": "owner",
+  "files.write": "owner",
+  "hello": "watch",
+  "history.folder": "watch",
+  "history.list": "watch",
+  "history.read": "watch",
+  "history.restore": "owner",
+  "host.autostart": "owner",
+  "host.checkUpdate": "owner",
+  "host.doctor": "owner",
+  "host.install": "owner",
+  "host.logs": "owner",
+  "host.logsDownload": "owner",
+  "host.quit": "owner",
+  "host.restart": "owner",
+  "host.setAutostart": "owner",
+  "host.status": "owner",
+  "host.updateStatus": "owner",
+  "keys.list": "owner",
+  "keys.remove": "owner",
+  "keys.set": "owner",
+  "limits.get": "watch",
+  "lsp.close": "owner",
+  "lsp.codeActions": "owner",
+  "lsp.completion": "owner",
+  "lsp.completionDoc": "owner",
+  "lsp.definition": "owner",
+  "lsp.external": "owner",
+  "lsp.folds": "owner",
+  "lsp.format": "owner",
+  "lsp.hierarchy": "owner",
+  "lsp.hover": "owner",
+  "lsp.implementation": "owner",
+  "lsp.inlayHints": "owner",
+  "lsp.moved": "owner",
+  "lsp.prepareRename": "owner",
+  "lsp.references": "owner",
+  "lsp.rename": "owner",
+  "lsp.restart": "owner",
+  "lsp.selectionRanges": "owner",
+  "lsp.signatureHelp": "owner",
+  "lsp.status": "watch",
+  "lsp.symbols": "owner",
+  "lsp.sync": "owner",
+  "lsp.typeDefinition": "owner",
+  "lsp.willMove": "owner",
+  "lsp.workspaceSymbols": "owner",
+  "projects.close": "owner",
+  "projects.closed": "owner",
+  "projects.list": "watch",
+  "projects.open": "owner",
+  "projects.rename": "owner",
+  "projects.setFormatOnSave": "owner",
+  "projects.setPullMode": "owner",
+  "projects.setRerunOnSave": "owner",
+  "providers.list": "owner",
+  "providers.models": "owner",
+  "providers.pull": "owner",
+  "providers.remove": "owner",
+  "providers.set": "owner",
+  "providers.status": "owner",
+  "providers.test": "owner",
+  "push.set": "watch",
+  "push.showing": "watch",
+  "push.status": "watch",
+  "push.subscribe": "watch",
+  "push.test": "watch",
+  "push.unsubscribe": "watch",
+  "remote.billingLink": "owner",
+  "remote.deleteAccount": "owner",
+  "remote.desktops": "owner",
+  "remote.get": "owner",
+  "remote.joinCode": "owner",
+  "remote.removeDesktop": "owner",
+  "remote.retry": "owner",
+  "remote.set": "owner",
+  "requests.answer": "owner",
+  "requests.list": "watch",
+  "review.addComment": "owner",
+  "review.comments": "owner",
+  "review.deleteComments": "owner",
+  "review.editComment": "owner",
+  "review.markSent": "owner",
+  "review.resolveComments": "owner",
+  "runs.delete": "owner",
+  "runs.list": "watch",
+  "runs.save": "owner",
+  "runs.start": "owner",
+  "runs.told": "owner",
+  "sessions.attachImage": "owner",
+  "sessions.end": "owner",
+  "sessions.list": "watch",
+  "sessions.listEarlier": "owner",
+  "sessions.moveTo": "owner",
+  "sessions.pin": "owner",
+  "sessions.preview": "owner",
+  "sessions.queue": "owner",
+  "sessions.rename": "owner",
+  "sessions.restart": "owner",
+  "sessions.resume": "owner",
+  "sessions.search": "owner",
+  "sessions.start": "owner",
+  "sessions.stats": "watch",
+  "sessions.transcript": "owner",
+  "sessions.turns": "owner",
+  "settings.get": "owner",
+  "settings.set": "owner",
+  "settings.setModel": "owner",
+  "settings.setProvider": "owner",
+  "state.dismiss": "owner",
+  "state.notices": "owner",
+  "state.reveal": "owner",
+  "team.approveSpawn": "owner",
+  "team.results": "owner",
+  "team.roles.delete": "owner",
+  "team.roles.list": "owner",
+  "team.roles.save": "owner",
+  "team.setSpawnAsk": "owner",
+  "team.tree": "watch",
+  "templates.list": "owner",
+  "templates.set": "owner",
+  "term.attach": "watch",
+  "term.close": "owner",
+  "term.input": "owner",
+  "term.list": "watch",
+  "term.open": "owner",
+  "term.rename": "owner",
+  "term.resize": "owner",
+  "tests.coverage": "owner",
+  "tests.history": "owner",
+  "tests.output": "owner",
+  "tests.start": "owner",
+  "tests.startOne": "owner",
+  "tests.status": "owner",
+  "tests.stop": "owner",
+  "usage.get": "watch",
+  "usage.setStatusLine": "owner",
+  "vcs.abort": "owner",
+  "vcs.applyPatch": "owner",
+  "vcs.bisect": "owner",
+  "vcs.bisectMark": "owner",
+  "vcs.bisectStart": "owner",
+  "vcs.blame": "watch",
+  "vcs.branchCreate": "owner",
+  "vcs.branchDelete": "owner",
+  "vcs.branchRename": "owner",
+  "vcs.branchSummary": "watch",
+  "vcs.branches": "watch",
+  "vcs.cherryPick": "owner",
+  "vcs.commit": "owner",
+  "vcs.compareBranches": "watch",
+  "vcs.conflicts": "owner",
+  "vcs.continue": "owner",
+  "vcs.diff": "watch",
+  "vcs.fetch": "owner",
+  "vcs.fileAt": "watch",
+  "vcs.hunk": "owner",
+  "vcs.integrate": "owner",
+  "vcs.lastCommit": "owner",
+  "vcs.lineLog": "watch",
+  "vcs.log": "watch",
+  "vcs.merge": "owner",
+  "vcs.mergePreview": "owner",
+  "vcs.patch": "watch",
+  "vcs.pull": "owner",
+  "vcs.push": "owner",
+  "vcs.pushPlan": "owner",
+  "vcs.rebase": "owner",
+  "vcs.refs": "owner",
+  "vcs.repos": "watch",
+  "vcs.reset": "owner",
+  "vcs.resetPreview": "owner",
+  "vcs.resolve": "owner",
+  "vcs.revert": "owner",
+  "vcs.revertCommit": "owner",
+  "vcs.shelfDiff": "owner",
+  "vcs.shelfDrop": "owner",
+  "vcs.shelve": "owner",
+  "vcs.shelves": "owner",
+  "vcs.show": "watch",
+  "vcs.skip": "owner",
+  "vcs.stage": "owner",
+  "vcs.stash": "owner",
+  "vcs.stashBranch": "owner",
+  "vcs.stashDrop": "owner",
+  "vcs.stashes": "owner",
+  "vcs.status": "watch",
+  "vcs.switch": "owner",
+  "vcs.tagCreate": "owner",
+  "vcs.tagDelete": "owner",
+  "vcs.tagPush": "owner",
+  "vcs.undoHunk": "owner",
+  "vcs.unshelve": "owner",
+  "vcs.unstage": "owner",
+  "vcs.unstash": "owner",
+  "vcs.worktreeDiff": "watch",
+  "vcs.worktrees.create": "owner",
+  "vcs.worktrees.ignored": "owner",
+  "vcs.worktrees.list": "owner",
+  "vcs.worktrees.prune": "owner",
+  "vcs.worktrees.remove": "owner"
+ },
+ "events": [
+  "check.changed",
+  "debug.breakpointsChanged",
+  "debug.state",
+  "device.changed",
+  "files.changed",
+  "host.notice",
+  "host.update",
+  "limits.changed",
+  "lsp.diagnostics",
+  "lsp.status",
+  "provider.status",
+  "providers.changed",
+  "request.changed",
+  "request.opened",
+  "review.changed",
+  "runs.changed",
+  "session.changed",
+  "session.exited",
+  "settings.changed",
+  "team.changed",
+  "templates.changed",
+  "term.renamed",
+  "term.resized",
+  "tests.changed",
+  "usage.changed",
+  "vcs.changed",
+  "vcs.repos"
+ ],
+ "types": {
+  "AccountDeleted": [
+   "desktops"
+  ],
+  "AddCommentParams": [
+   "body",
+   "checkout",
+   "endLine",
+   "line",
+   "lines",
+   "path",
+   "projectId",
+   "repo",
+   "side"
+  ],
+  "AgentRole": [
+   "briefing",
+   "id",
+   "maySpawn",
+   "model",
+   "name",
+   "provider"
+  ],
+  "ApplyPatchParams": [
+   "check",
+   "checkout",
+   "patch",
+   "projectId",
+   "repo"
+  ],
+  "ApplyPatchResult": [
+   "files"
+  ],
+  "ApproveSpawnParams": [
+   "allow",
+   "id"
+  ],
+  "AttachImageParams": [
+   "name",
+   "projectId",
+   "sessionId",
+   "size"
+  ],
+  "AttachImageResult": [
+   "path",
+   "stream"
+  ],
+  "AuditEntry": [
+   "action",
+   "count",
+   "deviceId",
+   "outcome",
+   "target",
+   "time"
+  ],
+  "AuditList": [
+   "entries"
+  ],
+  "AuditParams": [
+   "action",
+   "deviceId",
+   "limit"
+  ],
+  "Autostart": [
+   "local",
+   "on"
+  ],
+  "AutostartParams": [
+   "on"
+  ],
+  "BillingLink": [
+   "expiresAt",
+   "opened",
+   "url"
+  ],
+  "BillingLinkParams": [
+   "open"
+  ],
+  "BisectMarkParams": [
+   "checkout",
+   "mark",
+   "projectId",
+   "repo"
+  ],
+  "BisectStartParams": [
+   "bad",
+   "checkout",
+   "good",
+   "projectId",
+   "repo"
+  ],
+  "BisectState": [
+   "active",
+   "bad",
+   "current",
+   "firstBad",
+   "good",
+   "remaining",
+   "skipped",
+   "terms"
+  ],
+  "BlameRange": [
+   "commit",
+   "count",
+   "line"
+  ],
+  "BlameResult": [
+   "commits",
+   "ranges",
+   "truncated"
+  ],
+  "BranchCreateParams": [
+   "checkout",
+   "from",
+   "name",
+   "projectId",
+   "repo",
+   "switch"
+  ],
+  "BranchDeleteParams": [
+   "checkout",
+   "force",
+   "name",
+   "projectId",
+   "repo"
+  ],
+  "BranchDeleted": [
+   "commit",
+   "short"
+  ],
+  "BranchList": [
+   "branches",
+   "current"
+  ],
+  "BranchRenameParams": [
+   "checkout",
+   "name",
+   "projectId",
+   "repo",
+   "to"
+  ],
+  "BranchSummary": [
+   "branch",
+   "commit",
+   "commits",
+   "files",
+   "filesCut",
+   "into",
+   "intoCommit",
+   "total"
+  ],
+  "BrowseParams": [
+   "path"
+  ],
+  "BrowseResult": [
+   "folders",
+   "parent",
+   "path",
+   "truncated"
+  ],
+  "Change": [
+   "conflict",
+   "from",
+   "index",
+   "path",
+   "worktree"
+  ],
+  "CheckAllowParams": [
+   "checkout",
+   "hash",
+   "projectId",
+   "repo"
+  ],
+  "CheckDef": [
+   "command",
+   "name"
+  ],
+  "CheckOutput": [
+   "text",
+   "truncated"
+  ],
+  "CheckOutputParams": [
+   "logFile",
+   "projectId"
+  ],
+  "CheckRun": [
+   "command",
+   "commit",
+   "exit",
+   "logFile",
+   "name",
+   "projectId",
+   "running",
+   "startedAt"
+  ],
+  "Checkout": [
+   "ahead",
+   "behind",
+   "branch",
+   "dirty",
+   "newBranch",
+   "path",
+   "projectId"
+  ],
+  "CheckoutParams": [
+   "checkout",
+   "projectId",
+   "repo"
+  ],
+  "ChecksState": [
+   "allowed",
+   "checks",
+   "commit",
+   "dirty",
+   "hash",
+   "present",
+   "problem",
+   "runs"
+  ],
+  "ClaudeStatus": [
+   "apiKey",
+   "installed",
+   "needs",
+   "provider",
+   "signedIn",
+   "version"
+  ],
+  "ClaudeStatusParams": [
+   "projectId"
+  ],
+  "CommitDetail": [
+   "author",
+   "body",
+   "date",
+   "email",
+   "files",
+   "id",
+   "parents",
+   "session",
+   "subject",
+   "truncated"
+  ],
+  "CommitFile": [
+   "from",
+   "path",
+   "status"
+  ],
+  "CommitInfo": [
+   "author",
+   "date",
+   "email",
+   "id",
+   "parents",
+   "session",
+   "subject"
+  ],
+  "CommitParams": [
+   "amend",
+   "checkout",
+   "expectedHead",
+   "message",
+   "paths",
+   "projectId",
+   "repo"
+  ],
+  "CommitResult": [
+   "commit"
+  ],
+  "CommitsParams": [
+   "checkout",
+   "commits",
+   "projectId",
+   "repo"
+  ],
+  "CompareBranchesParams": [
+   "a",
+   "b",
+   "checkout",
+   "projectId",
+   "repo"
+  ],
+  "CompareBranchesResult": [
+   "moreA",
+   "moreB",
+   "onlyA",
+   "onlyB"
+  ],
+  "ConfirmParams": [
+   "fingerprint",
+   "id"
+  ],
+  "ConflictFile": [
+   "ours",
+   "path",
+   "submodule",
+   "theirs"
+  ],
+  "ConflictList": [
+   "files"
+  ],
+  "ConflictRegion": [
+   "line",
+   "ours",
+   "path",
+   "theirs"
+  ],
+  "ConversationMatch": [
+   "conversationId",
+   "sessionId",
+   "snippets",
+   "title",
+   "updatedAt"
+  ],
+  "CoverSpan": [
+   "from",
+   "state",
+   "to"
+  ],
+  "Coverage": [
+   "cut",
+   "files",
+   "unread"
+  ],
+  "CreateParams": [
+   "checkout",
+   "content",
+   "kind",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "DebugAdapters": [
+   "jsDebug",
+   "noJSDebug"
+  ],
+  "DebugBreakpoint": [
+   "condition",
+   "hits",
+   "line",
+   "log"
+  ],
+  "DebugBreakpoints": [
+   "files"
+  ],
+  "DebugEvaluateParams": [
+   "expression",
+   "frame",
+   "session"
+  ],
+  "DebugFileBreakpoints": [
+   "breakpoints",
+   "path",
+   "unplaced"
+  ],
+  "DebugFrame": [
+   "col",
+   "id",
+   "line",
+   "name",
+   "path",
+   "source"
+  ],
+  "DebugFrameParams": [
+   "frame",
+   "session"
+  ],
+  "DebugRunToParams": [
+   "line",
+   "path",
+   "session",
+   "thread"
+  ],
+  "DebugScope": [
+   "name",
+   "ref"
+  ],
+  "DebugScopes": [
+   "scopes"
+  ],
+  "DebugSessionParams": [
+   "session"
+  ],
+  "DebugSetBreakpointsParams": [
+   "breakpoints",
+   "path",
+   "projectId"
+  ],
+  "DebugSetVariableParams": [
+   "name",
+   "ref",
+   "session",
+   "value"
+  ],
+  "DebugSettings": [
+   "jsDebug"
+  ],
+  "DebugStack": [
+   "frames"
+  ],
+  "DebugStartParams": [
+   "checkout",
+   "cols",
+   "command",
+   "id",
+   "projectId",
+   "replace",
+   "repo",
+   "rows"
+  ],
+  "DebugStartTestParams": [
+   "checkout",
+   "cols",
+   "dir",
+   "file",
+   "id",
+   "name",
+   "projectId",
+   "replace",
+   "repo",
+   "rows",
+   "test"
+  ],
+  "DebugStarted": [
+   "session",
+   "terminal"
+  ],
+  "DebugState": [
+   "checkout",
+   "error",
+   "exitCode",
+   "line",
+   "path",
+   "projectId",
+   "reason",
+   "run",
+   "session",
+   "state",
+   "thread"
+  ],
+  "DebugThread": [
+   "id",
+   "name"
+  ],
+  "DebugThreadParams": [
+   "session",
+   "thread"
+  ],
+  "DebugThreads": [
+   "threads"
+  ],
+  "DebugUnplaced": [
+   "line",
+   "message"
+  ],
+  "DebugVariable": [
+   "indexed",
+   "name",
+   "ref",
+   "type",
+   "value"
+  ],
+  "DebugVariables": [
+   "variables"
+  ],
+  "DebugVariablesParams": [
+   "count",
+   "ref",
+   "session",
+   "start"
+  ],
+  "DeleteAccountParams": [
+   "confirm"
+  ],
+  "DeleteCommentsParams": [
+   "checkout",
+   "ids",
+   "projectId",
+   "repo"
+  ],
+  "Desktop": [
+   "id",
+   "lastSeen",
+   "name",
+   "online",
+   "self"
+  ],
+  "DesktopList": [
+   "desktops"
+  ],
+  "Device": [
+   "addedAt",
+   "addedBy",
+   "connected",
+   "expiresAt",
+   "fingerprint",
+   "id",
+   "lastSeen",
+   "name",
+   "needsCode",
+   "pending",
+   "role",
+   "safetyCode",
+   "verifiedAt",
+   "verifiedBy"
+  ],
+  "DeviceKeys": [
+   "ed25519",
+   "mldsa"
+  ],
+  "DeviceList": [
+   "devices",
+   "emailPairing",
+   "notices",
+   "self"
+  ],
+  "DeviceNotice": [
+   "at",
+   "by",
+   "device",
+   "deviceId",
+   "id",
+   "kind"
+  ],
+  "DiffLine": [
+   "line",
+   "side"
+  ],
+  "DiffParams": [
+   "checkout",
+   "commit",
+   "path",
+   "projectId",
+   "repo",
+   "staged",
+   "unstaged"
+  ],
+  "DiffResult": [
+   "binary",
+   "diff",
+   "truncated",
+   "version"
+  ],
+  "DoctorCheck": [
+   "detail",
+   "fix",
+   "name",
+   "status"
+  ],
+  "DoctorReport": [
+   "arch",
+   "checks",
+   "os",
+   "version"
+  ],
+  "EarlierConversation": [
+   "conversationId",
+   "title",
+   "updatedAt"
+  ],
+  "EarlierList": [
+   "conversations"
+  ],
+  "EditCommentParams": [
+   "body",
+   "checkout",
+   "id",
+   "projectId",
+   "repo"
+  ],
+  "EditorSettings": [
+   "foldGutter",
+   "inlayHints",
+   "stickyLines"
+  ],
+  "EmailPairingParams": [
+   "on"
+  ],
+  "Empty": null,
+  "Entry": [
+   "kind",
+   "name",
+   "size",
+   "target"
+  ],
+  "EnvPair": [
+   "name",
+   "value"
+  ],
+  "EnvVar": [
+   "name",
+   "value"
+  ],
+  "EventsWantParams": [
+   "events"
+  ],
+  "FileAtParams": [
+   "checkout",
+   "path",
+   "projectId",
+   "ref",
+   "repo",
+   "top"
+  ],
+  "FileAtResult": [
+   "commit",
+   "missing",
+   "path",
+   "size",
+   "stream"
+  ],
+  "FileCoverage": [
+   "covered",
+   "package",
+   "path",
+   "spans",
+   "total"
+  ],
+  "FileStat": [
+   "added",
+   "binary",
+   "path",
+   "removed"
+  ],
+  "FilesChanged": [
+   "checkout",
+   "paths",
+   "projectId",
+   "repo"
+  ],
+  "FindParams": [
+   "checkout",
+   "projectId",
+   "query",
+   "repo"
+  ],
+  "FolderDiff": [
+   "entries",
+   "skipped",
+   "truncated"
+  ],
+  "FolderEntry": [
+   "path",
+   "state"
+  ],
+  "FormatOnSaveParams": [
+   "on",
+   "projectId"
+  ],
+  "GitOutput": [
+   "output"
+  ],
+  "GrantChallenge": [
+   "nonce",
+   "passkeyId"
+  ],
+  "GrantChallengeParams": [
+   "id",
+   "method",
+   "role"
+  ],
+  "GrantProof": [
+   "authenticatorData",
+   "clientDataJSON",
+   "ed25519Signature",
+   "mldsaSignature",
+   "nonce",
+   "signature"
+  ],
+  "HelloParams": [
+   "clientVersion",
+   "major",
+   "minor"
+  ],
+  "HelloResult": [
+   "machine",
+   "major",
+   "minor",
+   "role",
+   "version"
+  ],
+  "Helper": [
+   "finished",
+   "name",
+   "parentId",
+   "readByParent",
+   "sessionId",
+   "state",
+   "worktrees"
+  ],
+  "HistoryAuthor": [
+   "kind",
+   "name"
+  ],
+  "HistoryEntry": [
+   "at",
+   "by",
+   "id",
+   "path",
+   "restored",
+   "size"
+  ],
+  "HistoryFile": [
+   "count",
+   "exists",
+   "latest"
+  ],
+  "HistoryFolder": [
+   "files"
+  ],
+  "HistoryList": [
+   "entries"
+  ],
+  "HistoryParams": [
+   "checkout",
+   "id",
+   "path",
+   "projectId",
+   "repo",
+   "while"
+  ],
+  "HistorySettings": [
+   "keepDays",
+   "maxMB"
+  ],
+  "HostNotice": [
+   "kind",
+   "message"
+  ],
+  "HostStatus": [
+   "arch",
+   "os",
+   "version"
+  ],
+  "HunkParams": [
+   "action",
+   "checkout",
+   "hunk",
+   "lines",
+   "path",
+   "projectId",
+   "repo",
+   "version"
+  ],
+  "IDParams": [
+   "id"
+  ],
+  "IgnoredFiles": [
+   "bytes",
+   "count",
+   "more",
+   "paths"
+  ],
+  "InstallParams": [
+   "version",
+   "whenIdle"
+  ],
+  "IntegrateParams": [
+   "branch",
+   "checkout",
+   "projectId",
+   "rebase",
+   "repo"
+  ],
+  "JoinCode": [
+   "code",
+   "expiresAt",
+   "qr"
+  ],
+  "Key": [
+   "masked",
+   "name",
+   "projectId"
+  ],
+  "KeyList": [
+   "keys"
+  ],
+  "KeyParams": [
+   "name",
+   "projectId"
+  ],
+  "KeySetParams": [
+   "name",
+   "projectId",
+   "value"
+  ],
+  "LSPAction": [
+   "files",
+   "kind",
+   "title"
+  ],
+  "LSPActions": [
+   "actions"
+  ],
+  "LSPCompletion": [
+   "incomplete",
+   "items",
+   "list"
+  ],
+  "LSPCompletionDoc": [
+   "detail",
+   "doc"
+  ],
+  "LSPCompletionDocParams": [
+   "checkout",
+   "item",
+   "list",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "LSPCompletionItem": [
+   "detail",
+   "doc",
+   "edit",
+   "label",
+   "resolve",
+   "text"
+  ],
+  "LSPDiagnostic": [
+   "message",
+   "range",
+   "severity",
+   "source"
+  ],
+  "LSPDocumentSymbol": [
+   "children",
+   "detail",
+   "kind",
+   "name",
+   "range",
+   "selection"
+  ],
+  "LSPDocumentSymbols": [
+   "symbols",
+   "truncated"
+  ],
+  "LSPEdits": [
+   "edits"
+  ],
+  "LSPExternalFile": [
+   "text"
+  ],
+  "LSPExternalParams": [
+   "path"
+  ],
+  "LSPFileDiagnostics": [
+   "checkout",
+   "diagnostics",
+   "language",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "LSPFileEdit": [
+   "edits",
+   "path"
+  ],
+  "LSPFold": [
+   "endLine",
+   "startLine"
+  ],
+  "LSPFolds": [
+   "folds"
+  ],
+  "LSPFormatParams": [
+   "checkout",
+   "insertSpaces",
+   "path",
+   "projectId",
+   "range",
+   "repo",
+   "tabSize"
+  ],
+  "LSPHierarchy": [
+   "item",
+   "items",
+   "truncated"
+  ],
+  "LSPHierarchyItem": [
+   "detail",
+   "kind",
+   "location",
+   "name"
+  ],
+  "LSPHierarchyParams": [
+   "character",
+   "checkout",
+   "kind",
+   "line",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "LSPHover": [
+   "range",
+   "text"
+  ],
+  "LSPInlayHint": [
+   "kind",
+   "label",
+   "padLeft",
+   "padRight",
+   "position"
+  ],
+  "LSPInlayHints": [
+   "hints"
+  ],
+  "LSPLocation": [
+   "external",
+   "path",
+   "preview",
+   "range"
+  ],
+  "LSPLocations": [
+   "locations",
+   "truncated"
+  ],
+  "LSPPosition": [
+   "character",
+   "line"
+  ],
+  "LSPPositionParams": [
+   "character",
+   "checkout",
+   "line",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "LSPPrepareRename": [
+   "placeholder",
+   "range"
+  ],
+  "LSPRange": [
+   "end",
+   "start"
+  ],
+  "LSPRangeParams": [
+   "checkout",
+   "path",
+   "projectId",
+   "range",
+   "repo"
+  ],
+  "LSPRenameParams": [
+   "character",
+   "checkout",
+   "line",
+   "newName",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "LSPRestartParams": [
+   "checkout",
+   "language",
+   "projectId",
+   "repo"
+  ],
+  "LSPSelectionRanges": [
+   "ranges"
+  ],
+  "LSPServer": [
+   "checkout",
+   "language",
+   "message",
+   "projectId",
+   "repo",
+   "server",
+   "state"
+  ],
+  "LSPSignature": [
+   "doc",
+   "label",
+   "params"
+  ],
+  "LSPSignatureHelp": [
+   "active",
+   "parameter",
+   "signatures"
+  ],
+  "LSPSpan": [
+   "end",
+   "start"
+  ],
+  "LSPStatusResult": [
+   "files",
+   "servers"
+  ],
+  "LSPSymbol": [
+   "container",
+   "kind",
+   "location",
+   "name"
+  ],
+  "LSPSyncParams": [
+   "checkout",
+   "path",
+   "projectId",
+   "repo",
+   "text"
+  ],
+  "LSPSyncResult": [
+   "server"
+  ],
+  "LSPTextEdit": [
+   "newText",
+   "range"
+  ],
+  "LSPWorkspaceSymbols": [
+   "symbols",
+   "truncated"
+  ],
+  "LSPWorkspaceSymbolsParams": [
+   "checkout",
+   "limit",
+   "projectId",
+   "query",
+   "repo"
+  ],
+  "LastCommit": [
+   "author",
+   "date",
+   "email",
+   "id",
+   "message",
+   "parents",
+   "pushed",
+   "session",
+   "subject"
+  ],
+  "Limits": [
+   "limited",
+   "reason",
+   "resetsAt"
+  ],
+  "LineChange": [
+   "author",
+   "date",
+   "diff",
+   "email",
+   "id",
+   "parents",
+   "session",
+   "subject"
+  ],
+  "LineLogParams": [
+   "checkout",
+   "end",
+   "path",
+   "projectId",
+   "repo",
+   "start"
+  ],
+  "LineLogResult": [
+   "commits",
+   "end",
+   "renamedFrom",
+   "start",
+   "truncated",
+   "uncommitted"
+  ],
+  "LiveTemplate": [
+   "abbr",
+   "body",
+   "description",
+   "language"
+  ],
+  "LiveTemplates": [
+   "templates",
+   "unreadable"
+  ],
+  "LocalBranch": [
+   "merged",
+   "name",
+   "upstream",
+   "worktree"
+  ],
+  "LogParams": [
+   "author",
+   "checkout",
+   "cursor",
+   "limit",
+   "path",
+   "projectId",
+   "ref",
+   "repo",
+   "text"
+  ],
+  "LogResult": [
+   "commits",
+   "next"
+  ],
+  "LogTail": [
+   "lines"
+  ],
+  "MarkSentParams": [
+   "checkout",
+   "ids",
+   "projectId",
+   "repo",
+   "to"
+  ],
+  "MergeHurt": [
+   "files",
+   "path"
+  ],
+  "MergeOrder": [
+   "breaks",
+   "clean",
+   "path"
+  ],
+  "MergeParams": [
+   "checkout",
+   "commit",
+   "fastForward",
+   "intoCommit",
+   "projectId",
+   "repo"
+  ],
+  "MergePreviewParams": [
+   "checkout",
+   "ignoreSpace",
+   "projectId",
+   "repo",
+   "summary"
+  ],
+  "MergeResult": [
+   "commit",
+   "conflicts"
+  ],
+  "MergeState": [
+   "added",
+   "blocked",
+   "branch",
+   "commit",
+   "commits",
+   "conflicts",
+   "diff",
+   "diffCut",
+   "diffFiles",
+   "fastForward",
+   "files",
+   "into",
+   "intoCommit",
+   "passed",
+   "regions",
+   "removed",
+   "subject",
+   "uncommitted",
+   "uncommittedCut",
+   "uncommittedFiles",
+   "uncommittedHidden"
+  ],
+  "ModelParams": [
+   "model",
+   "projectId"
+  ],
+  "MoveParams": [
+   "checkout",
+   "path",
+   "projectId",
+   "repo",
+   "to"
+  ],
+  "NamesResult": [
+   "paths",
+   "truncated"
+  ],
+  "OperationProgress": [
+   "commit",
+   "left",
+   "step",
+   "subject",
+   "total"
+  ],
+  "OperationResult": [
+   "conflicts"
+  ],
+  "Overlap": [
+   "a",
+   "b",
+   "conflicts",
+   "files"
+  ],
+  "PairingLink": [
+   "expiresAt",
+   "qr",
+   "url"
+  ],
+  "PathParams": [
+   "checkout",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "PathsParams": [
+   "checkout",
+   "paths",
+   "projectId",
+   "repo"
+  ],
+  "PendingRequest": [
+   "id",
+   "kind",
+   "openedAt",
+   "outcome",
+   "sessionId",
+   "toolInput",
+   "toolName",
+   "truncated"
+  ],
+  "Project": [
+   "formatOnSave",
+   "id",
+   "model",
+   "name",
+   "openedAt",
+   "provider",
+   "pullMode",
+   "rerunOnSave",
+   "root",
+   "spawnUnasked"
+  ],
+  "ProjectList": [
+   "projects"
+  ],
+  "ProjectOpenParams": [
+   "path"
+  ],
+  "ProjectParams": [
+   "projectId"
+  ],
+  "Provider": [
+   "baseUrl",
+   "contextLength",
+   "env",
+   "hasToken",
+   "id",
+   "idleTimeout",
+   "kind",
+   "kvCacheType",
+   "model",
+   "modelsUrl",
+   "name",
+   "parallel",
+   "port"
+  ],
+  "ProviderList": [
+   "presets",
+   "providers"
+  ],
+  "ProviderModels": [
+   "models"
+  ],
+  "ProviderParams": [
+   "projectId",
+   "provider"
+  ],
+  "ProviderPreset": [
+   "id",
+   "name",
+   "provider"
+  ],
+  "ProviderSetParams": [
+   "clearToken",
+   "provider",
+   "token"
+  ],
+  "ProviderStatus": [
+   "code",
+   "completed",
+   "id",
+   "reason",
+   "state",
+   "total",
+   "vram",
+   "warning"
+  ],
+  "PruneResult": [
+   "pruned"
+  ],
+  "PullModeParams": [
+   "mode",
+   "projectId"
+  ],
+  "PullParams": [
+   "checkout",
+   "mode",
+   "projectId",
+   "repo"
+  ],
+  "PullResult": [
+   "conflicts",
+   "output"
+  ],
+  "PushDevice": [
+   "id",
+   "kinds",
+   "name"
+  ],
+  "PushKinds": [
+   "error",
+   "finished",
+   "helpers",
+   "limited",
+   "waiting"
+  ],
+  "PushParams": [
+   "checkout",
+   "confirm",
+   "lease",
+   "noUpstream",
+   "projectId",
+   "repo"
+  ],
+  "PushPlan": [
+   "branch",
+   "commits",
+   "lease",
+   "more",
+   "moreReplaced",
+   "newBranch",
+   "remote",
+   "replaced",
+   "target"
+  ],
+  "PushSetParams": [
+   "id",
+   "kinds"
+  ],
+  "PushShowingParams": [
+   "focused",
+   "sessions"
+  ],
+  "PushStatus": [
+   "devices",
+   "key",
+   "self"
+  ],
+  "PushSubscribeParams": [
+   "endpoint",
+   "kinds"
+  ],
+  "ReadParams": [
+   "checkout",
+   "have",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "ReadResult": [
+   "same",
+   "size",
+   "stream",
+   "version"
+  ],
+  "RebaseParams": [
+   "checkout",
+   "expectedHead",
+   "onto",
+   "projectId",
+   "repo",
+   "rewrite",
+   "steps"
+  ],
+  "RebaseStep": [
+   "action",
+   "commit",
+   "message"
+  ],
+  "RefList": [
+   "current",
+   "local",
+   "moreTags",
+   "remote",
+   "tags"
+  ],
+  "RefusedFile": [
+   "path",
+   "reason"
+  ],
+  "RelayAccount": [
+   "desktops",
+   "email",
+   "plan",
+   "subscribed"
+  ],
+  "RemoteSetParams": [
+   "enabled",
+   "invite",
+   "join",
+   "relay"
+  ],
+  "RemoteState": [
+   "account",
+   "accountError",
+   "clientOrigin",
+   "clientQR",
+   "connected",
+   "enabled",
+   "error",
+   "local",
+   "relay",
+   "verify"
+  ],
+  "RemoteVerify": [
+   "expires",
+   "matchCode",
+   "url"
+  ],
+  "RemoveDesktopParams": [
+   "id"
+  ],
+  "RemovedDesktop": [
+   "left"
+  ],
+  "RenameParams": [
+   "id",
+   "name"
+  ],
+  "ReplaceFile": [
+   "matches",
+   "path",
+   "version"
+  ],
+  "ReplaceMatch": [
+   "after",
+   "before",
+   "col",
+   "line",
+   "text",
+   "with"
+  ],
+  "ReplaceParams": [
+   "caseSensitive",
+   "checkout",
+   "files",
+   "mask",
+   "projectId",
+   "query",
+   "regex",
+   "replacement",
+   "repo",
+   "wholeWord"
+  ],
+  "ReplacePick": [
+   "matches",
+   "path",
+   "version"
+  ],
+  "ReplacePreview": [
+   "files",
+   "truncated"
+  ],
+  "ReplacePreviewParams": [
+   "caseSensitive",
+   "checkout",
+   "mask",
+   "projectId",
+   "query",
+   "regex",
+   "replacement",
+   "repo",
+   "wholeWord"
+  ],
+  "ReplaceResult": [
+   "refused",
+   "replaced"
+  ],
+  "ReplacedFile": [
+   "after",
+   "before",
+   "count",
+   "path"
+  ],
+  "Repo": [
+   "branch",
+   "path"
+  ],
+  "RepoList": [
+   "repos"
+  ],
+  "RepoParams": [
+   "projectId",
+   "repo"
+  ],
+  "RequestAnswerParams": [
+   "answers",
+   "choice",
+   "decision",
+   "id",
+   "reason",
+   "typed"
+  ],
+  "RequestList": [
+   "requests"
+  ],
+  "RerunOnSaveParams": [
+   "on",
+   "projectId"
+  ],
+  "ResetParams": [
+   "checkout",
+   "commit",
+   "expectedHead",
+   "mode",
+   "projectId",
+   "repo"
+  ],
+  "ResetPreview": [
+   "branch",
+   "commits",
+   "files",
+   "filesTotal",
+   "unique"
+  ],
+  "ResetPreviewParams": [
+   "checkout",
+   "commit",
+   "expectedHead",
+   "projectId",
+   "repo"
+  ],
+  "ResolveCommentsParams": [
+   "checkout",
+   "ids",
+   "projectId",
+   "repo",
+   "resolved"
+  ],
+  "ResolveParams": [
+   "checkout",
+   "path",
+   "projectId",
+   "repo",
+   "take"
+  ],
+  "RestartParams": [
+   "cancel",
+   "whenIdle"
+  ],
+  "Result": [
+   "branch",
+   "commits",
+   "files",
+   "finalMessage",
+   "finishedAt",
+   "readByParent",
+   "sessionId"
+  ],
+  "ResultList": [
+   "results"
+  ],
+  "ReviewComment": [
+   "body",
+   "endLine",
+   "id",
+   "line",
+   "lines",
+   "path",
+   "resolved",
+   "sentAt",
+   "sentTo",
+   "side"
+  ],
+  "ReviewCommentList": [
+   "comments"
+  ],
+  "ReviewFile": [
+   "added",
+   "binary",
+   "cut",
+   "from",
+   "generated",
+   "path",
+   "rel",
+   "removed"
+  ],
+  "RevokeResult": [
+   "notSaved",
+   "others",
+   "removed",
+   "warning"
+  ],
+  "RoleList": [
+   "roles"
+  ],
+  "RunConfig": [
+   "command",
+   "env",
+   "envFile",
+   "folder",
+   "id",
+   "name"
+  ],
+  "RunList": [
+   "runs",
+   "unreadable"
+  ],
+  "RunParams": [
+   "id",
+   "projectId"
+  ],
+  "RunSaveParams": [
+   "projectId",
+   "run"
+  ],
+  "RunStartParams": [
+   "checkout",
+   "cols",
+   "command",
+   "id",
+   "projectId",
+   "replace",
+   "repo",
+   "rows"
+  ],
+  "SearchParams": [
+   "caseSensitive",
+   "checkout",
+   "mask",
+   "projectId",
+   "query",
+   "regex",
+   "repo",
+   "wholeWord"
+  ],
+  "Session": [
+   "background",
+   "checkout",
+   "conversationId",
+   "effort",
+   "exitCode",
+   "filesTouched",
+   "forkOf",
+   "id",
+   "launchId",
+   "limit",
+   "mode",
+   "model",
+   "movedFrom",
+   "name",
+   "notice",
+   "parentId",
+   "permissionMode",
+   "pid",
+   "pinned",
+   "projectId",
+   "provider",
+   "queued",
+   "resuming",
+   "roleId",
+   "startedBy",
+   "state",
+   "stateSince",
+   "stuckLong",
+   "stuckSince",
+   "termId",
+   "tool",
+   "waitingFor",
+   "worktrees"
+  ],
+  "SessionExited": [
+   "ended",
+   "exitCode",
+   "id"
+  ],
+  "SessionLimit": [
+   "reason",
+   "resetsAt"
+  ],
+  "SessionList": [
+   "sessions"
+  ],
+  "SessionMoveParams": [
+   "id",
+   "provider",
+   "startAnyway"
+  ],
+  "SessionPinParams": [
+   "id",
+   "pinned"
+  ],
+  "SessionPreview": [
+   "command",
+   "note"
+  ],
+  "SessionQueueParams": [
+   "id",
+   "text"
+  ],
+  "SessionResumeParams": [
+   "cols",
+   "conversationId",
+   "fork",
+   "projectId",
+   "rows",
+   "startAnyway"
+  ],
+  "SessionSearchParams": [
+   "projectId",
+   "query"
+  ],
+  "SessionSearchResult": [
+   "matches",
+   "more"
+  ],
+  "SessionStartParams": [
+   "checkout",
+   "cols",
+   "effort",
+   "images",
+   "model",
+   "name",
+   "newBranch",
+   "permissionMode",
+   "projectId",
+   "prompt",
+   "provider",
+   "repo",
+   "repos",
+   "roleId",
+   "rows",
+   "startAnyway"
+  ],
+  "SessionStats": [
+   "cpuPercent",
+   "id",
+   "memory",
+   "processes"
+  ],
+  "SessionStatsList": [
+   "stats"
+  ],
+  "SessionUsage": [
+   "contextPercent",
+   "costUsd",
+   "id",
+   "model"
+  ],
+  "SetRoleParams": [
+   "fingerprint",
+   "grant",
+   "id",
+   "role"
+  ],
+  "Settings": [
+   "accent",
+   "debug",
+   "editor",
+   "history",
+   "macShortcuts",
+   "memoryAsk",
+   "shortcuts",
+   "terminal",
+   "todo",
+   "updateCheck"
+  ],
+  "SettingsPatch": [
+   "accent",
+   "debug",
+   "editor",
+   "history",
+   "macShortcuts",
+   "memoryAsk",
+   "shortcuts",
+   "terminal",
+   "todo",
+   "updateCheck"
+  ],
+  "Shelf": [
+   "date",
+   "files",
+   "id",
+   "name"
+  ],
+  "ShelfHunk": [
+   "hunk",
+   "path",
+   "version"
+  ],
+  "ShelfIDParams": [
+   "checkout",
+   "id",
+   "projectId",
+   "repo"
+  ],
+  "ShelfList": [
+   "shelves"
+  ],
+  "ShelveParams": [
+   "checkout",
+   "hunks",
+   "name",
+   "paths",
+   "projectId",
+   "repo"
+  ],
+  "ShowParams": [
+   "checkout",
+   "commit",
+   "projectId",
+   "repo"
+  ],
+  "SpawnAskParams": [
+   "ask",
+   "projectId"
+  ],
+  "SpawnRequest": [
+   "id",
+   "mode",
+   "model",
+   "parent",
+   "parentId",
+   "projectId",
+   "provider",
+   "repos",
+   "role",
+   "task",
+   "worktree"
+  ],
+  "StartPairingParams": [
+   "grant"
+  ],
+  "Stash": [
+   "date",
+   "id",
+   "message"
+  ],
+  "StashBranchParams": [
+   "checkout",
+   "id",
+   "name",
+   "projectId",
+   "repo"
+  ],
+  "StashIDParams": [
+   "checkout",
+   "id",
+   "keep",
+   "projectId",
+   "repo"
+  ],
+  "StashList": [
+   "stashes"
+  ],
+  "StashParams": [
+   "checkout",
+   "message",
+   "paths",
+   "projectId",
+   "repo",
+   "untracked"
+  ],
+  "StateNotice": [
+   "message",
+   "path"
+  ],
+  "StateNoticeList": [
+   "notices"
+  ],
+  "StateNoticeParams": [
+   "path"
+  ],
+  "StatusResult": [
+   "changes",
+   "checkout",
+   "head",
+   "mergeMessage",
+   "merging",
+   "operation",
+   "progress"
+  ],
+  "StreamResult": [
+   "stream"
+  ],
+  "SwitchParams": [
+   "branch",
+   "checkout",
+   "projectId",
+   "remote",
+   "repo"
+  ],
+  "Tag": [
+   "annotated",
+   "commit",
+   "name",
+   "subject"
+  ],
+  "TagCreateParams": [
+   "checkout",
+   "commit",
+   "message",
+   "name",
+   "projectId",
+   "repo"
+  ],
+  "TagDeleteParams": [
+   "checkout",
+   "name",
+   "projectId",
+   "remote",
+   "repo"
+  ],
+  "TagParams": [
+   "checkout",
+   "name",
+   "projectId",
+   "repo"
+  ],
+  "TeamState": [
+   "helpers",
+   "pending"
+  ],
+  "TermAttachResult": [
+   "replay",
+   "stream",
+   "terminal"
+  ],
+  "TermInputParams": [
+   "data",
+   "id"
+  ],
+  "TermList": [
+   "terminals"
+  ],
+  "TermOpenParams": [
+   "checkout",
+   "cols",
+   "projectId",
+   "repo",
+   "rows"
+  ],
+  "TermRenameParams": [
+   "id",
+   "title"
+  ],
+  "TermResizeParams": [
+   "by",
+   "cols",
+   "id",
+   "rows"
+  ],
+  "TermResized": [
+   "by",
+   "cols",
+   "id",
+   "rows"
+  ],
+  "Terminal": [
+   "cols",
+   "id",
+   "rows",
+   "sizedBy",
+   "title"
+  ],
+  "TerminalSettings": [
+   "cursor",
+   "cursorBlink",
+   "fontSize",
+   "scrollback"
+  ],
+  "TestCounts": [
+   "failed",
+   "passed",
+   "running",
+   "skipped"
+  ],
+  "TestHistory": [
+   "runs"
+  ],
+  "TestHistoryEntry": [
+   "config",
+   "elapsed",
+   "failed",
+   "moreFailed",
+   "slowest",
+   "started",
+   "summary"
+  ],
+  "TestNode": [
+   "elapsed",
+   "id",
+   "name",
+   "package",
+   "parent",
+   "state",
+   "test"
+  ],
+  "TestOutput": [
+   "cut",
+   "text"
+  ],
+  "TestOutputParams": [
+   "node",
+   "projectId",
+   "run"
+  ],
+  "TestPick": [
+   "name",
+   "package",
+   "test"
+  ],
+  "TestRef": [
+   "elapsed",
+   "package",
+   "test"
+  ],
+  "TestRunParams": [
+   "projectId",
+   "run"
+  ],
+  "TestStartOneParams": [
+   "checkout",
+   "dir",
+   "projectId",
+   "repo",
+   "test"
+  ],
+  "TestStartParams": [
+   "checkout",
+   "command",
+   "coverage",
+   "id",
+   "only",
+   "projectId",
+   "repo"
+  ],
+  "TestStarted": [
+   "run"
+  ],
+  "TestSummary": [
+   "checkout",
+   "counts",
+   "exitCode",
+   "kind",
+   "projectId",
+   "run",
+   "state",
+   "title"
+  ],
+  "TestTree": [
+   "config",
+   "coverage",
+   "cut",
+   "dir",
+   "dirs",
+   "folder",
+   "nodes",
+   "summary"
+  ],
+  "TranscriptParams": [
+   "conversationId",
+   "projectId"
+  ],
+  "TranscriptResult": [
+   "name",
+   "size",
+   "stream"
+  ],
+  "TreeResult": [
+   "entries",
+   "truncated"
+  ],
+  "Turn": [
+   "claude",
+   "text",
+   "tools"
+  ],
+  "TurnsPage": [
+   "next",
+   "title",
+   "turns",
+   "updatedAt"
+  ],
+  "TurnsParams": [
+   "after",
+   "conversationId",
+   "projectId"
+  ],
+  "UndoHunkParams": [
+   "checkout",
+   "commit",
+   "hunk",
+   "into",
+   "lines",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "UnshelveResult": [
+   "failed",
+   "files"
+  ],
+  "UpdateStatus": [
+   "available",
+   "checkedAt",
+   "current",
+   "error",
+   "latest",
+   "local",
+   "open",
+   "phase",
+   "staged",
+   "versions",
+   "working"
+  ],
+  "Usage": [
+   "sessions",
+   "statusLine",
+   "windows"
+  ],
+  "UsageSetParams": [
+   "on"
+  ],
+  "UsageWindow": [
+   "name",
+   "percent",
+   "resetsAt"
+  ],
+  "VerifyParams": [
+   "fingerprint",
+   "grant",
+   "yes"
+  ],
+  "WhatsNew": [
+   "notes",
+   "version"
+  ],
+  "Worktree": [
+   "ahead",
+   "behind",
+   "branch",
+   "dirty",
+   "kept",
+   "made",
+   "main",
+   "merged",
+   "path",
+   "prunable",
+   "repo"
+  ],
+  "WorktreeCreateParams": [
+   "branch",
+   "projectId",
+   "repo"
+  ],
+  "WorktreeDiff": [
+   "commit",
+   "files",
+   "truncated"
+  ],
+  "WorktreeDiffParams": [
+   "checkout",
+   "projectId",
+   "ref",
+   "repo"
+  ],
+  "WorktreeList": [
+   "order",
+   "overlaps",
+   "worktrees"
+  ],
+  "WorktreeRemoveParams": [
+   "deleteBranch",
+   "discard",
+   "path",
+   "projectId",
+   "repo"
+  ],
+  "WriteParams": [
+   "checkout",
+   "expectedVersion",
+   "path",
+   "projectId",
+   "repo",
+   "size"
+  ]
+ }
+}
