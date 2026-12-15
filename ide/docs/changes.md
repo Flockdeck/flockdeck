@@ -8,6 +8,53 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.24 (15 December 2026)
+
+Damaged settings files:
+
+- A file the host moves aside shows an Owner window a notice of what
+  was reset and where the old file is, with Open folder on the computer
+  and Dismiss. It outlives a restart until dismissed.
+- `flockdeck doctor` warns about each file moved aside.
+- commits.json and the desktop app's notification settings are kept
+  aside when damaged, not written over.
+
+Search:
+
+- Find in files reads only the tracked files git grep names. On 100,000
+  files, a text in none takes 20 s instead of 46-72 s, and a rare
+  text's first hit 0.2 s instead of 5.9 s.
+- Search filters files on the host as you type and reaches every file
+  (protocol minor 7). On 105,000 files it stopped at 28,872 names after
+  5 s; now 0.2 s to the first names and 60-140 ms a query after the
+  first.
+
+Debug, Problems and Tests:
+
+- Copy frame and Copy stack in a frame's menu.
+- Go to the problem and Copy problem in a problem's menu; a long
+  message shows whole on hover.
+- Run again, Go to the test and Copy name in a test's menu.
+
+Run configurations and TODO:
+
+- Save as new, when editing a run configuration.
+- A filter in the TODO view, by words of the items or their files.
+
+Git:
+
+- A failed push or pull names the cause and the next step; Pull, then
+  push only for a push refused for being behind.
+- A checkout git refuses over changes offers Stash and check out.
+- Ctrl+Enter in the changed files moves to the commit message.
+
+Phone:
+
+- A card's own answer, deny reason and words for several questions are
+  kept through a reload.
+- A computer that does not answer says to check it is on, awake and
+  online, and that the page is still trying.
+
 ## v1.0.23 (15 December 2026)
 
 Getting started:
