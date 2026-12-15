@@ -34,7 +34,8 @@
 #                             from updating itself later.
 #   FLOCKDECK_INSTALL_DIR     where the programs go
 #   FLOCKDECK_DOWNLOAD        a mirror to fetch the release files from instead,
-#                             laid out as <mirror>/<version>/<file>. Also
+#                             an https address laid out as
+#                             <mirror>/<version>/<file>. Also
 #                             skips moving to the latest, which a mirror may
 #                             not carry.
 #   FLOCKDECK_NO_MODIFY_PATH  set to 1 to leave PATH and the Start menu alone
@@ -79,19 +80,16 @@ function Install-Flockdeck {
     }
 
     # Get-Download fetches $uri into $outFile when one is given, and returns
-    # its text otherwise. It follows redirects itself, and only to https:
-    # Windows PowerShell's Invoke-WebRequest follows one from https to plain
-    # http, and with -MaximumRedirection 0 it throws without the address. The
-    # first address may be http or a file, for a mirror FLOCKDECK_DOWNLOAD
-    # names. A connection that sends nothing for 30 seconds is given up on.
+    # its text otherwise. It fetches over https only, and follows redirects
+    # itself, only to https: Windows PowerShell's Invoke-WebRequest follows
+    # one from https to plain http, and with -MaximumRedirection 0 it throws
+    # without the address. A connection that sends nothing for 30 seconds is
+    # given up on.
     function Get-Download($uri, $outFile) {
         $at = [Uri]$uri
+        if ($at.Scheme -ne 'https') { throw "$uri is not an https address" }
         for ($hops = 0; ; $hops++) {
             $req = [Net.WebRequest]::Create($at)
-            if ($req -isnot [Net.HttpWebRequest]) {
-                if ($outFile) { Invoke-WebRequest -UseBasicParsing $at -OutFile $outFile; return }
-                return (Invoke-WebRequest -UseBasicParsing $at).Content
-            }
             $req.AllowAutoRedirect = $false
             $req.UserAgent = 'flockdeck-install'
             $req.Timeout = 30000
@@ -139,8 +137,14 @@ function Install-Flockdeck {
         default { throw "flockdeck: no release is built for $native" }
     }
 
-    # A mirror given by hand is the only place files are fetched from.
+    # A mirror given by hand is the only place files are fetched from, and
+    # only over https: the archive of a release chosen by hand is checked
+    # against the checksums.txt fetched beside it, which plain http would let
+    # anyone on the way replace along with it.
     if ($env:FLOCKDECK_DOWNLOAD) {
+        if (-not $env:FLOCKDECK_DOWNLOAD.StartsWith('https://', [StringComparison]::OrdinalIgnoreCase)) {
+            throw "flockdeck: FLOCKDECK_DOWNLOAD must be an https address, not $($env:FLOCKDECK_DOWNLOAD)"
+        }
         $primary = $env:FLOCKDECK_DOWNLOAD.TrimEnd('/')
         $fallback = $null
     } else {

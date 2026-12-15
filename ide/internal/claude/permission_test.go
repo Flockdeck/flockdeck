@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"reflect"
@@ -303,6 +304,25 @@ func TestExitReleasesHeldHooks(t *testing.T) {
 	}
 	if got := f.outcome(t, h.id); got != proto.OutcomeExpired {
 		t.Fatalf("outcome %s", got)
+	}
+}
+
+// A restart or a move to another provider ends the process first. When the
+// new one then fails to start, what the ended one was asking is over too,
+// and is not left open to be answered for a process that is gone.
+func TestAFailedRestartClosesTheEndedProcesssRequests(t *testing.T) {
+	f := newCards(t, time.Minute)
+	f.env(t)
+	h := f.ask(t, write)
+	f.terms.fail = errors.New("no terminal")
+	if _, err := f.Restart(context.Background(), f.s.ID); err == nil {
+		t.Fatal("the restart started with no terminal to start in")
+	}
+	if out := h.wait(t); out != "" {
+		t.Fatalf("printed %q", out)
+	}
+	if got := f.outcome(t, h.id); got != proto.OutcomeExpired {
+		t.Fatalf("the ended process's request is %s, want expired", got)
 	}
 }
 

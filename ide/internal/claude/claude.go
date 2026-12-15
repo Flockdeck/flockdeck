@@ -93,7 +93,8 @@ type Options struct {
 	Status StatusSink
 	// History keeps the files sessions edit, before and after. It may be nil.
 	History History
-	// Memory is asked before a session the user starts. It may be nil.
+	// Memory is asked before a session the user starts, and before one whose
+	// Claude Code ended unexpectedly is started again. It may be nil.
 	Memory Memory
 	// Providers gives the provider a session runs on and readies its server.
 	// It may be nil: every session then runs on Anthropic.
@@ -245,6 +246,9 @@ type Manager struct {
 	again       time.Duration // how long StartAgain waits for one session to start
 	reviveAfter time.Duration // how long after an unexpected end a session is started again
 	clock       func() time.Time
+	// startingAgain is held while the host starts a session again, after a
+	// restart or an unexpected end, and until it has begun: see startOneAgain.
+	startingAgain sync.Mutex
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
