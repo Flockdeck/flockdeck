@@ -1274,3 +1274,17 @@ test("a find in a terminal past the search's limit says there are more, not an i
   assert.equal(matchText("a", [-1, 0], 5000), "No matches in the last 5,000 lines");
   assert.equal(matchText("", [0, 3], 10000), "");
 });
+
+test("Send tapped twice before it says it is sending types the prompt once", { timeout: 20000 }, async (t) => {
+  const typed: string[] = [];
+  // Each key takes a while to reach the host, as on a slow link.
+  const { root } = await phoneControls(t, "owner", (d) => new Promise((r) => setTimeout(() => r(typed.push(d)), 50)));
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "hi");
+  const send = button(root, "Send");
+  send.click();
+  send.click();
+  await until(() => typed.includes("\r"));
+  await settled();
+  assert.deepEqual(typed, ["\x1b[200~hi\x1b[201~", "\r"]);
+});

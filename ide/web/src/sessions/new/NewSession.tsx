@@ -3,6 +3,7 @@ import { draftKey, useDraft } from "../../app/draft.ts";
 import { ModeField } from "../ModeField.tsx";
 import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useOneAtATime } from "../../app/action.ts";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { roleOptions, useRoles } from "../../team/state.ts";
 import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText, Status } from "../../controls/index.ts";
@@ -91,28 +92,30 @@ export function NewSession(p: { checkout?: string | undefined }) {
   // A refusal the host can tell before Start is pressed, such as a Claude Code too old for the effort.
   const why = app.whyReadOnly ?? (uploads.uploading ? "Waiting for the image to upload" : (bad ?? preview?.note));
 
-  const start = async () => {
-    if (why || starting) return;
-    setStarting(true);
-    setFailure(undefined);
-    const go = async (startAnyway?: true) => {
-      const s = await app.transport.call("sessions.start", { ...params(), startAnyway });
-      // Listed first, so its tab shows it even if reading the list fails.
-      app.keepSession(s);
-      setPrompt("");
-      await app.loadSessions();
-      app.close("newSession");
-      app.open({ kind: "session", sessionId: s.id });
-    };
-    try {
-      if (await startOrAsk(app, go)) setStarting(false);
-    } catch (e) {
-      const err = e as HostError;
-      // A failed launch keeps the worktree; its output names it.
-      setFailure(err);
-      setStarting(false);
-    }
-  };
+  const once = useOneAtATime();
+  const start = () =>
+    once(async () => {
+      if (why || starting) return;
+      setStarting(true);
+      setFailure(undefined);
+      const go = async (startAnyway?: true) => {
+        const s = await app.transport.call("sessions.start", { ...params(), startAnyway });
+        // Listed first, so its tab shows it even if reading the list fails.
+        app.keepSession(s);
+        setPrompt("");
+        await app.loadSessions();
+        app.close("newSession");
+        app.open({ kind: "session", sessionId: s.id });
+      };
+      try {
+        if (await startOrAsk(app, go)) setStarting(false);
+      } catch (e) {
+        const err = e as HostError;
+        // A failed launch keeps the worktree; its output names it.
+        setFailure(err);
+        setStarting(false);
+      }
+    });
 
   // Starting a session, and the branches and roles the form offers, are the
   // Owner's.

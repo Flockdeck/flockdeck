@@ -2,6 +2,7 @@
 // cannot be reached. The window itself is the same Shell as on the desk.
 import { forgetDrafts } from "../app/draft.ts";
 import { errorText } from "../app/errors.ts";
+import { useOneAtATime } from "../app/action.ts";
 import { sentence } from "../app/text.ts";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
@@ -267,16 +268,19 @@ function EmailLink({ remote }: { remote: Remote }) {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string>();
   const valid = /^[^\s@]+@[^\s@]+$/.test(email.trim());
-  const send = () => {
-    if (!valid || sending) return;
-    setSending(true);
-    setError(undefined);
-    askForLink(remote, email).then(
-      () => (setSending(false), setSent(true)),
-      // The list above says already that storage is closed to the page.
-      (e: unknown) => (setSending(false), setError(e instanceof StorageUnavailable ? undefined : emailRelayText(e))),
-    );
-  };
+  // One email at a time, though a second press comes before the button says it is sending.
+  const once = useOneAtATime();
+  const send = () =>
+    void once(() => {
+      if (!valid || sending) return Promise.resolve();
+      setSending(true);
+      setError(undefined);
+      return askForLink(remote, email).then(
+        () => (setSending(false), setSent(true)),
+        // The list above says already that storage is closed to the page.
+        (e: unknown) => (setSending(false), setError(e instanceof StorageUnavailable ? undefined : emailRelayText(e))),
+      );
+    });
   return (
     <form class="remote-email" onSubmit={(e) => (e.preventDefault(), send())}>
       <Input label="Your account's email address" value={email} onInput={(v) => (setEmail(v), setSent(false), setError(undefined))} error={error} />
