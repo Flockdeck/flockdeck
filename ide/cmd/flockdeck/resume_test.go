@@ -274,7 +274,9 @@ func back(t *testing.T, c *testClient, launches string, since int, want []proto.
 		if got.Name != w.Name || got.Pinned != w.Pinned || got.Checkout != w.Checkout || !slices.Equal(got.Worktrees, w.Worktrees) || got.ParentID != w.ParentID || got.Resuming {
 			t.Errorf("%s came back as %+v, was %+v", w.Name, got, w)
 		}
-		if alive(w.PID) && w.PID != got.PID {
+		// A killed host's Claude Codes end once the system takes down what it
+		// ran, which a busy machine may take seconds to do.
+		if w.PID != got.PID && !goneWithin(w.PID, 30*time.Second) {
 			t.Errorf("%s's Claude Code of before, process %d, still runs", w.Name, w.PID)
 		}
 	}
@@ -493,6 +495,16 @@ func sessionIn(list []proto.Session, id string) (proto.Session, bool) {
 		return proto.Session{}, false
 	}
 	return list[i], true
+}
+
+// goneWithin reports whether the process pid has ended, or ends within d.
+func goneWithin(pid int, d time.Duration) bool {
+	for end := time.Now().Add(d); alive(pid); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			return false
+		}
+	}
+	return true
 }
 
 // waitFor calls f until it returns something, for up to two minutes, and
