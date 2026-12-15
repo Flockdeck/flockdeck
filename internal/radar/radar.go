@@ -10,7 +10,9 @@ package radar
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/internal/gitx"
@@ -19,15 +21,60 @@ import (
 // Predict merges the snapshot commits a and b under scratch, in dir, a
 // checkout of their repository. It returns the paths git reports as
 // conflicted, and clean when there are none.
+//
+// A commit's id names all it holds, and a scratch store's snapshots of the
+// same work are the same commits, so the answer for a and b is kept: each
+// window reads the forecast again within seconds of a file changing, and
+// most pairs have not changed since.
 func Predict(ctx context.Context, dir string, s *gitx.Scratch, a, b string) (paths []string, clean bool, err error) {
+	key := [3]string{dir, a, b}
+	if p, ok := predicted.get(key); ok {
+		return slices.Clone(p.paths), p.clean, nil
+	}
 	out, conflict, err := gitx.MergeTree(ctx, dir, s, a, b)
 	if err != nil {
 		return nil, false, err
 	}
-	if !conflict {
-		return nil, true, nil
+	if conflict {
+		paths = parseConflicts(out, a, b)
 	}
-	return parseConflicts(out, a, b), false, nil
+	predicted.keep(key, prediction{paths, !conflict})
+	return slices.Clone(paths), !conflict, nil
+}
+
+// maxPredicted bounds the answers kept: a forecast of eight trees asks
+// for at most 28 pairs and 8 more against the project's own commit.
+const maxPredicted = 4096
+
+type prediction struct {
+	paths []string
+	clean bool
+}
+
+// predictions are Predict's answers by folder and pair of commits.
+type predictions struct {
+	mu sync.Mutex
+	at map[[3]string]prediction
+}
+
+var predicted predictions
+
+func (p *predictions) get(key [3]string) (prediction, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	got, ok := p.at[key]
+	return got, ok
+}
+
+// keep notes an answer. Past the bound all are let go, and the next forecast
+// asks git again.
+func (p *predictions) keep(key [3]string, got prediction) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.at == nil || len(p.at) >= maxPredicted {
+		p.at = map[[3]string]prediction{}
+	}
+	p.at[key] = got
 }
 
 // parseConflicts reads merge-tree's -z output: the merged tree's id, then each
