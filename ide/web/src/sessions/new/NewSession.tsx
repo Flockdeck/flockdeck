@@ -9,7 +9,7 @@ import { HostError } from "../../net/transport.ts";
 import { useImageUploads } from "../images.ts";
 import { useStartPreview } from "../preview.ts";
 import { startOrAsk } from "../memory.ts";
-import { branchError, checkoutName, efforts, imageTypes, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
+import { branchError, checkoutName, effortHint, efforts, imageTypes, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
@@ -194,7 +194,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </div>
         <ProviderModelFields choice={provider} model={model} onModel={setModel} />
         <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} hint={modeHint(mode)} />
-        <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
+        <Select label="Effort" value={effort} options={efforts} onInput={setEffort} hint={effortHint} />
       </details>
       <ProviderStatusLine provider={provider.runsOnProvider} named />
       <div class="actions">

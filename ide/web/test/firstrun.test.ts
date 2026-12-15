@@ -13,7 +13,7 @@ import { SignInHelp } from "../src/claude/SignIn.tsx";
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { EditorArea, folderKindText } from "../src/app/EditorArea.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
-import { modeHint, notGitText } from "../src/sessions/model.ts";
+import { effortHint, modeHint, notGitText } from "../src/sessions/model.ts";
 import { roleHint, teamStartHint } from "../src/team/model.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { statusText } from "../src/settings/claude/model.ts";
@@ -186,6 +186,7 @@ test("New session needs only Start: the options are folded and say what is set, 
   assert.match(view.root.textContent!, /(Ctrl|Cmd)\+Enter starts the session/, "the key that starts it is said");
   assert.ok(view.root.textContent!.includes(notGitText), "a folder that is not a repository says why there is no worktree");
   for (const m of ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]) assert.ok(modeHint(m), m);
+  assert.ok(view.root.textContent!.includes(effortHint), "Effort says what it is");
 });
 
 test("on the phone with no project, Sessions says so and its button goes to Start, which offers only the folder to open", { timeout: 20000 }, async (t) => {
