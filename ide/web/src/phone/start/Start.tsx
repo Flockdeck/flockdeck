@@ -26,6 +26,9 @@ import { ProviderModelFields, useProviderChoice } from "../../providers/Provider
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { LimitWarning } from "../../limits/LimitWarning.tsx";
 
+/** What choosing a role that can start helpers does: it starts a team. */
+export const teamStartHint = "This starts a team: the session can start helpers on branches of their own, each with your approval. It works in the project folder.";
+
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
   const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
@@ -181,7 +184,17 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         </summary>
         <div class="phone-options-body">
           <ProviderModelFields choice={provider} model={model} onModel={setModel} />
-          <Select label="Role" value={role} options={roleOptions(roles)} onInput={setRole} hint={roles.length === 0 ? "Roles are made in Team on the desk." : undefined} />
+          <Select
+            label="Role"
+            value={role}
+            options={roleOptions(roles)}
+            onInput={(id) => {
+              setRole(id);
+              // A manager works in the project folder, as Start a team on the desk starts it; its helpers get worktrees.
+              if (roles.find((r) => r.id === id)?.maySpawn) setWorktree(false);
+            }}
+            hint={roles.length === 0 ? "Roles are made in Team on the desk." : roles.find((r) => r.id === role)?.maySpawn ? teamStartHint : undefined}
+          />
           <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
           <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
         </div>
