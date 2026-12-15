@@ -6,7 +6,10 @@ package vcs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -74,6 +77,9 @@ func Shelve(ctx context.Context, dir string, store ShelfStore, project, repo str
 	if err != nil {
 		return none, err
 	}
+	// Each file as it is before its patch is read: one written after is
+	// left as it is, not reverted.
+	before := fileHashes(dir, p.Paths)
 	whole, err := wholeFiles(ctx, dir, st, p.Paths)
 	if err != nil {
 		return none, err
@@ -111,9 +117,20 @@ func Shelve(ctx context.Context, dir string, store ShelfStore, project, repo str
 	if err := store.Put(project, repo, s); err != nil {
 		return none, err
 	}
-	// The shelf is kept whatever happens next, so nothing is lost.
-	if len(whole.files) > 0 {
-		if err := Revert(ctx, dir, whole.files); err != nil {
+	// The shelf is kept whatever happens next, so nothing is lost. A file
+	// written since its patch was read holds what the shelf does not, so it
+	// stays as it is.
+	now := fileHashes(dir, whole.files)
+	var same, moved []string
+	for _, f := range whole.files {
+		if b, ok := before[f]; ok && b == now[f] {
+			same = append(same, f)
+		} else {
+			moved = append(moved, f)
+		}
+	}
+	if len(same) > 0 {
+		if err := Revert(ctx, dir, same); err != nil {
 			return s.Shelf, err
 		}
 	}
@@ -122,7 +139,33 @@ func Shelve(ctx context.Context, dir string, store ShelfStore, project, repo str
 			return s.Shelf, coded(proto.CodeConflict, "the shelf is saved, but its hunks could not be taken out: "+gitx.ErrorOutput(err))
 		}
 	}
-	return s.Shelf, nil
+	res := s.Shelf
+	res.Left = moved
+	return res, nil
+}
+
+// fileHashes is a hash of each of files of the checkout at dir as it is now,
+// or "" for one that is not there. One that cannot be read is left out, and
+// so is never the same as before. A file is read through a root at dir, so
+// that a folder swapped for a link does not lead outside.
+func fileHashes(dir string, files []string) map[string]string {
+	out := make(map[string]string, len(files))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return out
+	}
+	defer root.Close()
+	for _, f := range files {
+		data, err := root.ReadFile(filepath.FromSlash(f))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			out[f] = ""
+		case err == nil:
+			sum := sha256.Sum256(data)
+			out[f] = hex.EncodeToString(sum[:])
+		}
+	}
+	return out
 }
 
 // shelfPart is a part of a shelf's patch, and the files it changes.

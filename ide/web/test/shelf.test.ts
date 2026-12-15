@@ -10,7 +10,7 @@ import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { DiffTab } from "../src/changes/DiffTab.tsx";
-import { shelfName } from "../src/changes/Shelf.tsx";
+import { shelfName, shelvedText } from "../src/changes/Shelf.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Change } from "../../proto/ts/proto.ts";
@@ -58,6 +58,12 @@ test("Shelve... puts the checked files on a named shelf, and Unshelve brings the
   await until(() => !view.root.querySelector(".shelf"));
   assert.equal(host.shelfList.length, 0);
   await until(() => view.root.querySelectorAll(".change-path").length === 3);
+});
+
+test("a shelve says which files changed while it ran: they were left as they are", () => {
+  assert.equal(shelvedText("2 files", []), "Shelved the changes to 2 files.");
+  assert.equal(shelvedText("2 files", ["a.ts"]), "Shelved the changes to 2 files. a.ts changed while shelving, so it was left as it is.");
+  assert.equal(shelvedText("3 files", ["a.ts", "b.ts"]), "Shelved the changes to 3 files. a.ts and b.ts changed while shelving, so they were left as they are.");
 });
 
 test("a shelf that does not apply cleanly is kept, and the files are named", { timeout: 20000 }, async (t) => {

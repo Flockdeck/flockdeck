@@ -576,6 +576,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 			return
 		}
 		sessions.SweepUploads(sweepCtx)
+		pruneDiscarded(sweepCtx, append(projects.List(), projects.Closed()...), logger)
 	}()
 	defer func() {
 		stopSweep()
@@ -606,6 +607,23 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 	}
 	return 0, again
+}
+
+// pruneDiscarded deletes, in each repository of projects, the refs that
+// keep the work of trees discarded more than vcs.DiscardedKeep ago.
+func pruneDiscarded(ctx context.Context, projects []proto.Project, logger *log.Logger) {
+	now := time.Now()
+	for _, p := range projects {
+		for _, r := range files.ReposUntil(ctx, p.Root) {
+			if ctx.Err() != nil {
+				return
+			}
+			dir := filepath.Join(p.Root, filepath.FromSlash(r.Path))
+			if err := vcs.PruneDiscarded(ctx, dir, now); err != nil {
+				logger.Printf("vcs: pruning the work of discarded trees in %s: %v", dir, err)
+			}
+		}
+	}
 }
 
 // sweepUploadsAfter is how long after the host starts it removes old uploads.
