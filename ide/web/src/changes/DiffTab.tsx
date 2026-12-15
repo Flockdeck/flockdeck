@@ -6,7 +6,7 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { closeTab, tabId, type Tab } from "../app/layout.ts";
+import { tabId, type Tab } from "../app/layout.ts";
 import { isMac } from "../app/ctx.ts";
 import { diffMove, focusAgainst, stepFrom } from "../review/keys.ts";
 import { changedKeys, diffLine, hunkActions, lineKey, pickRange, pickedByHunk, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
@@ -127,7 +127,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     const was = app.state.layout;
     open(next.conflict ? { kind: "conflict", path: next.path, checkout: tab.checkout } : { kind: "diff", path: next.path, checkout: tab.checkout });
     // In this tab's place, so going through the files does not pile up tabs.
-    if (app.state.layout !== was) app.setLayout(closeTab(app.state.layout, tabId(tab)));
+    if (app.state.layout !== was) app.closeIfOpen(tabId(tab));
   };
 
   if (!diff) return <Loading text="Opening..." />;

@@ -9,7 +9,7 @@ import { plural, visible } from "../app/text.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { closeTab, tabId, type Tab } from "../app/layout.ts";
+import { tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useSelect } from "../app/store.ts";
 import { MergeEditor } from "../editor/views.ts";
@@ -73,7 +73,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
       }
       await app.transport.call("vcs.resolve", { ...params, path: tab.path, take: take || undefined });
       app.buffers.forget(key);
-      app.setLayout(closeTab(app.state.layout, tabId(tab)));
+      app.closeIfOpen(tabId(tab));
       app.showPane("changes");
       await app.refreshStatus();
       if (onResolved) return onResolved();

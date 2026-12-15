@@ -11,6 +11,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { Floats, PaneLayer } from "../src/dock/Panes.tsx";
 import { floatSaid, keyedRect } from "../src/dock/floatKeys.ts";
 import { settled, mount, until } from "./dom.ts";
+import { panesOf } from "../src/desk/panes.ts";
 
 const win = { w: 1000, h: 800 };
 const r = { x: 100, y: 100, w: 400, h: 300 };
@@ -69,9 +70,9 @@ test("Move in a floating pane's menu moves it with the arrows, says where it is,
   await press("ArrowDown");
   assert.equal(float().style.left, "150px");
   assert.equal(said(), "150 from the left, 110 from the top");
-  assert.deepEqual(app.state.panes.float.files, { x: 100, y: 100, w: 400, h: 300 }, "saved only on Enter");
+  assert.deepEqual(panesOf(app.state).float.files, { x: 100, y: 100, w: 400, h: 300 }, "saved only on Enter");
   await press("Enter");
-  assert.deepEqual(app.state.panes.float.files, { x: 150, y: 110, w: 400, h: 300 });
+  assert.deepEqual(panesOf(app.state).float.files, { x: 150, y: 110, w: 400, h: 300 });
   assert.equal(said(), "Files moved.");
   // The focus goes back to the pane's Options button.
   await until(() => !!document.activeElement?.matches('[aria-label="Options for Files"]'));
@@ -84,6 +85,6 @@ test("Resize sizes a floating pane with the arrows, and Esc puts it back", { tim
   assert.equal(float().style.width, "410px");
   await press("Escape");
   assert.equal(float().style.width, "400px");
-  assert.deepEqual(app.state.panes.float.files, { x: 100, y: 100, w: 400, h: 300 });
+  assert.deepEqual(panesOf(app.state).float.files, { x: 100, y: 100, w: 400, h: 300 });
   assert.equal(said(), "Files put back.");
 });
