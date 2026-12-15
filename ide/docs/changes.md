@@ -56,6 +56,11 @@ Fixes:
   discards as usual.
 - The main folder's git log and stashes refresh after a commit, stash
   or drop.
+- A clock set forward and back deletes no discarded work or local
+  history; something past its age goes only after two checks 12 hours
+  apart.
+- Waking from sleep marks no session stuck, and a usage limit that
+  reset during sleep ends on waking.
 
 Performance:
 
