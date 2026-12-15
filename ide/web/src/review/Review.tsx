@@ -377,6 +377,20 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     const i = paired.findIndex((f) => f?.path === path);
     if (i >= 0) draw(i);
   };
+  // Read again what changed since it was viewed, one file after another.
+  const changedSince = paired.flatMap((f, i) => (f && changedSinceViewed(viewed, f) ? [i] : []));
+  const [lastChanged, setLastChanged] = useState(-1);
+  const nextChanged = () => {
+    const i = changedSince.find((x) => x > lastChanged) ?? changedSince[0]!;
+    setLastChanged(i);
+    draw(i);
+    // Its Viewed box, to mark it again once read; there once it is drawn.
+    requestAnimationFrame(() => {
+      const head = rows.current?.querySelector<HTMLElement>(`section[data-file="${i}"] .diff-file-head`);
+      head?.scrollIntoView({ block: "start" });
+      head?.querySelector<HTMLElement>("input")?.focus();
+    });
+  };
   // In both lists: the branch's files, then those not committed yet, which are all drawn.
   const changes = useMemo(() => changesOf([...paired, ...uncommitted]), [paired, uncommitted]);
   const reaching = useRef<ChangeAt>(undefined);
@@ -460,6 +474,11 @@ export function BranchDiff({ checkout }: { checkout: string }) {
         {files.length > 1 && (
           <div class="review-viewed muted">
             {viewedText(viewed, files)}
+            {changedSince.length > 0 && (
+              <Button small variant="link" hint="Shows the next file changed since you viewed it" onClick={nextChanged}>
+                Next changed
+              </Button>
+            )}
           </div>
         )}
         <div class="diff-rows" ref={rows} tabIndex={-1} onKeyDown={(e) => moveInDiff(e, moves.current)}>
