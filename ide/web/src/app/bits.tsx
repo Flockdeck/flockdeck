@@ -120,21 +120,22 @@ export function menuPlace(e: Event, anchor?: Element): { x: number; y: number } 
 }
 
 /**
- * A view's menu. current gives its menu for the row it has in hand, which the
- * command box then offers too, while the view is on screen.
+ * A view's menu. A render that calls offer has the command box offer that
+ * menu too, for the row the view has in hand, while the view is on screen; a
+ * render that does not, as one that returns early, offers nothing.
  */
-export function useMenu(current?: () => ViewMenu | undefined) {
+export function useMenu() {
   // A menu drawn outside the window, as in a test, has no controller.
   const app: { watchOnly: boolean } | null = useApp();
-  const latest = useRef(current);
-  latest.current = current;
+  const latest = useRef<() => ViewMenu | undefined>(undefined);
+  latest.current = undefined;
   // The row in hand: the one last focused, or last opened a menu on, by its data-menu-key.
   const held = useRef<string | undefined>(undefined);
   const hold = (e: Event) => {
     const key = e.target instanceof Element ? e.target.closest("[data-menu-key]")?.getAttribute("data-menu-key") : undefined;
     if (key != null) held.current = key;
   };
-  useEffect(() => (app && current ? addViewMenu(app, () => latest.current?.()) : undefined), [app, !!current]);
+  useEffect(() => (app ? addViewMenu(app, () => latest.current?.()) : undefined), [app]);
   const [at, setAt] = useState<MenuAt>();
   const show = (place: { x: number; y: number }, items: MenuItem[], label?: string, filter?: string) =>
     setAt({ ...place, items: app?.watchOnly ? items.filter((i) => !i.owner) : items, n: ++opened, label, ...(filter !== undefined && { filter }) });
@@ -155,7 +156,11 @@ export function useMenu(current?: () => ViewMenu | undefined) {
     node: at ? <Menu key={at.n} at={at} onClose={() => setAt(undefined)} /> : null,
     /** Whether the menu is open, for its button's aria-expanded. */
     isOpen: at !== undefined,
-    /** The data-menu-key of the row in hand, for current. */
+    /** Gives the menu the command box offers, for this render. */
+    offer(current: () => ViewMenu | undefined) {
+      latest.current = current;
+    },
+    /** The data-menu-key of the row in hand, for offer. */
     inHand: () => held.current,
     /** For the view's onFocusIn: a row focused is the row in hand. */
     hold,

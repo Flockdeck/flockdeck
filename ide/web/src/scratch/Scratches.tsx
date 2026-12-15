@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, TreeNote, TreeRow } from "../controls/index.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
-import type { ViewMenu } from "../app/viewmenus.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
@@ -24,8 +23,7 @@ export function Scratches(p: { up: () => void }) {
   const [names, setNames] = useState<string[]>();
   const [failed, setFailed] = useState(false);
   // The command box offers the menu of the scratch file in hand.
-  let inHand: (() => ViewMenu | undefined) | undefined;
-  const menu = useMenu(() => inHand?.());
+  const menu = useMenu();
   const rows = useRef<HTMLDivElement>(null);
   const owner = conn.status === "connected" && conn.hello.role === "owner";
   const place = { projectId: projectId ?? "", checkout: ScratchCheckout };
@@ -101,10 +99,10 @@ export function Scratches(p: { up: () => void }) {
     else remove(name);
   };
   const listItems: MenuItem[] = [{ label: "New scratch file...", owner: true, run: () => app.newScratch() }];
-  inHand = () => {
+  menu.offer(() => {
     const name = names?.find((n) => n === menu.inHand());
     return name ? { what: name, items: fileItems(name) } : { what: "Scratches", items: listItems };
-  };
+  });
 
   return (
     <div role="none" ref={rows} onFocusIn={menu.hold} onContextMenu={(e) => menu.open(e, listItems)}>
