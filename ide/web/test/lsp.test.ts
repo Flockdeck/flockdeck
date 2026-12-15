@@ -1,6 +1,7 @@
 // The language servers: files reaching their server, problems, and going from
 // code to code with implementations, hierarchies and documentation.
 import { mount, settled, until } from "./dom.ts";
+import { parsed } from "./parsed.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
@@ -35,10 +36,10 @@ test("edits are applied against the text as it was, keeping its line ends", () =
 });
 
 test("the breadcrumb names the functions the cursor is in, and where each name is", () => {
-  const ts = EditorState.create({ doc: "class A { run() { return 1; } }\nexport function submit() { x }", extensions: javascript({ typescript: true }) });
+  const ts = parsed(EditorState.create({ doc: "class A { run() { return 1; } }\nexport function submit() { x }", extensions: javascript({ typescript: true }) }));
   assert.deepEqual(symbolsAt(ts, 20), [{ name: "A", line: 1, col: 7 }, { name: "run", line: 1, col: 11 }]);
   assert.deepEqual(symbolsAt(ts, ts.doc.length - 2), [{ name: "submit", line: 2, col: 17 }]);
-  const g = EditorState.create({ doc: "package p\n\nfunc (s *S) Run() {\n\tx()\n}\n", extensions: go() });
+  const g = parsed(EditorState.create({ doc: "package p\n\nfunc (s *S) Run() {\n\tx()\n}\n", extensions: go() }));
   assert.deepEqual(symbolsAt(g, g.doc.toString().indexOf("x()")).map((c) => c.name), ["Run"]);
 });
 
