@@ -1,4 +1,4 @@
-// What only the desktop window has: its panes, the language servers, run
+// What only the desktop window has: its panes and tabs, the language servers, run
 // configurations, the debugger, tests, live templates and the trail of places
 // visited. Its code comes with the desktop window (app/Shell.tsx), which
 // attaches it to the controller, so a phone never loads it.
@@ -13,6 +13,7 @@ import type { Buffers, FileRef } from "../files/buffers.ts";
 import type { Transport } from "../net/transport.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
+import { EditorTabs } from "./editor.ts";
 import { DeskPanes } from "./panes.ts";
 import { Runs } from "../runs/runs.ts";
 import { Templates } from "../templates/model.ts";
@@ -34,19 +35,19 @@ export interface DeskHost {
   here(): Place | undefined;
   activeTab(): Tab | undefined;
   project(): Project | undefined;
-  /** Opens a place without counting it as a jump. */
-  show(place: Place): void;
   open(tab: Tab): void;
   showDock(view: DockView): void;
   /** Puts a terminal in the dock and shows it there, in place of earlier. */
   dockTerminal(t: Terminal, earlier: string | undefined): void;
   replaceProject(changed: Project): void;
-  /** Closes a tab of the editor if it is open. */
-  closeIfOpen(id: string): void;
+  fileRef(tab: { path: string; checkout: string }): FileRef;
+  /** A tab closed: what goes with it beyond the tab itself, such as the sign-in terminal. */
+  tabClosed(tab: Tab): void;
 }
 
 export class Desk {
   readonly panes: DeskPanes;
+  readonly tabs: EditorTabs;
   readonly lsp: Lsp;
   readonly runs: Runs;
   readonly nav: Nav;
@@ -65,9 +66,15 @@ export class Desk {
     const attempt = (action: () => Promise<unknown>) => h.attempt(action);
     const dockTerminal = (t: Terminal, earlier: string | undefined) => h.dockTerminal(t, earlier);
     const here = () => ({ projectId: store.get().projectId ?? "", checkout: store.get().checkout });
-    this.panes = new DeskPanes({ store, storage, open: (tab) => h.open(tab), closeIfOpen: (id) => h.closeIfOpen(id) });
+    this.panes = new DeskPanes({ store, storage, open: (tab) => h.open(tab), closeIfOpen: (id) => this.tabs.closeIfOpen(id) });
+    this.tabs = new EditorTabs({
+      store, storage, buffers: h.buffers, say,
+      fileRef: (tab) => h.fileRef(tab),
+      movedOut: () => this.panes.movedOut(),
+      tabClosed: (tab) => h.tabClosed(tab),
+    });
     this.lsp = new Lsp(transport, h.buffers, () => !h.readOnly());
-    this.nav = new Nav({ storage, here: () => h.here(), show: (p) => h.show(p), say });
+    this.nav = new Nav({ storage, here: () => h.here(), show: (p) => this.tabs.show(p), say });
     this.runs = new Runs({ store, transport, readOnly, attempt, say, dockTerminal, showDock: () => h.showDock("terminal"), showList: () => h.open({ kind: "runs" }) });
     this.debug = new Debug({
       transport, readOnly, attempt, say, storage, here, watchOnly, dockTerminal,

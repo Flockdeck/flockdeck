@@ -31,11 +31,10 @@ import { createStore, type Store } from "./store.ts";
 import type { Area, PaneId, Panes, Place as PanePlace, Rect } from "../dock/state.ts";
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
-import { activeTab, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, emptyLayout, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
-import { dropClipboard } from "../compare/clipboards.ts";
 import { memoryStorage, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
@@ -86,9 +85,6 @@ export type DialogSpec =
   | { kind: "breakpoint"; path: string; line: number }
   | { kind: "newScratch" }
   | { kind: "help" };
-
-/** How many closed tabs Reopen closed tab keeps. */
-const closedKept = 10;
 
 export interface Cursor {
   line: number;
@@ -213,8 +209,6 @@ export interface State {
 /** The CLI does the signing in; Flockdeck never sees the password. */
 export const signInCommand = "claude auth login";
 
-const layoutKey = (id: string) => "flockdeck.layout." + id;
-
 export class Controller {
   readonly store: Store<State>;
   readonly buffers: Buffers;
@@ -300,7 +294,7 @@ export class Controller {
         if (this.grouped() && repo === this.#currentRepo()) this.store.set({ status, statusError: undefined });
       },
     });
-    this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.#closeIfOpen(id), open: (tab) => this.open(tab) });
+    this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) });
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
@@ -382,12 +376,12 @@ export class Controller {
       here: () => this.here(),
       activeTab: () => this.activeTab(),
       project: () => this.project,
-      show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))),
       open: (tab) => this.open(tab),
       showDock: (view) => this.showDock(view),
       dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
       replaceProject: (p) => this.replaceProject(p),
-      closeIfOpen: (id) => this.#closeIfOpen(id),
+      fileRef: (tab) => this.fileRef(tab),
+      tabClosed: (tab) => this.#tabClosed(tab),
     });
     this.#desk = desk;
     desk.enter(this.state.projectId);
@@ -602,7 +596,7 @@ export class Controller {
 
   #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
-    for (const kind of ["session", "sessionInfo", "branchSummary"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
+    this.#desk?.tabs.sessionGone(id);
     // A notice about it would open a session that is no longer there.
     if (this.state.toast?.sessionId === id) this.#noticeStillWaiting();
   }
@@ -718,15 +712,11 @@ export class Controller {
   }
 
   #enter(id: string | undefined): Promise<void> {
-    const saved = id ? parseLayout(this.storage.getItem(layoutKey(id))) : emptyLayout();
-    // A pane moved out of the editor since is not a tab there any more.
-    const layout = (this.#desk?.panes.movedOut() ?? []).reduce(closeTab, saved);
+    const layout = this.#desk?.tabs.load(id) ?? emptyLayout();
     // First, so the files of the new layout count for its own project.
     this.#desk?.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.repoReads.forget();
-    // Closed tabs were the other project's.
-    this.#closed = [];
     this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
     return this.#watchProject();
@@ -1003,8 +993,9 @@ export class Controller {
     if (n > 0) this.say(`${what === "fetch" ? "Fetched" : what === "pull" ? "Pulled" : "Pushed"} ${plural(n, "repository", "repositories")}.`);
   }
 
-  #closeIfOpen(id: string): void {
-    if (find(this.state.layout, id)) this.setLayout(closeTab(this.state.layout, id));
+  /** Closes a tab of the editor if it is open, without asking about unsaved text. A phone has none. */
+  closeIfOpen(id: string): void {
+    this.#desk?.tabs.closeIfOpen(id);
   }
 
   // A compare tab goes once there is nothing left to choose.
@@ -1015,7 +1006,7 @@ export class Controller {
       before = this.buffers.store.get().all;
       for (const [key, b] of Object.entries(was)) {
         if (!b.disk || before[key]?.disk || b.ref.projectId !== this.state.projectId) continue;
-        this.#closeIfOpen(tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout }));
+        this.closeIfOpen(tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout }));
       }
     });
   }
@@ -1117,9 +1108,7 @@ export class Controller {
   /* Layout */
 
   setLayout(layout: Layout): void {
-    this.store.set({ layout, cursor: undefined });
-    const id = this.state.projectId;
-    if (id) this.storage.setItem(layoutKey(id), JSON.stringify(layout));
+    this.desk.tabs.set(layout);
   }
 
   /**
@@ -1156,7 +1145,6 @@ export class Controller {
   }
 
   open(tab: Tab): void {
-    this.#closed = this.#closed.filter((t) => tabId(t) !== tabId(tab));
     // Its pane, wherever it is, shows the search it was opened with.
     if (tab.kind === "replace") this.store.set({ replaceSearch: tab });
     // Settings, Worktrees, Run configurations and Replace in files moved out of the editor open where they are.
@@ -1168,8 +1156,11 @@ export class Controller {
       if (tab.checkout === "") this.#followRepo(tab.path);
       this.#desk?.opening(tab);
     }
-    this.setLayout(openTab(this.state.layout, tab, groupsAllowed(this.state.width)));
-    this.#desk?.panes.opened();
+    // A phone has no tabs: a file shows on its file screen, and the rest of
+    // what it opens it shows itself.
+    if (!this.#desk) return void (tab.kind === "file" && this.onOpenFile?.(tab));
+    this.#desk.tabs.open(tab);
+    this.#desk.panes.opened();
   }
 
   /**
@@ -1233,8 +1224,7 @@ export class Controller {
 
   /** A file tab's cursor is at the place it was opened at. */
   landed(tab: Tab): void {
-    const layout = landTab(this.state.layout, tabId(tab));
-    if (layout !== this.state.layout) this.setLayout(layout);
+    this.#desk?.tabs.landed(tab);
   }
 
   /** Opens a session from a notice: the phone's way when it is on screen, else the desk's. */
@@ -1284,26 +1274,19 @@ export class Controller {
     });
   }
 
+  /* Tabs, the desk's: a phone has none. */
+
   focus(group: number, index?: number): void {
-    const l = this.state.layout;
-    const at = index ?? l.groups[group]!.active;
-    if (l.focused === group && l.groups[group]!.active === at) return;
-    this.setLayout(focusTab(l, group, at));
+    this.desk.tabs.focus(group, index);
   }
 
   split(id: string): void {
-    this.setLayout(splitRight(this.state.layout, id));
+    this.desk.tabs.split(id);
   }
 
   /** Split right on the tab on screen, or says why it cannot. */
   splitFocused(): void {
-    const l = this.state.layout;
-    const g = l.groups[l.focused];
-    const tab = g && activeTab(g);
-    if (!g || !tab) return;
-    if (l.groups.length >= groupsAllowed(this.state.width)) return this.say(l.groups.length > 1 ? "The window has no room for another group." : "The window is too narrow to split.");
-    if (g.tabs.length < 2) return this.say("Split right needs another tab in the group, to leave behind.");
-    this.split(tabId(tab));
+    this.desk.tabs.splitFocused();
   }
 
   fileRef(tab: { path: string; checkout: string }): FileRef {
@@ -1317,21 +1300,12 @@ export class Controller {
 
   /** Closes tabs, asking once about those that hold unsaved text and closing the rest at once. */
   closeTabs(ids: readonly string[]): void {
-    const asks: { id: string; key: string }[] = [];
-    for (const id of ids) {
-      const held = this.#tabHeld(id);
-      const b = held && this.buffers.get(held);
-      if (b && isDirty(b)) asks.push({ id, key: held! });
-      else this.#shut(id);
-    }
-    if (asks.length) this.store.set({ dialog: { kind: "unsaved", keys: asks.map((a) => a.key), then: () => asks.forEach((a) => this.#shut(a.id)) } });
+    this.#desk?.tabs.close(ids);
   }
 
   /** Whether a tab holds text not yet saved. */
   unsaved(tab: Tab): boolean {
-    const held = this.#heldOnlyBy(tab);
-    const b = held && this.buffers.get(held);
-    return !!b && isDirty(b);
+    return this.#desk?.tabs.unsaved(tab) ?? false;
   }
 
   /** Shows a file in Files, its folders opened and its row selected, in the checkout it is of. */
@@ -1354,67 +1328,31 @@ export class Controller {
   }
 
   pinTab(id: string, on: boolean): void {
-    this.setLayout(pinTab(this.state.layout, id, on));
+    this.desk.tabs.pin(id, on);
   }
 
   /** Puts the tabs of a group into the group beside it, or with all, every group's into one. */
   unsplit(group: number | "all"): void {
-    this.setLayout(group === "all" ? unsplitAll(this.state.layout) : unsplit(this.state.layout, group));
-  }
-
-  #tabHeld(id: string): string | undefined {
-    const at = find(this.state.layout, id);
-    return at && this.#heldOnlyBy(this.state.layout.groups[at.group]!.tabs[at.index]!);
+    this.desk.tabs.unsplit(group);
   }
 
   /** The tabs closed last in this project, newest first, that Reopen closed tab brings back. */
-  #closed: Tab[] = [];
-
   closedTabs(): readonly Tab[] {
-    return this.#closed;
+    return this.desk.tabs.closed();
   }
 
   /** Opens a closed tab again, the one closed last unless told which. */
-  reopenClosed(tab: Tab | undefined = this.#closed[0]): void {
-    if (!tab) return this.say("No closed tab to reopen.");
-    this.open(tab);
+  reopenClosed(tab?: Tab): void {
+    this.desk.tabs.reopenClosed(tab);
   }
 
-  #shut(id: string): void {
-    const at = find(this.state.layout, id);
-    if (!at) return;
-    const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
-    // The sign-in tab goes with its terminal, which closes with it.
-    if (tab.kind !== "signin") this.#closed = [tab, ...this.#closed.filter((t) => tabId(t) !== id)].slice(0, closedKept);
-    const held = this.#heldOnlyBy(tab);
-    if (held) this.buffers.forget(held);
-    dropClipboard(id);
+  // The sign-in tab goes with its terminal, which closes with it.
+  #tabClosed(tab: Tab): void {
     const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
-    if (signinTerm) {
-      this.store.set({ signinTerm: undefined });
-      this.#dropTerminal(signinTerm);
-      void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
-    }
-    this.setLayout(closeTab(this.state.layout, id));
-  }
-
-  /**
-   * The buffer of the file tab holds, if no other tab holds it too. The text
-   * of a file, saved or not, is let go with the last tab that shows it.
-   */
-  #heldOnlyBy(tab: Tab): string | undefined {
-    const file = heldFile(tab);
-    if (!file) return undefined;
-    const key = fileKey(this.fileRef(file));
-    const id = tabId(tab);
-    const others = this.state.layout.groups.some((g) => g.tabs.some((t) => tabId(t) !== id && heldFile(t) && fileKey(this.fileRef(heldFile(t)!)) === key));
-    return others ? undefined : key;
-  }
-
-  // The text of a file whose path is gone is let go with every tab of it.
-  #forgetFile(tab: Tab): void {
-    const file = heldFile(tab);
-    if (file) this.buffers.forget(fileKey(this.fileRef(file)));
+    if (!signinTerm) return;
+    this.store.set({ signinTerm: undefined });
+    this.#dropTerminal(signinTerm);
+    void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
   }
 
   activeTab(): Tab | undefined {
@@ -1480,40 +1418,7 @@ export class Controller {
    * is the caller's to ask about first.
    */
   pathMoved(checkout: string, path: string, to?: string): void {
-    let layout = this.state.layout;
-    const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
-    for (const t of layout.groups.flatMap((g) => g.tabs)) {
-      // What a commit changed stays as it was.
-      // A comparison of what moved has nothing left to compare.
-      if ((t.kind === "compareFiles" || t.kind === "compareFolders") && t.checkout === checkout && (within(t.path, path) || (t.with !== "" && within(t.with, path)))) {
-        dropClipboard(tabId(t));
-        if (t.kind === "compareFiles" && within(t.path, path)) this.#forgetFile(t);
-        // The left file is still there, and its unsaved text stays in reach in its own tab.
-        const b = t.kind === "compareFiles" && !within(t.path, path) ? this.buffers.get(fileKey(this.fileRef(t))) : undefined;
-        const own: Tab = { kind: "file", path: t.path, checkout };
-        if (b && isDirty(b) && !open.has(tabId(own))) {
-          const id = tabId(t);
-          layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? own : x)) })) };
-          open.add(tabId(own));
-        } else layout = closeTab(layout, tabId(t));
-        continue;
-      }
-      const live = t.kind === "file" || t.kind === "compare" || t.kind === "compareRef" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
-      if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
-      const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
-      // A renamed file keeps its place among the tabs, unless it is open there
-      // already, and its editor's caret and undo go with it.
-      if (renamed && !open.has(tabId(renamed))) {
-        this.buffers.moved(fileKey(this.fileRef(t)), fileKey(this.fileRef(renamed)));
-        const id = tabId(t);
-        layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? renamed : x)) })) };
-        open.add(tabId(renamed));
-      } else {
-        this.#forgetFile(t);
-        layout = closeTab(layout, tabId(t));
-      }
-    }
-    this.setLayout(layout);
+    this.#desk?.tabs.pathMoved(checkout, path, to);
     // Files read for edits that no tab shows, such as a move's import edits.
     for (const b of Object.values(this.buffers.store.get().all)) {
       if (b.ref.projectId === this.state.projectId && b.ref.checkout === checkout && within(b.ref.path, path)) this.buffers.forget(fileKey(b.ref));
@@ -1532,13 +1437,7 @@ export class Controller {
   /** A worktree's folder was removed: nothing stays open on it. */
   checkoutRemoved(path: string, projectId = this.state.projectId ?? ""): void {
     forgetViewed(this.storage, projectId, path);
-    let layout = this.state.layout;
-    for (const t of layout.groups.flatMap((g) => g.tabs)) {
-      if (!("checkout" in t) || t.checkout !== path) continue;
-      this.#forgetFile(t);
-      layout = closeTab(layout, tabId(t));
-    }
-    this.setLayout(layout);
+    this.#desk?.tabs.checkoutRemoved(path);
     if (this.state.checkout === path) this.setCheckout("");
     if (this.state.reviewCheckout === path) this.store.set({ reviewCheckout: "" });
   }
@@ -1644,13 +1543,7 @@ export class Controller {
   /** The review of checkout: its diff, focused at file if given, with Confirm merge beside it and the Review tool window. */
   showReview(checkout: string, file?: string): void {
     this.store.set({ reviewCheckout: checkout, focusReview: checkout, focusReviewFile: file });
-    const merge: Tab = { kind: "merge", checkout };
-    if (!find(this.state.layout, tabId(merge))) {
-      this.open(merge);
-      this.open({ kind: "review", checkout });
-      // Beside the diff, where there is room for another group.
-      if (this.state.layout.groups.length < groupsAllowed(this.state.width)) this.split(tabId(merge));
-    }
+    this.#desk?.tabs.openReview(checkout, (tab) => this.open(tab));
     // The tool window first: one moved into the editor is a tab, which would
     // otherwise be the one in front.
     this.showTool("review", false);

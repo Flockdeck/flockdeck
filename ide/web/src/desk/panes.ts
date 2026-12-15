@@ -47,8 +47,6 @@ export class DeskPanes {
     this.#h = h;
     const { store, storage } = h;
     store.set({ panes: loadPanes(storage, isSmall(store.get().width)) });
-    // A pane moved out of the editor since its tab was saved is not a tab there any more.
-    for (const id of this.movedOut()) h.closeIfOpen(id);
   }
 
   get #panes(): Panes {
