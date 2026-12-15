@@ -17,6 +17,11 @@ Conflicts:
 - An unshelve with conflicts says where they are, offers Resolve and
   keeps the shelf.
 - On the phone, a conflicted file says so and where to resolve it.
+- A shelf or stash conflict names "your files" and "the shelf" or
+  "the stash".
+- A stopped merge's card drops resolved files and offers Commit merge;
+  Ask *helper* to resolve them shows after Abort merge.
+- The phone's Sessions shows a merge or rebase stopped on conflicts.
 
 Fixes:
 
