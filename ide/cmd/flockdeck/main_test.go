@@ -27,6 +27,7 @@ func TestMain(m *testing.M) {
 	}
 	code := testiso.Main(m)
 	gittest.RemoveTemplates()
+	removeSeeds()
 	os.Exit(code)
 }
 

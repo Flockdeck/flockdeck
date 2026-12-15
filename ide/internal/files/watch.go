@@ -81,11 +81,15 @@ type Watcher struct {
 	polling sync.Mutex
 	mu      sync.Mutex
 	trees   map[proto.CheckoutParams]*watched
+
+	// now and after are Run's clock; a test gives it its own.
+	now   func() time.Time
+	after func(time.Duration) <-chan time.Time
 }
 
 // NewWatcher returns a watcher that calls notify. Run makes it look.
 func NewWatcher(notify func(proto.FilesChanged)) *Watcher {
-	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}}
+	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}, now: time.Now, after: time.After}
 }
 
 // Watch starts watching a checkout's top folder for a client, until held
@@ -385,18 +389,37 @@ func (w *Watcher) apply(l *look) (proto.FilesChanged, bool) {
 	return proto.FilesChanged{CheckoutParams: t.params, Paths: changed[:min(len(changed), maxChanged)]}, true
 }
 
-// Run polls until ctx ends. A slow disk is polled less often, so that looking
-// takes at most a tenth of the time.
+// Run polls until ctx ends, as often as pace says.
 func (w *Watcher) Run(ctx context.Context) {
+	var p pace
 	wait := pollEvery
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-w.after(wait):
 		}
-		start := time.Now()
+		start := w.now()
 		w.Poll()
-		wait = max(pollEvery, 10*time.Since(start))
+		wait = p.next(w.now().Sub(start))
 	}
+}
+
+// maxPollWait is the longest a poll waits for the one before it to be slow.
+const maxPollWait = 10 * time.Second
+
+// pace is how long the watcher waits between polls. A slow disk is polled
+// less often, so that looking takes about a tenth of the time: the wait is ten
+// times the polls' smoothed time, from pollEvery up to maxPollWait. One poll
+// slowed by a busy moment moves the smoothed time a quarter of the way, so
+// changes are not left unreported for long after it: a single poll of 4.8 s
+// once silenced the watcher for 48 s. Under overload, polls that each take
+// longer than maxPollWait/2, the wait is twice the last poll, so that looking
+// never takes more than a third of the time.
+type pace struct{ smoothed time.Duration } // from 0: a first slow poll is one among fast
+
+// next is the wait after a poll that took took.
+func (p *pace) next(took time.Duration) time.Duration {
+	p.smoothed += (took - p.smoothed) / 4
+	return max(pollEvery, min(10*p.smoothed, maxPollWait), 2*took)
 }

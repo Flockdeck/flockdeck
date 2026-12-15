@@ -252,7 +252,8 @@ func TestKeepaliveAndIdle(t *testing.T) {
 	dc, hc := f.connect(t, nil, timing)
 	drain(dc)
 	drain(hc)
-	time.Sleep(time.Second)
+	// Past Idle, by when a channel nothing kept alive would have closed.
+	time.Sleep(timing.Idle + 100*time.Millisecond)
 	if closed(dc) || closed(hc) {
 		t.Fatal("keepalives did not hold it open")
 	}

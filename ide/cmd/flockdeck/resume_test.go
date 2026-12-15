@@ -162,7 +162,7 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 			}
 			frozen = append(frozen, pid)
 		}
-		time.Sleep(20 * time.Second)
+		time.Sleep(frozenFor)
 		thaw()
 		c = host.dial(top)
 		after := listed(t, c)
@@ -237,6 +237,13 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 		return ""
 	})
 }
+
+// frozenFor is how long the host and its Claude Codes stay frozen, as a
+// computer asleep: just past the longest of the host's own waits that a
+// short sleep should not upset, 15 s (the history sweep's sweepEvery, the
+// ref watcher's repoRescan, the permission hold's holdMargin and the 15 s
+// timeouts of claude's commands), so each of them is overdue at the thaw.
+const frozenFor = 17 * time.Second
 
 // endedWithHostWait is longer than the host counts a Claude Code that ended
 // before it stopped as ended with it.

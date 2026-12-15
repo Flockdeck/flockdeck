@@ -544,7 +544,9 @@ func TestPullWaitsOutAnotherGitsLock(t *testing.T) {
 	if err := os.WriteFile(lock, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	go func() { time.Sleep(time.Second); os.Remove(lock) }()
+	// The other git lets go once the pull has met its lock.
+	afterLockedAttempt = func(int) { os.Remove(lock) }
+	t.Cleanup(func() { afterLockedAttempt = nil })
 	if _, err := Pull(mine, PullFastForward); err != nil {
 		t.Fatalf("a lock let go of should be waited out: %v", err)
 	}

@@ -190,7 +190,7 @@ func (m *Manager) ask(ctx context.Context, s *server, f func(context.Context, *r
 		s.used = time.Now()
 		m.mu.Unlock()
 	}()
-	m.scan(ctx, s, 2*time.Second)
+	m.scan(ctx, s, m.opts.LookFirst)
 	err := f(ctx, run.rpc)
 	var refused *rpcError
 	switch {
