@@ -8,6 +8,16 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.36 (15 December 2026)
+
+Accessibility:
+
+- Closing a tab with Delete leaves the focus on the next tab.
+- Dismissing a notice or toast, or deleting a bookmark, breakpoint or
+  watch row, moves the focus to the nearest control left.
+- Keyboard shortcuts names Shift+F10 or the Menu key, the tab strip's
+  arrows, and Delete for tabs and bookmarks.
+
 ## v1.0.35 (15 December 2026)
 
 Search:
