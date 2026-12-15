@@ -11,7 +11,7 @@ import { exportTranscript, resumeOrThrow } from "../../sessions/actions.ts";
 import { useImageUploads } from "../../sessions/images.ts";
 import { useStartPreview } from "../../sessions/preview.ts";
 import { startOrAsk } from "../../sessions/memory.ts";
-import { branchError, effortHint, efforts, imageTypes, nextSessionBranch, setupURL, termSize } from "../../sessions/model.ts";
+import { branchError, canBranch, noCommitText, effortHint, efforts, imageTypes, nextSessionBranch, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
 import { visible } from "../../app/text.ts";
@@ -122,7 +122,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
     );
   }, [projectId, git, repo]);
 
-  const newBranch = git && worktree;
+  const newBranch = canBranch(status) && worktree;
   const branch = typed ?? nextSessionBranch(branches);
   const bad = newBranch ? branchError(branch, branches) : undefined;
   const params = (): SessionStartParams => ({
@@ -212,7 +212,8 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         </div>
       </details>
       <ProviderStatusLine provider={provider.runsOnProvider} named />
-      {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
+      {git && !canBranch(status) && <p class="muted hint">{noCommitText}</p>}
+      {canBranch(status) && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <RepoSelect choice={choice} />}
       {newBranch && <SetPicks choice={choice} set={set} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}

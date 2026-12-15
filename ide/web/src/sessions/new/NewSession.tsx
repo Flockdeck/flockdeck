@@ -10,7 +10,7 @@ import { HostError } from "../../net/transport.ts";
 import { useImageUploads } from "../images.ts";
 import { useStartPreview } from "../preview.ts";
 import { startOrAsk } from "../memory.ts";
-import { branchError, checkoutName, effortHint, efforts, imageTypes, nextSessionBranch, notGitText, optionsLine, setupURL, termSize } from "../model.ts";
+import { branchError, canBranch, noCommitText, checkoutName, effortHint, efforts, imageTypes, nextSessionBranch, notGitText, optionsLine, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
@@ -47,7 +47,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [failure, setFailure] = useState<HostError>();
   const [showOutput, setShowOutput] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const worktree = git && where === "worktree" && !p.checkout;
+  const worktree = canBranch(status) && where === "worktree" && !p.checkout;
   const branch = typed ?? nextSessionBranch(branches);
   // A shared session starts in the open checkout, which can be a worktree.
   const open = checkout ? checkoutName({ checkout }) : app.project?.name;
@@ -149,7 +149,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
           )}
         </Banner>
       )}
-      {git && !p.checkout && (
+      {git && !canBranch(status) && !p.checkout && <p class="muted hint">{noCommitText}</p>}
+      {canBranch(status) && !p.checkout && (
         <div class="field">
           <span class="field-label">Folder</span>
           <Segmented
