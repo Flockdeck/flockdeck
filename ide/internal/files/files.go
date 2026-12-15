@@ -229,9 +229,9 @@ func fsError(err error) error {
 	case errors.Is(err, fs.ErrExist):
 		return errExists
 	case errors.Is(err, fs.ErrPermission) && blockedByFolderAccess():
-		return api.Errorf(proto.CodeInvalid, "permission denied: %s", folderAccessFix)
+		return api.Errorf(proto.CodeInvalid, "Flockdeck is not allowed to change that file or folder. %s", folderAccessFix)
 	case errors.Is(err, fs.ErrPermission):
-		return api.Errorf(proto.CodeInvalid, "permission denied")
+		return api.Errorf(proto.CodeInvalid, "Flockdeck is not allowed to open or change that file or folder. Check its permissions, then try again.")
 	case strings.Contains(err.Error(), "escapes from parent"):
 		return api.Errorf(proto.CodeInvalid, "that path leads outside the project")
 	}

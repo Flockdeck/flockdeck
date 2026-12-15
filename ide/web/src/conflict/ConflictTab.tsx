@@ -168,7 +168,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
     );
   }
   if (text === undefined) {
-    return buffer?.status === "error" ? <Banner tone="error" title="Cannot open file">{buffer.error}</Banner> : <Loading text="Opening..." />;
+    return buffer?.status === "error" ? <Banner tone="error" title="Cannot open the file">{buffer.error}</Banner> : <Loading text="Opening..." />;
   }
 
   const takeIn = (block: number, side: Kept) => {
