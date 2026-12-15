@@ -39,9 +39,12 @@ import (
 //   - 17: vcs.shelve's Left, the files written while a shelf was made, left
 //     as they are.
 //   - 18: an error's Reason, what a refusal is without reading its words.
+//   - 19: vcs.stashDrop's StashDropped and vcs.stashRestore, and
+//     vcs.tagDelete's Object and vcs.tagRestore, a dropped stash or deleted
+//     tag put back.
 const (
 	Major = 1
-	Minor = 18
+	Minor = 19
 )
 
 // How a local client connects.

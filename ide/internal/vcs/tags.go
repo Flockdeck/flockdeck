@@ -95,12 +95,18 @@ func PushTag(ctx context.Context, dir, name string) (proto.GitOutput, error) {
 }
 
 // DeleteTag deletes tag name here, and with remote on the remote first, so a
-// failure there leaves both as they were.
-func DeleteTag(ctx context.Context, dir, name string, remote bool) (proto.GitOutput, error) {
-	var res proto.GitOutput
+// failure there leaves both as they were. Object is what the tag held, for
+// RestoreTag.
+func DeleteTag(ctx context.Context, dir, name string, remote bool) (proto.TagDeleted, error) {
+	var res proto.TagDeleted
 	if err := localTag(ctx, dir, name); err != nil {
 		return res, err
 	}
+	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", "refs/tags/"+name)
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	res.Object = strings.TrimSpace(out)
 	if remote {
 		from, err := gitx.DeleteRemoteTag(dir, name)
 		if err != nil {
@@ -109,4 +115,27 @@ func DeleteTag(ctx context.Context, dir, name string, remote bool) (proto.GitOut
 		res.Output = "Deleted " + name + " on " + from + "."
 	}
 	return res, gitFailed(gitx.WriteIndex(dir, "", "tag", "--delete", "--end-of-options", name))
+}
+
+// RestoreTag makes tag name again as it was: pointing at object, a commit for
+// a plain tag or the tag object of an annotated one, which keeps its message
+// and tagger as they were. It does not move a tag that is there.
+func RestoreTag(ctx context.Context, dir, name, object string) error {
+	if err := checkRefName(ctx, dir, "refs/tags/", name, "that is not a tag name"); err != nil {
+		return err
+	}
+	if !fullID.MatchString(object) {
+		return coded(proto.CodeInvalid, "a tag is put back by the full id it held")
+	}
+	// A tag object peels to its commit; anything else is not what a tag held.
+	if _, err := resolveCommit(ctx, dir, object); err != nil {
+		return coded(proto.CodeNotFound, "git no longer has what the tag named")
+	}
+	if there, err := hasRef(ctx, dir, "refs/tags/"+name); err != nil {
+		return err
+	} else if there {
+		return coded(proto.CodeConflict, "there is a tag "+name+" already")
+	}
+	// The empty old value makes git refuse a tag made meanwhile.
+	return gitFailed(gitx.WriteIndex(dir, "", "update-ref", "--end-of-options", "refs/tags/"+name, object, ""))
 }

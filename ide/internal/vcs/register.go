@@ -550,8 +550,12 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit
 			return PushTag(ctx, dir, p.Name)
 		})
 	handle(srv, resolve, h, "vcs.tagDelete", noFiles[proto.TagDeleteParams], target[proto.TagDeleteParams],
-		func(ctx context.Context, dir string, p proto.TagDeleteParams) (proto.GitOutput, error) {
+		func(ctx context.Context, dir string, p proto.TagDeleteParams) (proto.TagDeleted, error) {
 			return DeleteTag(ctx, dir, p.Name, p.Remote)
+		})
+	handle(srv, resolve, h, "vcs.tagRestore", noFiles[proto.TagRestoreParams], target[proto.TagRestoreParams],
+		func(ctx context.Context, dir string, p proto.TagRestoreParams) (proto.Empty, error) {
+			return empty(RestoreTag(ctx, dir, p.Name, p.Object))
 		})
 	touchedBy := func(ctx context.Context, dir string, p proto.CommitsParams) []string {
 		if len(p.Commits) > proto.MaxCommits {
@@ -658,7 +662,11 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns, record Audit
 			return Unstash(ctx, dir, p.ID, p.Keep)
 		})
 	handle(srv, resolve, h, "vcs.stashDrop", noFiles[proto.StashIDParams], target[proto.StashIDParams],
-		func(ctx context.Context, dir string, p proto.StashIDParams) (proto.Empty, error) {
-			return empty(DropStash(ctx, dir, p.ID))
+		func(ctx context.Context, dir string, p proto.StashIDParams) (proto.StashDropped, error) {
+			return DropStash(ctx, dir, p.ID)
+		})
+	handle(srv, resolve, h, "vcs.stashRestore", noFiles[proto.StashRestoreParams], target[proto.StashRestoreParams],
+		func(ctx context.Context, dir string, p proto.StashRestoreParams) (proto.Empty, error) {
+			return empty(RestoreStash(ctx, dir, p.Commit, p.Message))
 		})
 }

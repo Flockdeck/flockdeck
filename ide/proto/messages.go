@@ -1988,6 +1988,22 @@ type TagDeleteParams struct {
 	Remote bool   `json:"remote,omitempty"`
 }
 
+// TagDeleted is what a tag delete said, and Object what the tag held: its
+// commit, or an annotated tag's tag object, so that vcs.tagRestore can put it
+// back exactly. Hosts before minor 19 send no Object.
+type TagDeleted struct {
+	GitOutput
+	Object string `json:"object"`
+}
+
+// TagRestoreParams makes local tag Name again, pointing at Object as
+// TagDeleted gave it.
+type TagRestoreParams struct {
+	CheckoutParams
+	Name   string `json:"name"`
+	Object string `json:"object"`
+}
+
 // LocalBranch is one local branch. Merged says HEAD holds all its commits.
 // Worktree is the folder of another checkout that has it checked out.
 type LocalBranch struct {
@@ -2126,6 +2142,22 @@ type StashIDParams struct {
 	CheckoutParams
 	ID   string `json:"id"`
 	Keep bool   `json:"keep,omitempty"`
+}
+
+// StashDropped is the stash a drop took: its commit, which git keeps until it
+// prunes what nothing reaches, and its line in the list, so that
+// vcs.stashRestore can put it back. Hosts before minor 19 send neither.
+type StashDropped struct {
+	Commit  string `json:"commit"`
+	Message string `json:"message"`
+}
+
+// StashRestoreParams puts a dropped stash back on the list, as StashDropped
+// gave it.
+type StashRestoreParams struct {
+	CheckoutParams
+	Commit  string `json:"commit"`
+	Message string `json:"message"`
 }
 
 // Shelf is changes put aside as a named patch, which the host keeps for the
