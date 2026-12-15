@@ -40,6 +40,26 @@ test("a comment shows after its last line while its lines are as they were, and 
   assert.deepEqual(outdated.map((c) => c.id), ["2", "4"]);
 });
 
+test("a comment whose lines a commit moved but left as they were stays on them, named where they are now", () => {
+  // Two lines were added above: "b" and "c" are now 6 and 7, unchanged.
+  const lines = [at(1, "new 1"), at(2, "new 2"), at(6, "b"), at(7, "c"), at(9, "b")];
+  const moved = comment("1", 4, ["b", "c"], "Explain.");
+  const { after, outdated, moved: to } = placeComments([moved], lines);
+  assert.deepEqual(outdated, []);
+  assert.deepEqual([...after.keys()], ["new:7:a.ts"], "after its last line, where it is now");
+  assert.equal(to.get("1"), 6, "the nearest place its lines run");
+  assert.match(reviewPrompt([moved], new Set(), to), /\na\.ts:6-7\n> b\n> c\nExplain\.$/);
+  // Changed, it is outdated, as before.
+  assert.deepEqual(placeComments([comment("2", 4, ["b", "changed"], "x")], lines).outdated.map((c) => c.id), ["2"]);
+});
+
+test("in a whole review, a draft on a file no longer changed is outdated, not lost; in a view of some files it is another view's", () => {
+  const lines = [at(1, "a")];
+  const gone = comment("1", 3, ["x"], "Still needed?", { path: "gone.ts" });
+  assert.deepEqual(placeComments([gone], lines, { whole: true }).outdated.map((c) => c.id), ["1"]);
+  assert.deepEqual(placeComments([gone], lines).outdated, []);
+});
+
 test("a sent comment says to whom it went and when, with the day when not today", async () => {
   const { sentText } = await import("../src/review/draftComments.ts");
   const { clock, day } = await import("../src/app/time.ts");

@@ -350,7 +350,8 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     () => files.flatMap((f) => f.lines.flatMap((l): DiffLineAt[] => (l ? [{ path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text }] : []))),
     [files],
   );
-  const commenting = useCommenting(checkout, lines);
+  // Comments on files gone from a full list of the branch's changes are outdated; one cut short shows only some.
+  const commenting = useCommenting(checkout, lines, { whole: !merge?.diffCut });
   const rows = useRef<HTMLDivElement>(null);
   // A long review draws the files' lines as they come near, from the top.
   const sizes = useMemo(() => linesOf(paired, (f) => isViewed(viewed, f)), [paired, viewed]);

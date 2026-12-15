@@ -33,11 +33,13 @@ function useDrafts(checkout: string): { comments: ReviewComment[]; error?: strin
   return { comments: drafts.value ?? noComments, error: drafts.error };
 }
 
-interface Commenting {
+export interface Commenting {
   checkout: string;
   comments: ReviewComment[];
   after: Map<string, ReviewComment[]>;
   outdated: ReviewComment[];
+  /** Comments whose lines a commit since moved, unchanged: where they start now. */
+  moved: Map<string, number>;
   /** Why no comment can be written here, or nothing. */
   why?: string;
   /**
@@ -63,13 +65,17 @@ const Context = createContext<Commenting | undefined>(undefined);
 const noDrafting = createStore<{ draft?: Draft | undefined }>({});
 export const CommentsProvider = Context.Provider;
 
-export function useCommenting(checkout: string, lines: DiffLineAt[]): Commenting {
+/**
+ * whole: the lines are the whole review's, so a comment on a file not among
+ * them is outdated, not another view's.
+ */
+export function useCommenting(checkout: string, lines: DiffLineAt[], o: { whole?: boolean } = {}): Commenting {
   const app = useApp();
   const { comments, error } = useDrafts(checkout);
   const [drafting] = useState(() => createStore<{ draft?: Draft | undefined }>({}));
   const [editing, edit] = useState<string>();
   const shown = useMemo(() => shownText(lines), [lines]);
-  const { after, outdated } = useMemo(() => placeComments(comments, lines), [comments, lines]);
+  const { after, outdated, moved } = useMemo(() => placeComments(comments, lines, { whole: o.whole }), [comments, lines, o.whole]);
   const why = app.whyReadOnly;
   // The same object while nothing in it changes: every line of the diff reads it.
   return useMemo(
@@ -78,6 +84,7 @@ export function useCommenting(checkout: string, lines: DiffLineAt[]): Commenting
       comments,
       after,
       outdated,
+      moved,
       why,
       drafting,
       point: (at: DiffLineAt, extend: boolean) => {
@@ -89,7 +96,7 @@ export function useCommenting(checkout: string, lines: DiffLineAt[]): Commenting
       edit,
       error,
     }),
-    [checkout, comments, after, outdated, why, drafting, shown, editing, error],
+    [checkout, comments, after, outdated, moved, why, drafting, shown, editing, error],
   );
 }
 
@@ -319,7 +326,7 @@ export function CommentsBar() {
     const batch = drafts;
     let said = "";
     const ok = await sending.attempt(async () => {
-      said = await queueAfter(app, target, reviewPrompt(batch, new Set(c.outdated.map((x) => x.id))));
+      said = await queueAfter(app, target, reviewPrompt(batch, new Set(c.outdated.map((x) => x.id)), c.moved));
       await app.transport.call("review.markSent", { ...at, ids: batch.map((x) => x.id), to: target.name });
     });
     if (!ok) return;
