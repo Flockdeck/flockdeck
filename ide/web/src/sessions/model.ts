@@ -116,8 +116,10 @@ export const waitingCount = (sessions: readonly Pick<Session, "state">[] | undef
   sessions?.filter(waits).length ?? 0;
 
 /** What a notice says of a waiting session. */
-export const waitingText = (s: Session) =>
-  `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
+export const waitingText = (s: Session) => {
+  const line = needsLine(s);
+  return line === "Waiting" ? `${s.name} is waiting` : `${s.name} ${line[0]!.toLowerCase()}${line.slice(1)}`;
+};
 
 /** The waiting session one step on from the current one, going round. */
 export const nextWaiting = (sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined =>
