@@ -217,3 +217,24 @@ func TestABranchOnAnUnmovedBaseCanFastForward(t *testing.T) {
 		t.Fatalf("HEAD has parents %v, want a merge commit", parents)
 	}
 }
+
+// A summary read before the checks gate can be out of date by the merge: a
+// commit made in the project's own checkout meanwhile would otherwise be
+// merged into without anyone having reviewed against it.
+func TestASummaryIsNotMergedOnceItsCheckoutHasMoved(t *testing.T) {
+	t.Parallel()
+	main, side := branched(t)
+	s, err := MergeSummary(ctx, side, main)
+	if err != nil || s.Blocked != "" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	write(t, main, "late.txt", "late\n")
+	git(t, main, "add", "late.txt")
+	git(t, main, "commit", "-q", "-m", "late")
+	if _, err := MergeSummarised(ctx, s, main, s.Commit, s.IntoCommit, false); err == nil || !strings.Contains(err.Error(), "review it again") {
+		t.Fatalf("merged into a checkout that moved after its summary: %v", err)
+	}
+	if got := git(t, main, "log", "-1", "--format=%s"); got != "late" {
+		t.Errorf("main's last commit is %q, want late: something was merged", got)
+	}
+}

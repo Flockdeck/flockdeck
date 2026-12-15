@@ -42,6 +42,11 @@ func screensOf(all []*application.Screen) screens {
 // known, it is where it last was, and false with none kept, for the system
 // to place it.
 func place(last geometry, on screens) (geometry, bool) {
+	// A size the window could not have had is none kept: the file is
+	// damaged, or not the app's.
+	if last.Width < minWidth || last.Height < minHeight {
+		last = geometry{Maximised: last.Maximised}
+	}
 	if len(on.areas) == 0 {
 		if last.Width == 0 {
 			return geometry{Width: defaultWidth, Height: defaultHeight}, false

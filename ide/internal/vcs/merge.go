@@ -380,6 +380,9 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string, fastForwa
 
 // MergeSummarised is Merge for a caller that has just read s, the
 // MergeSummary of the merge into into, and so need not have git asked again.
+// Whatever the caller did since, into's commit is read once more just before
+// the merge: git merges into whatever commit into is on, and the review was of
+// s.IntoCommit.
 func MergeSummarised(ctx context.Context, s proto.MergeState, into, commit, intoCommit string, fastForward bool) (proto.MergeResult, error) {
 	var res proto.MergeResult
 	if s.Commit != commit || s.IntoCommit != intoCommit {
@@ -390,6 +393,13 @@ func MergeSummarised(ctx context.Context, s proto.MergeState, into, commit, into
 	}
 	if fastForward && !s.FastForward {
 		return res, coded(proto.CodeConflict, s.Into+" has moved on since the branch started, so it cannot be fast-forwarded; merge it with a merge commit")
+	}
+	now, err := line(ctx, into, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return res, err
+	}
+	if now != s.IntoCommit {
+		return res, coded(proto.CodeConflict, s.Into+" has new commits since the review; review it again")
 	}
 	message := "Merge branch '" + s.Branch + "' into " + s.Into
 	how := []string{"--no-ff", "--no-edit", "-m", message}

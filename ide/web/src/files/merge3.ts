@@ -2,6 +2,7 @@
 // common base, both kept where they touch different lines, and marked as a
 // conflict, as git marks one, where they change the same lines differently.
 import { lineDiff } from "../editor/linediff.ts";
+import { hasMarkers } from "../conflict/model.ts";
 
 export interface Merged {
   text: string;
@@ -29,10 +30,14 @@ const linesOf = (text: string) => (text === "" ? [] : text.split(/(?<=\n)/));
 const ended = (s: string) => (s === "" || s.endsWith("\n") ? s : s + "\n");
 
 /**
- * ours and theirs merged from base, or undefined when there are too many
- * distinct lines to diff.
+ * ours and theirs merged from base; undefined when there are too many
+ * distinct lines to diff, and "marked" when one of the three already has
+ * conflict markers. Markers already in a text would show in the resolver as
+ * conflicts of the merge's own, under the merge's side names, written by
+ * whoever wrote that text.
  */
-export function merge3(base: string, ours: string, theirs: string, names: Names): Merged | undefined {
+export function merge3(base: string, ours: string, theirs: string, names: Names): Merged | "marked" | undefined {
+  if ([base, ours, theirs].some(hasMarkers)) return "marked";
   const b = linesOf(base);
   const sides = [linesOf(ours), linesOf(theirs)] as const;
   const diffs = sides.map((s) => lineDiff(b, s));

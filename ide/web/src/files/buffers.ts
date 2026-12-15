@@ -275,15 +275,16 @@ export class Buffers {
    * read as the base. The disk version becomes the one a save goes over, and
    * the result stays unsaved, to be checked. Conflicts are marked as git
    * marks them, and merging is set until they are done. Returns how many
-   * there are, or undefined when the texts cannot be merged.
+   * there are, "marked" when a text already has conflict markers, or
+   * undefined when the texts cannot be merged.
    */
-  async merge(key: string): Promise<number | undefined> {
+  async merge(key: string): Promise<number | "marked" | undefined> {
     // Loaded once asked for: most windows never merge.
     const { merge3 } = await import("./merge3.ts");
     const b = this.get(key);
     if (!b?.disk || b.disk.text === undefined || b.disk.why) return undefined;
     const r = merge3(b.saved, b.text, b.disk.text, diskMergeNames);
-    if (!r) return undefined;
+    if (r === undefined || r === "marked") return r;
     this.#patch(key, { text: r.text, saved: b.disk.text, version: b.disk.version, disk: undefined, revision: b.revision + 1, merging: r.conflicts ? { mine: b.text } : undefined });
     return r.conflicts;
   }

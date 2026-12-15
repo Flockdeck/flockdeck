@@ -188,10 +188,11 @@ func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The summary's runs, the merge, the two git merge starts of its own (stash
-	// create and maintenance run --auto) and the commit the merge made.
+	// The summary's runs, the second read of main's commit, the merge, the two
+	// git merge starts of its own (stash create and maintenance run --auto) and
+	// the commit the merge made.
 	runs := counted(func() error { _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); return err })
-	if len(runs) != 17 {
-		t.Errorf("the merge ran git %d times, want 17:\n%s", len(runs), strings.Join(runs, "\n"))
+	if len(runs) != 18 {
+		t.Errorf("the merge ran git %d times, want 18:\n%s", len(runs), strings.Join(runs, "\n"))
 	}
 }
