@@ -30,9 +30,6 @@ const (
 	DefaultParallel      = 1
 	DefaultIdleTimeout   = "10m"
 	DefaultPort          = 11435
-	// DefaultModel is the model a new Ollama provider starts with: a 4-bit
-	// build of Qwen4-35B-A3B, which fits a 64k context on one 24 GB GPU.
-	DefaultModel = "hf.co/unsloth/Qwen4-35B-A3B-GGUF:IQ4_XS"
 	// ollamaAppPort is where the Ollama app runs its own server, with
 	// settings Flockdeck cannot change.
 	ollamaAppPort = 11434
@@ -100,7 +97,7 @@ func (p Provider) View() proto.Provider {
 func Presets() []proto.ProviderPreset {
 	return []proto.ProviderPreset{
 		{ID: "ollama", Name: "Local (Ollama)", Provider: proto.Provider{
-			Name: "Local (Ollama)", Kind: proto.ProviderOllama, Model: DefaultModel,
+			Name: "Local (Ollama)", Kind: proto.ProviderOllama,
 			ContextLength: DefaultContextLength, KVCacheType: DefaultKVCacheType, Parallel: DefaultParallel,
 			IdleTimeout: DefaultIdleTimeout, Port: DefaultPort,
 		}},
