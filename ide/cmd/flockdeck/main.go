@@ -610,7 +610,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 }
 
 // pruneDiscarded deletes, in each repository of projects, the refs that
-// keep the work of trees discarded more than vcs.DiscardedKeep ago.
+// keep the work of trees discarded more than vcs.DiscardedKeep ago, and
+// settles the worktrees a host stopped while making them (vcs.SettlePending).
 func pruneDiscarded(ctx context.Context, projects []proto.Project, logger *log.Logger) {
 	now := time.Now()
 	for _, p := range projects {
@@ -621,6 +622,9 @@ func pruneDiscarded(ctx context.Context, projects []proto.Project, logger *log.L
 			dir := filepath.Join(p.Root, filepath.FromSlash(r.Path))
 			if err := vcs.PruneDiscarded(ctx, dir, now); err != nil {
 				logger.Printf("vcs: pruning the work of discarded trees in %s: %v", dir, err)
+			}
+			if err := vcs.SettlePending(dir); err != nil {
+				logger.Printf("vcs: settling the worktrees a stopped host was making in %s: %v", dir, err)
 			}
 		}
 	}

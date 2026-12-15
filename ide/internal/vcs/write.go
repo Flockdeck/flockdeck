@@ -354,9 +354,12 @@ func commitOfIndex(ctx context.Context, dir string, st proto.StatusResult, chang
 	return nil
 }
 
-// stopAt runs at each step of commitOfIndex, "staged" once the files taken
-// whole are staged and "committed" once git has committed: a test stops
-// there, as a crash would.
+// stopAt runs between the steps of a write that takes more than one, named
+// by step: a test stops there, as a crash would. A commit of what is staged
+// has "staged" once the files taken whole are staged and "committed" once
+// git has committed; making a worktree "pending" once it is recorded and
+// "added" once git has made it, and a set "member" before each one after
+// the first.
 var stopAt = func(step string) {}
 
 // unstageArgs is the git command that takes the paths it reads back to the
