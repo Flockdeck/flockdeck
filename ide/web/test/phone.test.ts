@@ -641,7 +641,8 @@ test("on a touch screen the full IDE's targets are 44 px, and the bars that hold
 });
 
 test("the start options say what is set, and offer the modes but not bypassPermissions", () => {
-  assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "defaults");
+  // Read after "Options": "Options your settings", not "Options defaults".
+  assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "your settings");
   assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");
   assert.deepEqual(permissionModes.map((m) => m.value), ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]);
 });

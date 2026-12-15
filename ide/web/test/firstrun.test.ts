@@ -180,7 +180,7 @@ test("New session needs only Start: the options are folded and say what is set, 
   await settled();
   const options = view.root.querySelector<HTMLDetailsElement>("details.new-options")!;
   assert.equal(options.open, false);
-  assert.match(options.querySelector("summary")!.textContent!, /Options\s*defaults/);
+  assert.match(options.querySelector("summary")!.textContent!, /Options\s*your settings/);
   assert.ok(options.querySelector("select"), "model, mode and effort are inside");
   assert.match(view.root.textContent!, /Optional\. Left empty, Claude starts and waits for you in its terminal\./);
   assert.match(view.root.textContent!, /(Ctrl|Cmd)\+Enter starts the session/, "the key that starts it is said");
