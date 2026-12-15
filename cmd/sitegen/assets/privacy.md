@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 12 December 2026*
+*Last updated: 14 December 2026*
 
 Flockdeck is made by Jim Wright, an individual based in the United Kingdom.
 This policy explains what personal data is involved when you use Flockdeck,
@@ -46,8 +46,8 @@ or a browser. It runs Claude Code, which you install and sign in to yourself.
 It keeps what it needs in a folder of its own, `flockdeck-ide`, in your
 configuration folder:
 
-- the projects you have opened, your settings and roles, and any API keys you
-  give it;
+- the projects you have opened, your settings and roles, any API keys you
+  give it, and the providers you add, with their tokens;
 - its list of Claude Code sessions, pictures you attach to a prompt, the
   answers helpers return, the results of checks, usage figures and the host's
   log;
@@ -82,8 +82,10 @@ Flockdeck makes these network connections of its own.
   your repository already has.
 
 Claude Code, which Flockdeck starts, makes its own connections to Anthropic
-under the terms of your own plan or API key, as it would in a terminal.
-Flockdeck also opens its page in a browser already installed on your
+under the terms of your own plan or API key, as it would in a terminal. A
+session you run on another provider sends its requests to that provider's
+server instead: for a local model, the Ollama server Flockdeck runs on your
+computer, which listens only there. Flockdeck also opens its page in a browser already installed on your
 computer when there is no window. Flockdeck does not control those programs.
 
 ## The relay (Flockdeck Remote)

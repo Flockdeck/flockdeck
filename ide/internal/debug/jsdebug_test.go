@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -80,6 +81,7 @@ func requestsOf(a *fakedap.Adapter, command string) []map[string]any {
 // stepping, variables and watches go to the child, with ids the window can
 // tell apart from another child's.
 func TestANodeProgramIsDebuggedInJSDebugsChildSession(t *testing.T) {
+	skipPipeRace(t)
 	command := "node server.js --port 8080"
 	f := newFixture(t, command)
 	ctx := context.Background()
@@ -170,6 +172,7 @@ func TestANodeProgramIsDebuggedInJSDebugsChildSession(t *testing.T) {
 
 // A breakpoint set while the program runs goes to the child session.
 func TestABreakpointSetWhileRunningReachesTheChildSession(t *testing.T) {
+	skipPipeRace(t)
 	command := "npm run dev"
 	f := newFixture(t, command)
 	f.terms.adapter.Repeat = 1000
@@ -220,6 +223,7 @@ func TestANodeProgramNeedsJSDebug(t *testing.T) {
 // runs it, with the file and a pattern for its full name alone, and with the
 // configuration's own reporter.
 func TestDebuggingOneJSTest(t *testing.T) {
+	skipPipeRace(t)
 	f := newFixture(t, "go run .")
 	runs := f.g.d.Runs.(fakeRuns)
 	runs["node"] = proto.RunConfig{ID: "node", Name: "unit", Command: "node --import tsx --test --test-reporter=spec", Folder: "web"}
@@ -334,5 +338,17 @@ func TestAFolderWithGlobCharactersHasItsSourceMapsFound(t *testing.T) {
 		if got := jsDebugLocation(launch["resolveSourceMapLocations"].([]string)[1], workspace); got != "!**/node_modules/**" {
 			t.Errorf("%s: node_modules is left out by %q", name, got)
 		}
+	}
+}
+
+// skipPipeRace skips a test that reads and writes a child session's named
+// pipe at once, under the race detector on Windows. dial wraps the pipe with
+// os.NewFile, and Go's internal/poll tracks a file offset on it with no lock
+// between Read and Write (FD.addOffset), which the detector reports. A pipe
+// ignores the offset, so Flockdeck is not affected.
+func skipPipeRace(t *testing.T) {
+	t.Helper()
+	if raceDetector && runtime.GOOS == "windows" {
+		t.Skip("the standard library's offset on a pipe from os.NewFile races under -race on Windows")
 	}
 }

@@ -584,7 +584,7 @@ func TestASessionWhoseClaudeEndsUnexpectedlyIsStartedAgain(t *testing.T) {
 		started(t, f.Manager, s.ID)
 		end(i, 1)
 		waitFor(t, "the session to read as starting again", func() bool { return f.get(t, s.ID).Resuming })
-		waitFor(t, "the session to start again", func() bool { return len(f.terms.started) == i+2 })
+		waitFor(t, "the session to start again", func() bool { return f.terms.launches() == i+2 })
 		waitFor(t, "the notice", func() bool { return strings.Contains(f.get(t, s.ID).Notice, "started it again") })
 		if got := f.get(t, s.ID); got.Resuming || got.State != proto.StateStarting {
 			t.Fatalf("started again as %+v", got)

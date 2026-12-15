@@ -234,6 +234,37 @@ test("a commit is reverted from the git log, and the branch is reset to an older
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
 });
 
+test("a reword whose whole message cannot be read says so, and reads it again when chosen again", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  const [c1, base] = ["1", "0"].map((n) => n.repeat(40)) as [string, string];
+  host.commits = [{ id: c1, parents: [base], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject: "One" }, { id: base, parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject: "Base" }];
+  host.bodies.set(c1, "One\n\nWith a body");
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  await settled(() => log.root.querySelectorAll(".change")[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  await settled(() => [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent === "Rebase the commits after this...")!.click());
+  await until(() => !!view.root.querySelector(".rebase-steps"));
+  const field = <T extends HTMLElement>(label: string) => {
+    const l = [...dialog(view.root).querySelectorAll("label")].find((x) => x.textContent === label)!;
+    return dialog(view.root).querySelector(`[id="${l.htmlFor}"]`) as T;
+  };
+  const choose = (value: string) =>
+    settled(() => {
+      const el = field<HTMLSelectElement>("What to do with One");
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  host.failing.add("vcs.show");
+  await choose("reword");
+  await until(() => dialog(view.root).textContent!.includes("The rest of its message could not be read"));
+  host.failing.delete("vcs.show");
+  await choose("pick");
+  await choose("reword");
+  await until(() => field<HTMLTextAreaElement>("New message for One").value === "One\n\nWith a body");
+  assert.ok(!dialog(view.root).textContent!.includes("could not be read"));
+});
+
 test("commits are reordered, reworded and dropped in the rebase dialog, and pushed ones are rewritten only after a second question", { timeout: 20000 }, async (t) => {
   const { host, app, view } = await setup(t);
   const [c1, c2, c3, base] = ["1", "2", "3", "0"].map((n) => n.repeat(40)) as [string, string, string, string];

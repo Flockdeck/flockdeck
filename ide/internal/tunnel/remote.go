@@ -61,8 +61,9 @@ type Remote struct {
 	done    chan struct{}
 	parent  context.Context
 
-	pending   *pending // a registration waiting on an email, nil when none
-	verifyErr error    // why the last wait ended without a registration
+	pending   *pending       // a registration waiting on an email, nil when none
+	verifyErr error          // why the last wait ended without a registration
+	waits     sync.WaitGroup // the goroutines waiting on an email, which Close waits for
 
 	now          func() time.Time
 	reregistered time.Time // when reregister last got a credential
@@ -235,9 +236,11 @@ func (r *Remote) Disable(ctx context.Context) error {
 // Close ends every connection, leaving the settings as they are.
 func (r *Remote) Close() {
 	r.op.Lock()
-	defer r.op.Unlock()
 	r.cancelWait()
 	r.halt()
+	r.op.Unlock()
+	// Outside op, which a wait that is ending takes to see it was cancelled.
+	r.waits.Wait()
 }
 
 // Status is the state now.

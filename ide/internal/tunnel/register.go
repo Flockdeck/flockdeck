@@ -123,7 +123,9 @@ func (r *Remote) awaitEmail(set settings, s *started, ttl time.Duration, invite 
 	r.mu.Lock()
 	r.pending = w
 	r.mu.Unlock()
+	r.waits.Add(1)
 	go func() {
+		defer r.waits.Done()
 		defer cancel()
 		err := awaitVerified(ctx, set.Relay, s.Code)
 		if errors.Is(err, context.DeadlineExceeded) {
