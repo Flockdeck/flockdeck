@@ -17,6 +17,7 @@ import { goToLineKey, shortcutAction } from "../app/shortcuts.ts";
 import { inDesktopWindow } from "../devices/model.ts";
 import { perform } from "../app/perform.ts";
 import { findWords } from "./words.ts";
+import { gitActions } from "./gitactions.ts";
 import { viewMenuItems } from "../app/viewmenus.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
@@ -105,6 +106,8 @@ function actions(app: Controller): Row[] {
     add(label("evaluate"), () => app.desk.debug.askEvaluate(""), keys("evaluate"));
     for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.desk.runs.start(r), r.command);
   }
+  // One git cannot do now is left out.
+  for (const g of gitActions(app, isMac() ? "Cmd+Enter" : "Ctrl+Enter")) if (!g.off) add(g.label, g.run, g.detail);
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
   add(label("splitRight"), () => app.splitFocused(), keys("splitRight"));
   add("Keyboard shortcuts", () => perform(app, { type: "help" }), "F1");

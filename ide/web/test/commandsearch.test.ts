@@ -280,3 +280,53 @@ test("Files finds a file on the host, and on an older host from every name", { t
     assert.equal(asked.includes("files.find"), minor >= 7, `minor ${minor}: ${asked.join(", ")}`);
   }
 });
+
+/** The command box on Actions, with a way to type in it and read its rows. */
+async function actionBox(t: { after: (f: () => unknown) => void }, prepare?: (host: FakeHost, projectId: string) => void) {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "x\n" });
+  prepare?.(host, p.id);
+  const storage = memoryStorage();
+  const app = deskController(createClient(host.connect), storage);
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  await until(() => typeof app.state.status === "object");
+  const open = async () => {
+    app.store.set({ command: { chip: "Actions" } });
+    const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+    t.after(() => view.unmount());
+    return view.root;
+  };
+  let root = await open();
+  const type = (text: string) =>
+    settled(() => {
+      const input = root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+      input.value = text;
+      input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+  const rows = () => [...root.querySelectorAll<HTMLElement>(".command-row")];
+  const row = (label: string) => rows().find((r) => r.querySelector(".ellipsis")?.textContent === label);
+  const reopen = async () => {
+    root = await open();
+  };
+  return { app, host, type, rows, row, reopen };
+}
+
+test("Search has git's actions: commit is found by its name and the words for it, and opens Changes at the message", { timeout: 30000 }, async (t) => {
+  const box = await actionBox(t, (host, id) => host.changes.set(id, [{ path: "a.ts", index: ".", worktree: "M", conflict: false }]));
+  for (const word of ["commit", "save", "checkin"]) {
+    await box.type(word);
+    assert.ok(box.row("Commit..."), `${word}: ${JSON.stringify(box.rows().map((r) => r.textContent))}`);
+  }
+  await box.type("history");
+  assert.ok(box.row("Git log"), "history");
+  for (const label of ["Push...", "Pull", "Fetch", "Stash changes...", "Undo last commit...", "Branches...", "Git log", "Stashes", "Review changes"]) {
+    await box.type(label);
+    assert.ok(box.row(label), label);
+  }
+  await box.type("commit");
+  assert.match(box.row("Commit...")!.textContent!, /Ctrl\+Enter in the message field/, "its key, where it is pressed");
+  await settled(() => box.row("Commit...")!.click());
+  assert.ok(box.app.paneShown("changes"));
+});
