@@ -24,6 +24,14 @@ Views:
   empty filters offer Clear filter or Show all sessions.
 - "Retry" is now "Try again" everywhere.
 
+Team:
+
+- A finished helper's tab says its answer went back to the manager,
+  and offers Review its branch.
+- The Team tool's summary has Show in Team.
+- Review's empty Checks explains a check and offers Create checks.json.
+- The spawn question says when a helper works on its manager's files.
+
 Undo:
 
 - Deleting a file offers Undo from local history; the question no
