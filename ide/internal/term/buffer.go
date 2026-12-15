@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"time"
 )
 
 // maxBacklog is the most output held for a reader that has not taken it, on top
@@ -181,6 +182,8 @@ type Reader struct {
 	release []func()
 	given   func() // gives back what the last Next returned
 	refused error  // why the budget last said no
+
+	paced time.Time // when NextPaced last gave output
 }
 
 // hold makes sure n bytes are counted, asking the budget for more in steps.
@@ -250,6 +253,28 @@ func (r *Reader) Next(ctx context.Context) ([]byte, error) {
 			return nil, ctx.Err()
 		}
 	}
+}
+
+// outputEvery is how often NextPaced gives output at most. The first after a
+// quiet spell is given at once, so an echo is not held; what a busy terminal
+// prints meanwhile is given together. Each piece given costs a frame, a
+// write to the terminal on screen and, over the relay, at least 1 KiB.
+const outputEvery = 16 * time.Millisecond
+
+// NextPaced is Next, given at most once every outputEvery.
+func (r *Reader) NextPaced(ctx context.Context) ([]byte, error) {
+	if wait := outputEvery - time.Since(r.paced); wait > 0 {
+		t := time.NewTimer(wait)
+		select {
+		case <-t.C:
+		case <-ctx.Done():
+			t.Stop()
+			return nil, ctx.Err()
+		}
+	}
+	p, err := r.Next(ctx)
+	r.paced = time.Now()
+	return p, err
 }
 
 // Close stops the Reader.

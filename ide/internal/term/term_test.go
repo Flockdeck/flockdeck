@@ -264,6 +264,48 @@ func TestSlowReaderIsDroppedNotStalled(t *testing.T) {
 	}
 }
 
+// A busy terminal's output is given at most once a frame interval, and the
+// first after a quiet spell at once.
+func TestBusyOutputIsGivenTogether(t *testing.T) {
+	o := &output{replay: newRing(1 << 10), readers: map[*Reader]struct{}{}}
+	r, _, _ := o.attach(nil)
+	ctx := context.Background()
+	go func() {
+		for range 100 {
+			o.publish([]byte("line\r\n"))
+			time.Sleep(time.Millisecond)
+		}
+		o.end()
+	}()
+	pieces, got := 0, 0
+	start := time.Now()
+	for {
+		p, err := r.NextPaced(ctx)
+		if err != nil {
+			break
+		}
+		pieces++
+		got += len(p)
+	}
+	if got != 600 {
+		t.Fatalf("got %d bytes, want 600", got)
+	}
+	if most := int(time.Since(start)/outputEvery) + 2; pieces > most {
+		t.Errorf("100 lines came in %d pieces, want at most %d", pieces, most)
+	}
+
+	o = &output{replay: newRing(1 << 10), readers: map[*Reader]struct{}{}}
+	r, _, _ = o.attach(nil)
+	o.publish([]byte("$ "))
+	r.NextPaced(ctx)
+	time.Sleep(2 * outputEvery)
+	o.publish([]byte("x"))
+	at := time.Now()
+	if p, _ := r.NextPaced(ctx); string(p) != "x" || time.Since(at) > outputEvery/2 {
+		t.Errorf("an echo after a quiet spell took %v", time.Since(at))
+	}
+}
+
 func TestTerminalsAreMarkedAndListed(t *testing.T) {
 	m := NewManager()
 	defer m.CloseAll()

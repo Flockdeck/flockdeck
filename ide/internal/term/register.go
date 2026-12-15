@@ -73,7 +73,7 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		// Closed when the stream is over, whether or not it started.
 		res.Stream, err = c.Stream(ctx, func(s *api.Stream) error {
 			for {
-				out, err := r.Next(s.Context())
+				out, err := r.NextPaced(s.Context())
 				switch {
 				case errors.Is(err, io.EOF), s.Context().Err() != nil:
 					return nil
