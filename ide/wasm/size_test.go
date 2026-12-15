@@ -16,8 +16,11 @@ import (
 // Raise it only for something the channel needs.
 const wasmBudget = 10_000_000
 
-// heavy are packages the channel does not need that would add to it.
-var heavy = []string{"net/http", "text/template", "html/template", "regexp", "compress/flate"}
+// heavy are packages the channel does not need that would add to it. proto
+// is there because what it sets up is linked in, so each change to the API
+// would change the module and send every phone all of it again; the channel
+// takes what it shares with the API from proto/wire.
+var heavy = []string{"net/http", "text/template", "html/template", "regexp", "compress/flate", "github.com/jmwri/flockdeck/ide/proto"}
 
 func TestTheChannelModuleKeepsToItsBudget(t *testing.T) {
 	if testing.Short() {

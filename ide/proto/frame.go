@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+
+	"github.com/jmwri/flockdeck/ide/proto/wire"
 )
 
 // Version of the protocol. A change of Major breaks older clients. Minor
@@ -45,10 +47,10 @@ const (
 
 // Sizes of frames and streams.
 const (
-	HeaderSize   = 5
-	MaxData      = 64 << 10  // largest data payload
-	MaxControl   = 1 << 20   // largest control or reset payload
-	StreamWindow = 256 << 10 // starting credit of each direction of a stream
+	HeaderSize   = wire.HeaderSize
+	MaxData      = 64 << 10        // largest data payload
+	MaxControl   = wire.MaxControl // largest control or reset payload
+	StreamWindow = 256 << 10       // starting credit of each direction of a stream
 )
 
 // ErrFrame is what every malformed frame is refused with.

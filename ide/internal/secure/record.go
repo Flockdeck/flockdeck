@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/ide/proto/wire"
 )
 
 // Records of section 4.3.
 const (
 	recordBlock = 1024
 	maxSetup    = 4096 // binding, status and pairing
-	maxAPI      = proto.HeaderSize + proto.MaxControl
+	maxAPI      = wire.HeaderSize + wire.MaxControl
 )
 
 // ErrRecord is what a malformed record or setup message is refused with.
