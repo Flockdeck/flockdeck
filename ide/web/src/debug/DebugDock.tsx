@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { DebugThread, DebugVariable } from "../../../proto/ts/proto.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
-import { bindingOf, changedOn, comboLabel, editorKey } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel, editorKey } from "../settings/keys.ts";
 import { useStore } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { visible } from "../app/text.ts";

@@ -12,7 +12,7 @@ import { tabId } from "../app/layout.ts";
 import { tabLayoutItems, tabTitle } from "../app/TabStrip.tsx";
 import { focusResultsSoon, toolShortcut, worktreesShortcut } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
-import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/keys.ts";
 import { goToLineKey, shortcutAction } from "../app/shortcuts.ts";
 import { inDesktopWindow } from "../devices/model.ts";
 import { perform } from "../app/perform.ts";

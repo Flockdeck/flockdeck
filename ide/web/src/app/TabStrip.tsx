@@ -6,7 +6,7 @@ import { useMenu, type MenuItem } from "./bits.tsx";
 import { fileItems } from "../files/fileMenu.ts";
 import type { Controller } from "./controller.ts";
 import { isMac, useApp, useAppPick } from "./ctx.ts";
-import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel } from "../settings/keys.ts";
 import { externalName, groupsAllowed, tabId, type Tab } from "./layout.ts";
 import { isPinned, moveToGroup, tabsToClose } from "./tabMoves.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";

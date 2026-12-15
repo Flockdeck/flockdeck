@@ -2,14 +2,14 @@
 import type { EditorView } from "@codemirror/view";
 import { copyOrSay, pasteOrSay, type MenuItem } from "../app/bits.tsx";
 import { isMac } from "../app/ctx.ts";
-import { comboLabel, editorKey } from "../settings/model.ts";
+import { comboLabel, editorKey } from "../settings/keys.ts";
 import { wordAt, type Intelligence } from "./lsp/extension.ts";
 import { asFile, posAt } from "./lsp/places.ts";
 import { formatCode } from "./lsp/format.ts";
 import { clips } from "./clips.ts";
 import { toggleComment } from "@codemirror/commands";
 import type { Command } from "@codemirror/view";
-import type { EditorKey } from "../settings/model.ts";
+import type { EditorKey } from "../settings/keys.ts";
 import { joinLines, toggleCase } from "./textops.ts";
 
 const editing: [EditorKey, string, Command][] = [

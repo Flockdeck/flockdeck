@@ -1,7 +1,7 @@
 // The editor's own keys, read by key code as the app's shortcuts are.
 import { keymap, type Command } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
-import { editorKeyList, editorKeyOf, pressedCombo, type EditorKey } from "../settings/model.ts";
+import { editorKeyList, editorKeyOf, pressedCombo, type EditorKey } from "../settings/keys.ts";
 
 /** Runs the command for each of the editor's keys that has one. */
 export function editorKeys(commands: Partial<Record<EditorKey, Command>>, mac: boolean): Extension {

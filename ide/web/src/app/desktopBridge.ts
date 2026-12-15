@@ -7,7 +7,7 @@ import { commandEvent, commandOf, desktopMessages, desktopPost, menuActions, not
 import { leavingFor, openLink } from "./desktopPost.ts";
 import { perform } from "./perform.ts";
 import { focusOf, shortcutAction } from "./shortcuts.ts";
-import { changedOn } from "../settings/model.ts";
+import { changedOn } from "../settings/keys.ts";
 
 /** Connects the page to the desktop app around it, in its window only. */
 export function useDesktopApp(): void {

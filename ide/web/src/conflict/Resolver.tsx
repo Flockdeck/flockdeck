@@ -10,7 +10,8 @@ import { useApp } from "../app/ctx.ts";
 import { MergeEditor } from "../editor/views.ts";
 import { hunks, keep, sideName, type Kept, type Sides } from "./model.ts";
 import { BlockColumns } from "./BlockColumns.tsx";
-import { comboLabel, editorKey, onMac } from "../settings/model.ts";
+import { onMac } from "../settings/defaults.ts";
+import { comboLabel, editorKey } from "../settings/keys.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import "./conflict.css";
 
