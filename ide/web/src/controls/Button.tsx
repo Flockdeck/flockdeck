@@ -25,8 +25,16 @@ export interface ButtonProps {
   label?: string;
   /** What the button does, shown on hover while it can be used. */
   hint?: string;
+  /**
+   * The key that does the same, as written on screen. Its name says it and
+   * hover shows it, "Next conflict (Ctrl+F7)", as the tool stripe's buttons do.
+   */
+  shortcut?: string;
   children: ComponentChildren;
 }
+
+/** The text of children made of text and numbers, for a name to start with. */
+const textOf = (c: ComponentChildren): string => (typeof c === "string" || typeof c === "number" ? String(c) : Array.isArray(c) ? c.map(textOf).join("") : "");
 
 const classes = {
   primary: "btn btn-primary",
@@ -45,6 +53,7 @@ const classes = {
 export function Button(p: ButtonProps) {
   const why = useId();
   const off = p.disabled || p.disabledReason !== undefined || p.busyLabel !== undefined;
+  const label = p.shortcut ? `${p.label ?? textOf(p.children)} (${p.shortcut})` : p.label;
   return (
     <>
       <button
@@ -52,10 +61,10 @@ export function Button(p: ButtonProps) {
         class={classes[p.variant ?? "secondary"] + (p.small ? " btn-small" : "")}
         aria-disabled={off ? "true" : undefined}
         aria-describedby={p.disabledReason ? why : undefined}
-        title={p.disabledReason ?? p.hint}
+        title={p.disabledReason ?? (p.shortcut ? (p.hint ? `${p.hint} (${p.shortcut})` : label) : p.hint)}
         aria-busy={p.busyLabel !== undefined ? true : undefined}
         aria-pressed={p.pressed}
-        aria-label={p.label}
+        aria-label={label}
         data-initial-focus={p.initialFocus}
         onClick={(e) => {
           if (off) e.preventDefault();
