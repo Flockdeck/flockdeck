@@ -77,6 +77,9 @@ func report(c *child, status string) string {
 	if len(c.Files) > 0 {
 		s += "changed files:\n  " + strings.Join(c.Files, "\n  ") + "\n"
 	}
+	if c.Unread != "" {
+		s += "what it changed could not all be read: " + c.Unread + "\n"
+	}
 	return s + "final answer:\n" + c.FinalMessage + "\n\n"
 }
 
