@@ -28,7 +28,8 @@ Sessions:
 - A session whose Claude has exited can be removed from the list, alone
   or with End finished...
 - "May be stuck" is its own group after Waiting, and project headings
-  count it.
+  count it; the Show filter has it while any session may be stuck.
+- A session's tab says "may be stuck" or "exited".
 - Team shows the helper-limit line only on sessions that start helpers.
 
 Local models:
