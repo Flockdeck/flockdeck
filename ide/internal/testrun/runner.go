@@ -65,6 +65,11 @@ type Runner struct {
 	d     Deps
 	every time.Duration // the least time between two tests.changed of a run
 
+	// starting is held while a run is started, from ending the one before to
+	// listing the new one, so two started together cannot both end the same
+	// run and leave one of theirs running unlisted, where Stop cannot reach it.
+	starting sync.Mutex
+
 	mu      sync.Mutex
 	runs    map[string]*run                     // by project
 	history map[string][]proto.TestHistoryEntry // by project, newest first
@@ -197,6 +202,8 @@ func (r *Runner) StartOne(ctx context.Context, p proto.TestStartOneParams) (prot
 // start runs the tests, ending the project's last run; what tells the new
 // run what it ran.
 func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, l launch, what func(*run)) (proto.TestStarted, error) {
+	r.starting.Lock()
+	defer r.starting.Unlock()
 	r.stopProject(where.ProjectID)
 	proc, err := r.d.Programs.Start(at, l.name, l.args, l.env)
 	if err != nil {
@@ -309,6 +316,8 @@ func (r *Runner) stopProject(project string) {
 
 // Close ends every run.
 func (r *Runner) Close() {
+	r.starting.Lock()
+	defer r.starting.Unlock()
 	r.mu.Lock()
 	var runs []*run
 	for _, x := range r.runs {
