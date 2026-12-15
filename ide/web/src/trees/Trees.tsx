@@ -4,6 +4,7 @@ import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { useSelect } from "../app/store.ts";
 import { useTrees } from "./actions.ts";
 import { NewWorktree } from "./NewWorktree.tsx";
 import { StaleBehind, behindText, landFirstText, orderOf, orderText, overlapText, shared, sharedFilesText, sharedText, sharedTitle, stateText, treeName } from "./model.ts";
@@ -13,7 +14,9 @@ import { ownerOnly } from "../devices/model.ts";
 
 export function Trees() {
   const app = useApp();
-  const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn", "projects");
+  const { projectId } = useAppPick("projectId", "conn", "projects");
+  // This project's sessions only: one of another project changing redraws nothing here.
+  const sessions = useSelect(app.store, (st) => (st.sessions ?? []).filter((s) => s.projectId === st.projectId));
   const action = useAction();
   const why = app.whyReadOnly;
   const menu = useMenu();
@@ -21,7 +24,7 @@ export function Trees() {
   // The worktrees and their forecast are the window's, read as they change.
   const trees = useTrees(app, projectId, sessions, (m) => action.setError(m));
 
-  const overlaps = shared(sessions.filter((s) => s.projectId === projectId));
+  const overlaps = shared(sessions);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   const { list, act } = trees;
   if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;

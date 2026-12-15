@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { useSelect } from "../app/store.ts";
 import { Button, Dialog, Status, Switch } from "../controls/index.ts";
 import { PushDevices } from "./PushDevices.tsx";
 import { blockedText } from "./push.ts";
@@ -54,7 +55,8 @@ export function NotificationSettings() {
 /** The notices this window has shown, newest first. One about a session opens it. */
 export function RecentNotices({ onOpen = () => {} }: { onOpen?: () => void }) {
   const app = useApp();
-  const { notices, sessions = [] } = useAppPick("notices", "sessions");
+  const { notices } = useAppPick("notices");
+  const ids = useSelect(app.store, (st) => (st.sessions ?? []).map((s) => s.id));
   return (
     <section class="recent-notices" aria-label="Recent notices">
       <h3>Recent</h3>
@@ -63,7 +65,7 @@ export function RecentNotices({ onOpen = () => {} }: { onOpen?: () => void }) {
       ) : (
         <ul class="recent-notices-list">
           {notices.map((n, i) => {
-            const there = n.sessionId && sessions.some((s) => s.id === n.sessionId);
+            const there = n.sessionId && ids.includes(n.sessionId);
             return (
               <li key={i}>
                 <span class="muted">{clock(n.at)}</span>{" "}

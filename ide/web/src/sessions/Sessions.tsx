@@ -458,8 +458,8 @@ const RequestCard = lazy(() => import("../phone/cards/Cards.tsx").then((m) => m.
 export function NeedsYou() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions = [], conn, requests, projects = [] } = useAppPick("sessions", "conn", "requests", "projects");
-  const list = waiting(sessions);
+  const { conn, requests, projects = [] } = useAppPick("conn", "requests", "projects");
+  const list = useSelect(app.store, (st) => waiting(st.sessions ?? []));
   const now = useNow(list.length > 0, waitedEvery);
   const lastSeen = conn.status === "disconnected" ? conn.lastSeen : undefined;
   return (

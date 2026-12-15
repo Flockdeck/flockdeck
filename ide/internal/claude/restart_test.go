@@ -19,6 +19,7 @@ import (
 // own. It waits for no session to start unless a test says so.
 func (f *fixture) reopen(t *testing.T) (*Manager, *fakeTerms) {
 	t.Helper()
+	f.written()
 	o := f.o
 	terms := &fakeTerms{}
 	o.Terminals = terms
@@ -28,6 +29,8 @@ func (f *fixture) reopen(t *testing.T) (*Manager, *fakeTerms) {
 	}
 	m.version.exe, m.version.stamp, m.version.version = f.version.exe, f.version.stamp, f.version.version
 	m.again = time.Millisecond
+	t.Cleanup(m.flush)
+	f.hosts = append(f.hosts, m)
 	return m, terms
 }
 

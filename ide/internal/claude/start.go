@@ -75,24 +75,22 @@ func (m *Manager) writeMCP(id string) error {
 // settings cannot replace it; the file is the user's only, as the providers
 // file is.
 func (m *Manager) writeSettings(id string, cards, spawns bool, env map[string]string) error {
-	type hook struct {
-		Type    string   `json:"type"`
-		Command string   `json:"command"`
-		Args    []string `json:"args"`
-		Timeout int      `json:"timeout"`
-	}
 	type matcher struct {
 		Hooks []hook `json:"hooks"`
 	}
 	hooks := map[string][]matcher{}
+	posts := m.runsAtLeast(httpHooksVersion)
 	for _, event := range hookEvents {
-		h := hook{
-			Type: "command", Command: m.o.Self, Timeout: 5,
-			Args: []string{"hook", "--endpoint", m.o.Endpoint, "--session", id},
-		}
-		if cards && event == "PermissionRequest" {
+		var h hook
+		switch {
+		case cards && event == "PermissionRequest":
+			// Held until a device answers, which only the command waits out.
+			h = m.commandHook(id, "--hold")
 			h.Timeout = int((holdFor + holdMargin) / time.Second)
-			h.Args = append(h.Args, "--hold")
+		case posts:
+			h = m.postHook(id)
+		default:
+			h = m.commandHook(id)
 		}
 		hooks[event] = []matcher{{Hooks: []hook{h}}}
 	}
@@ -119,6 +117,40 @@ func (m *Manager) writeSettings(id string, cards, spawns bool, env map[string]st
 		return err
 	}
 	return os.WriteFile(path, b, 0o600)
+}
+
+// httpHooksVersion is the oldest Claude Code checked to post hook events
+// itself (type "http", with headers from allowedEnvVars). An older one runs
+// `flockdeck hook` for each event instead.
+var httpHooksVersion = [3]int{2, 1, 345}
+
+// hook is one hook of the settings file: a command, or a post to the host.
+type hook struct {
+	Type    string   `json:"type"`
+	Command string   `json:"command,omitempty"`
+	Args    []string `json:"args,omitempty"`
+	URL     string   `json:"url,omitempty"`
+	// Headers take the token and launch from the environment, so neither
+	// is written into the file.
+	Headers        map[string]string `json:"headers,omitempty"`
+	AllowedEnvVars []string          `json:"allowedEnvVars,omitempty"`
+	Timeout        int               `json:"timeout"`
+}
+
+// commandHook runs `flockdeck hook`, which posts the event to the host.
+func (m *Manager) commandHook(id string, extra ...string) hook {
+	return hook{Type: "command", Command: m.o.Self, Timeout: 5,
+		Args: append([]string{"hook", "--endpoint", m.o.Endpoint, "--session", id}, extra...)}
+}
+
+// postHook has Claude Code post the event to the host itself, as
+// `flockdeck hook` would, without starting a process for each event. It
+// waits for the answer, so events arrive in order and a prompt's answer can
+// carry what helpers said.
+func (m *Manager) postHook(id string) hook {
+	return hook{Type: "http", URL: m.o.Endpoint + "?session=" + id, Timeout: 5,
+		Headers:        map[string]string{"Authorization": "Bearer ${" + envToken + "}", api.LaunchHeader: "${" + envLaunch + "}"},
+		AllowedEnvVars: []string{envToken, envLaunch}}
 }
 
 // launch is one command line of claude.

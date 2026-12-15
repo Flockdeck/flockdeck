@@ -61,9 +61,7 @@ type request struct {
 // offersCards reports whether sessions of this claude get cards: on Windows
 // only, from cardsVersion.
 func (m *Manager) offersCards() bool {
-	m.version.Lock()
-	defer m.version.Unlock()
-	return m.goos == "windows" && atLeast(m.version.version, cardsVersion)
+	return m.goos == "windows" && m.runsAtLeast(cardsVersion)
 }
 
 // requestKey identifies a call by tool and input: PermissionRequest has no

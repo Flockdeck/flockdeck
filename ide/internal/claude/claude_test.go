@@ -83,6 +83,17 @@ type fixture struct {
 	terms        *fakeTerms
 	root, claude string
 	events       []string
+	// hosts are the managers opened since on the same state, as later hosts.
+	hosts []*Manager
+}
+
+// written has every manager on the fixture's state write what it has still
+// to write, as a host does when it stops, so that the next one reads it.
+func (f *fixture) written() {
+	f.flush()
+	for _, m := range f.hosts {
+		m.flush()
+	}
 }
 
 // newFixture has a manager whose claude is a file that is never run: the
@@ -114,6 +125,8 @@ func newFixtureAt(t *testing.T, root string) *fixture {
 		t.Fatal(err)
 	}
 	m.version.exe, m.version.stamp, m.version.version = exe, stampOf(exe), "2.1.337 (Claude Code)"
+	// Before the state folder is removed: a write may still be due.
+	t.Cleanup(m.flush)
 	f.Manager = m
 	return f
 }
@@ -339,6 +352,7 @@ func TestOnlyALiveLaunchIsACallerOrRunsInAFolder(t *testing.T) {
 	// After a restart of the host a session is listed with no launch and no
 	// state until it is started again; an empty launch is no caller.
 	live := f.start(t, proto.SessionStartParams{Name: "two"})
+	f.written()
 	again, err := New(f.o)
 	if err != nil {
 		t.Fatal(err)
@@ -366,6 +380,7 @@ func TestExitEndAndRestartOfTheHost(t *testing.T) {
 	}
 	second := f.start(t, proto.SessionStartParams{Name: "two"})
 
+	f.written()
 	again, err := New(f.o)
 	if err != nil {
 		t.Fatal(err)
@@ -454,6 +469,57 @@ func TestTheHookCommandReachesTheReceiverOnlyWithTheToken(t *testing.T) {
 	// A host that has gone is not an error.
 	ts.Close()
 	send(f.hookToken, s.LaunchID)
+}
+
+// A Claude Code that posts hook events itself is given posted hooks, which
+// reach the host as the command's posts do; the held permission hook stays a
+// command, which can wait for a device's answer.
+func TestPostedHooksReachTheHostWithTheLaunchsToken(t *testing.T) {
+	f := newFixture(t)
+	f.goos, f.version.version = "windows", "2.1.345 (Claude Code)"
+	s := f.start(t, proto.SessionStartParams{})
+	b, err := os.ReadFile(f.settingsPath(s.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Hooks map[string][]struct{ Hooks []hook }
+	}
+	if err := json.Unmarshal(b, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if h := settings.Hooks["PermissionRequest"][0].Hooks[0]; h.Type != "command" || !slices.Contains(h.Args, "--hold") {
+		t.Errorf("the held hook is %+v", h)
+	}
+	post := settings.Hooks["UserPromptSubmit"][0].Hooks[0]
+	if post.Type != "http" || post.URL != "http://127.0.0.1:1/hook?session="+s.ID || strings.Contains(string(b), f.hookToken) {
+		t.Fatalf("the posted hook is %+v", post)
+	}
+	// Post as Claude Code does: the headers' variables from the launch's
+	// environment, and only those allowed.
+	env := map[string]string{}
+	for _, kv := range f.terms.started[0].spec.Env {
+		if name, value, _ := strings.Cut(kv, "="); slices.Contains(post.AllowedEnvVars, name) {
+			env[name] = value
+		}
+	}
+	ts := httptest.NewServer(f)
+	defer ts.Close()
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"?session="+s.ID, strings.NewReader(`{"hook_event_name":"UserPromptSubmit"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range post.Headers {
+		req.Header.Set(name, os.Expand(value, func(v string) string { return env[v] }))
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusNoContent || f.get(t, s.ID).State != proto.StateWorking {
+		t.Errorf("the post answered %d and left the session %s", res.StatusCode, f.get(t, s.ID).State)
+	}
 }
 
 func TestStatsCountTheTreeOfThisProcess(t *testing.T) {
@@ -691,6 +757,7 @@ func TestAPinIsToldAndKept(t *testing.T) {
 	if !slices.Contains(f.events, "session.changed") {
 		t.Errorf("events %v", f.events)
 	}
+	f.written()
 	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
 	if err != nil {
 		t.Fatal(err)
@@ -700,6 +767,57 @@ func TestAPinIsToldAndKept(t *testing.T) {
 	}
 	if _, err := f.Pin("gone", true); err == nil {
 		t.Error("pinned a session that is not there")
+	}
+}
+
+// A change is written a moment later, with the others made meanwhile, not as
+// it happens under the lock; a stop writes what is still waiting.
+func TestAStopWritesTheChangesStillWaiting(t *testing.T) {
+	f := newFixture(t)
+	f.saveEvery = time.Hour
+	s := f.start(t, proto.SessionStartParams{})
+	if _, err := f.Pin(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(f.savedPath()); err == nil {
+		t.Fatal("sessions.json was written at once")
+	}
+	f.Stop()
+	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 1 || !got[0].Pinned {
+		t.Errorf("after the stop %+v", got)
+	}
+}
+
+// The files a session touched only grow, so session.changed carries them
+// only when there are more.
+func TestTheFilesTouchedGoOutOnlyWhenTheyGrow(t *testing.T) {
+	f := newFixture(t)
+	var sent []proto.Session
+	f.o.Broadcast = func(e string, data any) {
+		if s, ok := data.(proto.Session); ok && e == "session.changed" {
+			sent = append(sent, s)
+		}
+	}
+	team := &fakeTeam{}
+	f.o.Team = team
+	s := f.start(t, proto.SessionStartParams{})
+	edit := Event{Name: "PostToolUse", ToolName: "Edit", ToolInput: input{FilePath: filepath.Join(f.root, "a.go")}}
+	f.Apply(s.ID, s.LaunchID, Event{Name: "PreToolUse", ToolName: "Edit"})
+	f.Apply(s.ID, s.LaunchID, edit)
+	f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
+	if len(sent) < 3 {
+		t.Fatalf("sent %d changes", len(sent))
+	}
+	last := sent[len(sent)-3:]
+	if last[0].FilesTouched != nil || !slices.Equal(last[1].FilesTouched, []string{"a.go"}) || last[2].FilesTouched != nil {
+		t.Errorf("files sent: %q, %q, %q", last[0].FilesTouched, last[1].FilesTouched, last[2].FilesTouched)
+	}
+	if got := f.get(t, s.ID).FilesTouched; !slices.Equal(got, []string{"a.go"}) {
+		t.Errorf("the session lists %q", got)
 	}
 }
 

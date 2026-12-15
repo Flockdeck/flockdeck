@@ -21,12 +21,15 @@ type screenTerm struct {
 	lag chan struct{} // a send makes the reader fall behind
 	// refuse makes attaching fail, as a full budget does.
 	refuse atomic.Bool
+	// attached counts the readers attached.
+	attached atomic.Int32
 }
 
 func (s *screenTerm) Output(term.Budget) (OutputReader, int, error) {
 	if s.refuse.Load() {
 		return nil, 0, errors.New("no room")
 	}
+	s.attached.Add(1)
 	return screenReader{s}, 0, nil
 }
 
@@ -334,6 +337,7 @@ func TestNoReaderIsNotAQuietScreen(t *testing.T) {
 	launch := f.get(t, s.ID).LaunchID
 	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "write"})
 	st := terms.started[0]
+	waitFor(t, "the watcher to attach", func() bool { return st.attached.Load() > 0 })
 	st.refuse.Store(true)
 	st.out <- []byte("\x1b[31mInterrupted\x1b[39m · What should Claude do instead?\r\n")
 	st.lag <- struct{}{}

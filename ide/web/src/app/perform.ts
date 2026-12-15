@@ -2,7 +2,7 @@
 import type { Controller } from "./controller.ts";
 import { cycleRegion, toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
 import type { Action } from "./shortcuts.ts";
-import { goToLine } from "../search/CommandBox.tsx";
+import { goToLine } from "../search/open.ts";
 import { findQuery } from "../search/search.ts";
 import { fileKey } from "../files/buffers.ts";
 

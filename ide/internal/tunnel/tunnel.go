@@ -599,4 +599,10 @@ func (r *apiConn) Write(ctx context.Context, msg []byte) error {
 	return r.conn.Write(ctx, msg)
 }
 
+func (r *apiConn) WriteAll(ctx context.Context, msgs [][]byte) error {
+	ctx, cancel := context.WithTimeout(ctx, writeLimit)
+	defer cancel()
+	return r.conn.WriteAll(ctx, msgs)
+}
+
 func (r *apiConn) Close() error { return r.conn.Close() }

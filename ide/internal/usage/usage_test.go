@@ -78,6 +78,45 @@ func TestReports(t *testing.T) {
 	}
 }
 
+// A status line reports several times a second while Claude writes. Clients
+// hear at most once a second, with the view as it is then, and a cost that
+// moves by less than a cent is no change.
+func TestReportsAreSentAtMostOnceASecond(t *testing.T) {
+	now := time.Now()
+	var sent []proto.Usage
+	var late func()
+	b, err := Open(t.TempDir(), func(_ string, data any) { sent = append(sent, data.(proto.Usage)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.now = func() time.Time { return now }
+	b.after = func(_ time.Duration, f func()) { late = f }
+	if _, err := b.SetStatusLine(true); err != nil {
+		t.Fatal(err)
+	}
+	report := func(usd string) {
+		if err := b.Report("a", []byte(`{"cost":{"total_cost_usd":`+usd+`}}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(time.Second)
+	report("0.501")
+	report("0.502")
+	if len(sent) != 2 || late != nil {
+		t.Fatalf("a change of less than a cent was sent: %+v", sent)
+	}
+	report("0.61")
+	report("0.72")
+	if len(sent) != 2 || late == nil {
+		t.Fatalf("sent within the second: %+v", sent)
+	}
+	now = now.Add(time.Second)
+	late()
+	if len(sent) != 3 || sent[2].Sessions[0].CostUSD != 0.72 {
+		t.Fatalf("after the second: %+v", sent)
+	}
+}
+
 // A session that has ended used to stay in the list for as long as the host
 // ran. Its limits are the sign-in's, so they stay until another session
 // reports or they reset.

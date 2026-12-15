@@ -142,6 +142,8 @@ type Team interface {
 type session struct {
 	proto.Session
 	term Terminal
+	// filesSent is how many of FilesTouched the last session.changed carried.
+	filesSent int
 	// agents are the subagents running, by id; shells is the background count
 	// of the last Stop, which covers what the events do not.
 	agents  map[string]bool
@@ -218,6 +220,13 @@ type Manager struct {
 	stats    sampler
 	requests []*request // oldest first; memory only
 	screens  screenBudget
+	titles   titles
+	// dirty says sessions.json is behind the sessions; saveTimer is the
+	// write that will catch it up. writing keeps writes one at a time.
+	dirty     bool
+	saveTimer *time.Timer
+	saveEvery time.Duration
+	writing   sync.Mutex
 
 	goos  string
 	hold  time.Duration
@@ -249,7 +258,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, saveEvery: saveEvery}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -298,19 +307,55 @@ func (m *Manager) restoreLimit() {
 
 func (m *Manager) savedPath() string { return filepath.Join(m.o.StateDir, "sessions.json") }
 
-// save writes what outlives the host. The caller holds m.mu.
+// saveEvery is the least time between writes of sessions.json. A hook can
+// change a session many times a second; each change marks the file to be
+// written, and one write takes them all.
+const saveEvery = 300 * time.Millisecond
+
+// save has what outlives the host written soon, outside m.mu. Stop writes
+// what is still to be written. The caller holds m.mu.
 func (m *Manager) save() {
-	list := make([]saved, 0, len(m.sessions))
-	for _, s := range m.sessions {
-		x := s.Session
-		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
-		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
-		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
-		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: s.images, Said: s.said, Keyed: s.keyed})
+	m.dirty = true
+	if m.saveTimer == nil {
+		m.saveTimer = time.AfterFunc(m.saveEvery, m.flush)
 	}
+}
+
+// flush writes sessions.json now if a change is waiting. Writes are one at a
+// time, so the last one written holds the newest sessions.
+func (m *Manager) flush() {
+	m.writing.Lock()
+	defer m.writing.Unlock()
+	m.mu.Lock()
+	if m.saveTimer != nil {
+		m.saveTimer.Stop()
+		m.saveTimer = nil
+	}
+	if !m.dirty {
+		m.mu.Unlock()
+		return
+	}
+	m.dirty = false
+	list := m.snapshot()
+	m.mu.Unlock()
 	if err := statefile.Save(m.savedPath(), list); err != nil {
 		m.o.Log.Printf("claude: saving sessions: %v", err)
 	}
+}
+
+// snapshot is what sessions.json keeps of the sessions. The caller holds
+// m.mu.
+func (m *Manager) snapshot() []saved {
+	list := make([]saved, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		x := s.Session
+		x.FilesTouched = slices.Clone(x.FilesTouched)
+		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
+		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
+		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
+		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: slices.Clone(s.images), Said: s.said, Keyed: s.keyed})
+	}
+	return list
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339) }
@@ -331,8 +376,15 @@ var validID = id.Valid
 
 // view is a copy of a session safe to hand out. The caller holds m.mu.
 func (s *session) view() proto.Session {
+	x := s.brief()
+	x.FilesTouched = slices.Clone(s.FilesTouched)
+	return x
+}
+
+// brief is view without the files touched, for those that do not read them.
+func (s *session) brief() proto.Session {
 	x := s.Session
-	x.FilesTouched = slices.Clone(x.FilesTouched)
+	x.FilesTouched = nil
 	x.Resuming = s.resume && !s.projectGone
 	return x
 }
@@ -345,7 +397,13 @@ func (m *Manager) changed(s *session) {
 		s.Queued = ""
 		m.save()
 	}
-	m.o.Broadcast("session.changed", s.view())
+	// The files touched only grow: the devices keep the list they have
+	// until it is longer.
+	x := s.brief()
+	if len(s.FilesTouched) != s.filesSent {
+		x.FilesTouched, s.filesSent = slices.Clone(s.FilesTouched), len(s.FilesTouched)
+	}
+	m.o.Broadcast("session.changed", x)
 	m.typeQueued(s)
 }
 
@@ -370,7 +428,7 @@ func (m *Manager) find(id string) (*session, error) {
 // tell passes a session's state to the team. The caller holds m.mu.
 func (m *Manager) tell(s *session) {
 	if m.o.Team != nil {
-		m.o.Team.Event(s.view(), s.final)
+		m.o.Team.Event(s.brief(), s.final)
 	}
 }
 

@@ -221,7 +221,7 @@ func (m *Manager) Search(ctx context.Context, projectID, query string) (proto.Se
 			break
 		}
 		result.Matches = append(result.Matches, proto.ConversationMatch{
-			ConversationID: f.id, Title: titleOr(f.path), UpdatedAt: f.updated.UTC().Format(time.RFC3339),
+			ConversationID: f.id, Title: m.titleOr(f.path), UpdatedAt: f.updated.UTC().Format(time.RFC3339),
 			SessionID: held[f.id], Snippets: snippets,
 		})
 	}
@@ -240,8 +240,8 @@ func (c *counted) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func titleOr(path string) string {
-	if t := title(path); t != "" {
+func (m *Manager) titleOr(path string) string {
+	if t := m.titles.title(path); t != "" {
 		return t
 	}
 	return "Conversation"
@@ -257,7 +257,7 @@ func (m *Manager) Turns(projectID, conversationID string, after int64) (proto.Tu
 	if err != nil {
 		return page, err
 	}
-	page.Title, page.UpdatedAt = titleOr(f.path), f.updated.UTC().Format(time.RFC3339)
+	page.Title, page.UpdatedAt = m.titleOr(f.path), f.updated.UTC().Format(time.RFC3339)
 	file, err := openRegular(f.path)
 	if err != nil {
 		return page, api.Errorf(proto.CodeNotFound, "that conversation is not stored")
@@ -333,7 +333,7 @@ func (m *Manager) Transcript(projectID, conversationID string) (name string, tex
 		return "", nil, api.Errorf(proto.CodeNotFound, "that conversation is not stored")
 	}
 	defer file.Close()
-	heading := titleOr(f.path)
+	heading := m.titleOr(f.path)
 	var b bytes.Buffer
 	b.WriteString("# " + oneLine(heading) + "\n\n" + f.updated.UTC().Format("2 January 2006, 15:04 UTC") + "\n")
 	first, lastClaude := true, false

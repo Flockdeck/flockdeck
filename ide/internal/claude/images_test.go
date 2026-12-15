@@ -257,7 +257,7 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 			}
 		}
 	}
-	sweepAtStart(t, f.o)
+	sweepAtStart(t, f)
 	for path, kept := range paths {
 		_, err := os.Stat(filepath.Dir(path))
 		if kept != (err == nil) {
@@ -271,7 +271,7 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(old, "p-p", "0000000000000004", "image-new.png"), month, month); err != nil {
 		t.Fatal(err)
 	}
-	sweepAtStart(t, f.o)
+	sweepAtStart(t, f)
 	if _, err := os.Stat(old); err == nil {
 		t.Error("the old uploads folder in the state directory was kept")
 	}
@@ -291,6 +291,7 @@ func TestNewLeavesOldUploadsForLater(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	f.written()
 	m, err := New(f.o)
 	if err != nil {
 		t.Fatal(err)
@@ -304,9 +305,10 @@ func TestNewLeavesOldUploadsForLater(t *testing.T) {
 	}
 }
 
-func sweepAtStart(t *testing.T, o Options) {
+func sweepAtStart(t *testing.T, f *fixture) {
 	t.Helper()
-	m, err := New(o)
+	f.written()
+	m, err := New(f.o)
 	if err != nil {
 		t.Fatal(err)
 	}

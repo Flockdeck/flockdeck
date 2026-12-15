@@ -26,8 +26,11 @@ const endedWithHost = 3 * time.Second
 // sign-out or shutdown, or a restart for an update. It may be called more than
 // once. The sessions whose processes end then stay saved as running, and the
 // next host starts them again, as it does after a crash. So does a session
-// whose process ended within endedWithHost before the stop.
+// whose process ended within endedWithHost before the stop. Each call writes
+// what is still to be written, so a change made between the first call and
+// the last is kept.
 func (m *Manager) Stop() {
+	defer m.flush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.stopping {

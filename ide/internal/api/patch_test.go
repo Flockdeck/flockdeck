@@ -168,11 +168,25 @@ func TestAnAnswerThatChangedALittleIsSentAsAPatch(t *testing.T) {
 	if other, _ := ask(c, "another"); other.Patch != nil || other.Result == nil {
 		t.Error("a client holding another answer was sent a patch")
 	}
-	// After a reconnect: what the device holds came on another connection.
+	// After a reconnect: what the device holds came on another connection,
+	// and is patched all the same.
 	current.Head = "def"
 	again, _ := connect(t, s, proto.RoleOwner)
 	again.hello()
-	if fresh, _ := ask(again, second.Digest); fresh.Patch != nil || fresh.Result == nil {
-		t.Error("a connection that was never sent the answer was sent a patch")
+	held, _ := json.Marshal(proto.StatusResult{Head: "abc", Changes: current.Changes})
+	fresh, size := ask(again, second.Digest)
+	if fresh.Patch == nil || fresh.Result != nil {
+		t.Fatal("a device that reconnected was sent the answer whole")
+	}
+	if got := applyPatch(t, held, fresh.Patch); got["head"] != "def" {
+		t.Errorf("the patch after a reconnect made head %v", got["head"])
+	}
+	t.Logf("after a reconnect: %d bytes as a patch", size)
+	// One that only watches holds no answer an Owner was sent.
+	current.Head = "ghi"
+	watch, _ := connect(t, s, proto.RoleWatch)
+	watch.hello()
+	if other, _ := ask(watch, fresh.Digest); other.Patch != nil || other.Result == nil {
+		t.Error("a Watch connection was patched from an Owner's answer")
 	}
 }

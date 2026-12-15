@@ -5,6 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Switch } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { useSelect } from "../app/store.ts";
 import { Row } from "./Row.tsx";
 import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine } from "./model.ts";
 import { versionName } from "../app/text.ts";
@@ -13,7 +14,9 @@ type Asking = { what: "restart" | "install"; version?: string } | { what: "quit"
 
 export function Updates() {
   const app = useApp();
-  const { settings, conn, sessions } = useAppPick("settings", "conn", "sessions");
+  const { settings, conn } = useAppPick("settings", "conn");
+  // Counted from the live list, so the dialog says what is busy as it is now.
+  const live = useSelect(app.store, (st) => busyCounts(st.sessions ?? []));
   const [status, setStatus] = useState<UpdateStatus>();
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");
@@ -52,8 +55,6 @@ export function Updates() {
     ) : (
       <Loading text="Loading..." />
     );
-  // Counted from the live list, so the dialog says what is busy as it is now.
-  const live = busyCounts(sessions ?? []);
   const busy = status.phase !== "idle";
   const readOnly = app.whyReadOnly ?? (busy ? "Wait for the current step to finish" : undefined);
   const chosen = version || status.latest || "";

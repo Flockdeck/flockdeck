@@ -413,6 +413,61 @@ func TestBroadcastReachesGreetedConnectionsOnly(t *testing.T) {
 	}
 }
 
+// A connection that names the events it reads gets only those; one that
+// names none gets every event.
+func TestBroadcastSendsOnlyTheEventsAConnectionWants(t *testing.T) {
+	s := New(Options{})
+	phone, _ := connect(t, s, proto.RoleWatch)
+	desk, _ := connect(t, s, proto.RoleOwner)
+	phone.hello()
+	desk.hello()
+	if r := phone.call("events.want", proto.EventsWantParams{Events: []string{"host.notice"}}); r.Error != nil {
+		t.Fatal(r.Error)
+	}
+	s.Broadcast("lsp.diagnostics", proto.LSPFileDiagnostics{Path: "main.go"})
+	s.Broadcast("host.notice", proto.HostNotice{Kind: proto.NoticeOffline})
+	if f := phone.next(); !bytes.Contains(f.Payload, []byte(`"host.notice"`)) {
+		t.Errorf("the phone got %s first", f.Payload)
+	}
+	for _, want := range []string{`"lsp.diagnostics"`, `"host.notice"`} {
+		if f := desk.next(); !bytes.Contains(f.Payload, []byte(want)) {
+			t.Errorf("the desk got %s, want %s", f.Payload, want)
+		}
+	}
+}
+
+// An event sent before the host heard that the client now reads it is held,
+// and sent when the client names it, ahead of the answer and so of the
+// answers to the requests after it.
+func TestAnEventNamedLateIsSentAheadOfTheAnswer(t *testing.T) {
+	s := New(Options{})
+	s.Handle("projects.list", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) { return proto.ProjectList{}, nil }))
+	phone, _ := connect(t, s, proto.RoleWatch)
+	phone.hello()
+	if r := phone.call("events.want", proto.EventsWantParams{Events: []string{"host.notice"}}); r.Error != nil {
+		t.Fatal(r.Error)
+	}
+	// The client added a listener of lsp.diagnostics as this went out.
+	s.Broadcast("lsp.diagnostics", proto.LSPFileDiagnostics{Path: "main.go"})
+	want := phone.request("events.want", proto.EventsWantParams{Events: []string{"host.notice", "lsp.diagnostics"}})
+	read := phone.request("projects.list", nil)
+	if f := phone.next(); !bytes.Contains(f.Payload, []byte(`"lsp.diagnostics"`)) {
+		t.Fatalf("got %s before the held event", f.Payload)
+	}
+	for _, id := range []uint64{want, read} {
+		if r := phone.response(); r.ID != id {
+			t.Fatalf("answer %d, want %d", r.ID, id)
+		}
+	}
+	// Sent once, not again on the next events.want.
+	phone.call("events.want", proto.EventsWantParams{Events: []string{"lsp.diagnostics"}})
+	s.Broadcast("host.notice", proto.HostNotice{Kind: proto.NoticeOffline})
+	phone.request("events.want", proto.EventsWantParams{Events: []string{"lsp.diagnostics", "host.notice"}})
+	if f := phone.next(); !bytes.Contains(f.Payload, []byte(`"host.notice"`)) {
+		t.Fatalf("got %s, want the held host.notice and not the diagnostics again", f.Payload)
+	}
+}
+
 // An event about scratch files names them, and a diagnostic quotes their
 // words, so only Owner connections get it. Every other event reaches all.
 func TestAScratchEventReachesOwnersOnly(t *testing.T) {

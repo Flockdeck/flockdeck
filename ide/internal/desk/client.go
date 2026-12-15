@@ -263,8 +263,13 @@ func (c *Client) Sessions(ctx context.Context, changed func([]proto.Session)) er
 				if err := json.Unmarshal(n.Data, &s); err != nil {
 					return err
 				}
-				if _, had := byID[s.ID]; !had {
+				was, had := byID[s.ID]
+				if !had {
 					order = append(order, s.ID)
+				}
+				// Left out while unchanged.
+				if s.FilesTouched == nil {
+					s.FilesTouched = was.FilesTouched
 				}
 				byID[s.ID] = s
 			case "session.exited":

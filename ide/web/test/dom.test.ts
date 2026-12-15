@@ -681,6 +681,7 @@ test("the usage popover says it is open, keeps Esc after its switch saves, and l
   await settled(() => chip.click());
   assert.equal(chip.getAttribute("aria-expanded"), "true");
   const pop = () => view.root.querySelector<HTMLElement>(".usage-pop");
+  await until(() => !!pop());
 
   // The switch is disabled while it saves; the browser then drops its focus.
   let release = () => {};
