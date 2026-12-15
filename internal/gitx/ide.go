@@ -3,7 +3,6 @@ package gitx
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -33,11 +32,11 @@ func CopiedIndex(ctx context.Context, dir string) (index string, done func(), er
 		real = filepath.Join(dir, real)
 	}
 	// git writes index.lock beside the copy, so the copy has a folder of its own.
-	folder, err := os.MkdirTemp("", "flockdeck-index-")
+	folder, err := makeTemp(indexPrefix)
 	if err != nil {
 		return "", nil, err
 	}
-	done = func() { _ = os.RemoveAll(folder) }
+	done = func() { _ = dropTemp(folder) }
 	index = filepath.Join(folder, "index")
 	if err := copyIndexRetrying(real, index); err != nil {
 		done()
