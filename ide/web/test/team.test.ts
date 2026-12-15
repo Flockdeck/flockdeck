@@ -1,5 +1,5 @@
 // Imported first: it gives the components below a DOM.
-import { mount, settled, until, window } from "./dom.ts";
+import { button, isOff, mount, settled, until, window } from "./dom.ts";
 import { test } from "node:test";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -331,4 +331,30 @@ test("helpers of a manager closed while they work stay under it, counted, with i
   assert.equal(teamSummary(nodes), "1 helper: 1 working");
   // A helper of another project, or of a session closed with all its helpers ended, is not shown.
   assert.deepEqual(tree([], helpers, "p"), []);
+});
+
+test("a helper is written to from Team without opening its session, and an ended one offers no box", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const api = host.addSession(p.id, "api", { parentId: lead.id, checkout: "/w/api", state: "working" });
+  host.team = { helpers: [helper(api.id, lead.id, { name: "api" }), helper("gone", lead.id, { name: "gone", state: "exited", finished: true })], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  const pick = (name: string) => settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.querySelector("b")?.textContent === name)!.click());
+  await until(() => view.root.querySelectorAll(".team-node").length === 3);
+  await pick("api");
+  const box = view.root.querySelector<HTMLTextAreaElement>(".team-message textarea")!;
+  assert.ok(isOff(button(view.root, "Send")), "nothing to send yet");
+  box.value = "Use the v2 client.";
+  await settled(() => box.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled(() => button(view.root, "Send").click());
+  await until(() => host.calls.some((c) => c.method === "sessions.queue"));
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: api.id, text: "Use the v2 client." });
+  assert.equal(app.activeTab(), undefined, "no session was opened");
+  await pick("gone");
+  assert.equal(view.root.querySelector(".team-message"), null);
 });
