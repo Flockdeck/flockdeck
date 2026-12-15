@@ -1591,8 +1591,10 @@ export class Controller {
   }
 
   async renameProject(id: string, name: string): Promise<void> {
-    await this.transport.call("projects.rename", { id, name });
-    this.store.set({ projects: (await this.transport.call("projects.list", {})).projects });
+    // Renamed once the host says so: the list read after it is for order
+    // alone, and if it fails the next change reads it again.
+    this.replaceProject(await this.transport.call("projects.rename", { id, name }));
+    await this.transport.call("projects.list", {}).then(({ projects }) => this.store.set({ projects }), () => undefined);
   }
 
   async closeProject(id: string): Promise<void> {
