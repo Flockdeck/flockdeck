@@ -9,7 +9,7 @@ import { Banner, Button, Input, Switch, ErrorText, Status } from "../controls/in
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
-import { QRCode } from "../devices/QRCode.tsx";
+import { DeviceDialog, useDevices, type Asked } from "../devices/Devices.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
 import { Desktops, JoinCodeRow } from "./Desktops.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
@@ -39,6 +39,32 @@ function Plan({ state, plan }: { state: RemoteState; plan: string }) {
     </>
   );
 }
+
+/**
+ * With remote access on, pairing is what comes next: Pair a device shows the
+ * one-time code a phone scans, and moves on to checking its safety code, as
+ * under Devices.
+ */
+function PairHere({ origin }: { origin: string }) {
+  const devs = useDevices();
+  const [asked, setAsked] = useState<Asked>();
+  if (!devs.owner) return null;
+  return (
+    <div class="settings-rows">
+      <div class="actions">
+        <Button variant="primary" onClick={() => setAsked({ kind: "link" })}>
+          Pair a device
+        </Button>
+      </div>
+      <p class="muted">{pairHereText(origin)}</p>
+      {asked && <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />}
+    </div>
+  );
+}
+
+/** What the Remote page says under Pair a device: how a phone pairs, and where the remote page is. */
+export const pairHereText = (origin: string) =>
+  `Shows a one-time code to scan with your phone's camera, which pairs it with this desktop.${origin ? ` Paired devices open Flockdeck at ${origin}.` : ""}`;
 
 export function Remote() {
   const app = useApp();
@@ -115,20 +141,7 @@ export function Remote() {
               : "Not connected to the relay."}
       </p>
       {!state.enabled && !state.verify && state.error && <ErrorText as="p">{sentence(state.error)}</ErrorText>}
-      {state.enabled && !!state.clientQR?.length && (
-        <div class="settings-qr">
-          <QRCode rows={state.clientQR} label="QR code of the remote page" />
-          <div>
-            <p>Scan to open on your phone</p>
-            <p class="muted">
-              Or open <code>{state.clientOrigin}</code> there. This only opens the page: to pair the phone, press Pair a device under Devices and scan the one-time code it shows.
-            </p>
-            <Button small onClick={() => app.store.set({ settingsPage: "devices" })}>
-              Go to Devices
-            </Button>
-          </div>
-        </div>
-      )}
+      {state.enabled && <PairHere origin={state.clientOrigin} />}
       {state.verify && (
         <div class="settings-rows">
           <p>This relay makes an account only for a verified email address.</p>

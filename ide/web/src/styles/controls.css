@@ -284,7 +284,7 @@
 .switch input:checked {
   background: radial-gradient(circle at 20px 50%, var(--tx) 6px, transparent 6.5px) var(--bl);
 }
-.switch:not(.is-off) input:hover:enabled {
+.switch input:hover:enabled:not([aria-disabled]) {
   filter: brightness(1.2);
 }
 .check input {
@@ -299,13 +299,13 @@
   background: var(--bl);
   box-shadow: inset 0 0 0 2px var(--ed);
 }
-.check:not(.is-off) input:hover:enabled {
+.check input:hover:enabled:not([aria-disabled]) {
   border-color: var(--tx-hi);
 }
 .switch:has(:disabled),
 .check:has(:disabled),
-.switch.is-off,
-.check.is-off {
+.switch:has([aria-disabled]),
+.check:has([aria-disabled]) {
   opacity: 0.5;
   cursor: default;
 }

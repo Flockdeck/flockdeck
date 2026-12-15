@@ -81,17 +81,24 @@ test("a join code comes with the command that uses it", async (t) => {
   assert.ok(text().includes("To carry the code to the other desktop, scan it with your phone."), text());
 });
 
-test("while remote access is on, the remote page's address is a QR code to scan, with the address beside it", async (t) => {
+test("while remote access is on, Pair a device is the way to pair, and makes the pairing code here", async (t) => {
   const { host, root, text } = await open(t);
-  const qr = () => root.querySelector('svg[aria-label="QR code of the remote page"]');
-  assert.equal(qr()!.querySelector("path")!.getAttribute("d"), qrPath(host.qrOf("https://app.flockdeck.ai")));
-  assert.ok(text().includes("Scan to open on your phone"), text());
-  assert.ok(text().includes("Or open https://app.flockdeck.ai there."), text());
-  // Off, there is nothing for a phone to reach.
+  const pair = () => [...root.querySelectorAll("button")].find((b) => b.textContent === "Pair a device");
+  for (let i = 0; i < 20 && !pair(); i++) await settled();
+  assert.ok(pair(), "Pair a device is on the Remote page");
+  assert.equal(root.querySelector('svg[aria-label="QR code of the remote page"]'), null, "no code that only opens the page");
+  assert.ok(text().includes("Paired devices open Flockdeck at https://app.flockdeck.ai."), text());
+  await settled(() => pair()!.click());
+  await settled(() => button(dialog(), "Make link").click());
+  for (let i = 0; i < 20 && !document.querySelector('svg[aria-label="QR code of the pairing link"]'); i++) await settled();
+  assert.equal(called(host, "devices.startPairing").length, 1);
+  assert.ok(document.querySelector('svg[aria-label="QR code of the pairing link"]'), "the code that pairs");
+  await settled(() => button(dialog(), "Close").click());
+  // Off, there is nothing to pair with.
   await settled(() => root.querySelector<HTMLElement>('[role="switch"], input[type="checkbox"]')!.click());
   await settled(() => button(document.body, "Turn off").click());
-  for (let i = 0; i < 20 && qr(); i++) await settled();
-  assert.equal(qr(), null);
+  for (let i = 0; i < 20 && pair(); i++) await settled();
+  assert.equal(pair(), undefined);
 });
 
 test("the account is read again when the window gets the focus back", async (t) => {

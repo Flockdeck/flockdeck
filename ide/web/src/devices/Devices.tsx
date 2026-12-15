@@ -1,6 +1,7 @@
 // The device list: read, rename, verify, change roles, revoke and pair. The
 // dialogs are shared with the phone companion's More tab.
 import { Loading } from "../app/bits.tsx";
+import { RemoteOffBanner, remoteOffText, useRemoteOff } from "./RemoteOff.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Device } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
@@ -286,11 +287,13 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
   const app = useApp();
   useAppPick("conn");
   const { list, devices, error, owner } = devs;
+  const off = useRemoteOff();
   return (
     <div class="devices">
+      {off && <RemoteOffBanner />}
       <div class="actions">
         {owner && (
-          <Button variant="primary" onClick={() => onAsk({ kind: "link" })}>
+          <Button variant="primary" disabledReason={off ? remoteOffText : undefined} onClick={() => onAsk({ kind: "link" })}>
             Pair a device
           </Button>
         )}

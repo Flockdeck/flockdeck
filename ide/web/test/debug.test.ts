@@ -469,7 +469,7 @@ test("a Node.js program and test are debugged once the host has js-debug, whose 
   await settled(() => save.click());
   await until(() => host.settings.debug.jsDebug === "/opt/js-debug/src/dapDebugServer.js");
   await until(() => at().adapters?.noJSDebug !== undefined);
-  const why = "To debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings, under Debugging.";
+  const why = "To debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings > Editor, under Debugging.";
   assert.equal(whyNoDebug(node, at().adapters), why);
   await until(() => view.root.textContent!.includes(why));
 });
