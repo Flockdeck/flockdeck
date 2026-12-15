@@ -32,12 +32,17 @@ func line(ctx context.Context, dir string, args ...string) (string, error) {
 }
 
 // at is the branch and commit of a checkout; branch is empty when detached.
+// The commit is asked in the run that checks the folder is a repository.
 func at(ctx context.Context, dir string) (branch, commit string, err error) {
-	if _, err := repo(ctx, dir); err != nil {
+	_, answers, err := repoAsking(ctx, dir, "--verify", "HEAD")
+	if err != nil {
 		return "", "", err
 	}
-	if commit, err = line(ctx, dir, "rev-parse", "--verify", "HEAD"); err != nil {
-		return "", "", err
+	if len(answers) > 0 {
+		commit = strings.TrimSpace(answers[0])
+	}
+	if commit == "" {
+		return "", "", coded(proto.CodeGit, "git did not say which commit this checkout is on")
 	}
 	branch, _ = line(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
 	return branch, commit, nil
