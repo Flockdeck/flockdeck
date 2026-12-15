@@ -20,8 +20,10 @@ import (
 // Checkout reads a checkout: what is checked out and what changed. Git is the
 // one the host uses.
 type Checkout interface {
-	// Head is the commit checked out in dir, or "" when there is none.
-	Head(ctx context.Context, dir string) string
+	// Head is the commit checked out in dir, or "" when there is none. An error
+	// is git giving no answer (see gitx.Unanswered): what is checked out is
+	// then unknown, not nothing.
+	Head(ctx context.Context, dir string) (string, error)
 	// Changes is the branch, and the commits and files changed since base.
 	// Untracked files count as changed. An error says git could not be
 	// asked all of it, and what it did answer is returned with it.
@@ -29,17 +31,21 @@ type Checkout interface {
 	// Hash is a hash of a file in dir named as Changes names it, or "" when it
 	// cannot be read.
 	Hash(dir, name string) string
-	// Made is the ids of the commits since base, at most 200.
-	Made(ctx context.Context, dir, base string) []string
+	// Made is the ids of the commits since base, at most 200. An error says
+	// git could not be asked.
+	Made(ctx context.Context, dir, base string) ([]string, error)
 }
 
 // Git reads checkouts with git.
 type Git struct{}
 
 // Head runs git rev-parse HEAD.
-func (Git) Head(ctx context.Context, dir string) string {
-	out, _ := gitx.ReadOnly(ctx, dir, "rev-parse", "HEAD")
-	return strings.TrimSpace(out)
+func (Git) Head(ctx context.Context, dir string) (string, error) {
+	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "HEAD")
+	if gitx.Unanswered(err) {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }
 
 // Changes asks git what a helper did since base, at most 200 of each.
@@ -120,12 +126,12 @@ func (t *Team) dirtyAt(ctx context.Context, dir, base string) map[string]string 
 }
 
 // Made runs git rev-list base..HEAD.
-func (Git) Made(ctx context.Context, dir, base string) []string {
+func (Git) Made(ctx context.Context, dir, base string) ([]string, error) {
 	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--max-count=200", base+"..HEAD", "--")
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return strings.Fields(out)
+	return strings.Fields(out), nil
 }
 
 // maxListing is the most a listing of commits or files may be. Past it the

@@ -58,27 +58,33 @@ func (Checkouts) Exists(dir, rel string) bool {
 // In a project folder that holds repositories rather than being one, each
 // checkout in it is asked about its own paths.
 func (Checkouts) Ignored(dir string, rels []string) map[string]bool {
-	return byCheckout(dir, rels, ignoredIn)
+	out, _ := byCheckout(dir, rels, func(dir string, rels []string) (map[string]bool, error) { return ignoredIn(dir, rels), nil })
+	return out
 }
 
 // byCheckout is read's answer for rels of dir: read in dir when it is in a
 // repository, and otherwise in each checkout of the folder dir that holds
 // some of rels, a repository or a worktree made beside one, with what each
 // answers named by its path in the folder. Paths in no checkout get none.
-func byCheckout[V any](dir string, rels []string, read func(dir string, rels []string) map[string]V) map[string]V {
+func byCheckout[V any](dir string, rels []string, read func(dir string, rels []string) (map[string]V, error)) (map[string]V, error) {
 	if gitx.IsRepo(dir) {
 		return read(dir, rels)
 	}
 	out := map[string]V{}
+	var first error
 	for _, part := range files.SplitByCheckout(dir, rels) {
 		if part.Repo == "" {
 			continue
 		}
-		for r, v := range read(filepath.Join(dir, filepath.FromSlash(part.Repo)), part.Rels) {
+		got, err := read(filepath.Join(dir, filepath.FromSlash(part.Repo)), part.Rels)
+		if err != nil && first == nil {
+			first = err
+		}
+		for r, v := range got {
 			out[part.Repo+"/"+r] = v
 		}
 	}
-	return out
+	return out, first
 }
 
 // folderRepos is nil when dir is in a repository, and otherwise the paths of
@@ -258,11 +264,12 @@ func modifiedIn(dir string) (map[string]string, error) {
 // Committed reads rels, relative to dir, from HEAD: one ls-tree for their
 // blobs and sizes, then one cat-file for each blob of at most MaxSize bytes.
 // In a project folder that holds repositories, each checkout reads its own.
-func (Checkouts) Committed(dir string, rels []string) map[string][]byte {
+// What git did not give (see gitx.Unanswered) is an error, with what it did.
+func (Checkouts) Committed(dir string, rels []string) (map[string][]byte, error) {
 	return byCheckout(dir, rels, committedIn)
 }
 
-func committedIn(dir string, rels []string) map[string][]byte {
+func committedIn(dir string, rels []string) (map[string][]byte, error) {
 	ctx, cancel := context.WithTimeout(behind(), 30*time.Second)
 	defer cancel()
 	out := map[string][]byte{}
@@ -278,8 +285,12 @@ func committedIn(dir string, rels []string) map[string][]byte {
 		}
 		rels = rels[len(args)-5:]
 		list, err := gitx.ReadOnly(ctx, dir, args...)
+		if gitx.Unanswered(err) {
+			return out, err
+		}
 		if err != nil {
-			return out
+			// No commit yet: nothing is committed.
+			return out, nil
 		}
 		// "<mode> blob <object> <size>\t<path>"
 		for entry := range strings.SplitSeq(list, "\x00") {
@@ -292,12 +303,15 @@ func committedIn(dir string, rels []string) map[string][]byte {
 				continue
 			}
 			data, err := gitx.ReadOnlyCapped(ctx, dir, MaxSize, "cat-file", "blob", f[2])
+			if gitx.Unanswered(err) {
+				return out, err
+			}
 			if err == nil {
 				out[rel] = []byte(data)
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // ModTime reads a file's modification time, not following a link.

@@ -79,6 +79,33 @@ test("the forecast is read one at a time, and changes to files ask at most once 
   f.dispose();
 });
 
+test("a read that fails keeps the forecast it had, with why, until one succeeds", async () => {
+  let fail = false;
+  const f = new Forecast(
+    {
+      transport: {
+        call: (async () => {
+          if (fail) throw new Error("git merge-tree: gave up after 20s");
+          return list;
+        }) as never,
+      },
+      watchOnly: () => false,
+      machine: () => "the desk",
+      repos: () => undefined,
+    },
+    0,
+  );
+  await f.load("p");
+  fail = true;
+  await f.load("p");
+  assert.deepEqual(f.store.get().list, list, "the last forecast stays, not none");
+  assert.match(f.store.get().error ?? "", /gave up/);
+  fail = false;
+  await f.load("p");
+  assert.equal(f.store.get().error, undefined);
+  f.dispose();
+});
+
 test("in a folder of repositories, a change reads again only the repositories whose trees it is in", async () => {
   const trees: Record<string, string[]> = { api: ["/w/api", "/w/api-topic"], web: ["/w/web"], "libs/db": ["/w/libs/db"] };
   const asked: string[] = [];

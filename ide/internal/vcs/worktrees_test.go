@@ -88,7 +88,10 @@ func TestOverlapOfSharedFilesAndConflictingLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := Forecast(ctx, work, trees)
+	got, _, err := Forecast(ctx, work, trees)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 1 {
 		t.Fatalf("overlaps: %+v", got)
 	}
@@ -528,7 +531,10 @@ func TestTheMergeOrderSaysWhatEachLandingBreaks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, order := Forecast(ctx, work, trees)
+	_, order, err := Forecast(ctx, work, trees)
+	if err != nil {
+		t.Fatal(err)
+	}
 	got := map[string]proto.MergeOrder{}
 	for _, o := range order {
 		got[o.Path] = o

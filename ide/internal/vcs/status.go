@@ -87,7 +87,9 @@ func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.
 	tracked := parseStatus(out, prefix, &res)
 	if !tracked && res.Checkout.Branch != "" && res.Head != "" {
 		remotesRead()
-		res.Checkout.Ahead, res.Checkout.NewBranch = newBranchAhead(ctx, dir, res.Checkout.Branch, remotes)
+		if res.Checkout.Ahead, res.Checkout.NewBranch, err = newBranchAhead(ctx, dir, res.Checkout.Branch, remotes); err != nil {
+			return res, err
+		}
 	}
 	// Everything that names a path, diff, stage, revert and commit included,
 	// starts from this list.

@@ -113,10 +113,10 @@ func (c *fakeCheckout) set(changed map[string]string) {
 	c.changed = changed
 }
 
-func (c *fakeCheckout) Head(context.Context, string) string {
+func (c *fakeCheckout) Head(context.Context, string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.head
+	return c.head, nil
 }
 
 func (c *fakeCheckout) Changes(context.Context, string, string) (string, []string, []string, error) {
@@ -125,10 +125,10 @@ func (c *fakeCheckout) Changes(context.Context, string, string) (string, []strin
 	return "", []string{}, slices.Sorted(maps.Keys(c.changed)), nil
 }
 
-func (c *fakeCheckout) Made(context.Context, string, string) []string {
+func (c *fakeCheckout) Made(context.Context, string, string) ([]string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.made
+	return c.made, nil
 }
 
 func (c *fakeCheckout) Hash(_, name string) string {
@@ -603,7 +603,7 @@ func TestGitReadsWhatChanged(t *testing.T) {
 	write("gone.go", "package b\n")
 	git("add", "-A")
 	git("commit", "-qm", "init")
-	base := g.Head(context.Background(), root)
+	base, _ := g.Head(context.Background(), root)
 	if base == "" {
 		t.Fatal("no head")
 	}
@@ -643,7 +643,7 @@ func TestGitListsBothNamesOfAMove(t *testing.T) {
 	}
 	gittest.Run(t, root, "add", "-A")
 	gittest.Run(t, root, "commit", "-qm", "init")
-	base := g.Head(context.Background(), root)
+	base, _ := g.Head(context.Background(), root)
 	gittest.Run(t, root, "mv", "old.go", "new.go")
 	gittest.Run(t, root, "commit", "-qm", "move")
 	_, _, files := changesOf(t, g, root, base)
@@ -658,7 +658,7 @@ func TestGitListsNamesOutsideASCIIAsTheyAre(t *testing.T) {
 	root, g := t.TempDir(), Git{}
 	gittest.Run(t, root, "init", "-q", "-b", "main")
 	gittest.Run(t, root, "commit", "-q", "--allow-empty", "-m", "init")
-	base := g.Head(context.Background(), root)
+	base, _ := g.Head(context.Background(), root)
 	for _, name := range []string{"café.txt", "naïve.go"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o644); err != nil {
 			t.Fatal(err)
@@ -829,7 +829,7 @@ func TestGitRunsNoFilterTheRepositoryNames(t *testing.T) {
 	}
 	gittest.Run(t, root, "add", "-A")
 	gittest.Run(t, root, "commit", "-qm", "init")
-	base := g.Head(context.Background(), root)
+	base, _ := g.Head(context.Background(), root)
 	if err := os.WriteFile(filepath.Join(root, "b.txt"), []byte("two\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -928,7 +928,7 @@ func TestGitListsCommitsWithoutCheckingSignatures(t *testing.T) {
 	root, g := t.TempDir(), Git{}
 	gittest.Run(t, root, "init", "-q", "-b", "main")
 	gittest.Run(t, root, "commit", "-q", "--allow-empty", "-m", "init")
-	base := g.Head(context.Background(), root)
+	base, _ := g.Head(context.Background(), root)
 	_, marker := gittest.SignedHead(t, root)
 	_, commits, _ := changesOf(t, g, root, base)
 	if len(commits) != 1 || !strings.HasSuffix(commits[0], " signed") {
@@ -952,7 +952,7 @@ func TestGitListsFilesWithoutWritingTheIndex(t *testing.T) {
 	}
 	gittest.Run(t, root, "add", "-A")
 	gittest.Run(t, root, "commit", "-qm", "init")
-	base := g.Head(context.Background(), root)
+	base, _ := g.Head(context.Background(), root)
 	// The same size as before, and with stat data as stale as b.txt's.
 	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("A.txt"), 0o644); err != nil {
 		t.Fatal(err)
@@ -1062,7 +1062,9 @@ type byDir struct {
 	log   map[string][]string
 }
 
-func (c byDir) Head(_ context.Context, dir string) string { return c.head[filepath.Base(dir)] }
+func (c byDir) Head(_ context.Context, dir string) (string, error) {
+	return c.head[filepath.Base(dir)], nil
+}
 func (c byDir) Changes(_ context.Context, dir, base string) (string, []string, []string, error) {
 	if base != c.head[filepath.Base(dir)] {
 		return "", nil, nil, nil
@@ -1070,8 +1072,8 @@ func (c byDir) Changes(_ context.Context, dir, base string) (string, []string, [
 	return "login", c.log[filepath.Base(dir)], c.files[filepath.Base(dir)], nil
 }
 func (byDir) Hash(string, string) string { return "" }
-func (c byDir) Made(_ context.Context, dir, _ string) []string {
-	return []string{"made-" + filepath.Base(dir)}
+func (c byDir) Made(_ context.Context, dir, _ string) ([]string, error) {
+	return []string{"made-" + filepath.Base(dir)}, nil
 }
 
 // A helper given several repositories gets one branch in each, in a worktree

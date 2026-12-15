@@ -114,7 +114,7 @@ func (f *FakeSource) Modified(dir, repo string) (map[string]string, error) {
 	return out, nil
 }
 
-func (f *FakeSource) Committed(dir string, rels []string) map[string][]byte {
+func (f *FakeSource) Committed(dir string, rels []string) (map[string][]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := map[string][]byte{}
@@ -123,7 +123,7 @@ func (f *FakeSource) Committed(dir string, rels []string) map[string][]byte {
 			out[rel] = data
 		}
 	}
-	return out
+	return out, nil
 }
 
 // Touch sets when a file was written.

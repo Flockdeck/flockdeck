@@ -32,7 +32,10 @@ export function Trees() {
   if (notARepo({ status, repos })) return <NotARepo />;
   const { list, act } = trees;
   if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;
-  const error = action.error ?? trees.error;
+  // A read that failed keeps the list it had: said quietly, since the rows
+  // are still those last read.
+  const error = action.error;
+  const stale = trees.error;
   const { nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, rebase, removal } = act;
   // What a row offers, for its buttons and its menu alike. A merged, clean
   // branch with nothing running in it is there to be removed, not opened.
@@ -152,6 +155,7 @@ export function Trees() {
           {error}
         </ErrorText>
       )}
+      {!error && stale && <p class="muted">Couldn't refresh the worktrees, so these are as last read: {stale}</p>}
     </div>
   );
 }
