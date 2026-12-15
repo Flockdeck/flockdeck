@@ -65,6 +65,27 @@ test("a file's versions are listed newest first, each beside the file now, and o
   assert.equal(host.history.get(project.id)!.at(-2)!.text, "now\n");
   assert.match(rows(view.root)[0]!.textContent!, /\(restored\)/);
   assert.match(app.state.toast?.text ?? "", /a\.txt is back to the version of/);
+  // Undo puts back what the file held before the restore.
+  const undo = app.state.toast!.action!;
+  assert.equal(undo.label, "Undo");
+  await settled(() => undo.run());
+  await until(() => host.files.get(project.id)!.get("a.txt")!.text === "now\n");
+  await until(() => app.state.toast?.text === "a.txt is back as it was before the restore.");
+});
+
+test("Undo of a restore leaves a file written to since as it is, and says so", { timeout: 20000 }, async (t) => {
+  const { host, project, app } = await rig(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FileHistory, { tab: { kind: "history", path: "a.txt", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => rows(view.root).length === 2);
+  await settled(() => button(view.root, "Restore this version").click());
+  await until(() => !!app.state.toast?.action);
+  const undo = app.state.toast!.action!;
+  host.touch(project.id, "a.txt", "a session wrote this\n");
+  await settled(() => undo.run());
+  await until(() => !/^a\.txt is back to/.test(app.state.toast?.text ?? ""));
+  assert.equal(host.files.get(project.id)!.get("a.txt")!.text, "a session wrote this\n");
+  assert.match(app.state.toast?.text ?? "", /changed since/i);
 });
 
 test("a file's history reads again for a change to that file on disk, not for a change to another", { timeout: 20000 }, async (t) => {

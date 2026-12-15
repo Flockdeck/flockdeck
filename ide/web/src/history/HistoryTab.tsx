@@ -11,7 +11,7 @@ import { Compare } from "../editor/views.ts";
 import { baseOf } from "../files/ops.ts";
 import { plural, visible } from "../app/text.ts";
 import type { HistoryEntry, HistoryFile } from "../../../proto/ts/proto.ts";
-import { authorLabel, entryLabel, readNow, readVersion, whenLabel } from "./model.ts";
+import { authorLabel, entryLabel, readIfThere, readNow, readVersion, whenLabel } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
 
 export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> }) {
@@ -35,10 +35,26 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
   if (!entries.length || !shown) {
     return <Placeholder>No versions of {visible(baseOf(tab.path))} are kept yet. One is kept each time the file is opened, saved or changed.</Placeholder>;
   }
+  const name = visible(baseOf(tab.path));
   const restore = (e: HistoryEntry) =>
     void app.attempt(async () => {
+      const existed = (await readIfThere(app.transport, ref)) !== undefined;
       await app.transport.call("history.restore", { ...ref, id: e.id });
-      app.say(`${visible(baseOf(tab.path))} is back to the version of ${whenLabel(e.at)}. What it held before is kept in its history.`);
+      // Newest first: the version the restore wrote, then what the file held before it.
+      const [now, before] = existed ? (await app.transport.call("history.list", ref)).entries : [];
+      const undo = now?.restored && before
+        ? {
+            label: "Undo",
+            // Only while the file still holds the restored text: a write since is kept.
+            run: () =>
+              void app.attempt(async () => {
+                await app.transport.call("history.restore", { ...ref, id: before.id, while: now.id });
+                app.say(`${name} is back as it was before the restore.`);
+                list.again();
+              }),
+          }
+        : undefined;
+      app.say(`${name} is back to the version of ${whenLabel(e.at)}. What it held before is kept in its history.`, undo);
       setChosen(undefined);
       list.again();
     });
