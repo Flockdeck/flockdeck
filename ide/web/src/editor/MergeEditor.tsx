@@ -4,6 +4,7 @@
 // side. The gutter beside each block takes yours, theirs or both into the
 // result, and Ctrl+F7 and Ctrl+Shift+F7 (Cmd on a Mac) go to the next and
 // previous block.
+import { sideTitle } from "../conflict/model.ts";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Compartment, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, drawSelection, gutter, keymap, lineNumbers, type Command } from "@codemirror/view";
@@ -24,7 +25,7 @@ export interface MergeEditorProps {
   path: string;
   /** The result, with git's markers. */
   text: string;
-  /** What git named yours and theirs. */
+  /** The sides' names, as Sides gives them: each pane's title, and what its gutter takes. */
   names: [ours: string, theirs: string];
   /** The block shown as the current one, by its place among the blocks. */
   current: number;
@@ -66,17 +67,20 @@ class TakeMarker extends GutterMarker {
   }
 }
 
-const takes: Record<Pane, { side: Take; sign: string; verb: string }> = {
-  left: { side: "ours", sign: "»", verb: "Take yours" },
-  mid: { side: "both", sign: "+", verb: "Keep both" },
-  right: { side: "theirs", sign: "«", verb: "Take theirs" },
+const takes: Record<Pane, { side: Take; sign: string }> = {
+  left: { side: "ours", sign: "»" },
+  mid: { side: "both", sign: "+" },
+  right: { side: "theirs", sign: "«" },
 };
+
+/** What a pane's gutter button does, by the sides' names. */
+const verb = (pane: Pane, names: readonly [string, string]): string => (pane === "left" ? `Take ${names[0]}` : pane === "right" ? `Take ${names[1]}` : "Keep both");
 
 const blockLine = Decoration.line({ class: "merge-block" });
 const currentLine = Decoration.line({ class: "is-current" });
 
 /** The block lines of a pane, marked, and the gutter that takes them. */
-function blockMarks(p: Panes, pane: Pane, doc: EditorState["doc"], take: ((block: number, side: Take) => void) | undefined): Extension {
+function blockMarks(p: Panes, pane: Pane, doc: EditorState["doc"], names: readonly [string, string], take: ((block: number, side: Take) => void) | undefined): Extension {
   const lines = new RangeSetBuilder<Decoration>();
   const buttons = new RangeSetBuilder<GutterMarker>();
   const t = takes[pane];
@@ -86,7 +90,7 @@ function blockMarks(p: Panes, pane: Pane, doc: EditorState["doc"], take: ((block
     for (let l = start; l < start + count && l <= doc.lines; l++) lines.add(doc.line(l).from, doc.line(l).from, blockLine);
     if (take && start <= doc.lines) {
       const block = s.block;
-      buttons.add(doc.line(start).from, doc.line(start).from, new TakeMarker(`${t.verb} for conflict ${block + 1}`, t.sign, () => take(block, t.side)));
+      buttons.add(doc.line(start).from, doc.line(start).from, new TakeMarker(`${verb(pane, names)} for conflict ${block + 1}`, t.sign, () => take(block, t.side)));
     }
   }
   const markers = buttons.finish();
@@ -165,7 +169,7 @@ export function MergeEditor(props: MergeEditorProps) {
       new EditorView({ doc, extensions: [keys, EditorState.lineSeparator.of(laid.current.eol), marks.current[pane].of([]), currents.current[pane].of([]), ...extensions], parent: host.current!.querySelector(`[data-pane=${pane}]`)! });
     shown.current = { left: laid.current.left, mid: first.text, right: laid.current.right };
     const v: Record<Pane, EditorView> = {
-      left: make("left", laid.current.left, readOnlyText(first.path, `Yours, ${first.names[0]}`)),
+      left: make("left", laid.current.left, readOnlyText(first.path, sideTitle(first.names[0]))),
       mid: make("mid", first.text, [
         lineNumbers(),
         drawSelection({ cursorBlinkRate: caretBlinkRate() }),
@@ -184,7 +188,7 @@ export function MergeEditor(props: MergeEditorProps) {
           }
         }),
       ]),
-      right: make("right", laid.current.right, readOnlyText(first.path, `Theirs, ${first.names[1]}`)),
+      right: make("right", laid.current.right, readOnlyText(first.path, sideTitle(first.names[1]))),
     };
     views.current = v;
     const stop = highlight(first.path, [v.left, v.mid, v.right]);
@@ -245,10 +249,10 @@ export function MergeEditor(props: MergeEditorProps) {
     if (!v) return;
     const take = props.readOnly ? undefined : (block: number, side: Take) => latest.current.onTake(block, side);
     quiet.current = true;
-    for (const pane of allPanes) v[pane].dispatch({ effects: marks.current[pane].reconfigure(blockMarks(p, pane, v[pane].state.doc, take)) });
+    for (const pane of allPanes) v[pane].dispatch({ effects: marks.current[pane].reconfigure(blockMarks(p, pane, v[pane].state.doc, props.names, take)) });
     v.mid.dispatch({ effects: writable.current.reconfigure(EditorState.readOnly.of(props.readOnly)) });
     quiet.current = false;
-  }, [p, props.readOnly]);
+  }, [p, props.readOnly, props.names[0], props.names[1]]);
 
   // The current block, when the caret or a key moves to another.
   useEffect(() => {
@@ -264,9 +268,9 @@ export function MergeEditor(props: MergeEditorProps) {
 
   return (
     <div class="merge-panes" ref={host}>
-      <div class="merge-title">Yours, {props.names[0]}</div>
+      <div class="merge-title">{sideTitle(props.names[0])}</div>
       <div class="merge-title">Result, editable</div>
-      <div class="merge-title">Theirs, {props.names[1]}</div>
+      <div class="merge-title">{sideTitle(props.names[1])}</div>
       <div class="merge-pane editor" data-pane="left" />
       <div class="merge-pane editor" data-pane="mid" />
       <div class="merge-pane editor" data-pane="right" />

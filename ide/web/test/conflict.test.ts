@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
-import { alignedLine, hasMarkers, hunks, keep, panes, sideName } from "../src/conflict/model.ts";
+import { alignedLine, hasMarkers, hunks, keep, panes, sideName, sidesOf } from "../src/conflict/model.ts";
 import { Controller } from "../src/app/controller.ts";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -49,10 +49,11 @@ test("a block's original, between ||||||| and =======, can be kept", () => {
   assert.equal(keep(text, two, "base"), text, "with no original, nothing is kept");
 });
 
-async function conflictTab(t: { after(f: () => unknown): void }, file: string) {
+async function conflictTab(t: { after(f: () => unknown): void }, file: string, underWay?: (host: FakeHost) => void) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": file });
   host.changes.set(p.id, [{ path: "a.txt", index: "U", worktree: "U", conflict: true }]);
+  underWay?.(host);
   const app = deskController(createClient(host.connect), memoryStorage());
   await settled();
   app.store.set({ projectId: p.id, checkout: "" });
@@ -69,7 +70,7 @@ async function conflictTab(t: { after(f: () => unknown): void }, file: string) {
 test("a block shows yours, the original and theirs, and each can be kept", { timeout: 20000 }, async (t) => {
   const { app, view } = await conflictTab(t, "x\n<<<<<<< HEAD\nmine\n||||||| base\nold\n=======\nyours\n>>>>>>> other\n");
   const titles = [...view.root.querySelectorAll(".conflict-side .conflict-bar span")].map((s) => s.textContent);
-  assert.deepEqual(titles, ["HEAD (yours)", "Before both changes", "other (theirs)"]);
+  assert.deepEqual(titles, ["main", "Before both changes", "other"]);
   assert.deepEqual([...view.root.querySelectorAll(".conflict-lines")].map((p) => p.textContent), ["mine", "old", "yours"]);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep the original for conflict 1"]')!.click());
   const key = Object.keys(app.buffers.store.get().all)[0]!;
@@ -79,9 +80,9 @@ test("a block shows yours, the original and theirs, and each can be kept", { tim
 test("taking one side whole asks first, then resolves with it", { timeout: 20000 }, async (t) => {
   const { host, view } = await conflictTab(t, "<<<<<<< HEAD\nmine\n=======\nyours\n>>>>>>> other\n");
   assert.equal(view.root.querySelectorAll(".conflict-side").length, 0, "no columns without an original: the panes show both sides");
-  await settled(() => button(view.root, "Take theirs whole...").click());
+  await settled(() => button(view.root, "Take other whole...").click());
   assert.equal(host.calls.some((c) => c.method === "vcs.resolve"), false);
-  await settled(() => button(view.root.querySelector("[role=dialog]")!, "Take theirs").click());
+  await settled(() => button(view.root.querySelector("[role=dialog]")!, "Take other").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
 });
@@ -121,19 +122,19 @@ test("the merge editor shows yours, the result and theirs, and the gutter takes 
   const { app, view } = await conflictTab(t, two);
   assert.deepEqual(
     [...view.root.querySelectorAll(".merge-title")].map((x) => x.textContent),
-    ["Yours, HEAD", "Result, editable", "Theirs, other"],
+    ["main", "Result, editable", "other"],
   );
   const [left, , right] = panesText(view.root);
   assert.equal(left, "a|mine|b|m2|c|");
   assert.equal(right, "a|theirs|b|t2|c|");
   const take = (label: string) => view.root.querySelector<HTMLButtonElement>(`.merge-take[aria-label="${label}"]`)!;
-  assert.ok(take("Take yours for conflict 2") && take("Keep both for conflict 1"));
-  assert.equal(take("Take yours for conflict 2").tabIndex, -1, "a gutter button, hidden from screen readers, is a Tab stop");
-  await settled(() => take("Take theirs for conflict 1").click());
+  assert.ok(take("Take main for conflict 2") && take("Keep both for conflict 1"));
+  assert.equal(take("Take main for conflict 2").tabIndex, -1, "a gutter button, hidden from screen readers, is a Tab stop");
+  await settled(() => take("Take other for conflict 1").click());
   assert.equal(bufferText(app), "a\ntheirs\nb\n<<<<<<< HEAD\nm2\n=======\nt2\n>>>>>>> other\nc\n");
   await until(() => panesText(view.root)[0] === "a|theirs|b|m2|c|");
   assert.match(view.root.textContent!, /Conflict 1 of 1\./);
-  assert.equal(view.root.querySelector(".merge-editor [role=status]")!.textContent, "Took theirs for conflict 1. 1 conflict left.");
+  assert.equal(view.root.querySelector(".merge-editor [role=status]")!.textContent, "Took other for conflict 1. 1 conflict left.");
   assert.ok(isOff(button(view.root, "Apply")));
   await settled(() => take("Keep both for conflict 1").click());
   assert.equal(bufferText(app), "a\ntheirs\nb\nm2\nt2\nc\n");
@@ -159,10 +160,10 @@ test("Ctrl+F7 and Ctrl+Shift+F7 go to the next and previous conflict, and Apply 
 
   // The banner's buttons take a side for the current conflict, from the keyboard.
   const banner = (text: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".banner button")].find((b) => b.textContent === text)!;
-  await settled(() => banner("Take yours").click());
-  await settled(() => banner("Take yours").click());
+  await settled(() => banner("Take main").click());
+  await settled(() => banner("Take main").click());
   assert.equal(bufferText(app), "a\nmine\nb\nm2\nc\n");
-  assert.equal(view.root.querySelector(".merge-editor [role=status]")!.textContent, "Took yours for conflict 1. No conflicts are left: Apply resolves the file.");
+  assert.equal(view.root.querySelector(".merge-editor [role=status]")!.textContent, "Took main for conflict 1. No conflicts are left: Apply resolves the file.");
   await settled(() => button(view.root, "Apply").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, undefined);
@@ -219,7 +220,7 @@ test("a submodule both sides moved is resolved by keeping a side, not opened as 
   await until(() => /moved this submodule/.test(view.root.textContent!));
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Delete the file"));
   assert.equal(host.calls.some((c) => c.method === "files.read"), false, "a submodule is not read as a file");
-  await settled(() => button(view.root, "Keep theirs").click());
+  await settled(() => button(view.root, "Keep their side").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
 });
@@ -231,8 +232,43 @@ test("resolving a file opens the next conflicting one, and says when none is lef
     { path: "b.txt", index: "U", worktree: "U", conflict: true },
   ]);
   await app.refreshStatus();
-  await settled(() => button(view.root, "Take theirs whole...").click());
-  await settled(() => button(view.root.querySelector("[role=dialog]")!, "Take theirs").click());
+  await settled(() => button(view.root, "Take other whole...").click());
+  await settled(() => button(view.root.querySelector("[role=dialog]")!, "Take other").click());
   await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "b.txt")));
   assert.equal(app.state.toast?.text, "Resolved a.txt. Next: b.txt.");
+});
+
+test("the sides are named by branch or commit from what is under way, a rebase's the other way round", () => {
+  const h = hunks("<<<<<<< HEAD\na\n=======\nb\n>>>>>>> 3f9c1a2 (Read the field)\n")[0];
+  assert.deepEqual(sidesOf({ branch: "main", mergeMessage: "Merge branch 'readme'", operation: "merge" }, h), { ours: "main", theirs: "readme" });
+  assert.deepEqual(sidesOf({ branch: "main", mergeMessage: "Merge branch 'main' of origin", operation: "merge" }, h), { ours: "main", theirs: "origin/main" });
+  assert.deepEqual(sidesOf({ branch: "main", mergeMessage: "Merge branch 'main' of github.com:acme/orchard", operation: "merge" }, h), { ours: "main", theirs: "main from github.com:acme/orchard" });
+  assert.deepEqual(sidesOf({ branch: "main", operation: "cherry-pick", progress: { commit: "3f9c1a2b77e0" } }, h), { ours: "main", theirs: "commit 3f9c1a2b" });
+  const rebase = sidesOf({ branch: "", operation: "rebase", progress: { commit: "3f9c1a2b77e0" } }, h);
+  assert.deepEqual([rebase.ours, rebase.theirs], ["the new base", "your commit 3f9c1a2b"]);
+  assert.match(rebase.note!, /replays your commits/);
+  // Nothing under way: the branch, and what the marker names, never git's HEAD.
+  assert.deepEqual(sidesOf({ branch: "" }, h), { ours: "your side", theirs: "3f9c1a2 (Read the field)" });
+});
+
+test("a merge's conflict names the branch checked out and the branch merged in, not yours and theirs", { timeout: 20000 }, async (t) => {
+  const { view } = await conflictTab(t, two, (host) => (host.merging = "Merge branch 'readme'"));
+  assert.deepEqual([...view.root.querySelectorAll(".merge-title")].map((x) => x.textContent), ["main", "Result, editable", "readme"]);
+  assert.ok(button(view.root, "Take readme") && button(view.root, "Take main"));
+  assert.ok(view.root.querySelector('[aria-label="Take readme for conflict 2"]'), "the gutter names the branch too");
+  assert.match(view.root.textContent!, /takes main \(»\), both \(\+\) or readme \(«\)/);
+  await settled(() => button(view.root, "Take readme whole...").click());
+  const dialog = view.root.querySelector("[role=dialog]")!;
+  assert.match(dialog.textContent!, /Take a\.txt whole from readme\?/);
+  assert.match(dialog.textContent!, /The changes to it from main are dropped/);
+});
+
+test("a rebase's conflict says which side is the new base and which the commit being replayed", { timeout: 20000 }, async (t) => {
+  const { view } = await conflictTab(t, two, (host) => {
+    host.operation = "rebase";
+    host.progress = { commit: "9f3c1a2b77e0", subject: "Read the field", left: 1 };
+  });
+  assert.deepEqual([...view.root.querySelectorAll(".merge-title")].map((x) => x.textContent), ["The new base", "Result, editable", "Your commit 9f3c1a2b"]);
+  assert.ok(button(view.root, "Take your commit 9f3c1a2b"));
+  assert.match(view.root.querySelector(".merge-editor")!.textContent!, /A rebase replays your commits one at a time onto the new base/);
 });

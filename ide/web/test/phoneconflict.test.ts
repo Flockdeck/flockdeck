@@ -36,7 +36,7 @@ test("the phone resolves a text conflict block by block, then applies it and goe
   assert.match(view.root.textContent!, /b\\u\{202e\}\.txt changed on both sides/);
   assert.ok(view.root.querySelector(".merge-pane") === null, "no merge editor at 320px");
   assert.match(view.root.textContent!, /To edit the result by hand, resolve it on the desktop\./);
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep yours for conflict 1"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep main for conflict 1"]')!.click());
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 1);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep both for conflict 1"]')!.click());
   const key = Object.keys(app.buffers.store.get().all)[0]!;
@@ -51,7 +51,7 @@ test("on the phone a submodule both sides moved keeps a side, with no Delete, as
   const { host, view, has } = await phoneReview(t, { "a.txt": "a\n" }, "mod", true);
   await until(() => /moved this submodule/.test(view.root.textContent!));
   assert.equal(has("Delete the file"), false);
-  await settled(() => button(view.root, "Keep theirs").click());
+  await settled(() => button(view.root, "Keep their side").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
 });
@@ -125,4 +125,26 @@ test("a merge resolved to our side is committed or aborted from the phone's Revi
   await settled(() => button(dialog, "Abort merge").click());
   await until(() => host.calls.some((c) => c.method === "vcs.abort"));
   await until(() => !/Merge in progress/.test(view.root.textContent!));
+});
+
+test("a conflicted file on the phone says what the conflict is and where to resolve it, an Owner's or not", { timeout: 20000 }, async () => {
+  for (const role of ["owner", "watch"] as const) {
+    const host = new FakeHost();
+    const p = host.addProject("orchard", "/o", { "a.txt": "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> side\n" });
+    host.changes.set(p.id, [{ path: "a.txt", index: "U", worktree: "U", conflict: true }]);
+    host.merging = "Merge branch 'side'";
+    host.role = role;
+    const app = new Controller(createClient(host.connect), memoryStorage(), 320);
+    const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+    try {
+      await until(() => !!view.root.querySelector(".phone-change button[aria-expanded]"));
+      await settled(() => view.root.querySelector<HTMLButtonElement>(".phone-change button[aria-expanded]")!.click());
+      await until(() => /so it has a conflict/.test(view.root.textContent!));
+      assert.doesNotMatch(view.root.textContent!, /No differences to show/, role);
+      assert.match(view.root.textContent!, role === "owner" ? /Resolve conflict keeps a side for each block/ : /An Owner device or the computer can resolve it/);
+    } finally {
+      await view.unmount();
+      app.dispose();
+    }
+  }
 });

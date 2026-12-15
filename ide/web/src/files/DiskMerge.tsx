@@ -31,6 +31,7 @@ export function DiskMerge(p: { bufferKey: string; path: string; text: string }) 
         </Button>
       }
       narrow={width === "phone"}
+      sides={{ ours: "your unsaved text", theirs: "the file on disk" }}
     />
   );
 }

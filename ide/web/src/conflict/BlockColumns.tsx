@@ -1,16 +1,15 @@
-// One conflict in columns: yours, what both started from when git
-// wrote it, and theirs, each with Keep.
+// One conflict in columns: one side, what both started from when git
+// wrote it, and the other side, each with Keep.
 import { Button } from "../controls/index.ts";
-import { sideName, type Hunk, type Kept } from "./model.ts";
+import { sideTitle, type Hunk, type Kept, type Sides } from "./model.ts";
 
-const keepLabel: Record<Kept, string> = { ours: "Keep yours", base: "Keep the original", theirs: "Keep theirs", both: "Keep both" };
-
-/** The columns of block n. why, when set, is why Keep cannot be used. */
-export function BlockColumns({ hunk, n, take, why }: { hunk: Hunk; n: number; take: (side: Kept) => void; why?: string | undefined }) {
+/** The columns of block n, titled by the sides' names. why, when set, is why Keep cannot be used. */
+export function BlockColumns({ hunk, n, take, why, sides }: { hunk: Hunk; n: number; take: (side: Kept) => void; why?: string | undefined; sides: Sides }) {
+  const keepLabel: Record<Kept, string> = { ours: `Keep ${sides.ours}`, base: "Keep the original", theirs: `Keep ${sides.theirs}`, both: "Keep both" };
   const columns: { side: Kept; title: string; text: string }[] = [
-    { side: "ours", title: `${sideName(hunk, "ours")} (yours)`, text: hunk.ours },
+    { side: "ours", title: sideTitle(sides.ours), text: hunk.ours },
     ...(hunk.base !== undefined ? [{ side: "base" as const, title: "Before both changes", text: hunk.base }] : []),
-    { side: "theirs", title: `${sideName(hunk, "theirs")} (theirs)`, text: hunk.theirs },
+    { side: "theirs", title: sideTitle(sides.theirs), text: hunk.theirs },
   ];
   return (
     <div class={"conflict-sides" + (columns.length === 3 ? " is-three" : "")} role="group" aria-label={`Conflict ${n + 1}, line ${hunk.line}`}>

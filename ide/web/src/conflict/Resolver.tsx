@@ -8,13 +8,13 @@ import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
 import { plural } from "../app/text.ts";
 import { useApp } from "../app/ctx.ts";
 import { MergeEditor } from "../editor/views.ts";
-import { hunks, keep, sideName, type Kept } from "./model.ts";
+import { hunks, keep, sideName, type Kept, type Sides } from "./model.ts";
 import { BlockColumns } from "./BlockColumns.tsx";
 import { comboLabel, editorKey, onMac } from "../settings/model.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import "./conflict.css";
 
-const tookText: Record<Kept, string> = { ours: "Took yours", theirs: "Took theirs", both: "Kept both", base: "Kept the original" };
+const tookText = (side: Kept, s: Sides): string => (side === "ours" ? `Took ${s.ours}` : side === "theirs" ? `Took ${s.theirs}` : side === "both" ? "Kept both" : "Kept the original");
 
 export interface ResolverProps {
   /** The buffer that holds the text. */
@@ -30,6 +30,8 @@ export interface ResolverProps {
   whole?: ComponentChildren;
   failed?: ComponentChildren;
   narrow: boolean;
+  /** The sides' names; without them, what the markers name, or yours and theirs. */
+  sides?: Sides | undefined;
 }
 
 export function Resolver(p: ResolverProps) {
@@ -54,13 +56,14 @@ export function Resolver(p: ResolverProps) {
     const next = keep(now, h, side);
     app.buffers.replace(p.bufferKey, next);
     const left = hunks(next).length;
-    setSaid(`${tookText[side]} for conflict ${block + 1}. ${left ? `${plural(left, "conflict")} left.` : `No conflicts are left: ${p.finish}`}`);
+    setSaid(`${tookText(side, sides)} for conflict ${block + 1}. ${left ? `${plural(left, "conflict")} left.` : `No conflicts are left: ${p.finish}`}`);
   };
   const show = (block: number) => {
     setAt(block);
     setGo((g) => g + 1);
   };
-  const names: [string, string] = [sideName(found[0], "ours"), sideName(found[0], "theirs")];
+  const sides: Sides = p.sides ?? { ours: found[0]?.oursName ? sideName(found[0], "ours") : "yours", theirs: found[0]?.theirsName ? sideName(found[0], "theirs") : "theirs" };
+  const names: [string, string] = [sides.ours, sides.theirs];
 
   if (p.narrow) {
     return (
@@ -69,6 +72,7 @@ export function Resolver(p: ResolverProps) {
           <span>
             {p.lead} {found.length ? `${plural(found.length, "conflict")} left.` : "No markers are left."}
           </span>
+          {sides.note && <span class="muted">{sides.note}</span>}
           {p.whole}
         </Banner>
         {p.failed}
@@ -77,7 +81,7 @@ export function Resolver(p: ResolverProps) {
             <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on the desktop.</Placeholder>
           ) : (
             <Fragment key={i}>
-              <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} />
+              <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} sides={sides} />
               {h.base === undefined && (
                 <OwnerButton small label={`Keep both for conflict ${i + 1}`} onClick={() => takeIn(i, "both")}>
                   Keep both
@@ -101,6 +105,7 @@ export function Resolver(p: ResolverProps) {
         <span>
           {p.lead}
           {hunk ? ` Conflict ${n + 1} of ${found.length}.` : " No markers are left."}
+          {sides.note && ` ${sides.note}`}
         </span>
         {found.length > 1 && (
           <>
@@ -115,21 +120,21 @@ export function Resolver(p: ResolverProps) {
         {/* The keyboard's way to the gutter's buttons; with the original shown, its columns have them. */}
         {hunk && hunk.base === undefined && (
           <>
-            <OwnerButton small label={`Take yours for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "ours")}>
-              Take yours
+            <OwnerButton small label={`Take ${sides.ours} for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "ours")}>
+              Take {sides.ours}
             </OwnerButton>
             <OwnerButton small label={`Keep both for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "both")}>
               Keep both
             </OwnerButton>
-            <OwnerButton small label={`Take theirs for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "theirs")}>
-              Take theirs
+            <OwnerButton small label={`Take ${sides.theirs} for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "theirs")}>
+              Take {sides.theirs}
             </OwnerButton>
           </>
         )}
         {p.whole}
       </Banner>
       {p.failed}
-      {hunk?.base !== undefined && <BlockColumns hunk={hunk} n={n} take={(side) => takeIn(n, side)} why={why ?? unsure} />}
+      {hunk?.base !== undefined && <BlockColumns hunk={hunk} n={n} take={(side) => takeIn(n, side)} why={why ?? unsure} sides={sides} />}
       <MergeEditor
         key={p.bufferKey}
         path={p.path}
@@ -144,7 +149,7 @@ export function Resolver(p: ResolverProps) {
       />
       <Announce text={said} />
       <div class="conflict-bar">
-        <span class="grow muted">{hunk ? "The gutter beside each conflict takes yours (»), both (+) or theirs («)." : "No conflict markers are left."}</span>
+        <span class="grow muted">{hunk ? `The gutter beside each conflict takes ${sides.ours} (»), both (+) or ${sides.theirs} («).` : "No conflict markers are left."}</span>
         {p.apply}
       </div>
     </div>
