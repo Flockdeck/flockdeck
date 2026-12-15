@@ -50,7 +50,6 @@ export interface GitOptions {
 const statusDelay = 250;
 
 /** The commit being written and git's last words, as they are for a checkout just opened. */
-export const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), amending: undefined, statusError: undefined, gitError: undefined, pushRejected: undefined });
 
 /** What the git actions need from the window. */
 export interface GitWindow {
