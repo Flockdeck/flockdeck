@@ -1,6 +1,7 @@
 package ollama
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -53,11 +54,14 @@ func SpecOf(p provider.Provider) Spec {
 	}
 }
 
-// Prepare starts p's server and loads its model, or says why it cannot.
-func (a *Providers) Prepare(ctx context.Context, p provider.Provider) (string, error) {
-	base, err := a.rt.Prepare(ctx, SpecOf(p))
+// Prepare starts p's server and loads model, or p's own when it is "", or
+// says why it cannot.
+func (a *Providers) Prepare(ctx context.Context, p provider.Provider, model string) (string, error) {
+	spec := SpecOf(p)
+	spec.Model = cmp.Or(model, p.Model)
+	base, err := a.rt.Prepare(ctx, spec)
 	if err != nil {
-		return "", refusal(p, err)
+		return "", refusal(p, spec.Model, err)
 	}
 	return base, nil
 }
@@ -119,14 +123,18 @@ func (a *Providers) Close() {
 	a.rt.Close()
 }
 
-// refusal is what a session start says when p's server cannot be made ready.
-func refusal(p provider.Provider, err error) error {
+// refusal is what a session start says when p's server cannot be made ready
+// for model.
+func refusal(p provider.Provider, model string, err error) error {
 	switch {
 	// The caller says what to do once each is fixed (see provider.Refusal).
 	case errors.Is(err, ErrNotInstalled):
 		return &provider.Refusal{Why: "Ollama is not installed on this machine", Fix: "Get it from ollama.com"}
 	case errors.Is(err, ErrDownloading):
 		return &provider.Refusal{Why: p.Model + " is being downloaded", Fix: "Wait for the download to finish"}
+	case errors.Is(err, ErrModelMissing) && !sameModel(model, p.Model):
+		// The Providers page downloads only the provider's own model.
+		return &provider.Refusal{Why: model + " is not downloaded", Fix: "Download it with ollama pull " + model + ", or choose " + p.Model}
 	case errors.Is(err, ErrModelMissing):
 		return &provider.Refusal{Why: p.Model + " is not downloaded", Fix: "Download it on the Providers page in Settings"}
 	}

@@ -98,6 +98,30 @@ func TestSessionsShareOneServerUntilIdle(t *testing.T) {
 	}
 }
 
+// Two sessions on one provider asking for different models: Ollama loads one
+// at a time, so the second is refused while the first runs, saying which
+// model it can have; once the first ends, the second model is loaded.
+func TestASecondModelWaitsForTheFirstsSessions(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models = []string{model, "other:test"} })
+	r.mustPrepare()
+	other := r.spec
+	other.Model = "other:test"
+	_, err := r.rt.Prepare(context.Background(), other)
+	if err == nil || !strings.Contains(err.Error(), "running qwen:test for this provider's other sessions") {
+		t.Fatalf("Prepare of another model = %v", err)
+	}
+	if st := r.rt.Status(r.spec.ID); st.State != Ready {
+		t.Errorf("the first session's server is %+v", st)
+	}
+	r.rt.Release(r.spec)
+	if _, err := r.rt.Prepare(context.Background(), other); err != nil {
+		t.Fatalf("Prepare once the first ended: %v", err)
+	}
+	if !strings.Contains(r.requests(), "other:test") {
+		t.Errorf("other:test was not loaded: %s", r.requests())
+	}
+}
+
 // A session starting during the idle wait keeps the server, even if the
 // pending stop was already on its way.
 func TestSessionDuringIdleWaitKeepsServer(t *testing.T) {
@@ -284,6 +308,50 @@ func TestPortInUseIsRefused(t *testing.T) {
 	}
 	if n := r.starts(); n != 0 {
 		t.Errorf("the server was started %d times over another program", n)
+	}
+}
+
+// A program on the port that is not Ollama, so does not answer as one, is
+// found before a server is started to fail there.
+func TestPortHeldByAnotherProgramIsRefused(t *testing.T) {
+	r := newRig(t, nil)
+	other := httptest.NewServer(http.NotFoundHandler())
+	defer other.Close()
+	r.spec.Port = other.Listener.Addr().(*net.TCPAddr).Port
+	if _, err := r.prepare(); err == nil || !strings.Contains(err.Error(), "already in use by another program") {
+		t.Fatalf("Prepare = %v, want the port refusal", err)
+	}
+	if n := r.starts(); n != 0 {
+		t.Errorf("the server was started %d times over another program", n)
+	}
+	r.assertRefused("already in use by another program")
+}
+
+// A server that ends partway through a download is a failed download, not a
+// finished one, and the model is still missing.
+// It says Ollama stopped and what it said, not a connection error.
+func TestADownloadWhoseServerStopsHasFailed(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil; c.PullCrash = true })
+	err := r.rt.Pull(context.Background(), r.spec, nil)
+	if err == nil || !strings.Contains(err.Error(), "invalid memory address") {
+		t.Fatalf("Pull = %v, want Ollama's last words", err)
+	}
+	st := r.rt.Status(r.spec.ID)
+	if st.State != Refused || st.Code != CodePullFailed || !strings.Contains(st.Reason, "during the download of qwen:test") || strings.Contains(st.Reason, "model name") {
+		t.Fatalf("status %+v", st)
+	}
+}
+
+// A download that ends with neither an error nor success, as from a server
+// shutting down, has not finished.
+func TestADownloadCutShortHasFailed(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil; c.PullCut = true })
+	err := r.rt.Pull(context.Background(), r.spec, nil)
+	if err == nil || !strings.Contains(err.Error(), "stopped before the download") {
+		t.Fatalf("Pull = %v, want it failed", err)
+	}
+	if st := r.rt.Status(r.spec.ID); st.State != Refused || st.Code != CodePullFailed {
+		t.Fatalf("status %+v", st)
 	}
 }
 

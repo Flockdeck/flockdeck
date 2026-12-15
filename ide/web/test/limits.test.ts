@@ -173,6 +173,25 @@ test("a session that runs out is told on the desktop with its reset time, and se
   assert.equal(app.state.toast!.text, "2 sessions are out of Claude usage: Fix the form and Write the docs");
 });
 
+test("a session in a turn is not moved back under it, and is offered once the turn ends", async (t) => {
+  const { host, app, p } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  const working = host.addSession(p.id, "Add the tests", { termId: undefined, provider: "loc", movedFrom: "anthropic", state: "working" });
+  await app.loadSessions();
+  host.limits = { limited: false };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  assert.ok(view.root.textContent!.includes("Add the tests is offered once its turn ends."));
+  await settled(() => button(view.root, "Move 1 session back").click());
+  await until(() => host.sessions[0]!.provider === "anthropic");
+  assert.ok(host.sessions[1]!.provider === "loc", "the session at work was moved");
+
+  await settled(() => host.setSession(working.id, { state: "idle" }));
+  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await settled(() => button(view.root, "Move 1 session back").click());
+  await until(() => host.sessions[1]!.provider === "anthropic");
+});
+
 test("moving back tries every session, and a refusal names the session it was for", async (t) => {
   const { host, app, p } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
   host.addSession(p.id, "Add the tests", { termId: undefined, provider: "loc", movedFrom: "anthropic", state: "idle" });
