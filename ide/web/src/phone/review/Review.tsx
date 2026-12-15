@@ -14,7 +14,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Card, Checkbox, ErrorText, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
-import { eachAtOnce } from "../../app/reads.ts";
+import { eachAtOnce } from "../../app/viewreads.ts";
 import { useChecks } from "../../review/use.ts";
 import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
