@@ -28,6 +28,7 @@ import { useMask, useModes } from "./mask.ts";
 import { useFileNames } from "./names.ts";
 import { goToLine } from "./open.ts";
 import { scopeText } from "./scope.ts";
+import "./command.css";
 import { MaskField } from "./MaskField.tsx";
 import { ModeBoxes } from "./ModeBoxes.tsx";
 import { useStore } from "../app/store.ts";
@@ -50,6 +51,8 @@ interface Row {
   mark?: [number, number] | undefined;
   /** Why an action cannot run now: it is listed, with this, and not run. */
   off?: string | undefined;
+  /** A text match's file and line: the matches are listed under each file's head. */
+  at?: { path: string; line: number };
 }
 
 /** Where the actions chosen last are kept, newest first. */
@@ -88,7 +91,7 @@ function hitRow(app: Controller, h: SearchHit, q: Parameters<typeof hitMatch>[2]
   const indent = h.text.length - h.text.trimStart().length;
   const m = hitMatch(h.text, h.col, q);
   const mark: [number, number] | undefined = m && [Math.max(0, m[0] - indent), Math.min(label.length, m[1] - indent)];
-  return { kind: "Text", label, detail: `${visible(h.path)}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col), mark: mark && mark[0] < mark[1] ? mark : undefined };
+  return { kind: "Text", label, detail: "", at: { path: h.path, line: h.line }, run: () => app.openFile(h.path, h.line, h.col), mark: mark && mark[0] < mark[1] ? mark : undefined };
 }
 
 /** Search, opened to take a line number of the file on screen. */
@@ -441,6 +444,10 @@ function Search({ docked }: { docked: boolean }) {
   else if (list.length === 0 && query === ":" && app.activeTab()?.kind === "file") note = "Type a line number, then press Enter.";
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
+  // How many matches each file has, for its head.
+  const perFile = new Map<string, number>();
+  for (const row of list) if (row.at) perFile.set(row.at.path, (perFile.get(row.at.path) ?? 0) + 1);
+
   // How much a text search found, as it finds it.
   const found = text && hits.length > 0 ? matchCount(hits) : undefined;
 
@@ -482,23 +489,30 @@ function Search({ docked }: { docked: boolean }) {
       {found && (!note || searching === "running") && <p class="muted command-count">{searching === "running" ? `${found} so far` : found}</p>}
       {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {errorText(names.error, app.machine)}</Placeholder>}
       <div class="command-results" role="listbox" id={ids + "-results"}>
-        {list.map((row, i) => (
+        {list.map((row, i) => [
+          row.at && row.at.path !== list[i - 1]?.at?.path && (
+            <div class="command-file" role="presentation" key={"file:" + row.at.path}>
+              <span class="ellipsis">{visible(row.at.path)}</span>
+              <span class="muted">{plural(perFile.get(row.at.path) ?? 0, "match", "matches")}</span>
+            </div>
+          ),
           <button
-            key={row.kind + row.label + row.detail}
+            key={row.kind + row.label + row.detail + (row.at ? `${row.at.path}:${row.at.line}` : "")}
             id={`${ids}-${i}`}
             type="button"
             role="option"
             tabIndex={-1}
             aria-selected={i === selected}
             aria-disabled={row.off ? true : undefined}
-            class={"command-row" + (i === selected ? " is-selected" : "") + (row.off ? " is-off" : "")}
+            class={"command-row" + (i === selected ? " is-selected" : "") + (row.off ? " is-off" : "") + (row.at ? " is-under" : "")}
+            aria-label={row.at ? `${row.label}, ${visible(row.at.path)} line ${row.at.line}` : undefined}
             onClick={() => choose(row)}
           >
-            <span class="muted">{row.kind}</span>
+            <span class="muted">{row.at ? `Line ${row.at.line}` : row.kind}</span>
             <RowLabel row={row} />
             <span class="muted ellipsis">{row.off ?? row.detail}</span>
-          </button>
-        ))}
+          </button>,
+        ])}
       </div>
     </>
   );

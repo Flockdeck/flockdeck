@@ -1,0 +1,15 @@
+/* Text in files: each file's head, with its matches under it. */
+.command-file {
+  display: flex;
+  gap: var(--s-8);
+  align-items: baseline;
+  padding: var(--s-4) var(--s-8) 0;
+  font-weight: 600;
+}
+.command-file > :last-child {
+  font-weight: normal;
+  font-size: var(--fs-label);
+}
+.command-row.is-under {
+  padding-left: var(--s-16);
+}
