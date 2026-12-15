@@ -1,4 +1,5 @@
 // The form that starts a session.
+import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { roleOptions, useRoles } from "../../team/state.ts";
@@ -176,7 +177,17 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </summary>
         <Input label="Name" value={name} onInput={setName} />
         <div class="role-row">
-          <Select label="Role" value={roleId} options={roleOptions(roles)} onInput={setRole} />
+          <Select
+            label="Role"
+            value={roleId}
+            options={roleOptions(roles)}
+            onInput={(id) => {
+              setRole(id);
+              // A manager works in the project folder, as Start a team starts it; its helpers get worktrees.
+              if (roles.find((r) => r.id === id)?.maySpawn) setWhere("shared");
+            }}
+            hint={roles.find((r) => r.id === roleId)?.maySpawn ? teamStartHint : roleHint}
+          />
           <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
             Edit roles
           </Button>

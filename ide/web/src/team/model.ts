@@ -71,6 +71,12 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
   return out;
 }
 
+/** What a role is, where one is chosen for a new session. */
+export const roleHint = "A role gives the session a briefing to start from, and says whether it may start helpers.";
+
+/** What choosing a role that can start helpers does: it starts a team. */
+export const teamStartHint = "This starts a team: the session can start helpers on branches of their own, each with your approval. It works in the project folder.";
+
 /** The role a team starts with: the one named manager that can start helpers, else the first that can. */
 export const managerOf = <R extends { name: string; maySpawn: boolean }>(roles: readonly R[]): R | undefined =>
   roles.find((r) => r.maySpawn && r.name === "manager") ?? roles.find((r) => r.maySpawn);
