@@ -1,6 +1,6 @@
 // The Review tool window (checks and the merge card), the branch's diff and the
 // "Confirm merge" tab.
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Fragment } from "preact";
 import { memo } from "preact/compat";
 import { useCurrent } from "../app/store.ts";
@@ -20,6 +20,7 @@ import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting 
 import type { DiffLineAt } from "./draftComments.ts";
 import { changedSinceViewed, isViewed, readViewed, setViewed, viewedKey, viewedText } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
+import { changesOf, drawMargin, drawnFirst, drawsLater, linesOf, stepChange, type ChangeAt } from "./later.ts";
 import { visible } from "../app/text.ts";
 import { diffMove, focusAgainst, landedText, stepFrom } from "./keys.ts";
 import { announce } from "../app/announce.tsx";
@@ -173,6 +174,10 @@ const ReviewFileView = memo(function ReviewFileView(p: {
   viewed?: "viewed" | "changed" | "unviewed";
   onViewed?: (f: DiffFile, on: boolean) => void;
   undo?: (path: string, h: Hunk) => void;
+  /** Its place in the review, by which the keys find it. */
+  index: number;
+  /** Its lines are drawn when it comes near; until then, room for them. */
+  later?: boolean;
 }) {
   const open = useOpen();
   const { file: rf, lines: f } = p;
@@ -190,7 +195,7 @@ const ReviewFileView = memo(function ReviewFileView(p: {
     return at;
   }, [f]);
   return (
-    <section>
+    <section data-file={p.index}>
       <div class="diff-hunk diff-file-head" tabIndex={-1} data-review-file={rf.path}>
         <span class="grow">{rf.from ? `${visible(rf.from)} → ${visible(rf.path)}` : visible(rf.path)}</span>
         <span class="muted diff-file-stat">{fileStatText(rf)}</span>
@@ -215,8 +220,10 @@ const ReviewFileView = memo(function ReviewFileView(p: {
         </div>
       )}
       {p.viewed !== "viewed" && noLinesText(rf) && <div class="review-cut muted">{noLinesText(rf)}</div>}
+      {f && p.viewed !== "viewed" && p.later && <div class="review-later" data-later={p.index} style={{ height: `${f.lines.length * 1.5}em` }} />}
       {f &&
         p.viewed !== "viewed" &&
+        !p.later &&
         f.lines.map((l, i) => {
           if (!l) return <div class="branch-gap" key={i} />;
           // A hunk starts here: the line after a gap, or the first.
@@ -232,7 +239,7 @@ const ReviewFileView = memo(function ReviewFileView(p: {
                   </Button>
                 </div>
               )}
-              <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`} data-hunk={i === 0 || f.lines[i - 1] === null ? "" : undefined} tabIndex={-1}>
+              <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`} data-hunk={i === 0 || f.lines[i - 1] === null ? "" : undefined} data-i={i} tabIndex={-1}>
                 {/* One Tab stop for each change: the arrow keys go between its lines. */}
                 {commenting ? <LineNumber at={at} tabbable={i === 0 || f.lines[i - 1] === null} /> : <span class="diff-num">{l.line}</span>}
                 <span class="diff-sign">{l.sign === "-" ? "−" : l.sign}</span>
@@ -254,8 +261,25 @@ const focusLine = (line: Element | undefined) => {
   el?.scrollIntoView?.({ block: "nearest" });
 };
 
+/** What the keys need of a long review, whose files' lines are not all drawn. */
+interface Moves {
+  changes: readonly ChangeAt[];
+  /** Draws a file's lines, then focuses the line once they are there. */
+  reach(at: ChangeAt): void;
+}
+
+/** Where the focus is, as a change's place: on a file's name, before its lines. */
+function focusAt(target: Element): ChangeAt {
+  const file = Number(target.closest<HTMLElement>("section[data-file]")?.dataset.file ?? -1);
+  const line = target.closest<HTMLElement>(".branch-line")?.dataset.i;
+  return { file, line: line === undefined ? -1 : Number(line) };
+}
+
+/** A file's line, if it is drawn. */
+const drawnLine = (rows: Element, at: ChangeAt) => rows.querySelector<HTMLElement>(`section[data-file="${at.file}"] .branch-line[data-i="${at.line}"]`) ?? undefined;
+
 /** The diff's keys, from anywhere in it but a field being typed in. */
-function moveInDiff(e: KeyboardEvent) {
+function moveInDiff(e: KeyboardEvent, moves: Moves) {
   const target = e.target as HTMLElement;
   if (target.closest("textarea, input, select")) return;
   const rows = e.currentTarget as HTMLElement;
@@ -267,11 +291,19 @@ function moveInDiff(e: KeyboardEvent) {
     const lines = [...(line!.closest("section")?.querySelectorAll(".branch-line") ?? [])];
     return focusLine(lines[lines.indexOf(line!) + move.step]);
   }
-  const targets = [...rows.querySelectorAll<HTMLElement>(move.to === "change" ? ".branch-line[data-hunk]" : ".diff-file-head")];
+  if (move.to === "change") {
+    // Counted from the files' lines, drawn or not.
+    const i = stepChange(moves.changes, focusAt(target), move.step);
+    const to = moves.changes[i];
+    const name = to && rows.querySelector(`section[data-file="${to.file}"] [data-review-file]`)?.getAttribute("data-review-file");
+    announce(landedText("change", i, move.step, moves.changes.length, visible(name ?? "")));
+    if (to) moves.reach(to);
+    return;
+  }
+  const targets = [...rows.querySelectorAll<HTMLElement>(".diff-file-head")];
   const to = stepFrom(targets, focusAgainst, move.step);
   announce(landedText(move.to, to ? targets.indexOf(to) : -1, move.step, targets.length, visible(to?.closest("section")?.querySelector("[data-review-file]")?.getAttribute("data-review-file") ?? "")));
-  if (move.to === "change") focusLine(to);
-  else if (to) {
+  if (to) {
     to.focus();
     to.scrollIntoView?.({ block: "start" });
   }
@@ -320,6 +352,65 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   );
   const commenting = useCommenting(checkout, lines);
   const rows = useRef<HTMLDivElement>(null);
+  // A long review draws the files' lines as they come near, from the top.
+  const sizes = useMemo(() => linesOf(paired, (f) => isViewed(viewed, f)), [paired, viewed]);
+  const later = drawsLater(sizes);
+  const [drawn, setDrawn] = useState<{ of: typeof paired; upTo: number; also: ReadonlySet<number>; all: boolean }>();
+  const shown = drawn?.of === paired ? drawn : { of: paired, upTo: drawnFirst(sizes), also: new Set<number>(), all: false };
+  const isLater = (i: number) => later && !shown.all && i >= shown.upTo && !shown.also.has(i);
+  const draw = (i: number | "all") =>
+    setDrawn((was) => {
+      const now = was?.of === paired ? was : shown;
+      if (i === "all") return now.all ? now : { ...now, all: true };
+      return i < now.upTo || now.also.has(i) ? now : { ...now, also: new Set(now.also).add(i) };
+    });
+  // In both lists: the branch's files, then those not committed yet, which are all drawn.
+  const changes = useMemo(() => changesOf([...paired, ...uncommitted]), [paired, uncommitted]);
+  const reaching = useRef<ChangeAt>(undefined);
+  const [moves] = useState<{ current: Moves }>(() => ({ current: undefined as never }));
+  moves.current = {
+    changes,
+    reach: (at) => {
+      const line = rows.current && drawnLine(rows.current, at);
+      if (line) return focusLine(line);
+      reaching.current = at;
+      draw(at.file);
+    },
+  };
+  useLayoutEffect(() => {
+    const at = reaching.current;
+    const line = at && rows.current && drawnLine(rows.current, at);
+    if (line) {
+      reaching.current = undefined;
+      focusLine(line);
+    }
+  });
+  // A file's lines are drawn as it comes within drawMargin of the diff's view.
+  const near = useRef<IntersectionObserver>(undefined);
+  useEffect(() => {
+    if (!later || shown.all || typeof IntersectionObserver === "undefined" || !rows.current) return;
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) draw(Number((e.target as HTMLElement).dataset.later));
+      },
+      { root: rows.current, rootMargin: `${drawMargin}px 0px` },
+    );
+    near.current = seen;
+    return () => {
+      seen.disconnect();
+      near.current = undefined;
+    };
+  }, [later, shown.all, paired, !!merge]);
+  useLayoutEffect(() => {
+    for (const el of rows.current?.querySelectorAll("[data-later]") ?? []) near.current?.observe(el);
+  });
+  // The page's find reads only what is drawn: asked for, the whole review is.
+  useEffect(() => {
+    if (!later) return;
+    const find = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && draw("all");
+    addEventListener("keydown", find, true);
+    return () => removeEventListener("keydown", find, true);
+  }, [later, paired]);
   // Opened to review: the first change takes the focus, else the diff.
   // Opened at a file, as from the branch's summary, that file's name does.
   const focusing = useAppPick("focusReview").focusReview === checkout;
@@ -357,7 +448,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
             {viewedText(viewed, files)}
           </div>
         )}
-        <div class="diff-rows" ref={rows} tabIndex={-1} onKeyDown={moveInDiff}>
+        <div class="diff-rows" ref={rows} tabIndex={-1} onKeyDown={(e) => moveInDiff(e, moves.current)}>
           {selfMerge(merge) ? (
             <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>
           ) : (
@@ -375,6 +466,8 @@ export function BranchDiff({ checkout }: { checkout: string }) {
               return (
                 <ReviewFileView
                   key={rf.path}
+                  index={i}
+                  later={isLater(i)}
                   file={rf}
                   lines={f}
                   compareWith={merge.intoCommit}
@@ -399,7 +492,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
               {/* The agent's work in progress: shown, but neither undone nor commented on, as it may change any moment. */}
               <h3 class="review-group">Not committed yet</h3>
               {merge.uncommittedFiles.map((rf, i) => (
-                <ReviewFileView key={rf.path} file={rf} lines={uncommitted[i]} compareWith={merge.commit} checkout={checkout} />
+                <ReviewFileView key={rf.path} index={paired.length + i} file={rf} lines={uncommitted[i]} compareWith={merge.commit} checkout={checkout} />
               ))}
               {merge.uncommittedCut && <Placeholder>Only the first {MaxReviewFiles} files are listed.</Placeholder>}
             </>
