@@ -2,21 +2,17 @@
 // side by side, with the block's original above when git wrote it. The phone,
 // too narrow for three panes, lists the blocks one under another, each with
 // Keep; editing the result by hand is left to a computer.
-import { Fragment } from "preact";
-import { useMemo, useState } from "preact/hooks";
-import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
-import { plural, visible } from "../app/text.ts";
+import { Banner, Placeholder } from "../controls/index.ts";
+import { visible } from "../app/text.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useSelect } from "../app/store.ts";
-import { MergeEditor } from "../editor/views.ts";
 import { fileKey } from "../files/buffers.ts";
-import { hasMarkers, hunks, keep, sideName, type Kept } from "./model.ts";
-import { BlockColumns } from "./BlockColumns.tsx";
-import { comboLabel, editorKey, onMac } from "../settings/model.ts";
+import { hasMarkers } from "./model.ts";
+import { Resolver } from "./Resolver.tsx";
 import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
 import { OwnerButton } from "../app/owner.tsx";
@@ -31,8 +27,6 @@ const mergingIn = (app: Controller, checkout: string) => {
   return !!s && underWay(s) === "merge";
 };
 
-const tookText: Record<Kept, string> = { ours: "Took yours", theirs: "Took theirs", both: "Kept both", base: "Kept the original" };
-
 /** onResolved, when given, is told once the file is resolved: the phone goes back then. */
 export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "conflict" }>; onResolved?: () => void }) {
   const app = useApp();
@@ -41,14 +35,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
   const key = fileKey(ref);
   // This file's buffer alone: the store changes with every edit to any file.
   const buffer = useSelect(app.buffers.store, (s) => s.all[key]);
-  const [at, setAt] = useState(0);
-  // Counts the asks to put the caret on block at.
-  const [go, setGo] = useState(0);
-  // What a screen reader is told of a side taken. The banner, an alert, says
-  // which conflict is current.
-  const [said, setSaid] = useState("");
   const saving = useAction();
-  const why = app.whyReadOnly;
   const params = { projectId: projectId!, checkout: tab.checkout };
 
   // Read again with git status: an aborted merge leaves nothing to resolve.
@@ -116,8 +103,6 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
     });
 
   const text = buffer?.status === "ready" ? buffer.text : undefined;
-  // Read once a text, not once a render: a large file can hold many blocks.
-  const found = useMemo(() => (text === undefined ? [] : hunks(text)), [text]);
 
   const failed = error && (
     <Banner tone="error" title="Not resolved">
@@ -129,11 +114,8 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
   if (!file) return failed || <Loading text="Opening..." />;
   if (file === "none") return <Placeholder>{visible(tab.path)} has no merge conflict.</Placeholder>;
 
-  const n = Math.min(at, Math.max(0, found.length - 1));
-  const hunk = found[n];
   const whole = !file.ours || !file.theirs || file.submodule || buffer?.status === "binary" || buffer?.status === "tooLarge";
   const busy = saving.busy ? "Saving..." : undefined;
-  const unsure = hunk?.ambiguous ? "A line of ======= makes the sides unclear: edit the result by hand" : undefined;
 
   if (whole) {
     return (
@@ -171,20 +153,6 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
     return buffer?.status === "error" ? <Banner tone="error" title="Cannot open the file">{buffer.error}</Banner> : <Loading text="Opening..." />;
   }
 
-  const takeIn = (block: number, side: Kept) => {
-    const now = app.buffers.get(key)!.text;
-    const h = hunks(now)[block];
-    if (!h) return;
-    const next = keep(now, h, side);
-    app.buffers.replace(key, next);
-    const left = hunks(next).length;
-    setSaid(`${tookText[side]} for conflict ${block + 1}. ${left ? `${plural(left, "conflict")} left.` : "No conflicts are left: Apply resolves the file."}`);
-  };
-  const show = (block: number) => {
-    setAt(block);
-    setGo((g) => g + 1);
-  };
-  const names: [string, string] = [sideName(found[0], "ours"), sideName(found[0], "theirs")];
   const wholeButtons = (
     <>
       <OwnerButton small disabledReason={busy} onClick={() => takeWhole("ours")}>
@@ -200,91 +168,17 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
       Apply
     </OwnerButton>
   );
-
-  if (width === "phone") {
-    return (
-      <div class="file-tab conflict-phone">
-        <Banner tone="error" title="Merge conflict">
-          <span>
-            {visible(baseOf(tab.path))} changed on both sides. {found.length ? `${plural(found.length, "conflict")} left.` : "No markers are left."}
-          </span>
-          {wholeButtons}
-        </Banner>
-        {failed}
-        {found.map((h, i) =>
-          h.ambiguous ? (
-            <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on the desktop.</Placeholder>
-          ) : (
-            <Fragment key={i}>
-              <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} />
-              {h.base === undefined && (
-                <OwnerButton small label={`Keep both for conflict ${i + 1}`} onClick={() => takeIn(i, "both")}>
-                  Keep both
-                </OwnerButton>
-              )}
-            </Fragment>
-          ),
-        )}
-        <Announce text={said} />
-        <div class="conflict-bar">
-          <span class="grow muted">To edit the result by hand, resolve it on the desktop.</span>
-          {apply}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div class="file-tab merge-editor">
-      <Banner tone="error" title="Merge conflict">
-        <span>
-          {visible(baseOf(tab.path))} changed on both sides.{hunk ? ` Conflict ${n + 1} of ${found.length}.` : " No markers are left."}
-        </span>
-        {found.length > 1 && (
-          <>
-            <Button small label="Previous conflict" shortcut={comboLabel(editorKey("previousConflict"), onMac())} onClick={() => show(n === 0 ? found.length - 1 : n - 1)}>
-              Previous
-            </Button>
-            <Button small label="Next conflict" shortcut={comboLabel(editorKey("nextConflict"), onMac())} onClick={() => show(n === found.length - 1 ? 0 : n + 1)}>
-              Next
-            </Button>
-          </>
-        )}
-        {/* The keyboard's way to the gutter's buttons; with the original shown, its columns have them. */}
-        {hunk && hunk.base === undefined && (
-          <>
-            <OwnerButton small label={`Take yours for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "ours")}>
-              Take yours
-            </OwnerButton>
-            <OwnerButton small label={`Keep both for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "both")}>
-              Keep both
-            </OwnerButton>
-            <OwnerButton small label={`Take theirs for conflict ${n + 1}`} disabledReason={unsure} onClick={() => takeIn(n, "theirs")}>
-              Take theirs
-            </OwnerButton>
-          </>
-        )}
-        {wholeButtons}
-      </Banner>
-      {failed}
-      {hunk?.base !== undefined && <BlockColumns hunk={hunk} n={n} take={(side) => takeIn(n, side)} why={why ?? unsure} />}
-      <MergeEditor
-        key={key}
-        path={tab.path}
-        text={text}
-        names={names}
-        current={n}
-        go={go}
-        readOnly={app.readOnly}
-        onChange={(t) => app.buffers.edit(key, t)}
-        onTake={(block, side) => takeIn(block, side)}
-        onCurrent={setAt}
-      />
-      <Announce text={said} />
-      <div class="conflict-bar">
-        <span class="grow muted">{hunk ? "The gutter beside each conflict takes yours (»), both (+) or theirs («)." : "No conflict markers are left."}</span>
-        {apply}
-      </div>
-    </div>
+    <Resolver
+      bufferKey={key}
+      path={tab.path}
+      text={text}
+      lead={`${visible(baseOf(tab.path))} changed on both sides.`}
+      finish="Apply resolves the file."
+      apply={apply}
+      whole={wholeButtons}
+      failed={failed}
+      narrow={width === "phone"}
+    />
   );
 }
