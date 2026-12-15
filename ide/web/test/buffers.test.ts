@@ -13,6 +13,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
 import { Buffers, fileKey, isDirty } from "../src/files/buffers.ts";
 import { fakeDesk } from "./fakedesk.ts";
+import { button, mount, settled, until } from "./dom.ts";
 
 async function setup() {
   const host = new FakeHost();
@@ -227,4 +228,42 @@ test("a project that formats on save reformats a changed file before it is writt
   assert.equal(disk(), "let a = 4;   \n");
   assert.match(x.app.state.toast!.text, /Not formatted: the language server has not caught up with the file/);
   x.done();
+});
+
+test("taking the disk version over unsaved text says so, and Undo puts the text back unsaved", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "first\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const ref = { projectId: p.id, checkout: "", path: "a.txt" };
+  const key = fileKey(ref);
+  await app.buffers.open(ref);
+  app.buffers.edit(key, "mine\n");
+  host.touch(p.id, "a.txt", "theirs\n");
+  await app.buffers.changedOnDisk(key);
+  const view = await mount(h(App.Provider, { value: app }, h(Changed, { tabKey: key, buffer: app.buffers.get(key)!, tab: { path: "a.txt", checkout: "" } })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Use disk version").click());
+  assert.equal(app.buffers.get(key)!.text, "theirs\n");
+  const toast = app.state.toast!;
+  assert.equal(toast.text, "Your unsaved text was replaced by the disk version");
+  toast.action!.run();
+  assert.equal(app.buffers.get(key)!.text, "mine\n");
+  assert.ok(isDirty(app.buffers.get(key)!), "back as unsaved edits over the disk version");
+  assert.equal(app.buffers.get(key)!.saved, "theirs\n");
+});
+
+test("a deleted file is taken as renamed only to a path with exactly its text, and never with unsaved edits", async () => {
+  const x = await setup();
+  const files = x.host.files.get(x.p.id)!;
+  files.set("near.txt", { text: "one more\n", version: 1 });
+  files.set("b.txt", { text: "one\n", version: 1 });
+  files.delete("a.txt");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(await x.buffers.renamedTo(x.key, ["a.txt", "near.txt"]), undefined, "not text that only looks like it");
+  assert.equal(await x.buffers.renamedTo(x.key, ["near.txt", "a.txt", "b.txt"]), "b.txt");
+  x.buffers.edit(x.key, "mine\n");
+  assert.equal(await x.buffers.renamedTo(x.key, ["b.txt"]), undefined, "unsaved edits stay with the Deleted on disk notice");
+  x.t.close();
 });
