@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 // skipUnlessRootsFold skips a test on the platforms where a root is hashed
@@ -87,7 +89,7 @@ func TestARenameThatCannotWorkIsNotWaitedOut(t *testing.T) {
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("renaming a source that is not there gave %v, want a not-exist error", err)
 	}
-	if waited := time.Since(start); waited > contentionBudget/2 {
+	if waited := time.Since(start); waited > heldfile.Budget/2 {
 		t.Errorf("it waited %v before reporting a failure that was never going to change", waited)
 	}
 }

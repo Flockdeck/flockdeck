@@ -12,6 +12,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 // maxShelves is the most shelves listed for one repository.
@@ -111,7 +112,8 @@ func (s *ShelfFiles) Drop(project, repo, shelf string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(path); errors.Is(err, fs.ErrNotExist) {
+	// Windows refuses while a scanner or indexer has the file open.
+	if err := heldfile.Retry(func() error { return os.Remove(path) }); errors.Is(err, fs.ErrNotExist) {
 		return coded(proto.CodeNotFound, "that shelf is not there any more")
 	} else if err != nil {
 		return gitFailed(err)

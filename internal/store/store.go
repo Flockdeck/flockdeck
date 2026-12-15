@@ -14,7 +14,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
-	"time"
+
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 // Version is the schema version of the persisted state.
@@ -283,32 +284,6 @@ func syncDir(dir string) {
 	_ = f.Sync()
 }
 
-// A file another process is holding open is the one failure in this package
-// worth waiting out rather than reporting, so both the reads and the rename
-// keep trying for this long before they give up.
-//
-// The budget is a length of time and not a count of tries, because what
-// decides it is how long somebody else keeps the file, not how many times we
-// ask. Backing off to a cap rather than doubling without one spends the same
-// second on many more attempts, which is what a sparse tail of long holds
-// needs. A second is a long time to spend on the way out; losing the layout is
-// worse, and a rename that is never going to work is a broken installation
-// that fails on every save anyway.
-const (
-	contentionBudget   = time.Second
-	contentionMaxDelay = 32 * time.Millisecond
-)
-
-// backOff waits before the next attempt and returns the next wait, doubling up
-// to the cap.
-func backOff(delay time.Duration) time.Duration {
-	time.Sleep(delay)
-	if delay *= 2; delay > contentionMaxDelay {
-		return contentionMaxDelay
-	}
-	return delay
-}
-
 // renameWithRetry replaces dst with src, waiting out anything holding dst.
 //
 // On Windows replacing a file fails outright while anything else has it open
@@ -323,32 +298,7 @@ func backOff(delay time.Duration) time.Duration {
 // used to be: the saves just past it were not slow, they were lost, and a lost
 // save is a workspace the user does not get back.
 func renameWithRetry(src, dst string) error {
-	return WhileHeld(func() error { return os.Rename(src, dst) })
-}
-
-// WhileHeld runs replace, a rename over a file, again for as long as the
-// contention budget allows while something else holds the file: on Windows
-// the other instance, the virus scanner or the search indexer. Any other
-// failure comes back at once.
-func WhileHeld(replace func() error) error {
-	deadline := time.Now().Add(contentionBudget)
-	delay := time.Millisecond
-	for {
-		err := replace()
-		if err == nil {
-			return nil
-		}
-		// Only a file somebody else has open is worth waiting out. Anything
-		// else (a missing source, a directory where the file goes, a disk that
-		// is read-only) will be just as true a second from now, and waiting it
-		// out cost a second a save: at shutdown, where every open project is
-		// saved in turn, enough of them to run out the deadline before the
-		// last layout was written.
-		if !renameHeld(err) || time.Now().After(deadline) {
-			return err
-		}
-		delay = backOff(delay)
-	}
+	return heldfile.Retry(func() error { return os.Rename(src, dst) })
 }
 
 // RenameWithRetry is renameWithRetry for files other packages keep in the

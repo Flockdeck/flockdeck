@@ -21,8 +21,10 @@ func TestEveryCallThatComparesTheWorkingTreeIsAccountedFor(t *testing.T) {
 	want := map[string]map[string]int{
 		// ApplyThreeWay reads and merges the working tree: its caller checks
 		// UnsafeWriteConfig first, as for any command that writes files.
-		"apply.go":         {"update-index": 2, "ls-files": 3},
-		"changes.go":       {"status": 1, "diff": 1, "diff-index": 1, "ls-files": 1},
+		"apply.go":   {"update-index": 2, "ls-files": 3},
+		"changes.go": {"status": 1, "diff": 1, "diff-index": 1, "ls-files": 1},
+		// Names, not calls: the commands writingIndex runs again for a held index.
+		"commit.go":        {"add": 1, "update-index": 1},
 		"ide.go":           {"update-index": 1}, // RefreshIndex checks UnsafeReadConfig first
 		"keepwork.go":      {"add": 1},          // KeepWork checks UnsafeReadConfig first
 		"snapshot.go":      {"diff": 1},
