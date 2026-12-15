@@ -392,3 +392,36 @@ func TestSweepFolderRemovesItOnceEmpty(t *testing.T) {
 		t.Errorf("a folder that is gone: %v", err)
 	}
 }
+
+// A .gitignore that is not Flockdeck's is refused without being read: one
+// of the repository's own can be of any size.
+func TestALargeGitignoreIsRefusedUnread(t *testing.T) {
+	checkout := t.TempDir()
+	mkdir(t, Dir(checkout))
+	f, err := os.Create(filepath.Join(Dir(checkout), ".gitignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const size = 64 << 20
+	if _, err := f.WriteString(ignoreAll); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	path, err := Path(checkout, "a.png", int64(len(png)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = Save(checkout, path, []byte(png))
+	runtime.ReadMemStats(&after)
+	if err == nil || !strings.Contains(err.Error(), "is not Flockdeck's") {
+		t.Fatalf("a large .gitignore: %v", err)
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; took > size/16 {
+		t.Errorf("checking a %d MB .gitignore took %d MB", size>>20, took>>20)
+	}
+}

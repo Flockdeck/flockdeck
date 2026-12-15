@@ -677,3 +677,33 @@ func TestKeepWaitsForTheHistoryToBeRead(t *testing.T) {
 		t.Errorf("kept %q, versions %+v", id, got)
 	}
 }
+
+// A kept content over MaxSize, which the book never writes, is refused, not
+// read whole.
+func TestABlobOverMaxSizeIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	s, err := OpenDisk(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const hash = "abcdef"
+	p, err := s.blobPath(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, bytes.Repeat([]byte("x"), MaxSize), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := s.Blob(hash); err != nil || len(data) != MaxSize {
+		t.Fatalf("a blob of MaxSize: %d bytes, %v", len(data), err)
+	}
+	if err := os.WriteFile(p, bytes.Repeat([]byte("x"), MaxSize+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := s.Blob(hash); err == nil {
+		t.Errorf("a blob over MaxSize was read, %d bytes", len(data))
+	}
+}

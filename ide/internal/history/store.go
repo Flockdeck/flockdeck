@@ -146,18 +146,30 @@ func (s *DiskStore) Update(e Entry) error {
 	return s.appendLine(line{Op: "update", Entry: e})
 }
 
-// Blob reads a content.
+// Blob reads a content. None kept is over MaxSize, so a file that is, which
+// is not one the book wrote, is refused rather than read.
 func (s *DiskStore) Blob(hash string) ([]byte, error) {
 	p, err := s.blobPath(hash)
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(p)
+	f, err := os.Open(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotFound
 	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxSize+1))
+	if err == nil && len(data) > MaxSize {
+		return nil, errBlobTooLarge
+	}
 	return data, err
 }
+
+// errBlobTooLarge is a content over MaxSize, which the book never keeps.
+var errBlobTooLarge = errors.New("history: a kept content is larger than any the book keeps")
 
 // Keep rewrites the log with keep alone and removes the contents it does not
 // name.

@@ -466,25 +466,41 @@ func TestShelvesFollowARenamedRepository(t *testing.T) {
 // whole.
 func TestShelveHashesALargeFileInPieces(t *testing.T) {
 	dir := t.TempDir()
-	big, err := os.Create(filepath.Join(dir, "big.bin"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	const size = 64 << 20
-	if err := big.Truncate(size); err != nil {
-		t.Fatal(err)
-	}
-	big.Close()
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	hashes := fileHashes(dir, []string{"big.bin"})
-	runtime.ReadMemStats(&after)
+	bigFile(t, filepath.Join(dir, "big.bin"))
+	var hashes map[string]string
+	took := allocated(func() { hashes = fileHashes(dir, []string{"big.bin"}) })
 	if hashes["big.bin"] == "" {
 		t.Fatalf("no hash: %v", hashes)
 	}
-	if took := after.TotalAlloc - before.TotalAlloc; took > size/16 {
-		t.Errorf("hashing a %d MB file took %d MB", size>>20, took>>20)
+	if took > bigSize/16 {
+		t.Errorf("hashing a %d MB file took %d MB", bigSize>>20, took>>20)
 	}
+}
+
+// bigSize is the size of bigFile's file: large enough that reading it whole
+// shows, and sparse, so it takes no disk.
+const bigSize = 64 << 20
+
+// bigFile makes a sparse file of bigSize bytes at path.
+func bigFile(t *testing.T, path string) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := f.Truncate(bigSize); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// allocated is how many bytes do allocates, of this process's whole heap.
+func allocated(do func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	do()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
 }
 
 // What the hash tells apart: content, a file gone, and a link's target,
