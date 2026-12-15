@@ -16,6 +16,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/expiry"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/radar"
 )
@@ -443,24 +444,42 @@ func discardedRef(path string, now time.Time) string {
 
 // PruneDiscarded deletes the refs of trees discarded more than DiscardedKeep
 // before now, in the repository of the checkout at dir. git prunes what they
-// kept later, as it does any commit nothing holds.
+// kept later, as it does any commit nothing holds. A ref holds the only copy
+// of a discarded tree's work, so a clock set forward must not take it: one
+// goes only once an earlier prune, expiry.Confirm before, found it as old
+// (see package expiry), and what each prune found is kept in the
+// repository's git folder.
 func PruneDiscarded(ctx context.Context, dir string, now time.Time) error {
 	out, err := gitx.ReadOnly(ctx, dir, "for-each-ref", "--format=%(refname)", DiscardedRefs)
 	if err != nil {
 		return gitFailed(err)
 	}
+	common, err := gitx.CommonDir(dir)
+	if err != nil {
+		return gitFailed(err)
+	}
+	seenFile := filepath.Join(common, pruneSeen)
+	seen := expiry.At(expiry.Load(seenFile), now)
+	var deleted []string
+	var errs []error
 	for _, ref := range outputLines(out) {
 		stamp, _, _ := strings.Cut(strings.TrimPrefix(ref, DiscardedRefs), "-")
 		at, err := strconv.ParseInt(stamp, 10, 64)
-		if err != nil || now.Sub(time.Unix(at, 0)) <= DiscardedKeep {
+		if err != nil || now.Sub(time.Unix(at, 0)) <= DiscardedKeep || !seen.Due(ref) {
 			continue
 		}
 		if err := gitx.WriteIndex(dir, "", "update-ref", "-d", ref); err != nil {
-			return gitFailed(err)
+			errs = append(errs, gitFailed(err))
+			continue
 		}
+		deleted = append(deleted, ref)
 	}
-	return nil
+	return errors.Join(append(errs, expiry.Save(seenFile, seen.Found(deleted...)))...)
 }
+
+// pruneSeen is the file, in a repository's common git folder, of the
+// discarded trees' refs that PruneDiscarded found past DiscardedKeep.
+const pruneSeen = "flockdeck-prune-seen"
 
 // maxIgnoredWalk is proto.MaxIgnoredWalk, a variable so a test can lower it.
 var maxIgnoredWalk = proto.MaxIgnoredWalk

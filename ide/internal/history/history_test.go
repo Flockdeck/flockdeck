@@ -17,6 +17,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/expiry"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
@@ -705,5 +706,57 @@ func TestABlobOverMaxSizeIsRefused(t *testing.T) {
 	}
 	if data, err := s.Blob(hash); err == nil {
 		t.Errorf("a blob over MaxSize was read, %d bytes", len(data))
+	}
+}
+
+// A clock set forward past the age limit, and back before a prune
+// expiry.Confirm later, takes no version: the findings are kept on disk, so a restart in
+// between does not hurry it either.
+func TestAClockSetForwardTakesNoHistory(t *testing.T) {
+	seen := filepath.Join(t.TempDir(), "past-age.json")
+	store, err := OpenDisk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	open := func() *Book {
+		b := Open(Options{Store: store, Source: NewFakeSource(), Seen: seen, Now: func() time.Time { return now },
+			Limits: func() Limits { return Limits{Age: 30 * 24 * time.Hour, Bytes: 1 << 30} }})
+		<-b.loaded
+		return b
+	}
+	b := open()
+	b.o.Source.(*FakeSource).Put(dir, "a.go", []byte("kept"))
+	b.Record(dir, "a.go", you)
+	if n := len(b.File(dir, "a.go")); n != 1 {
+		t.Fatalf("recorded %d versions", n)
+	}
+	real := now
+	now = now.AddDate(0, 2, 0)
+	if err := b.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Hour)
+	b = open() // a restart, with the clock still wrong
+	now = real.Add(expiry.Confirm)
+	b = open()
+	if err := b.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(b.File(dir, "a.go")); n != 1 {
+		t.Fatalf("a clock set forward took the history: %d versions", n)
+	}
+	// Truly past the limit, found so by two prunes Confirm apart, it goes.
+	now = real.AddDate(0, 2, 0)
+	if err := b.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(expiry.Confirm)
+	b = open()
+	if err := b.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(b.File(dir, "a.go")); n != 0 {
+		t.Fatalf("a version past the limit at two prunes was kept: %d", n)
 	}
 }
