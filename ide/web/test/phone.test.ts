@@ -246,7 +246,7 @@ test("with Select on, a drag selects on the phone, and Copy copies the selection
   // The test's clipboard, which goes after the test, now refuses.
   navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
   await settled(() => term.select("make"));
-  assert.equal(status(), undefined, "a new selection clears the last copy's note");
+  assert.equal(status(), "", "a new selection clears the last copy's note");
   await settled(() => copy().click());
   assert.equal(status(), "The browser did not allow copying.");
 

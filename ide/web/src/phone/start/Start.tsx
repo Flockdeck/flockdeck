@@ -4,7 +4,7 @@ import type { ConversationMatch, EarlierConversation, SessionStartParams } from 
 import { roleOptions, useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
+import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText, Status } from "../../controls/index.ts";
 import { exportTranscript } from "../../sessions/actions.ts";
 import { useImageUploads } from "../../sessions/images.ts";
 import { useStartPreview } from "../../sessions/preview.ts";
@@ -172,7 +172,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
           </button>
         </div>
       ))}
-      {uploads.uploading && <p class="muted" role="status">Uploading...</p>}
+      <Status class="muted" text={uploads.uploading ? "Uploading..." : undefined} />
       {uploads.problem && <ErrorText as="span">{uploads.problem}</ErrorText>}
       {/* Closed, so the form fits a small screen; the line says what is set. */}
       <details class="phone-options">

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { copyOrSay } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { Button } from "../../controls/index.ts";
+import { Button, Status } from "../../controls/index.ts";
 import { useSessionAttach } from "../../sessions/images.ts";
 import { imageTypes, queueHelps } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
@@ -250,11 +250,7 @@ export function Controls(p: {
         >
           Text size
         </Button>
-        {copied && (
-          <span class="muted" role="status">
-            {copied}
-          </span>
-        )}
+        <Status as="span" class="muted" text={copied || undefined} />
         {!app.watchOnly && (
           <>
             <Button variant="link" busyLabel={photo.attaching ? "Uploading..." : undefined} onClick={() => picker.current?.click()}>

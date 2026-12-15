@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { roleOptions, useRoles } from "../../team/state.ts";
-import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
+import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText, Status } from "../../controls/index.ts";
 import { isMac, useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { useImageUploads } from "../images.ts";
@@ -212,11 +212,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
           }}
         />
       </div>
-      {uploads.uploading && (
-        <span class="muted" role="status">
-          Uploading...
-        </span>
-      )}
+      <Status as="span" class="muted" text={uploads.uploading ? "Uploading..." : undefined} />
       {uploads.problem && <ErrorText as="span">{uploads.problem}</ErrorText>}
       {preview && (
         <div class="field">
