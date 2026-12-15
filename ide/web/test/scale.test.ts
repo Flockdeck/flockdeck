@@ -12,7 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Helper, Session } from "../../proto/ts/proto.ts";
 import { TeamTab, TeamTool } from "../src/team/TeamTab.tsx";
-import { endable, filterOf, sessionMatches, stateCounts, withHelpers } from "../src/sessions/model.ts";
+import { endable, filterOf, sessionMatches, stateCounts, stateGroups, withHelpers } from "../src/sessions/model.ts";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { foldFrom, teamRows, teamSummary, type Node } from "../src/team/model.ts";
 import { burstMs, burstText, joinBurst, mayAlert } from "../src/notify/burst.ts";
@@ -41,8 +41,8 @@ test("the list's state filters, search and helper nesting", () => {
   });
   assert.equal(withHelpers(many).length, 1000);
   assert.ok(reads < 5000, `${reads} reads of a parent for 1000 sessions`);
-  // End finished ends turns that ended, not exited or idle ones.
-  assert.deepEqual(endable(list).map((s) => s.id), ["c"]);
+  // End finished ends turns that ended, and clears sessions whose Claude exited; not idle ones.
+  assert.deepEqual(endable(list).map((s) => s.id), ["c", "d"]);
   assert.equal(nameList(["a", "b", "c", "d", "e"]), "a, b, c and 2 more");
   assert.equal(nameList(["a", "b"]), "a and b");
 });
@@ -202,4 +202,34 @@ test("the Team window folds ended helpers into a row that shows them, and folds 
   await until(() => !!tab.root.querySelector(".team-node[aria-pressed=true]"));
   assert.match(tab.root.querySelector(".team-node[aria-pressed=true]")!.textContent!, /^g2/);
   assert.equal(app.state.teamPick, undefined, "taken once");
+});
+
+test("End finished clears sessions whose Claude has exited too, and says which only leave the list", { timeout: 30000 }, async (t) => {
+  const { host, app, view } = await many(t);
+  const p = app.state.projects![0]!.id;
+  host.emit("session.changed", host.addSession(p, "Gone", { state: "exited" }));
+  await until(() => app.state.sessions!.length === 7);
+  assert.deepEqual(endable(app.state.sessions!).map((s) => s.name).sort(), ["Gone", "Moves", "fix-flag"]);
+  await until(() => !!button(view.root, "Finished 3"));
+  await settled(() => button(view.root, "End finished...").click());
+  const dialog = app.store.get().dialog;
+  assert.ok(dialog?.kind === "confirm");
+  assert.equal(dialog.title, "End 3 finished sessions?");
+  assert.match(dialog.text ?? "", /Claude has already exited in 1 of them, which only leave the list\./);
+  await dialog.run();
+  await until(() => !app.state.sessions!.some((s) => s.state === "finished" || s.state === "exited"));
+  assert.equal(app.state.sessions!.length, 4);
+});
+
+test("sessions that may be stuck are a group of their own after Waiting, and a project's heading counts them", { timeout: 30000 }, async (t) => {
+  const list = [session("a", { state: "working" }), session("b", { state: "working", stuckSince: "2026-12-12T00:00:00Z" }), session("c", { state: "waiting" })];
+  assert.deepEqual(stateGroups(list, [{ id: "p" }]).map((g) => `${g.state}:${g.list.map((s) => s.id)}`), ["waiting:c", "stuck:b", "working:a"]);
+
+  const { host, app, view } = await many(t);
+  const lead = app.state.sessions!.find((s) => s.name === "Lead")!;
+  host.setSession(lead.id, { stuckSince: new Date().toISOString() });
+  const head = () => [...view.root.querySelectorAll<HTMLButtonElement>(".session-fold")].find((b) => b.textContent!.includes("orchard"))!;
+  await until(() => /1 waiting, 1 may be stuck, 3$/.test(head().textContent!));
+  await settled(() => button(view.root, "State").click());
+  assert.deepEqual([...view.root.querySelectorAll(".session-fold .grow")].map((x) => x.textContent), ["Waiting", "May be stuck", "Working", "Idle", "Finished"]);
 });

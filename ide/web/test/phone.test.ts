@@ -308,7 +308,14 @@ test("the phone renames, pins and ends a session as the desktop does, and a watc
   await ending.run();
   assert.equal(host.sessions.length, 0);
 
-  assert.ok(!(await screen("owner", "exited")).labels().includes("End session..."), "an exited session has nothing to end");
+  // An exited session has no process to end: it only leaves the list, which asks first.
+  const exited = await screen("owner", "exited");
+  assert.ok(!exited.labels().includes("End session...") && exited.labels().includes("Remove from list..."), exited.labels().join(", "));
+  await settled(() => button(exited.root, "Remove from list...").click());
+  const removing = exited.app.state.dialog;
+  assert.ok(removing?.kind === "confirm" && removing.title.endsWith('from the list?') && removing.action === "Remove", JSON.stringify(removing));
+  await removing.run();
+  assert.equal(exited.host.sessions.length, 0);
   const watching = (await screen("watch")).labels();
   assert.ok(!watching.includes("Rename...") && !watching.includes("Pin to top") && !watching.includes("End session..."), `a watching phone offers ${watching.join(", ")}`);
 });
