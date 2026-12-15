@@ -1,7 +1,6 @@
 // The tracked files of the working tree that differ from a branch or commit,
 // each opening the file at it beside the working copy.
 import { Placeholder } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
@@ -11,7 +10,7 @@ import { ChangedFiles } from "../gitlog/ChangedFiles.tsx";
 import { refLabel } from "./model.ts";
 import { capital } from "../app/text.ts";
 import { onFilesChanged } from "./follow.ts";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 /** The files that differ between two commits, each opening with the older on the left. */
 export function CompareCommitsTab({ tab }: { tab: Extract<Tab, { kind: "compareCommits" }> }) {
@@ -20,7 +19,7 @@ export function CompareCommitsTab({ tab }: { tab: Extract<Tab, { kind: "compareC
   const { projectId } = useAppPick("projectId");
   const diff = useLoad(() => app.transport.call("vcs.worktreeDiff", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, from: tab.from }), [projectId, tab.checkout, tab.from, tab.ref]);
   if (diff.error) return <ReadFailed load={diff} title="Cannot compare the commits" />;
-  if (!diff.value) return <Loading text="Comparing..." load={diff} />;
+  if (!diff.value) return <Waiting text="Comparing..." load={diff} />;
   const [older, newer] = [refLabel(tab.from), refLabel(tab.ref)];
   return (
     <div class="diff">
@@ -59,7 +58,7 @@ export function CompareTreeTab({ tab }: { tab: Extract<Tab, { kind: "compareTree
   const body = () => {
     if (!tab.ref) return <Placeholder>Pick a branch to compare the working tree with.</Placeholder>;
     if (diff.error) return <ReadFailed load={diff} title="Cannot compare the working tree" />;
-    if (!diff.value) return <Loading text="Comparing..." load={diff} />;
+    if (!diff.value) return <Waiting text="Comparing..." load={diff} />;
     const ref = tab.ref;
     return (
       <>

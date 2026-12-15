@@ -2,7 +2,6 @@
 // each opening the commit.
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
@@ -11,7 +10,7 @@ import { plural, visible } from "../app/text.ts";
 import { BranchPick } from "../gitlog/BranchPick.tsx";
 import { byline, mergeMark, shortId } from "../gitlog/model.ts";
 import { refLabel } from "./model.ts";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 type CompareBranches = Extract<Tab, { kind: "compareBranches" }>;
 
@@ -52,7 +51,7 @@ export function CompareBranchesTab({ tab }: { tab: CompareBranches }) {
   const body = () => {
     if (!tab.a || !tab.b) return <Placeholder>Pick two branches to compare.</Placeholder>;
     if (res.error) return <ReadFailed load={res} title="Cannot compare the branches" />;
-    if (!res.value) return <Loading text="Comparing..." load={res} />;
+    if (!res.value) return <Waiting text="Comparing..." load={res} />;
     const [a, b] = [refLabel(tab.a), refLabel(tab.b)];
     const v = res.value;
     if (v.onlyA.length === 0 && v.onlyB.length === 0) return <Placeholder>{`${a} and ${b} hold the same commits.`}</Placeholder>;

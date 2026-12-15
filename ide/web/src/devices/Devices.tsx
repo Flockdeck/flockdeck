@@ -1,6 +1,5 @@
 // The device list: read, rename, verify, change roles, revoke and pair. The
 // dialogs are shared with the phone companion's More tab.
-import { Loading } from "../app/bits.tsx";
 import { RemoteOffBanner, remoteOffText, useRemoteOff } from "./RemoteOff.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Device } from "../../../proto/ts/proto.ts";
@@ -13,7 +12,7 @@ import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
 import { addedByEmail, cascade, compareThenOwner, confirmAtComputer, deviceName, emailPairingText, ownerAtComputer, ownerOnly, turnOnAtComputer, who } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 export type Asked =
   | { kind: "revoke"; device: Device }
@@ -309,7 +308,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
       {list && <EmailPairing on={list.emailPairing} owner={owner} onChanged={() => void devs.load()} />}
       <AfterRevoke devs={devs} onRevoke={(device) => onAsk({ kind: "revoke", device })} />
       {!list ? (
-        !error && <Loading text="Loading..." load={devs.read} />
+        !error && <Waiting text="Loading..." load={devs.read} />
       ) : devices.length === 0 ? (
         <Placeholder>No paired devices. Pair your phone to answer Claude and review changes from it.</Placeholder>
       ) : (

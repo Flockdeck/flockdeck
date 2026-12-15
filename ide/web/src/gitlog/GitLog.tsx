@@ -5,7 +5,7 @@ import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { hostHas } from "../app/hostcaps.ts";
-import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+import { copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
@@ -19,7 +19,7 @@ import { rebaseRange } from "./rebaseplan.ts";
 import { tagsByCommit } from "./tagops.ts";
 import { errorText } from "../app/errors.ts";
 import { byline, logHeading, mergeMark, shortId } from "./model.ts";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -92,7 +92,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       </div>
     );
   const page = log.value;
-  if (!page) return <Loading text="Loading the git log..." load={log} />;
+  if (!page) return <Waiting text="Loading the git log..." load={log} />;
 
   const loadMore = () =>
     more.attempt(async () => {
@@ -248,7 +248,7 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
 
   if (shown.error) return <ReadFailed load={shown} title="Cannot show the commit" />;
   const detail = shown.value;
-  if (!detail) return <Loading text="Opening..." load={shown} />;
+  if (!detail) return <Waiting text="Opening..." load={shown} />;
   const rest = detail.body.slice(detail.subject.length).trim();
   return (
     <div class="diff">

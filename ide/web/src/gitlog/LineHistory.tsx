@@ -3,7 +3,6 @@
 import { useMemo } from "preact/hooks";
 import type { LineChange } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
@@ -13,7 +12,7 @@ import { PlainRows } from "../changes/DiffRows.tsx";
 import { sideBySide } from "../changes/diff.ts";
 import { baseOf } from "../files/ops.ts";
 import { byline, lineHistoryNote, linesLabel, shortId } from "./model.ts";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 function Change({ c, checkout }: { c: LineChange; checkout: string }) {
   const open = useOpen();
@@ -42,7 +41,7 @@ export function LineHistoryTab({ tab }: { tab: Extract<Tab, { kind: "lineHistory
   );
   const what = `${linesLabel(tab.start, tab.end)} of ${visible(baseOf(tab.path))}`;
   if (log.error) return <ReadFailed load={log} title={`Cannot show the history of ${what}`} />;
-  if (!log.value) return <Loading text="Reading the history..." load={log} />;
+  if (!log.value) return <Waiting text="Reading the history..." load={log} />;
   const { commits, truncated } = log.value;
   if (!log.value.start && log.value.uncommitted) return <Placeholder>{`${capital(what)} ${tab.start === tab.end ? "is" : "are"} not committed yet, so there is no history to show.`}</Placeholder>;
   return (

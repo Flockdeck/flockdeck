@@ -2,7 +2,6 @@
 import { useState } from "preact/hooks";
 import "./history.css";
 import { Placeholder } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { onFilesChanged } from "../compare/follow.ts";
 import { useLoad } from "../app/load.ts";
@@ -13,7 +12,7 @@ import { plural, visible } from "../app/text.ts";
 import type { HistoryEntry, HistoryFile } from "../../../proto/ts/proto.ts";
 import { authorLabel, entryLabel, readIfThere, readNow, readVersion, whenLabel } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> }) {
   const app = useApp();
@@ -32,7 +31,7 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
   );
 
   if (list.error) return <ReadFailed load={list} title="Cannot show the history" />;
-  if (!entries) return <Loading text="Loading history..." load={list} />;
+  if (!entries) return <Waiting text="Loading history..." load={list} />;
   if (!entries.length || !shown) {
     return <Placeholder>No versions of {visible(baseOf(tab.path))} are kept yet. One is kept each time the file is opened, saved or changed.</Placeholder>;
   }
@@ -86,7 +85,7 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
         ) : texts.value ? (
           <Compare path={tab.path} left={texts.value[0]} right={texts.value[1]} names={[`Version of ${whenLabel(shown.at)}`, "The file now"]} />
         ) : (
-          <Loading text="Opening..." load={texts} />
+          <Waiting text="Opening..." load={texts} />
         )}
       </div>
     </div>
@@ -102,7 +101,7 @@ export function FolderHistory({ tab }: { tab: Extract<Tab, { kind: "folderHistor
   });
   const where = tab.path || "the project";
   if (list.error) return <ReadFailed load={list} title="Cannot show the history" />;
-  if (!list.value) return <Loading text="Loading history..." load={list} />;
+  if (!list.value) return <Waiting text="Loading history..." load={list} />;
   if (!list.value.files.length) return <Placeholder>No versions of files in {where} are kept yet. One is kept each time a file is opened, saved or changed.</Placeholder>;
   const row = (f: HistoryFile) => (
     <li key={f.latest.path}>
