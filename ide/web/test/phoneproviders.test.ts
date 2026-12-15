@@ -79,8 +79,10 @@ test("the phone's Start picks a provider beside the model, takes a model id for 
 test("a phone's session rows, team rows and the open session's header name a provider other than Anthropic", { timeout: 20000 }, async (t) => {
   const { host, p, app } = await phone(t);
   host.providers = [local];
-  const lead = host.addSession(p.id, "On Claude", { provider: "anthropic" });
-  const helper = host.addSession(p.id, "On local", { provider: "loc", parentId: lead.id });
+  // One start time, so the list keeps them in the order they were added.
+  const stateSince = new Date().toISOString();
+  const lead = host.addSession(p.id, "On Claude", { provider: "anthropic", stateSince });
+  const helper = host.addSession(p.id, "On local", { provider: "loc", parentId: lead.id, stateSince });
   host.team = { helpers: [{ sessionId: helper.id, parentId: lead.id, name: "On local", state: "working", finished: false, readByParent: false }], pending: [] };
   await until(() => app.state.sessions?.length === 2);
   const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
