@@ -32,6 +32,13 @@ export const mayBeStuck = (s: Pick<Session, "state" | "stuckSince">): boolean =>
 export const stuckText = "Claude has written nothing, sent no events and used no CPU for several minutes. Restart resumes its conversation.";
 
 /** The state in words. The dot is never the only way it is told. */
+/**
+ * What a screen reader hears of a session's state as it changes: the state
+ * line, without the tool a working session is running, which changes with
+ * every step and would be read out each time.
+ */
+export const heardState = (s: Session): string => (s.state === "working" && !s.resuming && !mayBeStuck(s) ? "working" : stateLine(s));
+
 export function stateLine(s: Session): string {
   if (s.resuming) return "starting again";
   if (mayBeStuck(s)) return "may be stuck";
@@ -116,8 +123,10 @@ export const waitingCount = (sessions: readonly Pick<Session, "state">[] | undef
   sessions?.filter(waits).length ?? 0;
 
 /** What a notice says of a waiting session. */
-export const waitingText = (s: Session) =>
-  `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
+export const waitingText = (s: Session) => {
+  const line = needsLine(s);
+  return line === "Waiting" ? `${s.name} is waiting` : `${s.name} ${line[0]!.toLowerCase()}${line.slice(1)}`;
+};
 
 /** The waiting session one step on from the current one, going round. */
 export const nextWaiting = (sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined =>

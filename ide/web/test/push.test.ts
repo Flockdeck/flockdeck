@@ -179,6 +179,8 @@ test("the phone takes the push mark out of the address, and opens the one sessio
   assert.deepEqual(tapTarget([s("a", "working"), s("b", "waiting")]), { kind: "session", sessionId: "b" });
   assert.equal(tapTarget([s("a", "waiting"), s("b", "waiting")]), undefined);
   assert.equal(tapTarget([]), undefined);
+  assert.deepEqual(tapTarget([s("a", "working"), s("b", "limited")]), { kind: "session", sessionId: "b" }, "one out of usage opens where it asks what next");
+  assert.equal(tapTarget([s("a", "limited"), s("b", "waiting")]), undefined, "two that need you leave the list to choose");
 });
 
 test("with nothing waiting, a tap opens the helper that just finished on its branch, or the team for several", () => {

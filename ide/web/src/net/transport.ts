@@ -66,6 +66,13 @@ export interface Transport {
   stream(id: number): HostStream;
   on<E extends EventName>(event: E, listener: (data: Events[E]) => void): () => void;
   retryNow(): void;
+  /**
+   * Has the host send only these of the events listened to, from a host of
+   * minor 4 on; undefined sends them all again. What the host held back
+   * meanwhile is lost past a few seconds, so whoever widens it again reads
+   * what it shows again.
+   */
+  narrow?(events: readonly EventName[] | undefined): void;
   close(): void;
 }
 

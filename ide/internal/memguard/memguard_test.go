@@ -2,6 +2,7 @@ package memguard
 
 import (
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -77,5 +78,16 @@ func TestTheMedianOfAnEvenNumberIsTheMiddlePairsMean(t *testing.T) {
 	g := New(machine{used: map[int]uint64{1: 200 * mb, 2: 400 * mb, 3: 600 * mb, 4: 2000 * mb}}, func() bool { return true })
 	if got := g.perSession([]int{4, 1, 3, 2}); got != 500*mb {
 		t.Errorf("%d MB", got/mb)
+	}
+}
+
+// The guard reads this computer's free memory and a real process's, this
+// one's. Read as zero, it would let every start through unasked.
+func TestSystemReadsRealMemory(t *testing.T) {
+	if free, err := (System{}).Free(); err != nil || free == 0 {
+		t.Fatalf("free memory read as %d, %v", free, err)
+	}
+	if used := (System{}).Used([]int{os.Getpid()}); used[0] == 0 {
+		t.Fatal("this process read as using no memory")
 	}
 }

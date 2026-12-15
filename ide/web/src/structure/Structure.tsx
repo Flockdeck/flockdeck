@@ -147,7 +147,11 @@ function FileStructure(p: { file: FileRef }) {
       <div class="tool-body" role="tree" aria-label="Structure" ref={body}>
         {loaded.error && <ErrorText>{loaded.error}</ErrorText>}
         {!loaded.value && !loaded.error && <Loading text="Reading the file's structure..." />}
-        {loaded.value && rows.length === 0 && <Placeholder>{filter.trim() ? "No symbols match." : "The language server reports no symbols in this file."}</Placeholder>}
+        {loaded.value && rows.length === 0 && (
+          <Placeholder action={filter.trim() ? { label: "Clear filter", run: () => setFilter("") } : undefined}>
+            {filter.trim() ? "No symbols match." : "The language server reports no symbols in this file."}
+          </Placeholder>
+        )}
         {loaded.value?.truncated && <Placeholder>Not all of this file's symbols are shown.</Placeholder>}
         {rows.map((r) => {
           const parent = !filter.trim() && !!r.symbol.children?.length;

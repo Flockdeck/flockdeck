@@ -172,3 +172,15 @@ func TestEveryNoticeSaysWhatHappened(t *testing.T) {
 		}
 	}
 }
+
+// The check that keeps pairing links out of Flockdeck's terminals reads the
+// real process table: this test descends from the process that started it.
+// Read as empty, the check passes everything, so it fails here instead.
+func TestInTerminalReadsTheProcessTable(t *testing.T) {
+	if !inTerminal(func() []int { return []int{os.Getppid()} })(os.Getpid()) {
+		t.Fatal("this process was not seen under its parent, so pairing links would be shown in Flockdeck's terminals")
+	}
+	if inTerminal(func() []int { return nil })(os.Getpid()) {
+		t.Fatal("a process was seen under no terminal")
+	}
+}

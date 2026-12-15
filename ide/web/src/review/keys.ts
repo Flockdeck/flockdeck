@@ -35,6 +35,11 @@ export function placeText(to: "change" | "file", at: number, of: number, file: s
   return to === "change" ? `Change ${at} of ${of}, in ${file}.` : `File ${at} of ${of}: ${file}.`;
 }
 
+/** placeText for a move of step that landed on the target at index, or on none (-1): past the end it was going to. */
+export function landedText(to: "change" | "file", index: number, step: 1 | -1, of: number, file: string): string {
+  return placeText(to, index >= 0 ? index + 1 : step === 1 ? of + 1 : 0, of, file);
+}
+
 /** The keys, for the shortcuts list. */
 export const diffKeys = (mac: boolean): [string, string][] => [
   [mac ? "Cmd+F7 / Cmd+Shift+F7" : "Ctrl+F7 / Ctrl+Shift+F7", "Next or previous change, in a diff"],

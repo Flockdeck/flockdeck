@@ -437,12 +437,15 @@ func TestNewLinkRemovesPendingAndTimeoutAcrossRestart(t *testing.T) {
 		t.Fatal("expired across a restart, still listed", list)
 	}
 
-	// And without a restart, on the timer.
-	o.Now, o.LinkTTL = nil, 500*time.Millisecond
+	// And without a restart, on the timer. The pairing happens on the stopped
+	// clock, so a slow machine cannot let it expire half way; moving the clock
+	// on lets the next firing of the real timer find it expired.
+	o.LinkTTL = 500 * time.Millisecond
 	f.s.Close()
 	f.open(o)
 	f.s.SetRelay(f.relay)
 	q, _ := f.paired("third")
+	clock.Advance(time.Second)
 	if !gone(q.c) {
 		t.Error("connection open past expiry")
 	}

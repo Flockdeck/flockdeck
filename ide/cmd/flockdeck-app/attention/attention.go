@@ -7,6 +7,7 @@ package attention
 import (
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -118,6 +119,12 @@ type Item struct {
 // are one item that opens the window.
 const shownWaiting = 9
 
+// burst is how close together sessions' notices are one: the system shows a
+// replaced notice afresh, with its sound, so helpers finishing a few seconds
+// apart would each sound. The tray and badge still count every one. The
+// page's own notifications wait as long (burstMs in notify/burst.ts).
+const burst = 8 * time.Second
+
 // Desk turns the host's sessions into what the tray, badge and notifications
 // show. Its methods may be called from any goroutine, the GUI's own among
 // them: they hold its state's lock only to read or change the state, never
@@ -148,12 +155,16 @@ type Desk struct {
 	// notices are the device notices already known, nil until the first
 	// list since the host connected: that list notifies of nothing.
 	notices map[string]bool
+	// now is the clock, replaced by tests; told is when a session's notice
+	// last showed.
+	now  func() time.Time
+	told time.Time
 }
 
 // New returns a Desk with the default prefs and no sessions, and shows its
 // tray.
 func New(tray Tray, badge Badge, notifier Notifier, window Window, actions Actions) *Desk {
-	d := &Desk{tray: tray, badge: badge, notifier: notifier, window: window, actions: actions, prefs: DefaultPrefs}
+	d := &Desk{tray: tray, badge: badge, notifier: notifier, window: window, actions: actions, prefs: DefaultPrefs, now: time.Now}
 	d.redraw()
 	return d
 }
@@ -172,18 +183,23 @@ func (d *Desk) Sessions(all []proto.Session) {
 		if s.StuckLong {
 			d.stuck[s.ID] = true
 		}
-		if s.State == proto.StateWaiting || s.StuckLong {
+		if needsYou(s) {
 			d.waiting = append(d.waiting, s)
 		}
 		if !first && d.notable(old[s.ID], oldStuck[s.ID], s) {
 			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: waitingBody})
 		}
 	}
+	now := d.now()
+	soon := now.Sub(d.told) < burst
 	d.mu.Unlock()
 	d.redraw()
-	if len(notices) == 0 || d.window.Focused() {
+	if len(notices) == 0 || soon || d.window.Focused() {
 		return
 	}
+	d.mu.Lock()
+	d.told = now
+	d.mu.Unlock()
 	// One at a time, as the page shows them: the latest stands for the rest.
 	d.notifier.Notify(notices[len(notices)-1])
 }
@@ -207,8 +223,16 @@ func (d *Desk) DeviceNotices(all []proto.DeviceNotice) {
 	}
 }
 
+// needsYou is whether a session waits for the person: one that waits, one
+// that ran out of Claude usage and asks whether to go on locally or wait, and
+// one marked as maybe stuck for ten minutes, which only they can end.
+func needsYou(s proto.Session) bool {
+	return s.State == proto.StateWaiting || s.State == proto.StateLimited || s.StuckLong
+}
+
 // notable reports whether a change of state is one to notify of: a session
-// that starts waiting or has been marked as maybe stuck for ten minutes, or,
+// that starts waiting or runs out of usage, or has been marked as maybe stuck
+// for ten minutes, or,
 // when asked for, one that finishes its turn, which for a helper is asked for
 // unless turned off.
 func (d *Desk) notable(was proto.SessionState, wasStuck bool, s proto.Session) bool {
@@ -218,8 +242,8 @@ func (d *Desk) notable(was proto.SessionState, wasStuck bool, s proto.Session) b
 		return false
 	case s.StuckLong:
 		return !wasStuck
-	case is == proto.StateWaiting:
-		return was != proto.StateWaiting
+	case is == proto.StateWaiting || is == proto.StateLimited:
+		return was != is
 	case was == proto.StateWorking && (is == proto.StateIdle || is == proto.StateFinished):
 		return d.prefs.Finished || d.prefs.Helpers && s.ParentID != ""
 	}

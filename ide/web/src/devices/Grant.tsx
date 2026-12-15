@@ -1,11 +1,12 @@
 // Making a pairing link, verifying a device and raising its role. A
 // remote device confirms each with its passkey; this computer needs none. The
 // box starts unticked, and nothing can be confirmed until it is ticked.
-import { useContext, useEffect, useState } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 import type { Device, GrantProof } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
+import { useNow } from "../app/now.ts";
 import { Button, Checkbox, Dialog, ErrorText, Status } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
@@ -188,12 +189,6 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
 
 /** What a link has left, read again each second; undefined once it has expired or with no link. */
 function useTimeLeft(expiresAt: string | undefined): string | undefined {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!expiresAt) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [expiresAt]);
+  const now = useNow(!!expiresAt, 1000);
   return expiresAt ? timeLeft(expiresAt, now) : undefined;
 }

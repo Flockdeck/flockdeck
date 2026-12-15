@@ -19,7 +19,7 @@ import type { DiffLineAt } from "./draftComments.ts";
 import { changedSinceViewed, isViewed, readViewed, setViewed, viewedKey, viewedText } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
 import { visible } from "../app/text.ts";
-import { diffMove, focusAgainst, placeText, stepFrom } from "./keys.ts";
+import { diffMove, focusAgainst, landedText, stepFrom } from "./keys.ts";
 import { announce } from "../app/announce.tsx";
 import { isMac } from "../app/ctx.ts";
 import { shortId } from "../gitlog/model.ts";
@@ -28,6 +28,9 @@ import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
+
+/** What Checks says with none: what a check is, and where checks are listed. */
+export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.";
 
 export function ReviewTool() {
   const app = useApp();
@@ -99,7 +102,7 @@ function Checks({ checkout }: { checkout: string }) {
     <div class="review-pad">
       <h3 class="review-heading">Checks</h3>
       {checks.problem && <ErrorText>{checks.problem}</ErrorText>}
-      {!checks.problem && checks.checks.length === 0 && <Placeholder>No checks for this project</Placeholder>}
+      {!checks.problem && checks.checks.length === 0 && <Placeholder>{noChecksText}</Placeholder>}
       {checks.checks.map((c) => {
         const r = runOf(checks, c.name);
         const s = status(r);
@@ -261,8 +264,7 @@ function moveInDiff(e: KeyboardEvent) {
   }
   const targets = [...rows.querySelectorAll<HTMLElement>(move.to === "change" ? ".branch-line[data-hunk]" : ".diff-file-head")];
   const to = stepFrom(targets, focusAgainst, move.step);
-  const at = to ? targets.indexOf(to) + 1 : move.step === 1 ? targets.length + 1 : 0;
-  announce(placeText(move.to, at, targets.length, visible(to?.closest("section")?.querySelector("[data-review-file]")?.getAttribute("data-review-file") ?? "")));
+  announce(landedText(move.to, to ? targets.indexOf(to) : -1, move.step, targets.length, visible(to?.closest("section")?.querySelector("[data-review-file]")?.getAttribute("data-review-file") ?? "")));
   if (move.to === "change") focusLine(to);
   else if (to) {
     to.focus();

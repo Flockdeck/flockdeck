@@ -334,6 +334,11 @@ p {
   background: var(--sel);
   box-shadow: inset 2px 0 var(--bl);
 }
+/* Secondary text on the selected fill: --mu would be 3.8 to 1 there. */
+.change.is-selected .list-line,
+.change.is-selected .muted {
+  color: var(--mu-sel);
+}
 .branch-list {
   max-height: 50vh;
   overflow-y: auto;
@@ -1579,6 +1584,9 @@ button.status-item.is-offscreen {
 }
 .debug-frames button.on {
   background: var(--sel);
+}
+.debug-frames button.on .muted {
+  color: var(--mu-sel);
 }
 .debug-frames button:hover,
 .debug-var[aria-expanded]:hover {

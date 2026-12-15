@@ -35,10 +35,10 @@ func containTree(int) tree { return tree{} }
 // It is the session and not the process group because an interactive shell
 // puts each job in a group of its own: signalling the pane's group reached the
 // shell and left a job that ignores the hangup (nohup, a trap) running. On
-// Linux the session's members are found in /proc. macOS cannot name a
-// process's session, so there they are the leader's descendants, from ps: a
-// job whose parent has ended is not found, and one that made a session of its
-// own while its parent runs is ended with the rest.
+// Linux the session's members are found in /proc. On macOS the
+// kernel lists them (kern.proc by session); where it will not, they are the
+// leader's descendants from ps, and a job whose parent has ended is not
+// found.
 //
 // A process that has made a session of its own on purpose (a daemon, an
 // editor's window started from a shell) has left the session, and is left

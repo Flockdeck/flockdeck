@@ -219,8 +219,9 @@ func wants(k proto.PushKinds, what kind) bool {
 // told of this kind within the last minute is told when the minute is up, and
 // one already waiting its turn or being told is not told twice: the browser
 // shows only the latest, and a notification has no content of its own.
-// A device is not told a session waits while it, an Owner window or the
-// machine has it on screen.
+// A device is not told of a session, waiting, finished, failed or out of
+// usage, while it, an Owner window or the machine has it on screen: the
+// person already sees it.
 func (s *Service) notify(what kind, session string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -232,7 +233,7 @@ func (s *Service) notify(what kind, session string) {
 	s.forgetGoneLocked(devices)
 	for _, d := range devices {
 		k := told{d.ID, what}
-		if !wants(d.Sub.Kinds, what) || s.busy[k] || what == waiting && s.shownLocked(session, d.ID) || what == emailPaired && !s.devices.IsOwner(d.ID) {
+		if !wants(d.Sub.Kinds, what) || s.busy[k] || session != "" && s.shownLocked(session, d.ID) || what == emailPaired && !s.devices.IsOwner(d.ID) {
 			continue
 		}
 		s.busy[k] = true

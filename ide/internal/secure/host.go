@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/ide/proto/wire"
 )
 
 // Devices is the host's device list (section 6).
@@ -29,7 +29,7 @@ type Devices interface {
 // Admission is the list's answer for a device it still holds.
 type Admission struct {
 	Verified bool
-	Role     proto.Role
+	Role     wire.Role
 	Release  func() // takes conn out of the live set; may be nil
 }
 
@@ -94,7 +94,7 @@ func (f closer) Close() error { return f() }
 // and its role. For a pairing connection it returns the connection with no
 // role; its Peer holds the device's keys. An unverified device is told so,
 // closed and reported as ErrPending. Any other error is a *Refusal.
-func (h *Host) Accept(ctx context.Context, raw net.Conn) (*Conn, proto.Role, error) {
+func (h *Host) Accept(ctx context.Context, raw net.Conn) (*Conn, wire.Role, error) {
 	return h.accept(ctx, raw, nil)
 }
 
@@ -108,7 +108,7 @@ func (h *Host) AcceptStated(ctx context.Context, raw net.Conn, stated Fingerprin
 	return c, err
 }
 
-func (h *Host) accept(ctx context.Context, raw net.Conn, stated *Fingerprint) (_ *Conn, _ proto.Role, err error) {
+func (h *Host) accept(ctx context.Context, raw net.Conn, stated *Fingerprint) (_ *Conn, _ wire.Role, err error) {
 	h.init()
 	release, ok := take(h.waiting)
 	if !ok {
@@ -217,7 +217,7 @@ func (h *Host) accept(ctx context.Context, raw net.Conn, stated *Fingerprint) (_
 		if adm.Release != nil {
 			undo = append(undo, adm.Release)
 		}
-		if adm.Verified && adm.Role != proto.RoleOwner && adm.Role != proto.RoleWatch {
+		if adm.Verified && adm.Role != wire.RoleOwner && adm.Role != wire.RoleWatch {
 			return nil, "", refuse(ReasonDevices, errors.New("unknown role"))
 		}
 	}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sideBySide } from "../src/changes/diff.ts";
-import { branchError, crumbPath, nextSessionBranch, imageError, needsLine, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
+import { branchError, crumbPath, nextSessionBranch, imageError, needsLine, nextWaiting, processLine, stateLine, waitingText } from "../src/sessions/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { deskController } from "./deskapp.ts";
@@ -34,6 +34,15 @@ test("waiting sessions are walked oldest first, round and back", () => {
   assert.equal(nextWaiting([asking], undefined, 1)?.id, "a");
   // One held at a question in its pane before it starts.
   assert.equal(needsLine(s("a", "waiting", "", { waitingFor: "startup" })), "Asks something in its pane before it starts");
+});
+
+test("a notice says what a waiting session needs, in words, as its row does", () => {
+  const w = (extra: Partial<Session>) => ({ ...s("a", "waiting", ""), name: "Fixes", ...extra }) as Session;
+  assert.equal(waitingText(w({ waitingFor: "question", tool: "AskUserQuestion" })), "Fixes asked a question");
+  assert.equal(waitingText(w({ waitingFor: "plan", tool: "ExitPlanMode" })), "Fixes wants a plan approved");
+  assert.equal(waitingText(w({ waitingFor: "permission", tool: "Bash" })), "Fixes wants to use Bash");
+  assert.equal(waitingText(w({ waitingFor: "spawn", tool: "mcp__flockdeck__spawn" })), "Fixes wants to start a helper");
+  assert.equal(waitingText(w({})), "Fixes is waiting");
 });
 
 test("ending a session closes its tabs, and a folder outside git is said to be one", async () => {

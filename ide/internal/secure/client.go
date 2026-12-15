@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/ide/proto/wire"
 )
 
 type statusMsg struct {
-	Status string     `json:"status"`
-	Role   proto.Role `json:"role,omitempty"`
+	Status string    `json:"status"`
+	Role   wire.Role `json:"role,omitempty"`
 }
 
 const (
@@ -26,7 +26,7 @@ const (
 
 // Dial opens flockdeck/1 over a tunnel to a paired host and returns once the
 // host has proved its keys and said ready. It owns raw from the call on.
-func Dial(ctx context.Context, raw net.Conn, id *Identity, host PublicKeys, timing Timing) (_ *Conn, _ proto.Role, err error) {
+func Dial(ctx context.Context, raw net.Conn, id *Identity, host PublicKeys, timing Timing) (_ *Conn, _ wire.Role, err error) {
 	timing = timing.withDefaults()
 	ic := &idleConn{Conn: raw}
 	defer func() {
@@ -54,7 +54,7 @@ func Dial(ctx context.Context, raw net.Conn, id *Identity, host PublicKeys, timi
 	switch {
 	case st.Status == statusPending && st.Role == "":
 		return nil, "", ErrPending
-	case st.Status == statusReady && (st.Role == proto.RoleOwner || st.Role == proto.RoleWatch):
+	case st.Status == statusReady && (st.Role == wire.RoleOwner || st.Role == wire.RoleWatch):
 	default:
 		return nil, "", fmt.Errorf("%w: unknown status", ErrRecord)
 	}
