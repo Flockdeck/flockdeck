@@ -19,7 +19,7 @@ import { Dialogs } from "../src/app/Overlays.tsx";
 import { breakpoints } from "../src/editor/breakpoints.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { mount, settled, until, window, isOff } from "./dom.ts";
+import { clipboard, mount, settled, until, window, isOff } from "./dom.ts";
 
 const main = Array.from({ length: 12 }, (_, i) => `line${i + 1}()`).join("\n");
 
@@ -492,4 +492,26 @@ test("with nothing debugged yet, the Debug view opens Run configurations", { tim
   await until(() => !!open());
   await settled(() => open()!.click());
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "runs")));
+});
+
+test("a frame, or the whole stack, is copied from a frame's menu, to paste where it is needed", { timeout: 20000 }, async (t) => {
+  const { app } = await setUp(t);
+  const written = clipboard(t, async () => "");
+  await app.desk.debug.setLines("main.go", [2]);
+  await app.desk.debug.start(app.state.runs[0]!);
+  await until(() => app.desk.debug.store.get().status?.state === "stopped");
+  const view = await mount(h(App.Provider, { value: app }, h(DebugDock, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll("[aria-label=Frames] li").length === 2);
+  const frames = app.desk.debug.store.get().frames;
+  const item = async (label: string) => {
+    await settled(() => view.root.querySelector("[aria-label=Frames] li")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })));
+    await settled(() => [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.startsWith(label))!.click());
+  };
+  await item("Copy frame");
+  await item("Copy stack");
+  await until(() => written.length === 2);
+  assert.match(written[0]!, new RegExp(`^${frames[0]!.name} .*main\\.go:2$`));
+  assert.equal(written[1]!.split("\n").length, 2);
+  assert.match(written[1]!.split("\n")[1]!, /proc\.go:250$/);
 });
