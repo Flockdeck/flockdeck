@@ -37,11 +37,11 @@ export function DebugDock() {
       <DockHead title={name ? `Debug: ${name}` : "Debug"} hide="Hide debug" terminal>
         <div class="debug-steps" role="toolbar" aria-label="Step">
           {debugSteps.map((s) => (
-            <Button key={s.how} small label={`${s.text} (${s.key})`} disabledReason={notStopped} onClick={() => void app.desk.debug.step(s.how)}>
+            <Button key={s.how} small shortcut={s.key} disabledReason={notStopped} onClick={() => void app.desk.debug.step(s.how)}>
               {s.text}
             </Button>
           ))}
-          <Button small label={`Run to cursor (${runToKey})`} disabledReason={notStopped} onClick={() => void app.desk.debug.runToCursor()}>
+          <Button small shortcut={runToKey} disabledReason={notStopped} onClick={() => void app.desk.debug.runToCursor()}>
             Run to cursor
           </Button>
           <Button small label="Pause" disabledReason={status?.state === "running" ? undefined : "The program is not running"} onClick={() => void app.desk.debug.pause()}>

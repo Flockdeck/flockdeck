@@ -337,8 +337,8 @@ export function SessionsTool() {
   return (
     <>
       <ToolHeader title="Sessions">
-        <Button small variant="link" disabledReason={waitingNow ? undefined : "No session is waiting"} onClick={() => app.nextWaiting(1)}>
-          Next waiting {waitingNow} {keys("waitingNext")}
+        <Button small variant="link" disabledReason={waitingNow ? undefined : "No session is waiting"} shortcut={keys("waitingNext")} onClick={() => app.nextWaiting(1)}>
+          Next waiting {waitingNow}
         </Button>
       </ToolHeader>
       <MoveBackNotice sessions={sessions ?? []} />

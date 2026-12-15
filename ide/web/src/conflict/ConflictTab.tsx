@@ -242,10 +242,10 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
         </span>
         {found.length > 1 && (
           <>
-            <Button small label={`Previous conflict (${comboLabel(editorKey("previousConflict"), onMac())})`} onClick={() => show(n === 0 ? found.length - 1 : n - 1)}>
+            <Button small label="Previous conflict" shortcut={comboLabel(editorKey("previousConflict"), onMac())} onClick={() => show(n === 0 ? found.length - 1 : n - 1)}>
               Previous
             </Button>
-            <Button small label={`Next conflict (${comboLabel(editorKey("nextConflict"), onMac())})`} onClick={() => show(n === found.length - 1 ? 0 : n + 1)}>
+            <Button small label="Next conflict" shortcut={comboLabel(editorKey("nextConflict"), onMac())} onClick={() => show(n === found.length - 1 ? 0 : n + 1)}>
               Next
             </Button>
           </>
