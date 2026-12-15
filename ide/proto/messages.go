@@ -1695,6 +1695,11 @@ type SpawnRequest struct {
 type TeamState struct {
 	Helpers []Helper       `json:"helpers"`
 	Pending []SpawnRequest `json:"pending"`
+	// PerSession is how many helpers of one session may run at once, and
+	// OnComputer how many helpers in all. From minor 14; an older host has
+	// neither.
+	PerSession int `json:"perSession,omitempty"`
+	OnComputer int `json:"onComputer,omitempty"`
 }
 
 // ResultList answers team.results.

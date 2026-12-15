@@ -5,7 +5,7 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { managerOf, nodeLine, parentOf, placesText, tree, worktreeName, type Node } from "../../team/model.ts";
+import { managerOf, nodeLine, parentOf, tree, worktreeName, type Node } from "../../team/model.ts";
 import { indentOf, startedBy } from "./model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { MessageBox, Results, noHelpersText } from "../../team/TeamTab.tsx";
@@ -29,7 +29,7 @@ export function Team(p: {
   const roles = useRoles([team], app.watchOnly) ?? [];
   const [picked, setPicked] = useState<string>();
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
-  const groups = projects.map((x) => ({ project: x, nodes: tree(sessions, team?.helpers ?? [], x.id) })).filter((g) => g.nodes.length > 0);
+  const groups = projects.map((x) => ({ project: x, nodes: tree(sessions, team?.helpers ?? [], x.id, team) })).filter((g) => g.nodes.length > 0);
   const nodes = groups.flatMap((g) => g.nodes);
   /** Open session, and the way to a helper's branch to merge it. */
   const buttons = (n: Node) => (
@@ -82,7 +82,7 @@ export function Team(p: {
                 </OwnerButton>
               )}
               {/* At its limit, the helpers whose places can be freed, in one. */}
-              {placesText(n) && n.holding.length > 0 && !app.watchOnly && (
+              {n.places && n.holding.length > 0 && !app.watchOnly && (
                 <OwnerButton onClick={() => endHelpers(app, sessions.filter((x) => n.holding.some((h) => h.id === x.id)))}>End {plural(n.holding.length, "finished helper")}</OwnerButton>
               )}
             </div>

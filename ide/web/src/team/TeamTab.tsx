@@ -14,7 +14,7 @@ import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
-import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, placesText, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
+import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
@@ -174,7 +174,7 @@ function NodeButtons({ node, named }: { node: Node; named?: boolean }) {
         </OwnerButton>
       )}
       {/* At its limit, the helpers whose places can be freed, in one. */}
-      {placesText(node) && node.holding.length > 0 && !app.watchOnly && (
+      {node.places && node.holding.length > 0 && !app.watchOnly && (
         <OwnerButton
           small
           label={of(`End ${plural(node.holding.length, "finished helper")}`)}
@@ -243,7 +243,7 @@ function useNodes() {
     (st): DrawnNode[] => {
       if (!projectId) return [];
       const sessions = st.sessions ?? [];
-      return tree(sessions, team?.helpers ?? [], projectId).map((n) => {
+      return tree(sessions, team?.helpers ?? [], projectId, team).map((n) => {
         const s = sessions.find((x) => x.id === n.id);
         return { ...n, dot: n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed", cost: cost(st.usage?.sessions.find((u) => u.id === n.id)) };
       });

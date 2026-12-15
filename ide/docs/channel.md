@@ -436,7 +436,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `checks.allow` | Owner | |
 | `checks.run` | Owner | |
 | `checks.output` | Watch | |
-| `team.tree` | Watch | |
+| `team.tree` | Watch | From minor 14, `perSession` and `onComputer`: how many helpers of one session may run at once, and how many on the computer. An older host has neither, and the window takes 4 and 8 |
 | `team.results` | Owner | |
 | `team.roles.list` | Owner | |
 | `team.roles.save` | Owner | |

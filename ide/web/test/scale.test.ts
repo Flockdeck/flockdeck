@@ -118,7 +118,7 @@ test("a project's sessions fold under its heading, which counts them, and stay f
   assert.ok(storage.getItem("flockdeck.sessionsFolded")?.includes("orchard") === false, "kept by project id, not name");
 });
 
-const node = (id: string, depth: number, extra: Partial<Node> = {}): Node => ({ id, name: id, state: "working", depth, unread: 0, finished: false, open: true, files: 0, checkout: "", worktrees: [], waitingOn: [], running: 0, holding: [], ...extra });
+const node = (id: string, depth: number, extra: Partial<Node> = {}): Node => ({ id, name: id, state: "working", depth, unread: 0, finished: false, open: true, files: 0, checkout: "", worktrees: [], waitingOn: [], running: 0, holding: [], places: "", ...extra });
 
 test("a team with many helpers folds a session's ended helpers into one row and says what they all do", () => {
   const gone = (id: string) => node(id, 1, { state: "exited", finished: true, open: false });
