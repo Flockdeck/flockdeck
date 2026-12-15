@@ -36,7 +36,7 @@ test("the phone resolves a text conflict block by block, then applies it and goe
   assert.match(view.root.textContent!, /b\\u\{202e\}\.txt changed on both sides/);
   assert.ok(view.root.querySelector(".merge-pane") === null, "no merge editor at 320px");
   assert.match(view.root.textContent!, /To edit the result by hand, resolve it on the desktop\./);
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep yours for conflict 1"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep main for conflict 1"]')!.click());
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 1);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep both for conflict 1"]')!.click());
   const key = Object.keys(app.buffers.store.get().all)[0]!;
@@ -51,7 +51,7 @@ test("on the phone a submodule both sides moved keeps a side, with no Delete, as
   const { host, view, has } = await phoneReview(t, { "a.txt": "a\n" }, "mod", true);
   await until(() => /moved this submodule/.test(view.root.textContent!));
   assert.equal(has("Delete the file"), false);
-  await settled(() => button(view.root, "Keep theirs").click());
+  await settled(() => button(view.root, "Keep their side").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
 });

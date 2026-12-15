@@ -297,7 +297,7 @@ test("Merge with conflicts opens the merge view in the file's tab, and Done give
   await until(() => view.root.querySelector(".merge-editor") !== null);
   assert.match(view.root.textContent!, /a\.txt changed on disk and in your unsaved text\. Conflict 1 of 1\./);
   assert.ok(button(view.root, "Done").getAttribute("aria-disabled") === "true" || button(view.root, "Done").disabled, "markers remain");
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep theirs for conflict 1"]')!.click());
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep the file on disk for conflict 1"]')!.click());
   await until(() => !/<<<<<<</.test(app.buffers.get(k)!.text));
   await settled(() => button(view.root, "Done").click());
   await until(() => view.root.querySelector(".merge-editor") === null && view.root.querySelector(".cm-editor") !== null);
