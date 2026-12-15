@@ -50,6 +50,10 @@ Review:
 
 Fixes:
 
+- A second click or key before a button showed busy no longer runs
+  its action twice.
+- A busy button counts seconds after 5 s ("Merging... 7 s").
+- Team says "Loading the team..." while it reads, not "No helpers yet".
 - A panic in background work no longer ends the host: the watchers,
   stuck detection, update checks, the relay and language servers
   restart, and the doctor's Background work check names any that
