@@ -126,6 +126,9 @@ type Manager struct {
 	// pointed is the files outside the project that servers named, which External reads.
 	pointed pointed
 	stop    chan struct{}
+	// started wakes the clock when a server starts. With none running the
+	// sweep has nothing to stop or scan, and the clock waits for one.
+	started chan struct{}
 	ending  sync.WaitGroup
 }
 
@@ -162,7 +165,7 @@ func New(opts Options) *Manager {
 			return p, l.args, ok
 		}
 	}
-	m := &Manager{opts: opts, servers: map[key]*server{}, conns: map[*api.Conn]bool{}, stop: make(chan struct{})}
+	m := &Manager{opts: opts, servers: map[key]*server{}, conns: map[*api.Conn]bool{}, stop: make(chan struct{}), started: make(chan struct{}, 1)}
 	m.ending.Add(1)
 	go func() {
 		defer m.ending.Done()
@@ -337,6 +340,10 @@ func (m *Manager) begin(s *server, program string, args []string, settings map[s
 	}
 	p.rpc.onNotify = func(method string, params json.RawMessage) { m.onNotify(s, gen, method, params) }
 	s.run = p
+	select {
+	case m.started <- struct{}{}:
+	default:
+	}
 
 	go func() {
 		defer guard.Recover("reading a language server")
@@ -462,6 +469,15 @@ func (m *Manager) tick() {
 	t := time.NewTicker(m.opts.Tick)
 	defer t.Stop()
 	for {
+		if !m.anyRunning() {
+			t.Stop()
+			select {
+			case <-m.stop:
+				return
+			case <-m.started:
+			}
+			t.Reset(m.opts.Tick)
+		}
 		select {
 		case <-m.stop:
 			return
@@ -469,6 +485,18 @@ func (m *Manager) tick() {
 			m.sweep()
 		}
 	}
+}
+
+// anyRunning says whether a server's process runs.
+func (m *Manager) anyRunning() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.servers {
+		if s.run != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // sweep stops what is idle, too large or of a closed project, and looks for
