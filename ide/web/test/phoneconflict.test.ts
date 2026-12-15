@@ -126,3 +126,25 @@ test("a merge resolved to our side is committed or aborted from the phone's Revi
   await until(() => host.calls.some((c) => c.method === "vcs.abort"));
   await until(() => !/Merge in progress/.test(view.root.textContent!));
 });
+
+test("a conflicted file on the phone says what the conflict is and where to resolve it, an Owner's or not", { timeout: 20000 }, async () => {
+  for (const role of ["owner", "watch"] as const) {
+    const host = new FakeHost();
+    const p = host.addProject("orchard", "/o", { "a.txt": "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> side\n" });
+    host.changes.set(p.id, [{ path: "a.txt", index: "U", worktree: "U", conflict: true }]);
+    host.merging = "Merge branch 'side'";
+    host.role = role;
+    const app = new Controller(createClient(host.connect), memoryStorage(), 320);
+    const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+    try {
+      await until(() => !!view.root.querySelector(".phone-change button[aria-expanded]"));
+      await settled(() => view.root.querySelector<HTMLButtonElement>(".phone-change button[aria-expanded]")!.click());
+      await until(() => /so it has a conflict/.test(view.root.textContent!));
+      assert.doesNotMatch(view.root.textContent!, /No differences to show/, role);
+      assert.match(view.root.textContent!, role === "owner" ? /Resolve conflict keeps a side for each block/ : /An Owner device or the computer can resolve it/);
+    } finally {
+      await view.unmount();
+      app.dispose();
+    }
+  }
+});
