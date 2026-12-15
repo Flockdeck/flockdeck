@@ -233,9 +233,16 @@ test("a commit is reverted from the git log, and the branch is reset to an older
   assert.ok(dialog(view.root).textContent!.includes("stay staged"));
   await settled(() => button(dialog(view.root), "Hard").click());
   assert.ok(dialog(view.root).textContent!.includes("Your files become as they were at bbbbbbbb: the changes those commits made, and the uncommitted changes to 5 files (a.txt, b.txt and 3 more), are dropped."));
+  assert.ok(dialog(view.root).textContent!.includes("Undo, offered after, moves the branch back to its commits; the uncommitted changes come back only from local history."));
   await settled(() => button(dialog(view.root), "Reset hard").click());
   await until(() => sent(host, "vcs.reset").length === 1);
   assert.deepEqual(sent(host, "vcs.reset").map((p) => [p.commit, p.mode, p.expectedHead]), [[older, "hard", id]]);
+  // Undo resets back to where the branch was, in the same mode, while it is still where the reset left it.
+  const toast = app.state.toast as { text: string; action?: { label: string; run: () => void } };
+  assert.equal(toast.action?.label, "Undo");
+  await settled(() => toast.action!.run());
+  await until(() => sent(host, "vcs.reset").length === 2);
+  assert.deepEqual(sent(host, "vcs.reset")[1] && [sent(host, "vcs.reset")[1].commit, sent(host, "vcs.reset")[1].mode, sent(host, "vcs.reset")[1].expectedHead], [id, "hard", older]);
 
   host.stopOn = ["a.txt"];
   const revert = (await offered(1)).find((b) => b.textContent === "Revert commit")!;

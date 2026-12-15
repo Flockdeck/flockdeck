@@ -15,9 +15,10 @@ export interface OperationWindow {
 /**
  * Runs an operation and reads the status again, whatever happened. When it
  * stopped for conflicts the first one opens and that is said; otherwise done
- * is said. A failure is thrown to the caller, which shows it where it was asked.
+ * is said, with undo when it can be taken back. A failure is thrown to the
+ * caller, which shows it where it was asked.
  */
-export async function operate(w: OperationWindow, checkout: string, call: () => Promise<OperationResult | object>, done: string): Promise<void> {
+export async function operate(w: OperationWindow, checkout: string, call: () => Promise<OperationResult | object>, done: string, undo?: { label: string; run: () => void }): Promise<void> {
   try {
     const res = (await call()) as OperationResult;
     const conflicts = res.conflicts ?? [];
@@ -25,7 +26,7 @@ export async function operate(w: OperationWindow, checkout: string, call: () => 
       w.open({ kind: "conflict", path: conflicts[0]!.path, checkout });
       w.say(`Stopped with ${plural(conflicts.length, "conflict")} to resolve.`);
     } else {
-      w.say(done);
+      w.say(done, undo);
     }
   } finally {
     await w.refreshStatus();
