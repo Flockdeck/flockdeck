@@ -8,6 +8,18 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.30 (15 December 2026)
+
+Phone:
+
+- A relay the phone cannot reach says "Cannot reach Flockdeck Remote"
+  and to check this device is online, not that the desktop is away.
+- After two minutes of refusals, it says what to do if the desktop was
+  signed out, had remote access turned off, or removed this device.
+- "Last seen" gives the day when it was not today.
+- A cut-short pairing link says to copy all of it or make a new one
+  with Pair a device.
+
 ## v1.0.29 (15 December 2026)
 
 Reviews:
