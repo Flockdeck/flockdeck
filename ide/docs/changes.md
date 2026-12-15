@@ -34,14 +34,15 @@ Git:
   named in the audit log and kept for 30 days; if that fails, nothing
   is discarded.
 - Shelving reverts only files that did not change while it shelved,
-  and names any it left (protocol minor 17).
+  and names any it left (protocol minor 17). It hashes files in
+  pieces, so a very large file no longer costs its size in memory.
 - Restore from local history has Undo, refused if the file was
   written since.
 
 Terminal:
 
-- A large paste goes in pieces, and over 100,000 characters asks
-  first.
+- A large paste goes in pieces, one at a time, waiting for a slow
+  reader, and over 100,000 characters asks first.
 - Find past 1,000 matches says to narrow the search, and no match says
   how many lines were searched.
 
