@@ -21,6 +21,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/procstat"
 	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/sysproc"
@@ -163,7 +164,16 @@ func New(opts Options) *Manager {
 	}
 	m := &Manager{opts: opts, servers: map[key]*server{}, conns: map[*api.Conn]bool{}, stop: make(chan struct{})}
 	m.ending.Add(1)
-	go m.tick()
+	go func() {
+		defer m.ending.Done()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			<-m.stop
+			cancel()
+		}()
+		guard.Loop(ctx, "the language servers' clock", func(context.Context) { m.tick() })
+	}()
 	return m
 }
 
@@ -329,12 +339,14 @@ func (m *Manager) begin(s *server, program string, args []string, settings map[s
 	s.run = p
 
 	go func() {
+		defer guard.Recover("reading a language server")
 		p.rpc.run(outR)
 		// A server that has stopped talking is of no use, running or not.
 		_ = cmd.Process.Kill()
 	}()
 	m.ending.Add(1)
 	go func() {
+		defer guard.Recover("waiting for a language server")
 		defer m.ending.Done()
 		err := cmd.Wait()
 		close(p.reaped)
@@ -355,6 +367,7 @@ func closeOnce(ch chan struct{}) {
 }
 
 func (m *Manager) initialize(s *server, gen int, p *proc, program string) {
+	defer guard.Recover("starting a language server")
 	ctx, cancel := context.WithTimeout(context.Background(), initTimeout)
 	defer cancel()
 	var res struct {
@@ -418,6 +431,7 @@ func (m *Manager) giveUp(s *server, state proto.LSPState, message string) {
 		p.rpc.notify("exit", nil)
 		m.ending.Add(1)
 		go func() {
+			defer guard.Recover("stopping a language server")
 			defer m.ending.Done()
 			select {
 			case <-p.reaped:
@@ -445,7 +459,6 @@ func (m *Manager) clear(s *server) {
 }
 
 func (m *Manager) tick() {
-	defer m.ending.Done()
 	t := time.NewTicker(m.opts.Tick)
 	defer t.Stop()
 	for {

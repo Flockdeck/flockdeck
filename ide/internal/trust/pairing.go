@@ -14,6 +14,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const (
@@ -262,6 +263,7 @@ func (s *Store) expireLocked() {
 	if removed {
 		_ = s.saveLocked()
 		go func() {
+			defer guard.Recover("closing a device's connections")
 			closeAll(closing)
 			s.syncRoutes()
 			s.changed()

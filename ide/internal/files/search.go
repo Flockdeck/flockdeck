@@ -21,6 +21,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Files listed, at most: for the command box's names, and for a search, which
@@ -108,6 +109,7 @@ func listFiles(ctx context.Context, dir string, limit int) (paths []string, trun
 		wg.Add(1)
 		at <- struct{}{}
 		go func() {
+			defer guard.Recover("listing a checkout's files for a search")
 			defer func() { <-at; wg.Done() }()
 			var err error
 			c.inside, c.cut, err = lsFiles(ctx, filepath.Join(dir, filepath.FromSlash(c.checkout)), limit)
@@ -485,6 +487,7 @@ func readTexts(ctx context.Context, dir string, source pathSource, skip []func(s
 	defer reads.Wait()  // before the root closes
 	var sourceErr error // set before queue is closed
 	go func() {
+		defer guard.Recover("walking the files of a search")
 		defer close(queue)
 		folders := folderRoots{root: root}
 		defer folders.close()
@@ -503,6 +506,7 @@ func readTexts(ctx context.Context, dir string, source pathSource, skip []func(s
 			in, name, held := folders.of(p)
 			reads.Add(1)
 			go func() {
+				defer guard.Recover("reading a file for a search")
 				defer reads.Done()
 				defer held.Done()
 				var t text

@@ -12,6 +12,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Client is a connection to the local host for the desktop app's own use: it
@@ -165,6 +166,7 @@ func (c *Client) Call(ctx context.Context, method string, params, result any) er
 // read routes the host's answers to their calls and its events to Events.
 // Streams are never opened, so control frames are all that arrive.
 func (c *Client) read() {
+	defer guard.Recover("reading the desk")
 	err := c.readFrames()
 	c.mu.Lock()
 	c.err = fmt.Errorf("the connection to the host ended: %w", err)

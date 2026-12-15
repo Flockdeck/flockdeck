@@ -58,6 +58,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/whatsnew"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
@@ -256,6 +257,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		logOut = io.MultiWriter(stderr, hostLog)
 	}
 	logger := log.New(logOut, "flockdeck: ", log.LstdFlags)
+	guard.SetLog(logger)
 	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger})
 	defer devices.Close()
 	host := api.New(api.Options{Version: version, Machine: machine, Log: logger, Token: kept.Token, OnForbidden: devices.Forbidden})
@@ -278,10 +280,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	var running sync.WaitGroup
 	defer running.Wait()
 	defer stopBackground()
-	running.Go(func() { watcher.Run(background) })
+	running.Go(func() { guard.Loop(background, "watching files", watcher.Run) })
 	// The watcher sees the folders a client has open; a sweep finds a change
 	// made anywhere in an open checkout.
-	running.Go(func() { local.SweepEach(background, watcher.Dirs) })
+	running.Go(func() {
+		guard.Loop(background, "sweeping open checkouts for changes", func(ctx context.Context) { local.SweepEach(ctx, watcher.Dirs) })
+	})
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	statenotice.Register(host, statenotice.New(dir), trust.IsLocal, files.ShowInFolder)
 	files.RegisterTodos(host, projects, func() []string { s, _ := prefs.Get(); return s.Todo })
@@ -475,7 +479,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		return project, err
 	}))
-	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals, devices.Record).Run(ctx)
+	refs := vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals, devices.Record)
+	go guard.Loop(ctx, "watching branches and worktrees", refs.Run)
 	vcs.RefreshIndexWhen(func(dir string) bool { return sessions.QuietIn(dir) && !local.GitBusy(dir) })
 	var restart atomic.Bool
 	selfupdate.Sweep(self)
@@ -518,14 +523,17 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	checked.Claude = claudeOnPath(func(ctx context.Context) proto.ClaudeStatus { return sessions.Account(ctx, "") })
 	checked.Host = runningHost(ln.Addr().(*net.TCPAddr).Port)
 	checked.Updater = hostUpdates{updater: updater, settings: prefs.Get}
+	checked.Background = backgroundWork{}
 	checked.Workspace = workspace{list: func() ([]proto.Project, error) { return projects.List(), nil }, keys: apiKeys.Env}
 	doctor.Register(host, version, checked)
 	whatsnew.Register(host, version, whatsnew.Files{FS: releases.Notes})
-	go hostctl.Daily(ctx, updater,
-		func() bool { s, _ := prefs.Get(); return s.UpdateCheck },
-		func(v string) {
-			host.Broadcast("host.notice", proto.HostNotice{Kind: proto.NoticeUpdateReady, Message: "Flockdeck " + v + " is ready to install"})
-		})
+	go guard.Loop(ctx, "the daily update check", func(ctx context.Context) {
+		hostctl.Daily(ctx, updater,
+			func() bool { s, _ := prefs.Get(); return s.UpdateCheck },
+			func(v string) {
+				host.Broadcast("host.notice", proto.HostNotice{Kind: proto.NoticeUpdateReady, Message: "Flockdeck " + v + " is ready to install"})
+			})
+	})
 	mux := http.NewServeMux()
 	mux.Handle(claude.HookPath, sessions)
 	mux.Handle(spawn.Path, team.Handler(sessions.Token()))
@@ -554,12 +562,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
 	// Once hooks can reach the host.
 	go sessions.StartAgain(ctx)
-	go sessions.WatchStuck(ctx)
+	go guard.Loop(ctx, "watching for stuck sessions", sessions.WatchStuck)
 	// Old uploads go once a window has had time to read its first screen,
 	// whose git runs the sweep's would slow, and stop with the host.
 	sweepCtx, stopSweep := context.WithCancel(gitx.Background(ctx))
 	swept := make(chan struct{})
 	go func() {
+		defer guard.Recover("sweeping old uploads")
 		defer close(swept)
 		select {
 		case <-time.After(sweepUploadsAfter):
@@ -661,3 +670,8 @@ func openHistory(dir string, prefs *settings.Store, logger *log.Logger) (*histor
 		},
 	}), nil
 }
+
+// backgroundWork is the host's background work as the doctor asks after it.
+type backgroundWork struct{}
+
+func (backgroundWork) Stopped() []string { return guard.Stopped() }

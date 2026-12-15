@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -131,4 +132,57 @@ func TestAShelveWhoseRootsGitDidNotGiveFails(t *testing.T) {
 	if text := read(t, work, "a.txt"); text != "mine\n" {
 		t.Errorf("the change was taken out: %q", text)
 	}
+}
+
+// A branch git did not check, as at its deadline on a loaded machine, is an
+// error, not "not a branch name" or "there is no branch": the merge and
+// rebase that asked said so of a branch that was there.
+func TestABranchGitDidNotCheckIsAnErrorNotNoBranch(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "branch", "other")
+	for _, words := range [][]string{{"check-ref-format"}, {"show-ref"}} {
+		t.Run(words[0], func(t *testing.T) {
+			failRun(t, words...)
+			err := localBranch(ctx, work, "other")
+			if err == nil || strings.Contains(err.Error(), "not a branch name") || strings.Contains(err.Error(), "there is no branch") {
+				t.Fatalf("error %v, want git's failure", err)
+			}
+		})
+	}
+	if err := localBranch(ctx, work, "other"); err != nil {
+		t.Fatal(err)
+	}
+	if err := localBranch(ctx, work, "none"); err == nil {
+		t.Fatal("a branch that is not there was found")
+	}
+}
+
+// A panic in a read shared between callers is their error, and the next
+// read runs: it ended the host, and recovered without an answer it would
+// have left every caller of that key waiting for good.
+func TestAPanicInASharedReadIsItsCallersError(t *testing.T) {
+	var s share[int]
+	if _, err := s.get(ctx, "k", func(context.Context) (int, error) {
+		var empty []int
+		return empty[0], nil
+	}); err == nil {
+		t.Fatal("a read that panicked gave no error")
+	}
+	if n, err := s.get(ctx, "k", func(context.Context) (int, error) { return 7, nil }); err != nil || n != 7 {
+		t.Fatalf("the next read: %d, %v", n, err)
+	}
+}
+
+// A panic in work run meanwhile is raised again in the request that waits
+// for it, whose own recover makes it that request's error; in a goroutine of
+// its own it ended the host.
+func TestAPanicMeanwhileIsTheWaitersPanic(t *testing.T) {
+	wait := meanwhile(func() { panic("empty answer") })
+	defer func() {
+		if p := recover(); p != "empty answer" {
+			t.Fatalf("recovered %v", p)
+		}
+	}()
+	wait()
+	t.Fatal("waited past a panic")
 }

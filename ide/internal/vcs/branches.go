@@ -28,14 +28,23 @@ func checkRefName(ctx context.Context, dir, kind, name, message string) error {
 		return bad
 	}
 	if _, err := gitx.ReadOnly(ctx, dir, "check-ref-format", kind+name); err != nil {
+		// git that did not answer has not judged the name.
+		if err := unanswered(err); err != nil {
+			return err
+		}
 		return bad
 	}
 	return nil
 }
 
-func hasRef(ctx context.Context, dir, ref string) bool {
+// hasRef says whether ref is there. git that gave no answer (see
+// gitx.Unanswered) is an error: no branch is not what it said.
+func hasRef(ctx context.Context, dir, ref string) (bool, error) {
 	_, err := gitx.ReadOnly(ctx, dir, "show-ref", "--verify", "--quiet", ref)
-	return err == nil
+	if err != nil {
+		return false, unanswered(err)
+	}
+	return true, nil
 }
 
 // localBranch checks that name is a local branch that is there.
@@ -43,7 +52,9 @@ func localBranch(ctx context.Context, dir, name string) error {
 	if err := branchName(ctx, dir, "refs/heads/", name); err != nil {
 		return err
 	}
-	if !hasRef(ctx, dir, "refs/heads/"+name) {
+	if there, err := hasRef(ctx, dir, "refs/heads/"+name); err != nil {
+		return err
+	} else if !there {
 		return coded(proto.CodeNotFound, "there is no branch "+name)
 	}
 	return nil
@@ -55,7 +66,9 @@ func newBranchName(ctx context.Context, dir, name, moving string) error {
 	if err := branchName(ctx, dir, "refs/heads/", name); err != nil {
 		return err
 	}
-	if hasRef(ctx, dir, "refs/heads/"+name) {
+	if there, err := hasRef(ctx, dir, "refs/heads/"+name); err != nil {
+		return err
+	} else if there {
 		return coded(proto.CodeInvalid, "a branch with this name already exists")
 	}
 	other, err := branchInTheWay(ctx, dir, name, moving)
@@ -183,7 +196,9 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 	if err := branchName(ctx, dir, "refs/remotes/", name); err != nil {
 		return err
 	}
-	if !hasRef(ctx, dir, "refs/remotes/"+name) {
+	if there, err := hasRef(ctx, dir, "refs/remotes/"+name); err != nil {
+		return err
+	} else if !there {
 		return coded(proto.CodeNotFound, "there is no remote branch "+name)
 	}
 	if err := switchTargets(ctx, dir, "refs/remotes/"+name); err != nil {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Check is one thing the doctor looks at. It gives one line or more.
@@ -47,6 +48,7 @@ func run(ctx context.Context, checks []Check, handed func(i int)) []proto.Doctor
 	for i, c := range checks {
 		answers[i] = make(chan []proto.DoctorCheck, 1)
 		go func() {
+			defer guard.Recover("a doctor check")
 			answers[i] <- c.Run(ctx)
 			handed(i)
 		}()
@@ -123,6 +125,8 @@ type Sources struct {
 	Relay     RelayLink
 	Updater   Updater
 	Workspace Workspace
+	// Background is the host's background work, which only the host has.
+	Background BackgroundWork
 	// Home is the user's home folder, which the report shows as ~.
 	Home string
 }
@@ -139,6 +143,7 @@ func Checks(s Sources) []Check {
 		Relay{s.Relay},
 		Updates{s.Updater},
 		Projects{s.Workspace},
+		Background{s.Background},
 	}
 }
 

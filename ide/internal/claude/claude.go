@@ -25,6 +25,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Terminal is the process a session runs in.
@@ -193,6 +194,9 @@ type session struct {
 	ranOut bool
 	// launchNotice is the notice its next launch starts with.
 	launchNotice string
+	// screenLost marks a launch whose screen the host stopped following,
+	// whose notice stays until the session is started again.
+	screenLost bool
 	// revived is when the host last started it again after its Claude Code
 	// ended unexpectedly, oldest first, within reviveWindow.
 	revived []time.Time
@@ -625,6 +629,7 @@ func (m *Manager) End(id string) error {
 // watch records the end of a session's process, unless the session has since
 // been given another.
 func (m *Manager) watch(s *session, t Terminal) {
+	defer guard.Recover("watching a session")
 	<-t.Done()
 	m.mu.Lock()
 	defer m.mu.Unlock()

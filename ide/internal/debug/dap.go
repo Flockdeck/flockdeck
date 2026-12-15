@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // maxMessage is the largest DAP message read from an adapter.
@@ -130,6 +131,7 @@ func newClient(conn io.ReadWriteCloser, children func(json.RawMessage) bool) *cl
 }
 
 func (c *client) read() {
+	defer guard.Recover("reading a debug adapter")
 	r := bufio.NewReaderSize(c.conn, 64<<10)
 	var err error
 	for {

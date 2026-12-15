@@ -17,6 +17,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // coverage is how a run measures coverage: the host's own folder the report
@@ -39,6 +40,7 @@ func newCoverDir() (string, error) {
 // without removing their own, as when the host stopped mid-run, once they
 // are older than age, so another host's running tests keep theirs.
 func RemoveStaleCoverDirs(age time.Duration) {
+	defer guard.Recover("removing old coverage folders")
 	tmp := os.TempDir()
 	entries, err := os.ReadDir(tmp)
 	if err != nil {

@@ -6,11 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const (
@@ -154,10 +157,12 @@ func (s *Server) ServeConn(ctx context.Context, t Transport, role proto.Role) er
 	ordered := make(chan func(), maxOrdered)
 	c.work.Add(2)
 	go func() {
+		defer c.dropOnPanic("a connection's writer")
 		defer c.work.Done()
 		c.write()
 	}()
 	go func() {
+		defer c.dropOnPanic("a connection's event loop")
 		defer c.work.Done()
 		for {
 			select {
@@ -377,6 +382,7 @@ func (c *Conn) read(ordered chan<- func()) error {
 		}
 		c.work.Add(1)
 		go func() {
+			defer c.dropOnPanic("answering a request")
 			defer c.work.Done()
 			defer func() { <-inFlight }()
 			c.run(req, r.h)
@@ -511,7 +517,7 @@ func (c *Conn) run(req proto.Request, h Handler) {
 	func() {
 		defer func() {
 			if p := recover(); p != nil {
-				err = c.internal(req.Method, p)
+				err = c.internal(req.Method, fmt.Sprintf("panic: %v\n%s", p, debug.Stack()))
 			}
 		}()
 		result, err = h(context.WithValue(c.ctx, callKey{}, cl), c, req.Params)
@@ -589,6 +595,7 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call, q asked) {
 		}
 		c.work.Add(1)
 		go func() {
+			defer c.dropOnPanic("serving a stream")
 			defer c.work.Done()
 			st.serve()
 		}()
@@ -622,4 +629,15 @@ func (c *Conn) internal(what string, cause any) *proto.Error {
 	id := hex.EncodeToString(b[:])
 	c.srv.opts.Log.Printf("api: %s: error %s: %v", what, id, cause)
 	return &proto.Error{Code: proto.CodeInternal, Message: "something went wrong", Detail: id}
+}
+
+// dropOnPanic, deferred first in a goroutine of the connection, recovers a
+// panic in it and drops the connection. One whose writer or event loop has
+// stopped would stay open and answer nothing; a dropped one the client
+// connects again.
+func (c *Conn) dropOnPanic(what string) {
+	if p := recover(); p != nil {
+		_ = guard.Recovered(what, p)
+		c.drop()
+	}
 }

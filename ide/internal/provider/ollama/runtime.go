@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Memory reports the system memory free now, in bytes.
@@ -426,6 +428,7 @@ func (s *server) start(ctx context.Context, spec Spec) error {
 
 // watch notices the server ending when Flockdeck did not stop it.
 func (s *server) watch(proc *serveProcess) {
+	defer guard.Recover("watching the model runtime")
 	<-proc.exited
 	s.mu.Lock()
 	defer s.mu.Unlock()

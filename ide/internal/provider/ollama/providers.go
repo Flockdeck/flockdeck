@@ -11,6 +11,7 @@ import (
 	hostapi "github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Providers is a Runtime as provider.Server: it runs the servers of the
@@ -80,6 +81,7 @@ func (a *Providers) Download(p provider.Provider) error {
 	done := make(chan struct{})
 	a.pulling[p.ID] = done
 	go func() {
+		defer guard.Recover("pulling a model")
 		defer func() {
 			a.mu.Lock()
 			delete(a.pulling, p.ID)

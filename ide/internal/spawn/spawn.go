@@ -25,6 +25,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
@@ -316,6 +317,7 @@ func (t *Team) Event(s proto.Session, final string) {
 
 // finished stores a helper's answer with what it changed.
 func (t *Team) finished(c *child, finish int, final, checkout, base string, bases, dirty map[string]string) {
+	defer guard.Recover("storing a helper's answer")
 	defer t.bg.Done()
 	ctx := context.Background()
 	var branch string

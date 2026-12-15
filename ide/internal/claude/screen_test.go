@@ -355,3 +355,36 @@ func TestNoReaderIsNotAQuietScreen(t *testing.T) {
 		t.Fatalf("state %s after attaching again and an interrupt", f.get(t, s.ID).State)
 	}
 }
+
+// panickyTerms start terminals whose screen cannot be read without a panic.
+type panickyTerms struct{ screenTerms }
+
+type panickyTerm struct{ *screenTerm }
+
+func (panickyTerm) Output(term.Budget) (OutputReader, int, error) { panic("a reader's bug") }
+
+func (f *panickyTerms) Start(s term.Spec) (Terminal, error) {
+	t, err := f.screenTerms.Start(s)
+	return panickyTerm{t.(*screenTerm)}, err
+}
+
+// A session whose screen watcher ends on a panic says so, and keeps saying
+// so past the next prompt, until it is started again: its waiting and
+// finished states no longer follow its screen. In a goroutine of its own the
+// panic ended the host.
+func TestASessionWhoseScreenIsNoLongerFollowedSaysSo(t *testing.T) {
+	f := newFixture(t)
+	f.o.Terminals = &panickyTerms{}
+	s := f.start(t, proto.SessionStartParams{})
+	deadline := time.Now().Add(5 * time.Second)
+	for f.get(t, s.ID).Notice != screenLostNotice {
+		if time.Now().After(deadline) {
+			t.Fatalf("notice %q", f.get(t, s.ID).Notice)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go on"})
+	if got := f.get(t, s.ID).Notice; got != screenLostNotice {
+		t.Errorf("after a prompt the notice is %q", got)
+	}
+}
