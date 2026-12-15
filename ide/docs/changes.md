@@ -8,6 +8,19 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.31 (15 December 2026)
+
+Commits:
+
+- The commit message being written is kept per checkout until
+  committed or cleared.
+- A first line over 72 characters is pointed out.
+- The commit box names a session working in that checkout.
+
+Phone:
+
+- Undo last commit... in Review.
+
 ## v1.0.30 (15 December 2026)
 
 Phone:
