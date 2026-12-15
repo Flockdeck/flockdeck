@@ -184,6 +184,13 @@ func (s *Server) ServeConn(ctx context.Context, t Transport, role proto.Role) er
 // Role is what this connection may do.
 func (c *Conn) Role() proto.Role { return c.role }
 
+// Remote is whether the connection is a remote device's, over the relay, as
+// its Transport says with a Remote method.
+func (c *Conn) Remote() bool {
+	r, ok := c.t.(interface{ Remote() bool })
+	return ok && r.Remote()
+}
+
 // Context ends when the connection does.
 func (c *Conn) Context() context.Context { return c.ctx }
 
