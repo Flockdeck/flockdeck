@@ -9,7 +9,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { ProviderSettings } from "../src/providers/ProviderSettings.tsx";
 import { useProviders } from "../src/providers/state.ts";
 import { effectiveProvider, providerName } from "../src/providers/model.ts";
-import { parseEnv, statusText } from "../src/providers/setup.ts";
+import { leftText, parseEnv, statusText } from "../src/providers/setup.ts";
 import { claudeBlocker } from "../src/claude/blocker.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { deskController } from "./deskapp.ts";
@@ -300,4 +300,36 @@ test("a download under way can be cancelled, which says so and leaves Download m
   await until(() => view.root.textContent!.includes("The download of qwen3:30b was cancelled"));
   await until(() => button(view.root, "Download model").classList.contains("btn-primary"));
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"));
+});
+
+test("a download says about how long it has left, at the speed it has gone since it was first seen", () => {
+  const start = { at: 0, done: 1 * 2 ** 30 };
+  const gb = (n: number) => n * 2 ** 30;
+  assert.equal(leftText(start, gb(2), gb(19), 5_000), "", "not before ten seconds");
+  assert.equal(leftText(start, gb(1), gb(19), 60_000), "", "nor before it moves");
+  // 1 GB a minute, 17 GB to go.
+  assert.equal(leftText(start, gb(2), gb(19), 60_000), ", about 17 minutes left");
+  assert.equal(leftText(start, gb(18.5), gb(19), 17.5 * 60_000), ", about a minute left");
+  // 0.1 GB a minute, 17.9 GB to go.
+  assert.equal(leftText(start, gb(1.1), gb(19), 60_000), ", about 3 hours left");
+  assert.equal(statusText({ id: "loc", state: "downloading", completed: gb(2), total: gb(19) }), "Downloading the model: 2.0 GB of 19.0 GB");
+});
+
+test("the settings' status line adds the time a download has left once it has gone on a while", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  // The clock runs on, so the waits below still time out, and jumps a minute when told.
+  const real = Date.now.bind(Date);
+  let skew = 0;
+  t.mock.method(Date, "now", () => real() + skew);
+  host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
+  await app.readProviders();
+  host.providerStates.set("loc", { id: "loc", state: "downloading", completed: 2 ** 30, total: 19 * 2 ** 30 });
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("1.0 GB of 19.0 GB"));
+  assert.ok(!view.root.textContent!.includes("left"));
+  skew += 60_000;
+  await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 2 * 2 ** 30, total: 19 * 2 ** 30 }));
+  await until(() => view.root.textContent!.includes("2.0 GB of 19.0 GB, about 17 minutes left"));
 });
