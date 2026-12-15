@@ -15,7 +15,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { BranchDiff, MergeTab, ignoreSpaceKey } from "../src/review/Review.tsx";
 import { pairFiles, branchFiles, noLinesText, askTarget, resolvePrompt } from "../src/review/model.ts";
 import { diffMove, stepFrom } from "../src/review/keys.ts";
-import { MergeCard } from "../src/review/merge/MergeCard.tsx";
+import { MergeCard, blockedInFolder } from "../src/review/merge/MergeCard.tsx";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { ruleOf } from "./webfiles.ts";
 import { setOthers, setText, discardText, setMembers } from "../src/trees/model.ts";
@@ -590,4 +590,24 @@ test("each hunk of a review diff offers its own Undo, named by its lines", { tim
   const undos = () => [...view.root.querySelectorAll("button")].filter((b) => b.textContent === "Undo this change...").map((b) => b.getAttribute("aria-label"));
   await until(() => undos().length === 3);
   assert.deepEqual(undos(), ["Undo this change to x, line 1...", "Undo this change to x, line 10...", "Undo this change to x, line 21..."]);
+});
+
+test("a merge the project folder blocks leads to its changes, and one blocked by its own branch does not", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, blocked: "main has uncommitted changes." };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  app.setCheckout(checkout);
+  const v = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout })));
+  t.after(() => v.unmount());
+  await until(() => /Blocked: main has uncommitted changes/.test(v.root.textContent!));
+  await settled(() => button(v.root, "Show changes in main").click());
+  assert.equal(app.state.checkout, "", "the project folder's changes");
+  assert.ok(app.paneShown("changes"));
+  for (const own of [{ commits: 0, blocked: "There is nothing to merge." }, { branch: "main", blocked: "This is the project's own checkout." }, { branch: "", blocked: "A detached HEAD cannot be merged." }])
+    assert.equal(blockedInFolder({ ...host.merge, ...own }), false, own.blocked);
+  assert.ok(blockedInFolder({ ...host.merge, blocked: "A merge is already under way in main; commit it or abort it first." }));
 });
