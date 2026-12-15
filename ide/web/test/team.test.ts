@@ -572,3 +572,12 @@ test("the fake host starts with the machine's own roles, so walks and demos matc
   assert.equal(machine.length, 3);
   assert.deepEqual(new FakeHost().roles, machine);
 });
+
+test("the fake host, as the host, runs no more helpers than its machine's limit", () => {
+  const host = new FakeHost();
+  const nine = Array.from({ length: 9 }, (_, i) => helper(`h${i}`, "lead"));
+  assert.throws(() => (host.team = { helpers: nine, pending: [] }), /runs at most 8 helpers, as the host does, not 9/);
+  host.team = { helpers: [...nine.slice(0, 8), helper("h8", "lead", { state: "exited" })], pending: [] };
+  host.team = { helpers: nine, pending: [], onComputer: 12 };
+  assert.equal(host.team.helpers.length, 9);
+});
