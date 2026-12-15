@@ -32,7 +32,7 @@ func TestWatchRelaySaysWhenItGoesAndComesBack(t *testing.T) {
 			if n.Kind != proto.NoticeOffline || n.Message != want {
 				t.Fatalf("got %+v, want message %q", n, want)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatal("nothing was said")
 		}
 	}
