@@ -16,9 +16,14 @@ import (
 // Status reads the checkout's branch, its standing against the upstream and the
 // paths that differ from the last commit. The letters of a Change are git's
 // porcelain ones, with "." for unchanged and "??" for an untracked path.
+// Callers asking for one folder at once share a run (see statusShare).
 func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, error) {
-	return statusWith(ctx, projectID, dir, statusRuns)
+	return statuses.get(ctx, projectID, dir, func(ctx context.Context) (proto.StatusResult, error) {
+		return statusWith(ctx, "", dir, statusRuns)
+	})
 }
+
+var statuses = newStatusShare()
 
 // statusGit is each run of git a status makes, so that a test can see which
 // go together.
