@@ -8,6 +8,15 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.35 (15 December 2026)
+
+Search:
+
+- Find in files and Replace in files say what they search, and that
+  ignored, binary and linked files are not searched; in a worktree
+  they say so.
+- A pattern that is not valid is described as typed, in plain words.
+
 ## v1.0.34 (15 December 2026)
 
 Local models:
