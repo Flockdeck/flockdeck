@@ -24,7 +24,8 @@ import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests, type AnswerExtra } from "../sessions/requests.ts";
-import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
+import type { Git, GitAction, GitOptions } from "../changes/git.ts";
+import { noCommit } from "../changes/commit.ts";
 import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
@@ -240,7 +241,10 @@ export class Controller {
   #burst: Burst | undefined;
   #lastAlert: number | undefined;
   #termGone = new Set<(id?: string) => void>();
-  readonly #git: Git;
+  // The git actions, loaded the first time one is wanted: the list of sessions
+  // and their questions, which a phone opens on, need none.
+  #gitLoaded?: Promise<Git>;
+  readonly #gitOf: () => Promise<Git>;
   readonly #requests: Requests;
   readonly #settings: HostSettings;
   readonly forecast: Forecast;
@@ -301,7 +305,10 @@ export class Controller {
         if (this.grouped() && repo === this.#currentRepo()) this.store.set({ status, statusError: undefined });
       },
     });
-    this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) });
+    this.#gitOf = () =>
+      (this.#gitLoaded ??= import("../changes/git.ts").then(
+        ({ Git }) => new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) }),
+      ));
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
@@ -331,7 +338,7 @@ export class Controller {
         // a repository's. A worktree's files are no repository's here.
         if (sameCheckout(e.checkout ?? "", "", this.project?.root ?? "")) this.repoReads.paths(e.paths);
         else this.repoReads.checkout({ projectId: e.projectId, checkout: e.checkout });
-        if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
+        if (!this.#statusFromReads()) void this.#gitOf().then((g) => g.refreshStatusSoon());
         // Only the repositories whose trees hold the files are compared again.
         const base = e.checkout || this.project?.root;
         this.forecast.soon(base ? { folders: e.paths.map((p) => repoFolder(base, p)) } : undefined);
@@ -339,7 +346,7 @@ export class Controller {
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.repoReads.checkout(e);
-        if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
+        if (!this.#statusFromReads()) void this.#gitOf().then((g) => g.refreshStatusSoon());
         this.forecast.changed(e.projectId, { repo: e.repo, folders: e.checkout ? [e.checkout] : undefined });
       }),
       transport.on("vcs.repos", (e) => {
@@ -400,7 +407,7 @@ export class Controller {
 
   dispose(): void {
     if (this.#quiet) releaseViews();
-    this.#git.dispose();
+    void this.#gitLoaded?.then((g) => g.dispose());
     this.forecast.dispose();
     this.#desk?.dispose();
     this.#offs.forEach((off) => off());
@@ -750,7 +757,7 @@ export class Controller {
       if (notify.browser && away && !this.notifier.byApp && mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) this.#lastAlert = now;
     }
     // A quiet window reads git again when it is shown.
-    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
+    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) void this.#gitOf().then((g) => g.refreshStatusSoon());
   }
 
   /**
@@ -896,7 +903,7 @@ export class Controller {
   }
 
   refreshStatus(): Promise<void> {
-    return this.#git.refreshStatus();
+    return this.#gitOf().then((g) => g.refreshStatus());
   }
 
   /** Reads the project's repositories, and says whether the folder holds several. */
@@ -1177,29 +1184,27 @@ export class Controller {
 
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
   git(what: GitAction, opts?: GitOptions): Promise<boolean> {
-    return this.#git.run(what, opts);
+    return this.#gitOf().then((g) => g.run(what, opts));
   }
 
   /** Takes a change's staged part out of the index. The file is not touched. */
   unstage(c: Change): Promise<void> {
-    return this.#git.unstage(c);
+    return this.#gitOf().then((g) => g.unstage(c));
   }
 
   /** Commits these changes with the message being written, or amends the last commit while Amend is on. */
   commit(checked: Change[]): Promise<void> {
-    return this.#git.commit(checked);
+    return this.#gitOf().then((g) => g.commit(checked));
   }
 
   /** Turns Amend on or off for the commit being written. */
   amend(on: boolean): Promise<void> {
-    if (on) return this.#git.startAmend();
-    this.#git.stopAmend();
-    return Promise.resolve();
+    return this.#gitOf().then((g) => (on ? g.startAmend() : g.stopAmend()));
   }
 
   /** Pulls, and pushes only if the pull worked. */
   pullThenPush(): Promise<void> {
-    return this.#git.pullThenPush();
+    return this.#gitOf().then((g) => g.pullThenPush());
   }
 
   // Says what a call that went unanswered means for the person.
