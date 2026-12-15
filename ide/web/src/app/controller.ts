@@ -345,7 +345,7 @@ export class Controller {
         });
       }),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store), this.#tellNewClashes(), this.#quietWhileHidden());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store), this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
@@ -732,6 +732,21 @@ export class Controller {
    * them, while the sessions in them can still change course. The forecast
    * first read for a project tells nothing: those clashes are not news.
    */
+  /** The sessions shown in front, newest first, as the command box offers them to switch back to. */
+  #recentSessions: string[] = [];
+
+  recentSessions(): readonly string[] {
+    return this.#recentSessions;
+  }
+
+  #followRecentSessions(): () => void {
+    return this.store.subscribe(() => {
+      const tab = this.state.layout.groups.length ? this.activeTab() : undefined;
+      if (tab?.kind !== "session" || this.#recentSessions[0] === tab.sessionId) return;
+      this.#recentSessions = [tab.sessionId, ...this.#recentSessions.filter((id) => id !== tab.sessionId)].slice(0, 20);
+    });
+  }
+
   #tellNewClashes(): () => void {
     let seen: ForecastState = {};
     return this.forecast.store.subscribe(() => {

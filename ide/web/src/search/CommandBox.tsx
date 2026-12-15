@@ -20,7 +20,7 @@ import { findWords } from "./words.ts";
 import { viewMenuItems } from "../app/viewmenus.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
-import { dot, stateLine, waiting } from "../sessions/model.ts";
+import { stateLine, switchOrder } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useMask, useModes } from "./mask.ts";
@@ -334,7 +334,7 @@ function Search({ docked }: { docked: boolean }) {
       list.map((s) => ({ kind: "Session", label: s.name, detail: stateLine(s), run: () => app.openSession(s.id) }));
     const fileRows = (list: string[]): Row[] =>
       list.map((p) => ({ kind: "File", label: visible(baseOf(p)), detail: visible(dirOf(p)), run: () => app.openFile(p) }));
-    const ordered = [...waiting(sessions), ...sessions.filter((s) => dot(s) !== "waiting")];
+    const ordered = switchOrder(sessions, app.recentSessions(), tab?.kind === "session" ? tab.sessionId : undefined);
     // The files of this checkout seen last, newest first, then those open in tabs; not the one on screen.
     const shownFile = tab?.kind === "file" ? tab.path : undefined;
     const recent = [

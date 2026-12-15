@@ -228,3 +228,22 @@ test("an action is found by the other words people type for it", { timeout: 3000
   await type("preferences");
   assert.equal(labels()[0], "Settings");
 });
+
+test("the command box offers the session you were just in first, after any waiting, and the one on screen last", { timeout: 30000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  const [a, b, c] = ["Alpha", "Bravo", "Charlie"].map((n) => host.addSession(p.id, n, { state: "idle" }));
+  host.addSession(p.id, "Delta", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  await until(() => app.state.sessions?.length === 4);
+  for (const s of [a!, c!, b!]) await settled(() => app.openSession(s.id));
+  app.store.set({ command: { chip: "Everything" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  const names = () => [...view.root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "").filter((x) => /Alpha|Bravo|Charlie|Delta/.test(x)).map((x) => x.match(/Alpha|Bravo|Charlie|Delta/)![0]);
+  await until(() => names().length === 4);
+  assert.deepEqual(names(), ["Delta", "Charlie", "Alpha", "Bravo"]);
+});
