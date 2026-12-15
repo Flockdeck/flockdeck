@@ -1,5 +1,4 @@
 // The desktops on the relay account, and the join code that adds one.
-import { Loading } from "../app/bits.tsx";
 import { useRef, useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
 import { Announce, Button, ErrorText } from "../controls/index.ts";
@@ -12,6 +11,7 @@ import { QRCode } from "../devices/QRCode.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
 import { desktopState, joinCode, joinCommand } from "./model.ts";
+import { Waiting } from "../app/ReadFailed.tsx";
 
 /** The join code row, and the code once one is made. */
 export function JoinCodeRow({ state }: { state: RemoteState }) {
@@ -89,7 +89,7 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
         <Button onClick={() => void desktops.again()}>Try again</Button>
       </>
     );
-  else if (!list) body = <Loading text="Loading..." />;
+  else if (!list) body = <Waiting text="Loading..." load={desktops} />;
   else
     body = (
       <>

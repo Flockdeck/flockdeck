@@ -6,10 +6,13 @@ import { ErrorText } from "../controls/Notes.tsx";
 import { useState } from "preact/hooks";
 import type { FailKind } from "./errors.ts";
 import { NotARepo } from "../changes/MakeRepo.tsx";
+import { Loading } from "./loading.tsx";
 
 /** The part of a load that a failure needs: why it failed, and how to read again. */
 export interface Failed {
   error: string | undefined;
+  /** Whether a read under way has waited long with no answer. */
+  slow?: boolean;
   /** What kind of failure it was: only one that reading again could mend offers Try again. */
   failed?: FailKind;
   again(): Promise<void>;
@@ -21,8 +24,12 @@ export interface Failed {
  */
 export function ReadFailed(p: { load: Failed; title?: string }) {
   const [busy, setBusy] = useState(false);
-  if (!p.load.error) return null;
+  // A read with no answer yet is not cut off: Try again starts another beside it.
+  const waiting = !p.load.error && !!p.load.slow;
+  if (!p.load.error && !waiting) return null;
   const retry = () => {
+    // A slow read's Try again hides this until the new read is slow or fails too.
+    if (waiting) return void p.load.again();
     if (busy) return;
     setBusy(true);
     // again keeps its own failure, for this to show.
@@ -30,11 +37,18 @@ export function ReadFailed(p: { load: Failed; title?: string }) {
   };
   // In a folder with no git, the way on is to make it a repository.
   if (p.load.failed === "notRepo") return <NotARepo />;
-  const again = (p.load.failed ?? "again") === "again" && (
+  const again = (waiting || (p.load.failed ?? "again") === "again") && (
     <Button small busyLabel={busy ? "Trying again..." : undefined} onClick={retry}>
       Try again
     </Button>
   );
+  if (waiting)
+    return (
+      <div class="read-failed" role="status">
+        <p>Still waiting for the machine.</p>
+        {again}
+      </div>
+    );
   if (p.title)
     return (
       <Banner tone="error" title={p.title}>
@@ -47,5 +61,19 @@ export function ReadFailed(p: { load: Failed; title?: string }) {
       <ErrorText as="p">{p.load.error}</ErrorText>
       {again}
     </div>
+  );
+}
+
+/**
+ * What a view shows while load reads: text, and once the read has waited
+ * long with no answer, that it still waits, with Try again. Apart from
+ * Loading, so that the window's first load does not carry it.
+ */
+export function Waiting(p: { text: string; load: Failed }) {
+  return (
+    <>
+      <Loading text={p.text} />
+      {p.load.slow && <ReadFailed load={p.load} />}
+    </>
   );
 }

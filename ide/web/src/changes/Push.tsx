@@ -5,12 +5,11 @@
 import { useState } from "preact/hooks";
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Button, Checkbox, Dialog } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
 import { shortId } from "../gitlog/model.ts";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 export function PushDialog({ close }: { close: () => void }) {
   const app = useApp();
@@ -42,7 +41,7 @@ export function PushDialog({ close }: { close: () => void }) {
       }
     >
       <ReadFailed load={plan} />
-      {!p && !plan.error && <Loading text="Working out what would go..." />}
+      {!p && !plan.error && <Waiting text="Working out what would go..." load={plan} />}
       {p && (
         <>
           <p>

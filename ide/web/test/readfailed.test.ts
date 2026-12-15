@@ -75,3 +75,51 @@ test("in a folder with no git, a git view offers to make it a repository, not Tr
     assert.ok(!hasButton(view.root, "Try again"));
   }
 });
+
+test("a read with no answer after 10 s says so and offers Try again, which asks once more and keeps waiting", { timeout: 30000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  host.commits = [{ id: "3f9c1a2", parents: ["1"], author: "Claude", email: "", date: "2026-03-01T10:00:00Z", subject: "Return the failing field" }];
+  host.holding.add("vcs.log");
+  const app: Controller = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Loading the git log..."));
+  assert.ok(!view.root.textContent!.includes("Still waiting"), "not before 10 s");
+  await until(() => view.root.textContent!.includes("Still waiting for the machine."), 15000);
+  assert.ok(view.root.textContent!.includes("Loading the git log..."), "the read is not cut off");
+  await settled(() => button(view.root, "Try again").click());
+  assert.ok(!view.root.textContent!.includes("Still waiting"), "the new read has its own 10 s");
+  // A held call is counted once it is answered.
+  host.holding.delete("vcs.log");
+  await settled(() => host.release());
+  await until(() => view.root.textContent!.includes("Return the failing field"));
+  assert.equal(host.calls.filter((c) => c.method === "vcs.log").length, 2, "Try again asked once more");
+});
+
+test("the phone: a failed devices list and a failed file diff say so with Try again, not as empty", { timeout: 20000 }, async (t) => {
+  const { More } = await import("../src/phone/more/More.tsx");
+  const { Hunks } = await import("../src/phone/review/Hunks.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.ts": "a\n" });
+  host.failing.add("devices.list");
+  host.failing.add("vcs.diff");
+  const app: Controller = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
+  t.after(() => more.unmount());
+  await until(() => more.root.textContent!.includes("Cannot list the devices"));
+  const change = { path: "a.ts", index: ".", worktree: "M", conflict: false };
+  const hunks = await mount(h(App.Provider, { value: app }, h(Hunks, { change, checkout: "" })));
+  t.after(() => hunks.unmount());
+  await until(() => hasButton(hunks.root, "Try again")).catch(() => assert.fail(`no Try again in: ${hunks.root.textContent}`));
+  host.failing.delete("devices.list");
+  host.failing.delete("vcs.diff");
+  await settled(() => button(more.root, "Try again").click());
+  await until(() => !more.root.textContent!.includes("Cannot list the devices"));
+  await settled(() => button(hunks.root, "Try again").click());
+  await until(() => !hasButton(hunks.root, "Try again"));
+});

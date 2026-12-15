@@ -23,6 +23,7 @@ import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { startOrAsk } from "../sessions/memory.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 /**
  * What the helpers of node returned to it, for an Owner. actions gives what
@@ -33,16 +34,17 @@ export function Results({ node, actions }: { node: Node; actions?: (sessionId: s
   useAppPick("conn");
   const team = useTeam();
   // Only an Owner may read what a helper returned.
-  const results = useLoad(
-    () => app.transport.call("team.results", { id: node.id }).then((r) => r.results, () => []),
-    [node.id, team],
-    { skip: app.watchOnly },
-  ).value;
-  if (app.watchOnly || !results?.length) return null;
+  const read = useLoad(() => app.transport.call("team.results", { id: node.id }).then((r) => r.results), [node.id, team], { skip: app.watchOnly });
+  const results = read.value;
+  if (app.watchOnly) return null;
+  // A failed read is not "nothing returned": it says so, with Try again.
+  if (!results) return <ReadFailed load={read} title={`Cannot read what was returned to ${node.name}`} />;
+  if (!results.length) return null;
   const unread = results.filter((r) => !r.readByParent).length;
   return (
     <>
       <b>Returned to {node.name}</b>
+      {read.error && <ReadFailed load={read} />}
       {unread > 0 && <SendNow node={node} unread={unread} />}
       {results.map((r) => (
         <div class="team-result" key={r.sessionId}>

@@ -2,13 +2,12 @@
 import type { Stash } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { operate } from "./ops.ts";
 import { whenText } from "./model.ts";
 import { visible } from "../app/text.ts";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 /** What Stashes says with none: what a stash is, and where one is made. */
 export const noStashesText = "No stashes. A stash sets changes aside without committing them. Stash files from Changes.";
@@ -23,7 +22,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
   const action = useAction();
 
   if (list.error) return <ReadFailed load={list} title="Cannot list the stashes" />;
-  if (!list.value) return <Loading text="Loading stashes..." />;
+  if (!list.value) return <Waiting text="Loading stashes..." load={list} />;
   const why = app.whyReadOnly ?? (action.busy ? "Working..." : undefined);
   const unstash = (s: Stash, keep: boolean) =>
     action.run(() => operate(app, checkout, () => app.transport.call("vcs.unstash", { ...base, id: s.id, keep }), keep ? "Applied the stash." : "Brought the stash back and dropped it."));

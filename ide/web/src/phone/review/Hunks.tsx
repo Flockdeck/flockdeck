@@ -8,6 +8,8 @@ import { Button } from "../../controls/Button.tsx";
 import { hunkActions, type DiffSide } from "../../changes/diff.ts";
 import { plural } from "../../app/text.ts";
 import { diffLines } from "./diffLines.ts";
+import { errorText, failKind, type FailKind } from "../../app/errors.ts";
+import { ReadFailed } from "../../app/ReadFailed.tsx";
 
 type Lines = ReturnType<typeof diffLines>;
 
@@ -31,15 +33,21 @@ export function Hunks(p: { change: Change; checkout: string }) {
   const projectId = app.state.projectId!;
   const [read, setRead] = useState<Partial<Record<DiffSide, DiffResult>>>({});
   const [tick, setTick] = useState(0);
+  // A failed read is said, with Try again, rather than shown as a file with no hunks.
+  const [failed, setFailed] = useState<{ error: string; failed: FailKind }>();
   const mark = `${p.change.index}${p.change.worktree}`;
   useEffect(() => {
     let current = true;
-    void app.attempt(async () => {
-      const all = await Promise.all(
-        sides.map(async ({ side }) => [side, await app.transport.call("vcs.diff", { projectId, checkout: p.checkout, path: p.change.path, staged: side === "staged", unstaged: side === "unstaged" })] as const),
-      );
-      if (current) setRead(Object.fromEntries(all));
-    });
+    void (async () => {
+      try {
+        const all = await Promise.all(
+          sides.map(async ({ side }) => [side, await app.transport.call("vcs.diff", { projectId, checkout: p.checkout, path: p.change.path, staged: side === "staged", unstaged: side === "unstaged" })] as const),
+        );
+        if (current) (setRead(Object.fromEntries(all)), setFailed(undefined));
+      } catch (e) {
+        if (current) setFailed({ error: errorText(e, app.machine), failed: failKind(e) });
+      }
+    })();
     return () => void (current = false);
   }, [p.change.path, p.checkout, mark, tick]);
 
@@ -51,6 +59,7 @@ export function Hunks(p: { change: Change; checkout: string }) {
       setTick((n) => n + 1);
     });
 
+  if (failed) return <ReadFailed load={{ ...failed, again: async () => setTick((n) => n + 1) }} />;
   return (
     <div class="phone-hunks">
       {sides.map(({ side, title, action, label, done }) => {

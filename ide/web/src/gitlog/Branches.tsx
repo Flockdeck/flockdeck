@@ -5,7 +5,6 @@ import { useState } from "preact/hooks";
 import type { LocalBranch, RefList, Tag } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { baseOf } from "../files/ops.ts";
@@ -15,7 +14,7 @@ import { visible } from "../app/text.ts";
 import { shortId } from "./model.ts";
 import { tagActions } from "./tagops.ts";
 import { OwnerButton } from "../app/owner.tsx";
-import { ReadFailed } from "../app/ReadFailed.tsx";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 export function BranchesDialog({ close }: { close: () => void }) {
   const app = useApp();
@@ -38,7 +37,7 @@ export function BranchesDialog({ close }: { close: () => void }) {
   return (
     <Dialog title="Branches" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       <ReadFailed load={refs} />
-      {!list && !refs.error && <Loading text="Loading branches..." />}
+      {!list && !refs.error && <Waiting text="Loading branches..." load={refs} />}
       {list && (
         <>
           <Input label="Filter" query value={filter} onInput={setFilter} />

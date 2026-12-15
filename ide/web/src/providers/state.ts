@@ -34,6 +34,7 @@ export function useProviderList(): Loaded<ProviderList> {
     value: providers,
     error,
     failed,
+    slow: false,
     setError,
     set: (v) => app.store.set((state) => ({ providers: typeof v === "function" ? v(state.providers) : v })),
     again,

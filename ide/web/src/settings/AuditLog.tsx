@@ -1,8 +1,7 @@
 // Who did what to the devices of this machine, and a copy of it.
-import { Loading } from "../app/bits.tsx";
 import { useState } from "preact/hooks";
 import type { AuditEntry } from "../../../proto/ts/proto.ts";
-import { Button, Options, Placeholder, ErrorText } from "../controls/index.ts";
+import { Button, Options, Placeholder } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { DeviceDialog, useDevices, type Asked } from "../devices/Devices.tsx";
@@ -10,6 +9,7 @@ import { deviceName, who, ownerOnly } from "../devices/model.ts";
 import { saveToBrowser } from "../files/download.ts";
 import { readAll } from "../net/transport.ts";
 import { actions, matches, revocable, whatText, whenText } from "./audit.ts";
+import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
 export function AuditLog() {
   const app = useApp();
@@ -20,12 +20,13 @@ export function AuditLog() {
   const [filter, setFilter] = useState("");
   const [action, setAction] = useState("");
   // A revoke adds an entry, so the log is read again as a device dialog opens and closes.
-  const { value: entries, error } = useLoad(
+  const audit = useLoad(
     () => app.transport.call("devices.audit", { action: action || undefined, limit: 200 }).then((r) => r.entries),
     [action, asked],
     { skip: app.watchOnly },
   );
 
+  const { value: entries, error } = audit;
   if (app.watchOnly) return <p class="muted">{ownerOnly}.</p>;
 
   const download = () =>
@@ -45,9 +46,9 @@ export function AuditLog() {
         </select>
         <Button onClick={download}>Download</Button>
       </div>
-      {error && <ErrorText>{error}</ErrorText>}
+      <ReadFailed load={audit} />
       {!shown ? (
-        !error && <Loading text="Loading..." />
+        !error && <Waiting text="Loading..." load={audit} />
       ) : shown.length === 0 ? (
         <Placeholder action={entries!.length === 0 && !action ? undefined : { label: "Clear filters", run: () => (setFilter(""), setAction("")) }}>
           {entries!.length === 0 && !action ? "Nothing logged yet." : "No events match."}
