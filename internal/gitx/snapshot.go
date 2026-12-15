@@ -76,6 +76,8 @@ type Snap struct {
 	// Unrelated says Empty is because the checkout has no history in common with
 	// the base, so nothing has been checked.
 	Unrelated bool
+	// from is the commit Paths are against: the merge base with the base.
+	from string
 }
 
 // Snapshot makes a commit of everything checkout dir has, under scratch.
@@ -198,6 +200,7 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 	if err != nil {
 		return Snap{}, err
 	}
+	snap.from = from
 	snap.Paths, snap.Dirs, err = changedPaths(ctx, dir, env, from, snap.Commit)
 	if err != nil {
 		return Snap{}, err
@@ -206,6 +209,34 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 		return Snap{Empty: true}, nil
 	}
 	return snap, nil
+}
+
+// Kept is a Snap without its lists of files: a few ids, which Again makes
+// the Snap of again while the Scratch it was made in is open.
+type Kept struct {
+	commit, tree, head, from string
+	empty, unrelated         bool
+}
+
+// Keep is what Again needs to give s back.
+func (s Snap) Keep() Kept {
+	return Kept{commit: s.Commit, tree: s.Tree, head: s.Head, from: s.from, empty: s.Empty, unrelated: s.Unrelated}
+}
+
+// Again is the Snap k was kept from, its files listed again from its commit:
+// a comparison of two trees, which reads nothing of the checkout at dir. k
+// must come from a Snap made in s.
+func Again(ctx context.Context, dir string, s *Scratch, k Kept) (Snap, error) {
+	if !s.usable() {
+		return Snap{}, errNoScratch
+	}
+	if k.empty {
+		return Snap{Empty: true, Unrelated: k.unrelated}, nil
+	}
+	snap := Snap{Commit: k.commit, Tree: k.tree, Head: k.head, from: k.from}
+	var err error
+	snap.Paths, snap.Dirs, err = changedPaths(ctx, dir, s.env, k.from, k.commit)
+	return snap, err
 }
 
 // scratchSubmodulesUnsafe says whether git add -A into the scratch index would
