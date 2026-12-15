@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // Parents returns the parent of every process, from one run of ps: the
@@ -13,7 +15,9 @@ import (
 func Parents() map[int]int {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/bin/ps", "-axo", "pid=,ppid=").Output()
+	cmd := exec.CommandContext(ctx, "/bin/ps", "-axo", "pid=,ppid=")
+	sysproc.NoWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
