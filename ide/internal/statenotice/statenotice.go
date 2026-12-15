@@ -22,20 +22,21 @@ const seenFile = "damaged-seen.json"
 // lost says what the person lost when a file was reset, by its path under the
 // state directory.
 var lost = map[string]string{
-	"sessions.json":          "Your session list was damaged and has been reset.",
-	"config.json":            "Your project list was damaged and has been reset.",
-	"roles.json":             "Your team roles were damaged and have been reset.",
-	"runs.json":              "Your run configurations were damaged and have been reset.",
-	"templates.json":         "Your live templates were damaged and have been reset.",
-	"breakpoints.json":       "Your breakpoints were damaged and have been reset.",
-	"providers.json":         "Your model providers were damaged and have been reset.",
-	"keys.json":              "Your API keys were damaged and have been reset.",
-	"reviews.json":           "Your review drafts were damaged and have been reset.",
-	"usage.json":             "Your usage display setting was damaged and has been reset.",
-	"app-notifications.json": "Your desktop notification settings were damaged and have been reset.",
-	"app-window.json":        "Where the desktop app's window opens was damaged and has been reset.",
-	"checks/state.json":      "Your allowed checks were damaged and have been reset.",
-	"history/commits.json":   "The record of which session made each commit was damaged and has been reset.",
+	"sessions.json":               "Your session list was damaged and has been reset.",
+	"config.json":                 "Your project list was damaged and has been reset.",
+	"roles.json":                  "Your team roles were damaged and have been reset.",
+	"runs.json":                   "Your run configurations were damaged and have been reset.",
+	"templates.json":              "Your live templates were damaged and have been reset.",
+	"breakpoints.json":            "Your breakpoints were damaged and have been reset.",
+	"providers.json":              "Your model providers were damaged and have been reset.",
+	"keys.json":                   "Your API keys were damaged and have been reset.",
+	"reviews.json":                "Your review drafts were damaged and have been reset.",
+	"usage.json":                  "Your usage display setting was damaged and has been reset.",
+	"app-notifications.json":      "Your desktop notification settings were damaged and have been reset.",
+	"app-window.json":             "Where the desktop app's window opens was damaged and has been reset.",
+	"app-told-still-running.json": "The desktop app's note that it keeps running when closed was damaged and has been reset.",
+	"checks/state.json":           "Your allowed checks were damaged and have been reset.",
+	"history/commits.json":        "The record of which session made each commit was damaged and has been reset.",
 }
 
 // Notices are the files moved aside in a state directory.

@@ -24,6 +24,8 @@ type appWindow struct {
 	// kept is where the window was when it last moved, for the next one made,
 	// in this run or the next.
 	kept keptFile[geometry]
+	// closed is told each time the window is closed.
+	closed func()
 
 	// making keeps one window being made at a time. Making one waits on the
 	// GUI thread, so Open, which takes it, is never called there.
@@ -93,6 +95,10 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 		defer a.mu.Unlock()
 		if a.w == w {
 			a.w, a.ready, a.pending = nil, false, nil
+		}
+		if a.closed != nil {
+			// Notifying waits on the GUI thread, which this is.
+			go a.closed()
 		}
 	})
 	a.mu.Lock()
