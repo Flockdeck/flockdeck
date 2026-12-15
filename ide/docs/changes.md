@@ -28,6 +28,8 @@ Git:
 - A branch checked out in an agent's worktree gets a plain message
   for switching and deleting.
 - Merges in the log read "Merge of 2 branches".
+- Discarding a worktree first keeps its uncommitted files as a commit,
+  named in the audit log; if that fails, nothing is discarded.
 - Restore from local history has Undo, refused if the file was
   written since.
 
@@ -44,6 +46,7 @@ Fixes:
   restart, and the doctor's Background work check names any that
   stopped for good.
 - A session whose screen can no longer be followed says so.
+- Ending a session says a queued prompt is not sent.
 - A branch name check git did not answer no longer reads as "not a
   branch name".
 - A JavaScript debug session whose program ends quickly ends with its
