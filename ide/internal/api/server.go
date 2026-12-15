@@ -157,8 +157,8 @@ func (s *Server) Broadcast(event string, data any) {
 	}
 	s.mu.Unlock()
 	for _, c := range conns {
-		if c.greeted.Load() && c.wanted(event) && (!owners || c.Role() == proto.RoleOwner) {
-			c.sendControl(msg)
+		if c.greeted.Load() && (!owners || c.Role() == proto.RoleOwner) {
+			c.event(event, msg)
 		}
 	}
 }

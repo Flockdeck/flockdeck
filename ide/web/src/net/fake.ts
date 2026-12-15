@@ -40,6 +40,8 @@ interface Link {
   greeted: boolean;
   /** The events the client named with events.want; undefined, every one. */
   wants?: Set<string>;
+  /** The events not sent to it, for an events.want that names them, as the host holds them. */
+  unsent: { event: string; data: unknown }[];
   credit: Map<number, number>;
   queued: Map<number, Uint8Array[]>;
   ending: Set<number>;
@@ -454,7 +456,11 @@ export class FakeHost {
   }
 
   emit<E extends keyof Events>(event: E, data: Events[E]): void {
-    for (const link of this.#links) if (link.greeted && (!link.wants || link.wants.has(event))) this.#control(link, { event, data });
+    for (const link of this.#links) {
+      if (!link.greeted) continue;
+      if (!link.wants || link.wants.has(event)) this.#control(link, { event, data });
+      else if (link.unsent.push({ event, data }) > 500) link.unsent.shift();
+    }
   }
 
   setRequest(id: string, patch: Partial<PendingRequest>): void {
@@ -481,7 +487,7 @@ export class FakeHost {
   }
 
   connect: Connect = (handlers) => {
-    const link: Link = { handlers, open: true, greeted: false, credit: new Map(), queued: new Map(), ending: new Set(), sent: new Map() };
+    const link: Link = { handlers, open: true, greeted: false, unsent: [], credit: new Map(), queued: new Map(), ending: new Set(), sent: new Map() };
     queueMicrotask(() => {
       if (this.down || this.refuseToken) {
         link.open = false;
@@ -721,6 +727,9 @@ export class FakeHost {
         return { major: Major, minor: this.minor, version: this.version, role: this.role, machine: this.machine };
       case "events.want":
         link.wants = new Set(p.events);
+        // What it now names goes ahead of the answer.
+        for (const e of link.unsent) if (link.wants.has(e.event)) this.#control(link, e);
+        link.unsent = link.unsent.filter((e) => !link.wants!.has(e.event));
         return {};
       case "projects.list":
         return { projects: this.projects };

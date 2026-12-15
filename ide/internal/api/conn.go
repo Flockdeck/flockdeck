@@ -8,6 +8,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -41,8 +42,14 @@ type Conn struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	greeted atomic.Bool
+	// events guards wants and unsent.
+	events sync.Mutex
 	// wants is the events the client named with events.want; nil, every one.
-	wants atomic.Pointer[map[string]bool]
+	wants map[string]bool
+	// unsent is the events not sent lately, the oldest first, for an
+	// events.want that names them.
+	unsent    []heldEvent
+	unsentLen int
 	// dropping is set once drop has started closing the socket.
 	dropping atomic.Bool
 
@@ -399,7 +406,24 @@ func (c *Conn) hello(req proto.Request) {
 // maxWanted bounds the events a client may name.
 const maxWanted = 256
 
-// want keeps the events the client reads, for Broadcast.
+// An event not sent is held this long, and up to this much, for an
+// events.want that names it: a client names an event as it adds its first
+// listener, and what the host sent meanwhile would otherwise be lost. A
+// round trip over the relay is well under holdEvents.
+const (
+	holdEvents    = 10 * time.Second
+	maxHeldEvents = 256 << 10
+)
+
+type heldEvent struct {
+	at   time.Time
+	name string
+	msg  []byte
+}
+
+// want keeps the events the client reads, for Broadcast, and sends the unsent
+// ones it now names before the answer, so that they come ahead of the
+// answers to the requests after it.
 func (c *Conn) want(req proto.Request) {
 	var p proto.EventsWantParams
 	if err := json.Unmarshal(req.Params, &p); err != nil || len(p.Events) > maxWanted {
@@ -410,14 +434,46 @@ func (c *Conn) want(req proto.Request) {
 	for _, e := range p.Events {
 		wants[e] = true
 	}
-	c.wants.Store(&wants)
+	c.events.Lock()
+	c.wants = wants
+	c.dropUnsent(time.Now())
+	kept := c.unsent[:0]
+	for _, h := range c.unsent {
+		if wants[h.name] {
+			c.unsentLen -= len(h.msg)
+			c.sendControl(h.msg)
+		} else {
+			kept = append(kept, h)
+		}
+	}
+	c.unsent = kept
+	c.events.Unlock()
 	c.respond(req.ID, proto.Empty{}, nil, nil, asked{})
 }
 
-// wanted reports whether the client reads event.
-func (c *Conn) wanted(event string) bool {
-	w := c.wants.Load()
-	return w == nil || (*w)[event]
+// event sends an event to the client if it reads it, and holds it if not.
+func (c *Conn) event(name string, msg []byte) {
+	c.events.Lock()
+	defer c.events.Unlock()
+	if c.wants == nil || c.wants[name] {
+		c.sendControl(msg)
+		return
+	}
+	now := time.Now()
+	c.unsent = append(c.unsent, heldEvent{at: now, name: name, msg: msg})
+	c.unsentLen += len(msg)
+	c.dropUnsent(now)
+}
+
+// dropUnsent lets go of the unsent events past holdEvents or maxHeldEvents. The
+// caller holds c.events.
+func (c *Conn) dropUnsent(now time.Time) {
+	i := 0
+	for i < len(c.unsent) && (c.unsentLen > maxHeldEvents || now.Sub(c.unsent[i].at) > holdEvents) {
+		c.unsentLen -= len(c.unsent[i].msg)
+		i++
+	}
+	c.unsent = c.unsent[i:]
 }
 
 // call is what one request has opened and not yet announced.

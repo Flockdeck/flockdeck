@@ -40,6 +40,17 @@ test("an event that gets its first listener later is named then", { timeout: 200
   await until(() => host.wanted[0]?.has("lsp.diagnostics") === true);
 });
 
+test("an event the host sends in the tick its first listener is added reaches it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const transport = createClient(host.connect);
+  t.after(() => transport.close());
+  transport.on("session.changed", () => {});
+  await until(() => host.wanted[0]?.has("session.changed") === true);
+  const got = new Promise((resolve) => transport.on("lsp.diagnostics", resolve));
+  host.emit("lsp.diagnostics", { projectId: "p", checkout: "", path: "a.go", problems: [] } as never);
+  assert.equal(((await got) as { path: string }).path, "a.go");
+});
+
 test("the desktop window names the editor's events", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const app = deskController(createClient(host.connect), memoryStorage());
