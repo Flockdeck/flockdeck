@@ -35,9 +35,10 @@ import (
 //     git left removed.
 //   - 14: team.tree's PerSession and OnComputer, the helper limits.
 //   - 15: providers.cancelPull, a model's download ended.
+//   - 16: vcs.worktreeDiff's From, the files that differ between two commits.
 const (
 	Major = 1
-	Minor = 15
+	Minor = 16
 )
 
 // How a local client connects.

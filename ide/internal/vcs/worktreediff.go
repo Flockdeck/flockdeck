@@ -32,6 +32,29 @@ func WorktreeDiff(ctx context.Context, dir, ref string) (proto.WorktreeDiff, err
 	return res, err
 }
 
+// CommitsDiff lists the files that differ between the commits from and ref
+// name, from's side first. It reads no working tree.
+func CommitsDiff(ctx context.Context, dir, from, ref string) (proto.WorktreeDiff, error) {
+	var res proto.WorktreeDiff
+	for _, r := range []string{from, ref} {
+		if err := refArg(r); err != nil {
+			return res, err
+		}
+	}
+	if _, err := repo(ctx, dir); err != nil {
+		return res, err
+	}
+	var err error
+	if res.From, err = resolveCommit(ctx, dir, from); err != nil {
+		return res, err
+	}
+	if res.Commit, err = resolveCommit(ctx, dir, ref); err != nil {
+		return res, err
+	}
+	res.Files, res.Truncated, err = changedBetween(ctx, dir, res.From, res.Commit)
+	return res, err
+}
+
 // refArg refuses a ref that cannot be one: empty, too long, or with a control
 // character. It is always passed after --end-of-options too.
 func refArg(ref string) error {

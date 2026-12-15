@@ -1395,6 +1395,7 @@ export class Controller {
       case "commit":
       case "stashes":
       case "compareTree":
+      case "compareCommits":
       case "compareBranches":
       case "review":
       case "merge":

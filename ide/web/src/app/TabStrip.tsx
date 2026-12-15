@@ -53,6 +53,8 @@ export function tabTitle(app: Controller, tab: Tab): TabTitle {
       return { title: visible(externalName(tab.path)) };
     case "compareTree":
       return { title: `Uncommitted changes vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+    case "compareCommits":
+      return { title: `${refLabel(tab.from)} to ${refLabel(tab.ref)}` };
     case "compareBranches":
       return { title: tab.a && tab.b ? `${refLabel(tab.a)} vs ${refLabel(tab.b)}` : "Compare branches" };
     case "compareFiles": {

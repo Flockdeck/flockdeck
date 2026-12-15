@@ -362,3 +362,66 @@ func TestTheFirstCommitOfASHA256Repository(t *testing.T) {
 		t.Fatalf("commit diff: %+v %v", c, err)
 	}
 }
+
+// Two commits are compared with each other, from's side first, and a change
+// in the working tree is not among their differences.
+func TestTwoCommitsAreCompared(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	older := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "b.txt", "b\n")
+	git(t, work, "mv", "a.txt", "moved.txt")
+	commitAll(t, work, "b, and a moved")
+	newer := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "b.txt", "changed, not committed\n")
+	write(t, work, "loose.txt", "untracked\n")
+	res, err := CommitsDiff(ctx, work, older, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range res.Files {
+		got[f.Path] = f.Status + f.From
+	}
+	if len(got) != 2 || got["b.txt"] != "A" || got["moved.txt"] != "Ra.txt" || res.From != older || res.Commit != newer {
+		t.Fatalf("%+v", res)
+	}
+	// The other way round, b.txt is what the newer commit took away.
+	back, err := CommitsDiff(ctx, work, newer, older)
+	if err != nil || len(back.Files) != 2 || !slices.ContainsFunc(back.Files, func(f proto.CommitFile) bool { return f.Path == "b.txt" && f.Status == "D" }) {
+		t.Fatalf("%+v %v", back, err)
+	}
+	for _, ref := range []string{"", "a\nb"} {
+		_, err := CommitsDiff(ctx, work, ref, "HEAD")
+		code(t, err, proto.CodeInvalid)
+	}
+	_, err = CommitsDiff(ctx, work, "HEAD", "no-such-branch")
+	code(t, err, proto.CodeNotFound)
+}
+
+// vcs.worktreeDiff with a From compares the two commits, for a Watch device
+// too; without one it is the working tree's comparison it always was.
+func TestAWatchDeviceComparesTwoCommits(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	older := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "b.txt", "b\n")
+	commitAll(t, work, "b")
+	write(t, work, "a.txt", "changed, not committed\n")
+	srv := api.New(api.Options{})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}}, nil, nil)
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	var two, tree proto.WorktreeDiff
+	if e := c.Call("vcs.worktreeDiff", proto.WorktreeDiffParams{Ref: "HEAD", From: older}, &two); e != nil {
+		t.Fatal(e)
+	}
+	if len(two.Files) != 1 || two.Files[0].Path != "b.txt" || two.From != older {
+		t.Errorf("two commits: %+v", two)
+	}
+	if e := c.Call("vcs.worktreeDiff", proto.WorktreeDiffParams{Ref: "HEAD"}, &tree); e != nil {
+		t.Fatal(e)
+	}
+	if len(tree.Files) != 1 || tree.Files[0].Path != "a.txt" || tree.From != "" {
+		t.Errorf("the working tree: %+v", tree)
+	}
+}

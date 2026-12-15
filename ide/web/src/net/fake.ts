@@ -299,6 +299,8 @@ export class FakeHost {
   unshelveFails: string[] = [];
   /** The conflicted paths that are submodules. */
   submodules = new Set<string>();
+  /** What vcs.worktreeDiff lists between two commits. */
+  commitsFiles: CommitFile[] = [];
   /** What vcs.worktreeDiff lists. */
   worktreeFiles: { path: string; from?: string; status: string }[] = [];
   /** Files an operation stops on, as conflicts. */
@@ -1782,6 +1784,7 @@ export class FakeHost {
       case "vcs.branchSummary":
         return this.summary;
       case "vcs.worktreeDiff":
+        if (p.from) return { commit: p.ref, from: p.from, files: this.commitsFiles };
         return { commit: "c".repeat(40), files: this.worktreeFiles };
       case "vcs.stashes":
         return { stashes: this.stashList };

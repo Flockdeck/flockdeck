@@ -6,13 +6,13 @@ import { useApp } from "../../app/ctx.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Opener } from "../../app/open.ts";
 import { Button } from "../../controls/index.ts";
-import { CommitTab, CompareBranchesTab, CompareRefTab, ConflictTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
+import { CommitTab, CompareBranchesTab, CompareCommitsTab, CompareRefTab, ConflictTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
 
 /** The views a phone shows here. */
-export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" | "compareRef" | "compareBranches" | "conflict" }>;
+export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" | "compareRef" | "compareCommits" | "compareBranches" | "conflict" }>;
 
 const isHistoryView = (t: Tab): t is HistoryView =>
-  t.kind === "history" || t.kind === "gitLog" || t.kind === "commit" || t.kind === "diff" || t.kind === "compareRef" || t.kind === "compareBranches" || t.kind === "conflict";
+  t.kind === "history" || t.kind === "gitLog" || t.kind === "commit" || t.kind === "diff" || t.kind === "compareRef" || t.kind === "compareCommits" || t.kind === "compareBranches" || t.kind === "conflict";
 
 export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFile: (path: string) => void; back?: string }) {
   const app = useApp();
@@ -46,6 +46,8 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
           <CommitTab tab={top} />
         ) : top.kind === "compareRef" ? (
           <CompareRefTab tab={top} />
+        ) : top.kind === "compareCommits" ? (
+          <CompareCommitsTab tab={top} />
         ) : top.kind === "compareBranches" ? (
           <CompareBranchesTab tab={top} />
         ) : top.kind === "conflict" ? (
