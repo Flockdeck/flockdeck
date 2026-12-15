@@ -5,6 +5,10 @@
   overflow-x: auto;
   flex: none;
 }
+.phone-find {
+  padding: 0 var(--s-12) var(--s-8);
+  flex: none;
+}
 .phone-filter button {
   min-width: var(--target-phone);
   min-height: var(--target-phone);

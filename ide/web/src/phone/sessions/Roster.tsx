@@ -1,8 +1,8 @@
 import { useContext, useEffect, useState } from "preact/hooks";
 import { Loading, StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { Button } from "../../controls/index.ts";
-import { ago, dot, waitedEvery } from "../../sessions/model.ts";
+import { Announce, Button, Input } from "../../controls/index.ts";
+import { ago, dot, filterFrom, sessionMatches, shownText, waitedEvery } from "../../sessions/model.ts";
 import { useNow } from "../../app/now.ts";
 import { raiseText } from "../../devices/model.ts";
 import { cardLine, roster, usageLine } from "./groups.ts";
@@ -31,10 +31,16 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
   const app = useApp();
   const { sessions, projects = [], usage, requests } = useAppPick("sessions", "projects", "usage", "requests", "conn");
   const [only, setOnly] = useState<string>();
+  const [query, setQuery] = useState("");
   const forecast = useStore(app.forecast.store);
   const helpers = useTeam()?.helpers ?? [];
   const filter = projects.some((x) => x.id === only) ? only : undefined;
-  const groups = roster(sessions ?? [], filter);
+  const projectName = (id: string) => projects.find((x) => x.id === id)?.name ?? "";
+  // With many sessions, one is found by its name, folder, state or project.
+  const finding = query.trim() !== "";
+  const inView = roster(sessions ?? [], filter);
+  const groups = finding ? roster((sessions ?? []).filter((s) => sessionMatches(s, query, projectName(s.projectId))), filter) : inView;
+  const many = inView.reduce((n, g) => n + g.sessions.length, 0) >= filterFrom;
   // How long each in Needs you has waited, kept current while one does.
   const now = useNow(groups[0]?.title === "Needs you", waitedEvery);
   // With every project's sessions listed, each row names its project.
@@ -70,7 +76,14 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
           <span aria-hidden="true">›</span>
         </button>
       )}
-      {groups.length === 0 && (
+      {(many || finding) && (
+        <div class="phone-find">
+          <Input label="Find a session" query value={query} onInput={setQuery} />
+          <Announce text={finding ? shownText(groups.reduce((n, g) => n + g.sessions.length, 0)) : ""} />
+        </div>
+      )}
+      {finding && groups.length === 0 && <p class="phone-page muted">No sessions match.</p>}
+      {groups.length === 0 && !finding && (
         <div class="phone-page">
           {projects.length === 0 ? (
             <>
