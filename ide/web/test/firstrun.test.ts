@@ -36,6 +36,8 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   assert.equal(missing.kind, "install");
   assert.equal(missing.title, "Claude Code isn't installed on box");
   assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
+  // An install the host's PATH does not cover stays unfound until a restart, as the host says too.
+  assert.match(missing.text, /If it is still not found, restart Flockdeck so that it reads the new PATH\.$/);
   const out = claudeBlocker({ installed: true, version: "2.1.300", signedIn: false }, "box")!;
   assert.equal(out.title, "Claude Code isn't signed in on box");
   assert.match(out.text, /Sign in here, or run claude auth login in a terminal on box\./);

@@ -25,7 +25,7 @@ export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here
     return {
       kind: "install",
       title: `Claude Code isn't installed on ${machine}`,
-      text: `Sessions run Claude Code. Install it from ${setupURL}, then choose Check again.`,
+      text: `Sessions run Claude Code. Install it from ${setupURL}, then choose Check again. If it is still not found, restart Flockdeck so that it reads the new PATH.`,
     };
   // Every provider runs Claude Code, so it has to be new enough for all of them.
   if (s.needs)
