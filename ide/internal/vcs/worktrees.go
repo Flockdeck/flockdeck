@@ -21,6 +21,12 @@ import (
 // the square of them.
 const maxCompared = 8
 
+// worktreeLists shares the reads of a repository's trees and their forecast:
+// each window reads them again within seconds of a file changing, and one
+// read runs git a few times for each tree and once for each pair that
+// overlaps.
+var worktreeLists share[proto.WorktreeList]
+
 // InUse says whether something is running in a folder.
 type InUse = func(path string) bool
 
@@ -457,19 +463,21 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		if err != nil {
 			return none, err
 		}
-		trees, err := Worktrees(ctx, dir, used)
-		if err != nil {
-			return none, err
-		}
 		if top, err := root(proto.RepoParams{ProjectID: p.ProjectID}); err == nil {
 			refs.Track(p.ProjectID, top)
 		}
 		repo := named(p).Repo
-		for i := range trees {
-			trees[i].Repo = repo
-		}
-		overlaps, order := Forecast(ctx, dir, trees)
-		return proto.WorktreeList{Worktrees: trees, Overlaps: overlaps, Order: order}, nil
+		return worktreeLists.get(ctx, filepath.Clean(dir)+"\x00"+repo, func(ctx context.Context) (proto.WorktreeList, error) {
+			trees, err := Worktrees(ctx, dir, used)
+			if err != nil {
+				return none, err
+			}
+			for i := range trees {
+				trees[i].Repo = repo
+			}
+			overlaps, order := Forecast(ctx, dir, trees)
+			return proto.WorktreeList{Worktrees: trees, Overlaps: overlaps, Order: order}, nil
+		})
 	}))
 	srv.Handle("vcs.worktrees.create", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeCreateParams) (proto.Worktree, error) {
 		var none proto.Worktree
