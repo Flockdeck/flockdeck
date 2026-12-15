@@ -140,3 +140,18 @@ test("a session that runs out is told on the desktop with its reset time, and se
   await until(() => app.state.toast!.text.startsWith("2 sessions"));
   assert.equal(app.state.toast!.text, "2 sessions are out of Claude usage: Fix the form and Write the docs");
 });
+
+test("moving back tries every session, and a refusal names the session it was for", async (t) => {
+  const { host, app, p } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.addSession(p.id, "Add the tests", { termId: undefined, provider: "loc", movedFrom: "anthropic", state: "idle" });
+  await app.loadSessions();
+  host.limits = { limited: false };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  host.failing.add("sessions.moveTo");
+  await settled(() => button(view.root, "Move 2 sessions back").click());
+  await until(() => view.root.textContent!.includes("Add the tests was not moved back"));
+  assert.equal(host.calls.filter((c) => c.method === "sessions.moveTo").length, 2, "the second is tried after the first is refused");
+  assert.ok(view.root.textContent!.includes("Fix the form was not moved back: The machine is busy"));
+});

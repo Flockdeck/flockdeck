@@ -18,7 +18,10 @@ export function MoveBack(p: { sessions: readonly Session[] }) {
   if (moved.length === 0 || later) return null;
   const back = () =>
     moving.run(async () => {
-      for (const s of moved) await app.transport.call("sessions.moveTo", { id: s.id, provider: anthropicId });
+      // Each is tried: one refused leaves the others to move, and is named.
+      const refused: string[] = [];
+      for (const s of moved) await app.transport.call("sessions.moveTo", { id: s.id, provider: anthropicId }).catch((e: Error) => refused.push(`${s.name} was not moved back: ${e.message}`));
+      if (refused.length > 0) throw new Error(refused.join(" "));
     });
   return (
     <Banner tone="info" title="Claude's usage limit has reset">
