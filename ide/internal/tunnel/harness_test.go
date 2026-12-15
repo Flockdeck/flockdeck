@@ -245,10 +245,9 @@ func (r *relay) handleTunnel(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	ws.SetReadLimit(maxMessage)
-	done := make(chan struct{})
 	ch <- ws
 	ch <- nil // taken
-	<-done
+	<-ch      // closed when connect's copying ends
 }
 
 // tell writes to the host's control connection.
@@ -281,9 +280,11 @@ func (r *relay) connect(extra string) net.Conn {
 		r.t.Fatal("the host did not dial the tunnel")
 	}
 	device, relayEnd := net.Pipe()
+	var once sync.Once
 	copyDone := func() {
 		relayEnd.Close()
 		host.CloseNow()
+		once.Do(func() { close(ch) })
 	}
 	go func() {
 		defer copyDone()

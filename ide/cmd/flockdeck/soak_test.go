@@ -7,14 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
-	"runtime/pprof"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/procstat"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -22,9 +21,9 @@ import (
 // A host that runs for days, in minutes: each cycle a window connects, a
 // session and a terminal start and end, quick open and search are asked,
 // language servers read a Go and a TypeScript file, and the window goes.
-// Every SOAK_EVERY cycles (100) it writes the heap, goroutines, open handles
-// and processes it holds, and the files of its state folder, and with SOAK_OUT set, heap and goroutine profiles
-// at the second sample and the last. It runs only with SOAK_CYCLES set.
+// procstat.Soak samples it, with the processes it holds and the files of its
+// state folder; with SOAK_OUT set, a listing of that folder goes beside the
+// profiles.
 //
 // SOAK_ONLY names the steps to run, comma-separated, of session, term,
 // files, watch, checks, tests and lsp; a window connects in every cycle.
@@ -32,24 +31,18 @@ import (
 // and typescript-language-server if they are installed and is left out if
 // not; SOAK_LSP=fake puts the tests' fake server in their place.
 func TestSoak(t *testing.T) {
-	cycles, _ := strconv.Atoi(os.Getenv("SOAK_CYCLES"))
-	if cycles == 0 {
-		t.Skip("SOAK_CYCLES is not set")
-	}
-	// SOAK_MEMRATE samples one allocation in that many bytes for the heap
-	// profiles: 1 records every one, for finding a small object that grows.
-	if rate, _ := strconv.Atoi(os.Getenv("SOAK_MEMRATE")); rate > 0 {
-		runtime.MemProfileRate = rate
-	}
+	var state string // freshState's config folder
+	soak := procstat.StartSoak(t,
+		procstat.Column{Name: "procs", Value: func() int64 { return int64(len(descendants(os.Getpid()))) }},
+		procstat.Column{Name: "files", Value: func() int64 { n, _ := folderSize(state); return int64(n) }},
+		procstat.Column{Name: "stateKB", Value: func() int64 { _, size := folderSize(state); return size >> 10 }},
+	)
+	soak.Also("state", func(w io.Writer) error { return listFolder(w, state) })
 	// SOAK_PROJECT_EVERY is how many cycles use one repository (10): the
 	// host keeps 100 closed projects, and forgets those before them.
 	projectEvery, _ := strconv.Atoi(os.Getenv("SOAK_PROJECT_EVERY"))
 	if projectEvery <= 0 {
 		projectEvery = 10
-	}
-	every, _ := strconv.Atoi(os.Getenv("SOAK_EVERY"))
-	if every <= 0 {
-		every = 100
 	}
 	only := strings.Split(os.Getenv("SOAK_ONLY"), ",")
 	does := func(step string) bool { return only[0] == "" || slices.Contains(only, step) }
@@ -58,6 +51,9 @@ func TestSoak(t *testing.T) {
 		t.Fatal(err)
 	}
 	freshState(t)
+	if state, err = os.UserConfigDir(); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("CHATTY_EVERY", "20ms")
 	programs := map[string]string{"./testdata/chattyclaude": "claude", "./testdata/idleclaude": "pwsh"}
 	fakeLSP := os.Getenv("SOAK_LSP") == "fake"
@@ -77,39 +73,11 @@ func TestSoak(t *testing.T) {
 	h := serveHere(t)
 	folders := t.TempDir()
 
-	start := time.Now()
-	state, err := os.UserConfigDir() // freshState's
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("%6s %6s %9s %9s %6s %7s %5s %6s %8s", "cycle", "secs", "heapKB", "heapObjs", "gorout", "handles", "procs", "files", "stateKB")
-	sample := func(i int) {
-		runtime.GC()
-		var m runtime.MemStats
-		runtime.ReadMemStats(&m)
-		files, size := folderSize(state)
-		t.Logf("%6d %6.0f %9d %9d %6d %7d %5d %6d %8d", i, time.Since(start).Seconds(), m.HeapInuse>>10, m.HeapObjects,
-			runtime.NumGoroutine(), openHandles(), len(descendants(os.Getpid())), files, size>>10)
-		if out := os.Getenv("SOAK_OUT"); out != "" && (i == 2*every || i == cycles) {
-			for name, write := range map[string]func(io.Writer) error{
-				"heap":       pprof.WriteHeapProfile,
-				"goroutines": func(w io.Writer) error { return pprof.Lookup("goroutine").WriteTo(w, 1) },
-			} {
-				if f, err := os.Create(filepath.Join(out, fmt.Sprintf("%s-%d.out", name, i))); err == nil {
-					_ = write(f)
-					f.Close()
-				}
-			}
-		}
-	}
-
 	var repo proto.CheckoutParams
 	var testRun, repoDir string
-	for i := range cycles + 1 {
-		if i%every == 0 {
-			sample(i)
-		}
-		if i == cycles {
+	for i := range soak.Cycles + 1 {
+		soak.Sample(i)
+		if i == soak.Cycles {
 			break
 		}
 		c := h.dialUntilClosed(t)
@@ -244,6 +212,20 @@ func folderSize(dir string) (files int, size int64) {
 		return nil
 	})
 	return files, size
+}
+
+// listFolder writes each file under dir with its bytes, for diffing two
+// samples' state.
+func listFolder(w io.Writer, dir string) error {
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if fi, err := d.Info(); err == nil {
+				rel, _ := filepath.Rel(dir, path)
+				fmt.Fprintf(w, "%10d %s\n", fi.Size(), filepath.ToSlash(rel))
+			}
+		}
+		return nil
+	})
 }
 
 // until waits up to a minute for done.
