@@ -44,8 +44,11 @@ type PushStatus struct {
 
 // PushShowingParams is the sessions a window has on screen while its page is
 // in view, none otherwise. A session someone is looking at is not pushed.
+// Focused says the window has the focus: the person is at it, so a push waits
+// a little in case they answer there.
 type PushShowingParams struct {
 	Sessions []string `json:"sessions"`
+	Focused  bool     `json:"focused,omitempty"`
 }
 
 // PushSubscribeParams stores this device's subscription.

@@ -1478,6 +1478,7 @@ export interface PushSetParams {
 
 export interface PushShowingParams {
   sessions: string[];
+  focused?: boolean;
 }
 
 export interface PushStatus {

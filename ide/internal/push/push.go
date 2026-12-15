@@ -41,6 +41,9 @@ const (
 	// between is the least time between two notifications to one device. The
 	// browser shows only the latest, so more would only buzz.
 	between = time.Minute
+	// atDesk is how long a push waits while an Owner window has the focus:
+	// the person is likely to answer there, and the phone is then not told.
+	atDesk = 30 * time.Second
 	// betweenTests bounds "Send test".
 	betweenTests = 5 * time.Second
 	// betweenWatchTests bounds the tests of all watching devices together. The
@@ -67,6 +70,8 @@ type viewer struct {
 	device   string // the caller, trust.Shell for the machine's own windows
 	everyone bool
 	sessions []string
+	// focused is a window with the focus: someone is at it.
+	focused bool
 }
 
 // maxShowing is how many sessions one window counts as on screen, and
@@ -238,7 +243,11 @@ func (s *Service) notify(what kind, session string) {
 		}
 		s.busy[k] = true
 		s.wg.Add(1)
-		go s.deliver(relay, k, max(0, between-now.Sub(s.sent[k])))
+		delay := max(0, between-now.Sub(s.sent[k]))
+		if session != "" && what != failed && s.atDeskLocked() {
+			delay = max(delay, atDesk)
+		}
+		go s.deliver(relay, k, delay)
 	}
 }
 
@@ -262,12 +271,35 @@ func (s *Service) shownLocked(session, device string) bool {
 	return false
 }
 
-// stillWaiting is whether a session waits that device is not shown.
-func (s *Service) stillWaiting(device string) bool {
+// atDeskLocked is whether a window that stands for everyone has the focus.
+func (s *Service) atDeskLocked() bool {
+	for _, v := range s.showing {
+		if v.everyone && v.focused {
+			return true
+		}
+	}
+	return false
+}
+
+// stillDue is whether a push held for a while still has something to say to
+// device: a session still in the state it was told for, and not on a screen
+// that stands for device. A failure or a device added by email stays due.
+func (s *Service) stillDue(device string, what kind) bool {
+	var due func(id string, state proto.SessionState) bool
+	switch what {
+	case waiting:
+		due = func(id string, state proto.SessionState) bool { return state == proto.StateWaiting || s.stuckLong[id] }
+	case limited:
+		due = func(_ string, state proto.SessionState) bool { return state == proto.StateLimited }
+	case finished, helperDone:
+		due = func(_ string, state proto.SessionState) bool { return state == proto.StateFinished }
+	default:
+		return true
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, state := range s.states {
-		if state == proto.StateWaiting && !s.shownLocked(id, device) {
+		if due(id, state) && !s.shownLocked(id, device) {
 			return true
 		}
 	}
@@ -296,7 +328,7 @@ func (s *Service) show(c *api.Conn, v viewer) {
 // deliver sends one notification to a device once delay has passed, again
 // with backoff while the relay cannot take it, and marks it sent once it went.
 // Nothing is said while remote access is off, nor once the device no longer
-// wants this kind, nor, after a delay, of a wait that has ended.
+// wants this kind, nor, after a delay, of what has been dealt with meanwhile.
 func (s *Service) deliver(relay Relay, k told, delay time.Duration) {
 	defer s.wg.Done()
 	defer func() {
@@ -304,7 +336,7 @@ func (s *Service) deliver(relay Relay, k told, delay time.Duration) {
 		delete(s.busy, k)
 		s.mu.Unlock()
 	}()
-	if delay > 0 && (!s.sleep(s.ctx, delay) || k.what == waiting && !s.stillWaiting(k.device)) {
+	if delay > 0 && (!s.sleep(s.ctx, delay) || !s.stillDue(k.device, k.what)) {
 		return
 	}
 	id, what := k.device, k.what
@@ -497,7 +529,7 @@ func Register(srv *api.Server, s *Service) {
 		if err != nil {
 			return proto.Empty{}, err
 		}
-		s.show(c, viewer{device: id, everyone: c.Role() == proto.RoleOwner, sessions: p.Sessions})
+		s.show(c, viewer{device: id, everyone: c.Role() == proto.RoleOwner, sessions: p.Sessions, focused: p.Focused})
 		return proto.Empty{}, nil
 	}))
 	srv.Handle("push.unsubscribe", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.Empty, error) {
