@@ -129,3 +129,23 @@ test("Space picks the focused row, Shift+arrow picks on from it, Esc lets them g
   assert.deepEqual(picked(), []);
   assert.equal(app.activeTab()?.kind, "session");
 });
+
+test("a pick a filter or a fold hides is let go, so End acts only on the sessions in view", async (t) => {
+  const { host, app, view, picked, click } = await desk(t);
+  // A fifth session brings the Show filter.
+  host.emit("session.changed", host.addSession(host.projects[0]!.id, "Tests", { state: "working" }));
+  await until(() => !!view.root.querySelector(".session-filter"));
+  await click("Lead", { ctrlKey: true });
+  await click("Docs", { ctrlKey: true });
+  await until(() => view.root.textContent!.includes("2 sessions selected"));
+  await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".session-filter button")].find((b) => b.textContent!.startsWith("Waiting"))!.click());
+  await until(() => view.root.textContent!.includes("1 session selected"));
+  assert.deepEqual(picked(), ["Docs"]);
+  await settled(() => button(view.root, "End...").click());
+  assert.equal(confirmDialog(app).title, "End 1 session?");
+  assert.ok(confirmDialog(app).text.startsWith("Docs. "));
+  app.store.set({ dialog: undefined });
+  // Folded away, the last one goes, and the bar with it.
+  await settled(() => view.root.querySelector<HTMLButtonElement>(".session-fold")!.click());
+  await until(() => !view.root.querySelector(".session-picked"));
+});

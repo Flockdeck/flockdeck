@@ -1,7 +1,7 @@
 // What can be done to the sessions picked in the desk's list: end them,
 // remove the exited ones from the list, or move them to another provider.
 // Each asks once for the set, and names the picked sessions it leaves out.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState, type Dispatch, type StateUpdater } from "preact/hooks";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { Button, Select } from "../controls/index.ts";
 import type { Controller } from "../app/controller.ts";
@@ -15,6 +15,7 @@ import { useProviders } from "../providers/state.ts";
 import { queuedLost } from "./actions.ts";
 
 export { pickIn } from "./pick.ts";
+import type { Picked } from "./pick.ts";
 
 /** The picked sessions an action applies to, and a sentence naming those it leaves out and why, or "". */
 export interface Plan {
@@ -84,18 +85,29 @@ function confirmEach(app: Controller, plan: Plan, d: { title: string; text: stri
   });
 }
 
-/** The bar over the list while ids are picked; Esc in the list or the bar lets them go. */
-export function PickedBar(p: { ids: readonly string[]; clear: () => void }) {
+/**
+ * The bar over the list while ids are picked. Esc in the list or the bar lets
+ * them go, and a session a filter, a search or a fold hides is let go too:
+ * nothing is done to a session that cannot be seen.
+ */
+export function PickedBar(p: { ids: readonly string[]; set: Dispatch<StateUpdater<Picked>> }) {
   const app = useApp();
   const { sessions } = useAppPick("sessions");
   const picked = (sessions ?? []).filter((s) => p.ids.includes(s.id));
   const providers = useProviders();
   const [to, setTo] = useState("");
+  const bar = useRef<HTMLDivElement>(null);
+  const clear = () => p.set({ ids: [] });
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && (e.target as Element).closest?.(".session-row, .session-picked") && p.clear();
+    const rows = bar.current?.parentElement?.querySelectorAll<HTMLElement>(".tool-body .session-row");
+    const shown = new Set([...(rows ?? [])].map((e) => e.dataset.key));
+    if (rows && p.ids.some((id) => !shown.has(id))) p.set((was) => ({ ...was, ids: was.ids.filter((id) => shown.has(id)) }));
+  });
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (e.target as Element).closest?.(".session-row, .session-picked") && p.set({ ids: [] });
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
-  }, [p.clear]);
+  }, []);
   if (picked.length === 0) return null;
   const toName = providerName(providers, to);
   const ending = endPlan(picked);
@@ -104,14 +116,14 @@ export function PickedBar(p: { ids: readonly string[]; clear: () => void }) {
   const end = (s: Session) => app.transport.call("sessions.end", { id: s.id });
   const n = (plan: Plan) => plural(plan.apply.length, "session");
   return (
-    <div class="tool-bar session-picked" role="group" aria-label="Selected sessions">
+    <div ref={bar} class="tool-bar session-picked" role="group" aria-label="Selected sessions">
       <span class="muted">{plural(picked.length, "session")} selected</span>
       <OwnerButton
         small
         variant="danger"
         disabledReason={ending.apply.length ? undefined : ending.left}
         onClick={() =>
-          confirmEach(app, ending, { title: `End ${n(ending)}?`, text: `Each process stops and a running turn is lost. Its conversation can be resumed from Earlier.${queuedLost(ending.apply)}`, action: "End sessions", busy: "Ending...", danger: true, failed: "was not ended" }, end, p.clear)
+          confirmEach(app, ending, { title: `End ${n(ending)}?`, text: `Each process stops and a running turn is lost. Its conversation can be resumed from Earlier.${queuedLost(ending.apply)}`, action: "End sessions", busy: "Ending...", danger: true, failed: "was not ended" }, end, clear)
         }
       >
         End...
@@ -119,7 +131,7 @@ export function PickedBar(p: { ids: readonly string[]; clear: () => void }) {
       <OwnerButton
         small
         disabledReason={removing.apply.length ? undefined : removing.left}
-        onClick={() => confirmEach(app, removing, { title: `Remove ${n(removing)} from the list?`, text: "Claude has exited in each. Its conversation can be resumed from Earlier.", action: "Remove", busy: "Removing...", failed: "was not removed" }, end, p.clear)}
+        onClick={() => confirmEach(app, removing, { title: `Remove ${n(removing)} from the list?`, text: "Claude has exited in each. Its conversation can be resumed from Earlier.", action: "Remove", busy: "Removing...", failed: "was not removed" }, end, clear)}
       >
         Remove from list...
       </OwnerButton>
@@ -136,7 +148,7 @@ export function PickedBar(p: { ids: readonly string[]; clear: () => void }) {
                 moving,
                 { title: `Move ${n(moving)} to ${toName}?`, text: "Each starts again there and resumes its conversation. A running turn is lost.", action: "Move sessions", busy: "Moving...", failed: "was not moved" },
                 (s) => app.transport.call("sessions.moveTo", { id: s.id, provider: to }),
-                p.clear,
+                clear,
               )
             }
           >
@@ -144,7 +156,7 @@ export function PickedBar(p: { ids: readonly string[]; clear: () => void }) {
           </OwnerButton>
         </>
       )}
-      <Button small variant="link" onClick={p.clear}>
+      <Button small variant="link" onClick={clear}>
         Clear selection
       </Button>
     </div>

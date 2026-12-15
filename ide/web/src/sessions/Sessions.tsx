@@ -431,7 +431,7 @@ export function SessionsTool() {
           </div>
         </div>
       )}
-      {picks.ids.length > 0 && <PickedBar ids={picks.ids} clear={() => setPicks(none)} />}
+      {picks.ids.length > 0 && <PickedBar ids={picks.ids} set={setPicks} />}
       <div class="tool-body" ref={list} onFocusIn={menu.hold}>
         {view === "earlier" ? (
           <Earlier />
