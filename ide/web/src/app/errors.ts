@@ -2,6 +2,9 @@ import type { ConnectionState, HostError } from "../net/transport.ts";
 import { ownerOnly } from "../devices/owneronly.ts";
 import { capital } from "./text.ts";
 
+/** How the host refuses what only a window on its own computer may do (api.ErrAtThisComputer). */
+const atThisComputer = "this can only be done on this computer";
+
 /** A call failed because the host is gone. The disconnected dialog says so, so nothing else should. */
 export const saidByDialog = (err: HostError, conn: ConnectionState): boolean => err.code === "unavailable" && conn.status !== "connected";
 
@@ -19,6 +22,8 @@ export function errorText(e: unknown, machine: string): string {
   // The host logged what failed under the id in detail; the log is where to look.
   if (code === "internal")
     return `Something went wrong on ${machine}. Try again. If it happens again, the host log, under Settings, Help and logs, ${detail ? `has error ${detail}` : "says what failed"}`;
+  // The host's "this computer" is itself: from another device, the person's own is meant.
+  if (code === "forbidden" && message === atThisComputer) return `Only a window on ${machine} itself can do this`;
   // An error of the window's own is already worded for the person.
   return code ? hostSentence(message ?? "") : message;
 }
