@@ -23,7 +23,7 @@ const newLinkOn = (machine: string) => `make a new link on ${machine} with Pair 
 export function relayTroubleText(trouble: Trouble, again: string): string | undefined {
   if (trouble === "lapsed") return lapsedText;
   if (trouble === "limit") return `Too many tries. Wait a few minutes, then ${again}.`;
-  if (trouble === "unreachable") return `Could not reach Flockdeck Remote. Check that this device is online, then ${again}.`;
+  if (trouble === "relay" || trouble === "unreachable") return `Could not reach Flockdeck Remote. Check that this device is online, then ${again}.`;
   return undefined;
 }
 
@@ -159,7 +159,7 @@ function core(remote: Remote, options: PairOptions) {
       const trouble = troubleOf(e);
       if (trouble === "host_key") return set({ step: "wrongHost" });
       if (trouble === "version") return set({ step: "outdated" });
-      const unreached = trouble === "unreachable" || trouble === "limit" || trouble === "lapsed";
+      const unreached = trouble === "relay" || trouble === "unreachable" || trouble === "limit" || trouble === "lapsed";
       if (expired) {
         // The machine answered and the pairing has expired, so the keys are of no use.
         // An unreachable relay says nothing: the pairing may have been verified in time.

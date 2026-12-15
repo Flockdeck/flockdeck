@@ -7,11 +7,12 @@ import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
+import { refusedLongText } from "../src/devices/model.ts";
 import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
@@ -380,7 +381,8 @@ test("a phone that cannot reach its machine can go back to its machines, and is 
   const long = await mount(shell("refused_long"));
   t.after(() => long.unmount());
   await until(() => !!long.root.querySelector(".phone-lost"));
-  assert.match(long.root.querySelector(".phone-lost")!.textContent!, / isn't available right now\. Still trying\./);
+  // Past two minutes it says what to do about the likely causes, and offers Forget.
+  assert.ok(long.root.querySelector(".phone-lost")!.textContent!.includes(`isn't available right now. ${refusedLongText(app.machine)} Still trying.`));
   const [forget] = forgets(long.root);
   assert.equal(forget?.textContent, `Forget ${app.machine}`);
   assert.ok(forget!.classList.contains("btn-link"), "as a quiet link");
@@ -495,7 +497,7 @@ test("a machine that turns this device away keeps its headline while tried, and 
   for (let i = 0; i < 100 && !has("Forget jim-pc"); i++) await settled();
   assert.ok(has("Forget jim-pc"), "Forget is offered after two minutes");
   assert.ok(button(view.root, "Forget jim-pc").classList.contains("btn-link"), "as a quiet link, not the headline");
-  assert.deepEqual(headline(), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."], "the headline stays");
+  assert.deepEqual(headline(), ["Cannot reach jim-pc", `jim-pc isn't available right now. ${refusedLongText("jim-pc")} Still trying.`], "the title stays, and the line says what to do");
   assert.ok(!has("Forget this machine"), "there is no stop screen");
   assert.ok(has("Retry"), "and it is still tried");
 });
@@ -531,6 +533,9 @@ test("the remote page with no link says what it is for, how to pair from Setting
   const bad = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks("pair=broken") }));
   t.after(() => bad.unmount());
   await until(() => bad.root.textContent!.includes("That pairing link is incomplete"));
+  // It says what to do: copy all of it, or make a new one.
+  assert.ok(bad.root.textContent!.includes(incompleteLinkText));
+  assert.match(incompleteLinkText, /Copy all of it, or make a new one on your desktop with Pair a device\.$/);
   assert.equal(bad.root.querySelector<HTMLDetailsElement>("details.remote-other")!.open, true, "a bad link opens the other ways");
 
   const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined) }));

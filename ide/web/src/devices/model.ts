@@ -3,7 +3,7 @@ import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Trouble } from "../net/remote/connect.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
-import { clock } from "../app/time.ts";
+import { clock, day } from "../app/time.ts";
 
 /** How long a pairing link has left, as m:ss, or undefined once it has expired. */
 export function timeLeft(expiresAt: string, now: number): string | undefined {
@@ -89,6 +89,18 @@ export const raiseText = (machine: string) =>
  */
 export const refusedText = (machine: string) => `${machine} isn't available right now.`;
 
+/**
+ * What else to do once the machine has turned this device away for a while:
+ * a desktop signed out or with remote access off is turned on there, and a
+ * device removed there is paired again. Neither is said as fact, since a
+ * relay can turn a device away too.
+ */
+export const refusedLongText = (machine: string) =>
+  `If ${machine} was signed out of Flockdeck Remote or remote access was turned off, turn it on there. If this device was removed from ${machine}, forget ${machine} here and pair again.`;
+
+/** The relay did not answer: this device may be offline, and the machine is not to blame. */
+export const relayText = "Could not reach Flockdeck Remote. Check that this device is online.";
+
 /** Whether the machine has turned this device away for long enough that Forget is offered beside Retry. */
 export const forgetHelps = (trouble: Trouble): boolean => trouble === "refused_long";
 
@@ -107,8 +119,12 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
         "Flockdeck was quit. To use it again, close this window and open Flockdeck. Its sessions start again with it."
       : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
-    : trouble === "refused" || trouble === "refused_long"
+    : trouble === "relay"
+      ? relayText
+      : trouble === "refused"
       ? refusedText(machine)
+      : trouble === "refused_long"
+      ? `${refusedText(machine)} ${refusedLongText(machine)}`
       : trouble === "limit"
         ? limitText
         : trouble === "lapsed"
@@ -149,8 +165,9 @@ export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: bo
   return { passkey: compared, grant: compared && proved, whyNotGrant: why };
 }
 
-const lastSeenLine = (seen: Date | undefined) =>
-  (seen ? `Last seen ${clock(seen)}. ` : "") +
+/** "Last seen 14:05", with the day when it was not today: a phone may have been away a week. */
+const lastSeenLine = (seen: Date | undefined, now = new Date()) =>
+  (seen ? `Last seen ${seen.toDateString() === now.toDateString() ? clock(seen) : `${day(seen)}, ${clock(seen)}`}. ` : "") +
   "Check that it is on, awake and online. Still trying.";
 
 /**
@@ -162,10 +179,12 @@ export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" &&
 
 /** The title and line of the unreachable screen. A machine that turns this
  * device away answers, so its line does not say to check that it is on. */
-export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
-  if (trouble === "refused" || trouble === "refused_long") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
+export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble, now = new Date()): [string, string] {
+  if (trouble === "refused") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
+  if (trouble === "refused_long") return [`Cannot reach ${machine}`, `${refusedText(machine)} ${refusedLongText(machine)} Still trying.`];
+  if (trouble === "relay") return ["Cannot reach Flockdeck Remote", "Check that this device is online. It connects by itself once it is. Still trying."];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
   if (trouble === "lapsed") return [`Cannot reach ${machine}`, `${lapsedText} This page connects by itself once you have.`];
-  return [`Cannot reach ${machine}`, lastSeenLine(seen)];
+  return [`Cannot reach ${machine}`, lastSeenLine(seen, now)];
 }
