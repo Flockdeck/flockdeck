@@ -53,7 +53,8 @@ Worktrees and helpers:
 Performance:
 
 - Find in files opens each folder once. On 100,000 files, reading every
-  file goes from 2 min 7 s to 1 min 19 s.
+  file goes from 2 min 7 s to 1 min 19 s, and a search allocates about
+  205 MB along the way instead of 820 MB.
 
 Fixes:
 
