@@ -203,3 +203,28 @@ test("Help lists every key the window answers: the key table's, F1 and F6, and G
     assert.ok(!shortcuts({}, mac, false).some(([, v]) => v === "Go to line"), "a browser keeps that key");
   }
 });
+
+test("an action is found by the other words people type for it", { timeout: 30000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const s = host.addSession(p.id, "Fix the form", { state: "idle" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  await settled(() => app.switchProject(p.id));
+  await settled(() => app.openSession(s.id));
+  app.store.set({ command: { chip: "Actions" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  const type = (text: string) =>
+    settled(() => {
+      const input = view.root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+      input.value = text;
+      input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+  const labels = () => [...view.root.querySelectorAll(".command-row .ellipsis")].map((r) => r.textContent ?? "");
+  await type("kill");
+  assert.ok(labels().includes("End session..."), JSON.stringify(labels()));
+  await type("preferences");
+  assert.equal(labels()[0], "Settings");
+});

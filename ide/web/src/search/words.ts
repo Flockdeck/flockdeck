@@ -1,0 +1,43 @@
+// The other words people type for what an action's name says: "delete" for
+// remove, "stop" for end. The command box finds an action by its name and by
+// these.
+
+const others: Record<string, string[]> = {
+  remove: ["delete"],
+  delete: ["remove"],
+  end: ["stop", "kill", "quit", "terminate"],
+  interrupt: ["stop", "cancel", "escape"],
+  close: ["hide", "dismiss"],
+  restart: ["reload", "rerun"],
+  resume: ["continue"],
+  reopen: ["restore", "undo"],
+  settings: ["preferences", "options", "config"],
+  terminal: ["shell", "console"],
+  export: ["download"],
+  bookmark: ["mark", "favourite", "favorite"],
+  bookmarks: ["marks", "favourites", "favorites"],
+  problems: ["errors", "warnings", "diagnostics"],
+  session: ["agent", "claude"],
+  sessions: ["agents"],
+  find: ["search"],
+  search: ["find"],
+  needs: ["waiting", "attention"],
+  changes: ["git", "diff", "commit"],
+  show: ["toggle"],
+  split: ["divide"],
+  unsplit: ["join"],
+  pin: ["stick"],
+  queue: ["later"],
+};
+
+/**
+ * What an action is found by for query: its name, then those other words for
+ * the words in it that a word of the query starts. Only those: the search
+ * matches letters in order, so a name with every other word after it would
+ * match queries that have nothing to do with it.
+ */
+export function findWords(name: string, query: string): string {
+  const typed = query.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1);
+  const extra = [...new Set(name.toLowerCase().split(/[^a-z]+/).flatMap((w) => others[w] ?? []))].filter((o) => typed.some((w) => o.startsWith(w)));
+  return extra.length > 0 ? `${name} ${extra.join(" ")}` : name;
+}

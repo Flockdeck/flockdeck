@@ -16,6 +16,7 @@ import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from ".
 import { goToLineKey, shortcutAction } from "../app/shortcuts.ts";
 import { inDesktopWindow } from "../devices/model.ts";
 import { perform } from "../app/perform.ts";
+import { findWords } from "./words.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
@@ -345,7 +346,7 @@ function Search({ docked }: { docked: boolean }) {
     return sections<Row>(query, [
       ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
       ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30, boost: (p: string) => recency.get(p) ?? 0 }] : []),
-      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
+      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => findWords(a.label, query), rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
       ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: 5 }] : []),
       ...(chip === "Everything" && symbols.length ? [{ items: symbols, text: (s: LSPSymbol) => s.name, rows: symbolRows, limit: 8 }] : []),
     ]);
